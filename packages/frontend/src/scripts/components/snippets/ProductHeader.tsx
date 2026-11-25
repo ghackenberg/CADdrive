@@ -1,8 +1,8 @@
 import * as React from 'react'
 import { NavLink, useParams } from 'react-router-dom'
 
-import { useNavigationStack } from '../../hooks/navigation'
 import { useProduct } from '../../hooks/entity'
+import { useNavigationStack } from '../../hooks/navigation'
 import { IssuesLink } from '../links/IssuesLink'
 import { MembersLink } from '../links/MembersLink'
 import { MilestonesLink } from '../links/MilestonesLink'

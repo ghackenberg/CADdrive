@@ -2,14 +2,14 @@ import * as React from 'react'
 import { useEffect, useContext } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 
+import { LoadingView } from './Loading'
 import { UserContext } from '../../contexts/User'
 import { VersionContext } from '../../contexts/Version'
 import { useProducts } from '../../hooks/list'
 import { LegalFooter } from '../snippets/LegalFooter'
-import { ProductImageWidget } from '../widgets/ProductImage'
 import { ProductUserName } from '../values/ProductUserName'
 import { ProductUserPicture } from '../values/ProductUserPicture'
-import { LoadingView } from './Loading'
+import { ProductImageWidget } from '../widgets/ProductImage'
 
 import ProductIcon from '/src/images/product.png'
 

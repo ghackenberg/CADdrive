@@ -5,10 +5,10 @@ import { Object3D } from 'three'
 
 import { VersionRead } from 'productboard-common'
 
-import { VersionContext } from '../../contexts/Version'
-import { useComments, useVersions } from '../../hooks/list'
-import { collectParts } from '../../functions/markdown'
 import { VersionView3D } from './VersionView3D'
+import { VersionContext } from '../../contexts/Version'
+import { collectParts } from '../../functions/markdown'
+import { useComments, useVersions } from '../../hooks/list'
 
 import LoadIcon from '/src/images/load.png'
 import EmptyIcon from '/src/images/empty.png'

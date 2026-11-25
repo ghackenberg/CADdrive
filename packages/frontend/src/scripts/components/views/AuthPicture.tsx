@@ -1,10 +1,10 @@
 import * as React from 'react'
 import { Redirect } from 'react-router'
 
-import { DESKTOP } from '../../platform'
 import { UserClient } from '../../clients/rest/user'
 import { AuthContext } from '../../contexts/Auth'
 import { useAsyncHistory } from '../../hooks/history'
+import { DESKTOP } from '../../platform'
 import { LegalFooter } from '../snippets/LegalFooter'
 
 import AuthIcon from '/src/images/auth.png'

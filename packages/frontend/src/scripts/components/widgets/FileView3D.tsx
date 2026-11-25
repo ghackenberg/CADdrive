@@ -1,12 +1,15 @@
 import * as React from 'react'
 import { useEffect, useState } from 'react'
 
-import { Group, Object3D } from 'three'
+import { Group, LineSegments, Material, Mesh, Object3D, Texture } from 'three'
 import { GLTF } from 'three/examples/jsm/loaders/GLTFLoader'
 
 import { parseCustomLDrawModel } from 'productboard-ldraw'
 
+import { ModelGraph } from './ModelGraph'
+import { ModelView3D } from './ModelView3D'
 import { FileClient } from '../../clients/rest/file'
+import { computePath } from '../../functions/path'
 import { loadColladaModel } from '../../loaders/collada'
 import { loadFBXModel } from '../../loaders/fbx'
 import { loadFreeCADModel } from '../../loaders/freecad'
@@ -15,9 +18,7 @@ import { LDRAW_LOADER, MATERIAL_LOADING, loadLDrawModel, pauseLoadLDrawPath, res
 import { loadPLYModel } from '../../loaders/ply'
 import { loadSTEPModel } from '../../loaders/step'
 import { loadSTLModel } from '../../loaders/stl'
-import { computePath } from '../../functions/path'
-import { ModelGraph } from './ModelGraph'
-import { ModelView3D } from './ModelView3D'
+import { ConflictIcon } from '../icons/EditorIcons'
 
 import LoadIcon from '/src/images/load.png'
 
@@ -37,6 +38,114 @@ const LDRAW_TOTAL_CACHE: {[path: string]: number} = {}
 const LDRAW_UPDATE_CACHE: {[path: string]: Callback[]} = {}
 
 const CUSTOM_LDRAW_MODEL_CACHE: {[path: string]: Group} = {}
+
+const GROUP_MODEL_CACHES: {[path: string]: Group}[] = [
+    STL_MODEL_CACHE,
+    PLY_MODEL_CACHE,
+    FBX_MODEL_CACHE,
+    STEP_MODEL_CACHE,
+    COLLADA_MODEL_CACHE,
+    FREECAD_MODEL_CACHE,
+    LDRAW_MODEL_CACHE,
+    CUSTOM_LDRAW_MODEL_CACHE,
+]
+
+const TEXTURE_KEYS = [
+    'map',
+    'alphaMap',
+    'aoMap',
+    'bumpMap',
+    'displacementMap',
+    'emissiveMap',
+    'envMap',
+    'lightMap',
+    'metalnessMap',
+    'normalMap',
+    'roughnessMap',
+    'specularMap',
+]
+
+function collectSharedLDrawMaterials(): Set<Material> {
+    const shared = new Set<Material>()
+    for (const mat of LDRAW_LOADER.materials || []) {
+        shared.add(mat)
+        const edge = mat.userData?.edgeMaterial
+        if (edge instanceof Material) {
+            shared.add(edge)
+        }
+    }
+    return shared
+}
+
+function disposeMaterial(material: Material, sharedMaterials: Set<Material>) {
+    if (!material || sharedMaterials.has(material)) {
+        return
+    }
+    const record = material as unknown as Record<string, unknown>
+    for (const key of TEXTURE_KEYS) {
+        const tex = record[key]
+        if (tex instanceof Texture) {
+            tex.dispose()
+        }
+    }
+    material.dispose()
+}
+
+function disposeModelResources(root: Object3D | undefined, sharedMaterials: Set<Material>) {
+    if (!root) {
+        return
+    }
+    root.traverse(object => {
+        if (object instanceof Mesh || object instanceof LineSegments) {
+            object.geometry?.dispose()
+            const mat = object.material
+            if (Array.isArray(mat)) {
+                for (const item of mat) {
+                    disposeMaterial(item, sharedMaterials)
+                }
+            } else if (mat) {
+                disposeMaterial(mat, sharedMaterials)
+            }
+        }
+    })
+}
+
+function disposeGLTFResources(gltf: GLTF | undefined, sharedMaterials: Set<Material>) {
+    if (!gltf) {
+        return
+    }
+    const scenes = gltf.scenes && gltf.scenes.length > 0 ? gltf.scenes : (gltf.scene ? [gltf.scene] : [])
+    for (const scene of scenes) {
+        disposeModelResources(scene, sharedMaterials)
+    }
+}
+
+function getCachedGroup(path: string): Group | undefined {
+    if (!path) {
+        return undefined
+    }
+    const lower = path.toLowerCase()
+    if (lower.endsWith('.stl')) {
+        return STL_MODEL_CACHE[path]
+    } else if (lower.endsWith('.ply')) {
+        return PLY_MODEL_CACHE[path]
+    } else if (lower.endsWith('.fbx')) {
+        return FBX_MODEL_CACHE[path]
+    } else if (lower.endsWith('.dae')) {
+        return COLLADA_MODEL_CACHE[path]
+    } else if (lower.endsWith('.glb') || lower.endsWith('.gltf')) {
+        return GLTF_MODEL_CACHE[path] && GLTF_MODEL_CACHE[path].scene
+    } else if (lower.endsWith('.ldr') || lower.endsWith('.mpd')) {
+        return LDRAW_MODEL_CACHE[path]
+    } else if (lower.endsWith('.ldraw-model')) {
+        return CUSTOM_LDRAW_MODEL_CACHE[path]
+    } else if (lower.endsWith('.fcstd')) {
+        return FREECAD_MODEL_CACHE[path]
+    } else if (lower.endsWith('.stp') || lower.endsWith('.step')) {
+        return STEP_MODEL_CACHE[path]
+    }
+    return undefined
+}
 
 async function getSTLModel(path: string) {
     if (!(path in STL_MODEL_CACHE)) {
@@ -96,9 +205,15 @@ function trackLDrawModel(path: string, callback: Callback) {
 
     // Unsubscribe
     return () => {
-        LDRAW_UPDATE_CACHE[path].splice(LDRAW_UPDATE_CACHE[path].indexOf(callback), 1)
-
-        if (LDRAW_UPDATE_CACHE[path].length == 0) {
+        const callbacks = LDRAW_UPDATE_CACHE[path]
+        if (!callbacks) {
+            return
+        }
+        const index = callbacks.indexOf(callback)
+        if (index !== -1) {
+            callbacks.splice(index, 1)
+        }
+        if (callbacks.length == 0) {
             pauseLoadLDrawPath(path)
         }
     }
@@ -128,11 +243,54 @@ async function getCustomLDrawModel(path: string) {
     return CUSTOM_LDRAW_MODEL_CACHE[path]
 }
 
+async function loadModelByPath(path: string): Promise<Group> {
+    const lower = path.toLowerCase()
+    if (lower.endsWith('.stl')) {
+        return getSTLModel(path)
+    } else if (lower.endsWith('.ply')) {
+        return getPLYModel(path)
+    } else if (lower.endsWith('.dae')) {
+        return getColladaModel(path)
+    } else if (lower.endsWith('.fbx')) {
+        return getFBXModel(path)
+    } else if (lower.endsWith('.glb') || lower.endsWith('.gltf')) {
+        const model = await getGLTFModel(path)
+        return model.scene
+    } else if (lower.endsWith('.ldr') || lower.endsWith('.mpd')) {
+        return getLDrawModel(path)
+    } else if (lower.endsWith('.ldraw-model')) {
+        return getCustomLDrawModel(path)
+    } else if (lower.endsWith('.fcstd')) {
+        return getFreeCADModel(path)
+    } else if (lower.endsWith('.stp') || lower.endsWith('.step')) {
+        return getSTEPModel(path)
+    }
+    throw new Error(`Unsupported 3D model format: ${path}`)
+}
+
 export function clearModel(path: string) {
+    if (!path) {
+        return
+    }
+    const sharedMaterials = collectSharedLDrawMaterials()
+
+    for (const cache of GROUP_MODEL_CACHES) {
+        if (path in cache) {
+            disposeModelResources(cache[path], sharedMaterials)
+            delete cache[path]
+        }
+    }
+
     if (path in GLTF_MODEL_CACHE) {
+        disposeGLTFResources(GLTF_MODEL_CACHE[path], sharedMaterials)
         delete GLTF_MODEL_CACHE[path]
-    } else if (path in LDRAW_MODEL_CACHE) {
-        delete LDRAW_MODEL_CACHE[path]
+    }
+
+    if (path in LDRAW_LOADED_CACHE || path in LDRAW_TOTAL_CACHE || path in LDRAW_UPDATE_CACHE) {
+        pauseLoadLDrawPath(path)
+        delete LDRAW_LOADED_CACHE[path]
+        delete LDRAW_TOTAL_CACHE[path]
+        delete LDRAW_UPDATE_CACHE[path]
     }
 }
 
@@ -149,42 +307,21 @@ export const FileView3D = (props: { path: string, mouse: boolean, highlighted?: 
 
     // INITIAL STATES
 
-    let initialGroup: Group = undefined
-
-    if (props.path.endsWith('.stl')) {
-        initialGroup = STL_MODEL_CACHE[props.path]
-    } else if (props.path.endsWith('.ply')) {
-        initialGroup = PLY_MODEL_CACHE[props.path]
-    } else if (props.path.endsWith('.fbx')) {
-        initialGroup = FBX_MODEL_CACHE[props.path]
-    } else if (props.path.endsWith('.dae')) {
-        initialGroup = COLLADA_MODEL_CACHE[props.path]
-    } else if (props.path.endsWith('.glb')) {
-        initialGroup = GLTF_MODEL_CACHE[props.path] && GLTF_MODEL_CACHE[props.path].scene
-    } else if (props.path.endsWith('.ldr') || props.path.endsWith('.mpd')) {
-        initialGroup = LDRAW_MODEL_CACHE[props.path]
-    } else if (props.path.endsWith('.ldraw-model')) {
-        initialGroup = CUSTOM_LDRAW_MODEL_CACHE[props.path]
-    } else if (props.path.endsWith('.FCStd')) {
-        initialGroup = FREECAD_MODEL_CACHE[props.path]
-    } else if (props.path.endsWith('.stp')) {
-        initialGroup = STEP_MODEL_CACHE[props.path]
-    } else if (props.path.endsWith('.step')) {
-        initialGroup = STEP_MODEL_CACHE[props.path]
-    }
-
-    const initialLoaded = (props.path.endsWith('.ldr') || props.path.endsWith('.mpd')) && LDRAW_LOADED_CACHE[props.path]
-    const initialTotal = (props.path.endsWith('.ldr') || props.path.endsWith('.mpd')) && LDRAW_TOTAL_CACHE[props.path]
+    const initialGroup = getCachedGroup(props.path)
+    const isLDrawStream = Boolean(props.path && (props.path.toLowerCase().endsWith('.ldr') || props.path.toLowerCase().endsWith('.mpd')))
+    const initialLoaded = isLDrawStream ? LDRAW_LOADED_CACHE[props.path] : undefined
+    const initialTotal = isLDrawStream ? LDRAW_TOTAL_CACHE[props.path] : undefined
     const initialUpdate = Date.now()
 
     // STATES
-    
+
     // Entities
     const [group, setGroup] = useState<Group>(initialGroup)
+    const [error, setError] = useState<string>()
     const [loaded, setLoaded] = useState<number>(initialLoaded)
     const [total, setTotal] = useState<number>(initialTotal)
     const [update, setUpdate] = useState<number>(initialUpdate)
-    
+
     // Interactions
     const [toggle, setToggle] = useState(false)
     const [selected, setSelected] = useState<string[]>(props.selected)
@@ -192,43 +329,42 @@ export const FileView3D = (props: { path: string, mouse: boolean, highlighted?: 
     // EFFECTS
 
     useEffect(() => {
-        if (props.path) {
+        const stream = Boolean(props.path && (props.path.toLowerCase().endsWith('.ldr') || props.path.toLowerCase().endsWith('.mpd')))
+        if (stream) {
             setLoaded(LDRAW_LOADED_CACHE[props.path])
             setTotal(LDRAW_TOTAL_CACHE[props.path])
             setUpdate(Date.now())
-            return trackLDrawModel(props.path, (_part, loaded, total) => {
-                setLoaded(loaded)
-                setTotal(total)
+            return trackLDrawModel(props.path, (_part, loadedCount, totalCount) => {
+                setLoaded(loadedCount)
+                setTotal(totalCount)
                 setUpdate(Date.now())
             })
         } else {
+            setLoaded(undefined)
+            setTotal(undefined)
+            setUpdate(Date.now())
             return () => {/**/}
         }
     }, [props.path])
-    
+
     useEffect(() => {
         let exec = true
+        setError(undefined)
         if (props.path) {
-            setGroup(undefined)
-            if (props.path.endsWith('.stl')) {
-                getSTLModel(props.path).then(group => exec && setGroup(group))
-            } else if (props.path.endsWith('.ply')) {
-                getPLYModel(props.path).then(group => exec && setGroup(group))
-            } else if (props.path.endsWith('.dae')) {
-                getColladaModel(props.path).then(group => exec && setGroup(group))
-            } else if (props.path.endsWith('.fbx')) {
-                getFBXModel(props.path).then(group => exec && setGroup(group))
-            } else if (props.path.endsWith('.glb')) {
-                getGLTFModel(props.path).then(model => exec && setGroup(model.scene))
-            } else if (props.path.endsWith('.ldr') || props.path.endsWith('.mpd')) {
-                getLDrawModel(props.path).then(group => exec && setGroup(group))
-            } else if (props.path.endsWith('.ldraw-model')) {
-                getCustomLDrawModel(props.path).then(group => exec && setGroup(group))
-            } else if (props.path.endsWith('.FCStd')) {
-                getFreeCADModel(props.path).then(group => exec && setGroup(group))
-            } else if (props.path.endsWith('.stp') || props.path.endsWith('.step')) {
-                getSTEPModel(props.path).then(group => exec && setGroup(group))
-            }
+            setGroup(getCachedGroup(props.path))
+            loadModelByPath(props.path)
+                .then(loadedGroup => {
+                    if (exec) {
+                        setGroup(loadedGroup)
+                    }
+                })
+                .catch(err => {
+                    console.error(`Failed to load 3D model "${props.path}":`, err)
+                    if (exec) {
+                        setGroup(undefined)
+                        setError(err instanceof Error ? err.message : String(err))
+                    }
+                })
         } else {
             setGroup(undefined)
         }
@@ -236,8 +372,10 @@ export const FileView3D = (props: { path: string, mouse: boolean, highlighted?: 
     }, [props.path])
 
     useEffect(() => { setSelected(props.selected) }, [props.selected])
-    
+
     // RETURN
+
+    const progressPercent = total > 0 ? Math.floor(loaded / total * 100) : 0
 
     return (
         <div className={`widget file_view_3d ${toggle ? 'toggle' : ''}`}>
@@ -250,17 +388,17 @@ export const FileView3D = (props: { path: string, mouse: boolean, highlighted?: 
                     ) : (
                         <ModelGraph model={group} highlighted={props.highlighted} marked={props.marked} selected={selected} over={over} out={out} click={props.click}/>
                     )}
-                    
+
                     {loaded != total ? (
                         <ModelView3D model={group} update={update}/>
                     ) : (
                         <ModelView3D model={group} update={update} highlighted={props.highlighted} marked={props.marked} selected={selected} onMouseOver={over} onMouseOut={out} onClick={props.click}/>
                     )}
-                    
+
                     {loaded != total && (
                         <div className='progress_bar'>
-                            <div className='indicator' style={{width: `${Math.floor(loaded / total * 100)}%`}}></div>
-                            <div className='text'>{Math.floor(loaded / total * 100)}%</div>
+                            <div className='indicator' style={{width: `${progressPercent}%`}}></div>
+                            <div className='text'>{progressPercent}%</div>
                         </div>
                     )}
 
@@ -268,10 +406,15 @@ export const FileView3D = (props: { path: string, mouse: boolean, highlighted?: 
                         <span/>
                     </a>
                 </>
+            ) : error ? (
+                <div className='position center error' role='alert' style={{ textAlign: 'center', padding: '1em', maxWidth: '24em' }}>
+                    <ConflictIcon className='icon medium' title='Model load error'/>
+                    <p>Unable to load 3D model.</p>
+                </div>
             ) : (
                 <img src={LoadIcon} className='icon medium position center animation spin'/>
             )}
         </div>
     )
-    
+
 }

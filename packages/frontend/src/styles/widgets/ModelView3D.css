@@ -5,9 +5,13 @@ div.widget.model_view_3d {
     background-color: rgb(215,215,215);
 
     outline: none;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
 }
 div.widget.model_view_3d > canvas {
     background-image: linear-gradient(rgba(0,0,0,00), rgba(0,0,0,0.05), rgba(0,0,0,0.15), rgba(0,0,0,0.4));
 
     outline: none;
+    touch-action: none;
 }

@@ -1,9 +1,9 @@
 import * as React from 'react'
 import { Redirect } from 'react-router'
 
-import { DESKTOP, LINUX, MAC, WINDOWS } from '../../platform'
 import { AuthContext } from '../../contexts/Auth'
 import { useAsyncHistory } from '../../hooks/history'
+import { DESKTOP, LINUX, MAC, WINDOWS } from '../../platform'
 import { LegalFooter } from '../snippets/LegalFooter'
 
 import AuthIcon from '/src/images/auth.png'

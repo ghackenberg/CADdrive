@@ -3,11 +3,11 @@ import { Link } from 'react-router-dom'
 
 import { UserRead } from 'productboard-common'
 
+import { LoadingView } from './Loading'
 import { useUsers } from '../../hooks/list'
 import { LegalFooter } from '../snippets/LegalFooter'
 import { Column, Table } from '../widgets/Table'
 import { UserPictureWidget } from '../widgets/UserPicture'
-import { LoadingView } from './Loading'
 
 import UserIcon from '/src/images/user.png'
 

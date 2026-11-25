@@ -47,7 +47,10 @@ async function bootstrap() {
         limit: '5mb', extended: true
     }))
     rest.use(compression({
-        filter: request => request.url.endsWith('.ldr') || request.url.endsWith('.mpd')
+        filter: request => {
+            const path = request.url.split('?')[0]
+            return path.endsWith('.ldr') || path.endsWith('.mpd') || path.endsWith('.ldraw-model') || path.endsWith('.ldraw-delta')
+        }
     }))
     rest.use((request: Request, _response: Response, next: NextFunction) => {
         console.log(new Date(), request.url)
@@ -93,7 +96,6 @@ async function fix() {
                 const image = await renderLDraw(model, 1000, 1000)
                 await updateImage(version.productId, version.versionId, image)
             } else if (version.modelType == 'ldraw-model') {
-                console.log(file)
                 const model = readFileSync(file, 'utf-8')
                 const image = await renderCustomLDraw(model, 1000, 1000)
                 await updateImage(version.productId, version.versionId, image)

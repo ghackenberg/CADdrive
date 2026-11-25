@@ -10,6 +10,8 @@ public
 
 bin
 
+bin-test
+
 database.sqlite
 
 *.jwk

@@ -11,6 +11,21 @@ import { STLLoader } from 'three/examples/jsm/loaders/STLLoader'
 
 import { parseCustomLDrawModel } from 'productboard-ldraw'
 
+type HeadlessGLContext = ReturnType<typeof gl>
+
+interface HeadlessCanvas {
+    width: number
+    height: number
+    style: { touchAction: string }
+    getContext: () => HeadlessGLContext
+    addEventListener: () => void
+    removeEventListener: () => void
+}
+
+interface LDrawLoaderParseable {
+    parse: (data: string, onLoad: (group: Group) => void, onError?: (error: unknown) => void) => void
+}
+
 function initializeScene() {
     const ambient_light = new AmbientLight(0xffffff, 0.5)
     const directional_light = new DirectionalLight(0xffffff, 1)
@@ -29,8 +44,7 @@ function initializeCamera(aspect = 1, near = 1, far = 1) {
     return camera
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function initializeCanvas(context: any, width = 1, height = 1) {
+function initializeCanvas(context: HeadlessGLContext, width = 1, height = 1): HeadlessCanvas {
     return {
         width,
         height,
@@ -49,17 +63,22 @@ function initializeCanvas(context: any, width = 1, height = 1) {
     }
 }
 
-function initializeContext(width = 1, height = 1) {
+function initializeContext(width = 1, height = 1): HeadlessGLContext {
     return gl(width, height, { preserveDrawingBuffer: true })
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function initializeRenderer(canvas: any, context: any) {
+function initializeRenderer(canvas: HeadlessCanvas, context: HeadlessGLContext) {
     const antialias = true
     const alpha = true
     const logarithmicDepthBuffer = true
     
-    const renderer = new WebGLRenderer({ antialias, alpha, logarithmicDepthBuffer, canvas, context })
+    const renderer = new WebGLRenderer({
+        antialias,
+        alpha,
+        logarithmicDepthBuffer,
+        canvas: canvas as unknown as HTMLCanvasElement,
+        context
+    })
     renderer.outputEncoding = sRGBEncoding
     renderer.toneMapping = ACESFilmicToneMapping
 
@@ -89,8 +108,7 @@ function reset(model: Group, camera: PerspectiveCamera, orbit: OrbitControls) {
     orbit.reset()
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const TASKS: { model: Group, width: number, height: number, resolve: (value: Jimp) => void, reject: (reason?: any) => void }[] = []
+const TASKS: { model: Group, width: number, height: number, resolve: (value: Jimp) => void, reject: (reason?: unknown) => void }[] = []
 
 let THREAD: NodeJS.Timeout
 
@@ -128,8 +146,10 @@ function renderNext() {
     const buffer = new Uint8Array(width * height * 4)
     context.readPixels(0, 0, width, height, context.RGBA, context.UNSIGNED_BYTE, buffer)
 
-    // Destroy context
-    context.getExtension('STACKGL_destroy_context').destroy()
+    // Destroy context and dispose renderer
+    renderer.dispose()
+    orbit.dispose()
+    context.getExtension('STACKGL_destroy_context')?.destroy()
 
     // Write image
     new Jimp(width, height, (error, image) => {
@@ -188,13 +208,12 @@ export async function renderLDraw(model: string, width: number, height: number) 
     }
     await MATERIAL_LOADING
     return new Promise<Jimp>((resolve, reject) => {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (LDRAW_LOADER as any).parse(model, (group: Group) => {
+        (LDRAW_LOADER as unknown as LDrawLoaderParseable).parse(model, (group: Group) => {
             // Fix coordinates
             group.rotation.x = Math.PI
             // Render and resolve/reject
             render(group, width, height).then(resolve).catch(reject)
-        })
+        }, reject)
     })
 }
 
@@ -202,7 +221,6 @@ export async function renderCustomLDraw(model: string, width: number, height: nu
     if (!MATERIAL_LOADING) {
         MATERIAL_LOADING = LDRAW_LOADER.preloadMaterials('LDConfig.ldr')
     }
-    console.log(model)
     const group = await parseCustomLDrawModel(LDRAW_LOADER, MATERIAL_LOADING, model)
     return await render(group, width, height)
 }

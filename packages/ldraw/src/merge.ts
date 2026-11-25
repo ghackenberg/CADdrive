@@ -1,0 +1,364 @@
+import { selectCleanup } from './main'
+import { AbstractOperation, ColorOperation, DeleteOperation } from './operation'
+
+export interface VersionLike {
+    versionId: string
+    major: number
+    minor: number
+    patch: number
+    modelType?: string
+    deltaType?: string | null
+}
+
+export interface MergeStep {
+    operation: AbstractOperation
+    isBase: boolean
+    isConflict: boolean
+    conflictId: string | null
+    disabled: boolean
+    sourceVersionId: string
+}
+
+export interface MergeConflict {
+    conflictId: string
+    partIds: string[]
+    types: string[]
+    operations: AbstractOperation[]
+    versionIds: string[]
+}
+
+export interface MergePlan {
+    steps: MergeStep[]
+    conflicts: MergeConflict[]
+    baseCount: number
+    compatibleCount: number
+    versionIds: string[]
+}
+
+export function formatSemVer(version: Pick<VersionLike, 'major' | 'minor' | 'patch'>): string {
+    return `${version.major}.${version.minor}.${version.patch}`
+}
+
+export function findVersionForOperation<T extends VersionLike>(operationVersionId: string | null | undefined, versions: T[] | undefined): T | undefined {
+    if (!operationVersionId || !versions || versions.length === 0) {
+        return undefined
+    }
+    const byId = versions.find(v => v.versionId === operationVersionId)
+    if (byId) {
+        return byId
+    }
+    const parts = operationVersionId.split('.')
+    if (parts.length !== 3) {
+        return undefined
+    }
+    const major = Number(parts[0])
+    const minor = Number(parts[1])
+    const patch = Number(parts[2])
+    if (Number.isNaN(major) || Number.isNaN(minor) || Number.isNaN(patch)) {
+        return undefined
+    }
+    return versions.find(v => v.major === major && v.minor === minor && v.patch === patch)
+}
+
+export function getVersionColorHSL(
+    operationVersionId: string | null | undefined,
+    colorMap: { [versionId: string]: number } | undefined,
+    versions: VersionLike[] | undefined
+): string {
+    if (!operationVersionId || !colorMap || !versions) {
+        return 'rgb(60, 60, 60)'
+    }
+    const matched = findVersionForOperation(operationVersionId, versions)
+    if (!matched || !(matched.versionId in colorMap)) {
+        return 'rgb(60, 60, 60)'
+    }
+    return `hsl(${colorMap[matched.versionId]}, 50%, 50%)`
+}
+
+export function validateVersionsForMerge(versions: VersionLike[]): { valid: boolean, reason?: string } {
+    if (!versions || versions.length < 2) {
+        return { valid: false, reason: 'Select at least two versions to merge.' }
+    }
+    const invalid = versions.filter(v => v.modelType !== 'ldraw-model' || v.deltaType !== 'ldraw-delta')
+    if (invalid.length > 0) {
+        const labels = invalid.map(v => `${formatSemVer(v)} (${v.modelType || 'unknown'})`).join(', ')
+        return { valid: false, reason: `Only versions created with the 3D editor (ldraw-delta) can be merged. Incompatible: ${labels}` }
+    }
+    return { valid: true }
+}
+
+export function computeNextSemVer(
+    versions: Pick<VersionLike, 'major' | 'minor' | 'patch'>[],
+    relative: Pick<VersionLike, 'major' | 'minor' | 'patch'> | null | undefined,
+    bump: 'major' | 'minor' | 'patch'
+): { major: number, minor: number, patch: number } {
+    let major = relative ? relative.major : 0
+    let minor = relative && (bump === 'minor' || bump === 'patch') ? relative.minor : 0
+    let patch = relative && bump === 'patch' ? relative.patch : 0
+
+    for (const version of versions) {
+        if (bump === 'major' && version.major === major) {
+            major++
+        } else if (bump === 'minor' && version.major === major && version.minor === minor) {
+            minor++
+        } else if (bump === 'patch' && version.major === major && version.minor === minor && version.patch === patch) {
+            patch++
+        }
+    }
+
+    return { major, minor, patch }
+}
+
+export function correctColorChanges(operationList: AbstractOperation[]): AbstractOperation[] {
+    const partColorMap = new Map<string, string>()
+    const result: AbstractOperation[] = []
+
+    for (const operation of operationList) {
+        if (operation.type === 'insert') {
+            const insertOp = operation as AbstractOperation & { id: string[], color: string[] }
+            for (let i = 0; i < insertOp.id.length; i++) {
+                partColorMap.set(insertOp.id[i], insertOp.color[i])
+            }
+            result.push(operation.cloneWithMeta())
+        } else if (operation.type === 'delete') {
+            const deleteOp = operation as DeleteOperation
+            const correctedColors = deleteOp.id.map((partId, i) => partColorMap.get(partId) ?? deleteOp.color[i])
+            result.push(new DeleteOperation(
+                deleteOp.operationId,
+                deleteOp.userId,
+                deleteOp.versionId,
+                deleteOp.timestamp,
+                [...deleteOp.id],
+                [...deleteOp.part],
+                correctedColors,
+                deleteOp.position.map(p => p.clone()),
+                deleteOp.rotation.map(r => r.clone())
+            ))
+        } else if (operation.type === 'color change') {
+            const colorOp = operation as ColorOperation
+            const correctedOldColors = colorOp.id.map((partId, i) => {
+                const known = partColorMap.get(partId) ?? colorOp.oldcolor[i]
+                partColorMap.set(partId, colorOp.newcolor)
+                return known
+            })
+            result.push(new ColorOperation(
+                colorOp.operationId,
+                colorOp.userId,
+                colorOp.versionId,
+                colorOp.timestamp,
+                [...colorOp.id],
+                correctedOldColors,
+                colorOp.newcolor
+            ))
+        } else {
+            result.push(operation.cloneWithMeta())
+        }
+    }
+
+    return result
+}
+
+function operationsConflict(a: AbstractOperation, b: AbstractOperation): boolean {
+    const idsA = a.getIds()
+    const idsB = b.getIds()
+    const sharesPart = idsA.some(id => idsB.includes(id))
+    if (!sharesPart) {
+        return false
+    }
+    if (a.type === 'color change' || b.type === 'color change') {
+        return a.type === b.type || a.type === 'delete' || b.type === 'delete'
+    }
+    return ['move', 'rotate', 'delete', 'insert'].includes(a.type) && ['move', 'rotate', 'delete', 'insert'].includes(b.type)
+}
+
+export function createMergePlan(versionOperations: AbstractOperation[][]): MergePlan {
+    if (!versionOperations || versionOperations.length === 0) {
+        return { steps: [], conflicts: [], baseCount: 0, compatibleCount: 0, versionIds: [] }
+    }
+
+    let commonOperations = versionOperations[0].filter(op => op.type !== 'select').map(op => op.cloneWithMeta())
+    for (let index = 1; index < versionOperations.length; index++) {
+        const nextList = versionOperations[index]
+        const nextCommon: AbstractOperation[] = []
+        for (const op of nextList) {
+            if (op.type === 'select') {
+                continue
+            }
+            const found = commonOperations.find(candidate => candidate.operationId === op.operationId)
+            if (found) {
+                nextCommon.push((found.versionId || '') < (op.versionId || '') ? found : op.cloneWithMeta())
+            }
+        }
+        commonOperations = nextCommon
+    }
+
+    const steps: MergeStep[] = commonOperations.map(op => ({
+        operation: op,
+        isBase: true,
+        isConflict: false,
+        conflictId: null,
+        disabled: false,
+        sourceVersionId: op.versionId
+    }))
+
+    const seenOpIds = new Set<string>(commonOperations.map(op => op.operationId))
+    const branchOpsByBranch: AbstractOperation[][] = versionOperations.map(ops =>
+        ops.filter(op => op.type !== 'select' && !seenOpIds.has(op.operationId)).map(op => op.cloneWithMeta())
+    )
+
+    const conflicts: MergeConflict[] = []
+    const conflictMap = new Map<string, string>()
+
+    for (let i = 0; i < branchOpsByBranch.length; i++) {
+        for (const opA of branchOpsByBranch[i]) {
+            for (let j = i + 1; j < branchOpsByBranch.length; j++) {
+                for (const opB of branchOpsByBranch[j]) {
+                    if (operationsConflict(opA, opB)) {
+                        const existingId = conflictMap.get(opA.operationId) || conflictMap.get(opB.operationId)
+                        const conflictId = existingId || `conflict-${conflicts.length + 1}`
+                        let conflict = conflicts.find(c => c.conflictId === conflictId)
+                        if (!conflict) {
+                            conflict = { conflictId, partIds: [], types: [], operations: [], versionIds: [] }
+                            conflicts.push(conflict)
+                        }
+                        for (const op of [opA, opB]) {
+                            if (!conflict.operations.some(existing => existing.operationId === op.operationId)) {
+                                conflict.operations.push(op)
+                            }
+                            for (const pid of op.getIds()) {
+                                if (!conflict.partIds.includes(pid)) {
+                                    conflict.partIds.push(pid)
+                                }
+                            }
+                            if (!conflict.types.includes(op.type)) {
+                                conflict.types.push(op.type)
+                            }
+                            if (op.versionId && !conflict.versionIds.includes(op.versionId)) {
+                                conflict.versionIds.push(op.versionId)
+                            }
+                            conflictMap.set(op.operationId, conflictId)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    const versionOrder: string[] = []
+    for (const ops of branchOpsByBranch) {
+        for (const op of ops) {
+            if (seenOpIds.has(op.operationId)) {
+                continue
+            }
+            seenOpIds.add(op.operationId)
+            if (op.versionId && !versionOrder.includes(op.versionId)) {
+                versionOrder.push(op.versionId)
+            }
+            const conflictId = conflictMap.get(op.operationId) ?? null
+            const conflict = conflictId ? conflicts.find(c => c.conflictId === conflictId) : undefined
+            const isPrimaryChoice = !conflict || conflict.operations[0]?.operationId === op.operationId
+            steps.push({
+                operation: op,
+                isBase: false,
+                isConflict: Boolean(conflictId),
+                conflictId,
+                disabled: conflictId ? !isPrimaryChoice : false,
+                sourceVersionId: op.versionId
+            })
+        }
+    }
+
+    const baseCount = commonOperations.length
+    const compatibleCount = steps.filter(step => !step.isConflict).length
+
+    return {
+        steps,
+        conflicts,
+        baseCount,
+        compatibleCount,
+        versionIds: versionOrder
+    }
+}
+
+export function resolveMergeConflict(plan: MergePlan, conflictId: string, keepOperationIds: string[]): MergePlan {
+    const keepSet = new Set(keepOperationIds)
+    const steps = plan.steps.map(step => {
+        if (step.conflictId !== conflictId || step.isBase) {
+            return step
+        }
+        return {
+            ...step,
+            disabled: !keepSet.has(step.operation.operationId)
+        }
+    })
+    return { ...plan, steps }
+}
+
+export function toggleMergeStep(plan: MergePlan, operationId: string, enabled: boolean): MergePlan {
+    const steps = plan.steps.map(step => {
+        if (step.operation.operationId !== operationId || step.isBase) {
+            return step
+        }
+        return { ...step, disabled: !enabled }
+    })
+    return { ...plan, steps }
+}
+
+export function moveMergeStep(plan: MergePlan, fromIndex: number, toIndex: number, allowMoveInsideVersions = false): MergePlan {
+    if (fromIndex < 0 || toIndex < 0 || fromIndex >= plan.steps.length || toIndex >= plan.steps.length || fromIndex === toIndex) {
+        return plan
+    }
+    const moving = plan.steps[fromIndex]
+    const target = plan.steps[toIndex]
+    if (moving.isBase || target.isBase) {
+        return plan
+    }
+    if (!allowMoveInsideVersions && moving.sourceVersionId === target.sourceVersionId) {
+        return plan
+    }
+    const nextSteps = [...plan.steps]
+    const [removed] = nextSteps.splice(fromIndex, 1)
+    nextSteps.splice(toIndex, 0, removed)
+    return { ...plan, steps: nextSteps }
+}
+
+export function finalizeMergedOperations(plan: MergePlan, userId: string, targetSemVer: string): AbstractOperation[] {
+    const activeOps = plan.steps
+        .filter(step => !step.disabled)
+        .map(step => step.operation.cloneWithMeta())
+
+    const cleaned = selectCleanup(correctColorChanges(activeOps), userId)
+
+    let useNewVersion = false
+    let lastMajor = 0
+    let lastMinor = 0
+    let lastPatch = 0
+
+    return cleaned.map(op => {
+        const cloned = op.cloneWithMeta()
+        if (!cloned.versionId || useNewVersion) {
+            cloned.versionId = targetSemVer
+            return cloned
+        }
+        const parts = cloned.versionId.split('.')
+        const currentMajor = Number(parts[0])
+        const currentMinor = Number(parts[1])
+        const currentPatch = Number(parts[2])
+        if (Number.isNaN(currentMajor) || Number.isNaN(currentMinor) || Number.isNaN(currentPatch)) {
+            cloned.versionId = targetSemVer
+            return cloned
+        }
+        if (
+            currentMajor < lastMajor ||
+            (currentMajor === lastMajor && currentMinor < lastMinor) ||
+            (currentMajor === lastMajor && currentMinor === lastMinor && currentPatch < lastPatch)
+        ) {
+            useNewVersion = true
+            cloned.versionId = targetSemVer
+        }
+        lastMajor = currentMajor
+        lastMinor = currentMinor
+        lastPatch = currentPatch
+        return cloned
+    })
+}

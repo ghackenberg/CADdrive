@@ -32,9 +32,10 @@
         "directory": "packages/ldraw"
     },
     "scripts": {
-        "clean": "rm -rf bin",
+        "clean": "rm -rf bin bin-test",
         "build": "tsc",
-        "lint": "eslint src",
+        "lint": "eslint src test",
+        "test": "tsc -p tsconfig.test.json && node -e \"require('fs').writeFileSync('bin-test/package.json', '{\\\"type\\\":\\\"commonjs\\\"}')\" && node --test bin-test/test/**/*.test.js",
         "loc": "sloc src"
     }
 }

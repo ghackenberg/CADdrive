@@ -17,6 +17,7 @@
         "allowUnusedLabels": false,
         "noUncheckedIndexedAccess": true,
         "noPropertyAccessFromIndexSignature": true,
+        "skipLibCheck": true,
         "sourceMap": true
     }
 }

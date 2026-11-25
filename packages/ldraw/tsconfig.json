@@ -4,5 +4,6 @@
         "rootDir": "src",
         "outDir": "bin",
         "lib": ["ES2015", "DOM"]
-    }
+    },
+    "include": ["src/**/*.ts"]
 }

@@ -1,4 +1,4 @@
-import { BlobReader, Entry, TextWriter, Uint8ArrayWriter, ZipReader } from '@zip.js/zip.js'
+import { BlobReader, FileEntry, TextWriter, Uint8ArrayWriter, ZipReader } from '@zip.js/zip.js'
 import { BufferGeometry, Color, EdgesGeometry, Group, LineBasicMaterial, LineSegments, Mesh, MeshStandardMaterial, Object3D, Vector3 } from 'three'
 import { GLTF, GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader'
 
@@ -58,7 +58,7 @@ export class FreeCADObject {
 export async function parseFreeCADModel(data: ReadableStream | BlobReader, brep2Glb: (content: string) => Promise<Uint8Array>) {
     // Data stuctures
     const colors: {[name: string]: MeshStandardMaterial[]} = {}
-    const breps: {[name: string]: Entry} = {}
+    const breps: {[name: string]: FileEntry} = {}
     // Main document
     let doc: FreeCADDocument
     let guiDoc: Document
@@ -66,24 +66,28 @@ export async function parseFreeCADModel(data: ReadableStream | BlobReader, brep2
     const reader = new ZipReader(data)
     const entries = await reader.getEntries()
     for (const entry of entries) {
-        if (entry.filename == 'Document.xml') {
+        if (entry.directory) {
+            continue
+        }
+        const fileEntry = entry as FileEntry
+        if (fileEntry.filename == 'Document.xml') {
             // Read document
             const writer = new TextWriter()
-            const content = await entry.getData(writer)
+            const content = await fileEntry.getData(writer)
             const parser = new DOMParser()
             const document = parser.parseFromString(content, 'application/xml')
             doc = parseFCStdDocument(document)
-        } else if (entry.filename == 'GuiDocument.xml') {
+        } else if (fileEntry.filename == 'GuiDocument.xml') {
             // Read GUI document
             const writer = new TextWriter()
-            const content = await entry.getData(writer)
+            const content = await fileEntry.getData(writer)
             const parser = new DOMParser()
             guiDoc = parser.parseFromString(content, 'application/xml')
-        } else if (entry.filename.startsWith('DiffuseColor')) {
+        } else if (fileEntry.filename.startsWith('DiffuseColor')) {
             // Read color specification
             const writer = new Uint8ArrayWriter()
-            const content = await entry.getData(writer)
-            colors[entry.filename] = []
+            const content = await fileEntry.getData(writer)
+            colors[fileEntry.filename] = []
             for (let i = 1; i < content.length / 4; i++) {
                 const a = content[i * 4 + 0]
                 const b = content[i * 4 + 1]
@@ -92,11 +96,11 @@ export async function parseFreeCADModel(data: ReadableStream | BlobReader, brep2
                 //console.log(entry.filename, r, g, b, a)
                 const color = new Color(r / 255, g / 255, b / 255)
                 const material = new MeshStandardMaterial({ color, opacity: a / 255 })
-                colors[entry.filename].push(material)
+                colors[fileEntry.filename].push(material)
             }
-        } else if (entry.filename.endsWith('.brp')) {
+        } else if (fileEntry.filename.endsWith('.brp')) {
             // Remember brep entry
-            breps[entry.filename] = entry
+            breps[fileEntry.filename] = fileEntry
         }
     }
     await reader.close()
@@ -345,7 +349,7 @@ function parseFCStdGuiDocument(data: Document, doc: FreeCADDocument) {
     }
 }
 
-async function convertFCObject(obj: FreeCADObject, colors: {[name: string]: MeshStandardMaterial[]}, breps: {[name: string]: Entry}, brep2Glb: (content: string) => Promise<Uint8Array>) {
+async function convertFCObject(obj: FreeCADObject, colors: {[name: string]: MeshStandardMaterial[]}, breps: {[name: string]: FileEntry}, brep2Glb: (content: string) => Promise<Uint8Array>) {
     const container = new Group()
     container.name = obj.label
     if (obj.placement) {

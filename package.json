@@ -44,10 +44,11 @@
         "packages/gateway"
     ],
     "scripts": {
-        "clean": "workspaces-run -- npm run clean",
-        "build": "workspaces-run -- npm run build",
-        "lint": "workspaces-run -- npm run lint",
-        "loc": "workspaces-run -- npm run loc",
+        "clean": "npm run clean --workspaces",
+        "build": "npm run build --workspaces",
+        "lint": "npm run lint --workspaces",
+        "test": "npm run test --workspaces --if-present",
+        "loc": "npm run loc --workspaces",
         "dev": "workspaces-run --parallel --ignore=\"productboard-{ldraw,brep,freecad,codeaster,common,database}\" -- npm run dev",
         "start": "workspaces-run --parallel --ignore=\"productboard-{ldraw,brep,freecad,codeaster,common,database}\" -- npm run start",
         "migration:generate": "workspaces-run --only=\"productboard-database\" -- npm run migration:generate",

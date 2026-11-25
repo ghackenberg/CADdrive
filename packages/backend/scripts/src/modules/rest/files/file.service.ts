@@ -1,29 +1,46 @@
-import { existsSync, writeFileSync, createReadStream, readFileSync, statSync } from 'fs'
+import { createReadStream, existsSync, readFileSync, statSync, writeFileSync } from 'fs'
+import { resolve, sep } from 'path'
 
-import { Injectable, NotFoundException, StreamableFile } from '@nestjs/common'
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException, StreamableFile } from '@nestjs/common'
 
 import { FileREST } from 'productboard-common'
 
 import { packLDrawText } from '../../../functions/pack'
 
+const UPLOADS_ROOT = resolve('./uploads')
+
+export function resolveSafeUploadPath(fileId: string, rootDir = UPLOADS_ROOT): string {
+    if (!fileId || fileId.includes('\0') || fileId.includes('/') || fileId.includes('\\') || fileId.includes('..')) {
+        throw new BadRequestException('Invalid file identifier')
+    }
+    const resolvedRoot = resolve(rootDir)
+    const targetPath = resolve(resolvedRoot, fileId)
+    if (!targetPath.startsWith(`${resolvedRoot}${sep}`)) {
+        throw new ForbiddenException('Access denied')
+    }
+    return targetPath
+}
+
 @Injectable()
 export class FileService implements FileREST<StreamableFile> {
     async getFile(fileId: string): Promise<StreamableFile> {
+        const targetPath = resolveSafeUploadPath(fileId)
         if (fileId.endsWith('-packed.ldr')) {
-            if (!existsSync(`./uploads/${fileId}`)) {
-                const original = `./uploads/${fileId.substring(0, fileId.lastIndexOf('-packed.ldr'))}.ldr`
-                if (!existsSync(original)) {
+            if (!existsSync(targetPath)) {
+                const baseName = `${fileId.substring(0, fileId.lastIndexOf('-packed.ldr'))}.ldr`
+                const originalPath = resolveSafeUploadPath(baseName)
+                if (!existsSync(originalPath)) {
                     throw new NotFoundException()
                 }
-                writeFileSync(`./uploads/${fileId}`, packLDrawText(readFileSync(original, { encoding: 'utf-8' })))
+                writeFileSync(targetPath, packLDrawText(readFileSync(originalPath, { encoding: 'utf-8' })))
             }
-            const stats = statSync(`./uploads/${fileId}`)
-            return new StreamableFile(createReadStream(`./uploads/${fileId}`), { length: stats.size })
+            const stats = statSync(targetPath)
+            return new StreamableFile(createReadStream(targetPath), { length: stats.size })
         } else {
-            if (!existsSync(`./uploads/${fileId}`)) {
+            if (!existsSync(targetPath)) {
                 throw new NotFoundException()
             }
-            return new StreamableFile(createReadStream(`./uploads/${fileId}`))
+            return new StreamableFile(createReadStream(targetPath))
         }
     }
 }

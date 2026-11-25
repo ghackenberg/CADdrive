@@ -1,6 +1,6 @@
-import initOpenCascade from 'opencascade.js'
+import { initOpenCascade } from 'opencascade.js'
 
-const OCCT = initOpenCascade()
+const OCCT = initOpenCascade({})
 
 OCCT.then(() => console.log('OpenCascade.js initialized!'))
 

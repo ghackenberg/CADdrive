@@ -24,6 +24,12 @@ export default {
         alias: {
             'three': resolve('../../node_modules/three')
         },
+        fallback: {
+            'child_process': false,
+            'crypto': false,
+            'fs': false,
+            'path': false
+        },
         extensions: ['.ts', '.js'],
     },
     output: {

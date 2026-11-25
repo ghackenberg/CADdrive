@@ -1,66 +1,98 @@
-import { Box3, BoxHelper, Euler, Group, LineBasicMaterial, LineSegments, Mesh, MeshStandardMaterial, Vector3 } from "three"
-import { LDrawLoader } from "three/examples/jsm/loaders/LDrawLoader"
+import { Box3, BoxHelper, Euler, Group, LineBasicMaterial, LineSegments, Mesh, Object3D, Vector3 } from "three"
+import type { LDrawLoader } from "three/examples/jsm/loaders/LDrawLoader"
 
-import { selectbyId, unselectbyId, updateBox, updateHelper } from "./main"
+import { applyEdgeMaterial, applyStandardMaterial, disposeObjectResources, findEditableObjectById, parseLDrawSnippet, selectbyId, unselectbyId, updateBox, updateHelper } from "./main"
 
 export abstract class AbstractOperation {
     constructor(public type: string, public operationId: string, public userId: string, public versionId: string, public timestamp: number) {
         // empty
     }
-    abstract undo(model: Group, LDRAW_LOADER: LDrawLoader): Promise<void>
-    abstract redo(model: Group, LDRAW_LOADER: LDrawLoader): Promise<void>
+    abstract undo(model: Group, ldrawLoader: LDrawLoader): Promise<void>
+    abstract redo(model: Group, ldrawLoader: LDrawLoader): Promise<void>
     abstract operatesWithId(id: string): boolean
     abstract getIds(): string[]
+    abstract cloneWithMeta(overrides?: Partial<Pick<AbstractOperation, 'operationId' | 'userId' | 'versionId' | 'timestamp'>>): AbstractOperation
+}
+
+function getManipulator(model: Group): Group | undefined {
+    return model.children.find(obj => obj.name === 'manipulator') as Group | undefined
+}
+
+function getBoxHelper(model: Group): BoxHelper | undefined {
+    return model.children.find(obj => obj.name === 'box') as BoxHelper | undefined
 }
 
 export class InsertOperation extends AbstractOperation {
     constructor(operationId: string, userId: string, versionId: string, timestamp: number, public id: string[], public part: string[], public color: string[], public position: Vector3[], public rotation: Euler[]) {
         super('insert', operationId, userId, versionId, timestamp)
     }
+
     override async undo(model: Group): Promise<void> {
         unselectbyId(model, this.id)
 
         for (const element of this.id) {
-            model.remove(model.children.find(obj => obj.userData['id'] == element))
+            const target = findEditableObjectById(model, element)
+            if (target) {
+                (target.parent || model).remove(target)
+                disposeObjectResources(target)
+            }
         }
-        const manipulator = model.children.find(obj => obj.name == 'manipulator') as Group
+        const manipulator = getManipulator(model)
         if (manipulator) {
             manipulator.visible = false
         }
-        updateHelper(model, this.id)
+        updateHelper(model, [])
     }
-    override async redo(model: Group, LDRAW_LOADER: LDrawLoader): Promise<void> {
+
+    override async redo(model: Group, ldrawLoader: LDrawLoader): Promise<void> {
         unselectbyId(model, this.id)
 
-        for (const index in this.id) {
-            await new Promise<void>(resolve => {
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                (LDRAW_LOADER as any).parse(`1 ${this.color[index]} 0 0 0 1 0 0 0 1 0 0 0 1 ${this.part[index]}`, (subgroup: Group) => {
-                    for (const part of subgroup.children) {
-                        const copy = part.clone(true)
-                        copy.userData['id'] = this.id[index]
-                        
-                        copy.position.set(this.position[index].x,this.position[index].y,this.position[index].z)
-                        copy.rotation.set(this.rotation[index].x, this.rotation[index].y, this.rotation[index].z)
-                        model.add(copy)
-                    }
-                    resolve()
-                })
-            })
-        } 
+        const parsedGroups = await Promise.all(
+            this.id.map((_, index) =>
+                parseLDrawSnippet(ldrawLoader, `1 ${this.color[index]} 0 0 0 1 0 0 0 1 0 0 0 1 ${this.part[index]}`)
+            )
+        )
+
+        for (let index = 0; index < this.id.length; index++) {
+            const subgroup = parsedGroups[index]
+            for (const part of subgroup.children) {
+                const copy = part.clone(true)
+                copy.userData['id'] = this.id[index]
+                copy.position.set(this.position[index].x, this.position[index].y, this.position[index].z)
+                copy.rotation.set(this.rotation[index].x, this.rotation[index].y, this.rotation[index].z, this.rotation[index].order)
+                model.add(copy)
+            }
+        }
         selectbyId(model, this.id)
-        updateHelper(model, this.id) 
-        const manipulator = model.children.find(obj => obj.name == 'manipulator') as Group
-        if (manipulator) {
-            manipulator.position.set(this.position[this.position.length - 1].x, this.position[this.position.length - 1].y, this.position[this.position.length - 1].z)
+        updateHelper(model, this.id)
+        const manipulator = getManipulator(model)
+        if (manipulator && this.position.length > 0) {
+            const lastPos = this.position[this.position.length - 1]
+            manipulator.position.set(lastPos.x, lastPos.y, lastPos.z)
             manipulator.visible = true
         }
     }
+
     override operatesWithId(id: string): boolean {
         return this.id.includes(id)
     }
+
     override getIds(): string[] {
         return this.id
+    }
+
+    override cloneWithMeta(overrides?: Partial<Pick<AbstractOperation, 'operationId' | 'userId' | 'versionId' | 'timestamp'>>): InsertOperation {
+        return new InsertOperation(
+            overrides?.operationId ?? this.operationId,
+            overrides?.userId ?? this.userId,
+            overrides?.versionId !== undefined ? overrides.versionId : this.versionId,
+            overrides?.timestamp ?? this.timestamp,
+            [...this.id],
+            [...this.part],
+            [...this.color],
+            this.position.map(pos => pos.clone()),
+            this.rotation.map(rot => rot.clone())
+        )
     }
 }
 
@@ -68,60 +100,60 @@ export class SelectOperation extends AbstractOperation {
     constructor(operationId: string, userId: string, versionId: string, timestamp: number, public after: string[], public before: string[]) {
         super('select', operationId, userId, versionId, timestamp)
     }
+
+    private applySelection(model: Group, targetIds: string[], previousIds: string[]) {
+        unselectbyId(model, previousIds)
+
+        const manipulator = getManipulator(model)
+        if (targetIds.length > 0) {
+            selectbyId(model, targetIds)
+            const focusPart = findEditableObjectById(model, targetIds[targetIds.length - 1])
+            if (manipulator) {
+                if (focusPart) {
+                    manipulator.visible = true
+                    manipulator.position.set(focusPart.position.x, focusPart.position.y, focusPart.position.z)
+                } else {
+                    manipulator.visible = false
+                }
+            }
+        } else if (manipulator) {
+            manipulator.visible = false
+        }
+
+        const parts = targetIds
+            .map(id => findEditableObjectById(model, id))
+            .filter((obj): obj is Object3D => Boolean(obj))
+        const box = getBoxHelper(model)
+        if (box) {
+            updateBox({ parts, part: parts[0] }, box)
+        }
+    }
+
     override async undo(model: Group): Promise<void> {
-        unselectbyId(model,this.after)
-
-        const manipulator = model.children.find(obj => obj.name == 'manipulator') as Group
-        
-        if (this.before.length > 0)  {
-            selectbyId(model, this.before)
-            const focusPart = model.children.find(child => child.userData['id'] == this.before[this.before.length-1])
-            if(focusPart) {
-                manipulator.visible = true
-                manipulator.position.set(focusPart.position.x, focusPart.position.y, focusPart.position.z) 
-            } else {
-                console.log("Part is undefiened")
-                manipulator.visible = false
-            }
-        } else {
-            if (manipulator) {
-                manipulator.visible = false
-            }
-        }
-        const parts = model.children.filter(child => this.before.includes(child.userData['id']))
-        const part = parts[0]
-        updateBox({ parts, part }, model.children.find(obj => obj.name == 'box') as BoxHelper)
+        this.applySelection(model, this.before, this.after)
     }
+
     override async redo(model: Group): Promise<void> {
-        unselectbyId(model,this.before)
-
-        const manipulator = model.children.find(obj => obj.name == 'manipulator') as Group
-        
-        if (this.after.length > 0)  {
-            selectbyId(model, this.after)
-
-            const focusPart = model.children.find(child => child.userData['id'] == this.after[this.after.length-1])
-            if(focusPart) {
-                manipulator.visible = true
-                manipulator.position.set(focusPart.position.x, focusPart.position.y, focusPart.position.z) 
-            } else {
-                console.log("Part is undefiened")
-                manipulator.visible = false
-            }
-        } else {
-            if (manipulator) {
-                manipulator.visible = false
-            }
-        }
-        const parts = model.children.filter(child => this.after.includes(child.userData['id']))
-        const part = parts[0]
-        updateBox({ parts, part }, model.children.find(obj => obj.name == 'box') as BoxHelper)
+        this.applySelection(model, this.after, this.before)
     }
+
     override operatesWithId(id: string): boolean {
         return this.after.includes(id) || this.before.includes(id)
     }
+
     override getIds(): string[] {
         return this.after
+    }
+
+    override cloneWithMeta(overrides?: Partial<Pick<AbstractOperation, 'operationId' | 'userId' | 'versionId' | 'timestamp'>>): SelectOperation {
+        return new SelectOperation(
+            overrides?.operationId ?? this.operationId,
+            overrides?.userId ?? this.userId,
+            overrides?.versionId !== undefined ? overrides.versionId : this.versionId,
+            overrides?.timestamp ?? this.timestamp,
+            [...this.after],
+            [...this.before]
+        )
     }
 }
 
@@ -129,23 +161,39 @@ export class MoveOperation extends AbstractOperation {
     constructor(operationId: string, userId: string, versionId: string, timestamp: number, public id: string[], public movement: Vector3) {
         super('move', operationId, userId, versionId, timestamp)
     }
+
     override async undo(model: Group): Promise<void> {
-        for ( const element of this.id) {
-            model.children.find(obj => obj.userData['id'] == element)?.position.add(this.movement.clone().negate())
+        const delta = this.movement.clone().negate()
+        for (const element of this.id) {
+            findEditableObjectById(model, element)?.position.add(delta)
         }
-        updateHelper(model, this.id, this.movement.clone().negate())
+        updateHelper(model, this.id, delta)
     }
+
     override async redo(model: Group): Promise<void> {
-        for ( const element of this.id) {
-            model.children.find(obj => obj.userData['id'] == element)?.position.add(this.movement)
+        for (const element of this.id) {
+            findEditableObjectById(model, element)?.position.add(this.movement)
         }
         updateHelper(model, this.id, this.movement)
     }
+
     override operatesWithId(id: string): boolean {
         return this.id.includes(id)
     }
+
     override getIds(): string[] {
         return this.id
+    }
+
+    override cloneWithMeta(overrides?: Partial<Pick<AbstractOperation, 'operationId' | 'userId' | 'versionId' | 'timestamp'>>): MoveOperation {
+        return new MoveOperation(
+            overrides?.operationId ?? this.operationId,
+            overrides?.userId ?? this.userId,
+            overrides?.versionId !== undefined ? overrides.versionId : this.versionId,
+            overrides?.timestamp ?? this.timestamp,
+            [...this.id],
+            this.movement.clone()
+        )
     }
 }
 
@@ -153,87 +201,77 @@ export class RotateOperation extends AbstractOperation {
     constructor(operationId: string, userId: string, versionId: string, timestamp: number, public id: string[], public selId: string, public rotation: number) {
         super('rotate', operationId, userId, versionId, timestamp)
     }
+
+    private resolveRotationCenter(model: Group): Vector3 | undefined {
+        if (this.selId) {
+            return findEditableObjectById(model, this.selId)?.position
+        }
+        const box = new Box3()
+        let hasPart = false
+        for (const partId of this.id) {
+            const part = findEditableObjectById(model, partId)
+            if (part) {
+                box.expandByObject(part, true)
+                hasPart = true
+            }
+        }
+        if (!hasPart) {
+            return undefined
+        }
+        const center = box.getCenter(new Vector3())
+        const manipulator = getManipulator(model)
+        if (manipulator) {
+            manipulator.position.set(center.x, 4 - box.max.y, 0 - center.z)
+            return manipulator.position
+        }
+        return center
+    }
+
+    private rotateBy(model: Group, angle: number) {
+        const rotationCenter = this.resolveRotationCenter(model)
+        if (!rotationCenter) {
+            return
+        }
+        const yAxis = new Vector3(0, 1, 0)
+        for (const element of this.id) {
+            const object = findEditableObjectById(model, element)
+            if (!object) {
+                continue
+            }
+            const rotationVec = object.position.clone()
+            object.position.sub(rotationVec.sub(rotationCenter))
+            object.position.add(rotationVec.applyAxisAngle(yAxis, angle))
+            object.rotateY(angle)
+        }
+        updateHelper(model, this.id)
+    }
+
     override async undo(model: Group): Promise<void> {
-        //console.log("undo rotation", this.rotation)
-        // Step 1: Get center of rotation
-        let rotationCenter : Vector3
-        if (this.selId) {
-            // center of rotation is part with selId
-            rotationCenter = model.children.find(obj => obj.userData['id'] == this.selId).position
-        } else {
-            // center of rotation is the center of the bounding box
-            const box  = new Box3()
-            
-            for (const partid of this.id) {
-                const part = model.children.find(obj => obj.userData['id'] == partid)
-                box.expandByObject(part, true)
-            }
-
-            // Get center of bounding box
-            const center = box.getCenter(new Vector3())
-
-            // Move manipulator to center of bounding box
-            const manipulator = model.children.find(obj => obj.name == 'manipulator') as Group
-            manipulator?.position.set(center.x, 4 - box.max.y, 0 - center.z)
-            rotationCenter = manipulator?.position
-        }
-
-        // Step 2: Rotate all objects around the center
-        //console.log("Schritt 2",this.id,rotationCenter, this.rotation)
-
-        for (const element of this.id) {
-            const object = model.children.find(obj => obj.userData['id'] == element)
-            const rotationVec = object.position.clone()
-            object.position.sub(rotationVec.sub(rotationCenter))
-            object.position.add(rotationVec.applyAxisAngle(new Vector3(0, 1, 0), -this.rotation))
-            object.rotateY(-this.rotation)
-            //console.log(object.position)
-        }
-        updateHelper(model,this.id)
+        this.rotateBy(model, -this.rotation)
     }
+
     override async redo(model: Group): Promise<void> {
-        //console.log("redo rotation", this.rotation)
-        // Step 1: Get center of rotation
-        let rotationCenter : Vector3
-        if (this.selId) {
-            // center of rotation is part with selId
-            rotationCenter = model.children.find(obj => obj.userData['id'] == this.selId).position
-        } else {
-            // center of rotation is the center of the bounding box
-            const box  = new Box3()
-            
-            for (const partid of this.id) {
-                const part = model.children.find(obj => obj.userData['id'] == partid)
-                box.expandByObject(part, true)
-            }
-
-            // Get center of bounding box
-            const center = box.getCenter(new Vector3())
-
-            // Move manipulator to center of bounding box
-            const manipulator = model.children.find(obj => obj.name == 'manipulator') as Group
-            manipulator?.position.set(center.x, 4 - box.max.y, 0 - center.z)
-            rotationCenter = manipulator?.position
-        }
- 
-        // Step 2: Rotate all objects around the center
-        //console.log("Schritt 2",this.id,rotationCenter, -this.rotation)
-
-        for (const element of this.id) {
-            const object = model.children.find(obj => obj.userData['id'] == element)
-            const rotationVec = object.position.clone()
-            object.position.sub(rotationVec.sub(rotationCenter))
-            object.position.add(rotationVec.applyAxisAngle(new Vector3(0, 1, 0), this.rotation))
-            object.rotateY(this.rotation)
-            //console.log(object.position)
-        }
-        updateHelper(model,this.id)
+        this.rotateBy(model, this.rotation)
     }
+
     override operatesWithId(id: string): boolean {
-        return this.id.includes(id)      
+        return this.id.includes(id)
     }
+
     override getIds(): string[] {
         return this.id
+    }
+
+    override cloneWithMeta(overrides?: Partial<Pick<AbstractOperation, 'operationId' | 'userId' | 'versionId' | 'timestamp'>>): RotateOperation {
+        return new RotateOperation(
+            overrides?.operationId ?? this.operationId,
+            overrides?.userId ?? this.userId,
+            overrides?.versionId !== undefined ? overrides.versionId : this.versionId,
+            overrides?.timestamp ?? this.timestamp,
+            [...this.id],
+            this.selId,
+            this.rotation
+        )
     }
 }
 
@@ -241,67 +279,71 @@ export class DeleteOperation extends AbstractOperation {
     constructor(operationId: string, userId: string, versionId: string, timestamp: number, public id: string[], public part: string[], public color: string[], public position: Vector3[], public rotation: Euler[]) {
         super('delete', operationId, userId, versionId, timestamp)
     }
-    override async undo(model: Group, LDRAW_LOADER: LDrawLoader): Promise<void> {
-        //unselectbyId(model, this.id)
 
-        for (const index in this.id) {
-            /*await parseLDrawModel(this.part[index], `1 ${this.color[index]} 0 0 0 1 0 0 0 1 0 0 0 1 ${this.part[index]}`, null, false).then(part => {
-                part.children[0].userData['id'] = this.id[index]
-                
-                // Calculate offset
-                const bbox = new Box3()
-                const offset = new Vector3()
-                bbox.setFromObject(part.children[0])
+    override async undo(model: Group, ldrawLoader: LDrawLoader): Promise<void> {
+        const parsedGroups = await Promise.all(
+            this.id.map((_, index) =>
+                parseLDrawSnippet(ldrawLoader, `1 ${this.color[index]} 0 0 0 1 0 0 0 1 0 0 0 1 ${this.part[index]}`)
+            )
+        )
 
-                bbox.getSize(offset)
-                offset.x = Math.round(100 * (offset.x % 40) / 2) / 100
-                offset.z = Math.round(100 * (offset.z % 40) / 2) / 100
-                offset.y = Math.round(100 * (offset.y - 4 + ((offset.y - 4) % 8) / 2)) / 100
-                
-                part.children[0].position.set(this.position[index].x,this.position[index].y,this.position[index].z)
-                part.children[0].rotation.set(this.rotation[index].x, this.rotation[index].y, this.rotation[index].z)
-                model.add(part.children[0])
-            })*/
-            await new Promise<void>(resolve => {
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                (LDRAW_LOADER as any).parse(`1 ${this.color[index]} 0 0 0 1 0 0 0 1 0 0 0 1 ${this.part[index]}`, (subgroup: Group) => {
-                    for (const part of subgroup.children) {
-                        const copy = part.clone(true)
-                        copy.userData['id'] = this.id[index]
-                        
-                        copy.position.set(this.position[index].x,this.position[index].y,this.position[index].z)
-                        copy.rotation.set(this.rotation[index].x, this.rotation[index].y, this.rotation[index].z)
-                        model.add(copy)
-                    }
-                    resolve()
-                })
-            })
-        } 
-        selectbyId(model,this.id)
-        updateHelper(model, this.id) 
-        const manipulator = model.children.find(obj => obj.name == 'manipulator') as Group
-        if (manipulator) {
-            manipulator.position.set(this.position[this.position.length - 1].x, this.position[this.position.length - 1].y, this.position[this.position.length - 1].z)
+        for (let index = 0; index < this.id.length; index++) {
+            const subgroup = parsedGroups[index]
+            for (const part of subgroup.children) {
+                const copy = part.clone(true)
+                copy.userData['id'] = this.id[index]
+                copy.position.set(this.position[index].x, this.position[index].y, this.position[index].z)
+                copy.rotation.set(this.rotation[index].x, this.rotation[index].y, this.rotation[index].z, this.rotation[index].order)
+                model.add(copy)
+            }
+        }
+        selectbyId(model, this.id)
+        updateHelper(model, this.id)
+        const manipulator = getManipulator(model)
+        if (manipulator && this.position.length > 0) {
+            const lastPos = this.position[this.position.length - 1]
+            manipulator.position.set(lastPos.x, lastPos.y, lastPos.z)
             manipulator.visible = true
         }
     }
+
     override async redo(model: Group): Promise<void> {
         unselectbyId(model, this.id)
 
         for (const element of this.id) {
-            model.remove(model.children.find(obj => obj.userData['id'] == element))
+            const target = findEditableObjectById(model, element)
+            if (target) {
+                (target.parent || model).remove(target)
+                disposeObjectResources(target)
+            }
         }
-        const manipulator = model.children.find(obj => obj.name == 'manipulator') as Group
+        const manipulator = getManipulator(model)
         if (manipulator) {
             manipulator.visible = false
         }
-        updateHelper(model, this.id)
+        updateHelper(model, [])
     }
+
     override operatesWithId(id: string): boolean {
         return this.id.includes(id)
     }
+
     override getIds(): string[] {
         return this.id
+    }
+
+    override cloneWithMeta(overrides?: Partial<Pick<AbstractOperation, 'operationId' | 'userId' | 'versionId' | 'timestamp'>>): DeleteOperation {
+        return new DeleteOperation(
+            overrides?.operationId ?? this.operationId,
+            overrides?.userId ?? this.userId,
+            overrides?.versionId !== undefined ? overrides.versionId : this.versionId,
+            overrides?.timestamp ?? this.timestamp,
+            [...this.id],
+            [...this.part],
+            [...this.color],
+            this.position.map(pos => pos.clone()),
+            this.rotation.map(rot => rot.clone())
+        )
     }
 }
 
@@ -309,64 +351,51 @@ export class ColorOperation extends AbstractOperation {
     constructor(operationId: string, userId: string, versionId: string, timestamp: number, public id: string[], public oldcolor: string[], public newcolor: string) {
         super('color change', operationId, userId, versionId, timestamp)
     }
-    override async undo(model: Group, LDRAW_LOADER: LDrawLoader): Promise<void> {
-        //Load all available materials
-        //let availableMaterials : Material[]
-        //await getMaterials().then(material => {availableMaterials = material})
 
-        //Change color of every part to their respective color before change
+    private paintParts(model: Group, ldrawLoader: LDrawLoader, resolveColor: (index: number) => string) {
         for (let index = 0; index < this.id.length; index++) {
-            const material = LDRAW_LOADER.getMaterial(this.oldcolor[index])
-            //const material = availableMaterials.find(mat => mat.userData["code"] == this.oldcolor[index])
-            //const part = model.children.find(obj => obj.userData["id"] == this.id[index])
-            model.children.find(obj => obj.userData["id"] == this.id[index])?.traverse(object => {
+            const material = ldrawLoader.getMaterial(resolveColor(index))
+            if (!material) {
+                continue
+            }
+            const target = findEditableObjectById(model, this.id[index])
+            target?.traverse(object => {
                 if (object instanceof Mesh) {
-                    object.material = material.clone()
-                    if (object.material instanceof MeshStandardMaterial) {
-                        object.material.emissive.setScalar(0.1)
-                    } else {
-                        throw 'Material type not supported'
-                    }
+                    applyStandardMaterial(object, material, 0.1)
                 } else if (object instanceof LineSegments) {
                     if (object.material instanceof LineBasicMaterial) {
-                        object.material = material.userData.edgeMaterial
+                        applyEdgeMaterial(object, material.userData['edgeMaterial'] as LineBasicMaterial)
                     }
                 }
-            })     
+            })
         }
     }
-    override async redo(model: Group, LDRAW_LOADER: LDrawLoader): Promise<void> {
-        // Load all available materials
-        //let availableMaterials : Material[]
-        //await getMaterials().then(material => {availableMaterials = material})
 
-        // Load new color
-        const material = LDRAW_LOADER.getMaterial(this.newcolor)
-
-        // Paint every part in the new color
-        for (const nr of this.id) {
-            //const part = model.children.find(obj => obj.userData["id"] == nr)
-            //const material = availableMaterials.find(mat => mat.userData["code"] == this.newcolor)
-            model.children.find(obj => obj.userData["id"] == nr)?.traverse(object => {
-                if (object instanceof Mesh) {
-                    object.material = material.clone()
-                    if (object.material instanceof MeshStandardMaterial) {
-                        object.material.emissive.setScalar(0.1)
-                    } else {
-                        throw 'Material type not supported'
-                    }
-                } else if (object instanceof LineSegments) {
-                    if (object.material instanceof LineBasicMaterial) {
-                        object.material = material.userData.edgeMaterial
-                    }
-                }
-            })  
-        }
+    override async undo(model: Group, ldrawLoader: LDrawLoader): Promise<void> {
+        this.paintParts(model, ldrawLoader, index => this.oldcolor[index])
     }
+
+    override async redo(model: Group, ldrawLoader: LDrawLoader): Promise<void> {
+        this.paintParts(model, ldrawLoader, () => this.newcolor)
+    }
+
     override operatesWithId(id: string): boolean {
         return this.id.includes(id)
     }
+
     override getIds(): string[] {
         return this.id
+    }
+
+    override cloneWithMeta(overrides?: Partial<Pick<AbstractOperation, 'operationId' | 'userId' | 'versionId' | 'timestamp'>>): ColorOperation {
+        return new ColorOperation(
+            overrides?.operationId ?? this.operationId,
+            overrides?.userId ?? this.userId,
+            overrides?.versionId !== undefined ? overrides.versionId : this.versionId,
+            overrides?.timestamp ?? this.timestamp,
+            [...this.id],
+            [...this.oldcolor],
+            this.newcolor
+        )
     }
 }

@@ -3,10 +3,10 @@ import { useState, useEffect, useContext } from 'react'
 import { Redirect, useLocation, useParams } from 'react-router'
 import { NavLink } from 'react-router-dom'
 
+import { CommentClient } from 'productboard-client'
 import { IssueRead } from 'productboard-common'
 
 import { LoadingView } from './Loading'
-import { CommentClient } from '../../clients/rest/comment'
 import { UserContext } from '../../contexts/User'
 import { calculateActual } from '../../functions/burndown'
 import { formatDateHourMinute } from '../../functions/time'

@@ -3,6 +3,7 @@ import { useLocation, useParams } from 'react-router'
 
 import { Group, Material } from 'three'
 
+import { FileClient, VersionClient } from 'productboard-client'
 import { VersionRead } from 'productboard-common'
 import {
     AbstractOperation,
@@ -25,8 +26,6 @@ import {
 } from 'productboard-ldraw'
 
 import { LoadingView } from './Loading'
-import { FileClient } from '../../clients/rest/file'
-import { VersionClient } from '../../clients/rest/version'
 import { UserContext } from '../../contexts/User'
 import { VersionContext } from '../../contexts/Version'
 import {
@@ -37,7 +36,7 @@ import {
     serializeCustomLDrawGroup,
     yieldToMainThread
 } from '../../functions/editor'
-import { render } from '../../functions/render'
+import { render, renderCleanPreviewBlob } from '../../functions/render'
 import { computeColor } from '../../functions/tree'
 import { useAsyncHistory } from '../../hooks/history'
 import { useVersions } from '../../hooks/list'
@@ -636,6 +635,7 @@ export const ProductVersionMergeView: React.FC = () => {
 
             const modelBlob = new Blob([JSON.stringify(ldrawModel)], { type: 'application/x-ldraw-model' })
             const deltaBlob = new Blob([JSON.stringify(finalizedDelta)], { type: 'application/x-ldraw-delta' })
+            const imageBlob = await renderCleanPreviewBlob(saveModel)
 
             const newVers = await VersionClient.addVersion(
                 productId,
@@ -646,7 +646,7 @@ export const ProductVersionMergeView: React.FC = () => {
                     patch,
                     description: description.trim()
                 },
-                { model: modelBlob, delta: deltaBlob, image: null }
+                { model: modelBlob, delta: deltaBlob, image: imageBlob }
             )
             setContextVersion(newVers)
             await goBack()

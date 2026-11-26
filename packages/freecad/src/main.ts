@@ -369,7 +369,7 @@ async function convertFCObject(obj: FreeCADObject, colors: {[name: string]: Mesh
             //console.log('Converting', file)
             const data = await brep2Glb(content)
             const gltf = await new Promise<GLTF>((resolve, reject) => {
-                GLTF.parse(data.buffer, undefined, resolve, reject)
+                GLTF.parse(data.slice().buffer, undefined, resolve, reject)
             })
             // Post-process scene objects
             const fallbackMaterial = new MeshStandardMaterial({ color: 0xcccccc })

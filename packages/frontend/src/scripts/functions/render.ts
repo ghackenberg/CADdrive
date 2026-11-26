@@ -1,6 +1,8 @@
 import { ACESFilmicToneMapping, AmbientLight, Box3, DirectionalLight, Group, Object3D, PerspectiveCamera, Scene, Vector3, WebGLRenderer, sRGBEncoding } from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls'
 
+import { disposeObjectResources, isEditableModelObject } from 'productboard-ldraw'
+
 let offscreenContext: {
     scene: Scene
     camera: PerspectiveCamera
@@ -104,4 +106,27 @@ export function render(model: Group, width: number, height: number): Promise<{ b
         // Convert to blob
         renderer.domElement.toBlob(blob => resolve({ blob, dataUrl }))
     })
+}
+
+export async function renderCleanPreviewBlob(sourceGroup: Group, width = 1000, height = 1000): Promise<Blob | null> {
+    const previewGroup = new Group()
+    previewGroup.position.copy(sourceGroup.position)
+    previewGroup.rotation.copy(sourceGroup.rotation)
+    previewGroup.scale.copy(sourceGroup.scale)
+    for (const child of sourceGroup.children) {
+        if (isEditableModelObject(child)) {
+            previewGroup.add(child.clone(true))
+        }
+    }
+    if (previewGroup.children.length === 0) {
+        return null
+    }
+    try {
+        const result = await render(previewGroup, width, height)
+        return result.blob || null
+    } catch {
+        return null
+    } finally {
+        disposeObjectResources(previewGroup)
+    }
 }

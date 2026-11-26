@@ -1,0 +1,27 @@
+{
+  "name": "productboard-client",
+  "version": "0.0.1",
+  "description": "Firebase client adapter implementing CADdrive REST and realtime interfaces",
+  "license": "UNLICENSED",
+  "private": true,
+  "type": "module",
+  "main": "src/main",
+  "types": "src/main",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ghackenberg/caddrive.git",
+    "directory": "packages/client"
+  },
+  "scripts": {
+    "clean": "node -e \"require('fs').rmSync('bin', { recursive: true, force: true })\"",
+    "build": "tsc",
+    "lint": "eslint src",
+    "loc": "sloc src"
+  },
+  "dependencies": {
+    "firebase": "^10.14.1",
+    "productboard-common": "^0.0.1",
+    "productboard-ldraw": "^0.0.1",
+    "shortid": "^2.2.16"
+  }
+}

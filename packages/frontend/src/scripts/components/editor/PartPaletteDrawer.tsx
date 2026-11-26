@@ -2,6 +2,8 @@ import * as React from 'react'
 
 import { Material } from 'three'
 
+import { ensureLDrawIndex, resolveLDrawPartUrlSync } from 'productboard-client'
+
 import { ColorSwatchPopover } from './ContextualSelectionBar'
 import { CloseIcon, PartIcon, PlacementIcon, SearchIcon } from '../icons/EditorIcons'
 
@@ -57,7 +59,16 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
 }) => {
     const [searchQuery, setSearchQuery] = React.useState('')
     const [activeGroup, setActiveGroup] = React.useState<string>('all')
+    const [ldrawIndexReady, setLdrawIndexReady] = React.useState(false)
     const [touchGhost, setTouchGhost] = React.useState<{ block: string; x: number; y: number } | null>(null)
+
+    React.useEffect(() => {
+        let active = true
+        ensureLDrawIndex()
+            .then(() => active && setLdrawIndexReady(true))
+            .catch(() => active && setLdrawIndexReady(true))
+        return () => { active = false }
+    }, [])
 
     const touchSessionRef = React.useRef<{
         block: string
@@ -425,7 +436,9 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
                                                 onTogglePlacement(block)
                                             }}
                                         >
-                                            <img src={`/rest/parts/${block}.png`} alt={`Part ${block}`} loading='lazy' draggable={false}/>
+                                            {ldrawIndexReady && (
+                                                <img src={resolveLDrawPartUrlSync(`${block}.png`)} alt={`Part ${block}`} loading='lazy' draggable={false}/>
+                                            )}
                                             <span className='editor-part-code'>{block}</span>
                                             {isPlacementTarget && (
                                                 <span className='editor-part-place-badge' aria-hidden='true'>
@@ -448,7 +461,7 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
                     style={{ left: touchGhost.x, top: touchGhost.y }}
                     aria-hidden='true'
                 >
-                    <img src={`/rest/parts/${touchGhost.block}.png`} alt=''/>
+                    {ldrawIndexReady && <img src={resolveLDrawPartUrlSync(`${touchGhost.block}.png`)} alt=''/>}
                     <span>{touchGhost.block}</span>
                 </div>
             )}

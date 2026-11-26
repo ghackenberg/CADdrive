@@ -1,7 +1,8 @@
 import { BufferGeometry, EdgesGeometry, Group, LineBasicMaterial, LineSegments, Mesh, Object3D } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader'
 
-import { CacheAPI } from '../clients/cache'
+import { CacheAPI } from 'productboard-client'
+
 import { runWorkerTask } from '../worker'
 
 const TEXT_DECODER = new TextDecoder()

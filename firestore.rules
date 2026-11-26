@@ -1,0 +1,840 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // This security rules file assumes the following data structures:
+    //
+    // Collection: users
+    // Document ID: {userId} (matches Firebase Auth UID)
+    // Access: Private PII; read by owner or admin; create via Admin SDK only;
+    //         update by owner (profile/preferences/soft-delete) or admin; no delete.
+    // Fields:
+    //   - userId: string (required, immutable, == {userId}, 1..64 chars)
+    //   - email: string (required, immutable for owner, valid email, 3..320 chars)
+    //   - name: string | null (required key, nullable, 0..120 chars)
+    //   - pictureId: string | null (required key, nullable, 0..128 chars, no path traversal)
+    //   - consent: bool | null (required key, nullable)
+    //   - emailNotification: bool | null (required key, nullable)
+    //   - admin: bool (required, immutable for owner)
+    //   - created: number (required, immutable, >= 0)
+    //   - updated: number (required, >= 0)
+    //   - deleted: number | null (required key, nullable, >= 0)
+    //   - schemaVersion: int (required, immutable for owner, >= 1)
+    //
+    // Collection: users_public
+    // Document ID: {userId} (matches Firebase Auth UID)
+    // Access: Zero-PII profile projection; readable if deleted == null or
+    //         authenticated or admin; create via Admin SDK only;
+    //         update by owner only (profile/soft-delete); no delete.
+    // Fields:
+    //   - userId: string (required, immutable, == {userId}, 1..64 chars)
+    //   - name: string | null (required key, nullable, 0..120 chars)
+    //   - nameLower: string | null (required key, nullable, 0..120 chars)
+    //   - pictureId: string | null (required key, nullable, 0..128 chars, no path traversal)
+    //   - created: number (required, immutable, >= 0)
+    //   - updated: number (required, >= 0)
+    //   - deleted: number | null (required key, nullable, >= 0)
+    //   - schemaVersion: int (required, immutable, >= 1)
+    //
+    // Collection: authOtpTokens
+    // Document ID: {tokenId}
+    // Access: Admin SDK only (all client read/write denied).
+    //
+    // Collection: _system
+    // Document ID: {doc=**}
+    // Access: Admin SDK only (all client read/write denied).
+    //
+    // Collection: products
+    // Document ID: {productId}
+    // Fields:
+    //   - productId: string (required, immutable, == {productId}, 1..64 chars)
+    //   - userId: string (required, immutable, == request.auth.uid on create, 1..64 chars)
+    //   - name: string (required, 1..200 chars)
+    //   - description: string (required, 0..10000 chars)
+    //   - public: bool (required)
+    //   - created: number (required, immutable, >= 0)
+    //   - updated: number (required, >= 0)
+    //   - deleted: number | null (required key, nullable, == null on create, >= 0)
+    //   - memberIds: list (required, immutable for non-admin, <= 500 strings 1..64 chars;
+    //       == [request.auth.uid] on create)
+    //   - memberRoles: map (required, immutable for non-admin, <= 500 entries,
+    //       keys 1..64 chars, values in ['manager', 'engineer', 'customer'];
+    //       == { [request.auth.uid]: 'manager' } on create)
+    //   - stats: map (required, immutable for non-admin, exact 6 ints >= 0:
+    //       versionCount, openIssueCount, closedIssueCount, openMilestoneCount,
+    //       closedMilestoneCount, memberCount; all 0 on create except memberCount 0 or 1)
+    //   - schemaVersion: int (required, immutable for non-admin, >= 1)
+    //
+    // Subcollection: products/{productId}/members/{memberId}
+    // Fields:
+    //   - memberId: string (required, immutable, == {memberId}, 1..64 chars)
+    //   - productId: string (required, immutable, == {productId}, 1..64 chars)
+    //   - userId: string (required, immutable, 1..64 chars)
+    //   - role: string (required, in ['manager', 'engineer', 'customer'])
+    //   - created: number (required, immutable, >= 0)
+    //   - updated: number (required, >= 0)
+    //   - deleted: number | null (required key, nullable, == null on create, >= 0)
+    //
+    // Subcollection: products/{productId}/versions/{versionId}
+    // Fields:
+    //   - versionId: string (required, immutable, == {versionId}, 1..64 chars)
+    //   - productId: string (required, immutable, == {productId}, 1..64 chars)
+    //   - userId: string (required, immutable, == request.auth.uid on create, 1..64 chars)
+    //   - baseVersionIds: list (required, <= 64 strings 1..64 chars)
+    //   - major: int (required, >= 0)
+    //   - minor: int (required, >= 0)
+    //   - patch: int (required, >= 0)
+    //   - description: string (required, 0..10000 chars)
+    //   - modelType: string (required, in ['dae','stl','ply','fbx','glb','ldr','mpd','ldraw-model','FCStd','stp','step'])
+    //   - deltaType: string | null (required key, in ['ldraw-delta', null])
+    //   - imageType: string | null (required key, in ['png', null])
+    //   - uvrSummary: map | null (optional, <= 16 entries, allowed summary keys only)
+    //   - created: number (required, immutable, >= 0)
+    //   - updated: number (required, >= 0)
+    //   - deleted: number | null (required key, nullable, == null on create, >= 0)
+    //
+    // Subcollection: products/{productId}/milestones/{milestoneId}
+    // Fields:
+    //   - milestoneId: string (required, immutable, == {milestoneId}, 1..64 chars)
+    //   - productId: string (required, immutable, == {productId}, 1..64 chars)
+    //   - userId: string (required, immutable, == request.auth.uid on create, 1..64 chars)
+    //   - label: string (required, 1..500 chars)
+    //   - start: number (required, >= 0)
+    //   - end: number (required, >= start)
+    //   - openIssueCount: int (optional, immutable for non-admin, >= 0; == 0 on create if present)
+    //   - closedIssueCount: int (optional, immutable for non-admin, >= 0; == 0 on create if present)
+    //   - created: number (required, immutable, >= 0)
+    //   - updated: number (required, >= 0)
+    //   - deleted: number | null (required key, nullable, == null on create, >= 0)
+    //
+    // Subcollection: products/{productId}/issues/{issueId}
+    // Fields:
+    //   - issueId: string (required, immutable, == {issueId}, 1..64 chars)
+    //   - productId: string (required, immutable, == {productId}, 1..64 chars)
+    //   - userId: string (required, immutable, == request.auth.uid on create, 1..64 chars)
+    //   - milestoneId: string | null (required key, nullable, 1..64 chars)
+    //   - assignedUserIds: list (required, <= 50 strings 1..64 chars)
+    //   - number: int (required, immutable, >= 1)
+    //   - state: string (required, in ['open', 'closed']; == 'open' on create)
+    //   - label: string (required, 1..1000 chars)
+    //   - commentCount: int (optional, immutable, >= 0; == 0 on create if present)
+    //   - attachmentCount: int (optional, immutable, >= 0; == 0 on create if present)
+    //   - partCount: int (optional, immutable, >= 0; == 0 on create if present)
+    //   - created: number (required, immutable, >= 0)
+    //   - updated: number (required, >= 0)
+    //   - deleted: number | null (required key, nullable, == null on create, >= 0)
+    //
+    // Subcollection: products/{productId}/issues/{issueId}/comments/{commentId}
+    // Fields:
+    //   - commentId: string (required, immutable, == {commentId}, 1..64 chars)
+    //   - productId: string (required, immutable, == {productId}, 1..64 chars)
+    //   - issueId: string (required, immutable, == {issueId}, 1..64 chars)
+    //   - userId: string (required, immutable, == request.auth.uid on create, 1..64 chars)
+    //   - text: string (required, 0..20000 chars)
+    //   - action: string (required, immutable, in ['none', 'close', 'reopen'])
+    //   - created: number (required, immutable, >= 0)
+    //   - updated: number (required, >= 0)
+    //   - deleted: number | null (required key, nullable, == null on create, >= 0)
+    //
+    // Subcollection: products/{productId}/attachments/{attachmentId}
+    // Fields:
+    //   - attachmentId: string (required, immutable, == {attachmentId}, 1..64 chars)
+    //   - productId: string (required, immutable, == {productId}, 1..64 chars)
+    //   - userId: string (required, immutable, == request.auth.uid on create, 1..64 chars)
+    //   - name: string (required, 1..255 chars)
+    //   - type: string (required, 1..128 chars)
+    //   - created: number (required, immutable, >= 0)
+    //   - updated: number (required, >= 0)
+    //   - deleted: number | null (required key, nullable, == null on create, >= 0)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        request.auth.token.get('admin', false) == true;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+
+    function uidUnchanged() {
+      return !('userId' in request.resource.data) ||
+        request.resource.data.userId == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('userId' in request.resource.data) ||
+        request.resource.data.userId == resource.data.userId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() >= 3 &&
+        email.size() <= 320 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string &&
+        val.size() >= minLen &&
+        val.size() <= maxLen;
+    }
+
+    function isNullableString(val, minLen, maxLen) {
+      return val == null || isValidString(val, minLen, maxLen);
+    }
+
+    function isValidSafeId(val, maxLen) {
+      return val is string &&
+        val.size() >= 1 &&
+        val.size() <= maxLen &&
+        !val.matches(".*/.*") &&
+        !val.matches(".*\\\\.*") &&
+        !val.matches(".*\\.\\..*");
+    }
+
+    function isValidNullableSafeId(val, maxLen) {
+      return val == null || isValidSafeId(val, maxLen);
+    }
+
+    function isValidNullablePictureId(val, maxLen) {
+      return val == null || (
+        val is string &&
+        val.size() <= maxLen &&
+        !val.matches(".*/.*") &&
+        !val.matches(".*\\\\.*") &&
+        !val.matches(".*\\.\\..*")
+      );
+    }
+
+    // CEL Security Rules lack loops; bound total length and verify head + tail items.
+    function isValidStringList(items, maxItems, minItemLen, maxItemLen) {
+      return items is list &&
+        items.size() <= maxItems &&
+        (items.size() < 1 || isValidString(items[0], minItemLen, maxItemLen)) &&
+        (items.size() < 2 || isValidString(items[1], minItemLen, maxItemLen)) &&
+        (items.size() < 3 || isValidString(items[2], minItemLen, maxItemLen)) &&
+        (items.size() < 4 || isValidString(items[3], minItemLen, maxItemLen)) &&
+        (items.size() < 5 || isValidString(items[4], minItemLen, maxItemLen)) &&
+        (items.size() < 6 || isValidString(items[items.size() - 1], minItemLen, maxItemLen));
+    }
+
+    function isValidIdList(items, maxItems, maxItemLen) {
+      return isValidStringList(items, maxItems, 1, maxItemLen);
+    }
+
+    function isValidTimestampNumber(val) {
+      return val is number && val >= 0;
+    }
+
+    function isValidDeletedField(val) {
+      return val == null || isValidTimestampNumber(val);
+    }
+
+    function isNonNegativeInt(val) {
+      return val is int && val >= 0;
+    }
+
+    function isOptionalNonNegativeInt(data, field) {
+      return !(field in data) || isNonNegativeInt(data[field]);
+    }
+
+    function isOptionalZeroInt(data, field) {
+      return !(field in data) || (data[field] is int && data[field] == 0);
+    }
+
+    // ===============================================================
+    // Product & Subcollection Authorization Helpers
+    // ===============================================================
+
+    function productPath(productId) {
+      return /databases/$(database)/documents/products/$(productId);
+    }
+
+    function productExists(productId) {
+      return exists(productPath(productId));
+    }
+
+    function productExistsAfter(productId) {
+      return existsAfter(productPath(productId));
+    }
+
+    function issueExists(productId, issueId) {
+      return exists(/databases/$(database)/documents/products/$(productId)/issues/$(issueId));
+    }
+
+    function isUserInProductRoles(productData, roles) {
+      return ('memberRoles' in productData) &&
+        productData.memberRoles is map &&
+        (request.auth.uid in productData.memberRoles) &&
+        productData.memberRoles[request.auth.uid] in roles;
+    }
+
+    function isProductDataReadable(productData) {
+      return productData.public == true ||
+        isAdmin() ||
+        (
+          isAuthenticated() &&
+          ('memberIds' in productData) &&
+          productData.memberIds is list &&
+          request.auth.uid in productData.memberIds
+        );
+    }
+
+    function isProductReadable(productId) {
+      let path = productPath(productId);
+      return exists(path) && isProductDataReadable(get(path).data);
+    }
+
+    function isProductRole(productId, roles) {
+      let path = productPath(productId);
+      return isAuthenticated() &&
+        exists(path) &&
+        isUserInProductRoles(get(path).data, roles);
+    }
+
+    function isProductManager(productId) {
+      return isProductRole(productId, ['manager']);
+    }
+
+    function isProductManagerOrAfter(productId) {
+      let path = productPath(productId);
+      return isAuthenticated() && (
+        (exists(path) && isUserInProductRoles(get(path).data, ['manager'])) ||
+        (existsAfter(path) && isUserInProductRoles(getAfter(path).data, ['manager']))
+      );
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(userId, data) {
+      return hasOnlyAllowedFields([
+          'userId', 'email', 'name', 'pictureId', 'consent',
+          'emailNotification', 'admin', 'created', 'updated',
+          'deleted', 'schemaVersion'
+        ]) &&
+        hasRequiredFields([
+          'userId', 'email', 'name', 'pictureId', 'consent',
+          'emailNotification', 'admin', 'created', 'updated',
+          'deleted', 'schemaVersion'
+        ]) &&
+        isValidSafeId(data.userId, 64) &&
+        data.userId == userId &&
+        isValidEmail(data.email) &&
+        isNullableString(data.name, 0, 120) &&
+        isValidNullablePictureId(data.pictureId, 128) &&
+        (data.consent == null || data.consent is bool) &&
+        (data.emailNotification == null || data.emailNotification is bool) &&
+        data.admin is bool &&
+        isValidTimestampNumber(data.created) &&
+        isValidTimestampNumber(data.updated) &&
+        isValidDeletedField(data.deleted) &&
+        data.schemaVersion is int && data.schemaVersion >= 1;
+    }
+
+    function isValidUserSelfUpdate(userId) {
+      return isValidUser(userId, request.resource.data) &&
+        areImmutableFieldsUnchanged(['userId', 'email', 'admin', 'created', 'schemaVersion']) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'pictureId', 'consent', 'emailNotification', 'updated', 'deleted'
+        ]);
+    }
+
+    function isValidUserAdminUpdate(userId) {
+      return isValidUser(userId, request.resource.data) &&
+        areImmutableFieldsUnchanged(['userId', 'created']);
+    }
+
+    function isValidPublicUser(userId, data) {
+      return hasOnlyAllowedFields([
+          'userId', 'name', 'nameLower', 'pictureId',
+          'created', 'updated', 'deleted', 'schemaVersion'
+        ]) &&
+        hasRequiredFields([
+          'userId', 'name', 'nameLower', 'pictureId',
+          'created', 'updated', 'deleted', 'schemaVersion'
+        ]) &&
+        isValidSafeId(data.userId, 64) &&
+        data.userId == userId &&
+        isNullableString(data.name, 0, 120) &&
+        isNullableString(data.nameLower, 0, 120) &&
+        isValidNullablePictureId(data.pictureId, 128) &&
+        isValidTimestampNumber(data.created) &&
+        isValidTimestampNumber(data.updated) &&
+        isValidDeletedField(data.deleted) &&
+        data.schemaVersion is int && data.schemaVersion >= 1;
+    }
+
+    function isValidPublicUserUpdate(userId) {
+      return isValidPublicUser(userId, request.resource.data) &&
+        areImmutableFieldsUnchanged(['userId', 'created', 'schemaVersion']) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'nameLower', 'pictureId', 'updated', 'deleted'
+        ]);
+    }
+
+    function isValidProductStats(stats) {
+      let keys = [
+        'versionCount', 'openIssueCount', 'closedIssueCount',
+        'openMilestoneCount', 'closedMilestoneCount', 'memberCount'
+      ];
+      return stats is map &&
+        stats.keys().hasOnly(keys) &&
+        stats.keys().hasAll(keys) &&
+        isNonNegativeInt(stats.versionCount) &&
+        isNonNegativeInt(stats.openIssueCount) &&
+        isNonNegativeInt(stats.closedIssueCount) &&
+        isNonNegativeInt(stats.openMilestoneCount) &&
+        isNonNegativeInt(stats.closedMilestoneCount) &&
+        isNonNegativeInt(stats.memberCount);
+    }
+
+    function isValidInitialProductStats(stats) {
+      return isValidProductStats(stats) &&
+        stats.versionCount == 0 &&
+        stats.openIssueCount == 0 &&
+        stats.closedIssueCount == 0 &&
+        stats.openMilestoneCount == 0 &&
+        stats.closedMilestoneCount == 0 &&
+        (stats.memberCount == 0 || stats.memberCount == 1);
+    }
+
+    function isValidProduct(productId, data) {
+      return hasOnlyAllowedFields([
+          'productId', 'userId', 'name', 'description', 'public',
+          'created', 'updated', 'deleted', 'memberIds', 'memberRoles',
+          'stats', 'schemaVersion'
+        ]) &&
+        hasRequiredFields([
+          'productId', 'userId', 'name', 'description', 'public',
+          'created', 'updated', 'deleted', 'memberIds', 'memberRoles',
+          'stats', 'schemaVersion'
+        ]) &&
+        isValidSafeId(data.productId, 64) &&
+        data.productId == productId &&
+        isValidSafeId(data.userId, 64) &&
+        isValidString(data.name, 1, 200) &&
+        isValidString(data.description, 0, 10000) &&
+        data.public is bool &&
+        isValidTimestampNumber(data.created) &&
+        isValidTimestampNumber(data.updated) &&
+        isValidDeletedField(data.deleted) &&
+        isValidIdList(data.memberIds, 500, 64) &&
+        data.memberRoles is map &&
+        data.memberRoles.size() <= 500 &&
+        isValidIdList(data.memberRoles.keys(), 500, 64) &&
+        data.memberRoles.values().hasOnly(['manager', 'engineer', 'customer']) &&
+        isValidProductStats(data.stats) &&
+        data.schemaVersion is int && data.schemaVersion >= 1;
+    }
+
+    function isValidProductCreate(productId) {
+      let data = request.resource.data;
+      return isValidProduct(productId, data) &&
+        uidUnchanged() &&
+        data.userId == request.auth.uid &&
+        data.deleted == null &&
+        data.memberIds == [request.auth.uid] &&
+        data.memberRoles.keys().hasOnly([request.auth.uid]) &&
+        data.memberRoles.keys().hasAll([request.auth.uid]) &&
+        data.memberRoles[request.auth.uid] == 'manager' &&
+        isValidInitialProductStats(data.stats);
+    }
+
+    function isValidProductUpdate(productId) {
+      return isValidProduct(productId, request.resource.data) &&
+        uidNotModified() &&
+        areImmutableFieldsUnchanged(['productId', 'userId', 'created']) &&
+        (
+          isAdmin() ||
+          areImmutableFieldsUnchanged(['memberIds', 'memberRoles', 'stats', 'schemaVersion'])
+        );
+    }
+
+    function isValidMember(productId, memberId) {
+      let data = request.resource.data;
+      return hasOnlyAllowedFields([
+          'memberId', 'productId', 'userId', 'role', 'created', 'updated', 'deleted'
+        ]) &&
+        hasRequiredFields([
+          'memberId', 'productId', 'userId', 'role', 'created', 'updated', 'deleted'
+        ]) &&
+        isValidSafeId(data.memberId, 64) &&
+        data.memberId == memberId &&
+        isValidSafeId(data.productId, 64) &&
+        data.productId == productId &&
+        isValidSafeId(data.userId, 64) &&
+        data.role in ['manager', 'engineer', 'customer'] &&
+        isValidTimestampNumber(data.created) &&
+        isValidTimestampNumber(data.updated) &&
+        isValidDeletedField(data.deleted);
+    }
+
+    function isValidUvrSummary(uvr) {
+      let allowedKeys = [
+        'isUvr', 'is150Percent', 'variantCount', 'invalidVariantCount',
+        'featureCount', 'partModuleCount', 'variantNames'
+      ];
+      return uvr == null || (
+        uvr is map &&
+        uvr.size() <= 16 &&
+        uvr.keys().hasOnly(allowedKeys) &&
+        (!('isUvr' in uvr) || uvr.isUvr is bool) &&
+        (!('is150Percent' in uvr) || uvr.is150Percent is bool) &&
+        (!('variantCount' in uvr) || isNonNegativeInt(uvr.variantCount)) &&
+        (!('invalidVariantCount' in uvr) || isNonNegativeInt(uvr.invalidVariantCount)) &&
+        (!('featureCount' in uvr) || isNonNegativeInt(uvr.featureCount)) &&
+        (!('partModuleCount' in uvr) || isNonNegativeInt(uvr.partModuleCount)) &&
+        (!('variantNames' in uvr) || isValidStringList(uvr.variantNames, 200, 0, 200))
+      );
+    }
+
+    function isValidVersion(productId, versionId) {
+      let data = request.resource.data;
+      return hasOnlyAllowedFields([
+          'versionId', 'productId', 'userId', 'baseVersionIds',
+          'major', 'minor', 'patch', 'description',
+          'modelType', 'deltaType', 'imageType', 'uvrSummary',
+          'created', 'updated', 'deleted'
+        ]) &&
+        hasRequiredFields([
+          'versionId', 'productId', 'userId', 'baseVersionIds',
+          'major', 'minor', 'patch', 'description',
+          'modelType', 'deltaType', 'imageType',
+          'created', 'updated', 'deleted'
+        ]) &&
+        isValidSafeId(data.versionId, 64) &&
+        data.versionId == versionId &&
+        isValidSafeId(data.productId, 64) &&
+        data.productId == productId &&
+        isValidSafeId(data.userId, 64) &&
+        isValidIdList(data.baseVersionIds, 64, 64) &&
+        isNonNegativeInt(data.major) &&
+        isNonNegativeInt(data.minor) &&
+        isNonNegativeInt(data.patch) &&
+        isValidString(data.description, 0, 10000) &&
+        data.modelType in [
+          'dae', 'stl', 'ply', 'fbx', 'glb',
+          'ldr', 'mpd', 'ldraw-model', 'FCStd', 'stp', 'step'
+        ] &&
+        data.deltaType in ['ldraw-delta', null] &&
+        data.imageType in ['png', null] &&
+        (!('uvrSummary' in data) || isValidUvrSummary(data.uvrSummary)) &&
+        isValidTimestampNumber(data.created) &&
+        isValidTimestampNumber(data.updated) &&
+        isValidDeletedField(data.deleted);
+    }
+
+    function isValidMilestone(productId, milestoneId) {
+      let data = request.resource.data;
+      return hasOnlyAllowedFields([
+          'milestoneId', 'productId', 'userId', 'label', 'start', 'end',
+          'openIssueCount', 'closedIssueCount', 'created', 'updated', 'deleted'
+        ]) &&
+        hasRequiredFields([
+          'milestoneId', 'productId', 'userId', 'label', 'start', 'end',
+          'created', 'updated', 'deleted'
+        ]) &&
+        isValidSafeId(data.milestoneId, 64) &&
+        data.milestoneId == milestoneId &&
+        isValidSafeId(data.productId, 64) &&
+        data.productId == productId &&
+        isValidSafeId(data.userId, 64) &&
+        isValidString(data.label, 1, 500) &&
+        isValidTimestampNumber(data.start) &&
+        data.end is number && data.end >= data.start &&
+        isOptionalNonNegativeInt(data, 'openIssueCount') &&
+        isOptionalNonNegativeInt(data, 'closedIssueCount') &&
+        isValidTimestampNumber(data.created) &&
+        isValidTimestampNumber(data.updated) &&
+        isValidDeletedField(data.deleted);
+    }
+
+    function isValidMilestoneCreate(productId, milestoneId) {
+      let data = request.resource.data;
+      return isValidMilestone(productId, milestoneId) &&
+        isOptionalZeroInt(data, 'openIssueCount') &&
+        isOptionalZeroInt(data, 'closedIssueCount');
+    }
+
+    function isValidIssue(productId, issueId) {
+      let data = request.resource.data;
+      return hasOnlyAllowedFields([
+          'issueId', 'productId', 'userId', 'milestoneId', 'assignedUserIds',
+          'number', 'state', 'label',
+          'commentCount', 'attachmentCount', 'partCount',
+          'created', 'updated', 'deleted'
+        ]) &&
+        hasRequiredFields([
+          'issueId', 'productId', 'userId', 'milestoneId', 'assignedUserIds',
+          'number', 'state', 'label',
+          'created', 'updated', 'deleted'
+        ]) &&
+        isValidSafeId(data.issueId, 64) &&
+        data.issueId == issueId &&
+        isValidSafeId(data.productId, 64) &&
+        data.productId == productId &&
+        isValidSafeId(data.userId, 64) &&
+        isValidNullableSafeId(data.milestoneId, 64) &&
+        isValidIdList(data.assignedUserIds, 50, 64) &&
+        data.number is int && data.number >= 1 &&
+        data.state in ['open', 'closed'] &&
+        isValidString(data.label, 1, 1000) &&
+        isOptionalNonNegativeInt(data, 'commentCount') &&
+        isOptionalNonNegativeInt(data, 'attachmentCount') &&
+        isOptionalNonNegativeInt(data, 'partCount') &&
+        isValidTimestampNumber(data.created) &&
+        isValidTimestampNumber(data.updated) &&
+        isValidDeletedField(data.deleted);
+    }
+
+    function isValidIssueCreate(productId, issueId) {
+      let data = request.resource.data;
+      return isValidIssue(productId, issueId) &&
+        isOptionalZeroInt(data, 'commentCount') &&
+        isOptionalZeroInt(data, 'attachmentCount') &&
+        isOptionalZeroInt(data, 'partCount');
+    }
+
+    function isValidComment(productId, issueId, commentId) {
+      let data = request.resource.data;
+      return hasOnlyAllowedFields([
+          'commentId', 'productId', 'issueId', 'userId',
+          'text', 'action', 'created', 'updated', 'deleted'
+        ]) &&
+        hasRequiredFields([
+          'commentId', 'productId', 'issueId', 'userId',
+          'text', 'action', 'created', 'updated', 'deleted'
+        ]) &&
+        isValidSafeId(data.commentId, 64) &&
+        data.commentId == commentId &&
+        isValidSafeId(data.productId, 64) &&
+        data.productId == productId &&
+        isValidSafeId(data.issueId, 64) &&
+        data.issueId == issueId &&
+        isValidSafeId(data.userId, 64) &&
+        isValidString(data.text, 0, 20000) &&
+        data.action in ['none', 'close', 'reopen'] &&
+        isValidTimestampNumber(data.created) &&
+        isValidTimestampNumber(data.updated) &&
+        isValidDeletedField(data.deleted);
+    }
+
+    function isValidAttachment(productId, attachmentId) {
+      let data = request.resource.data;
+      return hasOnlyAllowedFields([
+          'attachmentId', 'productId', 'userId', 'name', 'type',
+          'created', 'updated', 'deleted'
+        ]) &&
+        hasRequiredFields([
+          'attachmentId', 'productId', 'userId', 'name', 'type',
+          'created', 'updated', 'deleted'
+        ]) &&
+        isValidSafeId(data.attachmentId, 64) &&
+        data.attachmentId == attachmentId &&
+        isValidSafeId(data.productId, 64) &&
+        data.productId == productId &&
+        isValidSafeId(data.userId, 64) &&
+        isValidString(data.name, 1, 255) &&
+        isValidString(data.type, 1, 128) &&
+        isValidTimestampNumber(data.created) &&
+        isValidTimestampNumber(data.updated) &&
+        isValidDeletedField(data.deleted);
+    }
+
+    // ===============================================================
+    // Default Deny
+    // ===============================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Private PII user documents
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if false;
+      allow update: if (isOwner(userId) && isValidUserSelfUpdate(userId)) ||
+        (isAdmin() && isValidUserAdminUpdate(userId));
+      allow delete: if false;
+    }
+
+    // Zero-PII public profile projection
+    match /users_public/{userId} {
+      allow read: if isAuthenticated() || isAdmin() || resource.data.deleted == null;
+      allow create: if false;
+      allow update: if isOwner(userId) && isValidPublicUserUpdate(userId);
+      allow delete: if false;
+    }
+
+    // Server-only OTP tokens & system metadata
+    match /authOtpTokens/{tokenId} {
+      allow read, write: if false;
+    }
+
+    match /_system/{doc=**} {
+      allow read, write: if false;
+    }
+
+    // Products & subcollections
+    match /products/{productId} {
+      allow read: if isAdmin() ||
+        (isAuthenticated() && request.auth.uid in resource.data.memberIds) ||
+        resource.data.public == true;
+      allow create: if isAuthenticated() && isValidProductCreate(productId);
+      allow update: if (isAdmin() || isProductManager(productId)) &&
+        isValidProductUpdate(productId);
+      allow delete: if false;
+
+      match /members/{memberId} {
+        allow read: if isProductReadable(productId);
+        allow create: if isAuthenticated() &&
+          (
+            (isAdmin() && (productExists(productId) || productExistsAfter(productId))) ||
+            isProductManagerOrAfter(productId)
+          ) &&
+          isValidMember(productId, memberId) &&
+          request.resource.data.deleted == null;
+        allow update: if isAuthenticated() &&
+          productExists(productId) &&
+          (isAdmin() || isProductManager(productId)) &&
+          isValidMember(productId, memberId) &&
+          areImmutableFieldsUnchanged(['memberId', 'productId', 'userId', 'created']);
+        allow delete: if false;
+      }
+
+      match /versions/{versionId} {
+        allow read: if isProductReadable(productId);
+        allow create: if isAuthenticated() &&
+          productExists(productId) &&
+          (isAdmin() || isProductRole(productId, ['manager', 'engineer'])) &&
+          request.resource.data.userId == request.auth.uid &&
+          request.resource.data.deleted == null &&
+          isValidVersion(productId, versionId);
+        allow update: if isAuthenticated() &&
+          productExists(productId) &&
+          (isAdmin() || isProductRole(productId, ['manager', 'engineer'])) &&
+          isValidVersion(productId, versionId) &&
+          areImmutableFieldsUnchanged(['versionId', 'productId', 'userId', 'created']);
+        allow delete: if false;
+      }
+
+      match /milestones/{milestoneId} {
+        allow read: if isProductReadable(productId);
+        allow create: if isAuthenticated() &&
+          productExists(productId) &&
+          (isAdmin() || isProductRole(productId, ['manager', 'engineer'])) &&
+          request.resource.data.userId == request.auth.uid &&
+          request.resource.data.deleted == null &&
+          isValidMilestoneCreate(productId, milestoneId);
+        allow update: if isAuthenticated() &&
+          productExists(productId) &&
+          (isAdmin() || isProductRole(productId, ['manager', 'engineer'])) &&
+          isValidMilestone(productId, milestoneId) &&
+          areImmutableFieldsUnchanged(['milestoneId', 'productId', 'userId', 'created']) &&
+          (isAdmin() || areImmutableFieldsUnchanged(['openIssueCount', 'closedIssueCount']));
+        allow delete: if false;
+      }
+
+      match /issues/{issueId} {
+        allow read: if isProductReadable(productId);
+        allow create: if isAuthenticated() &&
+          productExists(productId) &&
+          (isAdmin() || isProductRole(productId, ['manager', 'engineer', 'customer'])) &&
+          request.resource.data.userId == request.auth.uid &&
+          request.resource.data.state == 'open' &&
+          request.resource.data.deleted == null &&
+          isValidIssueCreate(productId, issueId);
+        allow update: if isAuthenticated() &&
+          productExists(productId) &&
+          (isAdmin() || isProductRole(productId, ['manager', 'engineer'])) &&
+          isValidIssue(productId, issueId) &&
+          areImmutableFieldsUnchanged([
+            'issueId', 'productId', 'userId', 'number', 'created',
+            'commentCount', 'attachmentCount', 'partCount'
+          ]);
+        allow delete: if false;
+
+        match /comments/{commentId} {
+          allow read: if isProductReadable(productId);
+          allow create: if isAuthenticated() &&
+            productExists(productId) &&
+            issueExists(productId, issueId) &&
+            (isAdmin() || isProductRole(productId, ['manager', 'engineer'])) &&
+            request.resource.data.userId == request.auth.uid &&
+            request.resource.data.deleted == null &&
+            isValidComment(productId, issueId, commentId);
+          allow update: if isAuthenticated() &&
+            productExists(productId) &&
+            (
+              isAdmin() ||
+              (
+                isProductRole(productId, ['manager', 'engineer']) &&
+                (
+                  isDocOwner() ||
+                  request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted', 'updated'])
+                )
+              )
+            ) &&
+            isValidComment(productId, issueId, commentId) &&
+            areImmutableFieldsUnchanged([
+              'commentId', 'productId', 'issueId', 'userId', 'action', 'created'
+            ]);
+          allow delete: if false;
+        }
+      }
+
+      match /attachments/{attachmentId} {
+        allow read: if isProductReadable(productId);
+        allow create: if isAuthenticated() &&
+          productExists(productId) &&
+          (isAdmin() || isProductRole(productId, ['manager', 'engineer', 'customer'])) &&
+          request.resource.data.userId == request.auth.uid &&
+          request.resource.data.deleted == null &&
+          isValidAttachment(productId, attachmentId);
+        allow update: if isAuthenticated() &&
+          productExists(productId) &&
+          (isAdmin() || isProductRole(productId, ['manager', 'engineer'])) &&
+          isValidAttachment(productId, attachmentId) &&
+          areImmutableFieldsUnchanged(['attachmentId', 'productId', 'userId', 'created']);
+        allow delete: if false;
+      }
+    }
+  }
+}

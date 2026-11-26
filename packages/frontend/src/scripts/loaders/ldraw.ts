@@ -2,34 +2,29 @@ import shortid from "shortid"
 import * as THREE from "three"
 import { LDrawLoader } from 'three/examples/jsm/loaders/LDrawLoader'
 
+import { CacheAPI, ensureLDrawIndex, resolveLDrawPartUrlSync } from 'productboard-client'
 import { Model, Parser } from "productboard-ldraw"
-
-import { CacheAPI } from "../clients/cache"
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const empty = (_part: string, _loaded: number, _total: number) => {/**/}
 
 const TEXT_DECODER = new TextDecoder()
 
-const LOADING_MANAGER = new THREE.LoadingManager().setURLModifier(url => {
-    if (url.indexOf('/') == -1) {
-        return `/rest/parts/${url}`
-    } else {
-        return `/rest/parts/${url.substring(url.lastIndexOf('/') + 1)}`
-    }
-})
+const LOADING_MANAGER = new THREE.LoadingManager().setURLModifier(url => resolveLDrawPartUrlSync(url))
 
 export const LDRAW_LOADER = new LDrawLoader(LOADING_MANAGER)
 
 LDRAW_LOADER.smoothNormals = false
 
-export const MATERIAL_LOADING = LDRAW_LOADER.preloadMaterials('/rest/parts/LDConfig.ldr').then(() => {
-    console.log('Materials loaded!')
-    //console.log(LDRAW_LOADER.materials)
-    //console.log(LDRAW_LOADER.materialsLibrary)
-}).catch(error => {
-    console.error(error)
-})
+export const MATERIAL_LOADING = ensureLDrawIndex()
+    .catch(() => undefined)
+    .then(() => LDRAW_LOADER.preloadMaterials(resolveLDrawPartUrlSync('LDConfig.ldr')))
+    .then(() => {
+        console.log('Materials loaded!')
+    })
+    .catch(error => {
+        console.error(error)
+    })
 
 export async function getMaterials() {
     await MATERIAL_LOADING

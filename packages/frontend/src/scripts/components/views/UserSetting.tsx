@@ -2,9 +2,9 @@ import  * as React from 'react'
 import { useState, useEffect, FormEvent, useContext } from 'react'
 import { Redirect, useParams } from 'react-router'
 
+import { AuthSession, TokenClient, UserClient } from 'productboard-client'
+
 import { LoadingView } from './Loading'
-import { auth } from '../../clients/auth'
-import { UserClient } from '../../clients/rest/user'
 import { UserContext } from '../../contexts/User'
 import { useUser } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
@@ -40,11 +40,19 @@ export const UserSettingView = () => {
     const [name, setName] = useState<string>(user ? user.name || '' : '')
     const [emailNotification, setEmailNotification] = useState<boolean>(user ? user.emailNotification : true)
     const [picture, setPicture] = useState<File>()
+    const [token, setToken] = useState<string>('')
 
     // EFFECTS
     
     useEffect(() => { user && setEmail(user.email || '') }, [user])
     useEffect(() => { user && setName(user.name || '') }, [user])
+    useEffect(() => {
+        let exec = true
+        if (contextUser && contextUser.userId == userId) {
+            TokenClient.refreshToken().then(res => exec && setToken(res.jwt)).catch(() => exec && setToken(''))
+        }
+        return () => { exec = false }
+    }, [contextUser, userId])
 
     // FUNCTIONS 
 
@@ -62,8 +70,7 @@ export const UserSettingView = () => {
 
     async function onClick(event: React.MouseEvent<HTMLButtonElement>) {
         event.preventDefault()
-        localStorage.removeItem('jwt')
-        auth.headers.Authorization = ''
+        await AuthSession.signOut()
         setContextUser(null)
         await goBack()
     }
@@ -90,7 +97,7 @@ export const UserSettingView = () => {
                                     <EmailInput label='Email' disabled={true} value={email} change={setEmail}/>
                                 )}
                                 {contextUser && contextUser.userId == userId && (
-                                    <TextInput label='Token' disabled={true} value={localStorage.getItem('jwt')}/>
+                                    <TextInput label='Token' disabled={true} value={token}/>
                                 )}
                                 {true && (
                                     <TextInput label='Name' placeholder='Please enter your profile name here' value={name} change={setName}/>

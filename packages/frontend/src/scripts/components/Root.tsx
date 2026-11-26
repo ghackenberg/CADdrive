@@ -1,17 +1,12 @@
 import * as React from 'react'
 import { Route, Switch, Redirect, useLocation } from 'react-router-dom'
 
-import { importJWK, JWK, jwtVerify, JWTVerifyResult, KeyLike } from 'jose'
-
+import { AuthSession, CacheAPI, MqttAPI } from 'productboard-client'
 import { CommentRead, IssueRead, MemberRead, MilestoneRead, ProductRead, UserRead, VersionRead } from 'productboard-common'
 
 import { PageHeaderRoot } from './snippets/PageHeaderRoot'
 import { LoadingView } from './views/Loading'
 import { MissingView } from './views/Missing'
-import { CacheAPI } from '../clients/cache'
-import { MqttAPI } from '../clients/mqtt'
-import { TokenClient } from '../clients/rest/token'
-import { UserClient } from '../clients/rest/user'
 import { AuthContext } from '../contexts/Auth'
 import { CommentContext } from '../contexts/Comment'
 import { IssueContext } from '../contexts/Issue'
@@ -34,15 +29,9 @@ const Root = () => {
 
     // STATES
 
-    const [publicJWK, setPublicJWK] = React.useState<JWK>()
-    const [publicKey, setPublicKey] = React.useState<KeyLike | Uint8Array>()
-    const [jwt] = React.useState<string>(localStorage.getItem('jwt'))
-    const [jwtVerifyResult, setJWTVerifyResult] = React.useState<JWTVerifyResult>()
-    const [payload, setPayload] = React.useState<{ userId: string }>()
-    const [userId, setUserId] = React.useState<string>()
     const [authContextToken, setAuthContextToken] = React.useState<string>()
     const [authContextUser, setAuthContextUser] = React.useState<UserRead>()
-    const [contextUser, setContextUser] = React.useState<UserRead>(jwt ? undefined : null)
+    const [contextUser, setContextUser] = React.useState<UserRead>(undefined)
     const [contextProduct, setContextProduct] = React.useState<ProductRead>()
     const [contextMember, setContextMember] = React.useState<MemberRead>()
     const [contextVersion, setContextVersion] = React.useState<VersionRead>()
@@ -60,53 +49,15 @@ const Root = () => {
     }, [initialized, pathname, search, hash])
 
     React.useEffect(() => {
-        CacheAPI.loadPublicJWK().then(
-            jwk => setPublicJWK(jwk)
-        ).catch(
-            () => setContextUser(null)
-        )
-    })
-
-    React.useEffect(() => {
-        publicJWK && importJWK(publicJWK, "PS256").then(
-            key => setPublicKey(key)
-        ).catch(
-            () => setContextUser(null)
-        )
-    }, [publicJWK])
-
-    React.useEffect(() => {
-        jwt && publicKey && jwtVerify(jwt, publicKey).then(
-            result => setJWTVerifyResult(result)
-        ).catch(
-            () => setContextUser(null)
-        )
-    }, [jwt, publicKey])
-
-    React.useEffect(() => {
-        if (jwtVerifyResult) {
-            // Extract payload
-            setPayload(jwtVerifyResult.payload as { userId: string })
-            // Refresh local storage
-            TokenClient.refreshToken().then(
-                token => localStorage.setItem('jwt', token.jwt)
-            ).catch(
-                () => setContextUser(null)
-            )
-        }
-    }, [jwtVerifyResult])
-
-    React.useEffect(() => {
-        payload && setUserId(payload.userId)
-    }, [payload])
-
-    React.useEffect(() => {
-        userId && UserClient.getUser(userId).then(user => {
-            setContextUser(user)
-        }).catch(() => {
-            setContextUser(null)
+        return AuthSession.onSessionChanged(user => {
+            setContextUser(prev => {
+                if ((prev && !user) || (!prev && user) || (prev && user && prev.userId !== user.userId)) {
+                    clear()
+                }
+                return user
+            })
         })
-    }, [userId])
+    }, [])
 
     React.useEffect(() => {
         if (contextUser === undefined) return

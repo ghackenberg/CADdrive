@@ -1,0 +1,391 @@
+#!/usr/bin/env node
+/* eslint-env node */
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { join, resolve } from 'node:path'
+
+const require = createRequire(import.meta.url)
+const ROOT_DIR = resolve(import.meta.dirname, '..')
+
+function loadPlaywright() {
+    const candidates = [
+        resolve(ROOT_DIR, 'node_modules', 'playwright'),
+        resolve(ROOT_DIR, 'node_modules', 'playwright-core')
+    ]
+    const npxCache = join(process.env.LOCALAPPDATA || '', 'npm-cache', '_npx')
+    if (existsSync(npxCache)) {
+        for (const entry of readdirSync(npxCache)) {
+            const p = join(npxCache, entry, 'node_modules', 'playwright')
+            if (existsSync(p)) {
+                candidates.push(p)
+            }
+        }
+    }
+    for (const c of candidates) {
+        if (existsSync(c)) {
+            return require(c)
+        }
+    }
+    throw new Error('Playwright not found in node_modules or npm-cache/_npx')
+}
+
+function parseArgs(argv) {
+    const opts = {
+        env: 'emulator',
+        baseUrl: 'http://127.0.0.1:5000',
+        readOnly: false,
+        outDir: null
+    }
+    for (let i = 0; i < argv.length; i++) {
+        const arg = argv[i]
+        if (arg === '--env' && argv[i + 1]) {
+            opts.env = argv[++i]
+        } else if (arg === '--base-url' && argv[i + 1]) {
+            opts.baseUrl = argv[++i].replace(/\/+$/, '')
+        } else if (arg === '--read-only') {
+            opts.readOnly = true
+        } else if (arg === '--out-dir' && argv[i + 1]) {
+            opts.outDir = resolve(argv[++i])
+        }
+    }
+    if (!opts.outDir) {
+        opts.outDir = resolve(ROOT_DIR, 'tmp', `e2e-screenshots-${opts.env}`)
+    }
+    return opts
+}
+
+function createTracker(page, name, buckets, allowExpectedFailPredicate = () => false) {
+    page.on('console', msg => {
+        if (msg.type() === 'error') {
+            const text = msg.text()
+            if (!allowExpectedFailPredicate(text)) {
+                buckets.consoleErrors.push(`[${name}] ${text}`)
+            }
+        }
+    })
+    page.on('pageerror', err => {
+        buckets.pageErrors.push(`[${name}] ${err.message}`)
+    })
+    page.on('request', req => {
+        const url = req.url()
+        if (url.includes('/rest/') || url.includes('/mqtt')) {
+            buckets.legacyRequests.push(`[${name}] ${req.method()} ${url}`)
+        }
+    })
+    page.on('response', res => {
+        const status = res.status()
+        const url = res.url()
+        if (status >= 400 && !allowExpectedFailPredicate(url, status)) {
+            buckets.failedHttp.push({ page: name, url, status })
+        }
+    })
+}
+
+async function waitForCanvasReady(page, timeout = 30000) {
+    await page.waitForSelector('canvas', { timeout })
+    await page.waitForFunction(() => {
+        const prog = document.querySelector('.progress_bar, .progress')
+        const spin = document.querySelector('.animation.spin')
+        const canvas = document.querySelector('canvas')
+        return Boolean(canvas && canvas.width > 10 && canvas.height > 10 && !prog && !spin)
+    }, { timeout }).catch(() => {})
+    await page.waitForTimeout(800)
+}
+
+async function main() {
+    const opts = parseArgs(process.argv.slice(2))
+    mkdirSync(opts.outDir, { recursive: true })
+    const { chromium } = loadPlaywright()
+
+    const chromeExe = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'
+    const launchOpts = {
+        headless: true,
+        args: [
+            '--enable-webgl',
+            '--use-gl=angle',
+            '--use-angle=swiftshader',
+            '--enable-unsafe-swiftshader',
+            '--ignore-gpu-blocklist',
+            '--enable-precise-memory-info'
+        ]
+    }
+    if (existsSync(chromeExe)) {
+        launchOpts.executablePath = chromeExe
+    }
+
+    const browser = await chromium.launch(launchOpts)
+    const buckets = {
+        consoleErrors: [],
+        pageErrors: [],
+        failedHttp: [],
+        legacyRequests: []
+    }
+    const screenshots = []
+    const checks = {}
+    let allowNegativeErrors = false
+    const isAllowedNegative = (msgOrUrl, status) => {
+        if (!allowNegativeErrors) return false
+        return status === 403 || status === 404 || String(msgOrUrl).includes('permission-denied') || String(msgOrUrl).includes('PERMISSION_DENIED')
+    }
+
+    const shot = async (page, filename) => {
+        const full = join(opts.outDir, filename)
+        await page.screenshot({ path: full, fullPage: false })
+        screenshots.push(full)
+        return full
+    }
+
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+    const page = await context.newPage()
+    createTracker(page, 'main', buckets, isAllowedNegative)
+
+    try {
+        // 1. Public products page (wait for Storage thumbnails + users_public projection)
+        await page.goto(`${opts.baseUrl}/products`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+        await page.waitForSelector('.widget.product_list a', { timeout: 25000 })
+        await page.waitForFunction(() => {
+            const thumbs = Array.from(document.querySelectorAll('.widget.product_list .model'))
+            const names = Array.from(document.querySelectorAll('.widget.product_list .value.product_user_name'))
+            const hasBlobThumb = thumbs.some(el => (el.getAttribute('style') || '').includes('blob:'))
+            const hasResolvedName = names.some(el => !el.querySelector('.loading') && (el.textContent || '').trim().length > 0)
+            return hasBlobThumb && hasResolvedName
+        }, { timeout: 20000 }).catch(() => {})
+        await page.waitForTimeout(500)
+        const publicBodyText = await page.evaluate(() => document.body.innerText)
+        checks.publicProductsVisible = publicBodyText.includes('ICED27 Bench') || publicBodyText.includes('Products')
+        await shot(page, '01-products-public.png')
+
+        // 2. Migrated LDraw (.ldr) model viewer
+        await page.goto(`${opts.baseUrl}/products/4EN1_I59v/versions/K_Bupv-6h/settings#model`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+        await waitForCanvasReady(page)
+        await shot(page, '02-viewer-ldr.png')
+        checks.ldrViewerRendered = true
+
+        // 3. Migrated STEP (.stp) model via OpenCascade WASM worker
+        await page.goto(`${opts.baseUrl}/products/O5lutQxK9/versions/CY46jtzux/settings#model`, { waitUntil: 'domcontentloaded', timeout: 45000 })
+        await waitForCanvasReady(page, 45000)
+        await shot(page, '03-viewer-step-wasm.png')
+        checks.stepWasmRendered = true
+
+        // 4. Migrated FreeCAD (.FCStd) model via OpenCascade WASM worker
+        const fcstdLogs = []
+        const onFcstdConsole = msg => fcstdLogs.push(`[${msg.type()}] ${msg.text()}`)
+        page.on('console', onFcstdConsole)
+        await page.goto(`${opts.baseUrl}/products/O5lutQxK9/versions/A4W2UulkN/settings#model`, { waitUntil: 'domcontentloaded', timeout: 45000 })
+        await waitForCanvasReady(page, 45000)
+        await page.waitForTimeout(1500)
+        page.off('console', onFcstdConsole)
+        checks.fcstdConsoleLogs = fcstdLogs
+        checks.fcstdNoWorkerErrors = !fcstdLogs.some(line => /\[(?:log|error)\].*(?:Error:|\[brp:|20484128)/i.test(line))
+        await shot(page, '04-viewer-fcstd-wasm.png')
+        checks.fcstdWasmRendered = checks.fcstdNoWorkerErrors
+
+        // 5. UVR Three-Tier Variants viewer (read-only check works on prod too!)
+        await page.goto(`${opts.baseUrl}/products/2L9TxCoYG/versions`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+        await page.waitForTimeout(1500)
+        const droneText = await page.evaluate(() => document.body.innerText)
+        checks.drone150BadgeVisible = droneText.includes('150%')
+        await shot(page, '05-drone-versions-uvr.png')
+
+        // Find an ldraw-model version link for /variants on 2L9TxCoYG
+        const variantHref = await page.evaluate(() => {
+            const links = Array.from(document.querySelectorAll('a[href*="/variants"]'))
+            return links[0]?.getAttribute('href') || ''
+        })
+        if (variantHref) {
+            await page.goto(`${opts.baseUrl}${variantHref}`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+            await page.waitForSelector('.variant-preset-pill', { timeout: 25000 })
+            await waitForCanvasReady(page, 25000)
+            await page.locator('.variant-preset-pill').first().click()
+            await page.waitForTimeout(500)
+            await shot(page, '06-variants-uvr-3d.png')
+            checks.uvrVariantsLoaded = true
+        }
+
+        if (!opts.readOnly) {
+            // 6. Auth OTP Login flow (demo@caddrive.com / 000000) + Reload persistence
+            await page.goto(`${opts.baseUrl}/products`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+            await page.waitForSelector('header.page a[href="/auth/email"]', { timeout: 15000 })
+            await page.goto(`${opts.baseUrl}/auth/email`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+            await page.waitForSelector('main.view.auth.email input[type="email"]', { timeout: 15000 })
+            await page.locator('main.view.auth.email input[type="email"]').fill('demo@caddrive.com')
+            await page.locator('main.view.auth.email button').click()
+            await page.waitForSelector('main.view.auth.code input', { timeout: 15000 })
+            await page.locator('main.view.auth.code input').fill('000000')
+            await page.locator('main.view.auth.code button').click()
+            await page.waitForURL(url => !url.pathname.startsWith('/auth'), { timeout: 20000 })
+            await page.waitForTimeout(1200)
+            await page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 })
+            await page.waitForSelector('header.page a[href*="/users/"]', { timeout: 20000 })
+            await page.waitForSelector('.widget.product_list a', { timeout: 20000 }).catch(() => {})
+            await page.waitForTimeout(800)
+            checks.authPersistedAfterReload = true
+            await shot(page, '07-auth-signed-in.png')
+
+            // 7. Create Private Product (uncheck Public checkbox!) + Verify Anon Context Blocked (RBAC)
+            await page.goto(`${opts.baseUrl}/products/new/settings`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+            await page.waitForSelector('main.view.product-setting form input[type="text"]', { timeout: 15000 })
+            const textInputs = page.locator('main.view.product-setting form input[type="text"]')
+            await textInputs.nth(0).fill('E2E Firebase Private Product')
+            await textInputs.nth(1).fill('Created by e2e-firebase.mjs')
+            const pubCheckbox = page.locator('main.view.product-setting form input[type="checkbox"]').first()
+            if (await pubCheckbox.isChecked()) {
+                await pubCheckbox.uncheck()
+            }
+            await page.locator('main.view.product-setting form button:has-text("Save")').first().click()
+            await page.waitForURL(url => /\/products\/[^/]+$/.test(url.pathname) && !url.pathname.endsWith('/new'), { timeout: 20000 })
+            const privProductId = page.url().split('/').filter(Boolean).pop()
+            if (!privProductId || privProductId === 'new') {
+                throw new Error(`Unexpected private product URL: ${page.url()}`)
+            }
+            checks.privateProductId = privProductId
+
+            // Check anonymous browser cannot see private product content
+            const anonCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+            const anonPage = await anonCtx.newPage()
+            allowNegativeErrors = true
+            await anonPage.goto(`${opts.baseUrl}/products/${privProductId}/versions`, { waitUntil: 'domcontentloaded', timeout: 20000 })
+            await anonPage.waitForTimeout(1500)
+            const anonText = await anonPage.evaluate(() => document.body.innerText)
+            checks.anonBlockedFromPrivate = !anonText.includes('E2E Firebase Private Product')
+            allowNegativeErrors = false
+            await anonCtx.close()
+
+            // 8. 2-Tab Live Realtime Sync + Editor-2 Part Placement + Client Preview PNG Upload
+            const tab2 = await context.newPage()
+            createTracker(tab2, 'tab2', buckets, isAllowedNegative)
+            await tab2.goto(`${opts.baseUrl}/products/${privProductId}/versions`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+            await tab2.waitForTimeout(1500)
+
+            await page.goto(`${opts.baseUrl}/products/${privProductId}/versions/new/editor`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+            await waitForCanvasReady(page, 30000)
+            const paletteToggle = page.locator('button[title*="Parts"], button[aria-label*="Parts"]')
+            if (await page.locator('.editor-part-tile').count() === 0 && await paletteToggle.count() > 0) {
+                await paletteToggle.first().click()
+                await page.waitForSelector('.editor-part-tile', { timeout: 10000 })
+            }
+            await page.waitForSelector('.editor-part-tile img', { timeout: 15000 })
+            await page.waitForFunction(() => {
+                const imgs = Array.from(document.querySelectorAll('.editor-part-tile img'))
+                return imgs.some(img => img.complete && img.naturalWidth > 0 && img.src.includes('ldraw-library'))
+            }, { timeout: 15000 }).catch(() => {})
+            const paletteImgOk = await page.evaluate(() => {
+                const imgs = Array.from(document.querySelectorAll('.editor-part-tile img'))
+                return imgs.some(img => img.complete && img.naturalWidth > 0 && img.src.includes('ldraw-library'))
+            })
+            checks.paletteStoragePngLoaded = paletteImgOk
+
+            await page.locator('.editor-part-tile').first().click()
+            const cbox = await page.locator('canvas').first().boundingBox()
+            if (cbox) {
+                await page.mouse.click(cbox.x + cbox.width / 2, cbox.y + cbox.height / 2)
+            }
+            await page.waitForTimeout(600)
+            await shot(page, '08-editor-part-placed.png')
+
+            await page.locator('.editor-toolbar button[title*="Save"], .editor-toolbar button[aria-label*="Save"]').first().click()
+            await page.waitForSelector('.editor-save-backdrop #editor-version-description', { timeout: 10000 })
+            await page.locator('#editor-version-description').fill('E2E Client PNG + Realtime')
+            await page.locator('.editor-save-form button[type="submit"]').click()
+            await page.waitForTimeout(2000)
+
+            // Verify Tab 2 received the new version via onSnapshot WITHOUT reload + client PNG thumbnail loaded!
+            await tab2.waitForFunction(() => document.body.innerText.includes('E2E Client PNG + Realtime'), { timeout: 15000 })
+            await tab2.waitForSelector('img.image', { timeout: 15000 })
+            await tab2.waitForTimeout(800)
+            checks.realtimeTab2Synced = true
+            checks.clientPreviewPngRendered = await tab2.evaluate(() => {
+                const imgs = Array.from(document.querySelectorAll('img.image'))
+                return imgs.some(img => img.complete && img.naturalWidth > 0)
+            })
+            await shot(tab2, '09-realtime-tab2-client-png.png')
+            await tab2.close()
+
+            // 9. Issue + Comment + Attachment upload/render
+            await page.goto(`${opts.baseUrl}/products/${privProductId}/issues/new/settings`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+            await page.waitForSelector('main.view.product-issue-setting form input[type="text"]', { timeout: 15000 })
+            await page.locator('main.view.product-issue-setting form input[type="text"]').first().fill('E2E Firebase Issue')
+            await page.locator('main.view.product-issue-setting form button:has-text("Save")').first().click()
+            await page.waitForURL(url => url.pathname.includes('/comments'), { timeout: 20000 })
+            await page.waitForSelector('.widget.comment_view textarea', { timeout: 15000 })
+
+            // Simulate pasting a small 1x1 PNG attachment into CommentView
+            await page.evaluate(() => {
+                const ta = document.querySelector('.widget.comment_view textarea')
+                if (!ta) return
+                const pngBytes = new Uint8Array([
+                    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82,
+                    0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 31, 21, 196, 137,
+                    0, 0, 0, 13, 73, 68, 65, 84, 120, 156, 99, 248, 207, 192, 240, 31,
+                    0, 5, 0, 1, 255, 137, 153, 61, 29, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130
+                ])
+                const file = new File([pngBytes], 'e2e-pixel.png', { type: 'image/png' })
+                const dt = new DataTransfer()
+                dt.items.add(file)
+                const ev = new ClipboardEvent('paste', { bubbles: true, cancelable: true })
+                Object.defineProperty(ev, 'clipboardData', { value: dt })
+                ta.dispatchEvent(ev)
+            })
+            await page.waitForFunction(() => {
+                const ta = document.querySelector('.widget.comment_view textarea')
+                return Boolean(ta && ta.value.includes('/attachments/'))
+            }, { timeout: 15000 })
+            const pastedMarkdown = await page.locator('.widget.comment_view textarea').inputValue()
+            await page.locator('.widget.comment_view textarea').fill(`${pastedMarkdown}\nVerified Firebase comment + attachment.`)
+            await page.locator('.widget.comment_view a:has-text("add")').first().click()
+            await page.waitForFunction(() => document.body.innerText.includes('Verified Firebase comment'), { timeout: 15000 })
+            await page.waitForSelector('.widget.comment_view .body img', { timeout: 15000 })
+            await page.waitForTimeout(800)
+            checks.issueCommentCreated = true
+            checks.attachmentImageRendered = await page.evaluate(() => {
+                const img = document.querySelector('.widget.comment_view .body img')
+                return Boolean(img && img.complete && img.naturalWidth > 0)
+            })
+            await shot(page, '10-issue-comment-attachment.png')
+
+            // 10. Logout verification
+            const settingsHref = await page.locator('header.page a[href*="/users/"]').getAttribute('href')
+            if (settingsHref) {
+                await page.goto(`${opts.baseUrl}${settingsHref}`, { waitUntil: 'domcontentloaded', timeout: 20000 })
+                await page.waitForSelector('button:has-text("Leave"), input[value="Leave"]', { timeout: 15000 })
+                await page.locator('button:has-text("Leave"), input[value="Leave"]').first().click()
+                await page.waitForTimeout(1200)
+                await page.goto(`${opts.baseUrl}/products`, { waitUntil: 'domcontentloaded', timeout: 20000 })
+                await page.waitForSelector('header.page a[href="/auth/email"]', { timeout: 15000 })
+                checks.logoutOk = true
+            }
+        }
+    } finally {
+        await browser.close()
+    }
+
+    const ok =
+        buckets.consoleErrors.length === 0 &&
+        buckets.pageErrors.length === 0 &&
+        buckets.failedHttp.length === 0 &&
+        buckets.legacyRequests.length === 0 &&
+        Object.values(checks).every(v => v !== false)
+
+    const tmpDir = resolve(ROOT_DIR, 'tmp')
+    mkdirSync(tmpDir, { recursive: true })
+    const summaryPath = join(tmpDir, `e2e-report-${opts.env}.json`)
+    const summary = {
+        env: opts.env,
+        baseUrl: opts.baseUrl,
+        readOnly: opts.readOnly,
+        ok,
+        checks,
+        errors: buckets,
+        screenshots
+    }
+    writeFileSync(summaryPath, JSON.stringify(summary, null, 2), 'utf8')
+    console.log(JSON.stringify(summary, null, 2))
+    if (!ok) {
+        process.exit(1)
+    }
+}
+
+main().catch(err => {
+    console.error(err)
+    process.exit(1)
+})

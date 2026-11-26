@@ -1,8 +1,36 @@
-import { resolve } from 'path'
+import { copyFileSync, existsSync, mkdirSync, readdirSync } from 'fs'
+import { join, resolve } from 'path'
 
 import HtmlWebpackPlugin from 'html-webpack-plugin'
 import webpack from 'webpack'
 const { NormalModuleReplacementPlugin, ProvidePlugin } = webpack
+
+function copyDirRecursive(srcDir, destDir) {
+    if (!existsSync(srcDir)) {
+        return
+    }
+    mkdirSync(destDir, { recursive: true })
+    for (const entry of readdirSync(srcDir, { withFileTypes: true })) {
+        const srcPath = join(srcDir, entry.name)
+        const destPath = join(destDir, entry.name)
+        if (entry.isDirectory()) {
+            copyDirRecursive(srcPath, destPath)
+        } else {
+            copyFileSync(srcPath, destPath)
+        }
+    }
+}
+
+class CopyWorkerAssetsPlugin {
+    apply(compiler) {
+        compiler.hooks.afterEmit.tap('CopyWorkerAssetsPlugin', () => {
+            const workerPublic = resolve('../worker/public')
+            const frontendPublic = resolve('public')
+            copyDirRecursive(join(workerPublic, 'scripts', 'worker'), join(frontendPublic, 'scripts', 'worker'))
+            copyDirRecursive(join(workerPublic, 'modules', 'worker'), join(frontendPublic, 'modules', 'worker'))
+        })
+    }
+}
 
 export default {
     stats: 'minimal',
@@ -57,7 +85,7 @@ export default {
             '@nestjs/microservices': false,
             '@nestjs/swagger': false
         },
-        extensions: ['.tsx', '.ts', '.js'],
+        extensions: ['.tsx', '.ts', '.mjs', '.js'],
     },
     plugins: [
         new NormalModuleReplacementPlugin(/node:/, resource => {
@@ -70,8 +98,14 @@ export default {
         new HtmlWebpackPlugin({
             publicPath: '/',
             title: 'CADdrive - Your collaborative workspace for LDraw&trade; models',
+            filename: 'index.html'
+        }),
+        new HtmlWebpackPlugin({
+            publicPath: '/',
+            title: 'CADdrive - Your collaborative workspace for LDraw&trade; models',
             filename: '404.html'
-        })
+        }),
+        new CopyWorkerAssetsPlugin()
     ],
     output: {
         path: resolve('public'),

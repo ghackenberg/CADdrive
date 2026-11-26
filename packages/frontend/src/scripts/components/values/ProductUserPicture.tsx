@@ -2,6 +2,7 @@ import * as React from 'react'
 
 import { useUser } from '../../hooks/entity'
 import { useMembers } from '../../hooks/list'
+import { useAuthorizedFileUrl } from '../../hooks/useAuthorizedFileUrl'
 
 import DiagonalIcon from '/src/images/diagonal.png'
 import LoadIcon from '/src/images/load.png'
@@ -13,6 +14,7 @@ export const ProductUserPicture = (props: { userId: string, productId: string, b
 
     const members = useMembers(props.productId)
     const user = useUser(props.userId)
+    const avatarUrl = useAuthorizedFileUrl(user && user.pictureId ? `${user.userId}/${user.pictureId}.jpg` : undefined)
 
     // RETURN
 
@@ -36,7 +38,7 @@ export const ProductUserPicture = (props: { userId: string, productId: string, b
 
         const className = `value product_user_picture ${props.class || ''}`
 
-        const backgroundImage = `url(${user.pictureId ? `/rest/files/${user.pictureId}.jpg` : UserIcon})`
+        const backgroundImage = `url("${avatarUrl || UserIcon}")`
         const backgroundSize = 'cover'
         const backgroundPosition = 'center'
         const backgroundColor = props.background || 'lightgray'

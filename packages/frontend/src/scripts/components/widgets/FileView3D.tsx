@@ -4,11 +4,11 @@ import { useEffect, useState } from 'react'
 import { Group, LineSegments, Material, Mesh, Object3D, Texture } from 'three'
 import { GLTF } from 'three/examples/jsm/loaders/GLTFLoader'
 
+import { FileClient } from 'productboard-client'
 import { parseCustomLDrawModel } from 'productboard-ldraw'
 
 import { ModelGraph } from './ModelGraph'
 import { ModelView3D } from './ModelView3D'
-import { FileClient } from '../../clients/rest/file'
 import { computePath } from '../../functions/path'
 import { loadColladaModel } from '../../loaders/collada'
 import { loadFBXModel } from '../../loaders/fbx'

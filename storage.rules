@@ -1,0 +1,79 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        'admin' in request.auth.token &&
+        request.auth.token.admin == true;
+    }
+
+    function productExists(productId) {
+      return firestore.exists(/databases/(default)/documents/products/$(productId));
+    }
+
+    function productData(productId) {
+      return firestore.get(/databases/(default)/documents/products/$(productId)).data;
+    }
+
+    function isProductReadable(productId) {
+      return isAdmin() || (
+        productExists(productId) && (
+          productData(productId).public == true ||
+          (isAuthenticated() && request.auth.uid in productData(productId).memberIds)
+        )
+      );
+    }
+
+    function hasProductRole(productId, allowedRoles) {
+      return isAuthenticated() &&
+        productExists(productId) &&
+        request.auth.uid in productData(productId).memberRoles &&
+        productData(productId).memberRoles[request.auth.uid] in allowedRoles;
+    }
+
+    // Public immutable LDraw parts catalog, thumbnails, and ldraw-index.json
+    match /ldraw-library/{allPaths=**} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // User profile avatars (publicly readable image files for public product cards, owner-only write <= 5MB)
+    match /uploads/users/{userId}/{fileName} {
+      allow read: if fileName.matches('.*\\.(jpg|jpeg|png)$') || isAuthenticated() || isAdmin();
+      allow write: if (isAdmin() || (isAuthenticated() && request.auth.uid == userId)) &&
+        request.resource != null &&
+        request.resource.size <= 5 * 1024 * 1024 &&
+        request.resource.contentType != null &&
+        request.resource.contentType.matches('image/.*');
+      allow delete: if isAdmin() || (isAuthenticated() && request.auth.uid == userId);
+    }
+
+    // Version models, packed LDraw files, deltas, and preview PNGs
+    match /uploads/products/{productId}/versions/{fileName} {
+      allow read: if isProductReadable(productId);
+      allow write: if (isAdmin() || hasProductRole(productId, ['manager', 'engineer'])) &&
+        request.resource != null &&
+        request.resource.size <= 100 * 1024 * 1024;
+      allow delete: if isAdmin() || hasProductRole(productId, ['manager', 'engineer']);
+    }
+
+    // Issue/product attachments (fixes legacy unauthenticated download gap)
+    match /uploads/products/{productId}/attachments/{attachmentId}/{fileName} {
+      allow read: if isProductReadable(productId);
+      allow write: if (isAdmin() || hasProductRole(productId, ['manager', 'engineer', 'customer'])) &&
+        request.resource != null &&
+        request.resource.size <= 50 * 1024 * 1024;
+      allow delete: if isAdmin() || hasProductRole(productId, ['manager', 'engineer']);
+    }
+
+    // Default deny
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

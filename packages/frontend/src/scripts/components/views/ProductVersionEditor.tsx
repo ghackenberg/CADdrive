@@ -6,6 +6,7 @@ import { NavLink } from 'react-router-dom'
 import shortid from 'shortid'
 import { Box3, BoxHelper, Euler, Event, GridHelper, Group, Intersection, LineBasicMaterial, LineSegments, Material, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion, Vector3 } from 'three'
 
+import { CacheAPI, VersionClient } from 'productboard-client'
 import { VersionRead } from 'productboard-common'
 import {
     AbstractOperation,
@@ -30,11 +31,10 @@ import {
 } from 'productboard-ldraw'
 
 import { LoadingView } from './Loading'
-import { CacheAPI } from '../../clients/cache'
-import { VersionClient } from '../../clients/rest/version'
 import { UserContext } from '../../contexts/User'
 import { VersionContext } from '../../contexts/Version'
 import { COLOR_S, COLOR_X, COLOR_Y, COLOR_Z, createScene, disposeReplayGroup, serializeCustomLDrawGroup } from '../../functions/editor'
+import { renderCleanPreviewBlob } from '../../functions/render'
 import { computeColor } from '../../functions/tree'
 import { useVersion } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
@@ -1760,11 +1760,12 @@ export const ProductVersionEditorView: React.FC<ProductVersionEditorProps> = ({
 
             const modelBlob = new Blob([JSON.stringify(ldrawModel)], { type: 'application/x-ldraw-model' })
             const deltaBlob = new Blob([JSON.stringify(ldrawDelta)], { type: 'application/x-ldraw-delta' })
+            const imageBlob = await renderCleanPreviewBlob(activeModel)
 
             const newVers = await VersionClient.addVersion(productId, data, {
                 model: modelBlob,
                 delta: deltaBlob,
-                image: null
+                image: imageBlob
             })
             setContextVersion(newVers)
             await goBack()

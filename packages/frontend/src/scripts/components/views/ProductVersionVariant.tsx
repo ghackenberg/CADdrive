@@ -3,6 +3,7 @@ import { useLocation, useParams } from 'react-router'
 
 import { Group, Material } from 'three'
 
+import { VersionClient } from 'productboard-client'
 import { VersionRead } from 'productboard-common'
 import {
     canonicalizeUvrId,
@@ -19,10 +20,10 @@ import {
 } from 'productboard-ldraw'
 
 import { LoadingView } from './Loading'
-import { VersionClient } from '../../clients/rest/version'
 import { UserContext } from '../../contexts/User'
 import { VersionContext } from '../../contexts/Version'
 import { disposeReplayGroup } from '../../functions/editor'
+import { renderCleanPreviewBlob } from '../../functions/render'
 import { useVersion } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
 import { useVersions } from '../../hooks/list'
@@ -341,8 +342,20 @@ export const ProductVersionVariantView: React.FC = () => {
                 : upsertUvrConfiguration(sourceDoc, presetName.trim() || 'custom_variant', selectedFeatureIds)
 
             const { major, minor, patch } = computeNextSemVer(versions, version, bump)
-            const modelBlob = new Blob([JSON.stringify(docToSave)], { type: 'application/x-ldraw-model' })
+            const modelJson = JSON.stringify(docToSave)
+            const modelBlob = new Blob([modelJson], { type: 'application/x-ldraw-model' })
             const deltaBlob = new Blob([JSON.stringify([])], { type: 'application/x-ldraw-delta' })
+            let imageBlob: Blob | null = null
+            try {
+                const previewGroup = await parseCustomLDrawModel(LDRAW_LOADER, MATERIAL_LOADING, modelJson)
+                try {
+                    imageBlob = await renderCleanPreviewBlob(previewGroup)
+                } finally {
+                    disposeReplayGroup(previewGroup, availableMaterialsRef.current || [])
+                }
+            } catch {
+                imageBlob = null
+            }
 
             const savedVersion: VersionRead = await VersionClient.addVersion(
                 productId,
@@ -353,7 +366,7 @@ export const ProductVersionVariantView: React.FC = () => {
                     patch,
                     description: description.trim()
                 },
-                { model: modelBlob, delta: deltaBlob, image: null }
+                { model: modelBlob, delta: deltaBlob, image: imageBlob }
             )
             setContextVersion(savedVersion)
             await goBack()

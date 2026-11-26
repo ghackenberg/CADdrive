@@ -1,8 +1,9 @@
 import * as React from 'react'
 import { Redirect, useLocation, useParams } from 'react-router'
 
+import { ProductClient } from 'productboard-client'
+
 import { LoadingView } from './Loading'
-import { ProductClient } from '../../clients/rest/product'
 import { UserContext } from '../../contexts/User'
 import { useProduct } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'

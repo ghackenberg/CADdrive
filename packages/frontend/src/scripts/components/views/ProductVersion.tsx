@@ -3,6 +3,7 @@ import { useContext, useRef, Fragment } from 'react'
 import { Redirect, useLocation, useParams } from 'react-router'
 import { NavLink } from 'react-router-dom'
 
+import { FileClient } from 'productboard-client'
 import { VersionRead } from 'productboard-common'
 import { validateVersionsForMerge } from 'productboard-ldraw'
 
@@ -338,8 +339,20 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                                                                 )}
                                                                 <a
                                                                     title="Download model"
-                                                                    href={`/rest/files/${curVers.versionId}.${curVers.modelType}`}
-                                                                    onClick={event => event.stopPropagation()}
+                                                                    href={`#${curVers.versionId}.${curVers.modelType}`}
+                                                                    onClick={async event => {
+                                                                        event.preventDefault()
+                                                                        event.stopPropagation()
+                                                                        const url = await FileClient.getFileUrl(`${curVers.versionId}.${curVers.modelType}`, productId)
+                                                                        const anchor = document.createElement('a')
+                                                                        anchor.href = url
+                                                                        anchor.download = `${curVers.versionId}.${curVers.modelType}`
+                                                                        anchor.target = '_blank'
+                                                                        anchor.rel = 'noopener noreferrer'
+                                                                        document.body.appendChild(anchor)
+                                                                        anchor.click()
+                                                                        document.body.removeChild(anchor)
+                                                                    }}
                                                                 >
                                                                     <img src={DownloadIcon} alt='Download model'/>
                                                                 </a>

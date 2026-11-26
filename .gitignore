@@ -12,6 +12,12 @@ bin
 
 bin-test
 
+lib
+
+tmp
+
+*-debug.log*
+
 database.sqlite
 
 *.jwk

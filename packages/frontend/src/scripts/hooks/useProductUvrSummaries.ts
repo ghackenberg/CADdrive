@@ -1,7 +1,6 @@
 import * as React from 'react'
 
-import axios from 'axios'
-
+import { CacheAPI, UvrVersionSummary, VersionClient } from 'productboard-client'
 import { VersionRead } from 'productboard-common'
 import {
     CustomLDrawDocument,
@@ -11,18 +10,7 @@ import {
     Parser
 } from 'productboard-ldraw'
 
-import { auth } from '../clients/auth'
-import { CacheAPI } from '../clients/cache'
-
-export interface UvrVersionSummary {
-    isUvr: boolean
-    is150Percent: boolean
-    variantCount: number
-    invalidVariantCount: number
-    featureCount: number
-    partModuleCount: number
-    variantNames: string[]
-}
+export type { UvrVersionSummary }
 
 const UVR_SUMMARY_CACHE = new Map<string, Record<string, UvrVersionSummary>>()
 
@@ -75,14 +63,14 @@ export function useProductUvrSummaries(versions: VersionRead[] | undefined): Rec
         }
 
         let cancelled = false
-        axios.get<Record<string, UvrVersionSummary>>(`/rest/products/${productId}/versions/uvr-summaries`, auth)
-            .then(response => {
+        VersionClient.getUvrSummaries(productId)
+            .then(data => {
                 if (cancelled) {
                     return
                 }
-                const data = response.data || {}
-                UVR_SUMMARY_CACHE.set(cacheKey, data)
-                setSummaries(data)
+                const resolved = data || {}
+                UVR_SUMMARY_CACHE.set(cacheKey, resolved)
+                setSummaries(resolved)
             })
             .catch(() => {
                 if (!cancelled) {

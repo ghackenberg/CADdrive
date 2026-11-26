@@ -34,6 +34,7 @@ export default {
     },
     output: {
         path: resolve('public'),
-        filename: 'scripts/worker/[name].js'
+        filename: 'scripts/worker/[name].js',
+        publicPath: '/'
     }
 }

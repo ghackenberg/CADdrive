@@ -1,6 +1,6 @@
 import * as React from 'react'
 
-import { CacheAPI } from '../clients/cache'
+import { CacheAPI } from 'productboard-client'
 
 export function useAuthorizedFileUrl(fileId: string | undefined): string | undefined {
     const [objectUrl, setObjectUrl] = React.useState<string>()

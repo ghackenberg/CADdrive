@@ -2,10 +2,9 @@ import * as React from 'react'
 
 import { Object3D } from 'three'
 
+import { AttachmentClient, CommentClient } from 'productboard-client'
 import { VersionRead } from 'productboard-common'
 
-import { AttachmentClient } from '../../clients/rest/attachment'
-import { CommentClient } from '../../clients/rest/comment'
 import { CommentContext } from '../../contexts/Comment'
 import { UserContext } from '../../contexts/User'
 import { VersionContext } from '../../contexts/Version'
@@ -168,9 +167,9 @@ export const CommentView = (props: { productId: string, issueId: string, comment
 
                         let markdown: string
                         if (file.type.startsWith('image/')) {
-                            markdown = `![${file.name}](/rest/products/${productId}/attachments/${attachment.attachmentId}/${encodeURIComponent(name)})`
+                            markdown = `![${file.name}](/attachments/${productId}/${attachment.attachmentId}/${encodeURIComponent(name)})`
                         } else {
-                            markdown = `- [${file.name}](/rest/products/${productId}/attachments/${attachment.attachmentId}/${encodeURIComponent(name)})`
+                            markdown = `- [${file.name}](/attachments/${productId}/${attachment.attachmentId}/${encodeURIComponent(name)})`
                         }
 
                         setTextEdit(`${before}${markdown}${after}`)

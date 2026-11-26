@@ -36,12 +36,14 @@
         "packages/brep",
         "packages/freecad",
         "packages/common",
+        "packages/client",
         "packages/database",
         "packages/broker",
         "packages/backend",
         "packages/worker",
         "packages/frontend",
-        "packages/gateway"
+        "packages/gateway",
+        "packages/functions"
     ],
     "scripts": {
         "clean": "npm run clean --workspaces",
@@ -51,6 +53,11 @@
         "loc": "npm run loc --workspaces",
         "ensure:gl": "node scripts/ensure-dev.mjs --gl-only",
         "seed:uploads": "node scripts/seed-uploads.mjs",
+        "emulators": "firebase emulators:start",
+        "test:rules": "firebase emulators:exec --only firestore,storage \"npm --workspace=productboard-functions test\"",
+        "migrate:dev": "node scripts/migrate-to-firebase.mjs --env dev",
+        "migrate:prod": "node scripts/migrate-to-firebase.mjs --env prod",
+        "test:e2e": "node scripts/e2e-firebase.mjs",
         "predev": "node scripts/ensure-dev.mjs",
         "dev": "workspaces-run --parallel --ignore=\"productboard-{ldraw,brep,freecad,codeaster,common,database}\" -- npm run dev",
         "start": "workspaces-run --parallel --ignore=\"productboard-{ldraw,brep,freecad,codeaster,common,database}\" -- npm run start",

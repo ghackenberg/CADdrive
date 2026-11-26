@@ -8,6 +8,7 @@ import remarkParse from "remark-parse"
 import remarkRehype from "remark-rehype"
 import { unified } from "unified"
 
+import { AttachmentClient } from 'productboard-client'
 import { CommentRead } from 'productboard-common'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -15,7 +16,58 @@ const JSX_RUNTIME: any = jsxRuntime
 
 const PART_REGEX = /\/products\/(.*)\/versions\/(.*)\/objects\/(.*)/
 
-const ATTACHMENT_REGEX = /\/products\/(.*)\/attachments\/(.*)\/(.*)/
+const ATTACHMENT_REGEX = /(?:\/rest\/products\/([^/]+)|\/attachments\/([^/]+))(?:\/attachments)?\/([^/]+)\/(.+)/
+
+function parseAttachmentRef(url: string): { productId: string; attachmentId: string; name: string } | null {
+    const legacyMatch = /\/rest\/products\/([^/]+)\/attachments\/([^/]+)\/(.+)/.exec(url)
+    if (legacyMatch) {
+        return {
+            productId: legacyMatch[1],
+            attachmentId: legacyMatch[2],
+            name: decodeURIComponent(legacyMatch[3])
+        }
+    }
+    const cleanMatch = /\/attachments\/([^/]+)\/([^/]+)\/(.+)/.exec(url)
+    if (cleanMatch) {
+        return {
+            productId: cleanMatch[1],
+            attachmentId: cleanMatch[2],
+            name: decodeURIComponent(cleanMatch[3])
+        }
+    }
+    return null
+}
+
+function useAttachmentUrl(ref: { productId: string; attachmentId: string; name: string } | null): string | undefined {
+    const [url, setUrl] = React.useState<string>()
+    React.useEffect(() => {
+        if (!ref) {
+            setUrl(undefined)
+            return undefined
+        }
+        let active = true
+        AttachmentClient.getAttachmentUrl(ref.productId, ref.attachmentId, ref.name)
+            .then(resolved => active && setUrl(resolved))
+            .catch(() => active && setUrl(undefined))
+        return () => { active = false }
+    }, [ref?.productId, ref?.attachmentId, ref?.name])
+    return url
+}
+
+const AuthorizedAttachmentAnchor = (props: React.AnchorHTMLAttributes<HTMLAnchorElement> & { attachmentRef: { productId: string; attachmentId: string; name: string } }) => {
+    const { attachmentRef, ...rest } = props
+    const url = useAttachmentUrl(attachmentRef)
+    return <a {...rest} href={url || '#'} target='_blank' rel='noopener noreferrer'/>
+}
+
+const AuthorizedAttachmentImage = (props: React.ImgHTMLAttributes<HTMLImageElement> & { attachmentRef: { productId: string; attachmentId: string; name: string } }) => {
+    const { attachmentRef, ...rest } = props
+    const url = useAttachmentUrl(attachmentRef)
+    if (!url) {
+        return <span>Loading {attachmentRef.name}...</span>
+    }
+    return <a href={url} target='_blank' rel='noopener noreferrer'><img {...rest} src={url}/></a>
+}
 
 export interface Part {
     productId: string
@@ -70,9 +122,8 @@ export function createProcessor(handleMouseOver: Handler, handleMouseOut: Handle
         ...JSX_RUNTIME,
         components: {
             a: props => {
-                let match: RegExpMatchArray
                 // Part
-                match = PART_REGEX.exec(props.href || '')
+                const match = PART_REGEX.exec(props.href || '')
                 if (match) {
                     const productId = match[1]
                     const versionId = match[2]
@@ -82,25 +133,17 @@ export function createProcessor(handleMouseOver: Handler, handleMouseOut: Handle
                     return <a {...props} onMouseOver={event => handleMouseOver(event, part)} onMouseOut={event => handleMouseOut(event, part)} onClick={event => handleClick(event, part)}/>
                 }
                 // Attachment
-                match = ATTACHMENT_REGEX.exec(props.href || '')
-                if (match) {
-                    const productId = match[1]
-                    const attachmentId = match[2]
-                    const name = decodeURIComponent(match[3])
-                    console.log('file attachment found', productId, attachmentId, name)
-                    return <a {...props} target='_blank'/>
+                const attRef = ATTACHMENT_REGEX.test(props.href || '') ? parseAttachmentRef(props.href || '') : null
+                if (attRef) {
+                    return <AuthorizedAttachmentAnchor {...props} attachmentRef={attRef}/>
                 }
 
                 return <a {...props} target='_blank'/>
             },
             img: props => {
-                const match = ATTACHMENT_REGEX.exec(props.src || '')
-                if (match) {
-                    const productId = match[1]
-                    const attachmentId = match[2]
-                    const name = decodeURIComponent(match[3])
-                    console.log('image attachment found', productId, attachmentId, name)
-                    return <a href={props.src} target='_blank'><img {...props}/></a>
+                const attRef = ATTACHMENT_REGEX.test(props.src || '') ? parseAttachmentRef(props.src || '') : null
+                if (attRef) {
+                    return <AuthorizedAttachmentImage {...props} attachmentRef={attRef}/>
                 }
 
                 return <img {...props}/>

@@ -35,6 +35,7 @@ function parseArgs(argv) {
         baseUrl: 'http://127.0.0.1:5000',
         readOnly: false,
         allowEmpty: false,
+        testLdraw: false,
         cleanup: false,
         outDir: null
     }
@@ -48,6 +49,8 @@ function parseArgs(argv) {
             opts.readOnly = true
         } else if (arg === '--allow-empty') {
             opts.allowEmpty = true
+        } else if (arg === '--test-ldraw') {
+            opts.testLdraw = true
         } else if (arg === '--cleanup') {
             opts.cleanup = true
         } else if (arg === '--out-dir' && argv[i + 1]) {
@@ -234,6 +237,27 @@ async function main() {
         const fnHealth = await verifyFunctionsHealth(expectedProjectId, isEmulator)
         checks.functionsHealth = fnHealth.ok
 
+        if (opts.testLdraw) {
+            const bucket = initJson.storageBucket || `${expectedProjectId}.firebasestorage.app`
+            const storageBase = isEmulator
+                ? `http://127.0.0.1:9199/v0/b/${bucket}/o`
+                : `https://firebasestorage.googleapis.com/v0/b/${bucket}/o`
+            const idxUrl = `${storageBase}/${encodeURIComponent('ldraw-library/ldraw-index.json')}?alt=media`
+            const idxRes = await fetch(idxUrl)
+            const idxData = idxRes.ok ? await idxRes.json() : null
+            const cfgRes = await fetch(`${storageBase}/${encodeURIComponent('ldraw-library/assets/ldconfig.ldr')}?alt=media`)
+            const pngRes = await fetch(`${storageBase}/${encodeURIComponent('ldraw-library/assets/parts/3005.png')}?alt=media`)
+            const datRes = await fetch(`${storageBase}/${encodeURIComponent('ldraw-library/assets/parts/3005.dat')}?alt=media`)
+            checks.ldrawStorageAssetsOk = Boolean(
+                idxRes.status === 200 &&
+                idxData &&
+                idxData.layout === 'lowercase' &&
+                cfgRes.status === 200 &&
+                pngRes.status === 200 &&
+                datRes.status === 200
+            )
+        }
+
         // 1. Public products page (wait for Storage thumbnails + users_public projection when seeded)
         await page.goto(`${opts.baseUrl}/products`, { waitUntil: 'domcontentloaded', timeout: 30000 })
         await page.waitForSelector('main.view', { timeout: 25000 })
@@ -382,7 +406,7 @@ async function main() {
             await tab2.goto(`${opts.baseUrl}/products/${privProductId}/versions`, { waitUntil: 'domcontentloaded', timeout: 30000 })
             await tab2.waitForTimeout(1500)
 
-            if (!opts.allowEmpty) {
+            if (!opts.allowEmpty || opts.testLdraw) {
                 await page.goto(`${opts.baseUrl}/products/${privProductId}/versions/new/editor`, { waitUntil: 'domcontentloaded', timeout: 30000 })
                 await waitForCanvasReady(page, 30000)
                 const paletteToggle = page.locator('button[title*="Parts"], button[aria-label*="Parts"]')
@@ -393,20 +417,25 @@ async function main() {
                 await page.waitForSelector('.editor-part-tile img', { timeout: 15000 })
                 await page.waitForFunction(() => {
                     const imgs = Array.from(document.querySelectorAll('.editor-part-tile img'))
-                    return imgs.some(img => img.complete && img.naturalWidth > 0 && img.src.includes('ldraw-library'))
-                }, { timeout: 15000 }).catch(() => {})
+                    return imgs.length > 0 && imgs.every(img => img.complete && img.naturalWidth > 0 && img.src.includes('ldraw-library'))
+                }, { timeout: 20000 }).catch(() => {})
                 const paletteImgOk = await page.evaluate(() => {
                     const imgs = Array.from(document.querySelectorAll('.editor-part-tile img'))
-                    return imgs.some(img => img.complete && img.naturalWidth > 0 && img.src.includes('ldraw-library'))
+                    return imgs.length > 0 && imgs.every(img => img.complete && img.naturalWidth > 0 && img.src.includes('ldraw-library'))
                 })
                 checks.paletteStoragePngLoaded = paletteImgOk
 
-                await page.locator('.editor-part-tile').first().click()
-                const cbox = await page.locator('canvas').first().boundingBox()
+                const firstTile = page.locator('.editor-part-tile').first()
+                const canvas = page.locator('canvas').first()
+                await firstTile.dragTo(canvas)
+                await page.waitForSelector('.editor-toolbar button[aria-label="Undo"]:not([disabled])', { timeout: 15000 })
+                checks.dragDropPartInserted = true
+                await firstTile.click()
+                const cbox = await canvas.boundingBox()
                 if (cbox) {
-                    await page.mouse.click(cbox.x + cbox.width / 2, cbox.y + cbox.height / 2)
+                    await page.mouse.click(cbox.x + cbox.width * 0.65, cbox.y + cbox.height * 0.5)
                 }
-                await page.waitForTimeout(600)
+                await page.waitForTimeout(800)
                 await shot(page, '08-editor-part-placed.png')
 
                 await page.locator('.editor-toolbar button[title*="Save"], .editor-toolbar button[aria-label*="Save"]').first().click()

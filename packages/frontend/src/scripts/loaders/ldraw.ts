@@ -3,7 +3,7 @@ import * as THREE from "three"
 import { LDrawLoader } from 'three/examples/jsm/loaders/LDrawLoader'
 
 import { CacheAPI, ensureLDrawIndex, resolveLDrawPartUrlSync } from 'productboard-client'
-import { Model, Parser } from "productboard-ldraw"
+import { Model, parseLDrawSnippet, Parser } from "productboard-ldraw"
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const empty = (_part: string, _loaded: number, _total: number) => {/**/}
@@ -22,16 +22,15 @@ export function loadMaterials(): Promise<void> {
     if (!materialLoadingPromise) {
         materialLoadingPromise = ensureLDrawIndex()
             .catch(() => null)
-            .then(async manifest => {
-                if (!manifest) {
-                    return
-                }
+            .then(async () => {
                 await LDRAW_LOADER.preloadMaterials(resolveLDrawPartUrlSync('LDConfig.ldr'))
                 console.log('Materials loaded!')
             })
             .catch(error => {
-                materialLoadingPromise = null
-                console.error(error)
+                if (LDRAW_LOADER.materials.length === 0) {
+                    LDRAW_LOADER.setMaterials([])
+                }
+                console.warn('Failed to load LDConfig.ldr, continuing with default LDraw materials:', error)
             })
     }
     return materialLoadingPromise
@@ -113,7 +112,9 @@ export async function parseLDrawModel(path: string, data: string, update: typeof
         if (total === 0) {
             setTimeout(() => notifyUpdate(path, 1, 1), 0)
         } else {
-            parseModel(path, group, model, model.files[0], 0, total, notifyUpdate)
+            parseModel(path, group, model, model.files[0], 0, total, notifyUpdate).catch(error => {
+                console.error('Failed to load LDraw model parts:', error)
+            })
         }
         group.rotation.x = Math.PI
         return group
@@ -129,7 +130,9 @@ export async function parseLDrawModel(path: string, data: string, update: typeof
             if (total === 0) {
                 setTimeout(() => notifyUpdate(path, 1, 1), 0)
             } else {
-                parseModel(path, group, model, model, 0, total, notifyUpdate)
+                parseModel(path, group, model, model, 0, total, notifyUpdate).catch(error => {
+                    console.error('Failed to load LDraw model parts:', error)
+                })
             }
             group.rotation.x = Math.PI
             return group
@@ -232,16 +235,5 @@ async function parseModel(path: string, group: THREE.Group, context: Model, mode
 
 async function parseFull(data: string) {
     await loadMaterials()
-    return new Promise<THREE.Group>((resolve, reject) => {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (LDRAW_LOADER as any).parse(
-            data,
-            (group: THREE.Group) => {
-                resolve(group)
-            },
-            (error: unknown) => {
-                reject(error instanceof Error ? error : new Error(String(error)))
-            }
-        )
-    })
+    return parseLDrawSnippet(LDRAW_LOADER, data)
 }

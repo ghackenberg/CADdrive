@@ -13,9 +13,10 @@
     "directory": "packages/client"
   },
   "scripts": {
-    "clean": "node -e \"require('fs').rmSync('bin', { recursive: true, force: true })\"",
+    "clean": "node -e \"require('fs').rmSync('bin', { recursive: true, force: true }); require('fs').rmSync('bin-test', { recursive: true, force: true })\"",
     "build": "tsc",
-    "lint": "eslint src",
+    "lint": "eslint src test",
+    "test": "tsc -p tsconfig.test.json && node -e \"require('fs').writeFileSync('bin-test/package.json', '{\\\"type\\\":\\\"commonjs\\\"}')\" && node --test bin-test/test/*.test.js",
     "loc": "sloc src"
   },
   "dependencies": {

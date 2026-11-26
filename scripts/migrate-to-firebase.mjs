@@ -11,7 +11,6 @@ import { getFirestore } from 'firebase-admin/firestore'
 import { getStorage } from 'firebase-admin/storage'
 
 const require = createRequire(import.meta.url)
-const sqlite3 = require('sqlite3')
 
 const ROOT_DIR = resolve(import.meta.dirname, '..')
 const SCHEMA_VERSION = 1
@@ -52,6 +51,7 @@ function parseArgs(argv) {
         only: null,
         force: false,
         renderMissingPartPngs: false,
+        renderParts: [],
         sourceSqlite: resolve(ROOT_DIR, 'database.sqlite'),
         sourcePg: process.env.DATABASE_URL || '',
         uploadsDir: resolve(ROOT_DIR, 'packages', 'backend', 'uploads'),
@@ -66,13 +66,18 @@ function parseArgs(argv) {
         } else if (arg === '--skip-ldraw') {
             opts.skipLdraw = true
         } else if (arg === '--ldraw-mode' && argv[i + 1]) {
-            opts.ldrawMode = argv[++i]
+            opts.ldrawMode = argv[++i].trim().toLowerCase()
         } else if (arg === '--include-deleted') {
             opts.includeDeleted = true
         } else if (arg === '--force') {
             opts.force = true
         } else if (arg === '--render-missing-part-pngs') {
             opts.renderMissingPartPngs = true
+        } else if (arg === '--render-parts' && argv[i + 1]) {
+            opts.renderParts = argv[++i]
+                .split(',')
+                .map(s => s.trim().replace(/^.*\//, '').replace(/\.(?:png|dat)$/i, '').toLowerCase())
+                .filter(Boolean)
         } else if (arg === '--only' && argv[i + 1]) {
             opts.only = new Set(argv[++i].split(',').map(s => s.trim().toLowerCase()).filter(Boolean))
         } else if (arg === '--source-sqlite' && argv[i + 1]) {
@@ -86,10 +91,13 @@ function parseArgs(argv) {
         }
     }
     if (!ENV_PROJECTS[opts.env]) {
-        throw new Error(`Invalid --env "${opts.env}". Expected emulator | dev | prod`)
+        throw new Error(`Invalid --env "${opts.env}". Expected emulator | dev | staging | prod`)
     }
     if (!opts.ldrawMode) {
         opts.ldrawMode = opts.env === 'emulator' ? 'minimal' : 'all'
+    }
+    if (opts.ldrawMode !== 'all' && opts.ldrawMode !== 'minimal') {
+        throw new Error(`Invalid --ldraw-mode "${opts.ldrawMode}". Expected all | minimal`)
     }
     return opts
 }
@@ -115,6 +123,7 @@ function openSqlite(filePath) {
     if (!existsSync(filePath)) {
         throw new Error(`SQLite database not found: ${filePath}`)
     }
+    const sqlite3 = require('sqlite3')
     const db = new sqlite3.Database(filePath, sqlite3.OPEN_READONLY)
     return {
         all(sql) {
@@ -305,16 +314,17 @@ function buildLdrawIndex(ldrawDir) {
             const score = r => {
                 const l = r.toLowerCase()
                 if (l === 'ldconfig.ldr') return 0
-                if (l.startsWith('parts/') && !l.startsWith('parts/s/')) return 1
-                if (l.startsWith('parts/s/')) return 2
-                if (l.startsWith('p/')) return 3
-                return 4
+                if (l.startsWith('parts/') && !l.includes('/', 'parts/'.length)) return 1
+                if (l.startsWith('parts/')) return 2
+                if (l.startsWith('p/') && !l.includes('/', 'p/'.length)) return 3
+                if (l.startsWith('p/')) return 4
+                return 5
             }
-            return score(a.rel) - score(b.rel) || a.rel.localeCompare(b.rel)
+            return score(a.rel) - score(b.rel) || a.rel.length - b.rel.length || a.rel.localeCompare(b.rel)
         })
 
     for (const item of sorted) {
-        const storagePath = `ldraw-library/assets/${item.rel}`
+        const storagePath = `ldraw-library/assets/${item.rel.toLowerCase()}`
         relToAbs.set(storagePath, item.abs)
         entries.push({ ...item, storagePath })
 
@@ -341,7 +351,168 @@ function buildLdrawIndex(ldrawDir) {
     return { entries, filesMap, lowerMap, relToAbs }
 }
 
-function collectReferencedLdrawStoragePaths(versions, uploadsDir, lowerMap, relToAbs) {
+async function renderMissingPartPngsLocally({ ldrawDir, partBlocks, width = 512, height = 512 }) {
+    const rendered = []
+    const failed = []
+    if (!partBlocks || partBlocks.length === 0) {
+        return { rendered, failed }
+    }
+
+    const gl = require('gl')
+    const Jimp = require('jimp')
+    const THREE = await import('three')
+    const { LDrawLoader } = await import('three/examples/jsm/loaders/LDrawLoader.js')
+    const { OrbitControls } = await import('three/examples/jsm/controls/OrbitControls.js')
+
+    if (typeof globalThis.requestAnimationFrame !== 'function') {
+        globalThis.requestAnimationFrame = () => 0
+    }
+    if (typeof globalThis.cancelAnimationFrame !== 'function') {
+        globalThis.cancelAnimationFrame = () => {}
+    }
+    if (typeof globalThis.self === 'undefined') {
+        globalThis.self = globalThis
+    }
+    THREE.Cache.enabled = true
+
+    const { entries } = buildLdrawIndex(ldrawDir)
+    const localMap = new Map()
+    for (const entry of entries) {
+        const low = entry.rel.toLowerCase()
+        localMap.set(low, entry.abs)
+        const unprefixed = low.replace(/^(?:parts|p|models)\//, '')
+        if (!localMap.has(unprefixed)) {
+            localMap.set(unprefixed, entry.abs)
+        }
+    }
+
+    const manager = new THREE.LoadingManager()
+    manager.setURLModifier(url => {
+        let clean = String(url).replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase()
+        while (/^(?:parts|p|models)\/(?:parts|p|models)\//.test(clean)) {
+            clean = clean.replace(/^[^/]+\//, '')
+        }
+        const unprefixed = clean.replace(/^(?:parts|p|models)\//, '')
+        const abs = localMap.get(clean) || localMap.get(unprefixed)
+        if (abs && existsSync(abs)) {
+            const cacheKey = `http://local-ldraw/${clean}`
+            if (!THREE.Cache.get(cacheKey)) {
+                THREE.Cache.add(cacheKey, readFileSync(abs, 'utf8'))
+            }
+            return cacheKey
+        }
+        return `http://127.0.0.1:1/missing/${clean}`
+    })
+
+    const loader = new LDrawLoader(manager)
+    loader.smoothNormals = false
+    await loader.preloadMaterials('ldconfig.ldr')
+
+    const context = gl(width, height, { preserveDrawingBuffer: true })
+    if (!context) {
+        throw new Error('Failed to create headless WebGL context for LDraw pre-rendering')
+    }
+    const canvas = {
+        width,
+        height,
+        style: { touchAction: 'none' },
+        getContext: () => context,
+        addEventListener: () => {},
+        removeEventListener: () => {}
+    }
+    const renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: true,
+        logarithmicDepthBuffer: true,
+        canvas,
+        context
+    })
+    renderer.outputEncoding = THREE.sRGBEncoding
+    renderer.toneMapping = THREE.ACESFilmicToneMapping
+
+    const scene = new THREE.Scene()
+    scene.add(new THREE.AmbientLight(0xffffff, 0.5))
+    scene.add(new THREE.DirectionalLight(0xffffff, 1))
+    const modelSlot = new THREE.Object3D()
+    scene.add(modelSlot)
+
+    const camera = new THREE.PerspectiveCamera(45, width / height, 1, 100)
+    const orbit = new OrbitControls(camera, renderer.domElement)
+    const pixelBuf = new Uint8Array(width * height * 4)
+
+    try {
+        for (const block of partBlocks) {
+            const datAbs = localMap.get(`parts/${block}.dat`) || localMap.get(`${block}.dat`)
+            if (!datAbs || !existsSync(datAbs)) {
+                failed.push({ block, reason: 'missing-dat' })
+                continue
+            }
+            try {
+                const partData = readFileSync(datAbs, 'utf8')
+                const group = await loader.partsCache.parseModel(partData, loader.materialLibrary)
+                loader.applyMaterialsToMesh(group, '16', loader.materialLibrary, true)
+                loader.computeBuildingSteps(group)
+                group.rotation.x = Math.PI
+
+                scene.remove(scene.children[scene.children.length - 1])
+                scene.add(group)
+
+                const box = new THREE.Box3().setFromObject(group)
+                const center = box.isEmpty() ? new THREE.Vector3(0, 0, 0) : box.getCenter(new THREE.Vector3())
+                const size = box.isEmpty() ? new THREE.Vector3(1, 1, 1) : box.getSize(new THREE.Vector3())
+                const rawRadius = Math.max(size.x, size.y, size.z) * 0.75
+                const radius = Number.isFinite(rawRadius) && rawRadius > 0 ? rawRadius : 1
+                camera.near = radius * 0.01
+                camera.far = radius * 100
+                camera.updateProjectionMatrix()
+                orbit.target0.copy(center)
+                orbit.position0.set(-2.3, 1, 2).multiplyScalar(radius).add(center)
+                orbit.reset()
+
+                renderer.render(scene, camera)
+                context.readPixels(0, 0, width, height, context.RGBA, context.UNSIGNED_BYTE, pixelBuf)
+
+                const image = await new Jimp(width, height)
+                const data = image.bitmap.data
+                for (let x = 0; x < width; x++) {
+                    for (let y = 0; y < height; y++) {
+                        const bufferOffset = (y * width + x) * 4
+                        const dataOffset = ((height - y - 1) * width + x) * 4
+                        data[dataOffset + 0] = pixelBuf[bufferOffset + 0]
+                        data[dataOffset + 1] = pixelBuf[bufferOffset + 1]
+                        data[dataOffset + 2] = pixelBuf[bufferOffset + 2]
+                        data[dataOffset + 3] = pixelBuf[bufferOffset + 3]
+                    }
+                }
+                const outPath = datAbs.replace(/\.dat$/i, '.png')
+                await image.writeAsync(outPath)
+                rendered.push(block)
+            } catch (err) {
+                failed.push({ block, reason: err instanceof Error ? err.message : String(err) })
+            }
+        }
+    } finally {
+        try {
+            renderer.dispose()
+        } catch {
+            // ignore
+        }
+        try {
+            orbit.dispose()
+        } catch {
+            // ignore
+        }
+        try {
+            context.getExtension('STACKGL_destroy_context')?.destroy()
+        } catch {
+            // ignore
+        }
+    }
+
+    return { rendered, failed }
+}
+
+function collectReferencedLdrawStoragePaths(versions, uploadsDir, lowerMap, relToAbs, extraBlocks = []) {
     const queue = []
     const seenStoragePaths = new Set()
 
@@ -363,7 +534,7 @@ function collectReferencedLdrawStoragePaths(versions, uploadsDir, lowerMap, relT
     }
 
     enqueueKey('ldconfig.ldr')
-    for (const block of DEFAULT_PART_BLOCKS) {
+    for (const block of new Set([...DEFAULT_PART_BLOCKS, ...extraBlocks])) {
         enqueueKey(`${block}.dat`)
         enqueueKey(`${block}.png`)
     }
@@ -430,6 +601,23 @@ async function commitDocOps(db, ops, dryRun) {
     }
 }
 
+async function verifyLdrawStorageAssets(bucket, samplePart = '3005') {
+    const required = [
+        'ldraw-library/ldraw-index.json',
+        'ldraw-library/assets/ldconfig.ldr',
+        `ldraw-library/assets/parts/${samplePart}.dat`,
+        `ldraw-library/assets/parts/${samplePart}.png`
+    ]
+    const checks = await Promise.all(
+        required.map(async path => {
+            const [exists] = await bucket.file(path).exists()
+            return { path, exists }
+        })
+    )
+    const missing = checks.filter(item => !item.exists).map(item => item.path)
+    return { ok: missing.length === 0, missing }
+}
+
 async function main() {
     const opts = parseArgs(process.argv.slice(2))
     const target = ENV_PROJECTS[opts.env]
@@ -447,11 +635,12 @@ async function main() {
         })
     }
 
+    const needsDb = !opts.only || shouldRunStep(opts, 'users') || shouldRunStep(opts, 'data') || shouldRunStep(opts, 'uploads')
     const db = getFirestore()
     const auth = getAuth()
     const bucket = getStorage().bucket(target.storageBucket)
-    const ldrawLib = loadLdrawLib()
-    const source = await openSourceDb(opts)
+    const ldrawLib = shouldRunStep(opts, 'data') ? loadLdrawLib() : null
+    const source = needsDb ? await openSourceDb(opts) : null
 
     const report = {
         env: opts.env,
@@ -460,12 +649,23 @@ async function main() {
         dryRun: opts.dryRun,
         includeDeleted: opts.includeDeleted,
         ldrawMode: opts.ldrawMode,
+        only: opts.only ? [...opts.only] : null,
         startedAt: new Date().toISOString(),
         counts: {
             source: {},
             firestore: {},
             storage: { uploaded: 0, skipped: 0, wouldUpload: 0, missingLocal: 0, orphans: 0 },
-            ldraw: { totalLocal: 0, selected: 0, uploaded: 0, skipped: 0, wouldUpload: 0, missingPartPngs: [] }
+            ldraw: {
+                totalLocal: 0,
+                selected: 0,
+                uploaded: 0,
+                skipped: 0,
+                wouldUpload: 0,
+                indexBytes: 0,
+                missingPartPngs: [],
+                renderedPartPngs: [],
+                renderFailed: []
+            }
         },
         orphanFiles: [],
         missingFiles: [],
@@ -474,60 +674,63 @@ async function main() {
 
     try {
         const whereActive = opts.includeDeleted ? '' : 'WHERE deleted IS NULL'
-        const allUsers = await source.all(`SELECT * FROM user_entity ${whereActive}`)
-        const allProducts = await source.all(`SELECT * FROM product_entity ${whereActive}`)
-        const activeProductIds = new Set(allProducts.map(p => String(p.productId)))
+        let allUsers = []
+        let allProducts = []
+        let allMembers = []
+        let allVersions = []
+        let allMilestones = []
+        let allIssues = []
+        let allComments = []
+        let allAttachments = []
 
-        const allMembers = (await source.all(`SELECT * FROM member_entity ${whereActive}`)).filter(m => activeProductIds.has(String(m.productId)))
-        const allVersions = (await source.all(`SELECT * FROM version_entity ${whereActive}`)).filter(v => activeProductIds.has(String(v.productId)))
-        const allMilestones = (await source.all(`SELECT * FROM milestone_entity ${whereActive}`)).filter(m => activeProductIds.has(String(m.productId)))
-        const allIssues = (await source.all(`SELECT * FROM issue_entity ${whereActive}`)).filter(i => activeProductIds.has(String(i.productId)))
-        const activeIssueIds = new Set(allIssues.map(i => String(i.issueId)))
-        const allComments = (await source.all(`SELECT * FROM comment_entity ${whereActive}`))
-            .filter(c => activeProductIds.has(String(c.productId)) && activeIssueIds.has(String(c.issueId)))
-        const allAttachments = (await source.all(`SELECT * FROM attachment_entity ${whereActive}`)).filter(a => activeProductIds.has(String(a.productId)))
+        if (source) {
+            allUsers = await source.all(`SELECT * FROM user_entity ${whereActive}`)
+            allProducts = await source.all(`SELECT * FROM product_entity ${whereActive}`)
+            const activeProductIds = new Set(allProducts.map(p => String(p.productId)))
 
-        report.counts.source = {
-            users: allUsers.length,
-            products: allProducts.length,
-            members: allMembers.length,
-            versions: allVersions.length,
-            milestones: allMilestones.length,
-            issues: allIssues.length,
-            comments: allComments.length,
-            attachments: allAttachments.length
+            allMembers = (await source.all(`SELECT * FROM member_entity ${whereActive}`)).filter(m => activeProductIds.has(String(m.productId)))
+            allVersions = (await source.all(`SELECT * FROM version_entity ${whereActive}`)).filter(v => activeProductIds.has(String(v.productId)))
+            allMilestones = (await source.all(`SELECT * FROM milestone_entity ${whereActive}`)).filter(m => activeProductIds.has(String(m.productId)))
+            allIssues = (await source.all(`SELECT * FROM issue_entity ${whereActive}`)).filter(i => activeProductIds.has(String(i.productId)))
+            const activeIssueIds = new Set(allIssues.map(i => String(i.issueId)))
+            allComments = (await source.all(`SELECT * FROM comment_entity ${whereActive}`))
+                .filter(c => activeProductIds.has(String(c.productId)) && activeIssueIds.has(String(c.issueId)))
+            allAttachments = (await source.all(`SELECT * FROM attachment_entity ${whereActive}`)).filter(a => activeProductIds.has(String(a.productId)))
+
+            report.counts.source = {
+                users: allUsers.length,
+                products: allProducts.length,
+                members: allMembers.length,
+                versions: allVersions.length,
+                milestones: allMilestones.length,
+                issues: allIssues.length,
+                comments: allComments.length,
+                attachments: allAttachments.length
+            }
         }
 
-        // 1. LDraw Assets & ldraw-index.json
+        // 1. LDraw Assets & compact lowercase ldraw-index.json
         if (!opts.skipLdraw && shouldRunStep(opts, 'ldraw')) {
-            const missingPngs = DEFAULT_PART_BLOCKS.filter(b => !existsSync(join(opts.ldrawDir, 'parts', `${b}.png`)))
+            const targetBlocks = opts.renderParts.length > 0 ? opts.renderParts : DEFAULT_PART_BLOCKS
+            const missingPngs = targetBlocks.filter(b => !existsSync(join(opts.ldrawDir, 'parts', `${b}.png`)))
             report.counts.ldraw.missingPartPngs = missingPngs
-            if (opts.renderMissingPartPngs && missingPngs.length > 0) {
-                console.warn(`Warning: ${missingPngs.length} default part PNGs missing: ${missingPngs.join(', ')}`)
+            if (opts.renderMissingPartPngs && missingPngs.length > 0 && !opts.dryRun) {
+                const { rendered, failed } = await renderMissingPartPngsLocally({
+                    ldrawDir: opts.ldrawDir,
+                    partBlocks: missingPngs
+                })
+                report.counts.ldraw.renderedPartPngs = rendered
+                report.counts.ldraw.renderFailed = failed
+                report.counts.ldraw.missingPartPngs = targetBlocks.filter(b => !existsSync(join(opts.ldrawDir, 'parts', `${b}.png`)))
             }
 
-            const { entries, filesMap, lowerMap, relToAbs } = buildLdrawIndex(opts.ldrawDir)
+            const { entries, lowerMap, relToAbs } = buildLdrawIndex(opts.ldrawDir)
             report.counts.ldraw.totalLocal = entries.length
 
             let uploadEntries = entries
-            let indexFiles = filesMap
-            let indexLower = lowerMap
-
             if (opts.ldrawMode === 'minimal') {
-                const neededSet = collectReferencedLdrawStoragePaths(allVersions, opts.uploadsDir, lowerMap, relToAbs)
+                const neededSet = collectReferencedLdrawStoragePaths(allVersions, opts.uploadsDir, lowerMap, relToAbs, opts.renderParts)
                 uploadEntries = entries.filter(e => neededSet.has(e.storagePath))
-                indexFiles = {}
-                indexLower = {}
-                for (const [k, v] of Object.entries(filesMap)) {
-                    if (neededSet.has(v)) {
-                        indexFiles[k] = v
-                    }
-                }
-                for (const [k, v] of Object.entries(lowerMap)) {
-                    if (neededSet.has(v)) {
-                        indexLower[k] = v
-                    }
-                }
             }
             report.counts.ldraw.selected = uploadEntries.length
 
@@ -544,13 +747,31 @@ async function main() {
                 else report.counts.ldraw.wouldUpload++
             })
 
+            const indexP = uploadEntries
+                .filter(e => e.rel.toLowerCase().startsWith('p/'))
+                .map(e => e.rel.toLowerCase().slice('p/'.length))
+                .sort()
+            const indexModels = uploadEntries
+                .filter(e => e.rel.toLowerCase().startsWith('models/'))
+                .map(e => e.rel.toLowerCase().slice('models/'.length))
+                .sort()
+            const indexThumbnails = uploadEntries
+                .filter(e => /^parts\/[^/]+\.png$/i.test(e.rel))
+                .map(e => e.rel.toLowerCase().slice('parts/'.length, -'.png'.length))
+                .sort()
+
             const manifestPayload = JSON.stringify({
-                version: 1,
+                version: 2,
                 generatedAt: new Date().toISOString(),
                 mode: opts.ldrawMode,
-                files: indexFiles,
-                lowerFiles: indexLower
+                layout: 'lowercase',
+                assetPrefix: 'ldraw-library/assets',
+                ldConfigPath: 'ldraw-library/assets/ldconfig.ldr',
+                p: indexP,
+                models: indexModels,
+                thumbnails: indexThumbnails
             })
+            report.counts.ldraw.indexBytes = Buffer.byteLength(manifestPayload, 'utf8')
             if (opts.dryRun) {
                 report.counts.ldraw.wouldUpload++
             } else {
@@ -562,6 +783,14 @@ async function main() {
                     }
                 })
                 report.counts.ldraw.uploaded++
+                const samplePart = opts.renderParts.length > 0 && opts.ldrawMode === 'minimal'
+                    ? opts.renderParts[0]
+                    : '3005'
+                const ldrawVerify = await verifyLdrawStorageAssets(bucket, samplePart)
+                if (!ldrawVerify.ok) {
+                    report.verification.ok = false
+                    report.verification.diffs.push(`ldraw storage check failed (missing: ${ldrawVerify.missing.join(', ')})`)
+                }
             }
         }
 
@@ -957,60 +1186,66 @@ async function main() {
         // 5. Verification & Migration Record
         if (shouldRunStep(opts, 'verify')) {
             let fsCounts = null
-            try {
-                const [usersSnap, usersPubSnap, productsSnap, membersSnap, versionsSnap, milestonesSnap, issuesSnap, commentsSnap, attachmentsSnap] = await Promise.all([
-                    db.collection('users').get(),
-                    db.collection('users_public').get(),
-                    db.collection('products').get(),
-                    db.collectionGroup('members').get(),
-                    db.collectionGroup('versions').get(),
-                    db.collectionGroup('milestones').get(),
-                    db.collectionGroup('issues').get(),
-                    db.collectionGroup('comments').get(),
-                    db.collectionGroup('attachments').get()
-                ])
+            if (needsDb) {
+                try {
+                    const [usersSnap, usersPubSnap, productsSnap, membersSnap, versionsSnap, milestonesSnap, issuesSnap, commentsSnap, attachmentsSnap] = await Promise.all([
+                        db.collection('users').get(),
+                        db.collection('users_public').get(),
+                        db.collection('products').get(),
+                        db.collectionGroup('members').get(),
+                        db.collectionGroup('versions').get(),
+                        db.collectionGroup('milestones').get(),
+                        db.collectionGroup('issues').get(),
+                        db.collectionGroup('comments').get(),
+                        db.collectionGroup('attachments').get()
+                    ])
 
-                fsCounts = {
-                    users: usersSnap.size,
-                    users_public: usersPubSnap.size,
-                    products: productsSnap.size,
-                    members: membersSnap.size,
-                    versions: versionsSnap.size,
-                    milestones: milestonesSnap.size,
-                    issues: issuesSnap.size,
-                    comments: commentsSnap.size,
-                    attachments: attachmentsSnap.size
+                    fsCounts = {
+                        users: usersSnap.size,
+                        users_public: usersPubSnap.size,
+                        products: productsSnap.size,
+                        members: membersSnap.size,
+                        versions: versionsSnap.size,
+                        milestones: milestonesSnap.size,
+                        issues: issuesSnap.size,
+                        comments: commentsSnap.size,
+                        attachments: attachmentsSnap.size
+                    }
+                } catch (err) {
+                    if (!opts.dryRun) {
+                        throw err
+                    }
+                    fsCounts = { skippedInDryRun: String(err?.message || err) }
                 }
-            } catch (err) {
-                if (!opts.dryRun) {
-                    throw err
-                }
-                fsCounts = { skippedInDryRun: String(err?.message || err) }
+                report.counts.firestore = fsCounts
             }
-            report.counts.firestore = fsCounts
 
             if (!opts.dryRun) {
-                for (const key of ['users', 'products', 'members', 'versions', 'milestones', 'issues', 'comments', 'attachments']) {
-                    if (fsCounts[key] < report.counts.source[key]) {
-                        report.verification.ok = false
-                        report.verification.diffs.push(`${key}: firestore=${fsCounts[key]} < source=${report.counts.source[key]}`)
+                if (needsDb) {
+                    for (const key of ['users', 'products', 'members', 'versions', 'milestones', 'issues', 'comments', 'attachments']) {
+                        if (fsCounts[key] < report.counts.source[key]) {
+                            report.verification.ok = false
+                            report.verification.diffs.push(`${key}: firestore=${fsCounts[key]} < source=${report.counts.source[key]}`)
+                        }
                     }
-                }
-                if (fsCounts.users_public < report.counts.source.users) {
-                    report.verification.ok = false
-                    report.verification.diffs.push(`users_public: firestore=${fsCounts.users_public} < source=${report.counts.source.users}`)
+                    if (fsCounts.users_public < report.counts.source.users) {
+                        report.verification.ok = false
+                        report.verification.diffs.push(`users_public: firestore=${fsCounts.users_public} < source=${report.counts.source.users}`)
+                    }
                 }
                 if (!opts.skipLdraw) {
-                    const [idxExists] = await bucket.file('ldraw-library/ldraw-index.json').exists()
-                    const [cfgExists] = await bucket.file('ldraw-library/assets/LDConfig.ldr').exists()
-                    if (!idxExists || !cfgExists) {
+                    const samplePart = opts.renderParts.length > 0 && opts.ldrawMode === 'minimal'
+                        ? opts.renderParts[0]
+                        : '3005'
+                    const ldrawVerify = await verifyLdrawStorageAssets(bucket, samplePart)
+                    if (!ldrawVerify.ok) {
                         report.verification.ok = false
-                        report.verification.diffs.push(`ldraw storage check failed (index=${idxExists}, LDConfig=${cfgExists})`)
+                        report.verification.diffs.push(`ldraw storage check failed (missing: ${ldrawVerify.missing.join(', ')})`)
                     }
                 }
             }
 
-            if (!opts.dryRun) {
+            if (!opts.dryRun && needsDb) {
                 const migrationId = createHash('sha256')
                     .update(`${opts.env}:${SCHEMA_VERSION}:${new Date().toISOString().slice(0, 10)}`)
                     .digest('hex')
@@ -1032,7 +1267,9 @@ async function main() {
             }
         }
     } finally {
-        await source.close()
+        if (source) {
+            await source.close()
+        }
     }
 
     report.finishedAt = new Date().toISOString()

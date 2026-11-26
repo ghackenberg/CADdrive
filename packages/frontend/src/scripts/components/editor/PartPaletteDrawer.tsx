@@ -2,9 +2,10 @@ import * as React from 'react'
 
 import { Material } from 'three'
 
-import { ensureLDrawIndex, resolveLDrawPartUrlSync } from 'productboard-client'
+import { ensureLDrawIndex, hasLDrawPartThumbnailSync, resolveLDrawPartUrlSync } from 'productboard-client'
 
 import { ColorSwatchPopover } from './ContextualSelectionBar'
+import { getCachedPartThumbnailSync, getOrRenderPartThumbnail } from '../../functions/partThumbnails'
 import { CloseIcon, PartIcon, PlacementIcon, SearchIcon } from '../icons/EditorIcons'
 
 export interface PartBlockGroup {
@@ -61,14 +62,57 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
     const [activeGroup, setActiveGroup] = React.useState<string>('all')
     const [ldrawIndexReady, setLdrawIndexReady] = React.useState(false)
     const [touchGhost, setTouchGhost] = React.useState<{ block: string; x: number; y: number } | null>(null)
+    const [fallbackThumbs, setFallbackThumbs] = React.useState<Record<string, string>>({})
+    const [failedThumbs, setFailedThumbs] = React.useState<Record<string, boolean>>({})
+    const isMountedRef = React.useRef(true)
+    const requestedFallbacksRef = React.useRef<Set<string>>(new Set())
 
     React.useEffect(() => {
+        isMountedRef.current = true
         let active = true
         ensureLDrawIndex()
             .then(() => active && setLdrawIndexReady(true))
             .catch(() => active && setLdrawIndexReady(true))
-        return () => { active = false }
+        return () => {
+            active = false
+            isMountedRef.current = false
+        }
     }, [])
+
+    const requestFallbackThumbnail = React.useCallback((block: string) => {
+        const cached = getCachedPartThumbnailSync(block)
+        if (cached) {
+            setFallbackThumbs(prev => (prev[block] === cached ? prev : { ...prev, [block]: cached }))
+            return
+        }
+        if (requestedFallbacksRef.current.has(block)) {
+            return
+        }
+        requestedFallbacksRef.current.add(block)
+        void getOrRenderPartThumbnail(block).then(dataUrl => {
+            if (!isMountedRef.current) {
+                return
+            }
+            if (dataUrl) {
+                setFallbackThumbs(prev => ({ ...prev, [block]: dataUrl }))
+            } else {
+                setFailedThumbs(prev => ({ ...prev, [block]: true }))
+            }
+        })
+    }, [])
+
+    React.useEffect(() => {
+        if (!ldrawIndexReady) {
+            return
+        }
+        for (const group of blocks) {
+            for (const block of group.items) {
+                if (hasLDrawPartThumbnailSync(block) === false) {
+                    requestFallbackThumbnail(block)
+                }
+            }
+        }
+    }, [ldrawIndexReady, blocks, requestFallbackThumbnail])
 
     const touchSessionRef = React.useRef<{
         block: string
@@ -436,9 +480,24 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
                                                 onTogglePlacement(block)
                                             }}
                                         >
-                                            {ldrawIndexReady && (
-                                                <img src={resolveLDrawPartUrlSync(`${block}.png`)} alt={`Part ${block}`} loading='lazy' draggable={false}/>
-                                            )}
+                                            {ldrawIndexReady && (() => {
+                                                if (failedThumbs[block]) {
+                                                    return <span className='editor-part-fallback-icon' aria-hidden='true'><PartIcon/></span>
+                                                }
+                                                const fallbackSrc = fallbackThumbs[block] || getCachedPartThumbnailSync(block)
+                                                if (!fallbackSrc && hasLDrawPartThumbnailSync(block) === false) {
+                                                    return <span className='editor-part-fallback-icon' aria-hidden='true'><PartIcon/></span>
+                                                }
+                                                return (
+                                                    <img
+                                                        src={fallbackSrc || resolveLDrawPartUrlSync(`${block}.png`)}
+                                                        alt={`Part ${block}`}
+                                                        loading='lazy'
+                                                        draggable={false}
+                                                        onError={() => requestFallbackThumbnail(block)}
+                                                    />
+                                                )
+                                            })()}
                                             <span className='editor-part-code'>{block}</span>
                                             {isPlacementTarget && (
                                                 <span className='editor-part-place-badge' aria-hidden='true'>
@@ -461,7 +520,22 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
                     style={{ left: touchGhost.x, top: touchGhost.y }}
                     aria-hidden='true'
                 >
-                    {ldrawIndexReady && <img src={resolveLDrawPartUrlSync(`${touchGhost.block}.png`)} alt=''/>}
+                    {ldrawIndexReady && (() => {
+                        if (failedThumbs[touchGhost.block]) {
+                            return <span className='editor-part-fallback-icon' aria-hidden='true'><PartIcon/></span>
+                        }
+                        const fallbackSrc = fallbackThumbs[touchGhost.block] || getCachedPartThumbnailSync(touchGhost.block)
+                        if (!fallbackSrc && hasLDrawPartThumbnailSync(touchGhost.block) === false) {
+                            return <span className='editor-part-fallback-icon' aria-hidden='true'><PartIcon/></span>
+                        }
+                        return (
+                            <img
+                                src={fallbackSrc || resolveLDrawPartUrlSync(`${touchGhost.block}.png`)}
+                                alt=''
+                                onError={() => requestFallbackThumbnail(touchGhost.block)}
+                            />
+                        )
+                    })()}
                     <span>{touchGhost.block}</span>
                 </div>
             )}

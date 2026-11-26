@@ -127,6 +127,11 @@ export function getFirebaseRuntimeSync(): FirebaseRuntime | null {
     return runtimeInstance
 }
 
+export function setFirebaseRuntimeForTesting(runtime: FirebaseRuntime | null): void {
+    runtimePromise = null
+    runtimeInstance = runtime
+}
+
 export function buildStorageMediaUrl(storagePath: string, runtime: FirebaseRuntime): string {
     const bucket = runtime.config.storageBucket || `${runtime.config.projectId}.firebasestorage.app`
     const encoded = encodeURIComponent(storagePath)

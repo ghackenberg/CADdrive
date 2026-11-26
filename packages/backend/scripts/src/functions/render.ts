@@ -9,7 +9,7 @@ import { LDrawLoader } from 'three/examples/jsm/loaders/LDrawLoader'
 import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader'
 import { STLLoader } from 'three/examples/jsm/loaders/STLLoader'
 
-import { parseCustomLDrawModel } from 'productboard-ldraw'
+import { parseCustomLDrawModel, parseLDrawSnippet } from 'productboard-ldraw'
 
 type HeadlessGLContext = ReturnType<typeof gl>
 
@@ -41,10 +41,6 @@ interface HeadlessCanvas {
     getContext: () => HeadlessGLContext
     addEventListener: () => void
     removeEventListener: () => void
-}
-
-interface LDrawLoaderParseable {
-    parse: (data: string, onLoad: (group: Group) => void, onError?: (error: unknown) => void) => void
 }
 
 function initializeScene() {
@@ -266,14 +262,11 @@ export async function renderLDraw(model: string, width: number, height: number) 
         MATERIAL_LOADING = LDRAW_LOADER.preloadMaterials('LDConfig.ldr')
     }
     await MATERIAL_LOADING
-    return new Promise<Jimp>((resolve, reject) => {
-        (LDRAW_LOADER as unknown as LDrawLoaderParseable).parse(model, (group: Group) => {
-            // Fix coordinates
-            group.rotation.x = Math.PI
-            // Render and resolve/reject
-            render(group, width, height).then(resolve).catch(reject)
-        }, reject)
-    })
+    const group = await parseLDrawSnippet(LDRAW_LOADER, model)
+    // Fix coordinates
+    group.rotation.x = Math.PI
+    // Render and resolve/reject
+    return await render(group, width, height)
 }
 
 export async function renderCustomLDraw(model: string, width: number, height: number) {

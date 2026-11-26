@@ -46,7 +46,7 @@ import { EditorSaveModal } from '../editor/EditorSaveModal'
 import { EditorToolbar } from '../editor/EditorToolbar'
 import { EditorDrawerTab, HistoryTreeDrawer } from '../editor/HistoryTreeDrawer'
 import { PartPaletteDrawer } from '../editor/PartPaletteDrawer'
-import { ChevronDownIcon, ChevronUpIcon, ConflictIcon, HistoryIcon, PartIcon, TreeIcon } from '../icons/EditorIcons'
+import { ChevronDownIcon, ChevronUpIcon, CloseIcon, ConflictIcon, HistoryIcon, PartIcon, TreeIcon } from '../icons/EditorIcons'
 import { ModelView3D } from '../widgets/ModelView3D'
 
 export interface EditorSlotBridge {
@@ -341,6 +341,7 @@ export const ProductVersionEditorView: React.FC<ProductVersionEditorProps> = ({
         dropped: boolean
     } | null>(null)
     const gridHeightRef = React.useRef<number>(0)
+    const partErrorRef = React.useRef<boolean>(false)
     const sheetDragStartYRef = React.useRef<number | null>(null)
     const sheetMovedRef = React.useRef<boolean>(false)
 
@@ -522,6 +523,7 @@ export const ProductVersionEditorView: React.FC<ProductVersionEditorProps> = ({
     // Initialize 3D scene and load model / delta operations
     React.useEffect(() => {
         let exec = true
+        partErrorRef.current = false
         setLoadError(undefined)
         setExternalEditCount(0)
 
@@ -999,6 +1001,10 @@ export const ProductVersionEditorView: React.FC<ProductVersionEditorProps> = ({
         }
 
         const token = ++dragCreateTokenRef.current
+        if (partErrorRef.current) {
+            partErrorRef.current = false
+            setLoadError(undefined)
+        }
         isPartCreateRef.current = true
         isPartInsertedRef.current = false
         setIsDraggingNewPart(true)
@@ -1021,6 +1027,8 @@ export const ProductVersionEditorView: React.FC<ProductVersionEditorProps> = ({
                 isPartInsertedRef.current = false
                 pendingNewDragRef.current = null
                 setIsDraggingNewPart(false)
+                partErrorRef.current = true
+                setLoadError(`Failed to load part ${file}: Part geometry is empty`)
                 return
             }
             newPart.userData['id'] = shortid()
@@ -1031,12 +1039,15 @@ export const ProductVersionEditorView: React.FC<ProductVersionEditorProps> = ({
             } else if (activePending.entered && activePending.latestPos) {
                 positionNewDraggedPart(activePending.latestPos, false)
             }
-        }).catch(() => {
+        }).catch(err => {
             if (dragCreateTokenRef.current === token) {
                 isPartCreateRef.current = false
                 isPartInsertedRef.current = false
                 pendingNewDragRef.current = null
                 setIsDraggingNewPart(false)
+                partErrorRef.current = true
+                const message = err instanceof Error ? err.message : String(err)
+                setLoadError(`Failed to load part ${file}: ${message}`)
             }
         })
     }
@@ -1045,8 +1056,12 @@ export const ProductVersionEditorView: React.FC<ProductVersionEditorProps> = ({
         if (!contextUser) {
             return
         }
-        if (TRANSPARENT_DRAG_IMAGE && event.dataTransfer?.setDragImage) {
-            event.dataTransfer.setDragImage(TRANSPARENT_DRAG_IMAGE, 0, 0)
+        if (event.dataTransfer) {
+            event.dataTransfer.effectAllowed = 'copy'
+            event.dataTransfer.setData('text/plain', file)
+            if (TRANSPARENT_DRAG_IMAGE && event.dataTransfer.setDragImage) {
+                event.dataTransfer.setDragImage(TRANSPARENT_DRAG_IMAGE, 0, 0)
+            }
         }
         beginNewPartCreation(file)
     }
@@ -1166,6 +1181,10 @@ export const ProductVersionEditorView: React.FC<ProductVersionEditorProps> = ({
 
         const file = `${activePlacementBlock}.dat`
         const colorCode = getSafeMaterialCode(selectedMaterial)
+        if (partErrorRef.current) {
+            partErrorRef.current = false
+            setLoadError(undefined)
+        }
 
         void parseLDrawModel(file, `1 ${colorCode} 0 0 0 1 0 0 0 1 0 0 0 1 ${file}`, undefined, false).then(parsedGroup => {
             if (!modelRef.current) {
@@ -1174,6 +1193,8 @@ export const ProductVersionEditorView: React.FC<ProductVersionEditorProps> = ({
             }
             const newPart = parsedGroup.children[0]
             if (!newPart) {
+                partErrorRef.current = true
+                setLoadError(`Failed to place part ${file}: Part geometry is empty`)
                 return
             }
             newPart.userData['id'] = shortid()
@@ -1224,6 +1245,10 @@ export const ProductVersionEditorView: React.FC<ProductVersionEditorProps> = ({
                 )
             )
             addOperations(ops)
+        }).catch(err => {
+            partErrorRef.current = true
+            const message = err instanceof Error ? err.message : String(err)
+            setLoadError(`Failed to place part ${file}: ${message}`)
         })
 
         return true
@@ -1997,6 +2022,17 @@ export const ProductVersionEditorView: React.FC<ProductVersionEditorProps> = ({
                             <div className='editor-load-error' role='alert'>
                                 <ConflictIcon/>
                                 <span>{loadError}</span>
+                                <button
+                                    type='button'
+                                    className='editor-load-error-dismiss'
+                                    aria-label='Dismiss error'
+                                    onClick={() => {
+                                        partErrorRef.current = false
+                                        setLoadError(undefined)
+                                    }}
+                                >
+                                    <CloseIcon/>
+                                </button>
                             </div>
                         )}
 

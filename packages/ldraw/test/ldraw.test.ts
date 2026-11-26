@@ -34,6 +34,7 @@ import {
     normalizeCustomLDrawModel,
     orientationToRowMajorMatrix3,
     parseCustomLDrawDelta,
+    parseLDrawSnippet,
     Parser,
     parseUvrModel,
     parseUvrSubmodelName,
@@ -682,4 +683,48 @@ test('RotateOperation rotates tilted parts around model Y axis and keeps multi-p
     const reparsed = await parseCustomLDrawDelta(serialized)
     assert.ok(reparsed[0] instanceof RotateOperation)
     assert.ok((reparsed[0] as RotateOperation).center instanceof Vector3)
+})
+
+test('parseLDrawSnippet uses partsCache.parseModel and propagates rejection instead of hanging', async () => {
+    let appliedMaterials = false
+    let computedSteps = false
+    const expectedGroup = new Group()
+    const loaderWithCache = {
+        materialLibrary: {},
+        partsCache: {
+            parseModel: async () => expectedGroup
+        },
+        applyMaterialsToMesh: (group: Group, mainCode: string) => {
+            appliedMaterials = group === expectedGroup && mainCode === '16'
+        },
+        computeBuildingSteps: (group: Group) => {
+            computedSteps = group === expectedGroup
+        },
+        parse: () => {
+            throw new Error('Should not call 2-arg parse when partsCache is available')
+        }
+    } as unknown as LDrawLoader
+
+    const resolved = await parseLDrawSnippet(loaderWithCache, '1 4 0 0 0 1 0 0 0 1 0 0 0 1 3005.dat')
+    assert.equal(resolved, expectedGroup)
+    assert.equal(appliedMaterials, true)
+    assert.equal(computedSteps, true)
+    assert.equal(resolved.userData['fileName'], '')
+
+    const failingLoader = {
+        materialLibrary: {},
+        partsCache: {
+            parseModel: async () => {
+                throw new Error('LDrawLoader: Subobject "3005.dat" could not be loaded.')
+            }
+        },
+        applyMaterialsToMesh: (): void => undefined,
+        computeBuildingSteps: (): void => undefined,
+        parse: (): void => undefined
+    } as unknown as LDrawLoader
+
+    await assert.rejects(
+        () => parseLDrawSnippet(failingLoader, '1 4 0 0 0 1 0 0 0 1 0 0 0 1 3005.dat'),
+        /Subobject "3005\.dat" could not be loaded/
+    )
 })

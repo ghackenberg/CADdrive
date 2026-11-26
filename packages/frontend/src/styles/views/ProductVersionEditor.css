@@ -207,12 +207,30 @@ main.view.product-version-editor .editor-load-error {
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
+    max-width: min(34rem, calc(100% - 2rem));
     padding: 0.6rem 1rem;
     border-radius: 0.65rem;
     background: #fef2f2;
     border: 1px solid #fecaca;
     color: #b91c1c;
     box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.14);
+}
+
+main.view.product-version-editor .editor-load-error-dismiss {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: 0.25rem;
+    padding: 0.15rem;
+    border: 0;
+    border-radius: 0.35rem;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+main.view.product-version-editor .editor-load-error-dismiss:hover {
+    background: rgba(185, 28, 28, 0.1);
 }
 
 main.view.product-version-editor .editor-auth-banner {
@@ -712,6 +730,21 @@ main.view.product-version-editor .editor-part-tile img {
     aspect-ratio: 1;
     object-fit: contain;
     pointer-events: none;
+}
+
+main.view.product-version-editor .editor-part-fallback-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 3.5rem;
+    height: 3.5rem;
+    color: #6b7280;
+    pointer-events: none;
+}
+
+main.view.product-version-editor .editor-part-fallback-icon svg {
+    width: 1.75rem;
+    height: 1.75rem;
 }
 
 main.view.product-version-editor .editor-part-code {

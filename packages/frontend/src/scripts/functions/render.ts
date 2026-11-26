@@ -10,6 +10,8 @@ let offscreenContext: {
     orbit: OrbitControls
 } | undefined
 
+let renderQueue: Promise<unknown> = Promise.resolve()
+
 function getOffscreenContext() {
     if (!offscreenContext) {
         const scene = initializeScene()
@@ -83,29 +85,41 @@ export function reset(model: Group, camera: PerspectiveCamera, orbit: OrbitContr
 }
 
 export function render(model: Group, width: number, height: number): Promise<{ blob: Blob, dataUrl: string }> {
-    return new Promise<{ blob: Blob, dataUrl: string }>(resolve => {
-        const { scene, camera, renderer, orbit } = getOffscreenContext()
+    const task = renderQueue.then(() => new Promise<{ blob: Blob, dataUrl: string }>((resolve, reject) => {
+        try {
+            const { scene, camera, renderer, orbit } = getOffscreenContext()
 
-        // Scene
-        scene.remove(scene.children[scene.children.length - 1])
-        scene.add(model)
+            // Scene
+            scene.remove(scene.children[scene.children.length - 1])
+            scene.add(model)
 
-        // Camera
-        camera.aspect = width / height
-        camera.updateProjectionMatrix()
+            // Camera
+            camera.aspect = width / height
+            camera.updateProjectionMatrix()
 
-        // Prepare
-        reset(model, camera, orbit)
+            // Prepare
+            reset(model, camera, orbit)
 
-        // Renderer
-        renderer.setSize(width, height)
-        renderer.render(scene, camera)
+            // Renderer
+            renderer.setSize(width, height)
+            renderer.render(scene, camera)
 
-        // Convert to data URL
-        const dataUrl = renderer.domElement.toDataURL()
-        // Convert to blob
-        renderer.domElement.toBlob(blob => resolve({ blob, dataUrl }))
-    })
+            // Convert to data URL
+            const dataUrl = renderer.domElement.toDataURL()
+            // Convert to blob
+            renderer.domElement.toBlob(blob => {
+                if (!blob) {
+                    reject(new Error('Failed to encode offscreen render as PNG blob'))
+                    return
+                }
+                resolve({ blob, dataUrl })
+            })
+        } catch (error) {
+            reject(error)
+        }
+    }))
+    renderQueue = task.catch(() => undefined)
+    return task
 }
 
 export async function renderCleanPreviewBlob(sourceGroup: Group, width = 1000, height = 1000): Promise<Blob | null> {

@@ -14,6 +14,12 @@ export * from './uvr'
 
 interface LDrawLoaderParseable {
     parse: (data: string, onLoad: (group: Group) => void, onError?: (error: unknown) => void) => void
+    partsCache?: {
+        parseModel?: (text: string, materialLibrary: { [code: string]: Material }) => Promise<Group>
+    }
+    materialLibrary?: { [code: string]: Material }
+    applyMaterialsToMesh?: (group: Group, parentColorCode: string, materialHierarchy: { [code: string]: Material }, finalMaterialPass?: boolean) => void
+    computeBuildingSteps?: (group: Group) => void
 }
 
 interface SerializedOperation {
@@ -58,9 +64,29 @@ export function findEditableObjectById(root: Object3D, id: string): Object3D | u
     return undefined
 }
 
-export function parseLDrawSnippet(ldrawLoader: LDrawLoader, data: string): Promise<Group> {
+export async function parseLDrawSnippet(ldrawLoader: LDrawLoader, data: string): Promise<Group> {
+    const loader = ldrawLoader as unknown as LDrawLoaderParseable
+    if (loader.partsCache?.parseModel && loader.materialLibrary && loader.applyMaterialsToMesh && loader.computeBuildingSteps) {
+        try {
+            const group = await loader.partsCache.parseModel(data, loader.materialLibrary)
+            loader.applyMaterialsToMesh(group, '16', loader.materialLibrary, true)
+            loader.computeBuildingSteps(group)
+            group.userData['fileName'] = ''
+            return group
+        } catch (error) {
+            throw error instanceof Error ? error : new Error(String(error))
+        }
+    }
     return new Promise<Group>((resolve, reject) => {
-        (ldrawLoader as unknown as LDrawLoaderParseable).parse(data, resolve, reject)
+        try {
+            loader.parse(
+                data,
+                resolve,
+                (error: unknown) => reject(error instanceof Error ? error : new Error(String(error)))
+            )
+        } catch (error) {
+            reject(error instanceof Error ? error : new Error(String(error)))
+        }
     })
 }
 

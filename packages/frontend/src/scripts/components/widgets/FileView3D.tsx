@@ -14,7 +14,7 @@ import { loadColladaModel } from '../../loaders/collada'
 import { loadFBXModel } from '../../loaders/fbx'
 import { loadFreeCADModel } from '../../loaders/freecad'
 import { loadGLTFModel } from '../../loaders/gltf'
-import { LDRAW_LOADER, MATERIAL_LOADING, loadLDrawModel, pauseLoadLDrawPath, resumeLoadLDrawPath } from '../../loaders/ldraw'
+import { LDRAW_LOADER, loadMaterials, loadLDrawModel, pauseLoadLDrawPath, resumeLoadLDrawPath } from '../../loaders/ldraw'
 import { loadPLYModel } from '../../loaders/ply'
 import { loadSTEPModel } from '../../loaders/step'
 import { loadSTLModel } from '../../loaders/stl'
@@ -238,7 +238,7 @@ async function getCustomLDrawModel(path: string) {
     if (!(path in CUSTOM_LDRAW_MODEL_CACHE)) {
         const file = await FileClient.getFile(path)
         const data = new TextDecoder().decode(file)
-        CUSTOM_LDRAW_MODEL_CACHE[path] = await parseCustomLDrawModel(LDRAW_LOADER, MATERIAL_LOADING, data)
+        CUSTOM_LDRAW_MODEL_CACHE[path] = await parseCustomLDrawModel(LDRAW_LOADER, loadMaterials(), data)
     }
     return CUSTOM_LDRAW_MODEL_CACHE[path]
 }

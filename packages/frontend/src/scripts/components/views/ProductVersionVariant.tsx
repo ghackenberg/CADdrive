@@ -29,7 +29,7 @@ import { useAsyncHistory } from '../../hooks/history'
 import { useVersions } from '../../hooks/list'
 import { computeNextSemVer, SemVerBump } from '../../hooks/useEditorOperations'
 import { isLDrawVersionType, loadVersionAsCustomLDrawDocument } from '../../hooks/useProductUvrSummaries'
-import { getMaterials, LDRAW_LOADER, MATERIAL_LOADING } from '../../loaders/ldraw'
+import { getMaterials, LDRAW_LOADER, loadMaterials } from '../../loaders/ldraw'
 import { EditorSaveModal } from '../editor/EditorSaveModal'
 import {
     BackIcon,
@@ -225,7 +225,7 @@ export const ProductVersionVariantView: React.FC = () => {
             try {
                 const built = await parseCustomLDrawModel(
                     LDRAW_LOADER,
-                    MATERIAL_LOADING,
+                    loadMaterials(),
                     JSON.stringify(docToRender)
                 )
                 const sharedMaterials = availableMaterialsRef.current || []
@@ -347,7 +347,7 @@ export const ProductVersionVariantView: React.FC = () => {
             const deltaBlob = new Blob([JSON.stringify([])], { type: 'application/x-ldraw-delta' })
             let imageBlob: Blob | null = null
             try {
-                const previewGroup = await parseCustomLDrawModel(LDRAW_LOADER, MATERIAL_LOADING, modelJson)
+                const previewGroup = await parseCustomLDrawModel(LDRAW_LOADER, loadMaterials(), modelJson)
                 try {
                     imageBlob = await renderCleanPreviewBlob(previewGroup)
                 } finally {

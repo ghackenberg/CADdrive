@@ -34,6 +34,8 @@ function parseArgs(argv) {
         env: 'emulator',
         baseUrl: 'http://127.0.0.1:5000',
         readOnly: false,
+        allowEmpty: false,
+        cleanup: false,
         outDir: null
     }
     for (let i = 0; i < argv.length; i++) {
@@ -44,6 +46,10 @@ function parseArgs(argv) {
             opts.baseUrl = argv[++i].replace(/\/+$/, '')
         } else if (arg === '--read-only') {
             opts.readOnly = true
+        } else if (arg === '--allow-empty') {
+            opts.allowEmpty = true
+        } else if (arg === '--cleanup') {
+            opts.cleanup = true
         } else if (arg === '--out-dir' && argv[i + 1]) {
             opts.outDir = resolve(argv[++i])
         }
@@ -54,10 +60,83 @@ function parseArgs(argv) {
     return opts
 }
 
+async function verifyFunctionsHealth(projectId, isEmulator) {
+    const baseFn = isEmulator
+        ? `http://127.0.0.1:5001/${projectId}/europe-west3`
+        : `https://europe-west3-${projectId}.cloudfunctions.net`
+    const otpRes = await fetch(`${baseFn}/requestEmailOtp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'not-an-email' })
+    })
+    const verifyRes = await fetch(`${baseFn}/verifyEmailOtp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tokenId: 'non-existent-e2e-token', code: '000000' })
+    })
+    return {
+        requestEmailOtpStatus: otpRes.status,
+        verifyEmailOtpStatus: verifyRes.status,
+        ok: otpRes.status === 400 && verifyRes.status === 404
+    }
+}
+
+async function cleanupStagingArtifacts(projectId, productIds) {
+    const { getApps, initializeApp } = await import('firebase-admin/app')
+    const { getAuth } = await import('firebase-admin/auth')
+    const { getFirestore } = await import('firebase-admin/firestore')
+    const { getStorage } = await import('firebase-admin/storage')
+
+    const app = getApps()[0] || initializeApp({
+        projectId,
+        storageBucket: `${projectId}.firebasestorage.app`
+    })
+    const auth = getAuth(app)
+    const db = getFirestore(app)
+    const bucket = getStorage(app).bucket()
+
+    try {
+        const userRecord = await auth.getUserByEmail('demo@caddrive.com').catch(() => null)
+        if (userRecord) {
+            await auth.deleteUser(userRecord.uid).catch(() => {})
+            await db.collection('users').doc(userRecord.uid).delete().catch(() => {})
+            await db.collection('users_public').doc(userRecord.uid).delete().catch(() => {})
+            await bucket.deleteFiles({ prefix: `uploads/users/${userRecord.uid}/` }).catch(() => {})
+        }
+    } catch {
+        // ignore missing demo auth user
+    }
+
+    const demoUsersSnap = await db.collection('users').where('email', '==', 'demo@caddrive.com').get().catch(() => null)
+    if (demoUsersSnap) {
+        for (const d of demoUsersSnap.docs) {
+            await d.ref.delete().catch(() => {})
+            await db.collection('users_public').doc(d.id).delete().catch(() => {})
+        }
+    }
+
+    const otpSnap = await db.collection('authOtpTokens').where('email', '==', 'demo@caddrive.com').get().catch(() => null)
+    if (otpSnap) {
+        for (const d of otpSnap.docs) {
+            await d.ref.delete().catch(() => {})
+        }
+    }
+
+    for (const pid of productIds) {
+        if (!pid) continue
+        await db.recursiveDelete(db.collection('products').doc(pid)).catch(() => {})
+        await bucket.deleteFiles({ prefix: `uploads/products/${pid}/` }).catch(() => {})
+    }
+}
+
 function createTracker(page, name, buckets, allowExpectedFailPredicate = () => false) {
     page.on('console', msg => {
         if (msg.type() === 'error') {
             const text = msg.text()
+            const locUrl = msg.location()?.url || ''
+            if (locUrl.includes('analytics.mentawise.com')) {
+                return
+            }
             if (!allowExpectedFailPredicate(text)) {
                 buckets.consoleErrors.push(`[${name}] ${text}`)
             }
@@ -109,7 +188,8 @@ async function main() {
             '--enable-precise-memory-info'
         ]
     }
-    if (existsSync(chromeExe)) {
+    const playwrightExe = typeof chromium.executablePath === 'function' ? chromium.executablePath() : ''
+    if ((!playwrightExe || !existsSync(playwrightExe)) && existsSync(chromeExe)) {
         launchOpts.executablePath = chromeExe
     }
 
@@ -135,71 +215,100 @@ async function main() {
         return full
     }
 
+    const expectedProjectId = opts.env === 'prod' ? 'caddrive-prod' : 'caddrive-dev'
+    const isEmulator = opts.env === 'emulator'
+    const createdProductIds = []
+
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
     const page = await context.newPage()
     createTracker(page, 'main', buckets, isAllowedNegative)
 
+    let caughtError = null
     try {
-        // 1. Public products page (wait for Storage thumbnails + users_public projection)
+        // 0. Hosting Firebase init & Functions v2 health checks
+        const initRes = await fetch(`${opts.baseUrl}/__/firebase/init.json`)
+        const initJson = await initRes.json()
+        checks.hostingFirebaseConfigOk = initRes.status === 200 && initJson.projectId === expectedProjectId
+        const workerRes = await fetch(`${opts.baseUrl}/scripts/worker/main.js`, { method: 'HEAD' })
+        checks.hostingWorkerBundleOk = workerRes.status === 200
+        const fnHealth = await verifyFunctionsHealth(expectedProjectId, isEmulator)
+        checks.functionsHealth = fnHealth.ok
+
+        // 1. Public products page (wait for Storage thumbnails + users_public projection when seeded)
         await page.goto(`${opts.baseUrl}/products`, { waitUntil: 'domcontentloaded', timeout: 30000 })
-        await page.waitForSelector('.widget.product_list a', { timeout: 25000 })
-        await page.waitForFunction(() => {
-            const thumbs = Array.from(document.querySelectorAll('.widget.product_list .model'))
-            const names = Array.from(document.querySelectorAll('.widget.product_list .value.product_user_name'))
-            const hasBlobThumb = thumbs.some(el => (el.getAttribute('style') || '').includes('blob:'))
-            const hasResolvedName = names.some(el => !el.querySelector('.loading') && (el.textContent || '').trim().length > 0)
-            return hasBlobThumb && hasResolvedName
-        }, { timeout: 20000 }).catch(() => {})
-        await page.waitForTimeout(500)
+        await page.waitForSelector('main.view', { timeout: 25000 })
+        if (!opts.allowEmpty) {
+            await page.waitForSelector('.widget.product_list a', { timeout: 25000 })
+            await page.waitForFunction(() => {
+                const thumbs = Array.from(document.querySelectorAll('.widget.product_list .model'))
+                const names = Array.from(document.querySelectorAll('.widget.product_list .value.product_user_name'))
+                const hasBlobThumb = thumbs.some(el => (el.getAttribute('style') || '').includes('blob:'))
+                const hasResolvedName = names.some(el => !el.querySelector('.loading') && (el.textContent || '').trim().length > 0)
+                return hasBlobThumb && hasResolvedName
+            }, { timeout: 20000 }).catch(() => {})
+        } else {
+            await page.waitForSelector('header.page', { timeout: 25000 })
+            await page.waitForSelector('main.view.product .main.center p, main.view.product .widget.product_list a', { timeout: 25000 })
+        }
+        await page.waitForTimeout(800)
         const publicBodyText = await page.evaluate(() => document.body.innerText)
-        checks.publicProductsVisible = publicBodyText.includes('ICED27 Bench') || publicBodyText.includes('Products')
+        checks.publicProductsVisible = opts.allowEmpty
+            ? publicBodyText.includes('Products')
+            : (publicBodyText.includes('ICED27 Bench') || publicBodyText.includes('Products'))
         await shot(page, '01-products-public.png')
 
-        // 2. Migrated LDraw (.ldr) model viewer
-        await page.goto(`${opts.baseUrl}/products/4EN1_I59v/versions/K_Bupv-6h/settings#model`, { waitUntil: 'domcontentloaded', timeout: 30000 })
-        await waitForCanvasReady(page)
-        await shot(page, '02-viewer-ldr.png')
-        checks.ldrViewerRendered = true
+        if (!opts.allowEmpty) {
+            // 2. Migrated LDraw (.ldr) model viewer
+            await page.goto(`${opts.baseUrl}/products/4EN1_I59v/versions/K_Bupv-6h/settings#model`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+            await waitForCanvasReady(page)
+            await shot(page, '02-viewer-ldr.png')
+            checks.ldrViewerRendered = true
 
-        // 3. Migrated STEP (.stp) model via OpenCascade WASM worker
-        await page.goto(`${opts.baseUrl}/products/O5lutQxK9/versions/CY46jtzux/settings#model`, { waitUntil: 'domcontentloaded', timeout: 45000 })
-        await waitForCanvasReady(page, 45000)
-        await shot(page, '03-viewer-step-wasm.png')
-        checks.stepWasmRendered = true
+            // 3. Migrated STEP (.stp) model via OpenCascade WASM worker
+            await page.goto(`${opts.baseUrl}/products/O5lutQxK9/versions/CY46jtzux/settings#model`, { waitUntil: 'domcontentloaded', timeout: 45000 })
+            await waitForCanvasReady(page, 45000)
+            await shot(page, '03-viewer-step-wasm.png')
+            checks.stepWasmRendered = true
 
-        // 4. Migrated FreeCAD (.FCStd) model via OpenCascade WASM worker
-        const fcstdLogs = []
-        const onFcstdConsole = msg => fcstdLogs.push(`[${msg.type()}] ${msg.text()}`)
-        page.on('console', onFcstdConsole)
-        await page.goto(`${opts.baseUrl}/products/O5lutQxK9/versions/A4W2UulkN/settings#model`, { waitUntil: 'domcontentloaded', timeout: 45000 })
-        await waitForCanvasReady(page, 45000)
-        await page.waitForTimeout(1500)
-        page.off('console', onFcstdConsole)
-        checks.fcstdConsoleLogs = fcstdLogs
-        checks.fcstdNoWorkerErrors = !fcstdLogs.some(line => /\[(?:log|error)\].*(?:Error:|\[brp:|20484128)/i.test(line))
-        await shot(page, '04-viewer-fcstd-wasm.png')
-        checks.fcstdWasmRendered = checks.fcstdNoWorkerErrors
+            // 4. Migrated FreeCAD (.FCStd) model via OpenCascade WASM worker
+            const fcstdLogs = []
+            const onFcstdConsole = msg => fcstdLogs.push(`[${msg.type()}] ${msg.text()}`)
+            page.on('console', onFcstdConsole)
+            await page.goto(`${opts.baseUrl}/products/O5lutQxK9/versions/A4W2UulkN/settings#model`, { waitUntil: 'domcontentloaded', timeout: 45000 })
+            await waitForCanvasReady(page, 45000)
+            await page.waitForTimeout(1500)
+            page.off('console', onFcstdConsole)
+            checks.fcstdConsoleLogs = fcstdLogs
+            checks.fcstdNoWorkerErrors = !fcstdLogs.some(line => /\[(?:log|error)\].*(?:Error:|\[brp:|20484128)/i.test(line))
+            await shot(page, '04-viewer-fcstd-wasm.png')
+            checks.fcstdWasmRendered = checks.fcstdNoWorkerErrors
 
-        // 5. UVR Three-Tier Variants viewer (read-only check works on prod too!)
-        await page.goto(`${opts.baseUrl}/products/2L9TxCoYG/versions`, { waitUntil: 'domcontentloaded', timeout: 30000 })
-        await page.waitForTimeout(1500)
-        const droneText = await page.evaluate(() => document.body.innerText)
-        checks.drone150BadgeVisible = droneText.includes('150%')
-        await shot(page, '05-drone-versions-uvr.png')
+            // 5. UVR Three-Tier Variants viewer (read-only check works on prod too!)
+            await page.goto(`${opts.baseUrl}/products/2L9TxCoYG/versions`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+            await page.waitForTimeout(1500)
+            const droneText = await page.evaluate(() => document.body.innerText)
+            checks.drone150BadgeVisible = droneText.includes('150%')
+            await shot(page, '05-drone-versions-uvr.png')
 
-        // Find an ldraw-model version link for /variants on 2L9TxCoYG
-        const variantHref = await page.evaluate(() => {
-            const links = Array.from(document.querySelectorAll('a[href*="/variants"]'))
-            return links[0]?.getAttribute('href') || ''
-        })
-        if (variantHref) {
-            await page.goto(`${opts.baseUrl}${variantHref}`, { waitUntil: 'domcontentloaded', timeout: 30000 })
-            await page.waitForSelector('.variant-preset-pill', { timeout: 25000 })
-            await waitForCanvasReady(page, 25000)
-            await page.locator('.variant-preset-pill').first().click()
-            await page.waitForTimeout(500)
-            await shot(page, '06-variants-uvr-3d.png')
-            checks.uvrVariantsLoaded = true
+            // Find an ldraw-model version link for /variants on 2L9TxCoYG
+            const variantHref = await page.evaluate(() => {
+                const links = Array.from(document.querySelectorAll('a[href*="/variants"]'))
+                return links[0]?.getAttribute('href') || ''
+            })
+            if (variantHref) {
+                await page.goto(`${opts.baseUrl}${variantHref}`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+                await page.waitForSelector('.variant-preset-pill', { timeout: 25000 })
+                await waitForCanvasReady(page, 25000)
+                await page.locator('.variant-preset-pill').first().click()
+                await page.waitForTimeout(500)
+                await shot(page, '06-variants-uvr-3d.png')
+                checks.uvrVariantsLoaded = true
+            }
+        } else {
+            await page.goto(`${opts.baseUrl}/auth/email`, { waitUntil: 'domcontentloaded', timeout: 45000 })
+            await page.waitForSelector('main.view.auth.email input[type="email"]', { timeout: 25000 })
+            checks.authPageVisible = true
+            await shot(page, '02-auth-email-page.png')
         }
 
         if (!opts.readOnly) {
@@ -213,11 +322,26 @@ async function main() {
             await page.waitForSelector('main.view.auth.code input', { timeout: 15000 })
             await page.locator('main.view.auth.code input').fill('000000')
             await page.locator('main.view.auth.code button').click()
+            await page.waitForFunction(() => !window.location.pathname.endsWith('/code'), { timeout: 20000 })
+            if (new URL(page.url()).pathname === '/auth/consent') {
+                await page.locator('main.view.auth.consent button:has-text("Agree")').click()
+                await page.waitForSelector('main.view.auth.name input[type="text"]', { timeout: 15000 })
+                await page.locator('main.view.auth.name input[type="text"]').fill('E2E Staging Demo')
+                await page.locator('main.view.auth.name button:has-text("Next")').click()
+                await page.waitForSelector('main.view.auth.picture button:has-text("Skip")', { timeout: 15000 })
+                await page.locator('main.view.auth.picture button:has-text("Skip")').click()
+                await page.waitForFunction(() => window.location.pathname === '/auth/download' || window.location.pathname === '/auth/welcome', { timeout: 15000 })
+                if (new URL(page.url()).pathname === '/auth/download') {
+                    await page.locator('main.view.auth.download button:has-text("Skip")').click()
+                }
+                await page.waitForSelector('main.view.auth.welcome button:has-text("Start")', { timeout: 15000 })
+                await page.locator('main.view.auth.welcome button:has-text("Start")').click()
+            }
             await page.waitForURL(url => !url.pathname.startsWith('/auth'), { timeout: 20000 })
             await page.waitForTimeout(1200)
             await page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 })
             await page.waitForSelector('header.page a[href*="/users/"]', { timeout: 20000 })
-            await page.waitForSelector('.widget.product_list a', { timeout: 20000 }).catch(() => {})
+            await page.waitForSelector('.widget.product_list a', { timeout: 5000 }).catch(() => {})
             await page.waitForTimeout(800)
             checks.authPersistedAfterReload = true
             await shot(page, '07-auth-signed-in.png')
@@ -238,6 +362,7 @@ async function main() {
             if (!privProductId || privProductId === 'new') {
                 throw new Error(`Unexpected private product URL: ${page.url()}`)
             }
+            createdProductIds.push(privProductId)
             checks.privateProductId = privProductId
 
             // Check anonymous browser cannot see private product content
@@ -251,52 +376,71 @@ async function main() {
             allowNegativeErrors = false
             await anonCtx.close()
 
-            // 8. 2-Tab Live Realtime Sync + Editor-2 Part Placement + Client Preview PNG Upload
+            // 8. 2-Tab Live Realtime Sync + Client Preview PNG Upload (Editor-2 when LDraw migrated, or .FCStd WASM upload when empty)
             const tab2 = await context.newPage()
             createTracker(tab2, 'tab2', buckets, isAllowedNegative)
             await tab2.goto(`${opts.baseUrl}/products/${privProductId}/versions`, { waitUntil: 'domcontentloaded', timeout: 30000 })
             await tab2.waitForTimeout(1500)
 
-            await page.goto(`${opts.baseUrl}/products/${privProductId}/versions/new/editor`, { waitUntil: 'domcontentloaded', timeout: 30000 })
-            await waitForCanvasReady(page, 30000)
-            const paletteToggle = page.locator('button[title*="Parts"], button[aria-label*="Parts"]')
-            if (await page.locator('.editor-part-tile').count() === 0 && await paletteToggle.count() > 0) {
-                await paletteToggle.first().click()
-                await page.waitForSelector('.editor-part-tile', { timeout: 10000 })
-            }
-            await page.waitForSelector('.editor-part-tile img', { timeout: 15000 })
-            await page.waitForFunction(() => {
-                const imgs = Array.from(document.querySelectorAll('.editor-part-tile img'))
-                return imgs.some(img => img.complete && img.naturalWidth > 0 && img.src.includes('ldraw-library'))
-            }, { timeout: 15000 }).catch(() => {})
-            const paletteImgOk = await page.evaluate(() => {
-                const imgs = Array.from(document.querySelectorAll('.editor-part-tile img'))
-                return imgs.some(img => img.complete && img.naturalWidth > 0 && img.src.includes('ldraw-library'))
-            })
-            checks.paletteStoragePngLoaded = paletteImgOk
+            if (!opts.allowEmpty) {
+                await page.goto(`${opts.baseUrl}/products/${privProductId}/versions/new/editor`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+                await waitForCanvasReady(page, 30000)
+                const paletteToggle = page.locator('button[title*="Parts"], button[aria-label*="Parts"]')
+                if (await page.locator('.editor-part-tile').count() === 0 && await paletteToggle.count() > 0) {
+                    await paletteToggle.first().click()
+                    await page.waitForSelector('.editor-part-tile', { timeout: 10000 })
+                }
+                await page.waitForSelector('.editor-part-tile img', { timeout: 15000 })
+                await page.waitForFunction(() => {
+                    const imgs = Array.from(document.querySelectorAll('.editor-part-tile img'))
+                    return imgs.some(img => img.complete && img.naturalWidth > 0 && img.src.includes('ldraw-library'))
+                }, { timeout: 15000 }).catch(() => {})
+                const paletteImgOk = await page.evaluate(() => {
+                    const imgs = Array.from(document.querySelectorAll('.editor-part-tile img'))
+                    return imgs.some(img => img.complete && img.naturalWidth > 0 && img.src.includes('ldraw-library'))
+                })
+                checks.paletteStoragePngLoaded = paletteImgOk
 
-            await page.locator('.editor-part-tile').first().click()
-            const cbox = await page.locator('canvas').first().boundingBox()
-            if (cbox) {
-                await page.mouse.click(cbox.x + cbox.width / 2, cbox.y + cbox.height / 2)
-            }
-            await page.waitForTimeout(600)
-            await shot(page, '08-editor-part-placed.png')
+                await page.locator('.editor-part-tile').first().click()
+                const cbox = await page.locator('canvas').first().boundingBox()
+                if (cbox) {
+                    await page.mouse.click(cbox.x + cbox.width / 2, cbox.y + cbox.height / 2)
+                }
+                await page.waitForTimeout(600)
+                await shot(page, '08-editor-part-placed.png')
 
-            await page.locator('.editor-toolbar button[title*="Save"], .editor-toolbar button[aria-label*="Save"]').first().click()
-            await page.waitForSelector('.editor-save-backdrop #editor-version-description', { timeout: 10000 })
-            await page.locator('#editor-version-description').fill('E2E Client PNG + Realtime')
-            await page.locator('.editor-save-form button[type="submit"]').click()
-            await page.waitForTimeout(2000)
+                await page.locator('.editor-toolbar button[title*="Save"], .editor-toolbar button[aria-label*="Save"]').first().click()
+                await page.waitForSelector('.editor-save-backdrop #editor-version-description', { timeout: 10000 })
+                await page.locator('#editor-version-description').fill('E2E Client PNG + Realtime')
+                await page.locator('.editor-save-form button[type="submit"]').click()
+                await page.waitForTimeout(2000)
+            } else {
+                await page.goto(`${opts.baseUrl}/products/${privProductId}/versions/new/settings`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+                const fcstdPath = resolve(ROOT_DIR, 'packages', 'backend', 'uploads', 'A4W2UulkN.FCStd')
+                await page.waitForSelector('main.view.product-version-setting input[type="file"]', { state: 'attached', timeout: 20000 })
+                await page.locator('main.view.product-version-setting input[type="file"]').first().setInputFiles(fcstdPath)
+                await page.waitForSelector('main.view.product-version-setting img[src^="data:image/png"]', { timeout: 60000 })
+                await waitForCanvasReady(page, 45000)
+                await page.waitForSelector('main.view.product-version-setting button:has-text("Save"):not([disabled])', { timeout: 30000 })
+                await page.locator('main.view.product-version-setting textarea').first().fill('E2E Client PNG + Realtime')
+                await page.waitForTimeout(600)
+                await shot(page, '08-live-fcstd-upload-preview.png')
+                await page.locator('main.view.product-version-setting button:has-text("Save")').first().click()
+                await page.waitForFunction(() => !window.location.pathname.includes('/versions/new'), { timeout: 25000 })
+                checks.liveFcstdWasmUploaded = true
+            }
 
             // Verify Tab 2 received the new version via onSnapshot WITHOUT reload + client PNG thumbnail loaded!
-            await tab2.waitForFunction(() => document.body.innerText.includes('E2E Client PNG + Realtime'), { timeout: 15000 })
-            await tab2.waitForSelector('img.image', { timeout: 15000 })
+            await tab2.waitForFunction(() => document.body.innerText.includes('E2E Client PNG + Realtime'), { timeout: 20000 })
+            await tab2.waitForSelector('img.image, .model', { timeout: 15000 })
+            await waitForCanvasReady(tab2, 45000)
             await tab2.waitForTimeout(800)
             checks.realtimeTab2Synced = true
             checks.clientPreviewPngRendered = await tab2.evaluate(() => {
                 const imgs = Array.from(document.querySelectorAll('img.image'))
-                return imgs.some(img => img.complete && img.naturalWidth > 0)
+                const bgDivs = Array.from(document.querySelectorAll('.model'))
+                return imgs.some(img => img.complete && img.naturalWidth > 0) ||
+                    bgDivs.some(el => (el.getAttribute('style') || '').includes('blob:'))
             })
             await shot(tab2, '09-realtime-tab2-client-png.png')
             await tab2.close()
@@ -355,11 +499,18 @@ async function main() {
                 checks.logoutOk = true
             }
         }
+    } catch (err) {
+        caughtError = err
     } finally {
         await browser.close()
+        if (opts.cleanup && !opts.readOnly) {
+            await cleanupStagingArtifacts(expectedProjectId, createdProductIds)
+            checks.stagingCleanedUp = true
+        }
     }
 
     const ok =
+        !caughtError &&
         buckets.consoleErrors.length === 0 &&
         buckets.pageErrors.length === 0 &&
         buckets.failedHttp.length === 0 &&
@@ -374,6 +525,7 @@ async function main() {
         baseUrl: opts.baseUrl,
         readOnly: opts.readOnly,
         ok,
+        error: caughtError ? (caughtError.stack || String(caughtError)) : null,
         checks,
         errors: buckets,
         screenshots

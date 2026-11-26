@@ -32,6 +32,10 @@ const ENV_PROJECTS = {
         projectId: 'caddrive-dev',
         storageBucket: 'caddrive-dev.firebasestorage.app'
     },
+    staging: {
+        projectId: 'caddrive-dev',
+        storageBucket: 'caddrive-dev.firebasestorage.app'
+    },
     prod: {
         projectId: 'caddrive-prod',
         storageBucket: 'caddrive-prod.firebasestorage.app'

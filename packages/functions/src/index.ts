@@ -6,6 +6,7 @@ import { App, getApps, initializeApp } from 'firebase-admin/app'
 import { Auth, getAuth } from 'firebase-admin/auth'
 import { Firestore, getFirestore } from 'firebase-admin/firestore'
 import { getStorage } from 'firebase-admin/storage'
+import { defineBoolean, defineInt, defineSecret, defineString } from 'firebase-functions/params'
 import { setGlobalOptions } from 'firebase-functions/v2'
 import { onDocumentWritten } from 'firebase-functions/v2/firestore'
 import { onRequest } from 'firebase-functions/v2/https'
@@ -52,9 +53,38 @@ function isDevOrEmulator(): boolean {
     )
 }
 
+const smtpUserSecret = defineSecret('SMTP_USER')
+const smtpPassSecret = defineSecret('SMTP_PASS')
+const smtpHostParam = defineString('SMTP_HOST', {
+    default: 'mail.mentawise.com',
+    label: 'SMTP Host',
+    description: 'Mail server hostname (mail.mentawise.com)'
+})
+const smtpPortParam = defineInt('SMTP_PORT', {
+    default: 465,
+    label: 'SMTP Port',
+    description: 'SMTP port (465 TLS/SSL)'
+})
+const smtpSecureParam = defineBoolean('SMTP_SECURE', {
+    default: true,
+    label: 'SMTP Implicit TLS',
+    description: 'true for port 465 TLS/SSL, false for port 587 STARTTLS'
+})
+const smtpFromParam = defineString('SMTP_FROM', {
+    default: 'info@mentawise.com',
+    label: 'SMTP From Address',
+    description: 'Sender email address for OTP and notification mails'
+})
+const appBaseUrlParam = defineString('APP_BASE_URL', {
+    default: '',
+    label: 'App Base URL',
+    description: 'Canonical Hosting URL for links inside notification emails'
+})
+
 function getAppBaseUrl(): string {
-    if (process.env['APP_BASE_URL']) {
-        return process.env['APP_BASE_URL'].replace(/\/+$/, '')
+    const paramUrl = appBaseUrlParam.value() || process.env['APP_BASE_URL'] || ''
+    if (paramUrl) {
+        return paramUrl.replace(/\/+$/, '')
     }
     const projectId = process.env['GCLOUD_PROJECT'] || process.env['GCP_PROJECT'] || 'caddrive-dev'
     return `https://${projectId}.web.app`
@@ -62,14 +92,24 @@ function getAppBaseUrl(): string {
 
 let transporterPromise: Promise<Transporter> | null = null
 
+function getSmtpSettings() {
+    const host = (smtpHostParam.value() || process.env['SMTP_HOST'] || '').trim()
+    const port = smtpPortParam.value() || Number(process.env['SMTP_PORT'] || 465)
+    const secure = process.env['SMTP_SECURE'] !== undefined
+        ? process.env['SMTP_SECURE'] === 'true'
+        : smtpSecureParam.value()
+    const from = (smtpFromParam.value() || process.env['SMTP_FROM'] || 'info@mentawise.com').trim()
+    const inEmulatorWithoutSecret = process.env['FUNCTIONS_EMULATOR'] === 'true' && process.env['SMTP_USER'] === undefined
+    const user = (inEmulatorWithoutSecret ? '' : (smtpUserSecret.value() || process.env['SMTP_USER'] || '')).trim()
+    const rawPass = inEmulatorWithoutSecret ? '' : (smtpPassSecret.value() || process.env['SMTP_PASS'] || '')
+    const pass = rawPass && rawPass !== '__UNSET__' ? rawPass : ''
+    return { host, port, secure, from, user, pass }
+}
+
 async function getTransporter(): Promise<Transporter> {
     if (!transporterPromise) {
         transporterPromise = (async () => {
-            const host = process.env['SMTP_HOST']
-            const port = Number(process.env['SMTP_PORT'] || 587)
-            const secure = process.env['SMTP_SECURE'] === 'true'
-            const user = process.env['SMTP_USER']
-            const pass = process.env['SMTP_PASS']
+            const { host, port, secure, user, pass } = getSmtpSettings()
             let transporter: Transporter
             if (host && user && pass) {
                 transporter = nodemailer.createTransport({
@@ -79,6 +119,7 @@ async function getTransporter(): Promise<Transporter> {
                     auth: { user, pass }
                 })
             } else {
+                console.info('[MAIL] SMTP credentials pending; using jsonTransport fallback.')
                 transporter = nodemailer.createTransport({ jsonTransport: true })
             }
             const templateFolder = existsSync(join(__dirname, '..', 'templates'))
@@ -102,7 +143,7 @@ async function sendTemplateMail(
 ): Promise<void> {
     try {
         const transporter = await getTransporter()
-        const from = process.env['SMTP_FROM'] || 'CADdrive <noreply@caddrive.app>'
+        const { from } = getSmtpSettings()
         const hasTemplate = existsSync(join(__dirname, '..', 'templates', `${templateName}.mjml`)) ||
             existsSync(join(process.cwd(), 'templates', `${templateName}.mjml`))
         await transporter.sendMail({
@@ -184,7 +225,10 @@ function computeUvrSummary(text: string, modelType: string): Record<string, unkn
     }
 }
 
-export const requestEmailOtp = onRequest({ cors: true }, async (req, res) => {
+export const requestEmailOtp = onRequest({
+    cors: true,
+    secrets: [smtpUserSecret, smtpPassSecret]
+}, async (req, res) => {
     if (req.method !== 'POST') {
         res.status(405).json({ error: 'Method not allowed' })
         return
@@ -352,7 +396,10 @@ export const onUserWrite = onDocumentWritten('users/{userId}', async event => {
     }
 })
 
-export const onMemberWrite = onDocumentWritten('products/{productId}/members/{memberId}', async event => {
+export const onMemberWrite = onDocumentWritten({
+    document: 'products/{productId}/members/{memberId}',
+    secrets: [smtpUserSecret, smtpPassSecret]
+}, async event => {
     const productId = event.params['productId']
     if (!productId) {
         return
@@ -413,7 +460,10 @@ export const onMemberWrite = onDocumentWritten('products/{productId}/members/{me
     }
 })
 
-export const onVersionWrite = onDocumentWritten('products/{productId}/versions/{versionId}', async event => {
+export const onVersionWrite = onDocumentWritten({
+    document: 'products/{productId}/versions/{versionId}',
+    secrets: [smtpUserSecret, smtpPassSecret]
+}, async event => {
     const productId = event.params['productId']
     const versionId = event.params['versionId']
     if (!productId || !versionId) {
@@ -528,7 +578,10 @@ async function syncMilestoneIssueCounts(db: Firestore, productId: string, milest
     }).catch(() => undefined)
 }
 
-export const onIssueWrite = onDocumentWritten('products/{productId}/issues/{issueId}', async event => {
+export const onIssueWrite = onDocumentWritten({
+    document: 'products/{productId}/issues/{issueId}',
+    secrets: [smtpUserSecret, smtpPassSecret]
+}, async event => {
     const productId = event.params['productId']
     const issueId = event.params['issueId']
     if (!productId || !issueId) {
@@ -598,7 +651,10 @@ export const onIssueWrite = onDocumentWritten('products/{productId}/issues/{issu
     }
 })
 
-export const onCommentWrite = onDocumentWritten('products/{productId}/issues/{issueId}/comments/{commentId}', async event => {
+export const onCommentWrite = onDocumentWritten({
+    document: 'products/{productId}/issues/{issueId}/comments/{commentId}',
+    secrets: [smtpUserSecret, smtpPassSecret]
+}, async event => {
     const productId = event.params['productId']
     const issueId = event.params['issueId']
     if (!productId || !issueId) {

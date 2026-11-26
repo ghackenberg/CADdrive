@@ -2,7 +2,7 @@
 
 - **Version:** `2.0.0` (2026-11-26)
 - **Branch-Basis:** `editor-2` (inkl. UVR Three-Tier-Variabilität, Delta-Merge, Editor-2 UI, WASM-Worker)
-- **Zielumgebungen:** `dev` (`caddrive-dev`) & `prod` (`caddrive-prod`), Region `europe-west3`
+- **Zielumgebungen:** Lokal = **Firebase Emulator Suite** (`auth`, `functions`, `firestore`, `storage`, `hosting`), Staging = `staging` / `dev` (**`caddrive-dev`**), Production = `prod` (**`caddrive-prod`**), Region `europe-west3`
 - **Status:** Aktiv in Umsetzung (ersetzt v1.0-Entwurf)
 
 ---
@@ -78,9 +78,9 @@ Gemäß Strict-PII- und RBAC-Best-Practices werden öffentlich/teamweit sichtbar
 - **Echtzeit & Cache:** `FirestoreRealtimeBridge` füttert `CacheAPI` über `onSnapshot` (Produkte, Members, Versions, Milestones, Issues, Comments, Attachments, Users) mit identischen `put*`- und Parent-Notify-Semantiken (`UserMessage` / `ProductMessage`).
 - **LDraw Packer & UVR:** Client-seitiger LDraw-Packer (`packLDrawModel` auf Basis von `ldraw-index.json` + Storage-Fetch) erzeugt `${versionId}-packed.ldr` beim `.ldr`-Upload oder on-demand; `getUvrSummaries(productId)` liest `uvrSummary` aus Firestore (Fallback über `productboard-ldraw`).
 
-### 3.2 `packages/functions` (`caddrive-functions`, Node 20 / Cloud Functions v2)
+### 3.2 `packages/functions` (`caddrive-functions`, Node 24 / Cloud Functions v2)
 - **HTTPS (`europe-west3`):**
-  - `requestEmailOtp`: 6-stelliger OTP-Code (in `dev`/Emulator für `demo@caddrive.com` = `000000`), gehasht in `authOtpTokens/{tokenId}`, Versand via MJML + Nodemailer (`SMTP_*` Secrets oder Ethereal/JSON-Fallback).
+  - `requestEmailOtp`: 6-stelliger OTP-Code (in `dev`/Emulator für `demo@caddrive.com` = `000000`), gehasht in `authOtpTokens/{tokenId}`, Versand via MJML + Nodemailer (`mail.mentawise.com:465` TLS; Zugangsdaten `SMTP_USER`/`SMTP_PASS` via Cloud Secret Manager `defineSecret`, Host/Port/From über `defineString`/`defineInt`/`defineBoolean` + `.env.<project>`, Fallback auf `jsonTransport` solange `SMTP_PASS` nicht gesetzt ist).
   - `verifyEmailOtp`: Prüft Code (`max 3` Versuche, `10 min` TTL), erstellt/verknüpft Firebase Auth User mit deterministischer `uid == userId`, pflegt `users/{uid}` + `users_public/{uid}`, setzt Claim `{ admin }`, gibt `customToken` zurück.
 - **Firestore Trigger:**
   - `onUserWrite`: Synchronisiert `users_public/{userId}` (`name`, `nameLower`, `pictureId`, `updated`, `deleted`).
@@ -130,10 +130,8 @@ node scripts/migrate-to-firebase.mjs --env prod
    - `@firebase/rules-unit-testing` gegen `firestore.rules` & `storage.rules` (Anonymous, Public, Customer, Engineer, Manager, Admin, Attachment-Schutz, PII-Trennung).
    - `npm run lint`, `npm test`, `npm run build`.
    - Automatisierte Migration gegen Emulator + Playwright E2E-Suite (`scripts/e2e-firebase.mjs`).
-2. **Stufe 2 — `dev` (`caddrive-dev`):**
-   - `firebase use dev` → Deploy `firestore`, `storage`, `functions`, `hosting`.
-   - `node scripts/migrate-to-firebase.mjs --env dev --dry-run` → `--env dev`.
-   - Playwright + Chrome UI-Verifikation gegen `https://caddrive-dev.web.app` (0 Console-/Page-Errors, 0 HTTP >= 400, 0 Legacy-`/rest/`/`/mqtt`-Calls, WASM-Worker `.stp`/`.FCStd`, LDraw-Teile, Editor-2 + Merge + UVR + Realtime-Sync, Screenshots inspiziert).
+2. **Stufe 2 — Staging / `dev` (`caddrive-dev`, Alias `staging` & `dev`):**
+   - `firebase use staging` → Deploy `firestore`, `storage`, `functions`, `hosting` (initial leere Datenbasis; Secrets via `firebase functions:secrets:set SMTP_USER` & `SMTP_PASS`).
+   - Playwright + Chrome UI-Verifikation gegen `https://caddrive-dev.web.app` (0 Console-/Page-Errors, 0 HTTP >= 400, 0 Legacy-`/rest/`/`/mqtt`-Calls, WASM-Worker `.stp`/`.FCStd`, LDraw/Editor-2 bzw. Realtime-Sync + Cleanup auf Staging, Screenshots inspiziert).
 3. **Stufe 3 — `prod` (`caddrive-prod`):**
-   - Erst nach 100 % grüner `dev`-Abnahme & Bestätigung der Produktionsdatenquelle (`--dry-run` verpflichtend).
-   - `firebase use prod` → Deploy identischer Artefakte → `--env prod --dry-run` → `--env prod` → Read-Only Smoke-Tests auf `https://caddrive-prod.web.app`.
+   - Erst nach 100 % grüner Staging-Abnahme; `firebase use prod` → Deploy identischer Artefakte (initial leere Datenbasis) → Read-Only Smoke-Tests auf `https://caddrive-prod.web.app` + live Cloud Functions Health/CORS-Checks.

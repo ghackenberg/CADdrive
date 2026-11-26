@@ -9,19 +9,27 @@ export interface LDrawIndexManifest {
 
 const INDEX_STORAGE_PATH = 'ldraw-library/ldraw-index.json'
 
-let manifestPromise: Promise<LDrawIndexManifest> | null = null
+let manifestPromise: Promise<LDrawIndexManifest | null> | null = null
 let cachedManifest: LDrawIndexManifest | null = null
+let manifestMissing = false
 const PART_TEXT_CACHE = new Map<string, Promise<string>>()
 
-export async function ensureLDrawIndex(): Promise<LDrawIndexManifest> {
+export async function ensureLDrawIndex(): Promise<LDrawIndexManifest | null> {
     if (cachedManifest) {
         return cachedManifest
+    }
+    if (manifestMissing) {
+        return null
     }
     if (!manifestPromise) {
         manifestPromise = (async () => {
             const runtime = await ensureFirebase()
             const indexUrl = buildStorageMediaUrl(INDEX_STORAGE_PATH, runtime)
             const response = await fetch(indexUrl)
+            if (response.status === 404) {
+                manifestMissing = true
+                return null
+            }
             if (!response.ok) {
                 throw new Error(`Failed to load LDraw index (${response.status})`)
             }

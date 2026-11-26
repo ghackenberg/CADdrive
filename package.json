@@ -56,6 +56,7 @@
         "emulators": "firebase emulators:start",
         "test:rules": "firebase emulators:exec --only firestore,storage \"npm --workspace=productboard-functions test\"",
         "migrate:dev": "node scripts/migrate-to-firebase.mjs --env dev",
+        "migrate:staging": "node scripts/migrate-to-firebase.mjs --env staging",
         "migrate:prod": "node scripts/migrate-to-firebase.mjs --env prod",
         "test:e2e": "node scripts/e2e-firebase.mjs",
         "predev": "node scripts/ensure-dev.mjs",

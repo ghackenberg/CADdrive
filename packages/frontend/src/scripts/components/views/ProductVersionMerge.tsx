@@ -41,7 +41,7 @@ import { computeColor } from '../../functions/tree'
 import { useAsyncHistory } from '../../hooks/history'
 import { useVersions } from '../../hooks/list'
 import { computeNextSemVer, OperationThumbnailMap, SemVerBump } from '../../hooks/useEditorOperations'
-import { getMaterials, LDRAW_LOADER, MATERIAL_LOADING } from '../../loaders/ldraw'
+import { getMaterials, LDRAW_LOADER, loadMaterials } from '../../loaders/ldraw'
 import { EditorSaveModal } from '../editor/EditorSaveModal'
 import {
     AbortIcon,
@@ -332,7 +332,7 @@ export const ProductVersionMergeView: React.FC = () => {
 
         ;(async () => {
             try {
-                await MATERIAL_LOADING
+                await loadMaterials()
                 const deltaTexts = await Promise.all(
                     selectedVersions.map(async v => {
                         const buf = await FileClient.getFile(`${v.versionId}.${v.deltaType}`)

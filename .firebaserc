@@ -2,6 +2,7 @@
   "projects": {
     "default": "caddrive-dev",
     "dev": "caddrive-dev",
+    "staging": "caddrive-dev",
     "prod": "caddrive-prod"
   }
 }

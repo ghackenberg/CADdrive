@@ -1,3 +1,7 @@
+.firebase
+.env.local
+.secret.local
+
 .vscode
 
 .DS_Store

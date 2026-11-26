@@ -6,7 +6,7 @@
   "private": true,
   "main": "lib/index.js",
   "engines": {
-    "node": "20"
+    "node": "24"
   },
   "scripts": {
     "clean": "node -e \"require('fs').rmSync('lib', { recursive: true, force: true })\"",
@@ -24,8 +24,6 @@
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^3.0.4",
-    "esbuild": "^0.24.2",
-    "productboard-common": "^0.0.1",
-    "productboard-ldraw": "^0.0.1"
+    "esbuild": "^0.24.2"
   }
 }

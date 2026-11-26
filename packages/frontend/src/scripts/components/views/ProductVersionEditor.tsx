@@ -40,7 +40,7 @@ import { useVersion } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
 import { useMembers, useVersions } from '../../hooks/list'
 import { computeNextSemVer, EditorSelection, SemVerBump, useEditorOperations } from '../../hooks/useEditorOperations'
-import { getMaterials, getObjectMaterialCode, LDRAW_LOADER, MATERIAL_LOADING, parseLDrawModel } from '../../loaders/ldraw'
+import { getMaterials, getObjectMaterialCode, LDRAW_LOADER, loadMaterials, parseLDrawModel } from '../../loaders/ldraw'
 import { ContextualSelectionBar } from '../editor/ContextualSelectionBar'
 import { EditorSaveModal } from '../editor/EditorSaveModal'
 import { EditorToolbar } from '../editor/EditorToolbar'
@@ -572,7 +572,7 @@ export const ProductVersionEditorView: React.FC<ProductVersionEditorProps> = ({
                         const parsed = new Parser().parse(text, `${version.versionId}.${version.modelType}`)
                         if (parsed.files.length > 0) {
                             const doc = ldrawModelToCustomDocument(parsed)
-                            const group = await parseCustomLDrawModel(LDRAW_LOADER, MATERIAL_LOADING, JSON.stringify(doc))
+                            const group = await parseCustomLDrawModel(LDRAW_LOADER, loadMaterials(), JSON.stringify(doc))
                             if (!exec) {
                                 disposeReplayGroup(group, availableMaterialsRef.current || [])
                                 return
@@ -633,7 +633,7 @@ export const ProductVersionEditorView: React.FC<ProductVersionEditorProps> = ({
                             return
                         }
                         const text = new TextDecoder().decode(data)
-                        const group = await parseCustomLDrawModel(LDRAW_LOADER, MATERIAL_LOADING, text)
+                        const group = await parseCustomLDrawModel(LDRAW_LOADER, loadMaterials(), text)
                         if (!exec) {
                             disposeReplayGroup(group, availableMaterialsRef.current || [])
                             return
@@ -1645,7 +1645,7 @@ export const ProductVersionEditorView: React.FC<ProductVersionEditorProps> = ({
         }
         unselect()
         const materials = availableMaterialsRef.current || []
-        const group = await parseCustomLDrawModel(LDRAW_LOADER, MATERIAL_LOADING, JSON.stringify(doc))
+        const group = await parseCustomLDrawModel(LDRAW_LOADER, loadMaterials(), JSON.stringify(doc))
         if (modelRef.current !== activeModel) {
             disposeReplayGroup(group, materials)
             return

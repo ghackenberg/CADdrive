@@ -16,18 +16,29 @@ export const LDRAW_LOADER = new LDrawLoader(LOADING_MANAGER)
 
 LDRAW_LOADER.smoothNormals = false
 
-export const MATERIAL_LOADING = ensureLDrawIndex()
-    .catch(() => undefined)
-    .then(() => LDRAW_LOADER.preloadMaterials(resolveLDrawPartUrlSync('LDConfig.ldr')))
-    .then(() => {
-        console.log('Materials loaded!')
-    })
-    .catch(error => {
-        console.error(error)
-    })
+let materialLoadingPromise: Promise<void> | null = null
+
+export function loadMaterials(): Promise<void> {
+    if (!materialLoadingPromise) {
+        materialLoadingPromise = ensureLDrawIndex()
+            .catch(() => null)
+            .then(async manifest => {
+                if (!manifest) {
+                    return
+                }
+                await LDRAW_LOADER.preloadMaterials(resolveLDrawPartUrlSync('LDConfig.ldr'))
+                console.log('Materials loaded!')
+            })
+            .catch(error => {
+                materialLoadingPromise = null
+                console.error(error)
+            })
+    }
+    return materialLoadingPromise
+}
 
 export async function getMaterials() {
-    await MATERIAL_LOADING
+    await loadMaterials()
     return LDRAW_LOADER.materials
 }
 
@@ -220,7 +231,7 @@ async function parseModel(path: string, group: THREE.Group, context: Model, mode
 }
 
 async function parseFull(data: string) {
-    await MATERIAL_LOADING
+    await loadMaterials()
     return new Promise<THREE.Group>((resolve, reject) => {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         (LDRAW_LOADER as any).parse(

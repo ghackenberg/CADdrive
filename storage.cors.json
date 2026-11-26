@@ -1,0 +1,17 @@
+[
+  {
+    "origin": ["*"],
+    "method": ["GET", "HEAD", "OPTIONS"],
+    "responseHeader": [
+      "Content-Type",
+      "Content-Length",
+      "Content-Range",
+      "ETag",
+      "Cache-Control",
+      "Authorization",
+      "X-Firebase-Storage-Version",
+      "X-Firebase-AppCheck"
+    ],
+    "maxAgeSeconds": 3600
+  }
+]

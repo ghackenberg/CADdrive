@@ -10,6 +10,7 @@ export * from './merge'
 export * from './operation'
 export * from './model'
 export * from './parser'
+export * from './uvr'
 
 interface LDrawLoaderParseable {
     parse: (data: string, onLoad: (group: Group) => void, onError?: (error: unknown) => void) => void
@@ -25,11 +26,12 @@ interface SerializedOperation {
     part?: string[]
     color?: string[]
     position?: { x: number, y: number, z: number }[]
-    rotation?: { x: number, y: number, z: number, order?: EulerOrder }[]
+    rotation?: { x: number, y: number, z: number, order?: EulerOrder }[] | number
     after?: string[]
     before?: string[]
     movement?: { x: number, y: number, z: number }
     selId?: string
+    center?: { x: number, y: number, z: number }
     oldcolor?: string[]
     newcolor?: string
 }
@@ -219,11 +221,19 @@ export function updateGrid(model: Group): void {
         bboxModel.expandByObject(model)
     }
 
+    if (bboxModel.isEmpty() || !Number.isFinite(bboxModel.min.x) || !Number.isFinite(bboxModel.max.x) || !Number.isFinite(bboxModel.min.z) || !Number.isFinite(bboxModel.max.z)) {
+        const size = 240
+        const divisions = size / 20
+        const grid = new GridHelper(size, divisions, '#000', '#333')
+        model.add(grid)
+        return
+    }
+
     const x = Math.max(Math.abs(bboxModel.min.x), Math.abs(bboxModel.max.x))
     const z = Math.max(Math.abs(bboxModel.min.z), Math.abs(bboxModel.max.z))
-    const s = Math.max(x, z) * 2
+    const s = Math.min(Math.max(x, z) * 2, 20000)
     const size = (Math.ceil(s / 20) + (Math.ceil(s / 20) % 2 ? 1 : 0) + 2) * 20
-    const divisions = size / 20
+    const divisions = Math.max(1, size / 20)
     const grid = new GridHelper(size, divisions, '#000', '#333')
     model.add(grid)
 }
@@ -426,7 +436,7 @@ export async function parseCustomLDrawDelta(data: string): Promise<AbstractOpera
                     obj.part || [],
                     obj.color || [],
                     (obj.position || []).map(pos => new Vector3(pos.x, pos.y, pos.z)),
-                    (obj.rotation || []).map(rot => new Euler(rot.x, rot.y, rot.z, rot.order))
+                    (Array.isArray(obj.rotation) ? obj.rotation : []).map(rot => new Euler(rot.x, rot.y, rot.z, rot.order))
                 )
             case "select":
                 return new SelectOperation(obj.operationId, obj.userId, obj.versionId, obj.timestamp, obj.after || [], obj.before || [])
@@ -447,7 +457,8 @@ export async function parseCustomLDrawDelta(data: string): Promise<AbstractOpera
                     obj.timestamp,
                     obj.id || [],
                     obj.selId,
-                    Number(obj.rotation ?? 0)
+                    Number(obj.rotation ?? 0),
+                    obj.center ? new Vector3(obj.center.x, obj.center.y, obj.center.z) : undefined
                 )
             case "delete":
                 return new DeleteOperation(
@@ -459,7 +470,7 @@ export async function parseCustomLDrawDelta(data: string): Promise<AbstractOpera
                     obj.part || [],
                     obj.color || [],
                     (obj.position || []).map(pos => new Vector3(pos.x, pos.y, pos.z)),
-                    (obj.rotation || []).map(rot => new Euler(rot.x, rot.y, rot.z, rot.order))
+                    (Array.isArray(obj.rotation) ? obj.rotation : []).map(rot => new Euler(rot.x, rot.y, rot.z, rot.order))
                 )
             case "color change":
                 return new ColorOperation(obj.operationId, obj.userId, obj.versionId, obj.timestamp, obj.id || [], obj.oldcolor || [], obj.newcolor || '')

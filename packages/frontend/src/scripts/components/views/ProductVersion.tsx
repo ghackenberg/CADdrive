@@ -4,6 +4,7 @@ import { Redirect, useLocation, useParams } from 'react-router'
 import { NavLink } from 'react-router-dom'
 
 import { VersionRead } from 'productboard-common'
+import { validateVersionsForMerge } from 'productboard-ldraw'
 
 import { LoadingView } from './Loading'
 import { UserContext } from '../../contexts/User'
@@ -12,6 +13,7 @@ import { computeColor, computeTree } from '../../functions/tree'
 import { useProduct } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
 import { useMembers, useVersions } from '../../hooks/list'
+import { useAuthorizedFileUrl } from '../../hooks/useAuthorizedFileUrl'
 import { LegalFooter } from '../snippets/LegalFooter'
 import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
 import { ProductUserEmail } from '../values/ProductUserEmail'
@@ -36,7 +38,28 @@ function hsl(hue: number, saturation = 50, level = 50) {
     return `hsl(${hue}, ${saturation}%, ${level}%)`
 }
 
-export const ProductVersionView = () => {
+function isVersionMergeable(version: VersionRead): boolean {
+    return version.modelType === 'ldraw-model' && version.deltaType === 'ldraw-delta'
+}
+
+const AuthorizedVersionImage = ({ fileId }: { fileId: string }) => {
+    const objectUrl = useAuthorizedFileUrl(fileId)
+    return objectUrl ? (
+        <img src={objectUrl} className="image"/>
+    ) : (
+        <img src={LoadIcon} className='icon small animation spin'/>
+    )
+}
+
+export interface ProductVersionProps {
+    versionExtraActions?: (version: VersionRead) => React.ReactNode
+    renderVersionBadges?: (version: VersionRead) => React.ReactNode
+}
+
+export const ProductVersionView: React.FC<ProductVersionProps> = ({
+    versionExtraActions,
+    renderVersionBadges
+}) => {
 
     // HISTORY
 
@@ -67,14 +90,41 @@ export const ProductVersionView = () => {
 
     // STATE
 
-    const [mergeIds,setMergeIds] = React.useState<string[]>([])
+    const [mergeIds, setMergeIds] = React.useState<string[]>([])
 
     // CONSTANTS
 
     const color = computeColor(versions)
     const tree = computeTree(versions)
 
+    const selectedMergeVersions = React.useMemo(() => {
+        if (!versions) {
+            return []
+        }
+        return mergeIds
+            .map(id => versions.find(v => v.versionId === id))
+            .filter((v): v is VersionRead => Boolean(v && isVersionMergeable(v)))
+    }, [versions, mergeIds])
+
+    const mergeValidation = React.useMemo(
+        () => validateVersionsForMerge(selectedMergeVersions),
+        [selectedMergeVersions]
+    )
+
     // FUNCTIONS
+
+    function toggleMergeSelection(event: React.MouseEvent, version: VersionRead) {
+        event.preventDefault()
+        event.stopPropagation()
+        if (!isVersionMergeable(version)) {
+            return
+        }
+        setMergeIds(prev => (
+            prev.includes(version.versionId)
+                ? prev.filter(versId => versId !== version.versionId)
+                : [...prev, version.versionId]
+        ))
+    }
 
     async function onClick(_event: React.MouseEvent<HTMLDivElement>, version: VersionRead) {
         // Set context model
@@ -110,11 +160,11 @@ export const ProductVersionView = () => {
                                                 <strong>Upload</strong> version
                                             </NavLink>
                                             <NavLink to={`/products/${productId}/versions/new/editor`} className='button green stroke'>
-                                                <strong>Create</strong> version (beta)
+                                                <strong>Create</strong> version
                                             </NavLink>
-                                            {mergeIds.length > 1 && (
-                                                <NavLink to={`/products/${productId}/versions/${mergeIds.join('+')}/merge`} className='button red stroke'>
-                                                    <strong>Merge</strong> versions (under development)
+                                            {mergeValidation.valid && (
+                                                <NavLink to={`/products/${productId}/versions/${selectedMergeVersions.map(v => v.versionId).join('+')}/merge`} className='button red stroke'>
+                                                    <strong>Merge</strong> versions <span className='badge'>{selectedMergeVersions.length}</span>
                                                 </NavLink>
                                             )}
                                         </>
@@ -261,31 +311,47 @@ export const ProductVersionView = () => {
                                                     <div className="text">
                                                         <div>
                                                             <span className='actions'>
-                                                                <a title='Select for Merge' className={mergeIds.includes(curVers.versionId) ? 'selected' : ''} onClick={(event:React.MouseEvent<HTMLAnchorElement>) => {
-                                                                    event.preventDefault()
-                                                                    if (mergeIds.includes(curVers.versionId)) {
-                                                                        setMergeIds(mergeIds.filter(versId => versId != curVers.versionId))
-                                                                    } else {
-                                                                        setMergeIds([...mergeIds, curVers.versionId])
-                                                                    }
-                                                                }}>
-                                                                    <img src={MergeIcon}/>
-                                                                </a>
-                                                                <NavLink title="Edit settings" to={`/products/${productId}/versions/${curVers.versionId}/settings`}>
-                                                                    <img src={EditIcon}/>
+                                                                {isVersionMergeable(curVers) && (
+                                                                    <a
+                                                                        title={mergeIds.includes(curVers.versionId) ? 'Remove from merge selection' : 'Select for Merge'}
+                                                                        className={mergeIds.includes(curVers.versionId) ? 'selected' : ''}
+                                                                        onClick={event => toggleMergeSelection(event, curVers)}
+                                                                    >
+                                                                        <img src={MergeIcon} alt='Select for Merge'/>
+                                                                    </a>
+                                                                )}
+                                                                <NavLink
+                                                                    title="Edit settings"
+                                                                    to={`/products/${productId}/versions/${curVers.versionId}/settings`}
+                                                                    onClick={event => event.stopPropagation()}
+                                                                >
+                                                                    <img src={EditIcon} alt='Edit settings'/>
                                                                 </NavLink>
-                                                                {(curVers.modelType == 'ldr' || curVers.modelType == 'ldraw-model') && (
-                                                                    <NavLink title="Edit model" to={`/products/${productId}/versions/${curVers.versionId}/editor`}>
-                                                                        <img src={ForkIcon}/>
+                                                                {(curVers.modelType == 'ldr' || curVers.modelType == 'mpd' || curVers.modelType == 'ldraw-model') && (
+                                                                    <NavLink
+                                                                        title="Edit model"
+                                                                        to={`/products/${productId}/versions/${curVers.versionId}/editor`}
+                                                                        onClick={event => event.stopPropagation()}
+                                                                    >
+                                                                        <img src={ForkIcon} alt='Edit model'/>
                                                                     </NavLink>
                                                                 )}
-                                                                <a title="Download model" href={`/rest/files/${curVers.versionId}.${curVers.modelType}`}>
-                                                                    <img src={DownloadIcon}/>
+                                                                <a
+                                                                    title="Download model"
+                                                                    href={`/rest/files/${curVers.versionId}.${curVers.modelType}`}
+                                                                    onClick={event => event.stopPropagation()}
+                                                                >
+                                                                    <img src={DownloadIcon} alt='Download model'/>
                                                                 </a>
+                                                                {versionExtraActions && versionExtraActions(curVers)}
                                                             </span>
                                                             <span className="label" style={{backgroundColor: hsl(color[curVers.versionId])}}>
                                                                 {curVers.major}.{curVers.minor}.{curVers.patch}
                                                             </span>
+                                                            {(() => {
+                                                                const extraBadges = renderVersionBadges ? renderVersionBadges(curVers) : null
+                                                                return extraBadges ? <span className='version-extra-badges'>{extraBadges}</span> : null
+                                                            })()}
                                                             <ProductUserPicture userId={curVers.userId} productId={productId} class='icon medium round middle'/>
                                                             <span className="user">
                                                                 <span className="name">
@@ -305,7 +371,7 @@ export const ProductVersionView = () => {
                                                     <div className="model">
                                                         {curVers.imageType ? (
                                                             <em>
-                                                                <img src={`/rest/files/${curVers.versionId}.${curVers.imageType}`} className="image"/>
+                                                                <AuthorizedVersionImage fileId={`${curVers.versionId}.${curVers.imageType}`}/>
                                                             </em>
                                                         ) : (
                                                             <span>

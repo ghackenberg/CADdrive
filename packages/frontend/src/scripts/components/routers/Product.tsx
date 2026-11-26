@@ -2,6 +2,8 @@ import * as React from 'react'
 import { Redirect, Route, Switch } from 'react-router'
 
 import { ProductHeader } from '../snippets/ProductHeader'
+import { ProductVersionEditorWithUvr } from '../uvr/ProductVersionEditorWithUvr'
+import { ProductVersionWithUvr } from '../uvr/UvrVersionSlots'
 import { ProductIssueView } from '../views/ProductIssue'
 import { ProductIssueCommentView } from '../views/ProductIssueComment'
 import { ProductIssueSettingView } from '../views/ProductIssueSetting'
@@ -13,10 +15,9 @@ import { ProductMilestoneIssueCommentView } from '../views/ProductMilestoneIssue
 import { ProductMilestoneIssueSettingView } from '../views/ProductMilestoneIssueSetting'
 import { ProductMilestoneSettingView } from '../views/ProductMilestoneSetting'
 import { ProductSettingView } from '../views/ProductSetting'
-import { ProductVersionView } from '../views/ProductVersion'
-import { ProductVersionEditorView } from '../views/ProductVersionEditor'
 import { ProductVersionMergeView } from '../views/ProductVersionMerge'
 import { ProductVersionSettingView } from '../views/ProductVersionSetting'
+import { ProductVersionVariantView } from '../views/ProductVersionVariant'
 
 const ProductRouter = () => {
     // TODO Include version 3D visualization and milestone chart visualization here. Switch based on context.
@@ -43,10 +44,11 @@ const ProductRouter = () => {
                 <Route path="/products/:productId/issues" component={ProductIssueView}/>
 
                 <Route path="/products/:productId/versions/:versionId/merge" component={ProductVersionMergeView}/>
-                <Route path="/products/:productId/versions/:versionId/editor" component={ProductVersionEditorView}/>
+                <Route path="/products/:productId/versions/:versionId/variants" component={ProductVersionVariantView}/>
+                <Route path="/products/:productId/versions/:versionId/editor" component={ProductVersionEditorWithUvr}/>
                 <Route path="/products/:productId/versions/:versionId/settings" component={ProductVersionSettingView}/>
                 <Redirect path="/products/:productId/versions/:versionId" to="/products/:productId/versions/:versionId/settings" push={false}/>
-                <Route path="/products/:productId/versions" component={ProductVersionView}/>
+                <Route path="/products/:productId/versions" component={ProductVersionWithUvr}/>
                 <Redirect path="/products/:productId" to="/products/:productId/versions" push={false}/>
             </Switch>
         </>

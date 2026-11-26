@@ -52,45 +52,68 @@ export const ProductView3D = (props: { productId: string, issueId?: string, mous
     const [selected, setSelected] = useState(initialSelected)
 
     // EFFECTS
-    
-    useEffect(() => {
-        !contextVersion && versions && versions.length > 0 && setContextVersion(versions[versions.length - 1])
+
+    const sortedVersions = React.useMemo(() => {
+        if (!versions) {
+            return undefined
+        }
+        return [...versions].sort((a, b) => (
+            a.major - b.major || a.minor - b.minor || a.patch - b.patch || a.created - b.created
+        ))
     }, [versions])
 
+    const activeVersion = React.useMemo(() => {
+        if (!sortedVersions || sortedVersions.length === 0) {
+            return undefined
+        }
+        if (contextVersion && sortedVersions.some(v => v.versionId === contextVersion.versionId)) {
+            return contextVersion
+        }
+        return undefined
+    }, [sortedVersions, contextVersion])
+
     useEffect(() => {
-        setHighlighted(parts.concat(props.highlighted || []).filter(part => contextVersion && part.versionId == contextVersion.versionId).map(part => part.objectPath))
-    }, [contextVersion, partsId, props.highlighted])
+        if (sortedVersions && sortedVersions.length > 0 && !activeVersion) {
+            setContextVersion(sortedVersions[sortedVersions.length - 1])
+        }
+    }, [sortedVersions, activeVersion, setContextVersion])
+
     useEffect(() => {
-        setMarked((props.marked || []).filter(part => contextVersion && part.versionId == contextVersion.versionId).map(part => part.objectPath))
-    }, [contextVersion, props.marked])
+        setHighlighted(parts.concat(props.highlighted || []).filter(part => activeVersion && part.versionId == activeVersion.versionId).map(part => part.objectPath))
+    }, [activeVersion, partsId, props.highlighted])
     useEffect(() => {
-        setSelected((props.selected || []).filter(part => contextVersion && part.versionId == contextVersion.versionId).map(part => part.objectPath))
-    }, [contextVersion, props.selected])
+        setMarked((props.marked || []).filter(part => activeVersion && part.versionId == activeVersion.versionId).map(part => part.objectPath))
+    }, [activeVersion, props.marked])
+    useEffect(() => {
+        setSelected((props.selected || []).filter(part => activeVersion && part.versionId == activeVersion.versionId).map(part => part.objectPath))
+    }, [activeVersion, props.selected])
 
     // FUNCTIONS
 
     function onChange(event: React.ChangeEvent<HTMLSelectElement>) {
-        const version = versions.filter(version => version.versionId == event.currentTarget.value)[0]
-        setContextVersion(version)
+        const version = sortedVersions?.find(version => version.versionId == event.currentTarget.value)
+        if (version) {
+            setContextVersion(version)
+        }
     }
 
     // RETURN
     
     return (
         <div className="widget product_view_3d">
-            { props.productId != 'new' && (!versions || (versions.length > 0 && !contextVersion)) ? (
+            { props.productId != 'new' && (!sortedVersions || (sortedVersions.length > 0 && !activeVersion)) ? (
                 <img src={LoadIcon} className='icon medium position center animation spin'/>
             ) : (
-                props.productId != 'new' && versions.length > 0 ? (
+                props.productId != 'new' && sortedVersions.length > 0 && activeVersion ? (
                     <>
-                        <select value={contextVersion.versionId} onChange={onChange} className='button fill lightgray'>
-                            {versions.map(v => v).reverse().map((version, index) => (
-                                <option key={index} value={version.versionId}>
+                        <select value={activeVersion.versionId} onChange={onChange} className='button fill lightgray'>
+                            {sortedVersions.map(v => v).reverse().map(version => (
+                                <option key={version.versionId} value={version.versionId}>
                                     {version.major}.{version.minor}.{version.patch}: {version.description}
                                 </option>
                             ))}
                         </select>
-                        <VersionView3D version={contextVersion} mouse={props.mouse} highlighted={highlighted} marked={marked} selected={selected} over={props.over && (object => props.over(contextVersion, object))} out={props.out && (object => props.out(contextVersion, object))} click={props.click && (object => object && props.click(contextVersion, object))}/>
+                        <VersionView3D version={activeVersion} mouse={props.mouse} highlighted={highlighted} marked={marked} selected={selected} over={props.over && (object => props.over(activeVersion, object))} out={props.out && (object => props.out(activeVersion, object))} click={props.click && (object => object && props.click(activeVersion, object))}/>
                     </>
                 ) : (
                     <img src={EmptyIcon} className='icon medium position center'/>

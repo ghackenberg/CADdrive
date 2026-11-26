@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { Redirect } from 'react-router'
 
 import { JWK, JWTVerifyResult, KeyLike, importJWK, jwtVerify } from 'jose'
 
@@ -15,11 +16,11 @@ import AuthIcon from '/src/images/auth.png'
 
 export const AuthCodeView = () => {
     
-    const { go, replace } = useAsyncHistory()
+    const { replace } = useAsyncHistory()
 
     // REFS
 
-    const inputRef = React.createRef<HTMLInputElement>()
+    const inputRef = React.useRef<HTMLInputElement>()
 
     // CONTEXTS
 
@@ -43,14 +44,14 @@ export const AuthCodeView = () => {
     // EFFECTS
 
     React.useEffect(() => {
-        inputRef.current.focus()
-    })
+        inputRef.current?.focus()
+    }, [])
 
     React.useEffect(() => {
         let exec = true
         CacheAPI.loadPublicJWK().then(publicJWK => exec && setPublicJWK(publicJWK))
         return () => { exec = false }
-    })
+    }, [])
 
     React.useEffect(() => {
         let exec = true
@@ -86,7 +87,9 @@ export const AuthCodeView = () => {
                     } else {
                         setContextUser(user)
                         setLoad(false)
-                        await go(-2)
+                        const returnTo = sessionStorage.getItem('authReturnTo')
+                        sessionStorage.removeItem('authReturnTo')
+                        await replace(returnTo && !returnTo.startsWith('/auth') ? returnTo : '/products')
                     }
                 }
             }).catch(() => {
@@ -117,29 +120,33 @@ export const AuthCodeView = () => {
     }
 
     return (
-        <main className="view auth code">
-            <div>
-                <div className='main center'>
-                    <div>
-                        <img src={AuthIcon}/>
-                        <h5>Authentication process</h5>
-                        <h1>Step 2: <span>Verification code</span></h1>
-                        <p>
-                            Please check your <strong>email inbox</strong>.
-                            You should find your <strong>verification code</strong> there.
-                            Then enter your code below and press <strong>next</strong>.
-                        </p>
+        authContextToken ? (
+            <main className="view auth code">
+                <div>
+                    <div className='main center'>
                         <div>
-                            <input ref={inputRef} className='button fill lightgray' type="text" placeholder='Your verification code' minLength={6} maxLength={6} value={code} onKeyUp={event => event.key == 'Enter' && handleSubmit(event)} onChange={event => setCode(event.currentTarget.value)}/>
-                            <button className='button fill red' onClick={handleSubmit}>
-                                {load ? 'Loading ...' : 'Next'}
-                            </button>
+                            <img src={AuthIcon}/>
+                            <h5>Authentication process</h5>
+                            <h1>Step 2: <span>Verification code</span></h1>
+                            <p>
+                                Please check your <strong>email inbox</strong>.
+                                You should find your <strong>verification code</strong> there.
+                                Then enter your code below and press <strong>next</strong>.
+                            </p>
+                            <div>
+                                <input ref={inputRef} className='button fill lightgray' type="text" placeholder='Your verification code' minLength={6} maxLength={6} value={code} onKeyUp={event => event.key == 'Enter' && handleSubmit(event)} onChange={event => setCode(event.currentTarget.value)}/>
+                                <button className='button fill red' onClick={handleSubmit}>
+                                    {load ? 'Loading ...' : 'Next'}
+                                </button>
+                            </div>
+                            {error && <p style={{color: 'var(--red)'}}>{error}</p>}
                         </div>
-                        {error && <p style={{color: 'var(--red)'}}>{error}</p>}
                     </div>
+                    <LegalFooter/>
                 </div>
-                <LegalFooter/>
-            </div>
-        </main>
+            </main>
+        ) : (
+            <Redirect to="/auth/email"/>
+        )
     )
 }

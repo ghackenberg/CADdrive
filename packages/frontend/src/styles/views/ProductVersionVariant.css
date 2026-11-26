@@ -1,0 +1,561 @@
+/* Three-Tier UVR Variant Configurator & 100%-Derivation Split-Workbench */
+
+main.view.product-version-variant {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: row;
+    overflow: hidden;
+    background: #eef1f5;
+}
+
+main.view.product-version-variant.variant-guard-view {
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem;
+}
+
+main.view.product-version-variant .variant-guard-card {
+    max-width: 28rem;
+    background: #ffffff;
+    border: 1px solid #d7dce2;
+    border-radius: 0.85rem;
+    padding: 1.5rem;
+    box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.12);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 0.75rem;
+}
+
+main.view.product-version-variant .variant-guard-card svg.editor-icon {
+    width: 2.25rem;
+    height: 2.25rem;
+    color: #2563eb;
+}
+
+main.view.product-version-variant .variant-guard-card h2 {
+    margin: 0;
+    font-size: 1.15rem;
+}
+
+main.view.product-version-variant .variant-guard-card p {
+    margin: 0;
+    color: #4b5563;
+    font-size: 0.9rem;
+}
+
+main.view.product-version-variant .variant-guard-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5rem;
+}
+
+main.view.product-version-variant > div.variantData {
+    display: flex;
+    flex-direction: column;
+    width: clamp(24rem, 44vw, 40rem);
+    min-height: 0;
+    padding: 0;
+    background: #ffffff;
+    border-right: 1px solid #d7dce2;
+    overflow: hidden;
+}
+
+main.view.product-version-variant > div.variantData > div {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+}
+
+main.view.product-version-variant > div.preview {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+}
+
+main.view.product-version-variant > div.preview > div.widget.model_view_3d {
+    width: 100%;
+    height: 100%;
+}
+
+/* Shared button/icon styling matching EditorToolbar & Merge */
+
+main.view.product-version-variant .editor-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+    padding: 0.35rem 0.6rem;
+    cursor: pointer;
+    flex: 0 0 auto;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+main.view.product-version-variant .editor-icon-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+main.view.product-version-variant .editor-icon-btn svg.editor-icon {
+    width: 1.1rem;
+    height: 1.1rem;
+    flex: 0 0 auto;
+}
+
+main.view.product-version-variant .variant-btn-label {
+    font-size: 0.82rem;
+    font-weight: 600;
+}
+
+/* Toolbar */
+
+main.view.product-version-variant .variant-toolbar {
+    flex: 0 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.45rem;
+    padding: 0.55rem 0.75rem;
+    background: rgba(255, 255, 255, 0.98);
+    border-bottom: 1px solid #d7dce2;
+}
+
+main.view.product-version-variant .variant-toolbar-group,
+main.view.product-version-variant .variant-toolbar-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+}
+
+main.view.product-version-variant .variant-version-pill {
+    padding: 0.25rem 0.55rem;
+    border-radius: 999px;
+    background: #eef2ff;
+    color: #3730a3;
+    font-size: 0.8rem;
+    font-weight: 700;
+}
+
+main.view.product-version-variant .variant-mode-switch {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid #d1d5db;
+    border-radius: 0.5rem;
+    background: #f3f4f6;
+    padding: 0.15rem;
+    gap: 0.15rem;
+}
+
+main.view.product-version-variant .variant-mode-btn {
+    border: 0;
+    background: transparent;
+    color: #4b5563;
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 0.3rem 0.55rem;
+    border-radius: 0.38rem;
+    cursor: pointer;
+}
+
+main.view.product-version-variant .variant-mode-btn.active {
+    background: #ffffff;
+    color: #1d4ed8;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+}
+
+/* Scroll body */
+
+main.view.product-version-variant .variant-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding-top: 0.75rem;
+    padding-bottom: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+}
+
+main.view.product-version-variant .variant-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+main.view.product-version-variant .variant-section-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: #374151;
+}
+
+main.view.product-version-variant .variant-section-title code {
+    font-size: 0.78rem;
+    color: #1d4ed8;
+}
+
+main.view.product-version-variant .variant-section-meta,
+main.view.product-version-variant .variant-muted-hint {
+    font-size: 0.78rem;
+    color: #6b7280;
+    margin: 0;
+}
+
+main.view.product-version-variant .variant-inline-save-btn {
+    padding: 0.2rem 0.5rem;
+    font-size: 0.78rem;
+    cursor: pointer;
+}
+
+main.view.product-version-variant .variant-preset-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    padding: 0.45rem;
+    border: 1px solid #d1d5db;
+    border-radius: 0.55rem;
+    background: #f9fafb;
+}
+
+main.view.product-version-variant .variant-preset-form input {
+    flex: 1 1 9rem;
+    min-width: 0;
+    padding: 0.35rem 0.5rem;
+    border: 1px solid #d1d5db;
+    border-radius: 0.4rem;
+    font-size: 0.82rem;
+}
+
+/* Tier 1 Presets */
+
+main.view.product-version-variant .variant-preset-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+main.view.product-version-variant .variant-preset-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.4rem 0.75rem;
+    border-radius: 999px;
+    border: 1px solid #d1d5db;
+    background: #f9fafb;
+    color: #1f2937;
+    font-size: 0.83rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+main.view.product-version-variant .variant-preset-pill svg.editor-icon {
+    width: 0.95rem;
+    height: 0.95rem;
+}
+
+main.view.product-version-variant .variant-preset-pill.valid svg.editor-icon {
+    color: #16a34a;
+}
+
+main.view.product-version-variant .variant-preset-pill.invalid svg.editor-icon {
+    color: #dc2626;
+}
+
+main.view.product-version-variant .variant-preset-pill.selected {
+    background: #dbeafe;
+    border-color: #2563eb;
+    color: #1e3a8a;
+}
+
+main.view.product-version-variant .variant-custom-tag {
+    font-size: 0.76rem;
+    font-weight: 600;
+    padding: 0.2rem 0.5rem;
+    border-radius: 999px;
+    background: #fef3c7;
+    color: #92400e;
+}
+
+/* Live Constraint Validation Banner */
+
+main.view.product-version-variant .variant-validation-banner {
+    border-radius: 0.65rem;
+    padding: 0.55rem 0.75rem;
+    border: 1px solid transparent;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+main.view.product-version-variant .variant-validation-banner.valid {
+    background: #ecfdf5;
+    border-color: #a7f3d0;
+    color: #065f46;
+}
+
+main.view.product-version-variant .variant-validation-banner.invalid {
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #991b1b;
+}
+
+main.view.product-version-variant .variant-validation-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+main.view.product-version-variant .variant-validation-summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.84rem;
+}
+
+main.view.product-version-variant .variant-validation-summary svg.editor-icon {
+    width: 1rem;
+    height: 1rem;
+    flex: 0 0 auto;
+}
+
+main.view.product-version-variant .variant-conflict-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+main.view.product-version-variant ul.variant-violation-list {
+    margin: 0.15rem 0 0;
+    padding-left: 1.15rem;
+    font-size: 0.8rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+}
+
+/* Tier 2 Feature Groups */
+
+main.view.product-version-variant .variant-group-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+}
+
+main.view.product-version-variant .variant-group-card {
+    border: 1px solid #e5e7eb;
+    border-radius: 0.65rem;
+    background: #f8fafc;
+    padding: 0.55rem 0.65rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+main.view.product-version-variant .variant-group-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    font-size: 0.85rem;
+    color: #111827;
+}
+
+main.view.product-version-variant .variant-logic-badge {
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 0.12rem 0.45rem;
+    border-radius: 999px;
+}
+
+main.view.product-version-variant .variant-logic-badge.xor {
+    background: #e0e7ff;
+    color: #3730a3;
+}
+
+main.view.product-version-variant .variant-logic-badge.or {
+    background: #fae8ff;
+    color: #86198f;
+}
+
+main.view.product-version-variant .variant-option-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+}
+
+main.view.product-version-variant .variant-option-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.4rem 0.55rem;
+    border-radius: 0.45rem;
+    border: 1px solid #e5e7eb;
+    background: #ffffff;
+    cursor: pointer;
+    font-size: 0.83rem;
+}
+
+main.view.product-version-variant .variant-option-item.checked {
+    border-color: #93c5fd;
+    background: #eff6ff;
+}
+
+main.view.product-version-variant .variant-option-item.locked {
+    opacity: 0.85;
+    cursor: default;
+}
+
+main.view.product-version-variant .variant-option-label {
+    font-weight: 600;
+    color: #1f2937;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+main.view.product-version-variant .variant-option-parts {
+    font-size: 0.74rem;
+    color: #6b7280;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 11rem;
+}
+
+/* Tier 3 BOM */
+
+main.view.product-version-variant .variant-bom-toggle {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.5rem 0.65rem;
+    border: 1px solid #d7dce2;
+    border-radius: 0.55rem;
+    background: #f8fafc;
+    color: #374151;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+}
+
+main.view.product-version-variant .variant-bom-toggle svg.editor-icon {
+    width: 1rem;
+    height: 1rem;
+}
+
+main.view.product-version-variant .variant-bom-list {
+    border: 1px solid #e5e7eb;
+    border-radius: 0.55rem;
+    background: #ffffff;
+    overflow: hidden;
+}
+
+main.view.product-version-variant .variant-bom-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.4rem 0.6rem;
+    border-bottom: 1px solid #f3f4f6;
+    font-size: 0.8rem;
+}
+
+main.view.product-version-variant .variant-bom-row:last-child {
+    border-bottom: 0;
+}
+
+main.view.product-version-variant .variant-bom-qty {
+    font-weight: 700;
+    color: #1d4ed8;
+    min-width: 1.8rem;
+}
+
+main.view.product-version-variant .variant-bom-info {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+main.view.product-version-variant .variant-bom-info code {
+    font-size: 0.72rem;
+    color: #6b7280;
+}
+
+main.view.product-version-variant .variant-bom-bricks {
+    font-size: 0.75rem;
+    color: #4b5563;
+    white-space: nowrap;
+}
+
+/* 3D Preview Floating HUD */
+
+main.view.product-version-variant .variant-preview-hud {
+    position: absolute;
+    top: 0.65rem;
+    right: 0.65rem;
+    z-index: 12;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+main.view.product-version-variant .variant-hud-badge {
+    padding: 0.35rem 0.65rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.92);
+    border: 1px solid #d1d5db;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #1f2937;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
+
+/* Mobile & Tablet Responsive (<70em footer toggle + >=44px touch targets) */
+
+@media screen and (max-width: 70em) {
+    main.view.product-version-variant > div.variantData {
+        width: 100vw;
+        border-right: 0;
+    }
+
+    main.view.product-version-variant.visible > div.preview {
+        display: flex;
+        flex-direction: column;
+        width: 100vw;
+    }
+
+    main.view.product-version-variant .editor-icon-btn,
+    main.view.product-version-variant .variant-mode-btn,
+    main.view.product-version-variant .variant-preset-pill,
+    main.view.product-version-variant .variant-option-item,
+    main.view.product-version-variant .variant-bom-toggle {
+        min-width: 2.75rem;
+        min-height: 2.75rem;
+    }
+}
+
+@media screen and (max-width: 45em) {
+    main.view.product-version-variant .variant-option-parts {
+        display: none;
+    }
+}

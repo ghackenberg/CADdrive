@@ -28,8 +28,8 @@ export const AuthEmailView = () => {
     // EFFECTS
 
     React.useEffect(() => {
-        inputRef.current.focus()
-    })
+        inputRef.current?.focus()
+    }, [])
 
     // EVENTS
 

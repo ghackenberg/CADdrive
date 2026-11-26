@@ -1,7 +1,7 @@
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "fs"
 import { dirname, join } from "path"
 
-import { Injectable, NotFoundException, StreamableFile } from "@nestjs/common"
+import { Injectable, InternalServerErrorException, NotFoundException, StreamableFile } from "@nestjs/common"
 
 import axios from 'axios'
 import { Entry, fromBuffer } from 'yauzl'
@@ -17,6 +17,8 @@ export class PartService {
     private readonly LDRAW = join(this.ASSETS, 'ldraw')
 
     private readonly paths: {[name: string]: string} = {}
+    private readonly lowerPaths: {[name: string]: string} = {}
+    private readonly pendingRenders = new Map<string, Promise<void>>()
 
     constructor() {
         this.prepare().then(() => this.index(this.LDRAW))
@@ -79,30 +81,53 @@ export class PartService {
             if (statSync(child).isDirectory()) {
                 this.index(child)
             } else {
+                const lower = name.toLowerCase()
                 if (!(name in this.paths) || child.length < this.paths[name].length) {
                     this.paths[name] = child
+                    this.lowerPaths[lower] = child
                 }
             }
         }
     }
 
+    private resolvePartPath(name: string): string | undefined {
+        return this.paths[name] ?? this.lowerPaths[name.toLowerCase()]
+    }
+
     public async getPart(name: string): Promise<StreamableFile> {
-        if (!(name in this.paths)) {
-            if (name.endsWith('.png')) {
-                const partName = name.replace('.png', '.dat')
-                if (partName in this.paths) {
-                    console.log(new Date(), `Rendering ${partName}`)
-                    const partPath = this.paths[partName]
-                    const partData = readFileSync(partPath, 'utf-8')
-                    const imagePath = partPath.replace('.dat', '.png')
-                    const imageData = await renderLDraw(partData, 512, 512)
-                    await imageData.writeAsync(imagePath)
-                    this.paths[name] = imagePath
+        let resolvedPath = this.resolvePartPath(name)
+        if (!resolvedPath && name.endsWith('.png')) {
+            const partName = name.replace(/\.png$/i, '.dat')
+            const partPath = this.resolvePartPath(partName)
+            if (partPath) {
+                let renderPromise = this.pendingRenders.get(name)
+                if (!renderPromise) {
+                    renderPromise = (async () => {
+                        try {
+                            console.log(new Date(), `Rendering ${partName}`)
+                            const partData = readFileSync(partPath, 'utf-8')
+                            const imagePath = partPath.replace(/\.dat$/i, '.png')
+                            const imageData = await renderLDraw(partData, 512, 512)
+                            await imageData.writeAsync(imagePath)
+                            this.paths[name] = imagePath
+                            this.lowerPaths[name.toLowerCase()] = imagePath
+                        } finally {
+                            this.pendingRenders.delete(name)
+                        }
+                    })()
+                    this.pendingRenders.set(name, renderPromise)
                 }
+                try {
+                    await renderPromise
+                } catch (error) {
+                    console.error(new Date(), `Failed to render part ${name}:`, error)
+                    throw new InternalServerErrorException('Failed to render part image')
+                }
+                resolvedPath = this.resolvePartPath(name)
             }
         }
-        if (name in this.paths) {
-            const stream = createReadStream(this.paths[name])
+        if (resolvedPath && existsSync(resolvedPath)) {
+            const stream = createReadStream(resolvedPath)
             if (name.endsWith('.png')) {
                 return new StreamableFile(stream, { type: 'image/png', disposition: 'inline' })
             } else {

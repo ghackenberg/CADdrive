@@ -2,7 +2,7 @@ import { BufferGeometry, EdgesGeometry, Group, LineBasicMaterial, LineSegments, 
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader'
 
 import { CacheAPI } from '../clients/cache'
-import { worker } from '../worker'
+import { runWorkerTask } from '../worker'
 
 const TEXT_DECODER = new TextDecoder()
 
@@ -15,41 +15,14 @@ export async function loadSTEPModel(path: string) {
 }
 
 export async function parseSTEPModel(data: string) {
+    const glbBytes = await runWorkerTask('stp', data)
+    const buffer = glbBytes.slice().buffer
     return new Promise<Group>((resolve, reject) => {
-        // Define handlers
-        function handleMessage(message: MessageEvent) {
-            worker.removeEventListener('message', handleMessage)
-            worker.removeEventListener('messageerror', handleMessageError)
-            worker.removeEventListener('error', handleError)
-            if (message.data instanceof Uint8Array) {
-                GLTF.parse(message.data.buffer, undefined, gltf => {
-                    gltf.scene.rotateX(-Math.PI / 2)
-                    postProcess(gltf.scene)
-                    resolve(gltf.scene)
-                }, reject)
-            } else {
-                reject('Return message data type unexpected: ' + message.data)
-            }
-        }
-        function handleMessageError(message: MessageEvent) {
-            worker.removeEventListener('message', handleMessage)
-            worker.removeEventListener('messageerror', handleMessageError)
-            worker.removeEventListener('error', handleError)
-            reject(message)
-        }
-        function handleError(error: ErrorEvent) {
-            worker.removeEventListener('message', handleMessage)
-            worker.removeEventListener('messageerror', handleMessageError)
-            worker.removeEventListener('error', handleError)
-            reject(error)
-        }
-        // Add handlers
-        worker.addEventListener('message', handleMessage)
-        worker.addEventListener('messageerror', handleMessageError)
-        worker.addEventListener('error', handleError)
-        // Post message
-        worker.postMessage('stp')
-        worker.postMessage(data)
+        GLTF.parse(buffer, undefined, gltf => {
+            gltf.scene.rotateX(-Math.PI / 2)
+            postProcess(gltf.scene)
+            resolve(gltf.scene)
+        }, reject)
     })
 }
 

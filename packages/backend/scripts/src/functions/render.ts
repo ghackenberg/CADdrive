@@ -13,6 +13,27 @@ import { parseCustomLDrawModel } from 'productboard-ldraw'
 
 type HeadlessGLContext = ReturnType<typeof gl>
 
+function ensureHeadlessAnimationPolyfill() {
+    const globalRef = globalThis as unknown as {
+        self?: typeof globalThis
+        requestAnimationFrame?: (callback: (time: number) => void) => number
+        cancelAnimationFrame?: (handle: number) => void
+    }
+    if (typeof globalRef.requestAnimationFrame !== 'function') {
+        globalRef.requestAnimationFrame = () => 0
+    }
+    if (typeof globalRef.cancelAnimationFrame !== 'function') {
+        globalRef.cancelAnimationFrame = () => {
+            // noop in headless Node environment
+        }
+    }
+    if (typeof globalRef.self === 'undefined') {
+        globalRef.self = globalRef as unknown as typeof globalThis
+    }
+}
+
+ensureHeadlessAnimationPolyfill()
+
 interface HeadlessCanvas {
     width: number
     height: number
@@ -94,13 +115,15 @@ function initializeOrbit(camera: PerspectiveCamera, renderer: WebGLRenderer) {
 function reset(model: Group, camera: PerspectiveCamera, orbit: OrbitControls) {
     // Analyze
     const box = new Box3().setFromObject(model)
-    const center = box.getCenter(new Vector3())
-    const size = box.getSize(new Vector3())
-    const radius = Math.max(size.x, Math.max(size.y, size.z)) * 0.75
+    const center = box.isEmpty() ? new Vector3(0, 0, 0) : box.getCenter(new Vector3())
+    const size = box.isEmpty() ? new Vector3(1, 1, 1) : box.getSize(new Vector3())
+    const rawRadius = Math.max(size.x, Math.max(size.y, size.z)) * 0.75
+    const radius = Number.isFinite(rawRadius) && rawRadius > 0 ? rawRadius : 1
 
     // Camera
     camera.near = radius * 0.01
     camera.far = radius * 100
+    camera.updateProjectionMatrix()
 
     // Orbit
     orbit.target0.copy(center)
@@ -110,71 +133,107 @@ function reset(model: Group, camera: PerspectiveCamera, orbit: OrbitControls) {
 
 const TASKS: { model: Group, width: number, height: number, resolve: (value: Jimp) => void, reject: (reason?: unknown) => void }[] = []
 
-let THREAD: NodeJS.Timeout
+let THREAD: NodeJS.Timeout | null = null
+
+function scheduleNextRender() {
+    if (TASKS.length > 0) {
+        THREAD = setTimeout(renderNext, 0)
+    } else {
+        THREAD = null
+    }
+}
 
 function renderNext() {
-    const { model, width, height, resolve, reject } = TASKS.pop()
+    const task = TASKS.shift()
+    if (!task) {
+        THREAD = null
+        return
+    }
+    const { model, width, height, resolve, reject } = task
 
-    // Scene
-    const scene = initializeScene()
-    scene.remove(scene.children[scene.children.length - 1])
-    scene.add(model)
+    let context: HeadlessGLContext | undefined
+    let renderer: WebGLRenderer | undefined
+    let orbit: OrbitControls | undefined
 
-    // Camera
-    const camera = initializeCamera()
-    camera.aspect = width / height
+    try {
+        ensureHeadlessAnimationPolyfill()
 
-    // Context
-    const context = initializeContext(width, height)
+        // Scene
+        const scene = initializeScene()
+        scene.remove(scene.children[scene.children.length - 1])
+        scene.add(model)
 
-    // Canvas
-    const canvas = initializeCanvas(context, width, height)
+        // Camera
+        const camera = initializeCamera()
+        camera.aspect = width / height
+        camera.updateProjectionMatrix()
 
-    // Renderer
-    const renderer = initializeRenderer(canvas, context)
-
-    // Orbit
-    const orbit = initializeOrbit(camera, renderer)
-
-    // Prepare
-    reset(model, camera, orbit)
-
-    // Renderer
-    renderer.render(scene, camera)
-
-    // Write buffer
-    const buffer = new Uint8Array(width * height * 4)
-    context.readPixels(0, 0, width, height, context.RGBA, context.UNSIGNED_BYTE, buffer)
-
-    // Destroy context and dispose renderer
-    renderer.dispose()
-    orbit.dispose()
-    context.getExtension('STACKGL_destroy_context')?.destroy()
-
-    // Write image
-    new Jimp(width, height, (error, image) => {
-        if (TASKS.length > 0) {
-            THREAD = setTimeout(renderNext, 0)
-        } else {
-            THREAD = null
+        // Context
+        context = initializeContext(width, height)
+        if (!context) {
+            throw new Error('Failed to create headless WebGL context')
         }
-        if (error) {
-            reject(error)
-        } else {
-            const data = image.bitmap.data
-            for (let x = 0; x < width; x++) {
-                for (let y = 0; y < height; y++) {
-                    const bufferOffset = y * width * 4 + x * 4
-                    const dataOffset = (height - y - 1) * width * 4 + x * 4
-                    data[dataOffset + 0] = buffer[bufferOffset + 0]
-                    data[dataOffset + 1] = buffer[bufferOffset + 1]
-                    data[dataOffset + 2] = buffer[bufferOffset + 2]
-                    data[dataOffset + 3] = buffer[bufferOffset + 3]
+
+        // Canvas
+        const canvas = initializeCanvas(context, width, height)
+
+        // Renderer
+        renderer = initializeRenderer(canvas, context)
+
+        // Orbit
+        orbit = initializeOrbit(camera, renderer)
+
+        // Prepare
+        reset(model, camera, orbit)
+
+        // Render
+        renderer.render(scene, camera)
+
+        // Write buffer
+        const buffer = new Uint8Array(width * height * 4)
+        context.readPixels(0, 0, width, height, context.RGBA, context.UNSIGNED_BYTE, buffer)
+
+        // Write image
+        new Jimp(width, height, (error, image) => {
+            scheduleNextRender()
+            if (error) {
+                reject(error)
+            } else {
+                const data = image.bitmap.data
+                for (let x = 0; x < width; x++) {
+                    for (let y = 0; y < height; y++) {
+                        const bufferOffset = y * width * 4 + x * 4
+                        const dataOffset = (height - y - 1) * width * 4 + x * 4
+                        data[dataOffset + 0] = buffer[bufferOffset + 0]
+                        data[dataOffset + 1] = buffer[bufferOffset + 1]
+                        data[dataOffset + 2] = buffer[bufferOffset + 2]
+                        data[dataOffset + 3] = buffer[bufferOffset + 3]
+                    }
                 }
+                resolve(image)
             }
-            resolve(image)
+        })
+    } catch (error) {
+        scheduleNextRender()
+        reject(error)
+    } finally {
+        try {
+            renderer?.setAnimationLoop(null)
+            renderer?.dispose()
+        } catch (disposeError) {
+            console.warn(new Date(), 'Renderer dispose warning:', disposeError)
         }
-    })
+        try {
+            orbit?.dispose()
+        } catch (orbitError) {
+            console.warn(new Date(), 'OrbitControls dispose warning:', orbitError)
+        }
+        try {
+            context?.getExtension('STACKGL_destroy_context')?.destroy()
+        } catch (contextError) {
+            console.warn(new Date(), 'WebGL context destroy warning:', contextError)
+        }
+    }
 }
 
 function render(model: Group, width: number, height: number): Promise<Jimp> {

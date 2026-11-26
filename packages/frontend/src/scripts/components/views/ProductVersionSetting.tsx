@@ -17,6 +17,7 @@ import { render } from '../../functions/render'
 import { useProduct, useVersion } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
 import { useMembers, useVersions } from '../../hooks/list'
+import { useAuthorizedFileUrl } from '../../hooks/useAuthorizedFileUrl'
 import { parseBRep } from '../../loaders/brep'
 import { parseColladaModel } from '../../loaders/collada'
 import { parseFBXModel } from '../../loaders/fbx'
@@ -45,6 +46,17 @@ import RightIcon from '/src/images/part.png'
 
 const PREVIEW_WIDTH = 1000
 const PREVIEW_HEIGHT = 1000
+
+const AuthorizedPreviewThumb = ({ fileId }: { fileId: string }) => {
+    const objectUrl = useAuthorizedFileUrl(fileId)
+    return objectUrl ? (
+        <div className='model' style={{backgroundImage: `url("${objectUrl}")`, width: '5em', height: '5em'}}/>
+    ) : (
+        <div className='model' style={{width: '5em', height: '5em', display: 'flex', alignItems: 'center', justifyContent: 'center'}}>
+            <img src={LoadIcon} className='icon small animation spin'/>
+        </div>
+    )
+}
 
 export const ProductVersionSettingView = () => {
 
@@ -241,7 +253,13 @@ export const ProductVersionSettingView = () => {
 
     const columns: Column<VersionRead>[] = [
         { label: '📷', class: 'center', content: version => (
-            <div className='model' style={{backgroundImage: `url(/rest/files/${version.versionId}.png)`, width: '5em', height: '5em'}}/>
+            version.imageType ? (
+                <AuthorizedPreviewThumb fileId={`${version.versionId}.${version.imageType}`}/>
+            ) : (
+                <div className='model' style={{width: '5em', height: '5em', display: 'flex', alignItems: 'center', justifyContent: 'center'}}>
+                    <img src={LoadIcon} className='icon small animation spin'/>
+                </div>
+            )
         ) },
         { label: 'Number', class: 'left fill', content: version => (
             <span>

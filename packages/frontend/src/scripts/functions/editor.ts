@@ -1,4 +1,9 @@
-import { CylinderGeometry, Group, Mesh, MeshBasicMaterial, TorusGeometry, CircleGeometry, BoxHelper, BoxGeometry } from 'three'
+import shortid from 'shortid'
+import { BoxGeometry, BoxHelper, CircleGeometry, CylinderGeometry, GridHelper, Group, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, TorusGeometry } from 'three'
+
+import { CustomLDrawDocument, CustomLDrawModel, CustomLDrawModelPart, CustomLDrawSubmodel, extractLDrawOrientation, isEditableModelObject } from 'productboard-ldraw'
+
+import { getObjectMaterialCode, LDRAW_LOADER } from '../loaders/ldraw'
 
 const ARROW_BASE_RADIUS = 2
 const ARROW_BASE_LENGTH = 24
@@ -123,4 +128,138 @@ export function createScene() {
         model.rotation.x = Math.PI
         
         return { model, manipulator, arrowX, arrowY, arrowZ, arrowRotY, box }
+}
+
+/**
+ * Serializes an editable Three.js scene group into a flat part list or v2 CustomLDrawDocument
+ * preserving hierarchical submodels and LDraw orientation matrices.
+ */
+export function serializeCustomLDrawGroup(activeModel: Group): CustomLDrawModel {
+        const submodelMap = new Map<string, CustomLDrawSubmodel>()
+
+        const extractPartEntry = (child: Object3D): CustomLDrawModelPart => {
+                const id = String(child.userData['id'] || shortid())
+                const orientation = extractLDrawOrientation(child)
+                const position = { x: child.position.x, y: child.position.y, z: child.position.z }
+
+                let color = '16'
+                try {
+                        color = getObjectMaterialCode(child)
+                } catch {
+                        // default LDraw color
+                }
+
+                if (child.userData['isSubmodel']) {
+                        const subName = String(child.userData['submodel'] || child.name || id)
+                        if (!submodelMap.has(subName)) {
+                                const subParts = child.children.filter(isEditableModelObject).map(extractPartEntry)
+                                submodelMap.set(subName, {
+                                        name: subName,
+                                        parts: subParts
+                                })
+                        }
+                        return {
+                                id,
+                                name: child.name || subName,
+                                color,
+                                position,
+                                orientation,
+                                submodel: subName
+                        }
+                }
+
+                return {
+                        id,
+                        name: child.name,
+                        color,
+                        position,
+                        orientation
+                }
+        }
+
+        const parts = activeModel.children.filter(isEditableModelObject).map(extractPartEntry)
+        if (submodelMap.size > 0) {
+                const doc: CustomLDrawDocument = {
+                        version: 2,
+                        parts,
+                        submodels: Array.from(submodelMap.values())
+                }
+                return doc
+        }
+        return parts
+}
+
+/**
+ * Disposes transient cloned MeshStandardMaterial instances while sparing shared LDraw palette materials.
+ */
+export function disposeTransientMaterials(root: Object3D, sharedMaterials: Material[]): void {
+        const sharedSet = new Set<Material>(sharedMaterials)
+        for (const mat of LDRAW_LOADER.materials || []) {
+                sharedSet.add(mat)
+        }
+        root.traverse(object => {
+                if (object instanceof Mesh) {
+                        const material = object.material
+                        if (Array.isArray(material)) {
+                                for (const item of material) {
+                                        if (item instanceof MeshStandardMaterial && !sharedSet.has(item)) {
+                                                item.dispose()
+                                        }
+                                }
+                        } else if (material instanceof MeshStandardMaterial && !sharedSet.has(material)) {
+                                material.dispose()
+                        }
+                }
+        })
+}
+
+/**
+ * Disposes geometries and transient materials of an offscreen Three.js replay scene.
+ */
+export function disposeReplayGroup(root: Object3D, sharedMaterials: Material[]): void {
+        disposeTransientMaterials(root, sharedMaterials)
+        root.traverse(object => {
+                if (object instanceof Mesh || object instanceof GridHelper || object instanceof BoxHelper) {
+                        object.geometry?.dispose()
+                        if (object instanceof GridHelper || object instanceof BoxHelper) {
+                                const mat = object.material
+                                if (Array.isArray(mat)) {
+                                        mat.forEach(item => item.dispose())
+                                } else {
+                                        mat?.dispose()
+                                }
+                        }
+                }
+        })
+}
+
+/**
+ * Yields back to the browser event loop so background WebGL thumbnail generation never freezes the UI.
+ */
+export function yieldToMainThread(): Promise<void> {
+        return new Promise(resolve => {
+                setTimeout(resolve, 0)
+        })
+}
+
+/**
+ * Collects ModelView3D scene paths (e.g. "0-2") matching any of the provided part IDs.
+ */
+export function collectObjectPathsByIds(root: Object3D | undefined, targetIds: string[]): string[] {
+        if (!root || targetIds.length === 0) {
+                return []
+        }
+        const idSet = new Set(targetIds)
+        const paths: string[] = []
+        const visit = (node: Object3D, path: string) => {
+                if (node.userData?.['id'] && idSet.has(String(node.userData['id']))) {
+                        paths.push(path)
+                        return
+                }
+                for (let index = 0; index < node.children.length; index++) {
+                        visit(node.children[index], `${path}-${index}`)
+                }
+        }
+        visit(root, '0')
+        return paths
 }

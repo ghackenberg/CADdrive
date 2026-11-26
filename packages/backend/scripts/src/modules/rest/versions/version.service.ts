@@ -1,4 +1,4 @@
-import { writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 
 import { HttpException, Inject, Injectable } from '@nestjs/common'
 import { REQUEST } from '@nestjs/core'
@@ -16,6 +16,27 @@ import { unified } from 'unified'
 
 import { DeltaType, ModelType, ProductRead, VersionCreate, VersionREST, VersionRead, VersionUpdate } from 'productboard-common'
 import { Database, convertVersion } from 'productboard-database'
+import { CustomLDrawModel, parseUvrModel, validateUvrSelection } from 'productboard-ldraw'
+
+export interface UvrVersionSummary {
+    isUvr: boolean
+    is150Percent: boolean
+    variantCount: number
+    invalidVariantCount: number
+    featureCount: number
+    partModuleCount: number
+    variantNames: string[]
+}
+
+const EMPTY_UVR_SUMMARY: UvrVersionSummary = {
+    isUvr: false,
+    is150Percent: false,
+    variantCount: 0,
+    invalidVariantCount: 0,
+    featureCount: 0,
+    partModuleCount: 0,
+    variantNames: []
+}
 
 import { emitProductMessage } from '../../../functions/emit'
 import { TRANSPORTER } from '../../../functions/mail'
@@ -38,6 +59,57 @@ export class VersionService implements VersionREST<VersionCreate, VersionUpdate,
         }
         return result
     }
+
+    async getUvrSummaries(productId: string): Promise<Record<string, UvrVersionSummary>> {
+        const versions = await Database.get().versionRepository.findBy({ productId, deleted: IsNull() })
+        const summaries: Record<string, UvrVersionSummary> = {}
+        for (const version of versions) {
+            if (version.modelType !== 'ldr' && version.modelType !== 'mpd' && version.modelType !== 'ldraw-model') {
+                continue
+            }
+            const filePath = `./uploads/${version.versionId}.${version.modelType}`
+            if (!existsSync(filePath)) {
+                summaries[version.versionId] = EMPTY_UVR_SUMMARY
+                continue
+            }
+            try {
+                const text = readFileSync(filePath, 'utf-8')
+                if (version.modelType !== 'ldraw-model' && !/\b(?:ct|ft|pt)_/i.test(text)) {
+                    summaries[version.versionId] = EMPTY_UVR_SUMMARY
+                    continue
+                }
+                if (version.modelType === 'ldraw-model' && !text.includes('ct_') && !text.includes('ft_') && !text.includes('pt_')) {
+                    summaries[version.versionId] = EMPTY_UVR_SUMMARY
+                    continue
+                }
+                const uvr = version.modelType === 'ldraw-model'
+                    ? parseUvrModel(JSON.parse(text) as CustomLDrawModel)
+                    : parseUvrModel(text)
+                if (!uvr.isUvrModel) {
+                    summaries[version.versionId] = EMPTY_UVR_SUMMARY
+                    continue
+                }
+                let invalidVariantCount = 0
+                for (const cfg of uvr.configurations) {
+                    if (!validateUvrSelection(uvr, cfg.id).valid) {
+                        invalidVariantCount++
+                    }
+                }
+                summaries[version.versionId] = {
+                    isUvr: true,
+                    is150Percent: uvr.is150Percent,
+                    variantCount: uvr.configurations.length,
+                    invalidVariantCount,
+                    featureCount: Object.keys(uvr.features).length,
+                    partModuleCount: Object.keys(uvr.parts).length,
+                    variantNames: uvr.configurations.map(cfg => cfg.name)
+                }
+            } catch {
+                summaries[version.versionId] = EMPTY_UVR_SUMMARY
+            }
+        }
+        return summaries
+    }
  
     async addVersion(productId: string, data: VersionCreate, files: {model: Express.Multer.File[], delta: Express.Multer.File[], image: Express.Multer.File[]}): Promise<VersionRead> {
         // Create version
@@ -50,7 +122,9 @@ export class VersionService implements VersionREST<VersionCreate, VersionUpdate,
         const imageType = await this.processImage(versionId, null, files)
         const version = await Database.get().versionRepository.save({ productId, versionId, created, updated, userId, modelType, deltaType, imageType, ...data })
         // Render image
-        this.renderImage(productId, versionId, files)
+        void this.renderImage(productId, versionId, files).catch(error => {
+            console.error(new Date(), 'Could not render version image in background', error)
+        })
         // Update product
         const product = await Database.get().productRepository.findOneBy({ productId })
         product.updated = version.updated
@@ -80,7 +154,9 @@ export class VersionService implements VersionREST<VersionCreate, VersionUpdate,
         version.imageType = await this.processImage(versionId, version.imageType, files)
         await Database.get().versionRepository.save(version)
         // Render image
-        this.renderImage(productId, versionId, files)
+        void this.renderImage(productId, versionId, files).catch(error => {
+            console.error(new Date(), 'Could not render version image in background', error)
+        })
         // Update product
         const product = await Database.get().productRepository.findOneBy({ productId })
         product.updated = version.updated
@@ -117,7 +193,10 @@ export class VersionService implements VersionREST<VersionCreate, VersionUpdate,
     }
 
     async processModel(versionId: string, modelType: ModelType, files?: {model: Express.Multer.File[]}): Promise<ModelType> {
-        if (files.model) {
+        if (!existsSync('./uploads')) {
+            mkdirSync('./uploads', { recursive: true })
+        }
+        if (files?.model) {
             if (files.model.length == 1) {
                 if (files.model[0].originalname.endsWith('.stl')) {
                     writeFileSync(`./uploads/${versionId}.stl`, files.model[0].buffer)
@@ -169,7 +248,7 @@ export class VersionService implements VersionREST<VersionCreate, VersionUpdate,
     }
 
     async processDelta(versionId: string, _deltaType: DeltaType, files?: {delta: Express.Multer.File[]}): Promise<DeltaType> {
-        if (files.delta) {
+        if (files?.delta) {
             if (files.delta.length == 1) {
                 if (files.delta[0].originalname.endsWith('.ldraw-delta')) {
                     writeFileSync(`./uploads/${versionId}.ldraw-delta`, files.delta[0].buffer)
@@ -186,7 +265,7 @@ export class VersionService implements VersionREST<VersionCreate, VersionUpdate,
     }
     
     async processImage(versionId: string, imageType: 'png', files?: {model: Express.Multer.File[], image: Express.Multer.File[]}) {
-        if (files.image) {
+        if (files?.image) {
             if (files.image.length == 1) {
                 if (files.image[0].mimetype == 'image/png') {
                     writeFileSync(`./uploads/${versionId}.png`, files.image[0].buffer)
@@ -197,7 +276,7 @@ export class VersionService implements VersionREST<VersionCreate, VersionUpdate,
             } else {
                 throw new HttpException('Only one image file supported.', 400)
             }
-        } else if (files.model) {
+        } else if (files?.model) {
             // Render model later
             return null
         } else {
@@ -215,70 +294,62 @@ export class VersionService implements VersionREST<VersionCreate, VersionUpdate,
                 // Model must not be rendered
             } else if (files.model) {
                 if (files.model.length == 1) {
-                    if (files.model[0].originalname.endsWith('.stl')) {
+                    const file = files.model[0]
+                    if (file.originalname.endsWith('.stl')) {
                         try {
-                            const image = await renderStl(files.model[0].buffer, 1000, 1000)
+                            const image = await renderStl(file.buffer, 1000, 1000)
                             await this.updateImage(productId, versionId, image)
                         } catch (e) {
                             console.error(new Date(), 'Could not render image', e)
                         }
-                    } else if (files.model[0].originalname.endsWith('.ply')) {
+                    } else if (file.originalname.endsWith('.ply')) {
                         try {
-                            const image = await renderPly(files.model[0].buffer.toString(), 1000, 1000)
+                            const image = await renderPly(file.buffer.toString(), 1000, 1000)
                             await this.updateImage(productId, versionId, image)
                         } catch (e) {
                             console.error(new Date(), 'Could not render image', e)
                         }
-                    } else if (files.model[0].originalname.endsWith('.dae')) {
+                    } else if (file.originalname.endsWith('.dae')) {
                         try {
-                            const image = await renderDae(files.model[0].buffer.toString(), 1000, 1000)
+                            const image = await renderDae(file.buffer.toString(), 1000, 1000)
                             await this.updateImage(productId, versionId, image)
                         } catch (e) {
                             console.error(new Date(), 'Could not render image', e)
                         }
-                    } else if (files.model[0].originalname.endsWith('.fbx')) {
+                    } else if (file.originalname.endsWith('.fbx')) {
                         try {
-                            const image = await renderFbx(files.model[0].buffer, 1000, 1000)
+                            const image = await renderFbx(file.buffer, 1000, 1000)
                             await this.updateImage(productId, versionId, image)
                         } catch (e) {
                             console.error(new Date(), 'Could not render image', e)
                         }
-                    } else if (files.model[0].originalname.endsWith('.glb')) {
+                    } else if (file.originalname.endsWith('.glb')) {
                         try {
-                            const image = await renderGlb(files.model[0].buffer, 1000, 1000)
+                            const image = await renderGlb(file.buffer, 1000, 1000)
                             await this.updateImage(productId, versionId, image)
                         } catch (e) {
                             console.error(new Date(), 'Could not render image', e)
                         }
-                    } else if (files.model[0].originalname.endsWith('.ldr')) {
+                    } else if (file.originalname.endsWith('.ldr') || file.originalname.endsWith('.mpd')) {
                         try {
-                            const image = await renderLDraw(files.model[0].buffer.toString(), 1000, 1000)
+                            const image = await renderLDraw(file.buffer.toString(), 1000, 1000)
                             await this.updateImage(productId, versionId, image)
                         } catch (e) {
                             console.error(new Date(), 'Could not render image', e)
                         }
-                    } else if (files.model[0].originalname.endsWith('.mpd')) {
+                    } else if (file.originalname.endsWith('.ldraw-model')) {
                         try {
-                            const image = await renderLDraw(files.model[0].buffer.toString(), 1000, 1000)
-                            await this.updateImage(productId, versionId, image)
-                        } catch (e) {
-                            console.error(new Date(), 'Could not render image', e)
-                        }
-                    } else if (files.model[0].originalname.endsWith('.ldraw-model')) {
-                        try {
-                            const image = await renderCustomLDraw(files.model[0].buffer.toString(), 1000, 1000)
+                            const image = await renderCustomLDraw(file.buffer.toString(), 1000, 1000)
                             await this.updateImage(productId, versionId, image)
                         } catch (e) {
                             console.error(new Date(), 'Could not render image', e)
                         }
                     } else {
-                        throw new HttpException('Model file type not supported.', 400)
+                        console.warn(new Date(), 'Skipping server-side preview render for unsupported model type:', file.originalname)
                     }
                 } else {
-                    throw new HttpException('Only one model file supported.', 400)
+                    console.warn(new Date(), 'Skipping preview render: expected single model file')
                 }
-            } else {
-                throw new HttpException('Image or model file must be provided.', 400)
             }
         }
     }

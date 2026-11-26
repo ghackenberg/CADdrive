@@ -29,7 +29,7 @@ const UsersRouter = React.lazy(() => import('./routers/Users'))
 
 const Root = () => {
     
-    const { pathname } = useLocation()
+    const { pathname, search, hash } = useLocation()
     const { replace, push } = useAsyncHistory()
 
     // STATES
@@ -52,6 +52,12 @@ const Root = () => {
     const [initialized, setInitialized] = React.useState(false)
 
     // EFFECTS
+
+    React.useEffect(() => {
+        if (initialized && pathname && !pathname.startsWith('/auth') && pathname !== '/') {
+            sessionStorage.setItem('authReturnTo', `${pathname}${search}${hash}`)
+        }
+    }, [initialized, pathname, search, hash])
 
     React.useEffect(() => {
         CacheAPI.loadPublicJWK().then(

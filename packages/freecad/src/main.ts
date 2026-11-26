@@ -372,7 +372,9 @@ async function convertFCObject(obj: FreeCADObject, colors: {[name: string]: Mesh
                 GLTF.parse(data.buffer, undefined, resolve, reject)
             })
             // Post-process scene objects
-            postProcess(gltf.scene, colors[obj.diffuse][0])
+            const fallbackMaterial = new MeshStandardMaterial({ color: 0xcccccc })
+            const material = (obj.diffuse && colors[obj.diffuse]?.[0]) || fallbackMaterial
+            postProcess(gltf.scene, material)
             // Add scene objects
             container.add(gltf.scene)
         } catch (e) {

@@ -1,4 +1,4 @@
-import { Box3, BoxHelper, Euler, Group, LineBasicMaterial, LineSegments, Mesh, Object3D, Vector3 } from "three"
+import { Box3, BoxHelper, Euler, Group, LineBasicMaterial, LineSegments, Matrix4, Mesh, Object3D, Quaternion, Vector3 } from "three"
 import type { LDrawLoader } from "three/examples/jsm/loaders/LDrawLoader"
 
 import { applyEdgeMaterial, applyStandardMaterial, disposeObjectResources, findEditableObjectById, parseLDrawSnippet, selectbyId, unselectbyId, updateBox, updateHelper } from "./main"
@@ -22,6 +22,15 @@ function getBoxHelper(model: Group): BoxHelper | undefined {
     return model.children.find(obj => obj.name === 'box') as BoxHelper | undefined
 }
 
+function getObjectPositionInModel(model: Group, obj: Object3D): Vector3 {
+    if (!obj.parent || obj.parent === model) {
+        return obj.position.clone()
+    }
+    model.updateMatrixWorld(true)
+    const worldPos = obj.getWorldPosition(new Vector3())
+    return model.worldToLocal(worldPos)
+}
+
 export class InsertOperation extends AbstractOperation {
     constructor(operationId: string, userId: string, versionId: string, timestamp: number, public id: string[], public part: string[], public color: string[], public position: Vector3[], public rotation: Euler[]) {
         super('insert', operationId, userId, versionId, timestamp)
@@ -41,6 +50,7 @@ export class InsertOperation extends AbstractOperation {
         if (manipulator) {
             manipulator.visible = false
         }
+        model.userData['selectedIds'] = []
         updateHelper(model, [])
     }
 
@@ -64,6 +74,7 @@ export class InsertOperation extends AbstractOperation {
             }
         }
         selectbyId(model, this.id)
+        model.userData['selectedIds'] = [...this.id]
         updateHelper(model, this.id)
         const manipulator = getManipulator(model)
         if (manipulator && this.position.length > 0) {
@@ -103,29 +114,41 @@ export class SelectOperation extends AbstractOperation {
 
     private applySelection(model: Group, targetIds: string[], previousIds: string[]) {
         unselectbyId(model, previousIds)
+        model.userData['selectedIds'] = [...targetIds]
+
+        const parts = targetIds
+            .map(id => findEditableObjectById(model, id))
+            .filter((obj): obj is Object3D => Boolean(obj))
 
         const manipulator = getManipulator(model)
-        if (targetIds.length > 0) {
+        if (parts.length > 0) {
             selectbyId(model, targetIds)
-            const focusPart = findEditableObjectById(model, targetIds[targetIds.length - 1])
             if (manipulator) {
-                if (focusPart) {
-                    manipulator.visible = true
-                    manipulator.position.set(focusPart.position.x, focusPart.position.y, focusPart.position.z)
+                if (parts.length === 1) {
+                    manipulator.position.copy(getObjectPositionInModel(model, parts[0]))
                 } else {
-                    manipulator.visible = false
+                    const groupBox = new Box3()
+                    for (const part of parts) {
+                        groupBox.expandByObject(part, true)
+                    }
+                    if (!groupBox.isEmpty()) {
+                        const center = groupBox.getCenter(new Vector3())
+                        if (Math.abs(model.rotation.x - Math.PI) < 0.01) {
+                            manipulator.position.set(center.x, 4 - groupBox.max.y, -center.z)
+                        } else {
+                            manipulator.position.copy(model.worldToLocal(center))
+                        }
+                    }
                 }
+                manipulator.visible = true
             }
         } else if (manipulator) {
             manipulator.visible = false
         }
 
-        const parts = targetIds
-            .map(id => findEditableObjectById(model, id))
-            .filter((obj): obj is Object3D => Boolean(obj))
         const box = getBoxHelper(model)
         if (box) {
-            updateBox({ parts, part: parts[0] }, box)
+            updateBox({ parts, part: parts.length === 1 ? parts[0] : undefined }, box)
         }
     }
 
@@ -198,13 +221,30 @@ export class MoveOperation extends AbstractOperation {
 }
 
 export class RotateOperation extends AbstractOperation {
-    constructor(operationId: string, userId: string, versionId: string, timestamp: number, public id: string[], public selId: string, public rotation: number) {
+    constructor(
+        operationId: string,
+        userId: string,
+        versionId: string,
+        timestamp: number,
+        public id: string[],
+        public selId: string,
+        public rotation: number,
+        public center?: Vector3
+    ) {
         super('rotate', operationId, userId, versionId, timestamp)
     }
 
     private resolveRotationCenter(model: Group): Vector3 | undefined {
+        if (this.center) {
+            const manipulator = getManipulator(model)
+            if (manipulator) {
+                manipulator.position.copy(this.center)
+            }
+            return this.center
+        }
         if (this.selId) {
-            return findEditableObjectById(model, this.selId)?.position
+            const target = findEditableObjectById(model, this.selId)
+            return target ? getObjectPositionInModel(model, target) : undefined
         }
         const box = new Box3()
         let hasPart = false
@@ -219,12 +259,15 @@ export class RotateOperation extends AbstractOperation {
             return undefined
         }
         const center = box.getCenter(new Vector3())
+        const resolved = Math.abs(model.rotation.x - Math.PI) < 0.01
+            ? new Vector3(center.x, 4 - box.max.y, -center.z)
+            : model.worldToLocal(center.clone())
+        this.center = resolved.clone()
         const manipulator = getManipulator(model)
         if (manipulator) {
-            manipulator.position.set(center.x, 4 - box.max.y, 0 - center.z)
-            return manipulator.position
+            manipulator.position.copy(resolved)
         }
-        return center
+        return this.center
     }
 
     private rotateBy(model: Group, angle: number) {
@@ -233,15 +276,27 @@ export class RotateOperation extends AbstractOperation {
             return
         }
         const yAxis = new Vector3(0, 1, 0)
+        const qY = new Quaternion().setFromAxisAngle(yAxis, angle)
         for (const element of this.id) {
             const object = findEditableObjectById(model, element)
             if (!object) {
                 continue
             }
-            const rotationVec = object.position.clone()
-            object.position.sub(rotationVec.sub(rotationCenter))
-            object.position.add(rotationVec.applyAxisAngle(yAxis, angle))
-            object.rotateY(angle)
+            if (!object.parent || object.parent === model) {
+                const rotationVec = object.position.clone().sub(rotationCenter)
+                object.position.copy(rotationCenter).add(rotationVec.applyAxisAngle(yAxis, angle))
+                object.quaternion.premultiply(qY)
+            } else {
+                model.updateMatrixWorld(true)
+                const worldCenter = model.localToWorld(rotationCenter.clone())
+                const localCenter = object.parent.worldToLocal(worldCenter)
+                const worldY = yAxis.clone().transformDirection(model.matrixWorld)
+                const parentInv = new Matrix4().copy(object.parent.matrixWorld).invert()
+                const localY = worldY.transformDirection(parentInv).normalize()
+                const rotationVec = object.position.clone().sub(localCenter)
+                object.position.copy(localCenter).add(rotationVec.applyAxisAngle(localY, angle))
+                object.quaternion.premultiply(new Quaternion().setFromAxisAngle(localY, angle))
+            }
         }
         updateHelper(model, this.id)
     }
@@ -270,7 +325,8 @@ export class RotateOperation extends AbstractOperation {
             overrides?.timestamp ?? this.timestamp,
             [...this.id],
             this.selId,
-            this.rotation
+            this.rotation,
+            this.center?.clone()
         )
     }
 }
@@ -298,6 +354,7 @@ export class DeleteOperation extends AbstractOperation {
             }
         }
         selectbyId(model, this.id)
+        model.userData['selectedIds'] = [...this.id]
         updateHelper(model, this.id)
         const manipulator = getManipulator(model)
         if (manipulator && this.position.length > 0) {
@@ -309,6 +366,7 @@ export class DeleteOperation extends AbstractOperation {
 
     override async redo(model: Group): Promise<void> {
         unselectbyId(model, this.id)
+        model.userData['selectedIds'] = []
 
         for (const element of this.id) {
             const target = findEditableObjectById(model, element)

@@ -1,6 +1,6 @@
 import * as React from 'react'
 
-import { Box3, Event, GridHelper, Group, Intersection, Material, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from 'three'
+import { Box3, BoxHelper, Event, GridHelper, Group, Intersection, LineSegments, Material, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls'
 
 import { comparePath } from '../../functions/path'
@@ -63,6 +63,8 @@ export class ModelView3D extends React.Component<Props> {
     private position_start: ClientPoint
     private position_end: ClientPoint
     private multiTouch = false
+    private activePointerId: number | null = null
+    private activePointers = new Map<number, ClientPoint>()
     private activeTouchPointerIds = new Set<number>()
 
     private intersections: Intersection<Object3D<Event>>[] = []
@@ -79,17 +81,14 @@ export class ModelView3D extends React.Component<Props> {
 
         this.handleKeyDown = this.handleKeyDown.bind(this)
 
-        this.handleMouseDown = this.handleMouseDown.bind(this)
-        this.handleMouseMove = this.handleMouseMove.bind(this)
-        this.handleMouseUp = this.handleMouseUp.bind(this)
-
-        this.handleTouchStart = this.handleTouchStart.bind(this)
-        this.handleTouchMove = this.handleTouchMove.bind(this)
-        this.handleTouchEnd = this.handleTouchEnd.bind(this)
-        this.handleTouchCancel = this.handleTouchCancel.bind(this)
+        this.handlePointerMove = this.handlePointerMove.bind(this)
+        this.handlePointerLeave = this.handlePointerLeave.bind(this)
+        this.handleTouchEndPrevent = this.handleTouchEndPrevent.bind(this)
 
         this.handlePointerDownCapture = this.handlePointerDownCapture.bind(this)
+        this.handlePointerMoveWindow = this.handlePointerMoveWindow.bind(this)
         this.handlePointerEndWindow = this.handlePointerEndWindow.bind(this)
+        this.handlePointerCancelWindow = this.handlePointerCancelWindow.bind(this)
 
         this.handleDragEnter = this.handleDragEnter.bind(this)
         this.handleDragOver = this.handleDragOver.bind(this)
@@ -121,8 +120,9 @@ export class ModelView3D extends React.Component<Props> {
         container.appendChild(this.renderer.domElement)
         // Listen
         window.addEventListener('resize', this.resize)
+        window.addEventListener('pointermove', this.handlePointerMoveWindow)
         window.addEventListener('pointerup', this.handlePointerEndWindow)
-        window.addEventListener('pointercancel', this.handlePointerEndWindow)
+        window.addEventListener('pointercancel', this.handlePointerCancelWindow)
         container.addEventListener('pointerdown', this.handlePointerDownCapture, { capture: true })
         if (typeof ResizeObserver !== 'undefined') {
             this.resizeObserver = new ResizeObserver(() => this.resize())
@@ -153,8 +153,9 @@ export class ModelView3D extends React.Component<Props> {
 
         // Resize & pointer listeners
         window.removeEventListener('resize', this.resize)
+        window.removeEventListener('pointermove', this.handlePointerMoveWindow)
         window.removeEventListener('pointerup', this.handlePointerEndWindow)
-        window.removeEventListener('pointercancel', this.handlePointerEndWindow)
+        window.removeEventListener('pointercancel', this.handlePointerCancelWindow)
         if (this.div.current) {
             this.div.current.removeEventListener('pointerdown', this.handlePointerDownCapture, { capture: true })
         }
@@ -162,7 +163,9 @@ export class ModelView3D extends React.Component<Props> {
             this.resizeObserver.disconnect()
             this.resizeObserver = undefined
         }
+        this.activePointers.clear()
         this.activeTouchPointerIds.clear()
+        this.activePointerId = null
 
         // Orbit & Renderer
         if (this.orbit) {
@@ -183,13 +186,25 @@ export class ModelView3D extends React.Component<Props> {
     }
 
     override render() {
-        return <div className="widget model_view_3d" tabIndex={0} onKeyDown={this.handleKeyDown} onMouseDown={this.handleMouseDown} onMouseMove={this.handleMouseMove} onMouseUp={this.handleMouseUp} onTouchStart={this.handleTouchStart} onTouchMove={this.handleTouchMove} onTouchEnd={this.handleTouchEnd} onTouchCancel={this.handleTouchCancel} onDragEnter={this.handleDragEnter} onDragOver={this.handleDragOver} onDragLeave={this.handleDragLeave} onDrop={this.handleDrop} ref={this.div}/>
+        return <div className="widget model_view_3d" tabIndex={0} onKeyDown={this.handleKeyDown} onPointerMove={this.handlePointerMove} onPointerLeave={this.handlePointerLeave} onTouchEnd={this.handleTouchEndPrevent} onDragEnter={this.handleDragEnter} onDragOver={this.handleDragOver} onDragLeave={this.handleDragLeave} onDrop={this.handleDrop} ref={this.div}/>
     }
 
     // Public
 
     focus() {
         this.div.current?.focus()
+    }
+
+    getGridPositionAt(clientX: number, clientY: number): Vector3 | null {
+        const container = this.div.current
+        if (!container) {
+            return null
+        }
+        const rect = container.getBoundingClientRect()
+        if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) {
+            return null
+        }
+        return this.getGridPosition(clientX, clientY)
     }
 
     resetCamera() {
@@ -223,15 +238,18 @@ export class ModelView3D extends React.Component<Props> {
             this.highlight_cache = undefined
         }
         // Updating scene
-        if (this.scene.children.length == 0 || this.scene.children[this.scene.children.length - 1] != this.props.model || this.update != this.props.update) {
+        const hasModelChanged = this.scene.children.length == 0 || this.scene.children[this.scene.children.length - 1] != this.props.model
+        if (hasModelChanged || this.update != this.props.update) {
             // Update
             this.update = this.props.update
             // Scene
-            if (this.scene.children.length > 0) {
-                this.scene.remove(this.scene.children[this.scene.children.length - 1])
-            }
-            if (this.props.model) {
-                this.scene.add(this.props.model)
+            if (hasModelChanged) {
+                if (this.scene.children.length > 0) {
+                    this.scene.remove(this.scene.children[this.scene.children.length - 1])
+                }
+                if (this.props.model) {
+                    this.scene.add(this.props.model)
+                }
             }
             // Orbit
             this.resetCamera()
@@ -265,7 +283,9 @@ export class ModelView3D extends React.Component<Props> {
     }
 
     private paint() {
-        this.orbit.update()
+        if (this.orbit.enabled) {
+            this.orbit.update()
+        }
         this.renderer.render(this.scene, this.camera)
     }
 
@@ -481,6 +501,15 @@ export class ModelView3D extends React.Component<Props> {
         }
     }
 
+    private getObjectModelY(object: Object3D): number {
+        if (!this.props.model || !object.parent || object.parent === this.props.model) {
+            return object.position.y
+        }
+        this.props.model.updateMatrixWorld(true)
+        const worldPos = object.getWorldPosition(new Vector3())
+        return this.props.model.worldToLocal(worldPos).y
+    }
+
     private handleDragMove() {
         if (this.drag || this.calculateDistance() > THRESHOLD) {
             if (this.isAxisObject(this.hovered)) {
@@ -496,12 +525,13 @@ export class ModelView3D extends React.Component<Props> {
                     this.props.onAxisDrag(this.unprojectAxis(this.position_end), this.hovered.name)
                 }
             } else {
+                const planeY = this.getObjectModelY(this.hovered)
                 if (this.props.onPartDragStart) {
                     if (!this.drag) {
                         this.props.onPartDragStart(
                             this.hovered,
                             this.intersections,
-                            this.unprojectXZ(this.position_start.clientX, this.position_start.clientY, this.hovered.position.y)
+                            this.unprojectXZ(this.position_start.clientX, this.position_start.clientY, planeY)
                         )
                     }
                     if (this.div.current) {
@@ -509,7 +539,7 @@ export class ModelView3D extends React.Component<Props> {
                     }
                 }
                 if (this.props.onPartDrag) {
-                    this.props.onPartDrag(this.unprojectXZ(this.position_end.clientX, this.position_end.clientY, this.hovered.position.y))
+                    this.props.onPartDrag(this.unprojectXZ(this.position_end.clientX, this.position_end.clientY, planeY))
                 }
             }
             this.drag = true
@@ -525,14 +555,14 @@ export class ModelView3D extends React.Component<Props> {
                     }
                 } else {
                     if (this.props.onPartDrop) {
-                        this.props.onPartDrop(this.unprojectXZ(clientX, clientY, this.hovered.position.y))
+                        this.props.onPartDrop(this.unprojectXZ(clientX, clientY, this.getObjectModelY(this.hovered)))
                     }
                 }
                 if (this.div.current) {
                     this.div.current.style.cursor = ''
                 }
             }
-        } else {
+        } else if (!this.isAxisObject(this.hovered)) {
             if (this.props.onPlacementTap && this.props.placementActive !== false) {
                 const handled = this.props.onPlacementTap(this.getGridPosition(clientX, clientY), this.hovered, this.intersections)
                 if (handled === false && this.props.onClick) {
@@ -545,147 +575,96 @@ export class ModelView3D extends React.Component<Props> {
         this.resetPointerState()
     }
 
-    // Pointer capture coordination for 2-finger pinch-zoom/pan
+    // Unified Pointer Events & OrbitControls Arbitration
 
     private handlePointerDownCapture(event: PointerEvent) {
-        if (event.pointerType !== 'touch') {
+        if (event.target !== this.div.current && event.target !== this.renderer?.domElement) {
             return
         }
-        this.activeTouchPointerIds.add(event.pointerId)
-        if (this.activeTouchPointerIds.size >= 2) {
-            this.multiTouch = true
-            this.cancelActiveDrag()
-            if (this.orbit) {
-                this.orbit.enabled = true
-            }
-        }
-    }
 
-    private handlePointerEndWindow(event: PointerEvent) {
+        this.activePointers.set(event.pointerId, { clientX: event.clientX, clientY: event.clientY })
+
         if (event.pointerType === 'touch') {
-            this.activeTouchPointerIds.delete(event.pointerId)
-        }
-    }
-
-    // Mouse
-
-    private handleMouseDown(event: React.MouseEvent) {
-        // Check mouse button
-        if (event.button != 0) {
+            this.activeTouchPointerIds.add(event.pointerId)
+            if (this.activeTouchPointerIds.size >= 2) {
+                this.multiTouch = true
+                this.activePointerId = null
+                this.cancelActiveDrag()
+                if (this.orbit) {
+                    this.orbit.enabled = true
+                }
+                return
+            }
+        } else if (event.pointerType === 'mouse' && event.button !== 0) {
             return
         }
 
-        // Remember cursor position
+        this.multiTouch = false
+        this.activePointerId = event.pointerId
         this.position_start = { clientX: event.clientX, clientY: event.clientY }
         this.position_end = { clientX: event.clientX, clientY: event.clientY }
-
-        // Initialize drag start
         this.drag = false
 
-        // Ensure hovered target is current
-        this.updateHovered(event)
+        this.div.current?.focus({ preventScroll: true })
+        this.updateHovered({ clientX: event.clientX, clientY: event.clientY })
 
-        // Disable orbit only when dragging a part or axis
+        const draggingTarget = this.canDragHovered()
         if (this.orbit) {
-            this.orbit.enabled = !this.canDragHovered()
+            this.orbit.enabled = !draggingTarget
         }
-    }
-
-    private handleMouseMove(event: React.MouseEvent) {
-        if (this.position_start && this.position_end) {
-            // Update cursor position
-            this.position_end = { clientX: event.clientX, clientY: event.clientY }
-
-            if (this.canDragHovered()) {
-                this.handleDragMove()
-            } else if (!this.drag) {
-                this.drag = this.calculateDistance() > THRESHOLD
-            }
+        if (draggingTarget) {
+            event.stopPropagation()
         } else {
-            this.updateHovered(event)
             this.emitPlacementHover(event.clientX, event.clientY)
         }
     }
 
-    private handleMouseUp(event: React.MouseEvent) {
+    private handlePointerMove(event: React.PointerEvent) {
+        if (this.activePointerId !== null || this.multiTouch || event.pointerType === 'touch') {
+            return
+        }
+        this.updateHovered({ clientX: event.clientX, clientY: event.clientY })
+        this.emitPlacementHover(event.clientX, event.clientY)
+    }
+
+    private handlePointerLeave(event: React.PointerEvent) {
+        if (this.activePointerId === null && event.pointerType !== 'touch') {
+            this.clearHovered()
+        }
+    }
+
+    private handlePointerMoveWindow(event: PointerEvent) {
+        if (this.activePointers.has(event.pointerId)) {
+            this.activePointers.set(event.pointerId, { clientX: event.clientX, clientY: event.clientY })
+        }
+        if (this.multiTouch || this.activePointerId === null || event.pointerId !== this.activePointerId) {
+            return
+        }
         if (this.position_start && this.position_end) {
             this.position_end = { clientX: event.clientX, clientY: event.clientY }
-            this.handlePointerRelease(event.clientX, event.clientY, event.ctrlKey)
-            if (this.orbit) {
-                this.orbit.enabled = true
-            }
-        }
-    }
-
-    // Touch
-
-    private handleTouchStart(event: React.TouchEvent) {
-        if (!event.touches || event.touches.length === 0) {
-            return
-        }
-
-        if (event.touches.length > 1) {
-            // 2+ fingers: allow native OrbitControls pinch-zoom / pan
-            this.multiTouch = true
-            this.cancelActiveDrag()
-            if (this.orbit) {
-                this.orbit.enabled = true
-            }
-            return
-        }
-
-        const touch = event.touches[0]
-        this.multiTouch = false
-        this.position_start = { clientX: touch.clientX, clientY: touch.clientY }
-        this.position_end = { clientX: touch.clientX, clientY: touch.clientY }
-        this.drag = false
-
-        // Raycast 1-finger touch immediately
-        this.updateHovered(touch)
-
-        // Disable orbit only for part/axis drag; keep 1-finger background orbit enabled
-        if (this.orbit) {
-            this.orbit.enabled = !this.canDragHovered()
-        }
-
-        this.emitPlacementHover(touch.clientX, touch.clientY)
-    }
-
-    private handleTouchMove(event: React.TouchEvent) {
-        if (!event.touches || event.touches.length === 0) {
-            return
-        }
-
-        if (event.touches.length > 1 || this.multiTouch) {
-            this.multiTouch = true
-            this.cancelActiveDrag()
-            if (this.orbit) {
-                this.orbit.enabled = true
-            }
-            return
-        }
-
-        if (this.position_start && this.position_end) {
-            const touch = event.touches[0]
-            this.position_end = { clientX: touch.clientX, clientY: touch.clientY }
-
             if (this.canDragHovered()) {
                 this.handleDragMove()
             } else {
                 if (!this.drag) {
                     this.drag = this.calculateDistance() > THRESHOLD
                 }
-                if (!this.drag) {
-                    this.emitPlacementHover(touch.clientX, touch.clientY)
+                if (!this.drag && event.pointerType === 'touch') {
+                    this.emitPlacementHover(event.clientX, event.clientY)
                 }
             }
         }
     }
 
-    private handleTouchEnd(event: React.TouchEvent) {
+    private handlePointerEndWindow(event: PointerEvent) {
+        this.activePointers.delete(event.pointerId)
+        if (event.pointerType === 'touch') {
+            this.activeTouchPointerIds.delete(event.pointerId)
+        }
+
         if (this.multiTouch) {
-            if (!event.touches || event.touches.length === 0) {
+            if (this.activeTouchPointerIds.size === 0) {
                 this.multiTouch = false
+                this.activePointerId = null
                 this.resetPointerState()
                 this.clearHovered()
                 if (this.orbit) {
@@ -695,29 +674,47 @@ export class ModelView3D extends React.Component<Props> {
             return
         }
 
-        const touch = event.changedTouches && event.changedTouches[0]
-        if (touch) {
-            this.position_end = { clientX: touch.clientX, clientY: touch.clientY }
+        if (this.activePointerId !== event.pointerId) {
+            return
         }
+        this.activePointerId = null
 
         if (this.position_start && this.position_end) {
-            this.handlePointerRelease(this.position_end.clientX, this.position_end.clientY, Boolean(event.ctrlKey))
+            this.position_end = { clientX: event.clientX, clientY: event.clientY }
+            this.handlePointerRelease(event.clientX, event.clientY, Boolean(event.ctrlKey || event.metaKey))
         }
-
-        this.clearHovered()
+        if (event.pointerType === 'touch') {
+            this.clearHovered()
+        }
         if (this.orbit) {
             this.orbit.enabled = true
         }
     }
 
-    private handleTouchCancel() {
-        this.cancelActiveDrag()
-        if (!this.multiTouch) {
-            this.clearHovered()
+    private handlePointerCancelWindow(event: PointerEvent) {
+        this.activePointers.delete(event.pointerId)
+        if (event.pointerType === 'touch') {
+            this.activeTouchPointerIds.delete(event.pointerId)
         }
-        this.multiTouch = false
+
+        if (this.activePointerId === event.pointerId) {
+            this.activePointerId = null
+            this.cancelActiveDrag()
+            if (event.pointerType === 'touch') {
+                this.clearHovered()
+            }
+        }
+        if (this.activeTouchPointerIds.size === 0) {
+            this.multiTouch = false
+        }
         if (this.orbit) {
             this.orbit.enabled = true
+        }
+    }
+
+    private handleTouchEndPrevent(event: React.TouchEvent) {
+        if (event.cancelable && (event.target === this.renderer?.domElement || event.target === this.div.current)) {
+            event.preventDefault()
         }
     }
 
@@ -746,6 +743,16 @@ export class ModelView3D extends React.Component<Props> {
 
     private handleDragLeave(e: React.DragEvent) {
         e.preventDefault()
+        const related = e.relatedTarget as Node | null
+        if (related) {
+            if (e.currentTarget.contains(related)) {
+                return
+            }
+            const stage = e.currentTarget.parentElement
+            if (stage && stage.classList.contains('editor-stage') && stage.contains(related)) {
+                return
+            }
+        }
         if (this.props.onNewPartDragLeave) {
             this.props.onNewPartDragLeave()
         }
@@ -773,12 +780,27 @@ export class ModelView3D extends React.Component<Props> {
 
         for (let i = 0; i < this.intersections.length; i++) {
             const intersection = this.intersections[i]
+            let visCheck: Object3D | null = intersection.object
+            let isVisible = true
+            while (visCheck) {
+                if (!visCheck.visible) {
+                    isVisible = false
+                    break
+                }
+                visCheck = visCheck.parent
+            }
+            if (!isVisible) {
+                continue
+            }
             let iterator = intersection.object
-            if (iterator instanceof Mesh) {
+            const isSelectableGeometry =
+                iterator instanceof Mesh ||
+                (iterator instanceof LineSegments && !(iterator instanceof GridHelper) && !(iterator instanceof BoxHelper) && iterator.name !== 'box')
+            if (isSelectableGeometry) {
                 while (iterator && !iterator.name) {
                     iterator = iterator.parent
                 }
-                if (iterator && iterator.name) {
+                if (iterator && iterator.name && iterator.name !== 'box') {
                     if (this.isAxisObject(iterator)) {
                         if (iterator.parent && iterator.parent.visible) {
                             this.hovered = iterator
@@ -848,25 +870,37 @@ export class ModelView3D extends React.Component<Props> {
 
     private unprojectXZ(mouseX: number, mouseY: number, y = 0) {
         const vec = this.unproject(mouseX, mouseY)
-
+        if (!Number.isFinite(vec.y) || Math.abs(vec.y) < 1e-4) {
+            return new Vector3(this.orbit?.target.x || 0, -y, this.orbit?.target.z || 0)
+        }
         const distance = (-y - this.camera.position.y) / vec.y
-
+        if (!Number.isFinite(distance) || distance < 0 || distance > 1e6) {
+            return new Vector3(this.orbit?.target.x || 0, -y, this.orbit?.target.z || 0)
+        }
         return new Vector3().copy(this.camera.position).add(vec.multiplyScalar(distance))
     }
 
     private unprojectXY(mouseX: number, mouseY: number, z = 0) {
         const vec = this.unproject(mouseX, mouseY)
-
+        if (!Number.isFinite(vec.z) || Math.abs(vec.z) < 1e-4) {
+            return new Vector3(this.orbit?.target.x || 0, this.orbit?.target.y || 0, -z)
+        }
         const distance = (z + this.camera.position.z) / -vec.z
-
+        if (!Number.isFinite(distance) || distance < 0 || distance > 1e6) {
+            return new Vector3(this.orbit?.target.x || 0, this.orbit?.target.y || 0, -z)
+        }
         return new Vector3().copy(this.camera.position).add(vec.multiplyScalar(distance))
     }
 
     private unprojectYZ(mouseX: number, mouseY: number, x = 0) {
         const vec = this.unproject(mouseX, mouseY)
-
+        if (!Number.isFinite(vec.x) || Math.abs(vec.x) < 1e-4) {
+            return new Vector3(x, this.orbit?.target.y || 0, this.orbit?.target.z || 0)
+        }
         const distance = (x - this.camera.position.x) / vec.x
-
+        if (!Number.isFinite(distance) || distance < 0 || distance > 1e6) {
+            return new Vector3(x, this.orbit?.target.y || 0, this.orbit?.target.z || 0)
+        }
         return new Vector3().copy(this.camera.position).add(vec.multiplyScalar(distance))
     }
 

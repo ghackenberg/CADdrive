@@ -158,7 +158,7 @@ function parseObject(fileName: string, isRoot: boolean, objectsPaths: string[], 
 			}
 
 			// Embedded object was found, add to path map
-			const subobjectFileName = line.substring(charIndex).trim().replace(/\\/g, '/')
+			const subobjectFileName = line.substring('0 FILE '.length).trim().replace(/\\/g, '/')
 
 			if (subobjectFileName) {
 				// Find name in path cache

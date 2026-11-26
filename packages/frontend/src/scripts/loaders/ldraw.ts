@@ -1,3 +1,4 @@
+import shortid from "shortid"
 import * as THREE from "three"
 import { LDrawLoader } from 'three/examples/jsm/loaders/LDrawLoader'
 
@@ -82,7 +83,8 @@ export function resumeLoadLDrawPath(path: string) {
     LDRAW_RESUME[path] && LDRAW_RESUME[path]()
 }
 
-export async function parseLDrawModel(path: string, data: string, update = empty, asynchron = true) {
+export async function parseLDrawModel(path: string, data: string, update: typeof empty = empty, asynchron = true) {
+    const notifyUpdate = typeof update === 'function' ? update : empty
     LDRAW_PAUSE[path] = false
 
     LDRAW_ACTIVE[path] = async () => {
@@ -102,18 +104,27 @@ export async function parseLDrawModel(path: string, data: string, update = empty
     if (asynchron && model.files.length > 0) {
         const group = new THREE.Group()
         const total = countParts(model, model.files[0])
-        parseModel(path, group, model, model.files[0], 0, total, update)
+        if (total === 0) {
+            setTimeout(() => notifyUpdate(path, 1, 1), 0)
+        } else {
+            parseModel(path, group, model, model.files[0], 0, total, notifyUpdate)
+        }
         group.rotation.x = Math.PI
         return group
     } else {
         if (!asynchron || model.shapes.length > 0) {
             const group = await parseFull(data)
             group.rotation.x = Math.PI
+            setTimeout(() => notifyUpdate(path, 1, 1), 0)
             return group
         } else {
             const group = new THREE.Group()
             const total = countParts(model, model)
-            parseModel(path, group, model, model, 0, total, update)
+            if (total === 0) {
+                setTimeout(() => notifyUpdate(path, 1, 1), 0)
+            } else {
+                parseModel(path, group, model, model, 0, total, notifyUpdate)
+            }
             group.rotation.x = Math.PI
             return group
         }
@@ -168,9 +179,12 @@ async function parseModel(path: string, group: THREE.Group, context: Model, mode
             const submodel = context.fileIndex[reference.file]
 
             const child = new THREE.Group()
-
+            child.name = reference.file
             child.userData = {
-                name: reference.file
+                id: shortid(),
+                name: reference.file,
+                submodel: reference.file,
+                isSubmodel: true
             }
 
             const matrix = new THREE.Matrix4().set(
@@ -210,12 +224,18 @@ async function parseModel(path: string, group: THREE.Group, context: Model, mode
     return { loaded, time }
 }
 
-function parseFull(data: string) {
-    return new Promise<THREE.Group>(resolve => {
+async function parseFull(data: string) {
+    await MATERIAL_LOADING
+    return new Promise<THREE.Group>((resolve, reject) => {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (LDRAW_LOADER as any).parse(data, (group: THREE.Group) => {
-            // Resolve
-            resolve(group)
-        })
+        (LDRAW_LOADER as any).parse(
+            data,
+            (group: THREE.Group) => {
+                resolve(group)
+            },
+            (error: unknown) => {
+                reject(error instanceof Error ? error : new Error(String(error)))
+            }
+        )
     })
 }

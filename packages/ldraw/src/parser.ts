@@ -160,7 +160,7 @@ export class Parser {
 
         const orientation = new Matrix(a, b, c, d, e, f, g, h, i)
 
-        const file = item[13]
+        const file = item.slice(13).join(' ')
         
         context.current.addReference(new Reference(data, color, position, orientation, file))
     }

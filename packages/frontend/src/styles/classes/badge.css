@@ -93,6 +93,9 @@ span.badge.italic {
 .button.stroke.green span.badge {
     background-color: var(--green-alpha-50);
 }
+.button.stroke.red span.badge {
+    background-color: var(--red-alpha-50);
+}
 
 table span.badge {
     max-width: 7em;

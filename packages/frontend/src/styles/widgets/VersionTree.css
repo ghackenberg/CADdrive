@@ -153,8 +153,14 @@ div.widget.version_tree > div.version.selected > div.text > div > span.actions,
 div.widget.version_tree > div.version:hover > div.text > div > span.actions {
     background-color: rgb(230,230,230);
 }
-div.widget.version_tree > div.version > div.text > div > span.actions > a {
-    display: block;
+div.widget.version_tree > div.version > div.text > div > span.actions > a,
+div.widget.version_tree > div.version > div.text > div > span.actions > button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
 
     width: 3em;
     height: 3em;
@@ -163,29 +169,42 @@ div.widget.version_tree > div.version > div.text > div > span.actions > a {
 
     background-color: rgb(215,215,215);
 }
-div.widget.version_tree > div.version > div.text > div > span.actions > a:first-child {
+div.widget.version_tree > div.version > div.text > div > span.actions > a:first-child,
+div.widget.version_tree > div.version > div.text > div > span.actions > button:first-child {
     border-top-left-radius: 50%;
     border-bottom-left-radius: 50%;
 
     margin-left: 0;
 }
-div.widget.version_tree > div.version > div.text > div > span.actions > a:last-child {
+div.widget.version_tree > div.version > div.text > div > span.actions > a:last-child,
+div.widget.version_tree > div.version > div.text > div > span.actions > button:last-child {
     border-top-right-radius: 50%;
     border-bottom-right-radius: 50%;
 }
 div.widget.version_tree > div.version.selected > div.text > div > span.actions > a,
-div.widget.version_tree > div.version:hover > div.text > div > span.actions > a {
+div.widget.version_tree > div.version:hover > div.text > div > span.actions > a,
+div.widget.version_tree > div.version.selected > div.text > div > span.actions > button,
+div.widget.version_tree > div.version:hover > div.text > div > span.actions > button {
     background-color: rgb(205,205,205);
 }
-div.widget.version_tree > div.version > div.text > div > span.actions > a > img {
+div.widget.version_tree > div.version > div.text > div > span.actions > a > img,
+div.widget.version_tree > div.version > div.text > div > span.actions > button > img,
+div.widget.version_tree > div.version > div.text > div > span.actions > a > svg.editor-icon,
+div.widget.version_tree > div.version > div.text > div > span.actions > button > svg.editor-icon {
     display: block;
 
     width: 1em;
     height: 1em;
 
     padding: 1em;
+
+    color: #374151;
 }
-div.widget.version_tree > div.version > div.text > div > span.actions > a.selected {
+div.widget.version_tree > div.version > div.text > div > span.actions > a.uvr-active-action > svg.editor-icon {
+    color: #1d4ed8;
+}
+div.widget.version_tree > div.version > div.text > div > span.actions > a.selected,
+div.widget.version_tree > div.version > div.text > div > span.actions > button.selected {
     background-color: red;
 }
 div.widget.version_tree > div.version > div.text > div > span.label {
@@ -242,6 +261,35 @@ div.widget.version_tree > div.version > div.model > * > img.image {
 }
 
 @media screen and (max-width: 45em){
+    div.widget.version_tree > div.version > div.text > div:first-child {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.35rem 0.5rem;
+        white-space: normal;
+        overflow: visible;
+    }
+
+    div.widget.version_tree > div.version > div.text > div:first-child::after {
+        display: none;
+    }
+
+    div.widget.version_tree > div.version > div.text > div > span.actions {
+        float: none;
+        order: 10;
+        flex: 0 0 auto;
+        margin-left: auto;
+    }
+
+    div.widget.version_tree > div.version > div.text > div > span.label {
+        margin-right: 0;
+    }
+
+    div.widget.version_tree > div.version > div.text > div > span.user {
+        margin-left: 0;
+        min-width: 0;
+    }
+
     div.widget.version_tree > div.version > div.model {
         display: none;
     }

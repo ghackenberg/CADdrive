@@ -343,7 +343,7 @@ async function boot() {
 
     // WebSocket server
 
-    const wsServer = new ws.Server({ server: httpServer })
+    const wsServer = new ws.Server({ server: httpServer, perMessageDeflate: false })
     wsServer.on('connection', (socket, request) => {
         const stream = ws.createWebSocketStream(socket)
         aedes.handle(stream, request)

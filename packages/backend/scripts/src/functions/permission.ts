@@ -5,7 +5,7 @@ import { ForbiddenException, NotFoundException } from '@nestjs/common'
 import { In, IsNull } from 'typeorm'
 
 import { UserRead } from 'productboard-common'
-import { getAttachmentOrFail, getCommentOrFail, getIssueOrFail, getMemberOrFail, getMilestoneOrFail, getProductOrFail, getVersionOrFail } from 'productboard-database'
+import { Database, getAttachmentOrFail, getCommentOrFail, getIssueOrFail, getMemberOrFail, getMilestoneOrFail, getProductOrFail, getVersionOrFail } from 'productboard-database'
 
 // USER
 
@@ -183,8 +183,36 @@ export async function canDeleteVersionOrFail(user: UserRead, productId: string, 
 export async function canCreateFileOrFail(_user: UserRead, _fileId: string) {
     // empty
 }
-export async function canReadFileOrFail(_user: UserRead, _fileId: string) {
-    // empty
+export async function canReadFileOrFail(user: UserRead, fileId: string) {
+    if (!fileId || fileId.includes('\0') || fileId.includes('/') || fileId.includes('\\') || fileId.includes('..')) {
+        throw new NotFoundException()
+    }
+
+    if (fileId.endsWith('.jpg')) {
+        const pictureId = fileId.slice(0, -4)
+        const owner = await Database.get().userRepository.findOneBy({ pictureId, deleted: IsNull() })
+        if (owner) {
+            return
+        }
+    }
+
+    const versionId = fileId.endsWith('-packed.ldr')
+        ? fileId.slice(0, -'-packed.ldr'.length)
+        : (fileId.lastIndexOf('.') > 0 ? fileId.slice(0, fileId.lastIndexOf('.')) : fileId)
+
+    const version = await Database.get().versionRepository.findOneBy({ versionId, deleted: IsNull() })
+    if (version) {
+        await canReadVersionOrFail(user, version.productId, version.versionId)
+        return
+    }
+
+    const attachment = await Database.get().attachmentRepository.findOneBy({ attachmentId: fileId, deleted: IsNull() })
+    if (attachment) {
+        await canReadProductOrFail(user, attachment.productId)
+        return
+    }
+
+    throw new NotFoundException()
 }
 export async function canUpdateFileOrFail(_user: UserRead, _fileId: string) {
     // empty

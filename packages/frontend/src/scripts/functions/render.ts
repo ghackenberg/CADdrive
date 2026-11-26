@@ -1,10 +1,23 @@
 import { ACESFilmicToneMapping, AmbientLight, Box3, DirectionalLight, Group, Object3D, PerspectiveCamera, Scene, Vector3, WebGLRenderer, sRGBEncoding } from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls'
 
-const scene = initializeScene()
-const camera = initializeCamera()
-const renderer = initializeRenderer()
-const orbit = initializeOrbit(camera, renderer)
+let offscreenContext: {
+    scene: Scene
+    camera: PerspectiveCamera
+    renderer: WebGLRenderer
+    orbit: OrbitControls
+} | undefined
+
+function getOffscreenContext() {
+    if (!offscreenContext) {
+        const scene = initializeScene()
+        const camera = initializeCamera()
+        const renderer = initializeRenderer()
+        const orbit = initializeOrbit(camera, renderer)
+        offscreenContext = { scene, camera, renderer, orbit }
+    }
+    return offscreenContext
+}
 
 export function initializeScene() {
     const ambient_light = new AmbientLight(0xffffff, 0.125)
@@ -51,13 +64,15 @@ export function initializeOrbit(camera: PerspectiveCamera, renderer: WebGLRender
 export function reset(model: Group, camera: PerspectiveCamera, orbit: OrbitControls) {
     // Analyze
     const box = new Box3().setFromObject(model)
-    const center = box.getCenter(new Vector3())
-    const size = box.getSize(new Vector3())
-    const radius = Math.max(size.x, Math.max(size.y, size.z)) * 0.75
+    const center = box.isEmpty() ? new Vector3(0, 0, 0) : box.getCenter(new Vector3())
+    const size = box.isEmpty() ? new Vector3(1, 1, 1) : box.getSize(new Vector3())
+    const rawRadius = Math.max(size.x, Math.max(size.y, size.z)) * 0.75
+    const radius = Number.isFinite(rawRadius) && rawRadius > 0 ? rawRadius : 1
 
     // Camera
     camera.near = radius * 0.01
     camera.far = radius * 100
+    camera.updateProjectionMatrix()
 
     // Orbit
     orbit.target0.copy(center)
@@ -67,12 +82,15 @@ export function reset(model: Group, camera: PerspectiveCamera, orbit: OrbitContr
 
 export function render(model: Group, width: number, height: number): Promise<{ blob: Blob, dataUrl: string }> {
     return new Promise<{ blob: Blob, dataUrl: string }>(resolve => {
+        const { scene, camera, renderer, orbit } = getOffscreenContext()
+
         // Scene
         scene.remove(scene.children[scene.children.length - 1])
         scene.add(model)
 
         // Camera
         camera.aspect = width / height
+        camera.updateProjectionMatrix()
 
         // Prepare
         reset(model, camera, orbit)

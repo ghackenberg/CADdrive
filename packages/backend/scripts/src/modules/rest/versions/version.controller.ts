@@ -7,7 +7,7 @@ import 'multer'
 
 import { VersionCreate, VersionREST, VersionRead, VersionUpdate } from 'productboard-common'
 
-import { VersionService } from './version.service'
+import { UvrVersionSummary, VersionService } from './version.service'
 import { canReadVersionOrFail, canDeleteVersionOrFail, canUpdateVersionOrFail, canCreateVersionOrFail, canFindVersionOrFail } from '../../../functions/permission'
 import { AuthorizedRequest } from '../../../request'
 import { TokenOptionalGuard } from '../tokens/token.guard'
@@ -31,6 +31,15 @@ export class VersionController implements VersionREST<string, string, Express.Mu
     ): Promise<VersionRead[]> {
         await canFindVersionOrFail(this.request.user, productId)
         return this.versionService.findVersions(productId)
+    }
+
+    @Get('uvr-summaries')
+    @ApiParam({ name: 'productId', type: 'string', required: true })
+    async getUvrSummaries(
+        @Param('productId') productId: string
+    ): Promise<Record<string, UvrVersionSummary>> {
+        await canFindVersionOrFail(this.request.user, productId)
+        return this.versionService.getUvrSummaries(productId)
     }
 
     @Post()

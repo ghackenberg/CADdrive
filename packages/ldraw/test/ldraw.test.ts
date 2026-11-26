@@ -1,18 +1,27 @@
 import * as assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { Euler, Group, Mesh, MeshStandardMaterial, Vector3, BoxGeometry, BoxHelper } from 'three'
+import { BoxGeometry, BoxHelper, Euler, Group, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from 'three'
 import type { LDrawLoader } from 'three/examples/jsm/loaders/LDrawLoader'
 
 import {
+    addUvrFeatureNode,
+    applyOperationsToCustomDocument,
+    assignPartModuleToFeature,
     ColorOperation,
     computeNextSemVer,
     correctColorChanges,
+    createFpvDroneUvrDocument,
     createMergePlan,
+    createModularAutomationCellUvrDocument,
+    createUvrPartModule,
     customDocumentToLDrawText,
     CustomLDrawDocument,
     CustomLDrawModelPart,
     DeleteOperation,
+    deriveUvrVariant,
+    evaluateBooleanExpression,
+    exportUvrToUvl,
     finalizeMergedOperations,
     findVersionForOperation,
     flattenCustomLDrawModel,
@@ -23,14 +32,22 @@ import {
     MoveOperation,
     moveMergeStep,
     normalizeCustomLDrawModel,
+    orientationToRowMajorMatrix3,
     parseCustomLDrawDelta,
     Parser,
+    parseUvrModel,
+    parseUvrSubmodelName,
     resolveMergeConflict,
     RotateOperation,
     selectCleanup,
     SelectOperation,
     serializeCustomLDrawModel,
     toggleMergeStep,
+    updateUvrFeatureConstraints,
+    upsertUvrConfiguration,
+    upsertUvrGlobalConstraint,
+    validateBooleanExpression,
+    validateUvrSelection,
     validateVersionsForMerge
 } from '../src/main'
 
@@ -268,4 +285,401 @@ test('Merge validation, SemVer bump, color correction and HSL helpers are null-s
     const corrected = correctColorChanges([ins, col1])
     assert.equal((corrected[1] as ColorOperation).oldcolor[0], '4')
     assert.equal(col1.oldcolor[0], '99')
+})
+
+test('Parser preserves LDraw submodel names with spaces and UVR classification tags', () => {
+    const ctParsed = parseUvrSubmodelName('ct_ultralight (ft_c_frame_small + ft_c_batt_small).ldr')
+    assert.equal(ctParsed.tier, 'configuration')
+    if (ctParsed.tier === 'configuration') {
+        assert.equal(ctParsed.id, 'ct_ultralight')
+        assert.equal(ctParsed.name, 'ultralight')
+        assert.deepEqual(ctParsed.requiredFeatures, ['ft_c_frame_small', 'ft_c_batt_small'])
+    }
+
+    const ftParsed = parseUvrSubmodelName('ft_c_frame_small (EXCL: ft_c_batt_large, ft_c_prop_large) (REQ: ft_c_cover_small).ldr')
+    assert.equal(ftParsed.tier, 'feature')
+    if (ftParsed.tier === 'feature') {
+        assert.equal(ftParsed.id, 'ft_c_frame_small')
+        assert.equal(ftParsed.presence, 'derived')
+        assert.equal(ftParsed.nature, 'concrete')
+        assert.equal(ftParsed.localConstraints.length, 2)
+        assert.deepEqual(ftParsed.localConstraints[0], { type: 'EXCL', targets: ['ft_c_batt_large', 'ft_c_prop_large'] })
+        assert.deepEqual(ftParsed.localConstraints[1], { type: 'REQ', targets: ['ft_c_cover_small'] })
+    }
+
+    const cstParsed = parseUvrSubmodelName('ft_cst_lift_rule(ft_c_frame_large -> ft_c_prop_large).ldr')
+    assert.equal(cstParsed.tier, 'constraint')
+    if (cstParsed.tier === 'constraint') {
+        assert.equal(cstParsed.id, 'ft_cst_lift_rule')
+        assert.equal(cstParsed.expression, 'ft_c_frame_large -> ft_c_prop_large')
+    }
+
+    const ptParsed = parseUvrSubmodelName('pt_m2_screw.ldr')
+    assert.equal(ptParsed.tier, 'part')
+    assert.equal(ptParsed.id, 'pt_m2_screw')
+
+    // Round-trip LDraw MPD text with spaces in submodel names
+    const doc = createFpvDroneUvrDocument()
+    const ldrText = customDocumentToLDrawText(doc)
+    const reparsed = parseUvrModel(ldrText)
+    assert.equal(reparsed.isUvrModel, true)
+    assert.equal(reparsed.is150Percent, true)
+    assert.equal(reparsed.configurations.length, 3)
+    assert.equal(reparsed.globalConstraints.length, 2)
+    assert.equal(Object.keys(reparsed.parts).length, 12)
+})
+
+test('Boolean constraint expression parser evaluates !, &, |, ->, <-> and catches syntax errors', () => {
+    const active = new Set(['ft_c_frame_large', 'ft_c_prop_large'])
+    assert.equal(evaluateBooleanExpression('ft_c_frame_large -> ft_c_prop_large', active), true)
+    assert.equal(evaluateBooleanExpression('!(ft_c_frame_small & ft_c_prop_large)', active), true)
+    assert.equal(evaluateBooleanExpression('ft_c_frame_large -> ft_c_batt_large', active), false)
+    assert.equal(evaluateBooleanExpression('(ft_c_frame_large | ft_c_frame_small) & !ft_c_batt_small', active), true)
+
+    const bad = validateBooleanExpression('ft_c_frame_large -> (ft_c_prop_large')
+    assert.equal(bad.valid, false)
+})
+
+test('Three-Tier UVR 5-step derivation succeeds for valid FPV Drone variants and detects constraint violations', () => {
+    const uvr = parseUvrModel(createFpvDroneUvrDocument())
+
+    // All 3 paper variants derive cleanly into 100% models without ct_* or ft_cst_*
+    for (const configId of ['ct_ultralight', 'ct_freestyle', 'ct_long-range']) {
+        const derived = deriveUvrVariant(uvr, configId)
+        assert.equal(derived.validation.valid, true, `${configId} should be valid`)
+        assert.equal(derived.validation.violations.length, 0)
+        assert.ok(derived.derivedDocument.submodels.every(sub => !sub.name.startsWith('ct_') && !sub.name.startsWith('ft_cst_')))
+        assert.ok(derived.validation.activeFeatureIds.includes('ft_mc_flight_controller'))
+
+        // Derived 100% model is classified as UVR but no longer 150%
+        const derivedParsed = parseUvrModel(derived.ldrawText)
+        assert.equal(derivedParsed.isUvrModel, true)
+        assert.equal(derivedParsed.is150Percent, false)
+    }
+
+    // Check 4x propeller multiplicity in BOM
+    const freestyle = validateUvrSelection(uvr, 'ct_freestyle')
+    const propBom = freestyle.bom.find(item => item.moduleId === 'pt_blade_3in')
+    assert.equal(propBom?.instances, 4)
+
+    // Invalid: Small Frame + Large Battery (static space constraint) + Large Cover mismatch
+    const smallPlusLargeBatt = validateUvrSelection(uvr, [
+        'ft_c_frame_small',
+        'ft_c_cover_small',
+        'ft_c_batt_large',
+        'ft_c_prop_small'
+    ])
+    assert.equal(smallPlusLargeBatt.valid, false)
+    assert.ok(smallPlusLargeBatt.violations.some(v => v.kind === 'local_excl' && v.targetFeatureIds.includes('ft_c_batt_large')))
+
+    // Invalid: Small Frame + 5-inch Propeller (dynamic space constraint EXCL + global constraint)
+    const smallPlus5InProp = validateUvrSelection(uvr, [
+        'ft_c_frame_small',
+        'ft_c_cover_small',
+        'ft_c_batt_small',
+        'ft_c_prop_large'
+    ])
+    assert.equal(smallPlus5InProp.valid, false)
+    assert.ok(smallPlus5InProp.violations.some(v => v.kind === 'local_excl'))
+    assert.ok(smallPlus5InProp.violations.some(v => v.kind === 'global_cst'))
+
+    // Invalid: XOR group violated (2 batteries selected)
+    const doubleBattery = validateUvrSelection(uvr, [
+        'ft_c_frame_small',
+        'ft_c_cover_small',
+        'ft_c_batt_small',
+        'ft_c_batt_medium',
+        'ft_c_prop_small'
+    ])
+    assert.equal(doubleBattery.valid, false)
+    assert.ok(doubleBattery.violations.some(v => v.kind === 'group_xor'))
+})
+
+test('Immutable UVR authoring helpers build valid 3-tier models and export UVL', () => {
+    let doc: CustomLDrawDocument = { version: 2, rootName: 'demo.ldr', parts: [], submodels: [] }
+    doc = addUvrFeatureNode(doc, { desc: 'mount', presence: 'mandatory', nature: 'abstract', groupLogic: 'xor' })
+    doc = addUvrFeatureNode(doc, { desc: 'mount_a', presence: 'derived', nature: 'concrete', parentFeatureId: 'ft_ma_xor_mount' })
+    doc = addUvrFeatureNode(doc, { desc: 'mount_b', presence: 'derived', nature: 'concrete', parentFeatureId: 'ft_ma_xor_mount' })
+    doc = updateUvrFeatureConstraints(doc, 'ft_c_mount_a', [{ type: 'EXCL', targets: ['ft_c_mount_b'] }])
+    doc = createUvrPartModule(doc, 'bracket_a', [
+        { id: 'b1', name: '3001.dat', color: '4', position: { x: 0, y: 0, z: 0 }, orientation: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] }
+    ])
+    doc = assignPartModuleToFeature(doc, 'ft_c_mount_a', 'pt_bracket_a')
+    doc = upsertUvrGlobalConstraint(doc, 'no_conflict', '!(ft_c_mount_a & ft_c_mount_b)')
+    doc = upsertUvrConfiguration(doc, 'standard', ['ft_c_mount_a'])
+
+    const uvr = parseUvrModel(doc)
+    assert.equal(uvr.configurations.length, 1)
+    assert.equal(uvr.parts['pt_bracket_a']?.usedByFeatures.includes('ft_c_mount_a'), true)
+    assert.equal(validateUvrSelection(uvr, 'ct_standard').valid, true)
+
+    const uvl = exportUvrToUvl(uvr)
+    assert.ok(uvl.includes('features'))
+    assert.ok(uvl.includes('alternative'))
+    assert.ok(uvl.includes('constraints'))
+})
+
+test('Modular Automation Cell 150% UVR validates 6 industrial variants, _or groups, and constraints', () => {
+    const doc = createModularAutomationCellUvrDocument()
+    const uvr = parseUvrModel(doc)
+
+    assert.equal(uvr.isUvrModel, true)
+    assert.equal(uvr.is150Percent, true)
+    assert.ok(doc.submodels.length >= 24, `expected >= 24 submodels, got ${doc.submodels.length}`)
+    assert.equal(uvr.configurations.length, 6)
+    assert.equal(Object.keys(uvr.parts).length, 12)
+    assert.equal(uvr.globalConstraints.length, 3)
+
+    // All 6 industrial configurations derive cleanly into 100% models
+    for (const cfg of uvr.configurations) {
+        const derived = deriveUvrVariant(uvr, cfg.id)
+        assert.equal(derived.validation.valid, true, `${cfg.id} should be valid`)
+        assert.equal(derived.validation.violations.length, 0)
+        const reparsed = parseUvrModel(derived.ldrawText)
+        assert.equal(reparsed.is150Percent, false)
+    }
+
+    // _or group allows 1, 2, or 3 sensor selections, rejects 0 selections
+    const twoSensors = validateUvrSelection(uvr, [
+        'ft_c_gantry_compact',
+        'ft_c_tool_gripper',
+        'ft_c_sens_curtain',
+        'ft_c_sens_vision',
+        'ft_c_psu_24v'
+    ])
+    assert.equal(twoSensors.valid, true)
+    assert.equal(twoSensors.bom.find(item => item.moduleId === 'pt_light_curtain')?.instances, 2)
+
+    const zeroSensors = validateUvrSelection(uvr, [
+        'ft_c_gantry_compact',
+        'ft_c_tool_gripper',
+        'ft_c_psu_24v'
+    ])
+    assert.equal(zeroSensors.valid, false)
+    assert.ok(zeroSensors.violations.some(v => v.kind === 'group_or'))
+
+    // Spindle without torque transducer violates both local REQ and global constraint
+    const spindleWithoutTorque = validateUvrSelection(uvr, [
+        'ft_c_gantry_compact',
+        'ft_c_tool_spindle',
+        'ft_c_sens_curtain',
+        'ft_c_psu_24v'
+    ])
+    assert.equal(spindleWithoutTorque.valid, false)
+    assert.ok(spindleWithoutTorque.violations.some(v => v.kind === 'local_req'))
+    assert.ok(spindleWithoutTorque.violations.some(v => v.kind === 'global_cst'))
+
+    // Compact gantry with 48V PSU violates EXCL
+    const compactWith48V = validateUvrSelection(uvr, [
+        'ft_c_gantry_compact',
+        'ft_c_tool_gripper',
+        'ft_c_sens_curtain',
+        'ft_c_psu_48v'
+    ])
+    assert.equal(compactWith48V.valid, false)
+    assert.ok(compactWith48V.violations.some(v => v.kind === 'local_excl'))
+})
+
+test('UVR validation detects cyclic feature hierarchies safely without stack overflow', () => {
+    const cyclicDoc: CustomLDrawDocument = {
+        version: 2,
+        rootName: 'cyclic.ldr',
+        parts: [
+            {
+                id: 'r1',
+                name: 'ft_ma_cycle_a.ldr',
+                submodel: 'ft_ma_cycle_a.ldr',
+                color: '16',
+                position: { x: 0, y: 0, z: 0 },
+                orientation: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+            }
+        ],
+        submodels: [
+            {
+                name: 'ft_ma_cycle_a.ldr',
+                parts: [
+                    {
+                        id: 'r2',
+                        name: 'ft_ma_cycle_b.ldr',
+                        submodel: 'ft_ma_cycle_b.ldr',
+                        color: '16',
+                        position: { x: 0, y: 0, z: 0 },
+                        orientation: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+                    }
+                ]
+            },
+            {
+                name: 'ft_ma_cycle_b.ldr',
+                parts: [
+                    {
+                        id: 'r3',
+                        name: 'ft_ma_cycle_a.ldr',
+                        submodel: 'ft_ma_cycle_a.ldr',
+                        color: '16',
+                        position: { x: 0, y: 0, z: 0 },
+                        orientation: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+                    }
+                ]
+            }
+        ]
+    }
+    const parsed = parseUvrModel(cyclicDoc)
+    const validation = validateUvrSelection(parsed, [])
+    assert.equal(validation.valid, false)
+    assert.ok(validation.violations.some(v => v.kind === 'cycle_detected'))
+})
+
+test('Three-way delta merge preserves 150% UVR validity and updates derived variants on FPV Drone', () => {
+    const baseDoc = createFpvDroneUvrDocument()
+
+    // Base ops establish common ancestor edits
+    const baseOp1 = new ColorOperation('op-base-col', 'u1', '0.1.0', 100, ['fc-pcb'], ['72'], '71')
+    const baseOp2 = new MoveOperation('op-base-mov', 'u1', '0.1.0', 200, ['cov-sm-tile'], new Vector3(0, -2, 0))
+
+    // Branch A modifies shared cov-sm-tile color + inserts camera brick into pt_cover_sm
+    const branchAConflict = new ColorOperation('op-a-col', 'u1', '0.2.0', 300, ['cov-sm-tile'], ['9'], '4')
+    const branchACompat = new InsertOperation(
+        'op-a-cam',
+        'u1',
+        '0.2.0',
+        310,
+        ['cam-fpv-1'],
+        ['3024.dat'],
+        ['0'],
+        [new Vector3(0, -16, 20)],
+        [new Euler(0, 0, 0)]
+    )
+
+    // Branch B modifies the SAME cov-sm-tile color (conflict!) + inserts GPS brick
+    const branchBConflict = new ColorOperation('op-b-col', 'u2', '0.3.0', 320, ['cov-sm-tile'], ['9'], '14')
+    const branchBCompat = new InsertOperation(
+        'op-b-gps',
+        'u2',
+        '0.3.0',
+        330,
+        ['gps-mod-1'],
+        ['3070b.dat'],
+        ['14'],
+        [new Vector3(0, -16, -20)],
+        [new Euler(0, 0, 0)]
+    )
+
+    const plan = createMergePlan([
+        [baseOp1, baseOp2],
+        [baseOp1, baseOp2, branchAConflict, branchACompat],
+        [baseOp1, baseOp2, branchBConflict, branchBCompat]
+    ])
+    assert.equal(plan.baseCount, 2)
+    assert.equal(plan.conflicts.length, 1)
+    assert.deepEqual(plan.conflicts[0].partIds, ['cov-sm-tile'])
+
+    // Choose Branch B color while keeping both compatible additions
+    const resolved = resolveMergeConflict(plan, plan.conflicts[0].conflictId, ['op-b-col'])
+    const finalized = finalizeMergedOperations(resolved, 'u1', '0.4.0')
+    assert.ok(finalized.some(op => op.operationId === 'op-b-col'))
+    assert.ok(finalized.some(op => op.operationId === 'op-a-cam'))
+    assert.ok(finalized.some(op => op.operationId === 'op-b-gps'))
+    assert.equal(finalized.some(op => op.operationId === 'op-a-col'), false)
+
+    const mergedDoc = applyOperationsToCustomDocument(baseDoc, finalized, 'pt_cover_sm.ldr')
+    const mergedUvr = parseUvrModel(mergedDoc)
+    assert.equal(mergedUvr.isUvrModel, true)
+    assert.equal(mergedUvr.is150Percent, true)
+
+    // Verify all 3 FPV configurations still derive validly and reflect merged changes
+    for (const cfgId of ['ct_ultralight', 'ct_freestyle', 'ct_long-range']) {
+        const derived = deriveUvrVariant(mergedUvr, cfgId)
+        assert.equal(derived.validation.valid, true, `${cfgId} must remain valid after merge`)
+    }
+    const ultralight = deriveUvrVariant(mergedUvr, 'ct_ultralight')
+    const coverSub = ultralight.derivedDocument.submodels.find(s => s.name === 'pt_cover_sm.ldr')
+    assert.ok(coverSub)
+    assert.equal(coverSub.parts.find(p => p.id === 'cov-sm-tile')?.color, '14')
+    assert.equal(coverSub.parts.find(p => p.id === 'cov-sm-tile')?.position.y, -10)
+    assert.ok(coverSub.parts.some(p => p.id === 'cam-fpv-1'))
+    assert.ok(coverSub.parts.some(p => p.id === 'gps-mod-1'))
+})
+
+test('Three-way delta merge updates Modular Automation Cell 150% across all 6 variants and exports valid UVL', () => {
+    const baseDoc = createModularAutomationCellUvrDocument()
+    const baseOp = new ColorOperation('ac-base-c1', 'u1', '0.1.0', 100, ['ac-base-1'], ['72'], '71')
+    const branchAOp = new MoveOperation('ac-a-m1', 'u1', '0.2.0', 200, ['ac-gr-body'], new Vector3(0, 8, 0))
+    const branchBOp = new MoveOperation('ac-b-m1', 'u2', '0.3.0', 210, ['ac-gr-body'], new Vector3(0, 12, 0))
+    const branchBNew = new InsertOperation(
+        'ac-b-ins',
+        'u2',
+        '0.3.0',
+        220,
+        ['ac-beac-1'],
+        ['4073.dat'],
+        ['4'],
+        [new Vector3(0, -16, 0)],
+        [new Euler(0, 0, 0)]
+    )
+
+    const plan = createMergePlan([
+        [baseOp],
+        [baseOp, branchAOp],
+        [baseOp, branchBOp, branchBNew]
+    ])
+    assert.equal(plan.conflicts.length, 1)
+    assert.deepEqual(plan.conflicts[0].partIds, ['ac-gr-body'])
+
+    const resolved = resolveMergeConflict(plan, plan.conflicts[0].conflictId, ['ac-a-m1'])
+    const finalized = finalizeMergedOperations(resolved, 'u1', '0.4.0')
+    const mergedDoc = applyOperationsToCustomDocument(baseDoc, finalized, 'pt_cell_base_plate.ldr')
+    const mergedUvr = parseUvrModel(mergedDoc)
+
+    for (const cfg of mergedUvr.configurations) {
+        const derived = deriveUvrVariant(mergedUvr, cfg.id)
+        assert.equal(derived.validation.valid, true, `${cfg.id} must derive after merge`)
+    }
+    const uvl = exportUvrToUvl(mergedUvr)
+    assert.ok(uvl.includes('ft_ma_or_sensor_suite {abstract}'))
+    assert.ok(uvl.includes('        or'))
+    assert.ok(uvl.includes('ft_c_tool_spindle => ft_c_sens_torque'))
+})
+
+test('All UVR template parts and submodels have invertible 3x3 orientation matrices (det != 0)', () => {
+    for (const doc of [createFpvDroneUvrDocument(), createModularAutomationCellUvrDocument()]) {
+        const allParts = [...doc.parts, ...doc.submodels.flatMap(s => s.parts)]
+        for (const p of allParts) {
+            const [a, b, c, d, e, f, g, h, i] = orientationToRowMajorMatrix3(p.orientation)
+            const det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
+            assert.ok(Math.abs(det) > 0.99, `Singular orientation matrix on ${doc.rootName}/${p.id}: det=${det}`)
+        }
+    }
+})
+
+test('RotateOperation rotates tilted parts around model Y axis and keeps multi-part pivot invariant on undo/redo', async () => {
+    const loader = createMockLoader()
+    const model = createEditorTestScene()
+
+    const ins1 = new InsertOperation('i1', 'u1', '0.1.0', 100, ['p1'], ['3001.dat'], ['4'], [new Vector3(0, 0, 0)], [new Euler(Math.PI / 4, 0, 0)])
+    const ins2 = new InsertOperation('i2', 'u1', '0.1.0', 101, ['p2'], ['3005.dat'], ['14'], [new Vector3(60, 0, 20)], [new Euler(0, 0, 0)])
+    await ins1.redo(model, loader)
+    await ins2.redo(model, loader)
+
+    const p1 = model.children.find(c => c.userData['id'] === 'p1')
+    const p2 = model.children.find(c => c.userData['id'] === 'p2')
+    assert.ok(p1 && p2)
+    const p1PosBefore = p1.position.clone()
+    const p2PosBefore = p2.position.clone()
+    const p1QuatBefore = p1.quaternion.clone()
+
+    const rotOp = new RotateOperation('r1', 'u1', '0.1.0', 200, ['p1', 'p2'], undefined, Math.PI / 4)
+    await rotOp.redo(model)
+
+    const expectedWorldYQuat = p1QuatBefore.clone().premultiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI / 4))
+    assert.ok(Math.abs(Math.abs(p1.quaternion.dot(expectedWorldYQuat)) - 1) < 1e-6, 'Tilted part must rotate around model Y axis')
+
+    await rotOp.undo(model)
+    assert.ok(p1.position.distanceTo(p1PosBefore) < 1e-5, 'p1 position must return cleanly after undo')
+    assert.ok(p2.position.distanceTo(p2PosBefore) < 1e-5, 'p2 position must return cleanly after undo')
+    assert.ok(Math.abs(Math.abs(p1.quaternion.dot(p1QuatBefore)) - 1) < 1e-6, 'p1 orientation must return cleanly after undo')
+
+    const serialized = JSON.stringify([rotOp])
+    const reparsed = await parseCustomLDrawDelta(serialized)
+    assert.ok(reparsed[0] instanceof RotateOperation)
+    assert.ok((reparsed[0] as RotateOperation).center instanceof Vector3)
 })

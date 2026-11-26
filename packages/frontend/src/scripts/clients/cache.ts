@@ -65,10 +65,21 @@ const VERSIONS_CACHE: Index<Index<boolean>> = {}
 
 // Helper
 
+let BATCH_DEPTH = 0
+const PENDING_PARENT_NOTIFIES = new Map<unknown, Map<string, () => void>>()
+
 function notify<T>(callbacks: Index<Callback<T>[]>, id: string, value: T) {
     for (const callback of callbacks[id] || []) {
         callback(value)
     }
+}
+function enqueueParentNotify<T>(childCallbacks: Index<Callback<T>[]>, parentId: string, emit: () => void) {
+    let bucket = PENDING_PARENT_NOTIFIES.get(childCallbacks)
+    if (!bucket) {
+        bucket = new Map<string, () => void>()
+        PENDING_PARENT_NOTIFIES.set(childCallbacks, bucket)
+    }
+    bucket.set(parentId, emit)
 }
 function update<T extends Entity>(entityCache: Index<T>, childCache: Index<Index<boolean>>, entityCallbacks: Index<Callback<T>[]>, childCallbacks: Index<Callback<T[]>[]>, entityId: string, parentId: string, value: T) {
     if (!(entityId in entityCache) || entityCache[entityId].updated < value.updated) {
@@ -83,7 +94,12 @@ function update<T extends Entity>(entityCache: Index<T>, childCache: Index<Index
         // Notify callbacks
         notify(entityCallbacks, entityId, value)
         if (parentId) {
-            notify(childCallbacks, parentId, resolve(entityCache, childCache, parentId))
+            const emitParent = () => notify(childCallbacks, parentId, resolve(entityCache, childCache, parentId))
+            if (BATCH_DEPTH > 0) {
+                enqueueParentNotify(childCallbacks, parentId, emitParent)
+            } else {
+                emitParent()
+            }
         }
     }
     return entityCache[entityId]
@@ -94,8 +110,22 @@ function clear<T>(cache: Index<T>) {
     }
 }
 function putAll<T>(entities: T[], putOne: Put<T>) {
-    for (const entity of entities || []) {
-        putOne(entity)
+    BATCH_DEPTH++
+    try {
+        for (const entity of entities || []) {
+            putOne(entity)
+        }
+    } finally {
+        BATCH_DEPTH--
+        if (BATCH_DEPTH === 0 && PENDING_PARENT_NOTIFIES.size > 0) {
+            const buckets = Array.from(PENDING_PARENT_NOTIFIES.values())
+            PENDING_PARENT_NOTIFIES.clear()
+            for (const bucket of buckets) {
+                for (const emit of bucket.values()) {
+                    emit()
+                }
+            }
+        }
     }
 }
 function subscribe<T>(index: Index<Callback<T>[]>, id: string, callback: Callback<T>) {
@@ -105,7 +135,10 @@ function subscribe<T>(index: Index<Callback<T>[]>, id: string, callback: Callbac
     index[id].push(callback)
     return () => {
         if (id in index) {
-            index[id].splice(index[id].indexOf(callback), 1)
+            const callbackIndex = index[id].indexOf(callback)
+            if (callbackIndex !== -1) {
+                index[id].splice(callbackIndex, 1)
+            }
         }
     }
 }
@@ -161,7 +194,13 @@ export const CacheAPI = {
         return PUBLIC_JWK_REQUEST
     },
     async loadFile(fileId: string) {
-        return FILE_REQUEST[fileId] || (FILE_REQUEST[fileId] = FileClient.getFile(fileId))
+        if (!FILE_REQUEST[fileId]) {
+            FILE_REQUEST[fileId] = FileClient.getFile(fileId).catch(error => {
+                delete FILE_REQUEST[fileId]
+                throw error
+            })
+        }
+        return FILE_REQUEST[fileId]
     },
 
     // Get entity

@@ -14,10 +14,10 @@ const protocol = location.protocol == 'http:' ? 'ws' : 'wss'
 const hostname = location.hostname
 const port = parseInt(location.port)
 const path = '/mqtt'
-const clientId = `productboard-frontend-${shortid()}`
 
 function init() {
     const username = localStorage.getItem('jwt')
+    const clientId = `productboard-frontend-${shortid()}`
     
     // Connect client
     client = connect({ protocol, hostname, port, path, clientId, username })
@@ -62,7 +62,10 @@ function subscribe<T>(topic: string, handler: (topic: string, object: T) => void
     return () => {
         if (topic in handlers) {
             // Unregister handler
-            handlers[topic].splice(handlers[topic].indexOf(handler), 1)
+            const handlerIdx = handlers[topic].indexOf(handler)
+            if (handlerIdx !== -1) {
+                handlers[topic].splice(handlerIdx, 1)
+            }
             // Unsubscribe topic if no more handlers and connected
             if (handlers[topic].length == 0) {
                 delete handlers[topic]

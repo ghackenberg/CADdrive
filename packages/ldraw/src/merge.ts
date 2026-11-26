@@ -1,5 +1,15 @@
+import { Euler, Matrix4 } from 'three'
+
+import { CustomLDrawDocument, CustomLDrawModelPart, orientationToRowMajorMatrix3 } from './custom'
 import { selectCleanup } from './main'
-import { AbstractOperation, ColorOperation, DeleteOperation } from './operation'
+import {
+    AbstractOperation,
+    ColorOperation,
+    DeleteOperation,
+    InsertOperation,
+    MoveOperation,
+    RotateOperation
+} from './operation'
 
 export interface VersionLike {
     versionId: string
@@ -361,4 +371,133 @@ export function finalizeMergedOperations(plan: MergePlan, userId: string, target
         lastPatch = currentPatch
         return cloned
     })
+}
+
+function eulerToLDrawOrientation(rot: Euler): number[] {
+    const mat = new Matrix4().makeRotationFromEuler(rot)
+    mat.transpose()
+    return mat.elements.slice()
+}
+
+function rotateOrientationY(orientation: number[], angle: number): number[] {
+    const [a, b, c, d, e, f, g, h, i] = orientationToRowMajorMatrix3(orientation)
+    const current = new Matrix4().set(
+        a, b, c, 0,
+        d, e, f, 0,
+        g, h, i, 0,
+        0, 0, 0, 1
+    )
+    const rotY = new Matrix4().makeRotationY(angle)
+    current.premultiply(rotY)
+    current.transpose()
+    return current.elements.slice()
+}
+
+function visitDocumentParts(
+    doc: CustomLDrawDocument,
+    visitor: (part: CustomLDrawModelPart, container: CustomLDrawModelPart[], index: number) => boolean | void
+): void {
+    const walk = (arr: CustomLDrawModelPart[]) => {
+        for (let idx = 0; idx < arr.length; idx++) {
+            const keepGoing = visitor(arr[idx], arr, idx)
+            if (keepGoing === false) {
+                return
+            }
+        }
+    }
+    walk(doc.parts)
+    for (const sub of doc.submodels) {
+        walk(sub.parts)
+    }
+}
+
+export function applyOperationsToCustomDocument(
+    baseDoc: CustomLDrawDocument,
+    operations: AbstractOperation[],
+    targetSubmodel?: string
+): CustomLDrawDocument {
+    const doc: CustomLDrawDocument = {
+        version: 2,
+        ...(baseDoc.rootName ? { rootName: baseDoc.rootName } : {}),
+        parts: baseDoc.parts.map(p => ({ ...p, position: { ...p.position }, orientation: [...p.orientation] })),
+        submodels: baseDoc.submodels.map(sub => ({
+            name: sub.name,
+            ...(sub.comments ? { comments: [...sub.comments] } : {}),
+            parts: sub.parts.map(p => ({ ...p, position: { ...p.position }, orientation: [...p.orientation] }))
+        }))
+    }
+    const submodelNames = new Set(doc.submodels.map(s => s.name))
+    const insertTarget = targetSubmodel
+        ? doc.submodels.find(s => s.name === targetSubmodel)?.parts || doc.parts
+        : doc.parts
+
+    for (const op of operations) {
+        if (op.type === 'insert') {
+            const ins = op as InsertOperation
+            for (let i = 0; i < ins.id.length; i++) {
+                const partId = ins.id[i]
+                const partName = ins.part[i]
+                const pos = ins.position[i]
+                const rot = ins.rotation[i]
+                const isSub = submodelNames.has(partName)
+                const entry: CustomLDrawModelPart = {
+                    id: partId,
+                    name: partName,
+                    color: ins.color[i] || '16',
+                    position: { x: pos?.x ?? 0, y: pos?.y ?? 0, z: pos?.z ?? 0 },
+                    orientation: rot ? eulerToLDrawOrientation(rot) : [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+                    ...(isSub ? { submodel: partName } : {})
+                }
+                let replaced = false
+                visitDocumentParts(doc, (part, container, idx) => {
+                    if (part.id === partId) {
+                        container[idx] = entry
+                        replaced = true
+                        return false
+                    }
+                    return true
+                })
+                if (!replaced) {
+                    insertTarget.push(entry)
+                }
+            }
+        } else if (op.type === 'move') {
+            const mov = op as MoveOperation
+            const idSet = new Set(mov.id)
+            visitDocumentParts(doc, part => {
+                if (idSet.has(part.id)) {
+                    part.position = {
+                        x: part.position.x + mov.movement.x,
+                        y: part.position.y + mov.movement.y,
+                        z: part.position.z + mov.movement.z
+                    }
+                }
+            })
+        } else if (op.type === 'rotate') {
+            const rot = op as RotateOperation
+            const idSet = new Set(rot.id)
+            visitDocumentParts(doc, part => {
+                if (idSet.has(part.id)) {
+                    part.orientation = rotateOrientationY(part.orientation, rot.rotation)
+                }
+            })
+        } else if (op.type === 'color change') {
+            const col = op as ColorOperation
+            const idSet = new Set(col.id)
+            visitDocumentParts(doc, part => {
+                if (idSet.has(part.id)) {
+                    part.color = col.newcolor
+                }
+            })
+        } else if (op.type === 'delete') {
+            const del = op as DeleteOperation
+            const idSet = new Set(del.id)
+            doc.parts = doc.parts.filter(p => !idSet.has(p.id))
+            for (const sub of doc.submodels) {
+                sub.parts = sub.parts.filter(p => !idSet.has(p.id))
+            }
+        }
+    }
+
+    return doc
 }

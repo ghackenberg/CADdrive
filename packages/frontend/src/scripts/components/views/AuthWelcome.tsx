@@ -4,14 +4,13 @@ import { Redirect } from 'react-router-dom'
 import { AuthContext } from '../../contexts/Auth'
 import { UserContext } from '../../contexts/User'
 import { useAsyncHistory } from '../../hooks/history'
-import { DESKTOP } from '../../platform'
 import { LegalFooter } from '../snippets/LegalFooter'
 
 import AuthIcon from '/src/images/auth.png'
 
 export const AuthWelcomeView = () => {
     
-    const { go } = useAsyncHistory()
+    const { replace } = useAsyncHistory()
 
     // CONTEXTS
 
@@ -23,7 +22,9 @@ export const AuthWelcomeView = () => {
     async function handleSubmit(event: React.UIEvent) {
         event.preventDefault()
         setContextUser(authContextUser)
-        await go(DESKTOP ? -6 : -5) // [download,] picture, name, consent, email, root
+        const returnTo = sessionStorage.getItem('authReturnTo')
+        sessionStorage.removeItem('authReturnTo')
+        await replace(returnTo && !returnTo.startsWith('/auth') ? returnTo : '/products')
     }
 
     return (

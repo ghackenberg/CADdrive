@@ -1,0 +1,52 @@
+/* ProductVersion responsive header & Phase-2 badge/action slots */
+
+main.view.product-version > div > div.header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    padding-top: 0.75rem;
+    padding-bottom: 0.5rem;
+}
+
+main.view.product-version > div > div.header > a.button {
+    margin: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    min-height: 2.5rem;
+    white-space: nowrap;
+}
+
+main.view.product-version > div > div.header > a.button > span.badge {
+    margin-top: 0;
+    margin-bottom: 0;
+}
+
+main.view.product-version span.version-extra-badges {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+    margin-right: 0.65rem;
+    vertical-align: middle;
+}
+
+@media screen and (max-width: 64em) {
+    main.view.product-version > div > div.header > a.button {
+        min-height: 2.75rem;
+    }
+}
+
+@media screen and (max-width: 45em) {
+    main.view.product-version > div > div.header {
+        gap: 0.5rem;
+    }
+
+    main.view.product-version > div > div.header > a.button {
+        flex: 1 1 auto;
+        min-width: 0;
+        text-align: center;
+    }
+}

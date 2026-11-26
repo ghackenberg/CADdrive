@@ -78,20 +78,26 @@ async function bootstrap() {
 async function fix() {
     console.log(new Date(), 'Fixing version images (if necessary)')
     
-    const versions = await Database.get().versionRepository.findBy({ deleted: IsNull(), imageType: IsNull() })
+    const versions = await Database.get().versionRepository.findBy({ deleted: IsNull() })
     for (const version of versions) {
+        const imagePath = `./uploads/${version.versionId}.png`
+        if (version.imageType && existsSync(imagePath)) {
+            continue
+        }
+        const file = `./uploads/${version.versionId}.${version.modelType}`
+        if (!existsSync(file)) {
+            if (!version.imageType) {
+                console.warn(new Date(), 'Skipping version preview render; model file missing:', file)
+            }
+            continue
+        }
         try {
-            console.warn(new Date(), 'Version image does not exist. Rendering it!', version.productId, version.versionId)
-            const file = `./uploads/${version.versionId}.${version.modelType}`
+            console.warn(new Date(), 'Version image missing on disk. Rendering it!', version.productId, version.versionId)
             if (version.modelType == 'glb') {
                 const model = readFileSync(file)
                 const image = await renderGlb(model, 1000, 1000)
                 await updateImage(version.productId, version.versionId, image)
-            } else if (version.modelType == 'ldr') {
-                const model = readFileSync(file, 'utf-8')
-                const image = await renderLDraw(model, 1000, 1000)
-                await updateImage(version.productId, version.versionId, image)
-            } else if (version.modelType == 'mpd') {
+            } else if (version.modelType == 'ldr' || version.modelType == 'mpd') {
                 const model = readFileSync(file, 'utf-8')
                 const image = await renderLDraw(model, 1000, 1000)
                 await updateImage(version.productId, version.versionId, image)
@@ -100,7 +106,7 @@ async function fix() {
                 const image = await renderCustomLDraw(model, 1000, 1000)
                 await updateImage(version.productId, version.versionId, image)
             } else {
-                console.error(new Date(), 'Version model type not supported:', version.modelType)
+                console.warn(new Date(), 'Version model type not supported for server-side render:', version.modelType)
             }
         } catch (e) {
             console.error(new Date(), 'Could not render version image', e)

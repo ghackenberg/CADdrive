@@ -80,7 +80,7 @@ Gemäß Strict-PII- und RBAC-Best-Practices werden öffentlich/teamweit sichtbar
 
 ### 3.2 `packages/functions` (`caddrive-functions`, Node 24 / Cloud Functions v2)
 - **HTTPS (`europe-west3`):**
-  - `requestEmailOtp`: 6-stelliger OTP-Code (in `dev`/Emulator für `demo@caddrive.com` = `000000`), gehasht in `authOtpTokens/{tokenId}`, Versand via MJML + Nodemailer (`mail.mentawise.com:465` TLS; Zugangsdaten `SMTP_USER`/`SMTP_PASS` via Cloud Secret Manager `defineSecret`, Host/Port/From über `defineString`/`defineInt`/`defineBoolean` + `.env.<project>`, Fallback auf `jsonTransport` solange `SMTP_PASS` nicht gesetzt ist).
+  - `requestEmailOtp`: 6-stelliger OTP-Code (in `dev`/Emulator für `demo@caddrive.com` = `000000`), gehasht in `authOtpTokens/{tokenId}`, Versand via MJML + Nodemailer (`mentawise.com:465` TLS; Absender/Benutzer `mail@caddrive.com`; Zugangsdaten `SMTP_USER`/`SMTP_PASS` via Cloud Secret Manager `defineSecret`, Host/Port/Secure/From über `defineString`/`defineInt`/`defineBoolean` + `.env.<project>`, Fallback auf `jsonTransport` solange `SMTP_PASS` nicht gesetzt ist).
   - `verifyEmailOtp`: Prüft Code (`max 3` Versuche, `10 min` TTL), erstellt/verknüpft Firebase Auth User mit deterministischer `uid == userId`, pflegt `users/{uid}` + `users_public/{uid}`, setzt Claim `{ admin }`, gibt `customToken` zurück.
 - **Firestore Trigger:**
   - `onUserWrite`: Synchronisiert `users_public/{userId}` (`name`, `nameLower`, `pictureId`, `updated`, `deleted`).

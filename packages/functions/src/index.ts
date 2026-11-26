@@ -20,6 +20,14 @@ import {
     validateUvrSelection
 } from 'productboard-ldraw'
 
+import {
+    DEFAULT_SMTP_FROM,
+    DEFAULT_SMTP_HOST,
+    DEFAULT_SMTP_PORT,
+    DEFAULT_SMTP_SECURE,
+    resolveSmtpSettings
+} from './smtp-config'
+
 setGlobalOptions({ region: 'europe-west3' })
 
 const SCHEMA_VERSION = 1
@@ -56,22 +64,22 @@ function isDevOrEmulator(): boolean {
 const smtpUserSecret = defineSecret('SMTP_USER')
 const smtpPassSecret = defineSecret('SMTP_PASS')
 const smtpHostParam = defineString('SMTP_HOST', {
-    default: 'mail.mentawise.com',
+    default: DEFAULT_SMTP_HOST,
     label: 'SMTP Host',
-    description: 'Mail server hostname (mail.mentawise.com)'
+    description: 'Mail server hostname (mentawise.com)'
 })
 const smtpPortParam = defineInt('SMTP_PORT', {
-    default: 465,
+    default: DEFAULT_SMTP_PORT,
     label: 'SMTP Port',
     description: 'SMTP port (465 TLS/SSL)'
 })
 const smtpSecureParam = defineBoolean('SMTP_SECURE', {
-    default: true,
+    default: DEFAULT_SMTP_SECURE,
     label: 'SMTP Implicit TLS',
     description: 'true for port 465 TLS/SSL, false for port 587 STARTTLS'
 })
 const smtpFromParam = defineString('SMTP_FROM', {
-    default: 'info@mentawise.com',
+    default: DEFAULT_SMTP_FROM,
     label: 'SMTP From Address',
     description: 'Sender email address for OTP and notification mails'
 })
@@ -93,17 +101,15 @@ function getAppBaseUrl(): string {
 let transporterPromise: Promise<Transporter> | null = null
 
 function getSmtpSettings() {
-    const host = (smtpHostParam.value() || process.env['SMTP_HOST'] || '').trim()
-    const port = smtpPortParam.value() || Number(process.env['SMTP_PORT'] || 465)
-    const secure = process.env['SMTP_SECURE'] !== undefined
-        ? process.env['SMTP_SECURE'] === 'true'
-        : smtpSecureParam.value()
-    const from = (smtpFromParam.value() || process.env['SMTP_FROM'] || 'info@mentawise.com').trim()
     const inEmulatorWithoutSecret = process.env['FUNCTIONS_EMULATOR'] === 'true' && process.env['SMTP_USER'] === undefined
-    const user = (inEmulatorWithoutSecret ? '' : (smtpUserSecret.value() || process.env['SMTP_USER'] || '')).trim()
-    const rawPass = inEmulatorWithoutSecret ? '' : (smtpPassSecret.value() || process.env['SMTP_PASS'] || '')
-    const pass = rawPass && rawPass !== '__UNSET__' ? rawPass : ''
-    return { host, port, secure, from, user, pass }
+    return resolveSmtpSettings({
+        hostParam: smtpHostParam.value(),
+        portParam: smtpPortParam.value(),
+        secureParam: smtpSecureParam.value(),
+        fromParam: smtpFromParam.value(),
+        userSecret: inEmulatorWithoutSecret ? '' : smtpUserSecret.value(),
+        passSecret: inEmulatorWithoutSecret ? '' : smtpPassSecret.value()
+    })
 }
 
 async function getTransporter(): Promise<Transporter> {

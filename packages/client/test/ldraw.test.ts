@@ -3,6 +3,7 @@ import { test } from 'node:test'
 
 import { FirebaseRuntime, setFirebaseRuntimeForTesting } from '../src/firebase'
 import {
+    hasLDrawIndexLoaded,
     hasLDrawPartThumbnailSync,
     resolveLDrawPartUrlSync,
     resolveLDrawStoragePathSync,
@@ -60,6 +61,15 @@ test('resolveLDrawPartUrlSync avoids double parts/ prefix and normalizes casing 
             'https://firebasestorage.googleapis.com/v0/b/caddrive-prod.firebasestorage.app/o/ldraw-library%2Fassets%2Fp%2F48%2F4-4cyli.dat?alt=media'
         )
         assert.equal(
+            resolveLDrawPartUrlSync('./parts/./s/3005S01.DAT'),
+            'https://firebasestorage.googleapis.com/v0/b/caddrive-prod.firebasestorage.app/o/ldraw-library%2Fassets%2Fparts%2Fs%2F3005s01.dat?alt=media'
+        )
+        assert.equal(
+            resolveLDrawPartUrlSync('8\\4-4cyli.dat'),
+            'https://firebasestorage.googleapis.com/v0/b/caddrive-prod.firebasestorage.app/o/ldraw-library%2Fassets%2Fp%2F8%2F4-4cyli.dat?alt=media'
+        )
+        assert.equal(hasLDrawIndexLoaded(), false)
+        assert.equal(
             resolveLDrawPartUrlSync('models/Car.LDR'),
             'https://firebasestorage.googleapis.com/v0/b/caddrive-prod.firebasestorage.app/o/ldraw-library%2Fassets%2Fmodels%2Fcar.ldr?alt=media'
         )
@@ -96,6 +106,7 @@ test('resolveLDrawStoragePathSync and hasLDrawPartThumbnailSync work with compac
         assert.equal(resolveLDrawStoragePathSync('parts/parts/s/3005s01.dat'), 'ldraw-library/assets/parts/s/3005s01.dat')
         assert.equal(resolveLDrawStoragePathSync('3005.png'), 'ldraw-library/assets/parts/3005.png')
 
+        assert.equal(hasLDrawIndexLoaded(), true)
         assert.equal(hasLDrawPartThumbnailSync('3005'), true)
         assert.equal(hasLDrawPartThumbnailSync('3005.png'), true)
         assert.equal(hasLDrawPartThumbnailSync('3022'), false)

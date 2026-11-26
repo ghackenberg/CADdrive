@@ -101,13 +101,22 @@ export async function ensureLDrawIndex(): Promise<LDrawIndexManifest | null> {
     return manifestPromise
 }
 
+export function hasLDrawIndexLoaded(): boolean {
+    return Boolean(cachedManifest)
+}
+
 function normalizeLDrawRelativeInput(nameOrUrl: string): string {
     let clean = nameOrUrl
         .replace(/^\/rest\/parts\//i, '')
         .replace(/\\/g, '/')
+        .replace(/\/{2,}/g, '/')
         .trim()
         .replace(/^\/+/, '')
-    if (clean.toLowerCase().startsWith(`${DEFAULT_ASSET_PREFIX}/`)) {
+    clean = clean.replace(/^(?:\.\/)+/, '').replace(/\/\.\//g, '/')
+    const activePrefix = (cachedManifest?.assetPrefix || DEFAULT_ASSET_PREFIX).replace(/\/+$/, '').toLowerCase()
+    if (activePrefix && clean.toLowerCase().startsWith(`${activePrefix}/`)) {
+        clean = clean.slice(`${activePrefix}/`.length)
+    } else if (clean.toLowerCase().startsWith(`${DEFAULT_ASSET_PREFIX}/`)) {
         clean = clean.slice(`${DEFAULT_ASSET_PREFIX}/`.length)
     }
     let lowered = clean.toLowerCase()

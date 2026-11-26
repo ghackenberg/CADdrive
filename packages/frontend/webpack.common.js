@@ -109,6 +109,8 @@ export default {
     ],
     output: {
         path: resolve('public'),
-        filename: 'scripts/frontend/[name].js'
+        filename: 'scripts/frontend/[name].[contenthash:12].js',
+        chunkFilename: 'scripts/frontend/[id].[contenthash:12].js',
+        clean: true
     }
 }

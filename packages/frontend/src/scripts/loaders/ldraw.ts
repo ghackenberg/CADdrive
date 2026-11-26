@@ -2,7 +2,7 @@ import shortid from "shortid"
 import * as THREE from "three"
 import { LDrawLoader } from 'three/examples/jsm/loaders/LDrawLoader'
 
-import { CacheAPI, ensureLDrawIndex, resolveLDrawPartUrlSync } from 'productboard-client'
+import { CacheAPI, ensureFirebase, ensureLDrawIndex, getFirebaseRuntimeSync, hasLDrawIndexLoaded, resolveLDrawPartUrl, resolveLDrawPartUrlSync } from 'productboard-client'
 import { Model, parseLDrawSnippet, Parser } from "productboard-ldraw"
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -20,10 +20,10 @@ let materialLoadingPromise: Promise<void> | null = null
 
 export function loadMaterials(): Promise<void> {
     if (!materialLoadingPromise) {
-        materialLoadingPromise = ensureLDrawIndex()
-            .catch(() => null)
+        materialLoadingPromise = ensureFirebase()
             .then(async () => {
-                await LDRAW_LOADER.preloadMaterials(resolveLDrawPartUrlSync('LDConfig.ldr'))
+                const ldConfigUrl = await resolveLDrawPartUrl('LDConfig.ldr')
+                await LDRAW_LOADER.preloadMaterials(ldConfigUrl)
                 console.log('Materials loaded!')
             })
             .catch(error => {
@@ -235,5 +235,11 @@ async function parseModel(path: string, group: THREE.Group, context: Model, mode
 
 async function parseFull(data: string) {
     await loadMaterials()
+    if (!getFirebaseRuntimeSync()) {
+        await ensureFirebase()
+    }
+    if (!hasLDrawIndexLoaded()) {
+        await ensureLDrawIndex().catch(() => null)
+    }
     return parseLDrawSnippet(LDRAW_LOADER, data)
 }

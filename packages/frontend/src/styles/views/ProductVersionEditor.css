@@ -1944,3 +1944,625 @@ main.view.product-version-editor .uvr-global-info code {
         min-width: 2.75rem;
     }
 }
+
+/* Playful Kid-Friendly FEM Stability Simulation Panel */
+
+main.view.product-version-editor .fem-toolbar-btn {
+    position: relative;
+}
+
+main.view.product-version-editor .fem-toolbar-dot {
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 999px;
+    flex: 0 0 auto;
+    border: 1.5px solid #ffffff;
+}
+
+main.view.product-version-editor .fem-toolbar-dot.level-green {
+    background: #22c55e;
+}
+
+main.view.product-version-editor .fem-toolbar-dot.level-yellow {
+    background: #facc15;
+}
+
+main.view.product-version-editor .fem-toolbar-dot.level-red {
+    background: #ef4444;
+}
+
+main.view.product-version-editor .fem-selection-pin-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    min-height: 2.15rem;
+    padding: 0.25rem 0.6rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+main.view.product-version-editor .fem-selection-pin-btn svg.editor-icon {
+    width: 0.95rem;
+    height: 0.95rem;
+}
+
+main.view.product-version-editor .fem-panel {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    background: #f8fafc;
+}
+
+main.view.product-version-editor .fem-panel-intro {
+    padding: 0.55rem 0.7rem;
+    border-radius: 0.75rem;
+    background: linear-gradient(135deg, #eff6ff 0%, #f0fdf4 100%);
+    border: 1px solid #dbeafe;
+}
+
+main.view.product-version-editor .fem-intro-text {
+    margin: 0;
+    font-size: 0.82rem;
+    line-height: 1.38;
+    color: #1e293b;
+}
+
+main.view.product-version-editor .fem-empty-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.65rem;
+    padding: 0.85rem;
+    border-radius: 0.85rem;
+    border: 1px dashed #cbd5e1;
+    background: #ffffff;
+    color: #475569;
+    font-size: 0.82rem;
+    line-height: 1.4;
+}
+
+main.view.product-version-editor .fem-empty-card svg.editor-icon {
+    width: 1.6rem;
+    height: 1.6rem;
+    color: #2563eb;
+    flex: 0 0 auto;
+    margin-top: 0.1rem;
+}
+
+main.view.product-version-editor .fem-empty-card strong {
+    display: block;
+    color: #0f172a;
+    margin-bottom: 0.2rem;
+}
+
+main.view.product-version-editor .fem-empty-card p {
+    margin: 0;
+}
+
+main.view.product-version-editor .fem-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.65rem;
+    border-radius: 0.85rem;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+}
+
+main.view.product-version-editor .fem-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+main.view.product-version-editor .fem-section-title {
+    margin: 0;
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+main.view.product-version-editor .fem-hint-note {
+    margin: 0;
+    font-size: 0.76rem;
+    line-height: 1.35;
+    color: #64748b;
+}
+
+main.view.product-version-editor .fem-choice-grid {
+    display: grid;
+    gap: 0.45rem;
+}
+
+main.view.product-version-editor .fem-choice-grid.cols-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+main.view.product-version-editor .fem-choice-grid.cols-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+main.view.product-version-editor .fem-choice-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    padding: 0.55rem 0.4rem;
+    border-radius: 0.75rem;
+    border: 2px solid #e2e8f0;
+    background: #f8fafc;
+    color: #1e293b;
+    cursor: pointer;
+    text-align: center;
+    transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.12s ease;
+}
+
+main.view.product-version-editor .fem-choice-card:hover:not(:disabled) {
+    border-color: #93c5fd;
+    background: #eff6ff;
+}
+
+main.view.product-version-editor .fem-choice-card.active {
+    border-color: #2563eb;
+    background: #dbeafe;
+    color: #1e3a8a;
+    box-shadow: 0 2px 6px rgba(37, 99, 235, 0.18);
+}
+
+main.view.product-version-editor .fem-choice-card:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+main.view.product-version-editor .fem-load-card {
+    flex-direction: row;
+    justify-content: flex-start;
+    text-align: left;
+    gap: 0.5rem;
+    padding: 0.5rem 0.6rem;
+}
+
+main.view.product-version-editor .fem-choice-svg {
+    width: 1.95rem;
+    height: 1.95rem;
+    flex: 0 0 auto;
+}
+
+main.view.product-version-editor .fem-choice-copy {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.15rem;
+    min-width: 0;
+}
+
+main.view.product-version-editor .fem-choice-label {
+    font-size: 0.8rem;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+main.view.product-version-editor .fem-choice-sub {
+    font-size: 0.69rem;
+    line-height: 1.2;
+    color: #64748b;
+}
+
+main.view.product-version-editor .fem-choice-card.active .fem-choice-sub {
+    color: #1d4ed8;
+}
+
+main.view.product-version-editor .fem-weight-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.08rem 0.4rem;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.08);
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: #334155;
+}
+
+main.view.product-version-editor .fem-choice-card.active .fem-weight-pill {
+    background: #ffffff;
+    color: #1d4ed8;
+}
+
+main.view.product-version-editor .fem-link-btn {
+    border: 0;
+    background: transparent;
+    color: #2563eb;
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 0.1rem 0.25rem;
+}
+
+main.view.product-version-editor .fem-link-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+main.view.product-version-editor .fem-pin-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
+main.view.product-version-editor .fem-pin-selected-btn,
+main.view.product-version-editor .fem-picker-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    padding: 0.38rem 0.65rem;
+    border-radius: 0.6rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+main.view.product-version-editor .fem-picker-toggle {
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    color: #334155;
+}
+
+main.view.product-version-editor .fem-picker-toggle:hover:not(:disabled) {
+    background: #f1f5f9;
+}
+
+main.view.product-version-editor .fem-pin-selected-btn svg.editor-icon,
+main.view.product-version-editor .fem-picker-toggle svg.editor-icon,
+main.view.product-version-editor .fem-fixed-chip svg.editor-icon,
+main.view.product-version-editor .fem-part-chip svg.editor-icon {
+    width: 0.9rem;
+    height: 0.9rem;
+    flex: 0 0 auto;
+}
+
+main.view.product-version-editor .fem-fixed-chips,
+main.view.product-version-editor .fem-part-picker {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+
+main.view.product-version-editor .fem-part-picker {
+    max-height: 7.5rem;
+    overflow-y: auto;
+    padding: 0.4rem;
+    border-radius: 0.6rem;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+}
+
+main.view.product-version-editor .fem-fixed-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.22rem 0.4rem 0.22rem 0.55rem;
+    border-radius: 999px;
+    background: #dbeafe;
+    border: 1px solid #93c5fd;
+    color: #1e40af;
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+main.view.product-version-editor .fem-chip-remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    border: 0;
+    border-radius: 999px;
+    background: rgba(30, 64, 175, 0.14);
+    color: #1e40af;
+    cursor: pointer;
+    padding: 0;
+}
+
+main.view.product-version-editor .fem-chip-remove svg.editor-icon {
+    width: 0.75rem;
+    height: 0.75rem;
+}
+
+main.view.product-version-editor .fem-part-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    padding: 0.25rem 0.5rem;
+    border-radius: 999px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #334155;
+    font-size: 0.74rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+main.view.product-version-editor .fem-part-chip.fixed {
+    border-color: #2563eb;
+    background: #dbeafe;
+    color: #1e40af;
+}
+
+main.view.product-version-editor .fem-action-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+main.view.product-version-editor .fem-run-btn,
+main.view.product-version-editor .fem-stop-btn {
+    width: 100%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    min-height: 2.75rem;
+    border-radius: 0.8rem;
+    font-size: 0.94rem;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 3px 8px rgba(15, 23, 42, 0.12);
+}
+
+main.view.product-version-editor .fem-run-btn svg.editor-icon,
+main.view.product-version-editor .fem-stop-btn svg.editor-icon {
+    width: 1.1rem;
+    height: 1.1rem;
+}
+
+main.view.product-version-editor .fem-progress-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.75rem;
+    border-radius: 0.85rem;
+    background: #ffffff;
+    border: 1px solid #bfdbfe;
+}
+
+main.view.product-version-editor .fem-progress-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #1e3a8a;
+}
+
+main.view.product-version-editor .fem-progress-pct {
+    font-weight: 700;
+}
+
+main.view.product-version-editor .fem-progress-track {
+    width: 100%;
+    height: 0.65rem;
+    border-radius: 999px;
+    background: #e2e8f0;
+    overflow: hidden;
+}
+
+main.view.product-version-editor .fem-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #3b82f6 0%, #22c55e 100%);
+    transition: width 0.18s ease;
+}
+
+main.view.product-version-editor .fem-error-box {
+    padding: 0.65rem 0.75rem;
+    border-radius: 0.75rem;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #991b1b;
+    font-size: 0.81rem;
+    font-weight: 600;
+}
+
+main.view.product-version-editor .fem-verdict {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    padding: 0.75rem;
+    border-radius: 0.9rem;
+    border: 2px solid #e2e8f0;
+    background: #ffffff;
+}
+
+main.view.product-version-editor .fem-verdict.level-green {
+    border-color: #86efac;
+    background: #f0fdf4;
+}
+
+main.view.product-version-editor .fem-verdict.level-yellow {
+    border-color: #fde047;
+    background: #fefce8;
+}
+
+main.view.product-version-editor .fem-verdict.level-red {
+    border-color: #fca5a5;
+    background: #fef2f2;
+}
+
+main.view.product-version-editor .fem-verdict-top {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+}
+
+main.view.product-version-editor .fem-ampel {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    padding: 0.25rem;
+    border-radius: 0.55rem;
+    background: #1e293b;
+    flex: 0 0 auto;
+}
+
+main.view.product-version-editor .fem-ampel-lamp {
+    width: 0.7rem;
+    height: 0.7rem;
+    border-radius: 999px;
+    opacity: 0.22;
+}
+
+main.view.product-version-editor .fem-ampel-lamp.red {
+    background: #ef4444;
+}
+
+main.view.product-version-editor .fem-ampel-lamp.yellow {
+    background: #facc15;
+}
+
+main.view.product-version-editor .fem-ampel-lamp.green {
+    background: #22c55e;
+}
+
+main.view.product-version-editor .fem-ampel-lamp.lit {
+    opacity: 1;
+    box-shadow: 0 0 8px currentColor;
+}
+
+main.view.product-version-editor .fem-verdict-copy strong {
+    display: block;
+    font-size: 0.86rem;
+    line-height: 1.35;
+    color: #0f172a;
+}
+
+main.view.product-version-editor .fem-hints-list {
+    margin: 0;
+    padding-left: 1.15rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    font-size: 0.78rem;
+    line-height: 1.35;
+    color: #334155;
+}
+
+main.view.product-version-editor .fem-overlay-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    padding-top: 0.55rem;
+    border-top: 1px solid rgba(15, 23, 42, 0.1);
+}
+
+main.view.product-version-editor .fem-warp-control {
+    display: flex;
+    flex-direction: column;
+    gap: 0.28rem;
+}
+
+main.view.product-version-editor .fem-warp-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+main.view.product-version-editor .fem-warp-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.81rem;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+main.view.product-version-editor .fem-warp-title svg.editor-icon {
+    width: 0.95rem;
+    height: 0.95rem;
+    color: #2563eb;
+}
+
+main.view.product-version-editor .fem-warp-badge {
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #1d4ed8;
+}
+
+main.view.product-version-editor .fem-warp-control input[type='range'] {
+    width: 100%;
+    cursor: pointer;
+    accent-color: #2563eb;
+}
+
+main.view.product-version-editor .fem-warp-sub {
+    font-size: 0.72rem;
+    color: #64748b;
+}
+
+main.view.product-version-editor .fem-toggles-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.4rem;
+}
+
+main.view.product-version-editor .fem-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    padding: 0.35rem 0.5rem;
+    border-radius: 0.6rem;
+    font-size: 0.76rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+main.view.product-version-editor .fem-toggle-btn svg.editor-icon {
+    width: 0.95rem;
+    height: 0.95rem;
+    flex: 0 0 auto;
+}
+
+main.view.product-version-editor .fem-reset-link {
+    align-self: flex-start;
+    border: 0;
+    background: transparent;
+    color: #475569;
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-decoration: underline;
+    cursor: pointer;
+    padding: 0.15rem 0;
+}
+
+@media screen and (max-width: 64em) {
+    main.view.product-version-editor .fem-panel {
+        padding: 0.6rem;
+        gap: 0.65rem;
+    }
+
+    main.view.product-version-editor .fem-choice-card,
+    main.view.product-version-editor .fem-pin-selected-btn,
+    main.view.product-version-editor .fem-picker-toggle,
+    main.view.product-version-editor .fem-part-chip,
+    main.view.product-version-editor .fem-toggle-btn,
+    main.view.product-version-editor .fem-selection-pin-btn {
+        min-height: 2.75rem;
+    }
+
+    main.view.product-version-editor .fem-chip-remove {
+        min-width: 2rem;
+        min-height: 2rem;
+    }
+}

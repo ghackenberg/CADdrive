@@ -13,6 +13,8 @@ import {
 
 import { collectUvrSubmodelPaths, UvrEditorPanel, UvrTierTab } from './UvrEditorPanel'
 import { serializeCustomLDrawGroup } from '../../functions/editor'
+import { useFemSimulation } from '../../hooks/useFemSimulation'
+import { buildFemEditorSlotBundle } from '../editor/SimulationPanel'
 import { VariantsIcon } from '../icons/EditorIcons'
 import { EditorSlotBridge, EditorSlotBundle, ProductVersionEditorView } from '../views/ProductVersionEditor'
 
@@ -69,6 +71,23 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
     const [activeTierTab, setActiveTierTab] = React.useState<UvrTierTab>('configs')
     const [previewConfigId, setPreviewConfigId] = React.useState<string | null>(null)
     const [highlightedIds, setHighlightedIds] = React.useState<string[]>([])
+    const [editorState, setEditorState] = React.useState<{ model: Group | undefined; modelRevision: number }>({
+        model: undefined,
+        modelRevision: 0
+    })
+
+    const handleModelStateChange = React.useCallback((next: { model: Group | undefined; revision: number; modelRevision: number }) => {
+        setEditorState(prev => (
+            prev.model === next.model && prev.modelRevision === next.modelRevision
+                ? prev
+                : { model: next.model, modelRevision: next.modelRevision }
+        ))
+    }, [])
+
+    const femSimulation = useFemSimulation({
+        model: editorState.model,
+        revision: editorState.modelRevision
+    })
 
     const parsedCacheRef = React.useRef<{ model: Group | undefined; revision: number; uvr: UvrModel }>({
         model: undefined,
@@ -140,43 +159,50 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             }
         ]
 
-        const extraToolbarActions = uvrModel.isUvrModel ? (
-            <div className='uvr-toolbar-switch'>
-                <VariantsIcon/>
-                <select
-                    aria-label='UVR 3D viewport mode'
-                    value={previewConfigId || ''}
-                    onChange={event => handlePreviewChange(event.currentTarget.value || null)}
-                >
-                    <option value=''>150% Master</option>
-                    {uvrModel.configurations.map(cfg => (
-                        <option key={cfg.id} value={cfg.id}>100%: {cfg.name}</option>
-                    ))}
-                </select>
-                {previewConfigId && (
+        const femBundle = buildFemEditorSlotBundle(bridge, femSimulation)
+
+        const extraToolbarActions = (
+            <>
+                {femBundle.extraToolbarActions}
+                {uvrModel.isUvrModel ? (
+                    <div className='uvr-toolbar-switch'>
+                        <VariantsIcon/>
+                        <select
+                            aria-label='UVR 3D viewport mode'
+                            value={previewConfigId || ''}
+                            onChange={event => handlePreviewChange(event.currentTarget.value || null)}
+                        >
+                            <option value=''>150% Master</option>
+                            {uvrModel.configurations.map(cfg => (
+                                <option key={cfg.id} value={cfg.id}>100%: {cfg.name}</option>
+                            ))}
+                        </select>
+                        {previewConfigId && (
+                            <button
+                                type='button'
+                                className='button stroke blue uvr-mini-btn'
+                                onClick={() => handlePreviewChange(null)}
+                            >
+                                150%
+                            </button>
+                        )}
+                    </div>
+                ) : (
                     <button
                         type='button'
-                        className='button stroke blue uvr-mini-btn'
-                        onClick={() => handlePreviewChange(null)}
+                        className='button fill white editor-icon-btn'
+                        title='Open Three-Tier UVR Variant Management'
+                        onClick={() => bridge.openInspectorTab('variants')}
                     >
-                        150%
+                        <VariantsIcon/>
+                        <span className='editor-btn-label'>UVR</span>
                     </button>
                 )}
-            </div>
-        ) : (
-            <button
-                type='button'
-                className='button fill white editor-icon-btn'
-                title='Open Three-Tier UVR Variant Management'
-                onClick={() => bridge.openInspectorTab('variants')}
-            >
-                <VariantsIcon/>
-                <span className='editor-btn-label'>UVR</span>
-            </button>
+            </>
         )
 
         const tierInfo = findSelectionTierTag(bridge.selection.part)
-        const extraSelectionActions = tierInfo ? (
+        const uvrSelectionActions = tierInfo ? (
             <span className='uvr-selection-tier' title={`${tierInfo.tierLabel}: ${tierInfo.id}`}>
                 {tierInfo.tierLabel}: {tierInfo.id}
             </span>
@@ -195,14 +221,27 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             </button>
         ) : null
 
+        const extraSelectionActions = (femBundle.extraSelectionActions || uvrSelectionActions) ? (
+            <>
+                {femBundle.extraSelectionActions}
+                {uvrSelectionActions}
+            </>
+        ) : undefined
+
         return {
-            extraHistoryTabs,
+            extraHistoryTabs: [
+                ...extraHistoryTabs,
+                ...(femBundle.extraHistoryTabs || [])
+            ],
             extraToolbarActions,
             extraSelectionActions,
             highlightedPaths,
-            onPrepareSave: handlePrepareSave
+            onPrepareSave: () => {
+                handlePrepareSave()
+                femBundle.onPrepareSave?.()
+            }
         }
-    }, [activeTierTab, getUvrForBridge, highlightedIds, previewConfigId])
+    }, [activeTierTab, femSimulation, getUvrForBridge, highlightedIds, previewConfigId])
 
-    return <ProductVersionEditorView slotProvider={slotProvider}/>
+    return <ProductVersionEditorView slotProvider={slotProvider} onModelStateChange={handleModelStateChange}/>
 }

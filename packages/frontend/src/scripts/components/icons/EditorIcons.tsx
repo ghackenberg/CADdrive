@@ -361,6 +361,34 @@ export const DownloadIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
     </>
 )
 
+export const StabilityTestIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <rect x='7' y='2' width='10' height='20' rx='4'/>
+        <circle cx='12' cy='7' r='1.75'/>
+        <circle cx='12' cy='12' r='1.75'/>
+        <circle cx='12' cy='17' r='1.75'/>
+    </>
+)
+
+export const PlayIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <polygon points='6 4 20 12 6 20 6 4'/>
+)
+
+export const StopIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <rect x='6' y='6' width='12' height='12' rx='2'/>
+)
+
+export const PinIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <path d='M12 17v5'/>
+        <path d='M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z'/>
+    </>
+)
+
 export const OPERATION_ICON_COMPONENTS: { [type: string]: React.FC<EditorIconProps> } = {
     insert: PlusIcon,
     delete: MinusIcon,

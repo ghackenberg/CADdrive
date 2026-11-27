@@ -40,12 +40,14 @@ import { useVersion } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
 import { useMembers, useVersions } from '../../hooks/list'
 import { computeNextSemVer, EditorSelection, SemVerBump, useEditorOperations } from '../../hooks/useEditorOperations'
+import { useFemSimulation } from '../../hooks/useFemSimulation'
 import { getMaterials, getObjectMaterialCode, LDRAW_LOADER, loadMaterials, parseLDrawModel } from '../../loaders/ldraw'
 import { ContextualSelectionBar } from '../editor/ContextualSelectionBar'
 import { EditorSaveModal } from '../editor/EditorSaveModal'
 import { EditorToolbar } from '../editor/EditorToolbar'
 import { EditorDrawerTab, HistoryTreeDrawer } from '../editor/HistoryTreeDrawer'
 import { PartPaletteDrawer } from '../editor/PartPaletteDrawer'
+import { buildFemEditorSlotBundle } from '../editor/SimulationPanel'
 import { ChevronDownIcon, ChevronUpIcon, CloseIcon, ConflictIcon, HistoryIcon, PartIcon, TreeIcon } from '../icons/EditorIcons'
 import { ModelView3D } from '../widgets/ModelView3D'
 
@@ -54,13 +56,21 @@ export interface EditorSlotBridge {
     versionId: string
     model: Group | undefined
     revision: number
+    modelRevision: number
     selection: EditorSelection
     availableMaterials: Material[] | undefined
     selectedMaterial: Material | undefined
+    activeInspectorTab: string | null
+    isInspectorOpen: boolean
+    isCompactLayout: boolean
+    isReadOnly: boolean
     applyDocument: (doc: CustomLDrawDocument, options?: { resetCamera?: boolean; markModified?: boolean }) => Promise<void>
     mutateModel: (mutator: (activeModel: Group) => boolean | void) => void
     clearSelection: () => void
+    selectPartById: (partId: string) => void
     openInspectorTab: (tabId: string) => void
+    toggleInspectorTab: (tabId: string) => void
+    closeInspector: () => void
     resetCamera: () => void
 }
 
@@ -78,6 +88,7 @@ export interface ProductVersionEditorProps {
     extraToolbarActions?: React.ReactNode
     extraSelectionActions?: React.ReactNode
     slotProvider?: (bridge: EditorSlotBridge) => EditorSlotBundle
+    onModelStateChange?: (state: { model: Group | undefined; revision: number; modelRevision: number }) => void
 }
 
 type BottomSheetStage = 'peek' | 'half' | 'expanded'
@@ -245,11 +256,41 @@ function getSafeMaterialCode(material: Material | undefined): string {
     return String(material?.userData?.code ?? '16')
 }
 
-export const ProductVersionEditorView: React.FC<ProductVersionEditorProps> = ({
+function computeEditableModelSignature(targetModel: Group | undefined): string {
+    if (!targetModel) {
+        return ''
+    }
+    const tokens: string[] = []
+    const visit = (node: Object3D) => {
+        for (const child of node.children) {
+            if (!isEditableModelObject(child)) {
+                continue
+            }
+            const id = String(child.userData?.['id'] ?? '')
+            const p = child.position
+            const q = child.quaternion
+            const s = child.scale
+            tokens.push(
+                `${id}:${child.name}:${child.visible ? 1 : 0}:` +
+                `${p.x.toFixed(3)},${p.y.toFixed(3)},${p.z.toFixed(3)}:` +
+                `${q.x.toFixed(4)},${q.y.toFixed(4)},${q.z.toFixed(4)},${q.w.toFixed(4)}:` +
+                `${s.x.toFixed(3)},${s.y.toFixed(3)},${s.z.toFixed(3)}`
+            )
+            if (child.userData?.['isSubmodel']) {
+                visit(child)
+            }
+        }
+    }
+    visit(targetModel)
+    return tokens.join('|')
+}
+
+const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     extraHistoryTabs = [],
     extraToolbarActions,
     extraSelectionActions,
-    slotProvider
+    slotProvider,
+    onModelStateChange
 }) => {
     const { goBack } = useAsyncHistory()
     const location = useLocation()
@@ -1718,35 +1759,148 @@ export const ProductVersionEditorView: React.FC<ProductVersionEditorProps> = ({
         }
     }, [isCompactLayout])
 
+    const closeInspector = React.useCallback(() => {
+        if (isCompactLayout) {
+            setSheetStage('peek')
+        } else {
+            setIsHistoryOpen(false)
+        }
+    }, [isCompactLayout])
+
+    const toggleInspectorTab = React.useCallback((tabId: string) => {
+        if (isCompactLayout) {
+            if (sheetStage !== 'peek' && sheetTab === tabId) {
+                setSheetStage('peek')
+            } else {
+                setSheetTab(tabId)
+                if (sheetStage === 'peek') {
+                    setSheetStage('half')
+                }
+            }
+        } else {
+            if (isHistoryOpen && historyTab === tabId) {
+                setIsHistoryOpen(false)
+            } else {
+                setHistoryTab(tabId)
+                setIsHistoryOpen(true)
+            }
+        }
+    }, [historyTab, isCompactLayout, isHistoryOpen, sheetStage, sheetTab])
+
+    const selectPartByIdRef = React.useRef<(partId: string) => void>(() => undefined)
+    selectPartByIdRef.current = (partId: string) => {
+        const activeModel = modelRef.current
+        if (!activeModel) {
+            return
+        }
+        const stripped = partId.split('#')[0]
+        const leafCandidate = stripped.includes('/') ? stripped.split('/').pop() || stripped : stripped
+        const found = findEditableObjectById(activeModel, partId)
+            || findEditableObjectById(activeModel, stripped)
+            || findEditableObjectById(activeModel, leafCandidate)
+        if (found) {
+            applyClickSelection(found, false)
+        }
+    }
+
+    const selectPartById = React.useCallback((partId: string) => {
+        selectPartByIdRef.current(partId)
+    }, [])
+
     const resetEditorCamera = React.useCallback(() => {
         viewRef.current?.resetCamera()
     }, [])
+
+    const modelSigStateRef = React.useRef<{
+        model: Group | undefined
+        sig: string
+        effectiveIdx: number
+        effectiveOpId: string | undefined
+        extEdits: number
+        modelRevision: number
+    }>({
+        model: undefined,
+        sig: '',
+        effectiveIdx: -1,
+        effectiveOpId: undefined,
+        extEdits: 0,
+        modelRevision: 0
+    })
+
+    const modelRevision = React.useMemo(() => {
+        void revision
+        const sig = computeEditableModelSignature(model)
+        const effectiveOpId = effectiveOperationIndex >= 0 ? operations[effectiveOperationIndex]?.operationId : undefined
+        const prev = modelSigStateRef.current
+        if (
+            prev.model !== model
+            || prev.sig !== sig
+            || prev.effectiveIdx !== effectiveOperationIndex
+            || prev.effectiveOpId !== effectiveOpId
+            || prev.extEdits !== externalEditCount
+        ) {
+            const nextRev = prev.modelRevision + 1
+            modelSigStateRef.current = {
+                model,
+                sig,
+                effectiveIdx: effectiveOperationIndex,
+                effectiveOpId,
+                extEdits: externalEditCount,
+                modelRevision: nextRev
+            }
+            return nextRev
+        }
+        return prev.modelRevision
+    }, [effectiveOperationIndex, externalEditCount, model, operations, revision])
+
+    React.useEffect(() => {
+        onModelStateChange?.({ model, revision, modelRevision })
+    }, [model, modelRevision, onModelStateChange, revision])
+
+    const isInspectorOpen = isCompactLayout ? sheetStage !== 'peek' && sheetTab !== 'parts' : isHistoryOpen
+    const activeInspectorTab = isInspectorOpen ? (isCompactLayout ? sheetTab : historyTab) : null
 
     const slotBridge = React.useMemo<EditorSlotBridge>(() => ({
         productId,
         versionId,
         model,
         revision,
+        modelRevision,
         selection,
         availableMaterials,
         selectedMaterial,
+        activeInspectorTab,
+        isInspectorOpen,
+        isCompactLayout,
+        isReadOnly,
         applyDocument,
         mutateModel,
         clearSelection: unselect,
+        selectPartById,
         openInspectorTab,
+        toggleInspectorTab,
+        closeInspector,
         resetCamera: resetEditorCamera
     }), [
         productId,
         versionId,
         model,
         revision,
+        modelRevision,
         selection,
         availableMaterials,
         selectedMaterial,
+        activeInspectorTab,
+        isInspectorOpen,
+        isCompactLayout,
+        isReadOnly,
         applyDocument,
         mutateModel,
         unselect,
+        selectPartById,
         openInspectorTab,
+        toggleInspectorTab,
+        closeInspector,
         resetEditorCamera
     ])
 
@@ -2239,4 +2393,66 @@ export const ProductVersionEditorView: React.FC<ProductVersionEditorProps> = ({
             </div>
         </main>
     )
+}
+
+const ProductVersionEditorWithDefaultFem: React.FC<ProductVersionEditorProps> = props => {
+    const [editorState, setEditorState] = React.useState<{ model: Group | undefined; modelRevision: number }>({
+        model: undefined,
+        modelRevision: 0
+    })
+
+    const handleModelStateChange = React.useCallback((next: { model: Group | undefined; revision: number; modelRevision: number }) => {
+        setEditorState(prev => (
+            prev.model === next.model && prev.modelRevision === next.modelRevision
+                ? prev
+                : { model: next.model, modelRevision: next.modelRevision }
+        ))
+    }, [])
+
+    const femSimulation = useFemSimulation({
+        model: editorState.model,
+        revision: editorState.modelRevision
+    })
+
+    const { extraToolbarActions, extraSelectionActions, onModelStateChange } = props
+
+    const defaultSlotProvider = React.useCallback((bridge: EditorSlotBridge): EditorSlotBundle => {
+        const femBundle = buildFemEditorSlotBundle(bridge, femSimulation)
+        return {
+            extraHistoryTabs: femBundle.extraHistoryTabs,
+            extraToolbarActions: (
+                <>
+                    {femBundle.extraToolbarActions}
+                    {extraToolbarActions}
+                </>
+            ),
+            extraSelectionActions: (femBundle.extraSelectionActions || extraSelectionActions) ? (
+                <>
+                    {femBundle.extraSelectionActions}
+                    {extraSelectionActions}
+                </>
+            ) : undefined,
+            onPrepareSave: femBundle.onPrepareSave
+        }
+    }, [extraSelectionActions, extraToolbarActions, femSimulation])
+
+    const handleCombinedStateChange = React.useCallback((next: { model: Group | undefined; revision: number; modelRevision: number }) => {
+        handleModelStateChange(next)
+        onModelStateChange?.(next)
+    }, [handleModelStateChange, onModelStateChange])
+
+    return (
+        <ProductVersionEditorCore
+            {...props}
+            slotProvider={defaultSlotProvider}
+            onModelStateChange={handleCombinedStateChange}
+        />
+    )
+}
+
+export const ProductVersionEditorView: React.FC<ProductVersionEditorProps> = props => {
+    if (props.slotProvider) {
+        return <ProductVersionEditorCore {...props}/>
+    }
+    return <ProductVersionEditorWithDefaultFem {...props}/>
 }

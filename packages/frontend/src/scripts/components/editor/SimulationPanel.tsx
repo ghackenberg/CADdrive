@@ -4,6 +4,7 @@ import { Object3D } from 'three'
 
 import { MAX_FEM_WARP_SCALE } from '../../functions/femOverlay'
 import {
+    FEM_COLOR_MODES,
     GRAVITY_PRESETS,
     GravityPreset,
     PUSH_LOAD_PRESETS,
@@ -123,9 +124,12 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
         setGhostMode,
         overlayVisible,
         setOverlayVisible,
+        colorMode,
+        setColorMode,
         status,
         progressPct,
         progressMessage,
+        result,
         feedback,
         errorMessage,
         startSimulation,
@@ -202,6 +206,77 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
                     </ul>
 
                     <div className='fem-overlay-controls'>
+                        <div className='fem-color-mode-control'>
+                            <div className='fem-color-mode-head'>
+                                <span className='fem-color-mode-title'>Farbansicht</span>
+                                <span className='fem-color-mode-active'>
+                                    {FEM_COLOR_MODES.find(mode => mode.id === colorMode)?.label ?? 'Verformung'}
+                                </span>
+                            </div>
+                            <div className='fem-color-mode-group' role='group' aria-label='Farbmodus wählen'>
+                                {FEM_COLOR_MODES.map(mode => {
+                                    const active = colorMode === mode.id
+                                    return (
+                                        <button
+                                            key={mode.id}
+                                            type='button'
+                                            className={`fem-color-mode-btn ${active ? 'active' : ''}`}
+                                            aria-pressed={active}
+                                            onClick={() => setColorMode(mode.id)}
+                                        >
+                                            {mode.label}
+                                        </button>
+                                    )
+                                })}
+                            </div>
+                            <div className='fem-color-legend' aria-live='polite'>
+                                {colorMode === 'displacement' && (
+                                    <>
+                                        <div className='fem-legend-bar displacement' aria-hidden='true'/>
+                                        <div className='fem-legend-labels'>
+                                            <span>Wenig Biegung</span>
+                                            <span>
+                                                {result ? `Max. ${result.summary.maxDisplacementMm.toFixed(2)} mm` : 'Starke Biegung'}
+                                            </span>
+                                        </div>
+                                        <span className='fem-legend-note'>
+                                            Dunkelblau → Dunkelrot · Kantenlinien zeigen Steine &amp; Knicke
+                                        </span>
+                                    </>
+                                )}
+                                {colorMode === 'stress' && (
+                                    <>
+                                        <div className='fem-legend-bar stress' aria-hidden='true'/>
+                                        <div className='fem-legend-labels'>
+                                            <span>0 MPa</span>
+                                            <span>
+                                                {result ? `Max. ${result.summary.maxVonMisesMpa.toFixed(1)} MPa` : 'Hohe Spannung'}
+                                            </span>
+                                        </div>
+                                        <span className='fem-legend-note'>
+                                            Von-Mises-Spannung (Dunkelblau → Dunkelrot) · mit Kantenlinien
+                                        </span>
+                                    </>
+                                )}
+                                {colorMode === 'traffic' && (
+                                    <div className='fem-legend-chips'>
+                                        <span className='fem-legend-chip'>
+                                            <span className='fem-legend-dot green' aria-hidden='true'/>
+                                            <span>Stabil</span>
+                                        </span>
+                                        <span className='fem-legend-chip'>
+                                            <span className='fem-legend-dot yellow' aria-hidden='true'/>
+                                            <span>Knapp</span>
+                                        </span>
+                                        <span className='fem-legend-chip'>
+                                            <span className='fem-legend-dot red' aria-hidden='true'/>
+                                            <span>Überlastet</span>
+                                        </span>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+
                         <label className='fem-warp-control'>
                             <div className='fem-warp-head'>
                                 <span className='fem-warp-title'>
@@ -242,7 +317,7 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
                                 onClick={() => setOverlayVisible(!overlayVisible)}
                             >
                                 {overlayVisible ? <HideIcon/> : <ShowIcon/>}
-                                <span>{overlayVisible ? 'Ampel ausblenden' : 'Ampel zeigen'}</span>
+                                <span>{overlayVisible ? 'Farben ausblenden' : 'Farben zeigen'}</span>
                             </button>
                         </div>
 

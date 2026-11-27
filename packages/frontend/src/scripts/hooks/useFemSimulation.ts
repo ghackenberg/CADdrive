@@ -18,7 +18,9 @@ import { isEditableModelObject } from 'productboard-ldraw'
 import { cancelFemSimulation, isFemSimulationCancelledError, runFemSimulation } from '../femWorker'
 import {
     createFemOverlay,
+    DEFAULT_FEM_COLOR_MODE,
     DEFAULT_FEM_WARP_SCALE,
+    FemColorMode,
     FemOverlayHandle,
     removeExistingFemOverlays,
     restoreFemGhostMaterials,
@@ -43,6 +45,18 @@ export interface PushLoadPresetOption {
     subtitle: string
     forceN: number
 }
+
+export interface FemColorModeOption {
+    id: FemColorMode
+    label: string
+    subtitle: string
+}
+
+export const FEM_COLOR_MODES: ReadonlyArray<FemColorModeOption> = [
+    { id: 'displacement', label: 'Verformung', subtitle: 'Zeigt die Durchbiegung von Dunkelblau bis Dunkelrot' },
+    { id: 'stress', label: 'Spannung', subtitle: 'Zeigt innere Materialspannung (von Mises)' },
+    { id: 'traffic', label: 'Ampel', subtitle: 'Zeigt Grün, Gelb und Rot nach Auslastung' }
+]
 
 export const GRAVITY_PRESETS: ReadonlyArray<GravityPresetOption> = [
     { id: 'normal', label: 'Normal', subtitle: 'Wie auf der Erde', gravityScale: 1 },
@@ -105,6 +119,8 @@ export interface UseFemSimulationResult {
     setGhostMode: (enabled: boolean) => void
     overlayVisible: boolean
     setOverlayVisible: (visible: boolean) => void
+    colorMode: FemColorMode
+    setColorMode: (mode: FemColorMode) => void
     status: FemSimulationStatus
     progress: FemProgressEvent | null
     progressPct: number
@@ -513,6 +529,7 @@ export function useFemSimulation({ model, revision }: UseFemSimulationOptions): 
     const [warpScale, setWarpScale] = React.useState<number>(DEFAULT_FEM_WARP_SCALE)
     const [ghostMode, setGhostMode] = React.useState<boolean>(true)
     const [overlayVisible, setOverlayVisible] = React.useState<boolean>(true)
+    const [colorMode, setColorMode] = React.useState<FemColorMode>(DEFAULT_FEM_COLOR_MODE)
 
     const [status, setStatus] = React.useState<FemSimulationStatus>('idle')
     const [progress, setProgress] = React.useState<FemProgressEvent | null>(null)
@@ -530,6 +547,8 @@ export function useFemSimulation({ model, revision }: UseFemSimulationOptions): 
     ghostModeRef.current = ghostMode
     const overlayVisibleRef = React.useRef<boolean>(overlayVisible)
     overlayVisibleRef.current = overlayVisible
+    const colorModeRef = React.useRef<FemColorMode>(colorMode)
+    colorModeRef.current = colorMode
 
     const stableExtractRef = React.useRef<{
         hasValue: boolean
@@ -626,7 +645,8 @@ export function useFemSimulation({ model, revision }: UseFemSimulationOptions): 
         const handle = createFemOverlay(model, result, {
             warpScale: warpScaleRef.current,
             ghostMode: ghostModeRef.current,
-            showOverlay: overlayVisibleRef.current
+            showOverlay: overlayVisibleRef.current,
+            colorMode: colorModeRef.current
         })
         overlayRef.current = handle
         return () => {
@@ -648,6 +668,10 @@ export function useFemSimulation({ model, revision }: UseFemSimulationOptions): 
     React.useEffect(() => {
         overlayRef.current?.setVisible(overlayVisible)
     }, [overlayVisible])
+
+    React.useEffect(() => {
+        overlayRef.current?.setColorMode(colorMode)
+    }, [colorMode])
 
     // Unmount cleanup.
     React.useEffect(() => {
@@ -824,6 +848,8 @@ export function useFemSimulation({ model, revision }: UseFemSimulationOptions): 
         setGhostMode,
         overlayVisible,
         setOverlayVisible,
+        colorMode,
+        setColorMode,
         status,
         progress,
         progressPct,

@@ -2601,6 +2601,137 @@ main.view.product-version-editor .fem-overlay-controls {
     border-top: 1px solid rgba(15, 23, 42, 0.1);
 }
 
+main.view.product-version-editor .fem-color-mode-control {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+main.view.product-version-editor .fem-color-mode-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+main.view.product-version-editor .fem-color-mode-title {
+    font-size: 0.81rem;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+main.view.product-version-editor .fem-color-mode-active {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #1d4ed8;
+}
+
+main.view.product-version-editor .fem-color-mode-group {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.3rem;
+}
+
+main.view.product-version-editor .fem-color-mode-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.35rem 0.4rem;
+    border-radius: 0.55rem;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #334155;
+    font-size: 0.74rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+main.view.product-version-editor .fem-color-mode-btn:hover {
+    background: #f1f5f9;
+    border-color: #94a3b8;
+}
+
+main.view.product-version-editor .fem-color-mode-btn.active {
+    background: #2563eb;
+    border-color: #1d4ed8;
+    color: #ffffff;
+}
+
+main.view.product-version-editor .fem-color-legend {
+    display: flex;
+    flex-direction: column;
+    gap: 0.24rem;
+    padding: 0.38rem 0.48rem;
+    border-radius: 0.55rem;
+    background: rgba(255, 255, 255, 0.85);
+    border: 1px solid #e2e8f0;
+}
+
+main.view.product-version-editor .fem-legend-bar {
+    width: 100%;
+    height: 0.5rem;
+    border-radius: 999px;
+    border: 1px solid rgba(15, 23, 42, 0.15);
+}
+
+main.view.product-version-editor .fem-legend-bar.displacement,
+main.view.product-version-editor .fem-legend-bar.stress {
+    background: linear-gradient(90deg, #000080 0%, #400040 50%, #800000 100%);
+}
+
+main.view.product-version-editor .fem-legend-labels {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    font-size: 0.71rem;
+    font-weight: 600;
+    color: #334155;
+}
+
+main.view.product-version-editor .fem-legend-note {
+    font-size: 0.7rem;
+    line-height: 1.3;
+    color: #64748b;
+}
+
+main.view.product-version-editor .fem-legend-chips {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+}
+
+main.view.product-version-editor .fem-legend-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: #334155;
+}
+
+main.view.product-version-editor .fem-legend-dot {
+    width: 0.62rem;
+    height: 0.62rem;
+    border-radius: 999px;
+    flex: 0 0 auto;
+}
+
+main.view.product-version-editor .fem-legend-dot.green {
+    background: #22c55e;
+}
+
+main.view.product-version-editor .fem-legend-dot.yellow {
+    background: #facc15;
+}
+
+main.view.product-version-editor .fem-legend-dot.red {
+    background: #ef4444;
+}
+
 main.view.product-version-editor .fem-verdict-footer {
     display: flex;
     flex-direction: column;
@@ -2700,6 +2831,7 @@ main.view.product-version-editor .fem-reset-link {
     }
 
     main.view.product-version-editor .fem-choice-card,
+    main.view.product-version-editor .fem-color-mode-btn,
     main.view.product-version-editor .fem-pin-selected-btn,
     main.view.product-version-editor .fem-picker-toggle,
     main.view.product-version-editor .fem-part-chip,

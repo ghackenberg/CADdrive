@@ -299,6 +299,7 @@ export interface FemSurfaceBuffers {
     stressValues: Float32Array
     vonMisesMpa: Float32Array
     indices: Uint32Array
+    quads: Uint32Array
     studMarkers: Float32Array
     vertexPartIndices: Uint32Array
     vertexGlobalNodeIds: Uint32Array

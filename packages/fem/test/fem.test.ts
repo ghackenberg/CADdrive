@@ -402,10 +402,38 @@ test('Progress events, cancellation hooks, stiffness cache, and transferable buf
     assert.ok(phases.indexOf('done') >= 0)
 
     const transferables = getTransferableBuffers(fullRes)
-    assert.equal(transferables.length, 8)
+    assert.equal(transferables.length, 9)
     for (const buf of transferables) {
         assert.ok(buf instanceof ArrayBuffer)
         assert.ok(buf.byteLength > 0)
+    }
+
+    // Surface quads match triangle pairs and preserve brick subdivision count (2x2x1 per stud segment)
+    const singleRes = runFemSimulation({
+        parts: [{ id: 's1', name: '3001.dat', position: { x: 0, y: -24, z: 0 }, orientation: IDENTITY_ORIENTATION }],
+        gravityScale: 0
+    })
+    assert.equal(singleRes.surface.quads.length, 136 * 4)
+    assert.equal(fullRes.surface.quads.length % 4, 0)
+    assert.equal(fullRes.surface.indices.length, (fullRes.surface.quads.length / 4) * 6)
+    const surfVertexCount = fullRes.surface.positions.length / 3
+    for (let q = 0, t = 0; q < fullRes.surface.quads.length; q += 4, t += 6) {
+        const v0 = fullRes.surface.quads[q]
+        const v1 = fullRes.surface.quads[q + 1]
+        const v2 = fullRes.surface.quads[q + 2]
+        const v3 = fullRes.surface.quads[q + 3]
+        assert.ok(v0 !== undefined && v1 !== undefined && v2 !== undefined && v3 !== undefined)
+        assert.ok(v0 < surfVertexCount && v1 < surfVertexCount && v2 < surfVertexCount && v3 < surfVertexCount)
+        assert.equal(new Set([v0, v1, v2, v3]).size, 4)
+        assert.equal(fullRes.surface.indices[t], v0)
+        assert.equal(fullRes.surface.indices[t + 1], v1)
+        assert.equal(fullRes.surface.indices[t + 2], v2)
+        assert.equal(fullRes.surface.indices[t + 3], v0)
+        assert.equal(fullRes.surface.indices[t + 4], v2)
+        assert.equal(fullRes.surface.indices[t + 5], v3)
+        assert.equal(fullRes.surface.vertexPartIndices[v0], fullRes.surface.vertexPartIndices[v1])
+        assert.equal(fullRes.surface.vertexPartIndices[v0], fullRes.surface.vertexPartIndices[v2])
+        assert.equal(fullRes.surface.vertexPartIndices[v0], fullRes.surface.vertexPartIndices[v3])
     }
 
     // Verify stiffness cache effectiveness on repeated cuboid elements

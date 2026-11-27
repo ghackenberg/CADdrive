@@ -368,8 +368,10 @@ export function postprocessSimulation(
     const vertexPartIndices = new Uint32Array(totalSurfaceVertices)
     const vertexGlobalNodeIds = new Uint32Array(totalSurfaceVertices)
     const indices = new Uint32Array(totalSurfaceQuads * 6)
+    const surfaceQuads = new Uint32Array(totalSurfaceQuads * 4)
 
     let idxCursor = 0
+    let quadCursor = 0
     for (let p = 0; p < mesh.parts.length; p++) {
         const part = mesh.parts[p]
         const map = partLocalToSurface[p]
@@ -412,6 +414,11 @@ export function postprocessSimulation(
             const v1 = map[quads[q + 1]]
             const v2 = map[quads[q + 2]]
             const v3 = map[quads[q + 3]]
+
+            surfaceQuads[quadCursor++] = v0
+            surfaceQuads[quadCursor++] = v1
+            surfaceQuads[quadCursor++] = v2
+            surfaceQuads[quadCursor++] = v3
 
             indices[idxCursor++] = v0
             indices[idxCursor++] = v1
@@ -460,6 +467,7 @@ export function postprocessSimulation(
             stressValues,
             vonMisesMpa: surfVonMisesMpa,
             indices,
+            quads: surfaceQuads,
             studMarkers,
             vertexPartIndices,
             vertexGlobalNodeIds

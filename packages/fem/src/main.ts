@@ -55,6 +55,7 @@ function createCancelledOrEmptyResult(cancelled: boolean): FemSimulationResult {
             stressValues: new Float32Array(0),
             vonMisesMpa: new Float32Array(0),
             indices: new Uint32Array(0),
+            quads: new Uint32Array(0),
             studMarkers: new Float32Array(0),
             vertexPartIndices: new Uint32Array(0),
             vertexGlobalNodeIds: new Uint32Array(0)
@@ -75,6 +76,7 @@ export function getTransferableBuffers(result: FemSimulationResult): ArrayBuffer
         result.surface.stressValues.buffer,
         result.surface.vonMisesMpa.buffer,
         result.surface.indices.buffer,
+        result.surface.quads.buffer,
         result.surface.studMarkers.buffer,
         result.surface.vertexPartIndices.buffer,
         result.surface.vertexGlobalNodeIds.buffer

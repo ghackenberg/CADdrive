@@ -38,6 +38,7 @@ export default {
     output: {
         path: resolve('public'),
         filename: 'scripts/worker/[name].js',
-        publicPath: '/'
+        publicPath: '/',
+        clean: true
     }
 }

@@ -33,7 +33,7 @@
         "directory": "packages/frontend"
     },
     "scripts": {
-        "clean": "rm -rf public bin-test",
+        "clean": "node -e \"for (const d of ['public', 'bin-test']) require('fs').rmSync(d, { recursive: true, force: true })\"",
         "build": "webpack --config webpack.prod.js",
         "lint": "eslint src/scripts",
         "test": "tsc -p tsconfig.test.json && node -e \"require('fs').writeFileSync('bin-test/package.json', '{\\\"type\\\":\\\"commonjs\\\"}')\" && node -r ./test/register-workspaces.cjs --test bin-test/frontend/test/**/*.test.js",

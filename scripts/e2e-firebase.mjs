@@ -234,6 +234,8 @@ async function main() {
         checks.hostingFirebaseConfigOk = initRes.status === 200 && initJson.projectId === expectedProjectId
         const workerRes = await fetch(`${opts.baseUrl}/scripts/worker/main.js`, { method: 'HEAD' })
         checks.hostingWorkerBundleOk = workerRes.status === 200
+        const femWorkerRes = await fetch(`${opts.baseUrl}/scripts/worker/fem.js`, { method: 'HEAD' })
+        checks.hostingFemWorkerBundleOk = femWorkerRes.status === 200
         const fnHealth = await verifyFunctionsHealth(expectedProjectId, isEmulator)
         checks.functionsHealth = fnHealth.ok
 

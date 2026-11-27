@@ -33,7 +33,7 @@
         "directory": "packages/worker"
     },
     "scripts": {
-        "clean": "rm -rf public",
+        "clean": "node -e \"require('fs').rmSync('public', { recursive: true, force: true })\"",
         "build": "webpack --config webpack.prod.js",
         "lint": "eslint src",
         "loc": "sloc src",

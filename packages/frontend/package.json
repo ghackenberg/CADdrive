@@ -49,6 +49,7 @@
         "productboard-brep": "^0.0.1",
         "productboard-client": "^0.0.1",
         "productboard-common": "^0.0.1",
+        "productboard-fem": "^0.0.1",
         "productboard-freecad": "^0.0.1",
         "productboard-ldraw": "^0.0.1",
         "react": "^17.0.2",

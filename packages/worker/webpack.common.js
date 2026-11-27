@@ -4,7 +4,10 @@ import 'webpack'
 
 export default {
     stats: 'minimal',
-    entry: './src/main.ts',
+    entry: {
+        main: './src/main.ts',
+        fem: './src/fem.ts'
+    },
     module: {
         rules: [
             {

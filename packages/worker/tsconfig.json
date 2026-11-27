@@ -2,7 +2,7 @@
     "extends": "../../tsconfig.json",
     "compilerOptions": {
         "target": "ES2017",
-        "rootDir": "src",
+        "rootDirs": ["src", "../fem/src"],
         "outDir": "bin",
         "lib": ["ES2017", "WebWorker"]
     }

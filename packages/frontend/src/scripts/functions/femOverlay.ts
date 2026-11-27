@@ -1,8 +1,10 @@
 import {
+    BoxHelper,
     BufferAttribute,
     BufferGeometry,
     Color,
     FrontSide,
+    GridHelper,
     Group,
     InstancedMesh,
     LineBasicMaterial,
@@ -12,12 +14,21 @@ import {
     Mesh,
     MeshBasicMaterial,
     MeshPhongMaterial,
+    MeshStandardMaterial,
     Object3D,
     SphereGeometry
 } from 'three'
 
 import { FemSimulationResult, LEN_LDU } from 'productboard-fem'
-import { isEditableModelObject } from 'productboard-ldraw'
+import {
+    getOriginalMaterial,
+    isConditionalLineMaterial,
+    isConditionalLineSegments,
+    isEditableModelObject,
+    isSharedLDrawMaterial,
+    markSharedLDrawMaterial,
+    setOriginalMaterial
+} from 'productboard-ldraw'
 
 export const FEM_OVERLAY_GROUP_NAME = '__fem_overlay__'
 export const FEM_STUD_MARKERS_GROUP_NAME = '__fem_stud_markers__'
@@ -59,6 +70,10 @@ interface GhostMaterialEntry {
     ghost: Material | Material[]
 }
 
+const GHOST_MATERIALS = new WeakSet<Material>()
+const ACTIVE_GHOST_ENTRIES = new WeakMap<Object3D, GhostMaterialEntry>()
+const ACTIVE_MODEL_RESTORERS = new WeakMap<Object3D, () => void>()
+
 interface OverloadedStudMarker {
     baseX: number
     baseY: number
@@ -66,6 +81,129 @@ interface OverloadedStudMarker {
     dispX: number
     dispY: number
     dispZ: number
+}
+
+function isMaterialOrArray(value: unknown): value is Material | Material[] {
+    return value instanceof Material || (Array.isArray(value) && value.length > 0 && value.every(item => item instanceof Material))
+}
+
+function materialsMatch(a: unknown, b: unknown): boolean {
+    if (a === b) {
+        return true
+    }
+    if (Array.isArray(a) && Array.isArray(b)) {
+        return a.length === b.length && a.every((item, idx) => item === b[idx])
+    }
+    return false
+}
+
+function collectMaterialsIntoSet(material: Material | Material[] | undefined | null, target = new Set<Material>()): Set<Material> {
+    if (!material) {
+        return target
+    }
+    const items = Array.isArray(material) ? material : [material]
+    for (const item of items) {
+        if (item) {
+            target.add(item)
+        }
+    }
+    return target
+}
+
+function hasLDrawMaterialCode(material: Material | Material[]): boolean {
+    const items = Array.isArray(material) ? material : [material]
+    return items.length > 0 && items.every(item => {
+        const code = item?.userData?.['code']
+        return code !== undefined && code !== null && String(code).length > 0
+    })
+}
+
+function isSelectionEmissiveMaterial(material: Material | Material[]): boolean {
+    const items = Array.isArray(material) ? material : [material]
+    return items.some(
+        item => item instanceof MeshStandardMaterial &&
+            !isSharedLDrawMaterial(item) &&
+            Math.abs(item.emissive.r - 0.1) < 0.01 &&
+            Math.abs(item.emissive.g - 0.1) < 0.01 &&
+            Math.abs(item.emissive.b - 0.1) < 0.01
+    )
+}
+
+function hasGhostableLineMaterial(material: Material | Material[] | undefined): boolean {
+    if (!material) {
+        return false
+    }
+    const items = Array.isArray(material) ? material : [material]
+    return items.length > 0 && items.some(item => item instanceof LineBasicMaterial || isConditionalLineMaterial(item))
+}
+
+function isGhostCloneMaterial(material: Material | Material[], expectedGhost: Material | Material[], prev: Material | Material[]): boolean {
+    if (isGhostMaterial(material)) {
+        return true
+    }
+    const items = Array.isArray(material) ? material : [material]
+    const prevItems = Array.isArray(prev) ? prev : [prev]
+    const ghostItems = Array.isArray(expectedGhost) ? expectedGhost : [expectedGhost]
+    if (items.length !== ghostItems.length) {
+        return false
+    }
+    return items.some((item, idx) => {
+        const prevItem = prevItems[idx]
+        const ghostItem = ghostItems[idx]
+        if (!item || !ghostItem) {
+            return false
+        }
+        return (
+            item.transparent === true &&
+            item.depthWrite === false &&
+            Math.abs(item.opacity - ghostItem.opacity) < 1e-4 &&
+            (!prevItem || Math.abs(prevItem.opacity - ghostItem.opacity) > 1e-4 || prevItem.depthWrite !== false)
+        )
+    })
+}
+
+export function isGhostMaterial(material: Material | Material[] | null | undefined): boolean {
+    if (!material) {
+        return false
+    }
+    if (Array.isArray(material)) {
+        return material.some(item => Boolean(item && GHOST_MATERIALS.has(item)))
+    }
+    return GHOST_MATERIALS.has(material)
+}
+
+export function getGhostBaseMaterial(object: Object3D): Material | Material[] | undefined {
+    const entry = ACTIVE_GHOST_ENTRIES.get(object)
+    if (!entry) {
+        return undefined
+    }
+    return !isGhostMaterial(entry.prev) ? entry.prev : undefined
+}
+
+export function resolveNonGhostMaterial(object: Object3D): Material | Material[] | undefined {
+    const weakOrig = getOriginalMaterial(object)
+    if (weakOrig && !isGhostMaterial(weakOrig)) {
+        return weakOrig
+    }
+    const legacyOrig = object.userData?.['originalMaterial']
+    if (isMaterialOrArray(legacyOrig) && !isGhostMaterial(legacyOrig)) {
+        return legacyOrig
+    }
+    const entry = ACTIVE_GHOST_ENTRIES.get(object)
+    if (entry && !isGhostMaterial(entry.prev)) {
+        return entry.prev
+    }
+    if (object instanceof Mesh || object instanceof LineSegments) {
+        return !isGhostMaterial(object.material) ? object.material : undefined
+    }
+    return undefined
+}
+
+export function restoreFemGhostMaterials(targetModel: Object3D | undefined): void {
+    if (!targetModel) {
+        return
+    }
+    ACTIVE_MODEL_RESTORERS.get(targetModel)?.()
 }
 
 export function femPositionToLdrawLdu(xMm: number, yMm: number, zMm: number): [number, number, number] {
@@ -86,25 +224,25 @@ export function removeExistingFemOverlays(targetModel: Object3D | undefined): vo
     if (!targetModel) {
         return
     }
+    restoreFemGhostMaterials(targetModel)
     for (let i = targetModel.children.length - 1; i >= 0; i--) {
         const child = targetModel.children[i]
-        if (child.name === FEM_OVERLAY_GROUP_NAME || child.userData?.['isFemOverlay']) {
+        if (child && (child.name === FEM_OVERLAY_GROUP_NAME || child.userData?.['isFemOverlay'])) {
             targetModel.remove(child)
             disposeOverlayObjectTree(child)
         }
     }
 }
 
-function disposeMaterialOrList(material: Material | Material[] | undefined): void {
+function disposeMaterialOrList(material: Material | Material[] | undefined, protectedMaterials?: Set<Material>): void {
     if (!material) {
         return
     }
-    if (Array.isArray(material)) {
-        for (const item of material) {
-            item?.dispose()
+    const items = Array.isArray(material) ? material : [material]
+    for (const item of items) {
+        if (item && !protectedMaterials?.has(item) && !isSharedLDrawMaterial(item)) {
+            item.dispose()
         }
-    } else {
-        material.dispose()
     }
 }
 
@@ -119,9 +257,18 @@ function disposeOverlayObjectTree(root: Object3D): void {
 
 function cloneGhostMaterial(material: Material, isLine: boolean): Material {
     const cloned = material.clone()
+    const targetOpacity = isLine ? GHOST_LINE_OPACITY : GHOST_MESH_OPACITY
     cloned.transparent = true
-    cloned.opacity = isLine ? GHOST_LINE_OPACITY : GHOST_MESH_OPACITY
+    cloned.opacity = targetOpacity
     cloned.depthWrite = false
+    if (isConditionalLineMaterial(cloned)) {
+        const uniforms = (cloned as unknown as { uniforms?: Record<string, { value?: unknown }> }).uniforms
+        if (uniforms?.['opacity']) {
+            uniforms['opacity'].value = targetOpacity
+        }
+    }
+    cloned.needsUpdate = true
+    GHOST_MATERIALS.add(cloned)
     return cloned
 }
 
@@ -287,6 +434,7 @@ export function createFemOverlay(
         surfaceGeometry.setAttribute('position', new BufferAttribute(deformedPosLdu, 3))
         surfaceGeometry.setAttribute('color', new BufferAttribute(vertexColors, 3))
         surfaceGeometry.setIndex(new BufferAttribute(new Uint32Array(indices), 1))
+        surfaceGeometry.computeBoundingBox()
         surfaceGeometry.computeBoundingSphere()
 
         // MeshPhongMaterial preserves flat brick shading and avoids ModelView3D MeshStandardMaterial highlight overrides.
@@ -370,29 +518,97 @@ export function createFemOverlay(
 
     const ghostEntries = new Map<Mesh | LineSegments, GhostMaterialEntry>()
 
+    const resolveTrueBaseMaterial = (obj: Mesh | LineSegments, entryPrev: Material | Material[]): Material | Material[] => {
+        const weakOrig = getOriginalMaterial(obj)
+        if (weakOrig && !isGhostMaterial(weakOrig)) {
+            return weakOrig
+        }
+        const legacyOrig = obj.userData?.['originalMaterial']
+        if (isMaterialOrArray(legacyOrig) && !isGhostMaterial(legacyOrig)) {
+            return legacyOrig
+        }
+        return !isGhostMaterial(entryPrev) ? entryPrev : obj.material
+    }
+
     const restoreGhostMaterials = () => {
         if (ghostEntries.size === 0) {
             return
         }
         for (const [obj, entry] of ghostEntries.entries()) {
-            if (obj.material === entry.ghost) {
-                obj.material = entry.prev
-            } else if (obj instanceof Mesh && obj.userData?.['originalMaterial']) {
-                const base = obj.userData['originalMaterial'] as Material
-                if (obj.material instanceof Material && obj.material.opacity === GHOST_MESH_OPACITY && obj.material !== base) {
-                    const restored = base.clone()
-                    if ('emissive' in restored && obj.material && 'emissive' in obj.material) {
-                        const srcEmissive = (obj.material as { emissive?: Color }).emissive
-                        const dstEmissive = (restored as { emissive?: Color }).emissive
-                        if (srcEmissive && dstEmissive) {
-                            dstEmissive.copy(srcEmissive)
+            if (ACTIVE_GHOST_ENTRIES.get(obj) === entry) {
+                ACTIVE_GHOST_ENTRIES.delete(obj)
+            }
+            const legacyOrig = obj.userData?.['originalMaterial']
+            const legacyMatchesGhost = materialsMatch(legacyOrig, entry.ghost) || (isMaterialOrArray(legacyOrig) && isGhostMaterial(legacyOrig))
+            const trueBase = resolveTrueBaseMaterial(obj, entry.prev)
+
+            if (materialsMatch(obj.material, entry.ghost)) {
+                obj.material = !isGhostMaterial(entry.prev) ? entry.prev : trueBase
+                if (legacyMatchesGhost && obj.userData) {
+                    delete obj.userData['originalMaterial']
+                }
+            } else if (isGhostCloneMaterial(obj.material, entry.ghost, entry.prev) || legacyMatchesGhost) {
+                const ghostDerivedMat = obj.material
+                const ghostDerivedSet = collectMaterialsIntoSet(ghostDerivedMat)
+                if (obj instanceof Mesh) {
+                    const currentMats = Array.isArray(ghostDerivedMat) ? ghostDerivedMat : [ghostDerivedMat]
+                    const hasEmissive = isSelectionEmissiveMaterial(ghostDerivedMat)
+                    const restoreSingle = (baseItem: Material, idx: number): Material => {
+                        if (!hasEmissive) {
+                            return baseItem
+                        }
+                        const cloned = baseItem.clone()
+                        const srcItem = currentMats[idx] ?? currentMats[0]
+                        if (cloned instanceof MeshStandardMaterial && srcItem instanceof MeshStandardMaterial) {
+                            cloned.emissive.copy(srcItem.emissive)
+                        }
+                        return cloned
+                    }
+                    const restored = Array.isArray(trueBase)
+                        ? trueBase.map((item, idx) => restoreSingle(item, idx))
+                        : restoreSingle(trueBase, 0)
+
+                    setOriginalMaterial(obj, trueBase)
+                    if (legacyMatchesGhost && obj.userData) {
+                        if (hasEmissive) {
+                            obj.userData['originalMaterial'] = trueBase
+                        } else {
+                            delete obj.userData['originalMaterial']
                         }
                     }
-                    obj.material.dispose()
                     obj.material = restored
+                } else {
+                    obj.material = trueBase
+                    if (legacyMatchesGhost && obj.userData) {
+                        delete obj.userData['originalMaterial']
+                    }
+                }
+                const protectedSet = collectMaterialsIntoSet(trueBase)
+                collectMaterialsIntoSet(obj.material, protectedSet)
+                collectMaterialsIntoSet(getOriginalMaterial(obj), protectedSet)
+                for (const item of ghostDerivedSet) {
+                    if (!protectedSet.has(item)) {
+                        disposeMaterialOrList(item, protectedSet)
+                    }
+                }
+            } else {
+                if (legacyMatchesGhost && obj.userData) {
+                    delete obj.userData['originalMaterial']
+                } else if (isMaterialOrArray(legacyOrig) && !isGhostMaterial(legacyOrig)) {
+                    const weakOrig = getOriginalMaterial(obj)
+                    if (weakOrig !== legacyOrig) {
+                        markSharedLDrawMaterial(legacyOrig)
+                        setOriginalMaterial(obj, legacyOrig)
+                    }
                 }
             }
-            disposeMaterialOrList(entry.ghost)
+
+            const stillActiveProtected = collectMaterialsIntoSet(obj.material)
+            collectMaterialsIntoSet(getOriginalMaterial(obj), stillActiveProtected)
+            if (isMaterialOrArray(obj.userData?.['originalMaterial'])) {
+                collectMaterialsIntoSet(obj.userData['originalMaterial'] as Material | Material[], stillActiveProtected)
+            }
+            disposeMaterialOrList(entry.ghost, stillActiveProtected)
         }
         ghostEntries.clear()
     }
@@ -410,16 +626,41 @@ export function createFemOverlay(
                 continue
             }
             child.traverse(node => {
+                if (node.name === FEM_OVERLAY_GROUP_NAME || node.userData?.['isFemOverlay']) {
+                    return
+                }
                 if (node instanceof Mesh) {
-                    const prev = node.material
+                    const current = node.material
+                    const prev = isGhostMaterial(current) ? (resolveNonGhostMaterial(node) ?? current) : current
+                    if (!getOriginalMaterial(node)) {
+                        const legacyOrig = node.userData?.['originalMaterial']
+                        if (isMaterialOrArray(legacyOrig) && !isGhostMaterial(legacyOrig)) {
+                            markSharedLDrawMaterial(legacyOrig)
+                            setOriginalMaterial(node, legacyOrig)
+                        } else if (!isGhostMaterial(prev) && hasLDrawMaterialCode(prev) && !isSelectionEmissiveMaterial(prev)) {
+                            markSharedLDrawMaterial(prev)
+                            setOriginalMaterial(node, prev)
+                        }
+                    }
                     const ghost = cloneGhostMaterialOrList(prev, false)
-                    ghostEntries.set(node, { prev, ghost })
+                    const entry: GhostMaterialEntry = { prev, ghost }
+                    ghostEntries.set(node, entry)
+                    ACTIVE_GHOST_ENTRIES.set(node, entry)
                     node.material = ghost
-                } else if (node instanceof LineSegments && node.material instanceof LineBasicMaterial) {
-                    const prev = node.material
-                    const ghost = cloneGhostMaterial(prev, true)
-                    ghostEntries.set(node, { prev, ghost })
-                    node.material = ghost
+                } else if (node instanceof LineSegments && !(node instanceof GridHelper || node instanceof BoxHelper)) {
+                    const current = node.material
+                    if (isConditionalLineSegments(node) || hasGhostableLineMaterial(current)) {
+                        const prev = isGhostMaterial(current) ? (resolveNonGhostMaterial(node) ?? current) : current
+                        if (!getOriginalMaterial(node) && !isGhostMaterial(prev) && hasLDrawMaterialCode(prev)) {
+                            markSharedLDrawMaterial(prev)
+                            setOriginalMaterial(node, prev)
+                        }
+                        const ghost = cloneGhostMaterialOrList(prev, true)
+                        const entry: GhostMaterialEntry = { prev, ghost }
+                        ghostEntries.set(node, entry)
+                        ACTIVE_GHOST_ENTRIES.set(node, entry)
+                        node.material = ghost
+                    }
                 }
             })
         }
@@ -429,6 +670,7 @@ export function createFemOverlay(
         applyGhostMaterials(!isDisposed && isOverlayVisible && isGhostEnabled)
     }
 
+    ACTIVE_MODEL_RESTORERS.set(targetModel, restoreGhostMaterials)
     targetModel.add(overlayGroup)
     syncEffectiveGhost()
 
@@ -447,6 +689,7 @@ export function createFemOverlay(
                         arr[i] = basePosLdu[i] + currentWarpScale * dispLdu[i]
                     }
                     posAttr.needsUpdate = true
+                    surfaceGeometry.computeBoundingBox()
                     surfaceGeometry.computeBoundingSphere()
                 }
             }
@@ -473,6 +716,9 @@ export function createFemOverlay(
             }
             isDisposed = true
             restoreGhostMaterials()
+            if (ACTIVE_MODEL_RESTORERS.get(targetModel) === restoreGhostMaterials) {
+                ACTIVE_MODEL_RESTORERS.delete(targetModel)
+            }
             if (overlayGroup.parent) {
                 overlayGroup.parent.remove(overlayGroup)
             }

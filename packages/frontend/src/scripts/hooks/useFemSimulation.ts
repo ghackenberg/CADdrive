@@ -21,6 +21,7 @@ import {
     DEFAULT_FEM_WARP_SCALE,
     FemOverlayHandle,
     removeExistingFemOverlays,
+    restoreFemGhostMaterials,
     TrafficLightLevel
 } from '../functions/femOverlay'
 
@@ -81,6 +82,7 @@ export interface FemFeedbackSummary {
 export interface UseFemSimulationOptions {
     model: Group | undefined
     revision: number
+    lastOperationType?: string
 }
 
 export interface UseFemSimulationResult {
@@ -113,6 +115,7 @@ export interface UseFemSimulationResult {
     startSimulation: () => void
     stopSimulation: () => void
     resetSimulation: () => void
+    disposeActiveOverlay: (targetModel?: Group) => void
     prepareSave: () => void
 }
 
@@ -486,6 +489,23 @@ export function buildKidFriendlyFeedback(result: FemSimulationResult): FemFeedba
     }
 }
 
+function computeFemPartsSignature(parts: FemPartInput[]): string {
+    if (parts.length === 0) {
+        return ''
+    }
+    return parts
+        .map(part => {
+            const p = part.position
+            const o = part.orientation
+            const b = part.bboxLdu
+            const bboxPart = b
+                ? `:${b.min.x.toFixed(3)},${b.min.y.toFixed(3)},${b.min.z.toFixed(3)},${b.max.x.toFixed(3)},${b.max.y.toFixed(3)},${b.max.z.toFixed(3)}`
+                : ''
+            return `${part.id}:${part.name}:${p.x.toFixed(3)},${p.y.toFixed(3)},${p.z.toFixed(3)}:${o.map(v => v.toFixed(4)).join(',')}${bboxPart}`
+        })
+        .join('|')
+}
+
 export function useFemSimulation({ model, revision }: UseFemSimulationOptions): UseFemSimulationResult {
     const [gravityPreset, setGravityPreset] = React.useState<GravityPreset>('normal')
     const [pushLoadPreset, setPushLoadPreset] = React.useState<PushLoadPreset>('none')
@@ -511,21 +531,62 @@ export function useFemSimulation({ model, revision }: UseFemSimulationOptions): 
     const overlayVisibleRef = React.useRef<boolean>(overlayVisible)
     overlayVisibleRef.current = overlayVisible
 
+    const stableExtractRef = React.useRef<{
+        hasValue: boolean
+        model: Group | undefined
+        sig: string
+        objects: Object3D[]
+        result: ExtractedEditorFemModel
+    }>({
+        hasValue: false,
+        model: undefined,
+        sig: '',
+        objects: [],
+        result: { parts: [], descriptors: [], objectToPartIds: new Map() }
+    })
+
+    // Ignore pure selection/color revisions where structural FEM parts and scene objects are unchanged.
     const extracted = React.useMemo(() => {
         void revision
-        return extractFemPartsFromModelGroup(model)
+        const fresh = extractFemPartsFromModelGroup(model)
+        const sig = computeFemPartsSignature(fresh.parts)
+        const objects = Array.from(fresh.objectToPartIds.keys())
+        const prev = stableExtractRef.current
+        if (
+            prev.hasValue &&
+            prev.model === model &&
+            prev.sig === sig &&
+            prev.objects.length === objects.length &&
+            prev.objects.every((obj, idx) => obj === objects[idx])
+        ) {
+            return prev.result
+        }
+        stableExtractRef.current = {
+            hasValue: true,
+            model,
+            sig,
+            objects,
+            result: fresh
+        }
+        return fresh
     }, [model, revision])
+
+    const extractedRef = React.useRef<ExtractedEditorFemModel>(extracted)
+    extractedRef.current = extracted
+    const resultOwnerRef = React.useRef<{ model: Group | undefined; extracted: ExtractedEditorFemModel } | null>(null)
 
     const disposeActiveOverlay = React.useCallback((targetModel: Group | undefined = modelRef.current) => {
         if (overlayRef.current) {
             overlayRef.current.dispose()
             overlayRef.current = null
         }
+        restoreFemGhostMaterials(targetModel)
         removeExistingFemOverlays(targetModel)
     }, [])
 
     const resetInternalState = React.useCallback((targetModel: Group | undefined = modelRef.current) => {
         runGenRef.current += 1
+        resultOwnerRef.current = null
         cancelFemSimulation()
         disposeActiveOverlay(targetModel)
         setStatus('idle')
@@ -534,7 +595,7 @@ export function useFemSimulation({ model, revision }: UseFemSimulationOptions): 
         setErrorMessage(null)
     }, [disposeActiveOverlay])
 
-    // Auto-reset simulation & clean up overlay whenever model or revision changes.
+    // Auto-reset simulation & clean up overlay whenever model or structural FEM parts change (excludes SelectOperation).
     React.useEffect(() => {
         const previousModel = prevModelRef.current
         const modelChanged = previousModel !== model
@@ -554,12 +615,12 @@ export function useFemSimulation({ model, revision }: UseFemSimulationOptions): 
                 return next.length === prev.length ? prev : next
             })
         }
-    }, [model, revision, extracted, disposeActiveOverlay, resetInternalState])
+    }, [model, extracted, disposeActiveOverlay, resetInternalState])
 
-    // Rebuild 3D traffic-light overlay when a new simulation result arrives.
+    // Rebuild 3D traffic-light overlay when a new simulation result arrives for the current model state.
     React.useEffect(() => {
         disposeActiveOverlay(model)
-        if (!model || !result) {
+        if (!model || !result || resultOwnerRef.current?.model !== model || resultOwnerRef.current?.extracted !== extracted) {
             return undefined
         }
         const handle = createFemOverlay(model, result, {
@@ -574,7 +635,7 @@ export function useFemSimulation({ model, revision }: UseFemSimulationOptions): 
             }
             handle.dispose()
         }
-    }, [model, result, disposeActiveOverlay])
+    }, [model, extracted, result, disposeActiveOverlay])
 
     React.useEffect(() => {
         overlayRef.current?.updateWarpScale(warpScale)
@@ -592,11 +653,13 @@ export function useFemSimulation({ model, revision }: UseFemSimulationOptions): 
     React.useEffect(() => {
         return () => {
             runGenRef.current += 1
+            resultOwnerRef.current = null
             cancelFemSimulation()
             if (overlayRef.current) {
                 overlayRef.current.dispose()
                 overlayRef.current = null
             }
+            restoreFemGhostMaterials(modelRef.current)
             removeExistingFemOverlays(modelRef.current)
         }
     }, [])
@@ -663,12 +726,16 @@ export function useFemSimulation({ model, revision }: UseFemSimulationOptions): 
     }, [])
 
     const startSimulation = React.useCallback(() => {
-        if (!model || extracted.parts.length === 0) {
+        const currentExtracted = extractedRef.current
+        if (!model || currentExtracted.parts.length === 0) {
             return
         }
+        const simModel = model
+        const simExtracted = currentExtracted
         const runId = ++runGenRef.current
+        resultOwnerRef.current = null
         cancelFemSimulation()
-        disposeActiveOverlay(model)
+        disposeActiveOverlay(simModel)
         setResult(null)
         setErrorMessage(null)
         setOverlayVisible(true)
@@ -679,7 +746,7 @@ export function useFemSimulation({ model, revision }: UseFemSimulationOptions): 
         })
         setStatus('running')
 
-        const input = buildFemSimulationInput(extracted.parts, {
+        const input = buildFemSimulationInput(simExtracted.parts, {
             gravityPreset,
             pushLoadPreset,
             fixedPartIds
@@ -691,7 +758,7 @@ export function useFemSimulation({ model, revision }: UseFemSimulationOptions): 
             }
             setProgress(event)
         }).then(simResult => {
-            if (runGenRef.current !== runId) {
+            if (runGenRef.current !== runId || modelRef.current !== simModel || extractedRef.current !== simExtracted) {
                 return
             }
             if (simResult.cancelled || simResult.status === 'cancelled') {
@@ -699,6 +766,7 @@ export function useFemSimulation({ model, revision }: UseFemSimulationOptions): 
                 setProgress(null)
                 return
             }
+            resultOwnerRef.current = { model: simModel, extracted: simExtracted }
             setResult(simResult)
             setProgress({
                 phase: 'done',
@@ -714,7 +782,7 @@ export function useFemSimulation({ model, revision }: UseFemSimulationOptions): 
             setProgress(null)
             setErrorMessage('Ups, beim Test ist etwas schiefgelaufen. Versuch es bitte noch einmal!')
         })
-    }, [disposeActiveOverlay, extracted.parts, fixedPartIds, gravityPreset, model, pushLoadPreset])
+    }, [disposeActiveOverlay, fixedPartIds, gravityPreset, model, pushLoadPreset])
 
     const stopSimulation = React.useCallback(() => {
         resetInternalState(modelRef.current)
@@ -766,6 +834,7 @@ export function useFemSimulation({ model, revision }: UseFemSimulationOptions): 
         startSimulation,
         stopSimulation,
         resetSimulation,
+        disposeActiveOverlay,
         prepareSave
     }
 }

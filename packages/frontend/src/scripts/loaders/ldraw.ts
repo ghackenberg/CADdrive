@@ -3,7 +3,7 @@ import * as THREE from "three"
 import { LDrawLoader } from 'three/examples/jsm/loaders/LDrawLoader'
 
 import { CacheAPI, ensureFirebase, ensureLDrawIndex, getFirebaseRuntimeSync, hasLDrawIndexLoaded, resolveLDrawPartUrl, resolveLDrawPartUrlSync } from 'productboard-client'
-import { Model, parseLDrawSnippet, Parser } from "productboard-ldraw"
+import { getOriginalMaterial, Model, parseLDrawSnippet, Parser, wrapPartGroup } from "productboard-ldraw"
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const empty = (_part: string, _loaded: number, _total: number) => {/**/}
@@ -52,19 +52,47 @@ export function getMaterialColor(material: THREE.Material) {
     }
 }
 
-export function getObjectMaterialCode(object: THREE.Object3D): string {
-    if (object instanceof THREE.Mesh) {
-        return object.material.userData.code
-    } else {
-        for (const child of object.children) {
-            try {
-                return getObjectMaterialCode(child)
-            } catch (e) {
-                // ignore
-            }
+function readMaterialCode(material: THREE.Material | THREE.Material[] | null | undefined): string | undefined {
+    if (!material) {
+        return undefined
+    }
+    const list = Array.isArray(material) ? material : [material]
+    for (const item of list) {
+        const code = (item as { userData?: Record<string, unknown> } | undefined)?.userData?.['code']
+        if (code !== undefined && code !== null && String(code).length > 0) {
+            return String(code)
         }
     }
-    throw 'Material not found!'
+    return undefined
+}
+
+export function getObjectMaterialCode(object: THREE.Object3D): string {
+    let found: string | undefined
+    object.traverse(node => {
+        if (found !== undefined) {
+            return
+        }
+        if (node instanceof THREE.Mesh) {
+            found =
+                readMaterialCode(getOriginalMaterial(node)) ??
+                readMaterialCode(node.userData?.['originalMaterial'] as THREE.Material | THREE.Material[] | undefined) ??
+                readMaterialCode(node.material)
+        }
+    })
+    if (found !== undefined) {
+        return found
+    }
+    object.traverse(node => {
+        if (found !== undefined) {
+            return
+        }
+        if (node instanceof THREE.LineSegments && !(node instanceof THREE.GridHelper || node instanceof THREE.BoxHelper)) {
+            found =
+                readMaterialCode(getOriginalMaterial(node)) ??
+                readMaterialCode(node.material)
+        }
+    })
+    return found ?? '16'
 }
 
 export async function loadLDrawModel(path: string, update = empty) {
@@ -144,7 +172,7 @@ function countParts(context: Model, model: Model) {
     let count = 0
 
     for (const reference of model.references) {
-        if (reference.file.endsWith('.dat')) {
+        if (reference.file.toLowerCase().endsWith('.dat')) {
             count++
         } else if (reference.file in context.fileIndex) {
             count += countParts(context, context.fileIndex[reference.file])
@@ -169,13 +197,34 @@ async function parseModel(path: string, group: THREE.Group, context: Model, mode
         // Check if load process is active and wait, if necessary, for load process to be resumed
         await LDRAW_ACTIVE[path]()
 
-        if (reference.file.endsWith('.dat')) {
+        if (reference.file.toLowerCase().endsWith('.dat')) {
 
             // Load part
 
             const submodel = await parseFull(reference.line)
-            
-            group.add(submodel.children[0])
+            const partId = shortid()
+            const wrapped = wrapPartGroup(submodel, reference.file, partId)
+
+            if (wrapped.children.length === 1) {
+                const partGroup = wrapped.children[0]
+                if (partGroup) {
+                    if (!partGroup.userData['id']) {
+                        partGroup.userData['id'] = partId
+                    }
+                    if (!partGroup.name) {
+                        partGroup.name = reference.file
+                    }
+                    group.add(partGroup)
+                }
+            } else if (wrapped.children.length > 1) {
+                const partGroup = new THREE.Group()
+                partGroup.name = reference.file
+                partGroup.userData['id'] = partId
+                for (const child of [...wrapped.children]) {
+                    partGroup.add(child)
+                }
+                group.add(partGroup)
+            }
 
             loaded++
 

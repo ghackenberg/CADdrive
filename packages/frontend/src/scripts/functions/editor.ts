@@ -1,7 +1,7 @@
 import shortid from 'shortid'
-import { BoxGeometry, BoxHelper, CircleGeometry, CylinderGeometry, GridHelper, Group, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, TorusGeometry } from 'three'
+import { BoxGeometry, BoxHelper, CircleGeometry, CylinderGeometry, GridHelper, Group, LineBasicMaterial, LineSegments, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, TorusGeometry } from 'three'
 
-import { CustomLDrawDocument, CustomLDrawModel, CustomLDrawModelPart, CustomLDrawSubmodel, extractLDrawOrientation, isEditableModelObject } from 'productboard-ldraw'
+import { CustomLDrawDocument, CustomLDrawModel, CustomLDrawModelPart, CustomLDrawSubmodel, extractLDrawOrientation, getOriginalMaterial, isConditionalLineMaterial, isEditableModelObject, isSharedLDrawGeometry, isSharedLDrawMaterial } from 'productboard-ldraw'
 
 import { getObjectMaterialCode, LDRAW_LOADER } from '../loaders/ldraw'
 
@@ -189,44 +189,117 @@ export function serializeCustomLDrawGroup(activeModel: Group): CustomLDrawModel 
         return parts
 }
 
+function collectMaterialWithEdges(material: Material | Material[] | undefined | null, target: Set<Material>): void {
+        if (!material) {
+                return
+        }
+        const items = Array.isArray(material) ? material : [material]
+        for (const item of items) {
+                if (!(item instanceof Material)) {
+                        continue
+                }
+                target.add(item)
+                const edge = item.userData?.['edgeMaterial'] as unknown
+                if (edge instanceof Material) {
+                        target.add(edge)
+                        const cond = edge.userData?.['conditionalEdgeMaterial'] as unknown
+                        if (cond instanceof Material) {
+                                target.add(cond)
+                        }
+                }
+                const directCond = item.userData?.['conditionalEdgeMaterial'] as unknown
+                if (directCond instanceof Material) {
+                        target.add(directCond)
+                }
+        }
+}
+
+function buildSharedMaterialSet(sharedMaterials: Material[]): Set<Material> {
+        const sharedSet = new Set<Material>()
+        collectMaterialWithEdges(sharedMaterials, sharedSet)
+        collectMaterialWithEdges(LDRAW_LOADER.materials || [], sharedSet)
+        const loaderExtra = LDRAW_LOADER as unknown as {
+                materialLibrary?: Record<string, Material>
+                missingColorMaterial?: Material
+                missingEdgeColorMaterial?: Material
+                missingConditionalEdgeColorMaterial?: Material
+        }
+        if (loaderExtra.materialLibrary) {
+                collectMaterialWithEdges(Object.values(loaderExtra.materialLibrary), sharedSet)
+        }
+        collectMaterialWithEdges(loaderExtra.missingColorMaterial, sharedSet)
+        collectMaterialWithEdges(loaderExtra.missingEdgeColorMaterial, sharedSet)
+        collectMaterialWithEdges(loaderExtra.missingConditionalEdgeColorMaterial, sharedSet)
+        return sharedSet
+}
+
+function collectLocalProtectedMaterials(object: Object3D, globalShared: Set<Material>): Set<Material> {
+        const local = new Set<Material>(globalShared)
+        collectMaterialWithEdges(getOriginalMaterial(object), local)
+        const legacy = object.userData?.['originalMaterial'] as Material | Material[] | undefined
+        if (legacy instanceof Material || Array.isArray(legacy)) {
+                collectMaterialWithEdges(legacy, local)
+        }
+        return local
+}
+
 /**
- * Disposes transient cloned MeshStandardMaterial instances while sparing shared LDraw palette materials.
+ * Disposes transient cloned materials while sparing shared LDraw palette, edge, and conditional edge materials.
  */
 export function disposeTransientMaterials(root: Object3D, sharedMaterials: Material[]): void {
-        const sharedSet = new Set<Material>(sharedMaterials)
-        for (const mat of LDRAW_LOADER.materials || []) {
-                sharedSet.add(mat)
-        }
+        const sharedSet = buildSharedMaterialSet(sharedMaterials)
         root.traverse(object => {
-                if (object instanceof Mesh) {
+                if (object instanceof GridHelper || object instanceof BoxHelper) {
+                        return
+                }
+                if (object instanceof Mesh || object instanceof LineSegments) {
+                        const localProtected = collectLocalProtectedMaterials(object, sharedSet)
                         const material = object.material
-                        if (Array.isArray(material)) {
-                                for (const item of material) {
-                                        if (item instanceof MeshStandardMaterial && !sharedSet.has(item)) {
+                        const items = Array.isArray(material) ? material : [material]
+                        for (const item of items) {
+                                if (!item || localProtected.has(item) || isSharedLDrawMaterial(item)) {
+                                        continue
+                                }
+                                if (object instanceof Mesh) {
+                                        if (item instanceof MeshStandardMaterial) {
                                                 item.dispose()
                                         }
+                                } else if (item instanceof LineBasicMaterial || isConditionalLineMaterial(item)) {
+                                        item.dispose()
                                 }
-                        } else if (material instanceof MeshStandardMaterial && !sharedSet.has(material)) {
-                                material.dispose()
                         }
                 }
         })
 }
 
 /**
- * Disposes geometries and transient materials of an offscreen Three.js replay scene.
+ * Disposes helper geometries and transient materials of an offscreen Three.js replay scene
+ * without destroying shared LDraw geometries or palette/edge/conditionalEdge materials.
  */
 export function disposeReplayGroup(root: Object3D, sharedMaterials: Material[]): void {
+        const sharedSet = buildSharedMaterialSet(sharedMaterials)
         disposeTransientMaterials(root, sharedMaterials)
         root.traverse(object => {
-                if (object instanceof Mesh || object instanceof GridHelper || object instanceof BoxHelper) {
-                        object.geometry?.dispose()
+                if (object instanceof Mesh || object instanceof LineSegments) {
+                        const geometry = object.geometry
+                        if (geometry && !isSharedLDrawGeometry(geometry)) {
+                                geometry.dispose()
+                        }
                         if (object instanceof GridHelper || object instanceof BoxHelper) {
                                 const mat = object.material
                                 if (Array.isArray(mat)) {
-                                        mat.forEach(item => item.dispose())
+                                        mat.forEach(item => item?.dispose())
                                 } else {
                                         mat?.dispose()
+                                }
+                        } else if (object instanceof Mesh) {
+                                const localProtected = collectLocalProtectedMaterials(object, sharedSet)
+                                const mat = object.material
+                                const items = Array.isArray(mat) ? mat : [mat]
+                                for (const item of items) {
+                                        if (item && !localProtected.has(item) && !isSharedLDrawMaterial(item)) {
+                                                item.dispose()
+                                        }
                                 }
                         }
                 }

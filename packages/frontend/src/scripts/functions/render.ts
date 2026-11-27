@@ -1,7 +1,10 @@
-import { ACESFilmicToneMapping, AmbientLight, Box3, DirectionalLight, Group, Object3D, PerspectiveCamera, Scene, Vector3, WebGLRenderer, sRGBEncoding } from 'three'
+import { ACESFilmicToneMapping, AmbientLight, Box3, DirectionalLight, Group, LineSegments, Material, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, Scene, Vector3, WebGLRenderer, sRGBEncoding } from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls'
 
-import { disposeObjectResources, isEditableModelObject } from 'productboard-ldraw'
+import { getOriginalMaterial, isEditableModelObject, isSharedLDrawMaterial } from 'productboard-ldraw'
+
+import { disposeTransientMaterials } from './editor'
+import { FEM_OVERLAY_GROUP_NAME, getGhostBaseMaterial, isGhostMaterial } from './femOverlay'
 
 let offscreenContext: {
     scene: Scene
@@ -122,17 +125,111 @@ export function render(model: Group, width: number, height: number): Promise<{ b
     return task
 }
 
+function isMaterialOrArray(value: unknown): value is Material | Material[] {
+    return value instanceof Material || (Array.isArray(value) && value.length > 0 && value.every(item => item instanceof Material))
+}
+
+function isSelectionHighlightClone(material: Material): boolean {
+    return (
+        material instanceof MeshStandardMaterial &&
+        !isSharedLDrawMaterial(material) &&
+        Math.abs(material.emissive.r - 0.1) < 0.01 &&
+        Math.abs(material.emissive.g - 0.1) < 0.01 &&
+        Math.abs(material.emissive.b - 0.1) < 0.01
+    )
+}
+
+function resolveCleanMaterialForNode(
+    src: Mesh | LineSegments,
+    borrowedMaterials: Set<Material>,
+    transientMaterials: Set<Material>
+): Material | Material[] {
+    const weakOriginal = getOriginalMaterial(src)
+    const nonGhostWeak = weakOriginal && !isGhostMaterial(weakOriginal) ? weakOriginal : undefined
+
+    const legacyRaw = src.userData?.['originalMaterial']
+    const nonGhostLegacy = isMaterialOrArray(legacyRaw) && !isGhostMaterial(legacyRaw) ? legacyRaw : undefined
+
+    const ghostBase = getGhostBaseMaterial(src)
+    const nonGhostPrev = ghostBase && !isGhostMaterial(ghostBase) ? ghostBase : undefined
+
+    const candidate = nonGhostWeak ?? nonGhostLegacy ?? nonGhostPrev ?? src.material
+
+    const sanitizeSingle = (mat: Material): Material => {
+        if (isGhostMaterial(mat)) {
+            const cleanClone = mat.clone()
+            cleanClone.transparent = false
+            cleanClone.opacity = 1
+            cleanClone.depthWrite = true
+            transientMaterials.add(cleanClone)
+            return cleanClone
+        }
+        if (src instanceof Mesh && isSelectionHighlightClone(mat)) {
+            const cleanClone = mat.clone()
+            if (cleanClone instanceof MeshStandardMaterial) {
+                cleanClone.emissive.setScalar(0)
+            }
+            transientMaterials.add(cleanClone)
+            return cleanClone
+        }
+        borrowedMaterials.add(mat)
+        return mat
+    }
+
+    if (Array.isArray(candidate)) {
+        return candidate.map(sanitizeSingle)
+    }
+    return sanitizeSingle(candidate)
+}
+
+function syncCleanClonedTree(
+    src: Object3D,
+    dst: Object3D,
+    borrowedMaterials: Set<Material>,
+    transientMaterials: Set<Material>
+): void {
+    if (dst.userData && 'originalMaterial' in dst.userData) {
+        delete dst.userData['originalMaterial']
+    }
+    if (dst instanceof Mesh || dst instanceof LineSegments) {
+        dst.material = resolveCleanMaterialForNode(src as Mesh | LineSegments, borrowedMaterials, transientMaterials)
+    }
+    for (let i = dst.children.length - 1; i >= 0; i--) {
+        const dstChild = dst.children[i]
+        const srcChild = src.children[i]
+        if (!dstChild) {
+            continue
+        }
+        if (dstChild.name === FEM_OVERLAY_GROUP_NAME || dstChild.userData?.['isFemOverlay']) {
+            dst.remove(dstChild)
+            continue
+        }
+        if (srcChild) {
+            syncCleanClonedTree(srcChild, dstChild, borrowedMaterials, transientMaterials)
+        }
+    }
+}
+
 export async function renderCleanPreviewBlob(sourceGroup: Group, width = 1000, height = 1000): Promise<Blob | null> {
     const previewGroup = new Group()
     previewGroup.position.copy(sourceGroup.position)
     previewGroup.rotation.copy(sourceGroup.rotation)
     previewGroup.scale.copy(sourceGroup.scale)
+
+    const borrowedMaterials = new Set<Material>()
+    const transientMaterials = new Set<Material>()
+
     for (const child of sourceGroup.children) {
         if (isEditableModelObject(child)) {
-            previewGroup.add(child.clone(true))
+            const cloned = child.clone(true)
+            syncCleanClonedTree(child, cloned, borrowedMaterials, transientMaterials)
+            previewGroup.add(cloned)
         }
     }
     if (previewGroup.children.length === 0) {
+        for (const mat of transientMaterials) {
+            mat.dispose()
+        }
         return null
     }
     try {
@@ -141,6 +238,14 @@ export async function renderCleanPreviewBlob(sourceGroup: Group, width = 1000, h
     } catch {
         return null
     } finally {
-        disposeObjectResources(previewGroup)
+        if (offscreenContext && offscreenContext.scene.children.includes(previewGroup)) {
+            offscreenContext.scene.remove(previewGroup)
+            offscreenContext.scene.add(new Object3D())
+        }
+        disposeTransientMaterials(previewGroup, Array.from(borrowedMaterials))
+        for (const mat of transientMaterials) {
+            mat.dispose()
+        }
+        previewGroup.clear()
     }
 }

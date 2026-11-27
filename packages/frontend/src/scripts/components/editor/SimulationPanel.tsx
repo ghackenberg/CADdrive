@@ -508,6 +508,7 @@ export function buildFemEditorSlotBundle(
                 <span>{isSelectionPinned ? 'Festgehalten ✓' : 'Festhalten'}</span>
             </button>
         ) : undefined,
-        onPrepareSave: simulation.prepareSave
+        onPrepareSave: simulation.prepareSave,
+        onDisposeOverlay: () => simulation.disposeActiveOverlay(bridge.model)
     }
 }

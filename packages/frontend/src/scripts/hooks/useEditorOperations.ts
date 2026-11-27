@@ -1,11 +1,12 @@
 import * as React from 'react'
 
-import { Group, Material, Object3D } from 'three'
+import { Group, LineSegments, Material, Mesh, MeshStandardMaterial, Object3D } from 'three'
 
 import { VersionRead } from 'productboard-common'
-import { AbstractOperation, renderPreparation } from 'productboard-ldraw'
+import { AbstractOperation, getOriginalMaterial, isEditableModelObject, isSharedLDrawMaterial, renderPreparation, setOriginalMaterial } from 'productboard-ldraw'
 
 import { createScene, disposeReplayGroup, disposeTransientMaterials, yieldToMainThread } from '../functions/editor'
+import { isGhostMaterial, resolveNonGhostMaterial } from '../functions/femOverlay'
 import { render } from '../functions/render'
 import { LDRAW_LOADER } from '../loaders/ldraw'
 
@@ -121,6 +122,112 @@ export function getVersionHSL(
     return hue !== undefined ? `hsl(${hue}, 50%, 50%)` : 'gray'
 }
 
+function isSelectionEmissiveClone(material: Material): boolean {
+    return (
+        material instanceof MeshStandardMaterial &&
+        !isSharedLDrawMaterial(material) &&
+        Math.abs(material.emissive.r - 0.1) < 0.01 &&
+        Math.abs(material.emissive.g - 0.1) < 0.01 &&
+        Math.abs(material.emissive.b - 0.1) < 0.01
+    )
+}
+
+function sanitizeSnapshotMeshMaterial(candidate: Material | Material[]): Material | Material[] {
+    const sanitizeSingle = (mat: Material): Material => {
+        if (isGhostMaterial(mat)) {
+            const clean = mat.clone()
+            clean.transparent = false
+            clean.opacity = 1
+            clean.depthWrite = true
+            return clean
+        }
+        if (isSelectionEmissiveClone(mat)) {
+            const clean = mat.clone()
+            if (clean instanceof MeshStandardMaterial) {
+                clean.emissive.setScalar(0)
+            }
+            return clean
+        }
+        return mat
+    }
+    if (Array.isArray(candidate)) {
+        return candidate.map(sanitizeSingle)
+    }
+    return sanitizeSingle(candidate)
+}
+
+function hasLDrawCodeOrShared(material: Material | Material[] | undefined): boolean {
+    if (!material) {
+        return false
+    }
+    const list = Array.isArray(material) ? material : [material]
+    return list.some(
+        item => Boolean(
+            item && (
+                isSharedLDrawMaterial(item) ||
+                (item.userData?.['code'] !== undefined && item.userData?.['code'] !== null)
+            )
+        )
+    )
+}
+
+function syncCleanSnapshotTree(src: Object3D, dst: Object3D): void {
+    if (dst.userData && 'originalMaterial' in dst.userData) {
+        delete dst.userData['originalMaterial']
+    }
+    if (dst instanceof Mesh) {
+        const nonGhost = resolveNonGhostMaterial(src)
+        const cleanMat = sanitizeSnapshotMeshMaterial(nonGhost ?? dst.material)
+        dst.material = cleanMat
+        if (!isGhostMaterial(cleanMat) && hasLDrawCodeOrShared(cleanMat)) {
+            setOriginalMaterial(dst, cleanMat)
+        } else {
+            const orig = getOriginalMaterial(src)
+            if (orig && !isGhostMaterial(orig)) {
+                setOriginalMaterial(dst, orig)
+            }
+        }
+    } else if (dst instanceof LineSegments) {
+        const nonGhost = resolveNonGhostMaterial(src)
+        if (nonGhost && !isGhostMaterial(nonGhost)) {
+            dst.material = nonGhost
+            if (hasLDrawCodeOrShared(nonGhost)) {
+                setOriginalMaterial(dst, nonGhost)
+            }
+        } else {
+            const orig = getOriginalMaterial(src)
+            if (orig && !isGhostMaterial(orig)) {
+                setOriginalMaterial(dst, orig)
+            }
+        }
+    }
+    for (let i = dst.children.length - 1; i >= 0; i--) {
+        const dstChild = dst.children[i]
+        const srcChild = src.children[i]
+        if (!dstChild || !srcChild) {
+            continue
+        }
+        syncCleanSnapshotTree(srcChild, dstChild)
+    }
+}
+
+function cloneCleanEditableSnapshot(source: Group): Group {
+    const snapshot = new Group()
+    snapshot.name = source.name
+    snapshot.position.copy(source.position)
+    snapshot.rotation.copy(source.rotation)
+    snapshot.scale.copy(source.scale)
+
+    for (const child of source.children) {
+        if (isEditableModelObject(child)) {
+            const cloned = child.clone(true)
+            syncCleanSnapshotTree(child, cloned)
+            snapshot.add(cloned)
+        }
+    }
+    return snapshot
+}
+
 export function useEditorOperations({
     model,
     availableMaterials,
@@ -155,6 +262,11 @@ export function useEditorOperations({
         return () => {
             mountedRef.current = false
             activeThumbnailRunRef.current += 1
+            if (baseSnapshotRef.current) {
+                disposeReplayGroup(baseSnapshotRef.current, materialsRef.current || [])
+                baseSnapshotRef.current.clear()
+                baseSnapshotRef.current = undefined
+            }
         }
     }, [])
 
@@ -183,9 +295,16 @@ export function useEditorOperations({
             setThumbnailsGenerating(true)
         }
 
-        const replayModel = baseSnapshotRef.current
-            ? baseSnapshotRef.current.clone(true)
-            : createScene().model
+        const replayModel = createScene().model
+        if (baseSnapshotRef.current) {
+            replayModel.position.copy(baseSnapshotRef.current.position)
+            replayModel.rotation.copy(baseSnapshotRef.current.rotation)
+            replayModel.scale.copy(baseSnapshotRef.current.scale)
+            const clonedSnapshot = cloneCleanEditableSnapshot(baseSnapshotRef.current)
+            for (const child of [...clonedSnapshot.children]) {
+                replayModel.add(child)
+            }
+        }
 
         try {
             for (const operation of currentOps) {
@@ -223,12 +342,14 @@ export function useEditorOperations({
                     setThumbnails(nextThumbnails)
                 } finally {
                     disposeTransientMaterials(prepared, materials)
+                    prepared.clear()
                 }
 
                 await yieldToMainThread()
             }
         } finally {
             disposeReplayGroup(replayModel, materials)
+            replayModel.clear()
             if (mountedRef.current && activeThumbnailRunRef.current === runId) {
                 setThumbnailsGenerating(false)
             }
@@ -256,66 +377,107 @@ export function useEditorOperations({
         }
     }, [runLazyThumbnailGeneration])
 
-    const initializeOperations = React.useCallback((
-        ops: AbstractOperation[],
-        initialIndex?: number,
-        baseSnapshot?: Group
-    ) => {
-        const clonedOps = [...ops]
-        const resolvedIndex = initialIndex !== undefined ? initialIndex : clonedOps.length - 1
-        activeThumbnailRunRef.current += 1
-        baseSnapshotRef.current = baseSnapshot ? baseSnapshot.clone(true) : undefined
-        operationsRef.current = clonedOps
-        operationIndexRef.current = resolvedIndex
-        thumbnailsRef.current = {}
-        setOperations(clonedOps)
-        setOperationIndex(resolvedIndex)
-        setThumbnails({})
-        setThumbnailsGenerating(false)
-        setRevision(prev => prev + 1)
-    }, [])
-
-    const setBaseSnapshot = React.useCallback((baseSnapshot: Group | undefined) => {
-        baseSnapshotRef.current = baseSnapshot ? baseSnapshot.clone(true) : undefined
-        if (thumbnailsActiveRef.current && operationsRef.current.length > 0) {
-            void runLazyThumbnailGeneration()
-        }
-    }, [runLazyThumbnailGeneration])
-
-    const addOperations = React.useCallback((newOperations: AbstractOperation[]) => {
-        if (newOperations.length === 0) {
-            return
-        }
-        const currentOps = operationsRef.current
-        const currentIdx = operationIndexRef.current
-        const base = currentIdx >= 0 ? currentOps.slice(0, currentIdx + 1) : []
-        const nextOps = [...base, ...newOperations]
-        const nextIdx = nextOps.length - 1
-
-        const retainedIds = new Set(base.map(op => op.operationId))
-        const nextThumbs: OperationThumbnailMap = {}
-        for (const key of Object.keys(thumbnailsRef.current)) {
-            if (retainedIds.has(key)) {
-                nextThumbs[key] = thumbnailsRef.current[key]
-            }
-        }
-
-        activeThumbnailRunRef.current += 1
-        operationsRef.current = nextOps
-        operationIndexRef.current = nextIdx
-        thumbnailsRef.current = nextThumbs
-
-        setOperations(nextOps)
-        setOperationIndex(nextIdx)
-        setThumbnails(nextThumbs)
-        setRevision(prev => prev + 1)
-    }, [])
-
     const enqueueMutation = React.useCallback((task: () => Promise<void>): Promise<void> => {
         const next = mutationQueueRef.current.then(task, task)
         mutationQueueRef.current = next.catch(() => undefined)
         return next
     }, [])
+
+    const initializeOperations = React.useCallback((
+        ops: AbstractOperation[],
+        initialIndex?: number,
+        baseSnapshot?: Group
+    ) => {
+        activeThumbnailRunRef.current += 1
+        const clonedOps = [...ops]
+        const resolvedIndex = initialIndex !== undefined ? initialIndex : clonedOps.length - 1
+        const capturedSnapshot = baseSnapshot ? cloneCleanEditableSnapshot(baseSnapshot) : undefined
+
+        void enqueueMutation(async () => {
+            if (!mountedRef.current) {
+                if (capturedSnapshot) {
+                    disposeReplayGroup(capturedSnapshot, materialsRef.current || [])
+                    capturedSnapshot.clear()
+                }
+                return
+            }
+            if (baseSnapshotRef.current) {
+                disposeReplayGroup(baseSnapshotRef.current, materialsRef.current || [])
+                baseSnapshotRef.current.clear()
+            }
+            baseSnapshotRef.current = capturedSnapshot
+            operationsRef.current = clonedOps
+            operationIndexRef.current = resolvedIndex
+            thumbnailsRef.current = {}
+            setOperations(clonedOps)
+            setOperationIndex(resolvedIndex)
+            setThumbnails({})
+            setThumbnailsGenerating(false)
+            setRevision(prev => prev + 1)
+        })
+    }, [enqueueMutation])
+
+    const setBaseSnapshot = React.useCallback((baseSnapshot: Group | undefined) => {
+        activeThumbnailRunRef.current += 1
+        const capturedSnapshot = baseSnapshot ? cloneCleanEditableSnapshot(baseSnapshot) : undefined
+
+        void enqueueMutation(async () => {
+            if (!mountedRef.current) {
+                if (capturedSnapshot) {
+                    disposeReplayGroup(capturedSnapshot, materialsRef.current || [])
+                    capturedSnapshot.clear()
+                }
+                return
+            }
+            if (baseSnapshotRef.current) {
+                disposeReplayGroup(baseSnapshotRef.current, materialsRef.current || [])
+                baseSnapshotRef.current.clear()
+            }
+            baseSnapshotRef.current = capturedSnapshot
+            if (thumbnailsActiveRef.current && operationsRef.current.length > 0) {
+                void runLazyThumbnailGeneration()
+            }
+        })
+    }, [enqueueMutation, runLazyThumbnailGeneration])
+
+    const addOperations = React.useCallback((newOperations: AbstractOperation[]) => {
+        if (newOperations.length === 0) {
+            return
+        }
+        const capturedNewOps = [...newOperations]
+        activeThumbnailRunRef.current += 1
+
+        void enqueueMutation(async () => {
+            if (!mountedRef.current) {
+                return
+            }
+            const currentOps = operationsRef.current
+            const currentIdx = operationIndexRef.current
+            const base = currentIdx >= 0 ? currentOps.slice(0, currentIdx + 1) : []
+            const nextOps = [...base, ...capturedNewOps]
+            const nextIdx = nextOps.length - 1
+
+            const retainedIds = new Set(base.map(op => op.operationId))
+            const nextThumbs: OperationThumbnailMap = {}
+            for (const key of Object.keys(thumbnailsRef.current)) {
+                if (retainedIds.has(key)) {
+                    const thumb = thumbnailsRef.current[key]
+                    if (thumb !== undefined) {
+                        nextThumbs[key] = thumb
+                    }
+                }
+            }
+
+            operationsRef.current = nextOps
+            operationIndexRef.current = nextIdx
+            thumbnailsRef.current = nextThumbs
+
+            setOperations(nextOps)
+            setOperationIndex(nextIdx)
+            setThumbnails(nextThumbs)
+            setRevision(prev => prev + 1)
+        })
+    }, [enqueueMutation])
 
     const undo = React.useCallback(() => {
         return enqueueMutation(async () => {

@@ -2,7 +2,7 @@ import { Object3D } from "three"
 
 export function computePath(object: Object3D) {
     let path = ''
-    while (object.parent.type != 'Scene') {
+    while (object.parent && object.parent.type != 'Scene' && !object.parent.userData?.['isModelAnchor']) {
         const index = object.parent.children.indexOf(object)
         path = path ? `${index}-${path}` : `${index}`
         object = object.parent

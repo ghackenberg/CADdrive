@@ -42,7 +42,7 @@ const NodeItem = (props: { path: string, object: Object3D, highlighted?: string[
                 {object.name ? (
                     <span>{object.name}</span>
                 ) : (
-                    object.parent && object.parent.type != "Scene" ? (
+                    object.parent && object.parent.type != "Scene" && !object.parent.userData?.['isModelAnchor'] ? (
                         <em>Anonymous</em>
                     ) : (
                         <span>Model</span>
@@ -59,11 +59,14 @@ const NodeList = (props: { path: string, list: Object3D[], highlighted?: string[
     return (
         <div>
             <ul>
-                {props.list.filter(child => !!child.name).map((child, index) => (
-                    <li key={index}>
-                        <NodeItem path={`${path}-${index}`} object={child} highlighted={props.highlighted} marked={props.marked} selected={props.selected} over={props.over} out={props.out} click={props.click}/>
-                    </li>
-                ))}
+                {props.list
+                    .map((child, originalIndex) => ({ child, originalIndex }))
+                    .filter(({ child }) => !!child.name)
+                    .map(({ child, originalIndex }) => (
+                        <li key={originalIndex}>
+                            <NodeItem path={`${path}-${originalIndex}`} object={child} highlighted={props.highlighted} marked={props.marked} selected={props.selected} over={props.over} out={props.out} click={props.click}/>
+                        </li>
+                    ))}
             </ul>
         </div>
     )

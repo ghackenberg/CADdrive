@@ -3,6 +3,9 @@ import * as React from 'react'
 import { Box3, BoxHelper, Event, GridHelper, Group, Intersection, LineSegments, Material, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls'
 
+import { getOriginalMaterial, isConditionalLineSegments, isEditableModelObject, isSharedLDrawMaterial, setOriginalMaterial } from 'productboard-ldraw'
+
+import { FEM_OVERLAY_GROUP_NAME, getGhostBaseMaterial, isGhostMaterial, resolveNonGhostMaterial } from '../../functions/femOverlay'
 import { comparePath } from '../../functions/path'
 import { initializeCamera, initializeOrbit, initializeRenderer, initializeScene, reset } from '../../functions/render'
 
@@ -59,6 +62,9 @@ export class ModelView3D extends React.Component<Props> {
     private orbit: OrbitControls
     private raycaster: Raycaster
     private resizeObserver?: ResizeObserver
+    private modelAnchor?: Group
+    private mountedModel?: Group
+    private ownedMaterials = new WeakSet<Material>()
 
     private position_start: ClientPoint
     private position_end: ClientPoint
@@ -108,6 +114,16 @@ export class ModelView3D extends React.Component<Props> {
 
         // Scene
         this.scene = initializeScene()
+        if (this.scene.children.length > 0) {
+            const placeholder = this.scene.children[this.scene.children.length - 1]
+            if (placeholder && placeholder.type === 'Object3D' && !(placeholder instanceof Mesh) && !placeholder.name) {
+                this.scene.remove(placeholder)
+            }
+        }
+        this.modelAnchor = new Group()
+        this.modelAnchor.name = '__model_anchor__'
+        this.modelAnchor.userData['isModelAnchor'] = true
+        this.scene.add(this.modelAnchor)
         // Camera
         this.camera = initializeCamera(aspect)
         // Renderer
@@ -137,9 +153,7 @@ export class ModelView3D extends React.Component<Props> {
     }
 
     override componentWillUnmount() {
-        const activeModel = this.scene && this.scene.children.length > 0
-            ? this.scene.children[this.scene.children.length - 1]
-            : this.props.model
+        const activeModel = this.mountedModel || this.props.model
 
         // Revert material
         if (this.select_cache && activeModel) {
@@ -150,6 +164,10 @@ export class ModelView3D extends React.Component<Props> {
             this.revertHighlight(activeModel)
             this.highlight_cache = undefined
         }
+        if (this.mountedModel && this.modelAnchor) {
+            this.modelAnchor.remove(this.mountedModel)
+        }
+        this.mountedModel = undefined
 
         // Resize & pointer listeners
         window.removeEventListener('resize', this.resize)
@@ -228,27 +246,34 @@ export class ModelView3D extends React.Component<Props> {
     // Core
 
     private reload() {
+        const prevModel = this.mountedModel
         // Reverting highlight and select
-        if (this.select_cache && this.scene.children.length > 0) {
-            this.revertSelect(this.scene.children[this.scene.children.length - 1])
+        if (this.select_cache && prevModel) {
+            this.revertSelect(prevModel)
             this.select_cache = undefined
         }
-        if (this.highlight_cache && this.scene.children.length > 0) {
-            this.revertHighlight(this.scene.children[this.scene.children.length - 1])
+        if (this.highlight_cache && prevModel) {
+            this.revertHighlight(prevModel)
             this.highlight_cache = undefined
         }
         // Updating scene
-        const hasModelChanged = this.scene.children.length == 0 || this.scene.children[this.scene.children.length - 1] != this.props.model
+        const hasModelChanged = this.mountedModel !== this.props.model
         if (hasModelChanged || this.update != this.props.update) {
             // Update
             this.update = this.props.update
             // Scene
             if (hasModelChanged) {
-                if (this.scene.children.length > 0) {
-                    this.scene.remove(this.scene.children[this.scene.children.length - 1])
+                if (this.mountedModel) {
+                    this.modelAnchor?.remove(this.mountedModel)
+                    this.mountedModel = undefined
                 }
                 if (this.props.model) {
-                    this.scene.add(this.props.model)
+                    if (this.modelAnchor) {
+                        this.modelAnchor.add(this.props.model)
+                    } else {
+                        this.scene.add(this.props.model)
+                    }
+                    this.mountedModel = this.props.model
                 }
             }
             // Orbit
@@ -293,45 +318,98 @@ export class ModelView3D extends React.Component<Props> {
 
     private highlight_cache: {[uuid: string]: Material | Material[]}
 
+    private isFemOverlayObject(object: Object3D | null | undefined): boolean {
+        return Boolean(object && (object.name === FEM_OVERLAY_GROUP_NAME || object.userData?.['isFemOverlay']))
+    }
+
+    private trackOwnedMaterial(material: Material | Material[] | undefined) {
+        if (!material) {
+            return
+        }
+        const items = Array.isArray(material) ? material : [material]
+        for (const item of items) {
+            if (item && !isGhostMaterial(item) && !isSharedLDrawMaterial(item)) {
+                this.ownedMaterials.add(item)
+            }
+        }
+    }
+
+    private isOwnedMaterialOrList(material: Material | Material[] | undefined): boolean {
+        if (!material) {
+            return false
+        }
+        const items = Array.isArray(material) ? material : [material]
+        return items.some(item => Boolean(item && this.ownedMaterials.has(item)))
+    }
+
+    private ensureOriginalMaterialRecorded(mesh: Mesh, base: Material | Material[]) {
+        if (getOriginalMaterial(mesh) || isGhostMaterial(base)) {
+            return
+        }
+        const list = Array.isArray(base) ? base : [base]
+        const hasLDrawOrShared = list.some(
+            item => Boolean(item && (isSharedLDrawMaterial(item) || (item.userData?.['code'] !== undefined && item.userData?.['code'] !== null && !this.ownedMaterials.has(item))))
+        )
+        if (hasLDrawOrShared) {
+            setOriginalMaterial(mesh, base)
+        }
+    }
+
     private disposeMaterial(material: Material | Material[] | undefined) {
         if (!material) {
             return
         }
-        if (Array.isArray(material)) {
-            for (const item of material) {
-                item?.dispose()
+        const items = Array.isArray(material) ? material : [material]
+        for (const item of items) {
+            if (item && this.ownedMaterials.has(item) && !isGhostMaterial(item) && !isSharedLDrawMaterial(item)) {
+                item.dispose()
+                this.ownedMaterials.delete(item)
             }
-        } else {
-            material.dispose()
         }
     }
 
     private setHighlight(object: Object3D, path = '0') {
+        if (this.isFemOverlayObject(object) || object instanceof GridHelper || object instanceof BoxHelper) {
+            return
+        }
         // Process object
-        if (object.type == 'Mesh') {
-            const mesh = object as Mesh
-            this.highlight_cache[mesh.uuid] = mesh.material
+        if (object instanceof Mesh) {
+            const mesh = object
             const highlightedList = this.props.highlighted || []
             const markedList = this.props.marked || []
             const highlighted = highlightedList.filter(prefix => comparePath(prefix, path)).length > 0
             const marked = markedList.filter(prefix => comparePath(prefix, path)).length > 0
-            if (mesh.material instanceof MeshStandardMaterial && !mesh.material.wireframe) {
-                if (highlighted && marked) {
-                    mesh.material = new MeshStandardMaterial({
-                        color: 0x0000ff
-                    })
-                } else if (highlighted) {
-                    mesh.material = new MeshStandardMaterial({
-                        color: 0xff0000
-                    })
-                } else if (marked) {
-                    mesh.material = new MeshStandardMaterial({
-                        color: 0x00ff00
-                    })
-                } else {
-                    mesh.material = new MeshStandardMaterial({
-                        color: 0xffffff, transparent: true, opacity: 0.25
-                    })
+            const currentlyGhost = isGhostMaterial(mesh.material)
+
+            if (currentlyGhost && !highlighted && !marked) {
+                return
+            }
+
+            const cacheBase = currentlyGhost ? resolveNonGhostMaterial(mesh) : mesh.material
+            if (cacheBase) {
+                const baseList = Array.isArray(cacheBase) ? cacheBase : [cacheBase]
+                const hasHighlightable = baseList.some(item => item instanceof MeshStandardMaterial && !item.wireframe)
+                if (hasHighlightable) {
+                    const createHighlightMaterial = (): MeshStandardMaterial => {
+                        let mat: MeshStandardMaterial
+                        if (highlighted && marked) {
+                            mat = new MeshStandardMaterial({ color: 0x0000ff })
+                        } else if (highlighted) {
+                            mat = new MeshStandardMaterial({ color: 0xff0000 })
+                        } else if (marked) {
+                            mat = new MeshStandardMaterial({ color: 0x00ff00 })
+                        } else {
+                            mat = new MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.25 })
+                        }
+                        this.trackOwnedMaterial(mat)
+                        return mat
+                    }
+
+                    this.highlight_cache[mesh.uuid] = cacheBase
+                    this.ensureOriginalMaterialRecorded(mesh, cacheBase)
+                    mesh.material = Array.isArray(cacheBase)
+                        ? baseList.map(item => (item instanceof MeshStandardMaterial && !item.wireframe ? createHighlightMaterial() : item))
+                        : createHighlightMaterial()
                 }
             }
         }
@@ -343,18 +421,26 @@ export class ModelView3D extends React.Component<Props> {
     }
 
     private revertHighlight(object: Object3D) {
-        if (!object || !this.highlight_cache) {
+        if (!object || !this.highlight_cache || this.isFemOverlayObject(object) || object instanceof GridHelper || object instanceof BoxHelper) {
             return
         }
         // Process object
-        if (object.type == 'Mesh') {
-            const mesh = object as Mesh
+        if (object instanceof Mesh) {
+            const mesh = object
             if (mesh.uuid in this.highlight_cache) {
                 const original = this.highlight_cache[mesh.uuid]
-                if (mesh.material && mesh.material !== original) {
-                    this.disposeMaterial(mesh.material)
+                if (isGhostMaterial(mesh.material)) {
+                    const ghostBase = getGhostBaseMaterial(mesh)
+                    if (this.isOwnedMaterialOrList(ghostBase)) {
+                        this.disposeMaterial(ghostBase)
+                        mesh.material = original
+                    }
+                } else {
+                    if (mesh.material && mesh.material !== original) {
+                        this.disposeMaterial(mesh.material)
+                    }
+                    mesh.material = original
                 }
-                mesh.material = original
             }
         }
         // Process children
@@ -368,33 +454,33 @@ export class ModelView3D extends React.Component<Props> {
     private select_cache: {[uuid: string]: Material | Material[]}
 
     private setSelect(object: Object3D, path = '0') {
-        if (object.type == 'Mesh') {
-            const mesh = object as Mesh
-            this.select_cache[mesh.uuid] = mesh.material
+        if (this.isFemOverlayObject(object) || object instanceof GridHelper || object instanceof BoxHelper) {
+            return
+        }
+        if (object instanceof Mesh) {
+            const mesh = object
             const selectedList = this.props.selected || []
             if (selectedList.filter(prefix => comparePath(prefix, path)).length > 0) {
-                if (Array.isArray(mesh.material)) {
-                    const array: Material[] = []
-                    for (const material of mesh.material) {
+                const currentlyGhost = isGhostMaterial(mesh.material)
+                const cacheBase = currentlyGhost ? resolveNonGhostMaterial(mesh) : mesh.material
+                if (cacheBase) {
+                    this.select_cache[mesh.uuid] = cacheBase
+                    this.ensureOriginalMaterialRecorded(mesh, cacheBase)
+
+                    const sourceMaterial = currentlyGhost ? mesh.material : cacheBase
+                    const cloneWithEmissive = (material: Material): Material => {
                         const copy = material.clone()
-                        if (copy instanceof MeshStandardMaterial) {
-                            const standard = copy as MeshStandardMaterial
-                            if (!standard.wireframe) {
-                                standard.emissive.setScalar(0.1)
-                            }
+                        if (copy instanceof MeshStandardMaterial && !copy.wireframe) {
+                            copy.emissive.setScalar(0.1)
                         }
-                        array.push(copy)
+                        this.trackOwnedMaterial(copy)
+                        return copy
                     }
-                    mesh.material = array
-                } else {
-                    const copy = mesh.material.clone()
-                    if (copy instanceof MeshStandardMaterial) {
-                        const standard = copy as MeshStandardMaterial
-                        if (!standard.wireframe) {
-                            standard.emissive.setScalar(0.1)
-                        }
+                    if (Array.isArray(sourceMaterial)) {
+                        mesh.material = sourceMaterial.map(cloneWithEmissive)
+                    } else if (sourceMaterial) {
+                        mesh.material = cloneWithEmissive(sourceMaterial)
                     }
-                    mesh.material = copy
                 }
             }
         }
@@ -405,17 +491,25 @@ export class ModelView3D extends React.Component<Props> {
     }
 
     private revertSelect(object: Object3D) {
-        if (!object || !this.select_cache) {
+        if (!object || !this.select_cache || this.isFemOverlayObject(object) || object instanceof GridHelper || object instanceof BoxHelper) {
             return
         }
-        if (object.type == 'Mesh') {
-            const mesh = object as Mesh
+        if (object instanceof Mesh) {
+            const mesh = object
             if (mesh.uuid in this.select_cache) {
                 const original = this.select_cache[mesh.uuid]
-                if (mesh.material && mesh.material !== original) {
-                    this.disposeMaterial(mesh.material)
+                if (isGhostMaterial(mesh.material)) {
+                    const ghostBase = getGhostBaseMaterial(mesh)
+                    if (this.isOwnedMaterialOrList(ghostBase)) {
+                        this.disposeMaterial(ghostBase)
+                        mesh.material = original
+                    }
+                } else {
+                    if (mesh.material && mesh.material !== original) {
+                        this.disposeMaterial(mesh.material)
+                    }
+                    mesh.material = original
                 }
-                mesh.material = original
             }
         }
         for (const child of object.children) {
@@ -782,40 +876,84 @@ export class ModelView3D extends React.Component<Props> {
             const intersection = this.intersections[i]
             let visCheck: Object3D | null = intersection.object
             let isVisible = true
+            let isOverlay = false
             while (visCheck) {
+                if (this.isFemOverlayObject(visCheck)) {
+                    isOverlay = true
+                    break
+                }
                 if (!visCheck.visible) {
                     isVisible = false
                     break
                 }
                 visCheck = visCheck.parent
             }
-            if (!isVisible) {
+            if (!isVisible || isOverlay) {
                 continue
             }
-            let iterator = intersection.object
+
+            const hitObject = intersection.object
             const isSelectableGeometry =
-                iterator instanceof Mesh ||
-                (iterator instanceof LineSegments && !(iterator instanceof GridHelper) && !(iterator instanceof BoxHelper) && iterator.name !== 'box')
-            if (isSelectableGeometry) {
-                while (iterator && !iterator.name) {
-                    iterator = iterator.parent
-                }
-                if (iterator && iterator.name && iterator.name !== 'box') {
-                    if (this.isAxisObject(iterator)) {
-                        if (iterator.parent && iterator.parent.visible) {
-                            this.hovered = iterator
-                            break
-                        }
-                    } else if (!this.hovered) {
-                        this.hovered = iterator
+                hitObject instanceof Mesh ||
+                (
+                    hitObject instanceof LineSegments &&
+                    !(hitObject instanceof GridHelper) &&
+                    !(hitObject instanceof BoxHelper) &&
+                    hitObject.name !== 'box' &&
+                    !isConditionalLineSegments(hitObject)
+                )
+            if (!isSelectableGeometry) {
+                continue
+            }
+
+            let axisTarget: Object3D | null = null
+            let outermostLeafWithId: Object3D | null = null
+            let outermostAnyWithId: Object3D | null = null
+            let outermostEditable: Object3D | null = null
+            let nearestNamed: Object3D | null = null
+
+            let cur: Object3D | null = hitObject
+            while (cur && cur !== this.props.model && cur !== this.modelAnchor && cur !== this.scene) {
+                if (this.isAxisObject(cur)) {
+                    if (cur.parent && cur.parent.visible) {
+                        axisTarget = cur
                     }
+                    break
+                }
+                if (isEditableModelObject(cur)) {
+                    outermostEditable = cur
+                    if (cur.userData?.['id']) {
+                        outermostAnyWithId = cur
+                        if (!cur.userData?.['isSubmodel']) {
+                            outermostLeafWithId = cur
+                        }
+                    }
+                }
+                if (!nearestNamed && cur.name && cur.name !== 'box') {
+                    nearestNamed = cur
+                }
+                cur = cur.parent
+            }
+
+            if (axisTarget) {
+                this.hovered = axisTarget
+                break
+            }
+
+            if (!this.hovered) {
+                if (!nearestNamed && this.props.model && this.props.model.name && this.props.model.name !== 'box') {
+                    nearestNamed = this.props.model
+                }
+                const resolved = outermostLeafWithId || outermostAnyWithId || outermostEditable || nearestNamed
+                if (resolved && resolved.name !== 'box' && (resolved.name || isEditableModelObject(resolved))) {
+                    this.hovered = resolved
                 }
             }
         }
 
         // Update title and cursor
         if (this.hovered) {
-            this.div.current.title = this.hovered.name
+            this.div.current.title = this.hovered.name || ''
             this.div.current.style.cursor = 'pointer'
         } else {
             this.div.current.title = ''

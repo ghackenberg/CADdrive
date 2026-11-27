@@ -81,6 +81,7 @@ export interface EditorSlotBundle {
     highlightedPaths?: string[]
     markedPaths?: string[]
     onPrepareSave?: () => void
+    onDisposeOverlay?: () => void
 }
 
 export interface ProductVersionEditorProps {
@@ -2434,7 +2435,8 @@ const ProductVersionEditorWithDefaultFem: React.FC<ProductVersionEditorProps> = 
                     {extraSelectionActions}
                 </>
             ) : undefined,
-            onPrepareSave: femBundle.onPrepareSave
+            onPrepareSave: femBundle.onPrepareSave,
+            onDisposeOverlay: femBundle.onDisposeOverlay
         }
     }, [extraSelectionActions, extraToolbarActions, femSimulation])
 

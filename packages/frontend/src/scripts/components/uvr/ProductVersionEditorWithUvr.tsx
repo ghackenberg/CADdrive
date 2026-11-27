@@ -239,7 +239,8 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             onPrepareSave: () => {
                 handlePrepareSave()
                 femBundle.onPrepareSave?.()
-            }
+            },
+            onDisposeOverlay: femBundle.onDisposeOverlay
         }
     }, [activeTierTab, femSimulation, getUvrForBridge, highlightedIds, previewConfigId])
 

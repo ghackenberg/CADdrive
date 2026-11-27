@@ -1,0 +1,44 @@
+{
+    "name": "productboard-fem",
+    "version": "0.0.1",
+    "description": "Browser FEM solver library",
+    "license": "UNLICENSED",
+    "private": "true",
+    "main": "src/main",
+    "types": "src/main",
+    "type": "module",
+    "author": {
+        "name": "Georg Hackenberg",
+        "email": "georg.hackenberg@fh-wels.at"
+    },
+    "contributors": [
+        {
+            "name": "Georg Hackenberg",
+            "email": "georg.hackenberg@fh-wels.at"
+        },
+        {
+            "name": "Christian Zehetner",
+            "email": "christian.zehetner@fh-wels.at"
+        },
+        {
+            "name": "Jürgen Humenberger",
+            "email": "juergen.humenberger@fh-wels.at"
+        },
+        {
+            "name": "Dominik Frühwirth",
+            "email": "dominik.fruewirth@fh-wels.at"
+        }
+    ],
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/ghackenberg/caddrive.git",
+        "directory": "packages/fem"
+    },
+    "scripts": {
+        "clean": "rm -rf bin bin-test",
+        "build": "tsc",
+        "lint": "eslint src test",
+        "test": "tsc -p tsconfig.test.json && node -e \"require('fs').writeFileSync('bin-test/package.json', '{\\\"type\\\":\\\"commonjs\\\"}')\" && node --test bin-test/test/**/*.test.js",
+        "loc": "sloc src"
+    }
+}

@@ -31,6 +31,7 @@
         "url": "https://github.com/ghackenberg/caddrive.git"
     },
     "workspaces": [
+        "packages/fem",
         "packages/codeaster",
         "packages/ldraw",
         "packages/brep",

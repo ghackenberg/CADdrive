@@ -102,6 +102,7 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
     onSelectPartById
 }) => {
     const [showPartPicker, setShowPartPicker] = React.useState(false)
+    const panelRef = React.useRef<HTMLDivElement>(null)
 
     const {
         descriptors,
@@ -132,6 +133,12 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
         resetSimulation
     } = simulation
 
+    React.useEffect(() => {
+        if ((status === 'running' || status === 'done' || status === 'error') && panelRef.current) {
+            panelRef.current.scrollTo?.({ top: 0, behavior: 'smooth' })
+        }
+    }, [status])
+
     const isRunning = status === 'running'
     const selectedPartIds = resolveObjectPartIds(selectedObjects)
     const hasSelectedParts = selectedPartIds.length > 0
@@ -145,13 +152,132 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
         return map
     }, [descriptors])
 
+    const showResultBannerTop = status === 'running' || status === 'error' || (status === 'done' && Boolean(feedback))
+
+    const renderActionOrResult = () => (
+        <>
+            {status === 'error' && errorMessage && (
+                <div className='fem-error-box' role='alert'>
+                    {errorMessage}
+                </div>
+            )}
+
+            {isRunning && (
+                <div className='fem-progress-card' role='status' aria-live='polite'>
+                    <div className='fem-progress-head'>
+                        <span className='fem-progress-label'>{progressMessage}</span>
+                        <span className='fem-progress-pct'>{progressPct}%</span>
+                    </div>
+                    <div className='fem-progress-track'>
+                        <div className='fem-progress-fill' style={{ width: `${progressPct}%` }}/>
+                    </div>
+                    <button
+                        type='button'
+                        className='button fill red fem-stop-btn'
+                        onClick={stopSimulation}
+                    >
+                        <StopIcon/>
+                        <span>Stopp</span>
+                    </button>
+                </div>
+            )}
+
+            {status === 'done' && feedback && (
+                <section className={`fem-verdict level-${feedback.level}`} aria-label='Ergebnis des Tests'>
+                    <div className='fem-verdict-top'>
+                        <div className='fem-ampel' aria-hidden='true'>
+                            <span className={`fem-ampel-lamp red ${feedback.level === 'red' ? 'lit' : ''}`}/>
+                            <span className={`fem-ampel-lamp yellow ${feedback.level === 'yellow' ? 'lit' : ''}`}/>
+                            <span className={`fem-ampel-lamp green ${feedback.level === 'green' ? 'lit' : ''}`}/>
+                        </div>
+                        <div className='fem-verdict-copy'>
+                            <strong>{feedback.headline}</strong>
+                        </div>
+                    </div>
+
+                    <ul className='fem-hints-list'>
+                        {feedback.hints.map((hint, idx) => (
+                            <li key={idx}>{hint}</li>
+                        ))}
+                    </ul>
+
+                    <div className='fem-overlay-controls'>
+                        <label className='fem-warp-control'>
+                            <div className='fem-warp-head'>
+                                <span className='fem-warp-title'>
+                                    <SearchIcon/>
+                                    <span>Biege-Lupe</span>
+                                </span>
+                                <span className='fem-warp-badge'>{warpScale}×</span>
+                            </div>
+                            <input
+                                id='fem-warp-slider'
+                                name='warpScale'
+                                type='range'
+                                min={0}
+                                max={MAX_FEM_WARP_SCALE}
+                                step={1}
+                                value={warpScale}
+                                aria-label='Biege-Lupe'
+                                onChange={event => setWarpScale(Number(event.currentTarget.value))}
+                            />
+                            <span className='fem-warp-sub'>
+                                Zeigt die Biegung stärker, damit du jede Stelle gut erkennst.
+                            </span>
+                        </label>
+
+                        <div className='fem-toggles-row'>
+                            <button
+                                type='button'
+                                className={`button ${ghostMode ? 'fill blue' : 'stroke blue'} fem-toggle-btn`}
+                                aria-pressed={ghostMode}
+                                onClick={() => setGhostMode(!ghostMode)}
+                            >
+                                <span>{ghostMode ? 'Geister-Ansicht: An' : 'Geister-Ansicht'}</span>
+                            </button>
+                            <button
+                                type='button'
+                                className={`button ${overlayVisible ? 'stroke gray' : 'fill gray'} fem-toggle-btn`}
+                                aria-pressed={!overlayVisible}
+                                onClick={() => setOverlayVisible(!overlayVisible)}
+                            >
+                                {overlayVisible ? <HideIcon/> : <ShowIcon/>}
+                                <span>{overlayVisible ? 'Ampel ausblenden' : 'Ampel zeigen'}</span>
+                            </button>
+                        </div>
+
+                        <div className='fem-verdict-footer'>
+                            <button
+                                type='button'
+                                className='button fill green fem-run-btn'
+                                onClick={startSimulation}
+                            >
+                                <PlayIcon/>
+                                <span>Nochmal testen!</span>
+                            </button>
+                            <button
+                                type='button'
+                                className='fem-reset-link'
+                                onClick={resetSimulation}
+                            >
+                                Ergebnis zurücksetzen
+                            </button>
+                        </div>
+                    </div>
+                </section>
+            )}
+        </>
+    )
+
     return (
-        <div className='fem-panel'>
-            <div className='fem-panel-intro'>
-                <p className='fem-intro-text'>
-                    Schau nach, ob dein Bauwerk alles aushält! Die Ampel zeigt dir Grün, Gelb oder Rot.
-                </p>
-            </div>
+        <div className='fem-panel' ref={panelRef}>
+            {!showResultBannerTop && (
+                <div className='fem-panel-intro'>
+                    <p className='fem-intro-text'>
+                        Schau nach, ob dein Bauwerk hält! Die Ampel zeigt dir Grün, Gelb oder Rot.
+                    </p>
+                </div>
+            )}
 
             {partCount === 0 ? (
                 <div className='fem-empty-card'>
@@ -163,6 +289,8 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
                 </div>
             ) : (
                 <>
+                    {showResultBannerTop && renderActionOrResult()}
+
                     <section className='fem-section' aria-label='Schwerkraft wählen'>
                         <h4 className='fem-section-title'>1. Wie stark zieht die Schwerkraft?</h4>
                         <div className='fem-choice-grid cols-3'>
@@ -226,7 +354,7 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
                             )}
                         </div>
                         <p className='fem-hint-note'>
-                            Die untersten Steine stehen automatisch fest auf dem Boden. Du kannst aber noch extra Steine festhalten:
+                            Unterste Steine stehen fest am Boden. Extra festhalten:
                         </p>
 
                         <div className='fem-pin-actions'>
@@ -240,8 +368,8 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
                                     <PinIcon/>
                                     <span>
                                         {selectedAlreadyFixed
-                                            ? (selectedPartIds.length === 1 ? 'Ausgewählten Stein loslassen' : 'Ausgewählte Steine loslassen')
-                                            : (selectedPartIds.length === 1 ? 'Ausgewählten Stein festhalten' : 'Ausgewählte Steine festhalten')}
+                                            ? (selectedPartIds.length === 1 ? 'Auswahl loslassen' : 'Auswahl loslassen')
+                                            : (selectedPartIds.length === 1 ? 'Auswahl festhalten' : 'Auswahl festhalten')}
                                     </span>
                                 </button>
                             )}
@@ -307,114 +435,17 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
                         )}
                     </section>
 
-                    <div className='fem-action-bar'>
-                        {isRunning ? (
-                            <div className='fem-progress-card' role='status' aria-live='polite'>
-                                <div className='fem-progress-head'>
-                                    <span className='fem-progress-label'>{progressMessage}</span>
-                                    <span className='fem-progress-pct'>{progressPct}%</span>
-                                </div>
-                                <div className='fem-progress-track'>
-                                    <div className='fem-progress-fill' style={{ width: `${progressPct}%` }}/>
-                                </div>
-                                <button
-                                    type='button'
-                                    className='button fill red fem-stop-btn'
-                                    onClick={stopSimulation}
-                                >
-                                    <StopIcon/>
-                                    <span>Stopp</span>
-                                </button>
-                            </div>
-                        ) : (
+                    {!isRunning && status !== 'done' && (
+                        <div className='fem-action-bar'>
                             <button
                                 type='button'
                                 className='button fill green fem-run-btn'
                                 onClick={startSimulation}
                             >
                                 <PlayIcon/>
-                                <span>{status === 'done' ? 'Nochmal testen!' : 'Los geht\'s!'}</span>
+                                <span>Los geht&apos;s!</span>
                             </button>
-                        )}
-                    </div>
-
-                    {status === 'error' && errorMessage && (
-                        <div className='fem-error-box' role='alert'>
-                            {errorMessage}
                         </div>
-                    )}
-
-                    {status === 'done' && feedback && (
-                        <section className={`fem-verdict level-${feedback.level}`} aria-label='Ergebnis des Tests'>
-                            <div className='fem-verdict-top'>
-                                <div className='fem-ampel' aria-hidden='true'>
-                                    <span className={`fem-ampel-lamp red ${feedback.level === 'red' ? 'lit' : ''}`}/>
-                                    <span className={`fem-ampel-lamp yellow ${feedback.level === 'yellow' ? 'lit' : ''}`}/>
-                                    <span className={`fem-ampel-lamp green ${feedback.level === 'green' ? 'lit' : ''}`}/>
-                                </div>
-                                <div className='fem-verdict-copy'>
-                                    <strong>{feedback.headline}</strong>
-                                </div>
-                            </div>
-
-                            <ul className='fem-hints-list'>
-                                {feedback.hints.map((hint, idx) => (
-                                    <li key={idx}>{hint}</li>
-                                ))}
-                            </ul>
-
-                            <div className='fem-overlay-controls'>
-                                <label className='fem-warp-control'>
-                                    <div className='fem-warp-head'>
-                                        <span className='fem-warp-title'>
-                                            <SearchIcon/>
-                                            <span>Biege-Lupe</span>
-                                        </span>
-                                        <span className='fem-warp-badge'>{warpScale}×</span>
-                                    </div>
-                                    <input
-                                        type='range'
-                                        min={0}
-                                        max={MAX_FEM_WARP_SCALE}
-                                        step={1}
-                                        value={warpScale}
-                                        aria-label='Biege-Lupe'
-                                        onChange={event => setWarpScale(Number(event.currentTarget.value))}
-                                    />
-                                    <span className='fem-warp-sub'>
-                                        Zeigt die Biegung stärker, damit du jede Stelle gut erkennst.
-                                    </span>
-                                </label>
-
-                                <div className='fem-toggles-row'>
-                                    <button
-                                        type='button'
-                                        className={`button ${ghostMode ? 'fill blue' : 'stroke blue'} fem-toggle-btn`}
-                                        aria-pressed={ghostMode}
-                                        onClick={() => setGhostMode(!ghostMode)}
-                                    >
-                                        <span>{ghostMode ? 'Geister-Ansicht: An' : 'Geister-Ansicht'}</span>
-                                    </button>
-                                    <button
-                                        type='button'
-                                        className={`button ${overlayVisible ? 'stroke gray' : 'fill gray'} fem-toggle-btn`}
-                                        aria-pressed={!overlayVisible}
-                                        onClick={() => setOverlayVisible(!overlayVisible)}
-                                    >
-                                        {overlayVisible ? <HideIcon/> : <ShowIcon/>}
-                                        <span>{overlayVisible ? 'Ampel ausblenden' : 'Ampel zeigen'}</span>
-                                    </button>
-                                </div>
-
-                                <button
-                                    type='button'
-                                    className='fem-reset-link'
-                                    onClick={resetSimulation}
-                                >
-                                    Ergebnis zurücksetzen
-                                </button>
-                            </div>
-                        </section>
                     )}
                 </>
             )}

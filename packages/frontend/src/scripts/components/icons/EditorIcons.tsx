@@ -364,10 +364,10 @@ export const DownloadIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
 export const StabilityTestIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
     props,
     <>
-        <rect x='7' y='2' width='10' height='20' rx='4'/>
-        <circle cx='12' cy='7' r='1.75'/>
-        <circle cx='12' cy='12' r='1.75'/>
-        <circle cx='12' cy='17' r='1.75'/>
+        <rect x='6.5' y='2' width='11' height='20' rx='4.5'/>
+        <circle cx='12' cy='7' r='1.9' fill='#ef4444' stroke='none'/>
+        <circle cx='12' cy='12' r='1.9' fill='#facc15' stroke='none'/>
+        <circle cx='12' cy='17' r='1.9' fill='#22c55e' stroke='none'/>
     </>
 )
 

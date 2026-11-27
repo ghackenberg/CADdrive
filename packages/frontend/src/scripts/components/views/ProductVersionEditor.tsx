@@ -2079,7 +2079,9 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     const selectedLabel = selection.part?.name ? selection.part.name.replace(/\.dat$/i, '') : undefined
 
     const activePaletteState = isCompactLayout ? sheetStage !== 'peek' && sheetTab === 'parts' : isPaletteOpen
-    const activeHistoryState = isCompactLayout ? sheetStage !== 'peek' && sheetTab !== 'parts' : isHistoryOpen
+    const activeHistoryState = isCompactLayout
+        ? sheetStage !== 'peek' && (sheetTab === 'history' || sheetTab === 'tree')
+        : isHistoryOpen && (historyTab === 'history' || historyTab === 'tree')
 
     return (
         <main className='view product-version-editor' onKeyDown={onKeyDown}>

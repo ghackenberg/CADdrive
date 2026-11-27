@@ -66,6 +66,16 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
         return result
     }, [operations])
 
+    const tabListRef = React.useRef<HTMLDivElement>(null)
+
+    React.useEffect(() => {
+        if (!isOpen || embeddedInSheet || !tabListRef.current) {
+            return
+        }
+        const selectedTab = tabListRef.current.querySelector('.editor-drawer-tab.selected') as HTMLElement | null
+        selectedTab?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+    }, [activeTab, isOpen, embeddedInSheet])
+
     if (!isOpen && !embeddedInSheet) {
         return null
     }
@@ -76,7 +86,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
         <aside className={`editor-drawer editor-history-drawer ${embeddedInSheet ? 'embedded' : ''}`} aria-label='History and model structure'>
             {!embeddedInSheet && (
                 <div className='editor-drawer-header'>
-                    <div className='editor-drawer-tabs' role='tablist' aria-label='Inspector tabs'>
+                    <div className='editor-drawer-tabs' ref={tabListRef} role='tablist' aria-label='Inspector tabs'>
                         <button
                             type='button'
                             role='tab'

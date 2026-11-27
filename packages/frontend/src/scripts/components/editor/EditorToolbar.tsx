@@ -63,6 +63,8 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
     onCancelPlacement,
     extraActions
 }) => {
+    const displayLevel = Math.abs(gridHeight) < 1e-6 ? 0 : Math.round(gridHeight * 100) / 100
+
     return (
         <header className='editor-toolbar' role='toolbar' aria-label='Model editor toolbar'>
             <div className='editor-toolbar-group'>
@@ -121,9 +123,9 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
             <div className='editor-toolbar-divider' aria-hidden='true'/>
 
             <div className='editor-toolbar-group editor-grid-group'>
-                <span className='editor-grid-readout' title={`Insertion grid level: ${gridHeight}`}>
+                <span className='editor-grid-readout' title={`Insertion grid level: ${displayLevel}`}>
                     <span className='editor-grid-label'>Level</span>
-                    <strong>{gridHeight}</strong>
+                    <strong>{displayLevel}</strong>
                 </span>
                 <button
                     type='button'

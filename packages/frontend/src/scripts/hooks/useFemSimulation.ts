@@ -428,8 +428,12 @@ export function buildKidFriendlyFeedback(result: FemSimulationResult): FemFeedba
         }
     }
 
+    const hasStructuralOverload = overloadedStudCount > 0
+        || maxStress >= 1.0
+        || summary.partSummaries.some(part => !part.disconnected && part.overloaded)
+
     let level: TrafficLightLevel = 'green'
-    if (summary.overloaded || maxStress >= 1.0) {
+    if (hasStructuralOverload) {
         level = 'red'
     } else if (maxStress >= 0.6 || disconnectedCount > 0) {
         level = 'yellow'
@@ -437,7 +441,9 @@ export function buildKidFriendlyFeedback(result: FemSimulationResult): FemFeedba
 
     let headline = 'Super stabil! Dein Bauwerk hält bombenfest.'
     if (level === 'red') {
-        headline = 'Achtung! Hier ist zu viel Last – rote Noppen könnten abspringen.'
+        headline = overloadedStudCount > 0
+            ? 'Achtung! Hier ist zu viel Last – rote Noppen könnten abspringen.'
+            : 'Achtung! Hier biegt oder spannt sich dein Bauwerk zu stark.'
     } else if (level === 'yellow') {
         headline = disconnectedCount > 0 && maxStress < 0.6
             ? 'Fast perfekt – ein paar Steine schweben noch frei!'
@@ -485,7 +491,7 @@ export function useFemSimulation({ model, revision }: UseFemSimulationOptions): 
     const [pushLoadPreset, setPushLoadPreset] = React.useState<PushLoadPreset>('none')
     const [fixedPartIds, setFixedPartIds] = React.useState<string[]>([])
     const [warpScale, setWarpScale] = React.useState<number>(DEFAULT_FEM_WARP_SCALE)
-    const [ghostMode, setGhostMode] = React.useState<boolean>(false)
+    const [ghostMode, setGhostMode] = React.useState<boolean>(true)
     const [overlayVisible, setOverlayVisible] = React.useState<boolean>(true)
 
     const [status, setStatus] = React.useState<FemSimulationStatus>('idle')

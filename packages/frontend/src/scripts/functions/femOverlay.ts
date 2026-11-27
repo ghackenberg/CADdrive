@@ -40,16 +40,19 @@ export interface FemOverlayHandle {
     dispose: () => void
 }
 
-const TRAFFIC_GREEN = new Color(0x22c55e)
-const TRAFFIC_YELLOW = new Color(0xfacc15)
-const TRAFFIC_RED = new Color(0xef4444)
+const TRAFFIC_GREEN = new Color(0x22c55e).convertSRGBToLinear()
+const TRAFFIC_YELLOW = new Color(0xfacc15).convertSRGBToLinear()
+const TRAFFIC_RED = new Color(0xef4444).convertSRGBToLinear()
+const MARKER_OUTER_COLOR = new Color(0xdc2626).convertSRGBToLinear()
+const MARKER_INNER_COLOR = new Color(0xfef08a).convertSRGBToLinear()
 
 const NOOP_RAYCAST = (): void => {
     // Overlay meshes must never block clicks or drags on real bricks underneath.
 }
 
-const GHOST_MESH_OPACITY = 0.22
-const GHOST_LINE_OPACITY = 0.32
+const GHOST_MESH_OPACITY = 0.1
+const GHOST_LINE_OPACITY = 0.38
+const STUD_HIGHLIGHT_RADIUS_MM = 11.5
 
 interface GhostMaterialEntry {
     prev: Material | Material[]
@@ -213,10 +216,28 @@ export function createFemOverlay(
     const vertexColors = new Float32Array(vertexCount * 3)
 
     const partDisconnected = result.summary.partSummaries.map(part => part.disconnected)
+    const activeStudZones: Array<{ x: number; y: number; z: number; ratio: number }> = []
+    const rawStudMarkers = result.surface.studMarkers
+    const rawStudCount = Math.floor(rawStudMarkers.length / 6)
+    for (let i = 0; i < rawStudCount; i++) {
+        const off = i * 6
+        const ratio = rawStudMarkers[off + 5]
+        if (ratio >= 0.6) {
+            activeStudZones.push({
+                x: rawStudMarkers[off],
+                y: rawStudMarkers[off + 1],
+                z: rawStudMarkers[off + 2],
+                ratio
+            })
+        }
+    }
 
     for (let v = 0; v < vertexCount; v++) {
         const i3 = v * 3
-        const [bx, by, bz] = femPositionToLdrawLdu(positions[i3], positions[i3 + 1], positions[i3 + 2])
+        const pxMm = positions[i3]
+        const pyMm = positions[i3 + 1]
+        const pzMm = positions[i3 + 2]
+        const [bx, by, bz] = femPositionToLdrawLdu(pxMm, pyMm, pzMm)
         const [dx, dy, dz] = femPositionToLdrawLdu(displacements[i3], displacements[i3 + 1], displacements[i3 + 2])
 
         basePosLdu[i3] = bx
@@ -233,7 +254,24 @@ export function createFemOverlay(
 
         const partIdx = vertexPartIndices[v]
         const disconnected = partIdx !== undefined ? Boolean(partDisconnected[partIdx]) : false
-        const level = classifyStressLevel(stressValues[v] ?? 0, disconnected)
+        let effectiveStress = stressValues[v] ?? 0
+        if (activeStudZones.length > 0 && effectiveStress < 1.0) {
+            for (let s = 0; s < activeStudZones.length; s++) {
+                const zone = activeStudZones[s]
+                const ddx = pxMm - zone.x
+                const ddy = pyMm - zone.y
+                const ddz = pzMm - zone.z
+                const distSq = ddx * ddx + ddy * ddy + ddz * ddz
+                if (distSq < STUD_HIGHLIGHT_RADIUS_MM * STUD_HIGHLIGHT_RADIUS_MM) {
+                    const falloff = 1 - 0.35 * (Math.sqrt(distSq) / STUD_HIGHLIGHT_RADIUS_MM)
+                    const projected = zone.ratio * falloff
+                    if (projected > effectiveStress) {
+                        effectiveStress = projected
+                    }
+                }
+            }
+        }
+        const level = classifyStressLevel(effectiveStress, disconnected)
         const color = level === 'red' ? TRAFFIC_RED : level === 'yellow' ? TRAFFIC_YELLOW : TRAFFIC_GREEN
 
         vertexColors[i3] = color.r
@@ -255,8 +293,8 @@ export function createFemOverlay(
         const surfaceMaterial = new MeshPhongMaterial({
             vertexColors: true,
             flatShading: true,
-            shininess: 18,
-            specular: 0x222222,
+            shininess: 14,
+            specular: 0x161616,
             polygonOffset: true,
             polygonOffsetFactor: -2,
             polygonOffsetUnits: -2,
@@ -296,12 +334,13 @@ export function createFemOverlay(
         const markersGroup = new Group()
         markersGroup.name = FEM_STUD_MARKERS_GROUP_NAME
 
-        const outerGeo = new SphereGeometry(3.6, 12, 10)
+        const outerGeo = new SphereGeometry(3.8, 14, 12)
         const outerMat = new MeshBasicMaterial({
-            color: 0xef4444,
+            color: MARKER_OUTER_COLOR,
             transparent: true,
             opacity: 0.92,
-            depthTest: false
+            depthTest: false,
+            depthWrite: false
         })
         outerMarkers = new InstancedMesh(outerGeo, outerMat, overloadedMarkers.length)
         outerMarkers.name = 'fem_stud_marker_outer'
@@ -309,10 +348,13 @@ export function createFemOverlay(
         outerMarkers.frustumCulled = false
         outerMarkers.raycast = NOOP_RAYCAST
 
-        const innerGeo = new SphereGeometry(1.7, 10, 8)
+        const innerGeo = new SphereGeometry(1.9, 12, 10)
         const innerMat = new MeshBasicMaterial({
-            color: 0xfef08a,
-            depthTest: false
+            color: MARKER_INNER_COLOR,
+            transparent: true,
+            opacity: 1.0,
+            depthTest: false,
+            depthWrite: false
         })
         innerMarkers = new InstancedMesh(innerGeo, innerMat, overloadedMarkers.length)
         innerMarkers.name = 'fem_stud_marker_inner'

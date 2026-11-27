@@ -41,6 +41,7 @@ export const PART_CATALOG_LIST: ReadonlyArray<PartCatalogEntry> = [
     // Bricks from PartPaletteDrawer DEFAULT_PART_BLOCKS & CADdrive-python parts.lib
     createCatalogEntry('3005', 1, 1, 3, 'brick1x1', 'brick'),
     createCatalogEntry('3004', 2, 1, 3, 'brick2x1', 'brick'),
+    createCatalogEntry('3065', 2, 1, 3, 'brick2x1', 'brick'),
     createCatalogEntry('3622', 3, 1, 3, 'brick3x1', 'brick'),
     createCatalogEntry('3010', 4, 1, 3, 'brick4x1', 'brick'),
     createCatalogEntry('3009', 6, 1, 3, 'brick6x1', 'brick'),
@@ -72,12 +73,22 @@ export const PART_CATALOG_LIST: ReadonlyArray<PartCatalogEntry> = [
 
     // Plates & tiles from PartPaletteDrawer DEFAULT_PART_BLOCKS & CADdrive-python
     createCatalogEntry('3024', 1, 1, 1, 'plate1x1', 'flat'),
+    createCatalogEntry('3023', 2, 1, 1, 'plate2x1', 'flat'),
     createCatalogEntry('3023b', 2, 1, 1, 'plate2x1', 'flat'),
+    createCatalogEntry('3623', 3, 1, 1, 'plate3x1', 'flat'),
+    createCatalogEntry('3710', 4, 1, 1, 'plate4x1', 'flat'),
+    createCatalogEntry('3022', 2, 2, 1, 'plate2x2', 'flat'),
     createCatalogEntry('3021', 3, 2, 1, 'plate3x2', 'flat'),
     createCatalogEntry('3020', 4, 2, 1, 'plate4x2', 'flat'),
+    createCatalogEntry('3034', 8, 2, 1, 'plate8x2', 'flat'),
+    createCatalogEntry('3832', 10, 2, 1, 'plate10x2', 'flat'),
     createCatalogEntry('3070a', 1, 1, 1, 'tile1x1', 'flat', false),
+    createCatalogEntry('3070b', 1, 1, 1, 'tile1x1', 'flat', false),
     createCatalogEntry('3069b', 2, 1, 1, 'tile2x1', 'flat', false),
+    createCatalogEntry('3068b', 2, 2, 1, 'tile2x2', 'flat', false),
     createCatalogEntry('3031', 4, 4, 1, 'plate4x4', 'flat'),
+    createCatalogEntry('3035', 8, 4, 1, 'plate8x4', 'flat'),
+    createCatalogEntry('4073', 1, 1, 1, 'plate1x1round', 'round'),
     createCatalogEntry('4282', 16, 2, 1, 'plate16x2', 'flat', true, 0),
     createCatalogEntry('80319', 8, 8, 1, 'plate8x8', 'baseplate', true, 0)
 ]

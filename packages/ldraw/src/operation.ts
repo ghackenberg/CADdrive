@@ -1,7 +1,20 @@
-import { Box3, BoxHelper, Euler, Group, LineBasicMaterial, LineSegments, Matrix4, Mesh, Object3D, Quaternion, Vector3 } from "three"
+import { Box3, BoxHelper, Euler, EulerOrder, Group, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion, Vector3 } from "three"
 import type { LDrawLoader } from "three/examples/jsm/loaders/LDrawLoader"
 
-import { applyEdgeMaterial, applyStandardMaterial, disposeObjectResources, findEditableObjectById, parseLDrawSnippet, selectbyId, unselectbyId, updateBox, updateHelper } from "./main"
+import { applyEdgeMaterial, applyStandardMaterial, disposeObjectResources, findEditableObjectById, getEditableObjectColorCode, getOriginalMaterial, hasStandardMaterial, instantiateWrappedPart, isConditionalLineSegments, isEditableModelObject, isSharedLDrawMaterial, parseLDrawSnippet, selectbyId, unselectbyId, updateBox, updateHelper } from "./main"
+
+export interface DeletedPartSnapshot {
+    id: string
+    name: string
+    color: string
+    position: { x: number, y: number, z: number }
+    rotation: { x: number, y: number, z: number, order?: EulerOrder }
+    scale?: { x: number, y: number, z: number }
+    isSubmodel?: boolean
+    submodel?: string
+    parentId?: string
+    children?: DeletedPartSnapshot[]
+}
 
 export abstract class AbstractOperation {
     constructor(public type: string, public operationId: string, public userId: string, public versionId: string, public timestamp: number) {
@@ -31,8 +44,102 @@ function getObjectPositionInModel(model: Group, obj: Object3D): Vector3 {
     return model.worldToLocal(worldPos)
 }
 
+function cloneDeletedSnapshot(snapshot: DeletedPartSnapshot | undefined): DeletedPartSnapshot | undefined {
+    if (!snapshot) {
+        return undefined
+    }
+    return {
+        id: snapshot.id,
+        name: snapshot.name,
+        color: snapshot.color,
+        position: { ...snapshot.position },
+        rotation: { ...snapshot.rotation },
+        ...(snapshot.scale ? { scale: { ...snapshot.scale } } : {}),
+        ...(snapshot.isSubmodel !== undefined ? { isSubmodel: snapshot.isSubmodel } : {}),
+        ...(snapshot.submodel !== undefined ? { submodel: snapshot.submodel } : {}),
+        ...(snapshot.parentId !== undefined ? { parentId: snapshot.parentId } : {}),
+        ...(snapshot.children ? { children: snapshot.children.map(child => cloneDeletedSnapshot(child)).filter((c): c is DeletedPartSnapshot => Boolean(c)) } : {})
+    }
+}
+
+export function captureDeletedPartSnapshot(target: Object3D, model: Group, fallbackColor?: string): DeletedPartSnapshot {
+    const isSubmodel = Boolean(target.userData?.['isSubmodel'])
+    const parentId = target.parent && target.parent !== model && typeof target.parent.userData?.['id'] === 'string'
+        ? String(target.parent.userData['id'])
+        : undefined
+    const id = typeof target.userData?.['id'] === 'string' ? target.userData['id'] : ''
+    const resolvedColor = isSubmodel
+        ? (fallbackColor || '16')
+        : (() => {
+            const detected = getEditableObjectColorCode(target)
+            return detected !== '16' || !fallbackColor ? detected : fallbackColor
+        })()
+    const hasCustomScale = Math.abs(target.scale.x - 1) > 1e-6 || Math.abs(target.scale.y - 1) > 1e-6 || Math.abs(target.scale.z - 1) > 1e-6
+
+    const snapshot: DeletedPartSnapshot = {
+        id,
+        name: target.name,
+        color: resolvedColor,
+        position: { x: target.position.x, y: target.position.y, z: target.position.z },
+        rotation: { x: target.rotation.x, y: target.rotation.y, z: target.rotation.z, order: target.rotation.order },
+        ...(hasCustomScale ? { scale: { x: target.scale.x, y: target.scale.y, z: target.scale.z } } : {}),
+        ...(parentId ? { parentId } : {})
+    }
+
+    if (isSubmodel) {
+        snapshot.isSubmodel = true
+        snapshot.submodel = typeof target.userData?.['submodel'] === 'string' ? target.userData['submodel'] : target.name
+        snapshot.children = target.children
+            .filter(isEditableModelObject)
+            .map(child => captureDeletedPartSnapshot(child, model))
+    }
+
+    return snapshot
+}
+
+function isObjectSelected(target: Object3D): boolean {
+    let selected = false
+    target.traverse(node => {
+        if (selected || !(node instanceof Mesh)) {
+            return
+        }
+        const original = getOriginalMaterial(node)
+        const legacyOriginal = node.userData?.['originalMaterial'] as unknown
+        const origMats = new Set<unknown>()
+        for (const source of [original, legacyOriginal]) {
+            if (!source) {
+                continue
+            }
+            if (Array.isArray(source)) {
+                source.forEach(item => item && origMats.add(item))
+            } else {
+                origMats.add(source)
+            }
+        }
+        const mats = Array.isArray(node.material) ? node.material : [node.material]
+        for (const mat of mats) {
+            if (mat instanceof MeshStandardMaterial && mat.emissive.r > 0.01 && !origMats.has(mat) && !isSharedLDrawMaterial(mat)) {
+                selected = true
+                break
+            }
+        }
+    })
+    return selected
+}
+
 export class InsertOperation extends AbstractOperation {
-    constructor(operationId: string, userId: string, versionId: string, timestamp: number, public id: string[], public part: string[], public color: string[], public position: Vector3[], public rotation: Euler[]) {
+    constructor(
+        operationId: string,
+        userId: string,
+        versionId: string,
+        timestamp: number,
+        public id: string[],
+        public part: string[],
+        public color: string[],
+        public position: Vector3[],
+        public rotation: Euler[],
+        public parentIds?: (string | undefined)[]
+    ) {
         super('insert', operationId, userId, versionId, timestamp)
     }
 
@@ -63,24 +170,49 @@ export class InsertOperation extends AbstractOperation {
             )
         )
 
+        const insertedParts: Object3D[] = []
         for (let index = 0; index < this.id.length; index++) {
             const subgroup = parsedGroups[index]
-            for (const part of subgroup.children) {
-                const copy = part.clone(true)
-                copy.userData['id'] = this.id[index]
-                copy.position.set(this.position[index].x, this.position[index].y, this.position[index].z)
-                copy.rotation.set(this.rotation[index].x, this.rotation[index].y, this.rotation[index].z, this.rotation[index].order)
-                model.add(copy)
+            const partId = this.id[index]
+            const partName = this.part[index]
+            if (!subgroup || !partId) {
+                continue
             }
+            const copy = instantiateWrappedPart(subgroup, partId, partName)
+            if (!copy) {
+                continue
+            }
+            const pos = this.position[index]
+            const rot = this.rotation[index]
+            if (pos) {
+                copy.position.set(pos.x, pos.y, pos.z)
+            }
+            if (rot) {
+                copy.rotation.set(rot.x, rot.y, rot.z, rot.order)
+            }
+            const parentId = this.parentIds?.[index]
+            const parentTarget = parentId ? findEditableObjectById(model, parentId) : undefined
+            ;(parentTarget instanceof Group ? parentTarget : model).add(copy)
+            insertedParts.push(copy)
         }
         selectbyId(model, this.id)
         model.userData['selectedIds'] = [...this.id]
         updateHelper(model, this.id)
         const manipulator = getManipulator(model)
-        if (manipulator && this.position.length > 0) {
-            const lastPos = this.position[this.position.length - 1]
-            manipulator.position.set(lastPos.x, lastPos.y, lastPos.z)
-            manipulator.visible = true
+        if (manipulator) {
+            if (insertedParts.length > 0) {
+                const lastPart = insertedParts[insertedParts.length - 1]
+                if (lastPart) {
+                    manipulator.position.copy(getObjectPositionInModel(model, lastPart))
+                    manipulator.visible = true
+                }
+            } else if (this.position.length > 0) {
+                const lastPos = this.position[this.position.length - 1]
+                if (lastPos) {
+                    manipulator.position.set(lastPos.x, lastPos.y, lastPos.z)
+                    manipulator.visible = true
+                }
+            }
         }
     }
 
@@ -102,7 +234,8 @@ export class InsertOperation extends AbstractOperation {
             [...this.part],
             [...this.color],
             this.position.map(pos => pos.clone()),
-            this.rotation.map(rot => rot.clone())
+            this.rotation.map(rot => rot.clone()),
+            this.parentIds ? [...this.parentIds] : undefined
         )
     }
 }
@@ -127,6 +260,7 @@ export class SelectOperation extends AbstractOperation {
                 if (parts.length === 1) {
                     manipulator.position.copy(getObjectPositionInModel(model, parts[0]))
                 } else {
+                    model.updateMatrixWorld(true)
                     const groupBox = new Box3()
                     for (const part of parts) {
                         groupBox.expandByObject(part, true)
@@ -185,19 +319,37 @@ export class MoveOperation extends AbstractOperation {
         super('move', operationId, userId, versionId, timestamp)
     }
 
-    override async undo(model: Group): Promise<void> {
-        const delta = this.movement.clone().negate()
+    private moveBy(model: Group, delta: Vector3): void {
+        const hasNestedTarget = this.id.some(element => {
+            const target = findEditableObjectById(model, element)
+            return Boolean(target?.parent && target.parent !== model)
+        })
+        if (hasNestedTarget) {
+            model.updateMatrixWorld(true)
+        }
         for (const element of this.id) {
-            findEditableObjectById(model, element)?.position.add(delta)
+            const target = findEditableObjectById(model, element)
+            if (!target) {
+                continue
+            }
+            if (target.parent && target.parent !== model) {
+                const worldDelta = model.localToWorld(delta.clone()).sub(model.localToWorld(new Vector3(0, 0, 0)))
+                const parentOriginWorld = target.parent.localToWorld(new Vector3(0, 0, 0))
+                const localDelta = target.parent.worldToLocal(parentOriginWorld.add(worldDelta))
+                target.position.add(localDelta)
+            } else {
+                target.position.add(delta)
+            }
         }
         updateHelper(model, this.id, delta)
     }
 
+    override async undo(model: Group): Promise<void> {
+        this.moveBy(model, this.movement.clone().negate())
+    }
+
     override async redo(model: Group): Promise<void> {
-        for (const element of this.id) {
-            findEditableObjectById(model, element)?.position.add(this.movement)
-        }
-        updateHelper(model, this.id, this.movement)
+        this.moveBy(model, this.movement)
     }
 
     override operatesWithId(id: string): boolean {
@@ -246,6 +398,7 @@ export class RotateOperation extends AbstractOperation {
             const target = findEditableObjectById(model, this.selId)
             return target ? getObjectPositionInModel(model, target) : undefined
         }
+        model.updateMatrixWorld(true)
         const box = new Box3()
         let hasPart = false
         for (const partId of this.id) {
@@ -332,35 +485,151 @@ export class RotateOperation extends AbstractOperation {
 }
 
 export class DeleteOperation extends AbstractOperation {
-    constructor(operationId: string, userId: string, versionId: string, timestamp: number, public id: string[], public part: string[], public color: string[], public position: Vector3[], public rotation: Euler[]) {
+    constructor(
+        operationId: string,
+        userId: string,
+        versionId: string,
+        timestamp: number,
+        public id: string[],
+        public part: string[],
+        public color: string[],
+        public position: Vector3[],
+        public rotation: Euler[],
+        public snapshots?: (DeletedPartSnapshot | undefined)[],
+        public parentIds?: (string | undefined)[]
+    ) {
         super('delete', operationId, userId, versionId, timestamp)
     }
 
     override async undo(model: Group, ldrawLoader: LDrawLoader): Promise<void> {
-        const parsedGroups = await Promise.all(
-            this.id.map((_, index) =>
-                parseLDrawSnippet(ldrawLoader, `1 ${this.color[index]} 0 0 0 1 0 0 0 1 0 0 0 1 ${this.part[index]}`)
-            )
+        const parsedSnippetCache = new Map<string, Promise<Group>>()
+        const loadSnippetCached = (color: string, partName: string): Promise<Group> => {
+            const key = `${color}::${partName}`
+            let pending = parsedSnippetCache.get(key)
+            if (!pending) {
+                pending = parseLDrawSnippet(ldrawLoader, `1 ${color} 0 0 0 1 0 0 0 1 0 0 0 1 ${partName}`)
+                parsedSnippetCache.set(key, pending)
+            }
+            return pending
+        }
+
+        const buildFromSnapshot = async (snapshot: DeletedPartSnapshot): Promise<Group | undefined> => {
+            if (snapshot.isSubmodel) {
+                const subGroup = new Group()
+                subGroup.name = snapshot.name
+                subGroup.userData['id'] = snapshot.id
+                subGroup.userData['submodel'] = snapshot.submodel || snapshot.name
+                subGroup.userData['isSubmodel'] = true
+                subGroup.position.set(snapshot.position.x, snapshot.position.y, snapshot.position.z)
+                subGroup.rotation.set(snapshot.rotation.x, snapshot.rotation.y, snapshot.rotation.z, snapshot.rotation.order)
+                if (snapshot.scale) {
+                    subGroup.scale.set(snapshot.scale.x, snapshot.scale.y, snapshot.scale.z)
+                }
+                const restoredChildren = await Promise.all(
+                    (snapshot.children || []).map(child => buildFromSnapshot(child))
+                )
+                for (const childObj of restoredChildren) {
+                    if (childObj) {
+                        subGroup.add(childObj)
+                    }
+                }
+                return subGroup
+            }
+            const parsedGroup = await loadSnippetCached(snapshot.color || '16', snapshot.name)
+            const partObj = instantiateWrappedPart(parsedGroup, snapshot.id, snapshot.name)
+            if (!partObj) {
+                return undefined
+            }
+            partObj.position.set(snapshot.position.x, snapshot.position.y, snapshot.position.z)
+            partObj.rotation.set(snapshot.rotation.x, snapshot.rotation.y, snapshot.rotation.z, snapshot.rotation.order)
+            if (snapshot.scale) {
+                partObj.scale.set(snapshot.scale.x, snapshot.scale.y, snapshot.scale.z)
+            }
+            return partObj
+        }
+
+        const pendingRestores = await Promise.all(
+            this.id.map(async (partId, index) => {
+                const snap = this.snapshots?.[index]
+                const parentId = snap?.parentId ?? this.parentIds?.[index]
+                if (snap) {
+                    const obj = await buildFromSnapshot(snap)
+                    if (obj) {
+                        const pos = this.position[index]
+                        const rot = this.rotation[index]
+                        if (pos) {
+                            obj.position.set(pos.x, pos.y, pos.z)
+                        }
+                        if (rot) {
+                            obj.rotation.set(rot.x, rot.y, rot.z, rot.order)
+                        }
+                        if (!obj.userData['id'] && partId) {
+                            obj.userData['id'] = partId
+                        }
+                    }
+                    return { obj, parentId }
+                }
+                const color = this.color[index] || '16'
+                const partName = this.part[index]
+                if (!partName || !partId) {
+                    return { obj: undefined, parentId }
+                }
+                const subgroup = await loadSnippetCached(color, partName)
+                const copy = instantiateWrappedPart(subgroup, partId, partName)
+                if (copy) {
+                    const pos = this.position[index]
+                    const rot = this.rotation[index]
+                    if (pos) {
+                        copy.position.set(pos.x, pos.y, pos.z)
+                    }
+                    if (rot) {
+                        copy.rotation.set(rot.x, rot.y, rot.z, rot.order)
+                    }
+                }
+                return { obj: copy, parentId }
+            })
         )
 
-        for (let index = 0; index < this.id.length; index++) {
-            const subgroup = parsedGroups[index]
-            for (const part of subgroup.children) {
-                const copy = part.clone(true)
-                copy.userData['id'] = this.id[index]
-                copy.position.set(this.position[index].x, this.position[index].y, this.position[index].z)
-                copy.rotation.set(this.rotation[index].x, this.rotation[index].y, this.rotation[index].z, this.rotation[index].order)
-                model.add(copy)
+        const restoredById = new Map<string, Object3D>()
+        for (const item of pendingRestores) {
+            const restoredId = item.obj?.userData?.['id']
+            if (item.obj && typeof restoredId === 'string') {
+                restoredById.set(restoredId, item.obj)
             }
         }
+
+        const restoredParts: Object3D[] = []
+        for (const item of pendingRestores) {
+            if (!item.obj) {
+                continue
+            }
+            const parentFromBatch = item.parentId ? restoredById.get(item.parentId) : undefined
+            const parentInModel = item.parentId ? findEditableObjectById(model, item.parentId) : undefined
+            const targetParent = parentFromBatch instanceof Group
+                ? parentFromBatch
+                : (parentInModel instanceof Group ? parentInModel : model)
+            targetParent.add(item.obj)
+            restoredParts.push(item.obj)
+        }
+
         selectbyId(model, this.id)
         model.userData['selectedIds'] = [...this.id]
         updateHelper(model, this.id)
         const manipulator = getManipulator(model)
-        if (manipulator && this.position.length > 0) {
-            const lastPos = this.position[this.position.length - 1]
-            manipulator.position.set(lastPos.x, lastPos.y, lastPos.z)
-            manipulator.visible = true
+        if (manipulator) {
+            if (restoredParts.length > 0) {
+                const lastRestored = restoredParts[restoredParts.length - 1]
+                if (lastRestored) {
+                    manipulator.position.copy(getObjectPositionInModel(model, lastRestored))
+                    manipulator.visible = true
+                }
+            } else if (this.position.length > 0) {
+                const lastPos = this.position[this.position.length - 1]
+                if (lastPos) {
+                    manipulator.position.set(lastPos.x, lastPos.y, lastPos.z)
+                    manipulator.visible = true
+                }
+            }
         }
     }
 
@@ -368,13 +637,34 @@ export class DeleteOperation extends AbstractOperation {
         unselectbyId(model, this.id)
         model.userData['selectedIds'] = []
 
-        for (const element of this.id) {
+        const targetsToRemove: Object3D[] = []
+        for (let index = 0; index < this.id.length; index++) {
+            const element = this.id[index]
+            if (!element) {
+                continue
+            }
             const target = findEditableObjectById(model, element)
             if (target) {
-                (target.parent || model).remove(target)
-                disposeObjectResources(target)
+                const snapshot = captureDeletedPartSnapshot(target, model, this.color[index])
+                if (!this.snapshots) {
+                    this.snapshots = []
+                }
+                this.snapshots[index] = snapshot
+                if (snapshot.parentId) {
+                    if (!this.parentIds) {
+                        this.parentIds = []
+                    }
+                    this.parentIds[index] = snapshot.parentId
+                }
+                targetsToRemove.push(target)
             }
         }
+
+        for (const target of targetsToRemove) {
+            (target.parent || model).remove(target)
+            disposeObjectResources(target)
+        }
+
         const manipulator = getManipulator(model)
         if (manipulator) {
             manipulator.visible = false
@@ -400,7 +690,9 @@ export class DeleteOperation extends AbstractOperation {
             [...this.part],
             [...this.color],
             this.position.map(pos => pos.clone()),
-            this.rotation.map(rot => rot.clone())
+            this.rotation.map(rot => rot.clone()),
+            this.snapshots ? this.snapshots.map(snap => cloneDeletedSnapshot(snap)) : undefined,
+            this.parentIds ? [...this.parentIds] : undefined
         )
     }
 }
@@ -412,17 +704,29 @@ export class ColorOperation extends AbstractOperation {
 
     private paintParts(model: Group, ldrawLoader: LDrawLoader, resolveColor: (index: number) => string) {
         for (let index = 0; index < this.id.length; index++) {
-            const material = ldrawLoader.getMaterial(resolveColor(index))
+            const partId = this.id[index]
+            const colorCode = resolveColor(index)
+            if (!partId || !colorCode) {
+                continue
+            }
+            const material = ldrawLoader.getMaterial(colorCode)
             if (!material) {
                 continue
             }
-            const target = findEditableObjectById(model, this.id[index])
-            target?.traverse(object => {
+            const target = findEditableObjectById(model, partId)
+            if (!target) {
+                continue
+            }
+            const emissiveScalar = isObjectSelected(target) ? 0.1 : 0
+            const edgeMaterial = material.userData?.['edgeMaterial'] as LineBasicMaterial | undefined
+            target.traverse(object => {
                 if (object instanceof Mesh) {
-                    applyStandardMaterial(object, material, 0.1)
+                    if (hasStandardMaterial(object.material)) {
+                        applyStandardMaterial(object, material, emissiveScalar)
+                    }
                 } else if (object instanceof LineSegments) {
-                    if (object.material instanceof LineBasicMaterial) {
-                        applyEdgeMaterial(object, material.userData['edgeMaterial'] as LineBasicMaterial)
+                    if (isConditionalLineSegments(object) || object.material instanceof LineBasicMaterial || Array.isArray(object.material)) {
+                        applyEdgeMaterial(object, edgeMaterial)
                     }
                 }
             })

@@ -1,13 +1,15 @@
 import * as assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { BoxGeometry, BoxHelper, Euler, Group, Mesh, MeshStandardMaterial, Quaternion, Vector3 } from 'three'
+import { Box3, BoxGeometry, BoxHelper, BufferGeometry, Euler, Group, LineBasicMaterial, LineSegments, Material, Mesh, MeshStandardMaterial, Quaternion, ShaderMaterial, Vector3 } from 'three'
 import type { LDrawLoader } from 'three/examples/jsm/loaders/LDrawLoader'
 
 import {
     addUvrFeatureNode,
     applyOperationsToCustomDocument,
+    applyStandardMaterial,
     assignPartModuleToFeature,
+    clearOriginalMaterial,
     ColorOperation,
     computeNextSemVer,
     correctColorChanges,
@@ -20,36 +22,49 @@ import {
     CustomLDrawModelPart,
     DeleteOperation,
     deriveUvrVariant,
+    disposeObjectResources,
     evaluateBooleanExpression,
     exportUvrToUvl,
     finalizeMergedOperations,
+    findEditableObjectById,
     findVersionForOperation,
     flattenCustomLDrawModel,
+    getOriginalMaterial,
     getVersionColorHSL,
     InsertOperation,
+    isConditionalLineSegments,
     isCustomLDrawDocument,
+    isEditableModelObject,
+    isSharedLDrawGeometry,
     ldrawModelToCustomDocument,
     MoveOperation,
     moveMergeStep,
     normalizeCustomLDrawModel,
     orientationToRowMajorMatrix3,
     parseCustomLDrawDelta,
+    parseCustomLDrawModel,
     parseLDrawSnippet,
     Parser,
     parseUvrModel,
     parseUvrSubmodelName,
+    renderPreparation,
     resolveMergeConflict,
     RotateOperation,
+    selectbyId,
     selectCleanup,
     SelectOperation,
     serializeCustomLDrawModel,
+    setOriginalMaterial,
     toggleMergeStep,
+    unselectbyId,
+    updateBox,
     updateUvrFeatureConstraints,
     upsertUvrConfiguration,
     upsertUvrGlobalConstraint,
     validateBooleanExpression,
     validateUvrSelection,
-    validateVersionsForMerge
+    validateVersionsForMerge,
+    wrapPartGroup
 } from '../src/main'
 
 function createMockLoader(): LDrawLoader {
@@ -727,4 +742,436 @@ test('parseLDrawSnippet uses partsCache.parseModel and propagates rejection inst
         () => parseLDrawSnippet(failingLoader, '1 4 0 0 0 1 0 0 0 1 0 0 0 1 3005.dat'),
         /Subobject "3005\.dat" could not be loaded/
     )
+})
+
+function createRichMockLoader(): { loader: LDrawLoader, getMaterial: (code: string) => MeshStandardMaterial, sharedGeometries: BufferGeometry[] } {
+    const materials = new Map<string, MeshStandardMaterial>()
+    const sharedGeometries: BufferGeometry[] = []
+
+    const getMaterial = (code: string): MeshStandardMaterial => {
+        const existing = materials.get(code)
+        if (existing) {
+            return existing
+        }
+        const mat = new MeshStandardMaterial()
+        mat.name = ` Color_${code}`
+        mat.userData['code'] = code
+        const edgeMat = new LineBasicMaterial()
+        edgeMat.userData['code'] = code
+        const condMat = new ShaderMaterial()
+        ;(condMat as unknown as { isLDrawConditionalLineMaterial: boolean }).isLDrawConditionalLineMaterial = true
+        condMat.userData['code'] = code
+        edgeMat.userData['conditionalEdgeMaterial'] = condMat
+        mat.userData['edgeMaterial'] = edgeMat
+        materials.set(code, mat)
+        return mat
+    }
+
+    const partCache = new Map<string, { meshGeo: BufferGeometry, edgeGeo: BufferGeometry, condGeo: BufferGeometry }>()
+
+    const loader = {
+        getMaterial,
+        parse: (snippet: string, onLoad: (group: Group) => void) => {
+            const tokens = snippet.trim().split(/\s+/)
+            const color = tokens[1] || '16'
+            const partName = tokens[tokens.length - 1] || '3001.dat'
+            let geos = partCache.get(partName)
+            if (!geos) {
+                geos = {
+                    meshGeo: new BoxGeometry(20, 24, 40),
+                    edgeGeo: new BoxGeometry(20, 24, 40),
+                    condGeo: new BoxGeometry(20, 24, 40)
+                }
+                partCache.set(partName, geos)
+                sharedGeometries.push(geos.meshGeo, geos.edgeGeo, geos.condGeo)
+            }
+            const mat = getMaterial(color)
+            const edgeMat = mat.userData['edgeMaterial'] as LineBasicMaterial
+            const condMat = edgeMat.userData['conditionalEdgeMaterial'] as Material
+
+            // Intentionally return loose sibling Mesh/LineSegments/ConditionalLineSegments directly on root
+            const root = new Group()
+            const mesh = new Mesh(geos.meshGeo, mat)
+            const lines = new LineSegments(geos.edgeGeo, edgeMat)
+            const condLines = new LineSegments(geos.condGeo, condMat)
+            ;(condLines as unknown as { isConditionalLine: boolean }).isConditionalLine = true
+            root.add(mesh, lines, condLines)
+            onLoad(root)
+        }
+    }
+
+    return { loader: loader as unknown as LDrawLoader, getMaterial, sharedGeometries }
+}
+
+test('isEditableModelObject is case-insensitive and isConditionalLineSegments identifies conditional lines', () => {
+    const upper = new Group()
+    upper.name = '3001.DAT'
+    const mixed = new Group()
+    mixed.name = 'Brick_1x2.Dat'
+    const submodel = new Group()
+    submodel.name = 'wing.ldr'
+    submodel.userData['isSubmodel'] = true
+    const helper = new Group()
+    helper.name = 'manipulator'
+
+    assert.equal(isEditableModelObject(upper), true)
+    assert.equal(isEditableModelObject(mixed), true)
+    assert.equal(isEditableModelObject(submodel), true)
+    assert.equal(isEditableModelObject(helper), false)
+
+    const normalLine = new LineSegments(new BoxGeometry())
+    const condLine = new LineSegments(new BoxGeometry())
+    ;(condLine as unknown as { isConditionalLine: boolean }).isConditionalLine = true
+    assert.equal(isConditionalLineSegments(normalLine), false)
+    assert.equal(isConditionalLineSegments(condLine), true)
+})
+
+test('wrapPartGroup, parseLDrawSnippet, parseCustomLDrawModel and InsertOperation keep sibling Mesh/LineSegments bundled in one Part Group', async () => {
+    const { loader } = createRichMockLoader()
+
+    const parsed = await parseLDrawSnippet(loader, '1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.DAT')
+    assert.equal(parsed.children.length, 1)
+    const wrapped = parsed.children[0]
+    assert.ok(wrapped instanceof Group)
+    assert.equal(wrapped.name, '3001.DAT')
+    assert.ok(typeof wrapped.userData['id'] === 'string' && wrapped.userData['id'].length > 0)
+    assert.equal(wrapped.children.length, 3)
+
+    // Direct wrapPartGroup on loose siblings normalizes in-place without losing children
+    const looseRoot = new Group()
+    looseRoot.add(new Mesh(new BoxGeometry()), new LineSegments(new BoxGeometry()))
+    const sameRoot = wrapPartGroup(looseRoot, '3020.dat', 'fixed-id')
+    assert.equal(sameRoot, looseRoot)
+    assert.equal(sameRoot.children.length, 1)
+    assert.equal(sameRoot.children[0].userData['id'], 'fixed-id')
+    assert.equal(sameRoot.children[0].children.length, 2)
+
+    // parseCustomLDrawModel clones the full part Group instead of flattening siblings with identical IDs
+    const docJson = JSON.stringify([
+        {
+            id: 'brick-1',
+            name: '3001.dat',
+            color: '4',
+            position: { x: 10, y: 0, z: 0 },
+            orientation: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+        }
+    ])
+    const loadedModel = await parseCustomLDrawModel(loader, Promise.resolve(), docJson)
+    const matchingRootParts = loadedModel.children.filter(c => c.userData['id'] === 'brick-1')
+    assert.equal(matchingRootParts.length, 1)
+    assert.equal(matchingRootParts[0].children.length, 3)
+
+    // InsertOperation.redo also inserts a single wrapped part Group with all children intact
+    const scene = createEditorTestScene()
+    const insertOp = new InsertOperation('ins-1', 'u1', '0.1.0', 100, ['brick-2'], ['3001.dat'], ['4'], [new Vector3(20, 0, 0)], [new Euler()])
+    await insertOp.redo(scene, loader)
+    const insertedMatches = scene.children.filter(c => c.userData['id'] === 'brick-2')
+    assert.equal(insertedMatches.length, 1)
+    assert.equal(insertedMatches[0].children.length, 3)
+})
+
+test('WeakMap material management, Material[], ConditionalLineSegments, ColorOperation emissive and renderPreparation work without userData corruption', async () => {
+    const { loader, getMaterial } = createRichMockLoader()
+    const model = createEditorTestScene()
+
+    const red = getMaterial('4')
+    const blue = getMaterial('1')
+    const green = getMaterial('2')
+    green.name = ' Green'
+    const transClear = getMaterial('47')
+    transClear.name = ' Trans_Clear'
+
+    // Build a multi-material part (Material[]) + LineSegments + ConditionalLineSegments
+    const part = new Group()
+    part.name = '3001.dat'
+    part.userData['id'] = 'multi-1'
+    const multiMesh = new Mesh(new BoxGeometry(20, 24, 40), [red, blue])
+    const lines = new LineSegments(new BoxGeometry(), red.userData['edgeMaterial'] as LineBasicMaterial)
+    const condLines = new LineSegments(new BoxGeometry(), (red.userData['edgeMaterial'] as LineBasicMaterial).userData['conditionalEdgeMaterial'] as Material)
+    ;(condLines as unknown as { isConditionalLine: boolean }).isConditionalLine = true
+    part.add(multiMesh, lines, condLines)
+    model.add(part)
+
+    // Select & clone: originalMaterial stays in WeakMap, never leaks into userData JSON
+    selectbyId(model, ['multi-1'])
+    assert.equal(multiMesh.userData['originalMaterial'], undefined)
+    assert.ok(Array.isArray(getOriginalMaterial(multiMesh)))
+    assert.ok(Array.isArray(multiMesh.material))
+    assert.equal((multiMesh.material[0] as MeshStandardMaterial).emissive.r, 0.1)
+
+    const cloned = part.clone(true)
+    const clonedMesh = cloned.children[0] as Mesh
+    assert.equal(clonedMesh.userData['originalMaterial'], undefined)
+    assert.equal(getOriginalMaterial(clonedMesh), undefined)
+
+    unselectbyId(model, ['multi-1'])
+    assert.ok(Array.isArray(multiMesh.material))
+    assert.equal(multiMesh.material[0], red)
+    assert.equal(multiMesh.material[1], blue)
+
+    // ColorOperation on unselected part uses emissiveScalar = 0 and updates ConditionalLineSegments
+    const colorUnselected = new ColorOperation('c-unsel', 'u1', '0.1.0', 200, ['multi-1'], ['4'], '1')
+    await colorUnselected.redo(model, loader)
+    assert.ok(multiMesh.material instanceof MeshStandardMaterial)
+    assert.equal(multiMesh.material.userData['code'], '1')
+    assert.equal(multiMesh.material.emissive.r, 0)
+    assert.equal(lines.material, blue.userData['edgeMaterial'])
+    assert.equal(condLines.material, (blue.userData['edgeMaterial'] as LineBasicMaterial).userData['conditionalEdgeMaterial'])
+
+    // ColorOperation on selected part keeps emissiveScalar = 0.1
+    selectbyId(model, ['multi-1'])
+    const colorSelected = new ColorOperation('c-sel', 'u1', '0.1.0', 300, ['multi-1'], ['1'], '4')
+    await colorSelected.redo(model, loader)
+    assert.ok(multiMesh.material instanceof MeshStandardMaterial)
+    assert.equal(multiMesh.material.emissive.r, 0.1)
+
+    // setOriginalMaterial / clearOriginalMaterial round-trip & applyStandardMaterial with Material[]
+    applyStandardMaterial(multiMesh, [red, blue], 0)
+    assert.ok(Array.isArray(getOriginalMaterial(multiMesh)))
+    clearOriginalMaterial(multiMesh)
+    assert.equal(getOriginalMaterial(multiMesh), undefined)
+    setOriginalMaterial(multiMesh, [red, blue])
+    assert.ok(Array.isArray(getOriginalMaterial(multiMesh)))
+
+    // renderPreparation handles Material[] and ConditionalLineSegments cleanly
+    const renderModel = new Group()
+    const renderPart = part.clone(true)
+    const rMesh = renderPart.children[0] as Mesh
+    rMesh.material = [red, blue]
+    renderModel.add(renderPart)
+
+    const moveOp = new MoveOperation('mov-rp', 'u1', '0.1.0', 400, ['multi-1'], new Vector3(10, 0, 0))
+    const blueMat = getMaterial('1')
+    blueMat.name = ' Blue'
+    await renderPreparation(moveOp, renderModel, [green, blueMat, transClear], loader)
+    assert.equal(rMesh.material, blueMat)
+    assert.equal((renderPart.children[2] as LineSegments).material, (blueMat.userData['edgeMaterial'] as LineBasicMaterial).userData['conditionalEdgeMaterial'])
+})
+
+test('disposeObjectResources preserves shared LDraw geometries and palette/edge materials while disposing transient clones', async () => {
+    const { loader, getMaterial, sharedGeometries } = createRichMockLoader()
+    const parsed = await parseLDrawSnippet(loader, '1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat')
+    const part = parsed.children[0] as Group
+
+    for (const geo of sharedGeometries) {
+        assert.equal(isSharedLDrawGeometry(geo), true)
+    }
+
+    let sharedGeoDisposed = 0
+    for (const geo of sharedGeometries) {
+        const origDispose = geo.dispose.bind(geo)
+        geo.dispose = () => {
+            sharedGeoDisposed++
+            origDispose()
+        }
+    }
+
+    const red = getMaterial('4')
+    const redEdge = red.userData['edgeMaterial'] as LineBasicMaterial
+    const redCond = redEdge.userData['conditionalEdgeMaterial'] as Material
+    let paletteDisposed = 0
+    for (const mat of [red, redEdge, redCond]) {
+        const origDispose = mat.dispose.bind(mat)
+        mat.dispose = () => {
+            paletteDisposed++
+            origDispose()
+        }
+    }
+
+    // Transient helper geometry and transient selected material MUST still be disposed
+    const transientGeo = new BoxGeometry(1, 1, 1)
+    assert.equal(isSharedLDrawGeometry(transientGeo), false)
+    let transientGeoDisposed = 0
+    transientGeo.dispose = () => {
+        transientGeoDisposed++
+    }
+    const transientMesh = new Mesh(transientGeo, red.clone())
+    let transientMatDisposed = 0
+    const origTransientMatDispose = transientMesh.material.dispose.bind(transientMesh.material)
+    transientMesh.material.dispose = () => {
+        transientMatDisposed++
+        origTransientMatDispose()
+    }
+
+    const scene = createEditorTestScene()
+    scene.add(part)
+    selectbyId(scene, [String(part.userData['id'])])
+
+    let selectionCloneDisposed = 0
+    const partMesh = part.children[0] as Mesh
+    const selMat = partMesh.material as Material
+    const origSelDispose = selMat.dispose.bind(selMat)
+    selMat.dispose = () => {
+        selectionCloneDisposed++
+        origSelDispose()
+    }
+
+    disposeObjectResources(part, [red])
+    disposeObjectResources(transientMesh, [red])
+
+    assert.equal(sharedGeoDisposed, 0)
+    assert.equal(paletteDisposed, 0)
+    assert.equal(selectionCloneDisposed, 1)
+    assert.equal(transientGeoDisposed, 1)
+    assert.equal(transientMatDisposed, 1)
+})
+
+test('MoveOperation transforms deltas into rotated submodel parent coordinates on redo and undo', async () => {
+    const { loader } = createRichMockLoader()
+    const model = createEditorTestScene()
+    model.rotation.x = Math.PI
+
+    const sub = new Group()
+    sub.name = 'wing.ldr'
+    sub.userData['id'] = 'asm-rot'
+    sub.userData['submodel'] = 'wing.ldr'
+    sub.userData['isSubmodel'] = true
+    sub.rotation.y = Math.PI / 2
+    model.add(sub)
+
+    const parsed = await parseLDrawSnippet(loader, '1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat')
+    const child = parsed.children[0] as Group
+    child.userData['id'] = 'wing-brick'
+    child.position.set(10, 0, 5)
+    sub.add(child)
+
+    model.updateMatrixWorld(true)
+    const modelPosBefore = model.worldToLocal(child.getWorldPosition(new Vector3()))
+
+    const moveOp = new MoveOperation('mov-sub', 'u1', '0.1.0', 100, ['wing-brick'], new Vector3(20, -8, 12))
+    await moveOp.redo(model)
+
+    model.updateMatrixWorld(true)
+    const modelPosAfter = model.worldToLocal(child.getWorldPosition(new Vector3()))
+    assert.ok(modelPosAfter.distanceTo(modelPosBefore.clone().add(new Vector3(20, -8, 12))) < 1e-5)
+
+    await moveOp.undo(model)
+    model.updateMatrixWorld(true)
+    const modelPosUndone = model.worldToLocal(child.getWorldPosition(new Vector3()))
+    assert.ok(modelPosUndone.distanceTo(modelPosBefore) < 1e-5)
+})
+
+test('DeleteOperation restores deleted submodels and nested children into their parent submodel across delta serialization', async () => {
+    const { loader } = createRichMockLoader()
+    const model = createEditorTestScene()
+
+    const doc: CustomLDrawDocument = {
+        version: 2,
+        rootName: 'main.ldr',
+        parts: [
+            {
+                id: 'asm-1',
+                name: 'wing.ldr',
+                submodel: 'wing.ldr',
+                color: '16',
+                position: { x: 40, y: 0, z: 0 },
+                orientation: [0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 0, 1]
+            }
+        ],
+        submodels: [
+            {
+                name: 'wing.ldr',
+                parts: [
+                    {
+                        id: 'w-part-1',
+                        name: '3020.dat',
+                        color: '14',
+                        position: { x: 20, y: -8, z: 0 },
+                        orientation: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+                    },
+                    {
+                        id: 'w-part-2',
+                        name: '3001.dat',
+                        color: '4',
+                        position: { x: 0, y: 0, z: 20 },
+                        orientation: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+                    }
+                ]
+            }
+        ]
+    }
+    const loaded = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(doc))
+    for (const child of [...loaded.children]) {
+        model.add(child)
+    }
+
+    // 1. Delete single child inside submodel -> undo restores it back into asm-1
+    const nestedTarget = findEditableObjectById(model, 'w-part-1')
+    assert.ok(nestedTarget)
+    const delChild = new DeleteOperation(
+        'del-child',
+        'u1',
+        '0.1.0',
+        100,
+        ['w-part-1'],
+        ['3020.dat'],
+        ['14'],
+        [nestedTarget.position.clone()],
+        [nestedTarget.rotation.clone()]
+    )
+    await delChild.redo(model)
+    assert.equal(findEditableObjectById(model, 'w-part-1'), undefined)
+
+    // Verify delta JSON serialization round-trip preserves parentIds and snapshots
+    const reparsedOps = await parseCustomLDrawDelta(JSON.stringify([delChild]))
+    const reparsedDelChild = reparsedOps[0] as DeleteOperation
+    await reparsedDelChild.undo(model, loader)
+    const restoredChild = findEditableObjectById(model, 'w-part-1')
+    assert.ok(restoredChild)
+    assert.equal(restoredChild.parent?.userData['id'], 'asm-1')
+    assert.equal(restoredChild.children.length, 3)
+
+    // 2. Delete entire submodel -> undo restores submodel and all nested children
+    const asmTarget = findEditableObjectById(model, 'asm-1')
+    assert.ok(asmTarget)
+    const delSubmodel = new DeleteOperation(
+        'del-sub',
+        'u1',
+        '0.1.0',
+        200,
+        ['asm-1'],
+        ['wing.ldr'],
+        ['16'],
+        [asmTarget.position.clone()],
+        [asmTarget.rotation.clone()]
+    )
+    await delSubmodel.redo(model)
+    assert.equal(findEditableObjectById(model, 'asm-1'), undefined)
+    assert.equal(findEditableObjectById(model, 'w-part-2'), undefined)
+
+    const reparsedSubOps = await parseCustomLDrawDelta(JSON.stringify([delSubmodel]))
+    await reparsedSubOps[0].undo(model, loader)
+    const restoredAsm = findEditableObjectById(model, 'asm-1')
+    const restoredChild2 = findEditableObjectById(model, 'w-part-2')
+    assert.ok(restoredAsm && restoredAsm.userData['isSubmodel'])
+    assert.ok(restoredChild2)
+    assert.equal(restoredChild2.parent, restoredAsm)
+    assert.ok(Math.abs(restoredAsm.position.x - 40) < 1e-6)
+})
+
+test('updateBox computes accurate world bounding box on unrendered parent transforms', () => {
+    const model = createEditorTestScene()
+    model.rotation.x = Math.PI
+    // Deliberately keep model.matrixWorld stale (identity) before calling updateBox
+    const part = new Group()
+    part.name = '3001.dat'
+    part.userData['id'] = 'box-part'
+    part.position.set(10, -24, 30)
+    const mesh = new Mesh(new BoxGeometry(20, 24, 40))
+    part.add(mesh)
+    model.add(part)
+
+    const box = model.children.find(obj => obj.name === 'box') as BoxHelper
+    updateBox({ part, parts: [part] }, box)
+    assert.equal(box.visible, true)
+
+    const helperBounds = new Box3().setFromObject(box)
+    const worldCenter = helperBounds.getCenter(new Vector3())
+    const localCenter = model.worldToLocal(worldCenter.clone())
+    // With model.rotation.x = Math.PI, local (10, -24, 30) maps to world (10, 24, -30);
+    // updateBox places SCRATCH_BOX_MESH in model space at (cx, -cy, -cz) = (10, -22, 30),
+    // which transforms under model.rotation.x = Math.PI to world z = -30.
+    assert.ok(Math.abs(localCenter.x - 10) < 1e-4, `expected local x near 10, got ${localCenter.x}`)
+    assert.ok(Math.abs(localCenter.z - 30) < 1e-4, `expected local z near 30, got ${localCenter.z}`)
+    assert.ok(Math.abs(worldCenter.z + 30) < 1e-4, `expected world z near -30, got ${worldCenter.z}`)
 })

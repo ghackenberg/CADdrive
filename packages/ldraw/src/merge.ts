@@ -133,6 +133,16 @@ export function correctColorChanges(operationList: AbstractOperation[]): Abstrac
         } else if (operation.type === 'delete') {
             const deleteOp = operation as DeleteOperation
             const correctedColors = deleteOp.id.map((partId, i) => partColorMap.get(partId) ?? deleteOp.color[i])
+            const correctedSnapshots = deleteOp.snapshots?.map((snap, i) => {
+                if (!snap) {
+                    return undefined
+                }
+                const correctedColor = correctedColors[i]
+                return {
+                    ...snap,
+                    ...(correctedColor && !snap.isSubmodel ? { color: correctedColor } : {})
+                }
+            })
             result.push(new DeleteOperation(
                 deleteOp.operationId,
                 deleteOp.userId,
@@ -142,7 +152,9 @@ export function correctColorChanges(operationList: AbstractOperation[]): Abstrac
                 [...deleteOp.part],
                 correctedColors,
                 deleteOp.position.map(p => p.clone()),
-                deleteOp.rotation.map(r => r.clone())
+                deleteOp.rotation.map(r => r.clone()),
+                correctedSnapshots,
+                deleteOp.parentIds ? [...deleteOp.parentIds] : undefined
             ))
         } else if (operation.type === 'color change') {
             const colorOp = operation as ColorOperation

@@ -1,9 +1,9 @@
 import shortid from 'shortid'
-import { Box3, BoxGeometry, BoxHelper, Euler, EulerOrder, GridHelper, Group, LineBasicMaterial, LineSegments, Material, Mesh, MeshStandardMaterial, Object3D, Vector3 } from 'three'
+import { Box3, BoxGeometry, BoxHelper, BufferGeometry, Euler, EulerOrder, GridHelper, Group, LineBasicMaterial, LineSegments, Material, Mesh, MeshStandardMaterial, Object3D, Vector3 } from 'three'
 import type { LDrawLoader } from 'three/examples/jsm/loaders/LDrawLoader'
 
 import { applyOrientationToObject, CustomLDrawDocument, CustomLDrawModel, CustomLDrawModelPart, CustomLDrawSubmodel, normalizeCustomLDrawModel } from './custom'
-import { AbstractOperation, ColorOperation, DeleteOperation, InsertOperation, MoveOperation, RotateOperation, SelectOperation } from './operation'
+import { AbstractOperation, ColorOperation, DeleteOperation, DeletedPartSnapshot, InsertOperation, MoveOperation, RotateOperation, SelectOperation } from './operation'
 
 export * from './custom'
 export * from './merge'
@@ -40,13 +40,227 @@ interface SerializedOperation {
     center?: { x: number, y: number, z: number }
     oldcolor?: string[]
     newcolor?: string
+    snapshots?: (DeletedPartSnapshot | undefined)[]
+    parentIds?: (string | undefined)[]
+}
+
+export interface ConditionalLineSegmentsLike extends LineSegments {
+    isConditionalLine: true
 }
 
 const SCRATCH_BOX = new Box3()
 const SCRATCH_BOX_MESH = new Mesh(new BoxGeometry(1, 1, 1))
 
+const ORIGINAL_MATERIALS = new WeakMap<Object3D, Material | Material[]>()
+const SHARED_LDRAW_GEOMETRIES = new WeakSet<BufferGeometry>()
+const SHARED_LDRAW_MATERIALS = new WeakSet<Material>()
+
+export function getOriginalMaterial(obj: Object3D): Material | Material[] | undefined {
+    return ORIGINAL_MATERIALS.get(obj)
+}
+
+export function setOriginalMaterial(obj: Object3D, material: Material | Material[]): void {
+    ORIGINAL_MATERIALS.set(obj, material)
+}
+
+export function clearOriginalMaterial(obj: Object3D): void {
+    ORIGINAL_MATERIALS.delete(obj)
+}
+
+export function isSharedLDrawGeometry(geometry: BufferGeometry | null | undefined): boolean {
+    return Boolean(geometry && SHARED_LDRAW_GEOMETRIES.has(geometry))
+}
+
+export function isSharedLDrawMaterial(material: Material | null | undefined): boolean {
+    return Boolean(material && SHARED_LDRAW_MATERIALS.has(material))
+}
+
+export function isConditionalLineSegments(obj: Object3D): obj is ConditionalLineSegmentsLike {
+    if (!(obj instanceof LineSegments)) {
+        return false
+    }
+    if ((obj as { isConditionalLine?: boolean }).isConditionalLine) {
+        return true
+    }
+    if (Array.isArray(obj.material)) {
+        return obj.material.some(mat => isConditionalLineMaterial(mat))
+    }
+    return isConditionalLineMaterial(obj.material)
+}
+
+export function isConditionalLineMaterial(material: Material | null | undefined): boolean {
+    return Boolean(material && (material as { isLDrawConditionalLineMaterial?: boolean }).isLDrawConditionalLineMaterial)
+}
+
+export function hasStandardMaterial(material: Material | Material[] | undefined): boolean {
+    if (!material) {
+        return false
+    }
+    return Array.isArray(material)
+        ? material.length > 0 && material.some(item => item instanceof MeshStandardMaterial)
+        : material instanceof MeshStandardMaterial
+}
+
+function collectMaterialSet(mat: Material | Material[] | undefined, target = new Set<Material>()): Set<Material> {
+    if (!mat) {
+        return target
+    }
+    const items = Array.isArray(mat) ? mat : [mat]
+    for (const item of items) {
+        if (item) {
+            target.add(item)
+        }
+    }
+    return target
+}
+
+function addMaterialAndEdgesToTarget(mat: Material | Material[] | undefined, into?: Set<Material>): void {
+    if (!mat) {
+        return
+    }
+    const record = (item: Material | undefined) => {
+        if (!item) {
+            return
+        }
+        if (into) {
+            into.add(item)
+        } else {
+            SHARED_LDRAW_MATERIALS.add(item)
+        }
+    }
+    const items = Array.isArray(mat) ? mat : [mat]
+    for (const item of items) {
+        if (!item) {
+            continue
+        }
+        record(item)
+        const edge = item.userData?.['edgeMaterial'] as Material | undefined
+        if (edge instanceof Material) {
+            record(edge)
+            const cond = edge.userData?.['conditionalEdgeMaterial'] as Material | undefined
+            if (cond instanceof Material) {
+                record(cond)
+            }
+        }
+        const directCond = item.userData?.['conditionalEdgeMaterial'] as Material | undefined
+        if (directCond instanceof Material) {
+            record(directCond)
+        }
+    }
+}
+
+export function markSharedLDrawMaterial(material: Material | Material[] | undefined): void {
+    addMaterialAndEdgesToTarget(material)
+}
+
+export function markSharedLDrawGeometries(root: Object3D): void {
+    root.traverse(object => {
+        if (object instanceof GridHelper || object instanceof BoxHelper) {
+            return
+        }
+        if (object instanceof Mesh || object instanceof LineSegments) {
+            const geometry = object.geometry
+            if (geometry instanceof BufferGeometry) {
+                SHARED_LDRAW_GEOMETRIES.add(geometry)
+            }
+        }
+    })
+}
+
+function markSharedLDrawResources(root: Object3D): void {
+    root.traverse(object => {
+        if (object instanceof GridHelper || object instanceof BoxHelper) {
+            return
+        }
+        if (object instanceof Mesh || object instanceof LineSegments) {
+            const geometry = object.geometry
+            if (geometry instanceof BufferGeometry) {
+                SHARED_LDRAW_GEOMETRIES.add(geometry)
+            }
+            const original = getOriginalMaterial(object)
+            if (original) {
+                addMaterialAndEdgesToTarget(original)
+            } else {
+                addMaterialAndEdgesToTarget(object.material)
+            }
+        }
+    })
+}
+
+function resolveConditionalEdgeMaterial(edgeOrMeshMaterial: Material | Material[] | undefined): Material | Material[] | undefined {
+    if (!edgeOrMeshMaterial) {
+        return undefined
+    }
+    const resolveSingle = (mat: Material): Material | undefined => {
+        if (isConditionalLineMaterial(mat)) {
+            return mat
+        }
+        const directCond = mat.userData?.['conditionalEdgeMaterial'] as Material | undefined
+        if (directCond instanceof Material) {
+            return directCond
+        }
+        const nestedEdge = mat.userData?.['edgeMaterial'] as Material | undefined
+        const nestedCond = nestedEdge?.userData?.['conditionalEdgeMaterial'] as Material | undefined
+        return nestedCond instanceof Material ? nestedCond : undefined
+    }
+    if (Array.isArray(edgeOrMeshMaterial)) {
+        const resolved = edgeOrMeshMaterial
+            .map(resolveSingle)
+            .filter((item): item is Material => Boolean(item))
+        return resolved.length > 0 ? resolved : undefined
+    }
+    return resolveSingle(edgeOrMeshMaterial)
+}
+
+function extractPartNameFromSnippet(data: string): string | undefined {
+    const lines = data.split(/\r?\n/)
+    let candidate: string | undefined
+    for (const rawLine of lines) {
+        const line = rawLine.trim()
+        if (!line || !line.startsWith('1 ')) {
+            continue
+        }
+        const tokens = line.split(/\s+/)
+        if (tokens.length >= 15) {
+            if (candidate !== undefined) {
+                return undefined
+            }
+            candidate = tokens.slice(14).join(' ')
+        }
+    }
+    return candidate
+}
+
+export function getEditableObjectColorCode(obj: Object3D): string {
+    const readCodeFromMaterial = (mat: Material | Material[] | undefined): string | undefined => {
+        if (!mat) {
+            return undefined
+        }
+        const list = Array.isArray(mat) ? mat : [mat]
+        for (const item of list) {
+            const code = item?.userData?.['code']
+            if (code !== undefined && code !== null && String(code).length > 0) {
+                return String(code)
+            }
+        }
+        return undefined
+    }
+
+    let found: string | undefined
+    obj.traverse(node => {
+        if (found !== undefined) {
+            return
+        }
+        if (node instanceof Mesh) {
+            found = readCodeFromMaterial(getOriginalMaterial(node)) ?? readCodeFromMaterial(node.material)
+        }
+    })
+    return found ?? '16'
+}
+
 export function isEditableModelObject(obj: Object3D): boolean {
-    return Boolean(obj.name?.endsWith('.dat') || obj.userData['isSubmodel'])
+    const name = typeof obj.name === 'string' ? obj.name.toLowerCase() : ''
+    return Boolean(name.endsWith('.dat') || obj.userData?.['isSubmodel'])
 }
 
 export function findEditableObjectById(root: Object3D, id: string): Object3D | undefined {
@@ -64,15 +278,126 @@ export function findEditableObjectById(root: Object3D, id: string): Object3D | u
     return undefined
 }
 
+export function wrapPartGroup(group: Group, partName?: string, id?: string): Group {
+    markSharedLDrawResources(group)
+    if (group.children.length === 0) {
+        return group
+    }
+
+    const resolveFallbackName = (): string => {
+        const fromUserData = typeof group.userData?.['fileName'] === 'string' ? group.userData['fileName'] : ''
+        return partName || group.name || fromUserData || ''
+    }
+
+    const resolveAssignedId = (): string => {
+        if (id) {
+            return id
+        }
+        const existing = group.userData?.['id']
+        return typeof existing === 'string' && existing.length > 0 ? existing : shortid()
+    }
+
+    const looseGeometryChildren = group.children.filter(
+        child => (child instanceof Mesh || child instanceof LineSegments) && !(child instanceof GridHelper || child instanceof BoxHelper)
+    )
+
+    if (looseGeometryChildren.length > 0) {
+        const hasEditableGroupSibling = group.children.some(child => child instanceof Group && isEditableModelObject(child))
+        const wrapAllChildren = Boolean(id || partName || !hasEditableGroupSibling)
+        const childrenToWrap = wrapAllChildren ? [...group.children] : looseGeometryChildren
+
+        const partGroup = new Group()
+        partGroup.name = resolveFallbackName()
+        partGroup.userData['id'] = resolveAssignedId()
+
+        for (const child of childrenToWrap) {
+            group.remove(child)
+            partGroup.add(child)
+        }
+        group.add(partGroup)
+
+        if (!wrapAllChildren) {
+            for (const child of group.children) {
+                if (child !== partGroup && child instanceof Group && !child.userData['id']) {
+                    child.userData['id'] = shortid()
+                }
+            }
+        }
+        return group
+    }
+
+    if (group.children.length === 1 && group.children[0] instanceof Group) {
+        const onlyChild = group.children[0]
+        if (id) {
+            onlyChild.userData['id'] = id
+        } else if (!onlyChild.userData['id']) {
+            onlyChild.userData['id'] = shortid()
+        }
+        if (partName && !onlyChild.name) {
+            onlyChild.name = partName
+        }
+        return group
+    }
+
+    if (id || partName) {
+        const partGroup = new Group()
+        partGroup.name = resolveFallbackName()
+        partGroup.userData['id'] = resolveAssignedId()
+        for (const child of [...group.children]) {
+            group.remove(child)
+            partGroup.add(child)
+        }
+        group.add(partGroup)
+        return group
+    }
+
+    for (const child of group.children) {
+        if (child instanceof Group && !child.userData['id']) {
+            child.userData['id'] = shortid()
+        }
+    }
+    return group
+}
+
+export function instantiateWrappedPart(parsedGroup: Group, id: string, partName?: string): Group | undefined {
+    wrapPartGroup(parsedGroup, partName)
+    if (parsedGroup.children.length === 0) {
+        return undefined
+    }
+    let copy: Group
+    if (parsedGroup.children.length === 1) {
+        const onlyChild = parsedGroup.children[0]
+        if (onlyChild instanceof Group) {
+            copy = onlyChild.clone(true)
+        } else {
+            copy = new Group()
+            if (onlyChild) {
+                copy.add(onlyChild.clone(true))
+            }
+        }
+    } else {
+        copy = new Group()
+        for (const child of parsedGroup.children) {
+            copy.add(child.clone(true))
+        }
+    }
+    if (!copy.name && partName) {
+        copy.name = partName
+    }
+    copy.userData['id'] = id
+    return copy
+}
+
 export async function parseLDrawSnippet(ldrawLoader: LDrawLoader, data: string): Promise<Group> {
     const loader = ldrawLoader as unknown as LDrawLoaderParseable
+    const partName = extractPartNameFromSnippet(data)
     if (loader.partsCache?.parseModel && loader.materialLibrary && loader.applyMaterialsToMesh && loader.computeBuildingSteps) {
         try {
             const group = await loader.partsCache.parseModel(data, loader.materialLibrary)
             loader.applyMaterialsToMesh(group, '16', loader.materialLibrary, true)
             loader.computeBuildingSteps(group)
             group.userData['fileName'] = ''
-            return group
+            return wrapPartGroup(group, partName)
         } catch (error) {
             throw error instanceof Error ? error : new Error(String(error))
         }
@@ -81,7 +406,7 @@ export async function parseLDrawSnippet(ldrawLoader: LDrawLoader, data: string):
         try {
             loader.parse(
                 data,
-                resolve,
+                group => resolve(wrapPartGroup(group, partName)),
                 (error: unknown) => reject(error instanceof Error ? error : new Error(String(error)))
             )
         } catch (error) {
@@ -90,41 +415,100 @@ export async function parseLDrawSnippet(ldrawLoader: LDrawLoader, data: string):
     })
 }
 
-export function applyStandardMaterial(mesh: Mesh, baseMaterial: Material, emissiveScalar = 0): void {
+export function applyStandardMaterial(mesh: Mesh, baseMaterial: Material | Material[], emissiveScalar = 0): void {
     const previous = mesh.material
-    const cloned = baseMaterial.clone()
-    if (cloned instanceof MeshStandardMaterial) {
-        cloned.emissive.setScalar(emissiveScalar)
-    } else {
+    const previousOriginal = getOriginalMaterial(mesh)
+    const protectedMaterials = collectMaterialSet(previousOriginal)
+    collectMaterialSet(baseMaterial, protectedMaterials)
+    markSharedLDrawMaterial(baseMaterial)
+
+    const cloneSingle = (mat: Material): MeshStandardMaterial => {
+        const cloned = mat.clone()
+        if (cloned instanceof MeshStandardMaterial) {
+            cloned.emissive.setScalar(emissiveScalar)
+            return cloned
+        }
         cloned.dispose()
         throw new Error('Material type not supported')
     }
-    if (previous && !Array.isArray(previous) && previous !== mesh.userData['originalMaterial'] && previous !== baseMaterial) {
-        previous.dispose()
+
+    let nextMaterial: Material | Material[]
+    if (Array.isArray(baseMaterial)) {
+        if (baseMaterial.length === 0) {
+            throw new Error('Material type not supported')
+        }
+        const clonedList: MeshStandardMaterial[] = []
+        try {
+            for (const mat of baseMaterial) {
+                clonedList.push(cloneSingle(mat))
+            }
+        } catch (error) {
+            for (const created of clonedList) {
+                created.dispose()
+            }
+            throw error
+        }
+        nextMaterial = clonedList
+    } else {
+        nextMaterial = cloneSingle(baseMaterial)
     }
-    mesh.userData['originalMaterial'] = baseMaterial
-    mesh.material = cloned
+
+    if (previous) {
+        const previousList = Array.isArray(previous) ? previous : [previous]
+        for (const item of previousList) {
+            if (item && !protectedMaterials.has(item) && !isSharedLDrawMaterial(item)) {
+                item.dispose()
+            }
+        }
+    }
+
+    setOriginalMaterial(mesh, baseMaterial)
+    mesh.material = nextMaterial
 }
 
-export function applyEdgeMaterial(lineSegments: LineSegments, edgeMaterial: LineBasicMaterial | undefined): void {
-    if (edgeMaterial && lineSegments.material instanceof LineBasicMaterial) {
+export function applyEdgeMaterial(lineSegments: LineSegments, edgeMaterial: Material | Material[] | undefined): void {
+    if (!edgeMaterial || lineSegments instanceof GridHelper || lineSegments instanceof BoxHelper) {
+        return
+    }
+    if (isConditionalLineSegments(lineSegments)) {
+        const condMaterial = resolveConditionalEdgeMaterial(edgeMaterial)
+        if (condMaterial) {
+            markSharedLDrawMaterial(condMaterial)
+            setOriginalMaterial(lineSegments, condMaterial)
+            lineSegments.material = condMaterial
+        }
+        return
+    }
+    if (lineSegments.material instanceof LineBasicMaterial || Array.isArray(lineSegments.material)) {
+        markSharedLDrawMaterial(edgeMaterial)
+        setOriginalMaterial(lineSegments, edgeMaterial)
         lineSegments.material = edgeMaterial
     }
 }
 
-export function disposeObjectResources(root: Object3D): void {
+export function disposeObjectResources(root: Object3D, sharedMaterials?: Material[]): void {
+    const globalProtected = new Set<Material>()
+    if (sharedMaterials) {
+        addMaterialAndEdgesToTarget(sharedMaterials, globalProtected)
+    }
+
     root.traverse(object => {
         if (object instanceof Mesh || object instanceof LineSegments) {
-            object.geometry?.dispose()
+            const geometry = object.geometry
+            if (geometry && !isSharedLDrawGeometry(geometry)) {
+                geometry.dispose()
+            }
+
+            const localProtected = new Set<Material>(globalProtected)
+            addMaterialAndEdgesToTarget(getOriginalMaterial(object), localProtected)
+            addMaterialAndEdgesToTarget(object.userData?.['originalMaterial'] as Material | Material[] | undefined, localProtected)
+
             const mat = object.material
-            if (Array.isArray(mat)) {
-                for (const item of mat) {
-                    if (item !== object.userData['originalMaterial']) {
-                        item.dispose()
-                    }
+            const matList = Array.isArray(mat) ? mat : [mat]
+            for (const item of matList) {
+                if (item && !localProtected.has(item) && !isSharedLDrawMaterial(item)) {
+                    item.dispose()
                 }
-            } else if (mat && mat !== object.userData['originalMaterial']) {
-                mat.dispose()
             }
         }
     })
@@ -133,15 +517,40 @@ export function disposeObjectResources(root: Object3D): void {
 export function selectbyId(model: Group, id: string[]): void {
     for (const partId of id) {
         findEditableObjectById(model, partId)?.traverse(object => {
-            if (object instanceof Mesh && object.material instanceof MeshStandardMaterial) {
-                if (!object.userData['originalMaterial']) {
-                    object.userData['originalMaterial'] = object.material
+            if (!(object instanceof Mesh) || !hasStandardMaterial(object.material)) {
+                return
+            }
+            let original = getOriginalMaterial(object)
+            if (!original) {
+                original = object.material
+                markSharedLDrawMaterial(original)
+                setOriginalMaterial(object, original)
+            }
+
+            if (Array.isArray(original)) {
+                const originalList = original
+                const current = Array.isArray(object.material) ? object.material : [object.material]
+                const matchesOriginal = current.length === originalList.length && current.every((mat, idx) => mat === originalList[idx])
+                if (matchesOriginal) {
+                    object.material = originalList.map(mat => {
+                        const cloned = mat.clone()
+                        if (cloned instanceof MeshStandardMaterial) {
+                            cloned.emissive.setScalar(0.1)
+                        }
+                        return cloned
+                    })
+                } else {
+                    for (const mat of current) {
+                        if (mat instanceof MeshStandardMaterial) {
+                            mat.emissive.setScalar(0.1)
+                        }
+                    }
                 }
-                const original = object.userData['originalMaterial'] as Material
-                if (object.material !== original) {
+            } else if (original instanceof MeshStandardMaterial) {
+                if (object.material !== original && object.material instanceof MeshStandardMaterial) {
                     object.material.emissive.setScalar(0.1)
                 } else {
-                    const cloned = object.material.clone()
+                    const cloned = original.clone()
                     cloned.emissive.setScalar(0.1)
                     object.material = cloned
                 }
@@ -153,13 +562,25 @@ export function selectbyId(model: Group, id: string[]): void {
 export function unselectbyId(model: Group, id: string[]): void {
     for (const partId of id) {
         findEditableObjectById(model, partId)?.traverse(object => {
-            if (object instanceof Mesh && object.material instanceof MeshStandardMaterial) {
-                const original = object.userData['originalMaterial'] as Material | undefined
-                if (original && object.material !== original) {
-                    object.material.dispose()
-                    object.material = original
-                } else {
-                    object.material.emissive.setScalar(0)
+            if (!(object instanceof Mesh)) {
+                return
+            }
+            const original = getOriginalMaterial(object)
+            if (original) {
+                const originalSet = collectMaterialSet(original)
+                const currentList = Array.isArray(object.material) ? object.material : [object.material]
+                for (const mat of currentList) {
+                    if (mat && !originalSet.has(mat) && !isSharedLDrawMaterial(mat)) {
+                        mat.dispose()
+                    }
+                }
+                object.material = original
+                return
+            }
+            const currentList = Array.isArray(object.material) ? object.material : [object.material]
+            for (const mat of currentList) {
+                if (mat instanceof MeshStandardMaterial && !isSharedLDrawMaterial(mat)) {
+                    mat.emissive.setScalar(0)
                 }
             }
         })
@@ -186,6 +607,10 @@ export function updateBox(selection: { part: Object3D, parts: Object3D[] }, box:
         SCRATCH_BOX.makeEmpty()
         for (const part of selection.parts) {
             if (part) {
+                if (part.parent) {
+                    part.parent.updateWorldMatrix(true, false)
+                }
+                part.updateMatrixWorld(true)
                 SCRATCH_BOX.expandByObject(part, true)
             }
         }
@@ -237,6 +662,7 @@ export function updateGrid(model: Group): void {
         }
     }
 
+    model.updateMatrixWorld(true)
     const bboxModel = new Box3()
     const editableChildren = model.children.filter(isEditableModelObject)
     if (editableChildren.length > 0) {
@@ -320,37 +746,52 @@ export async function renderPreparation(currentOperation: AbstractOperation, ren
 
         await currentOperation.undo(renderModel, ldrawLoader)
         renderModel.remove(...renderModel.children.filter(child => !isEditableModelObject(child)))
+        disposeObjectResources(box)
     } else {
         brickMaterial = availableMaterials.find(mat => mat.name == ' Blue')
     }
 
-    for (const child of renderModel.children) {
-        const isColorPart = coloredParts.includes(child.userData['id'])
-        child.traverse(object => {
-            if (object instanceof Mesh) {
-                if (object.material instanceof MeshStandardMaterial) {
-                    if (isColorPart) {
-                        object.material = brickMaterial
-                    } else if (transparentMaterial) {
-                        const cloned = transparentMaterial.clone()
-                        if (cloned instanceof MeshStandardMaterial) {
-                            cloned.emissive.setScalar(0.1)
-                        }
-                        object.material = cloned
+    const applyRenderState = (node: Object3D, inheritedSelected: boolean) => {
+        const nodeId = typeof node.userData?.['id'] === 'string' ? node.userData['id'] : undefined
+        const isColorPart = inheritedSelected || Boolean(nodeId && coloredParts.includes(nodeId))
+
+        if (node instanceof Mesh) {
+            if (hasStandardMaterial(node.material)) {
+                if (isColorPart && brickMaterial) {
+                    node.material = brickMaterial
+                } else if (transparentMaterial) {
+                    const cloned = transparentMaterial.clone()
+                    if (cloned instanceof MeshStandardMaterial) {
+                        cloned.emissive.setScalar(0.1)
                     }
-                } else {
-                    throw new Error('Material type not supported')
+                    node.material = cloned
                 }
-            } else if (object instanceof LineSegments) {
-                if (object.material instanceof LineBasicMaterial) {
-                    if (isColorPart) {
-                        object.material = brickMaterial.userData['edgeMaterial'] as LineBasicMaterial
-                    } else if (transparentMaterial) {
-                        object.material = transparentMaterial.userData['edgeMaterial'] as LineBasicMaterial
-                    }
+            } else {
+                throw new Error('Material type not supported')
+            }
+        } else if (node instanceof LineSegments && !(node instanceof GridHelper || node instanceof BoxHelper)) {
+            if (isConditionalLineSegments(node)) {
+                const targetSource = isColorPart ? brickMaterial : transparentMaterial
+                const targetCond = resolveConditionalEdgeMaterial(targetSource)
+                if (targetCond) {
+                    node.material = targetCond
+                }
+            } else if (node.material instanceof LineBasicMaterial || Array.isArray(node.material)) {
+                if (isColorPart && brickMaterial?.userData?.['edgeMaterial']) {
+                    node.material = brickMaterial.userData['edgeMaterial'] as LineBasicMaterial
+                } else if (transparentMaterial?.userData?.['edgeMaterial']) {
+                    node.material = transparentMaterial.userData['edgeMaterial'] as LineBasicMaterial
                 }
             }
-        })
+        }
+
+        for (const child of node.children) {
+            applyRenderState(child, isColorPart)
+        }
+    }
+
+    for (const child of renderModel.children) {
+        applyRenderState(child, false)
     }
     return renderModel
 }
@@ -404,12 +845,12 @@ function populateCustomLDrawGroup(
             if (!prototype) {
                 continue
             }
-            for (const protoChild of prototype.children) {
-                const copy = protoChild.clone(true)
-                copy.userData['id'] = part.id
-                applyOrientationToObject(copy, part.position, part.orientation)
-                targetGroup.add(copy)
+            const copy = instantiateWrappedPart(prototype, part.id, part.name)
+            if (!copy) {
+                continue
             }
+            applyOrientationToObject(copy, part.position, part.orientation)
+            targetGroup.add(copy)
         }
     }
 }
@@ -462,7 +903,8 @@ export async function parseCustomLDrawDelta(data: string): Promise<AbstractOpera
                     obj.part || [],
                     obj.color || [],
                     (obj.position || []).map(pos => new Vector3(pos.x, pos.y, pos.z)),
-                    (Array.isArray(obj.rotation) ? obj.rotation : []).map(rot => new Euler(rot.x, rot.y, rot.z, rot.order))
+                    (Array.isArray(obj.rotation) ? obj.rotation : []).map(rot => new Euler(rot.x, rot.y, rot.z, rot.order)),
+                    obj.parentIds
                 )
             case "select":
                 return new SelectOperation(obj.operationId, obj.userId, obj.versionId, obj.timestamp, obj.after || [], obj.before || [])
@@ -496,7 +938,9 @@ export async function parseCustomLDrawDelta(data: string): Promise<AbstractOpera
                     obj.part || [],
                     obj.color || [],
                     (obj.position || []).map(pos => new Vector3(pos.x, pos.y, pos.z)),
-                    (Array.isArray(obj.rotation) ? obj.rotation : []).map(rot => new Euler(rot.x, rot.y, rot.z, rot.order))
+                    (Array.isArray(obj.rotation) ? obj.rotation : []).map(rot => new Euler(rot.x, rot.y, rot.z, rot.order)),
+                    obj.snapshots,
+                    obj.parentIds
                 )
             case "color change":
                 return new ColorOperation(obj.operationId, obj.userId, obj.versionId, obj.timestamp, obj.id || [], obj.oldcolor || [], obj.newcolor || '')

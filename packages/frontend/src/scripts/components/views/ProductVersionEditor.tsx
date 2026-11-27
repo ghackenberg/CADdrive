@@ -10,14 +10,24 @@ import { CacheAPI, VersionClient } from 'productboard-client'
 import { VersionRead } from 'productboard-common'
 import {
     AbstractOperation,
+    applyEdgeMaterial,
+    applyStandardMaterial,
+    captureDeletedPartSnapshot,
     ColorOperation,
     CustomLDrawDocument,
     DeleteOperation,
     disposeObjectResources,
     findEditableObjectById,
+    getOriginalMaterial,
+    hasStandardMaterial,
     InsertOperation,
+    instantiateWrappedPart,
+    isConditionalLineMaterial,
+    isConditionalLineSegments,
     isEditableModelObject,
+    isSharedLDrawMaterial,
     ldrawModelToCustomDocument,
+    markSharedLDrawMaterial,
     MoveOperation,
     parseCustomLDrawDelta,
     parseCustomLDrawModel,
@@ -25,6 +35,7 @@ import {
     RotateOperation,
     SelectOperation,
     selectbyId,
+    setOriginalMaterial,
     updateBox,
     updateGrid,
     updateHelper
@@ -34,6 +45,7 @@ import { LoadingView } from './Loading'
 import { UserContext } from '../../contexts/User'
 import { VersionContext } from '../../contexts/Version'
 import { COLOR_S, COLOR_X, COLOR_Y, COLOR_Z, createScene, disposeReplayGroup, serializeCustomLDrawGroup } from '../../functions/editor'
+import { FEM_OVERLAY_GROUP_NAME, getGhostBaseMaterial, isGhostMaterial, removeExistingFemOverlays, resolveNonGhostMaterial } from '../../functions/femOverlay'
 import { renderCleanPreviewBlob } from '../../functions/render'
 import { computeColor } from '../../functions/tree'
 import { useVersion } from '../../hooks/entity'
@@ -155,13 +167,106 @@ function getManipulatorPositionForParts(model: Group | undefined, parts: Object3
     return new Vector3(center.x, 4 - groupBox.max.y, -center.z)
 }
 
+interface CopiedPartMeta {
+    parentId?: string
+    modelPosition: Vector3
+    modelQuaternion: Quaternion
+    modelScale: Vector3
+}
+
+const COPIED_PART_META = new WeakMap<Object3D, CopiedPartMeta>()
+
+function isFemOverlayNode(node: Object3D | null | undefined): boolean {
+    return Boolean(node && (node.name === FEM_OVERLAY_GROUP_NAME || node.userData?.['isFemOverlay']))
+}
+
+function traversePartNodes(root: Object3D, fn: (node: Object3D) => void): void {
+    if (isFemOverlayNode(root) || root instanceof GridHelper || root instanceof BoxHelper) {
+        return
+    }
+    fn(root)
+    for (const child of root.children) {
+        traversePartNodes(child, fn)
+    }
+}
+
+function isMaterialOrArray(value: unknown): value is Material | Material[] {
+    return value instanceof Material || (Array.isArray(value) && value.length > 0 && value.every(item => item instanceof Material))
+}
+
+function collectMaterialsIntoSet(material: Material | Material[] | undefined | null, target = new Set<Material>()): Set<Material> {
+    if (!material) {
+        return target
+    }
+    const items = Array.isArray(material) ? material : [material]
+    for (const item of items) {
+        if (item) {
+            target.add(item)
+        }
+    }
+    return target
+}
+
+function isSelectionEmissiveSlot(material: Material | undefined): boolean {
+    return Boolean(
+        material instanceof MeshStandardMaterial &&
+        !material.wireframe &&
+        !isSharedLDrawMaterial(material) &&
+        Math.abs(material.emissive.r - 0.1) < 0.01 &&
+        Math.abs(material.emissive.g - 0.1) < 0.01 &&
+        Math.abs(material.emissive.b - 0.1) < 0.01
+    )
+}
+
+function isSelectionEmissiveMaterial(material: Material | Material[] | undefined): boolean {
+    if (!material) {
+        return false
+    }
+    const items = Array.isArray(material) ? material : [material]
+    return items.some(isSelectionEmissiveSlot)
+}
+
+function hasLDrawCodeOrSharedMaterial(material: Material | Material[] | undefined): boolean {
+    if (!material) {
+        return false
+    }
+    const items = Array.isArray(material) ? material : [material]
+    return items.some(
+        item => Boolean(
+            item && (
+                isSharedLDrawMaterial(item) ||
+                (item.userData?.['code'] !== undefined && item.userData?.['code'] !== null && String(item.userData['code']).length > 0)
+            )
+        )
+    )
+}
+
+function disposeTransientMaterialSlots(
+    material: Material | Material[] | undefined,
+    protectedMaterials: Set<Material>
+): void {
+    if (!material) {
+        return
+    }
+    const items = Array.isArray(material) ? material : [material]
+    for (const item of items) {
+        if (item && !protectedMaterials.has(item) && !isGhostMaterial(item) && !isSharedLDrawMaterial(item)) {
+            item.dispose()
+        }
+    }
+}
+
 function computePartOffset(target: Object3D | Object3D[], out: Vector3): void {
     const bbox = new Box3()
     if (Array.isArray(target)) {
         for (const item of target) {
+            item.parent?.updateWorldMatrix(true, false)
+            item.updateMatrixWorld(true)
             bbox.expandByObject(item, true)
         }
     } else {
+        target.parent?.updateWorldMatrix(true, false)
+        target.updateMatrixWorld(true)
         bbox.setFromObject(target)
     }
     if (bbox.isEmpty()) {
@@ -175,39 +280,173 @@ function computePartOffset(target: Object3D | Object3D[], out: Vector3): void {
 }
 
 function resolveBaseMaterial(object: Object3D): Material | undefined {
-    let resolved: Material | undefined
-    object.traverse(child => {
-        if (!resolved && child instanceof Mesh && child.material instanceof MeshStandardMaterial) {
-            const original = child.userData['originalMaterial'] as Material | undefined
-            resolved = original || child.material
+    let preferred: Material | undefined
+    let fallback: Material | undefined
+    traversePartNodes(object, child => {
+        if (preferred || !(child instanceof Mesh)) {
+            return
+        }
+        const resolved = resolveNonGhostMaterial(child)
+        if (!resolved) {
+            return
+        }
+        const items = Array.isArray(resolved) ? resolved : [resolved]
+        for (const item of items) {
+            if (!(item instanceof MeshStandardMaterial)) {
+                continue
+            }
+            const code = item.userData?.['code']
+            if (code !== undefined && code !== null && String(code).length > 0) {
+                preferred = item
+                return
+            }
+            if (!fallback) {
+                fallback = item
+            }
         }
     })
-    return resolved
+    return preferred ?? fallback
 }
 
 function setPartSelectionHighlight(part: Object3D, selected: boolean): void {
-    part.traverse(object => {
-        if (object instanceof Mesh && object.material instanceof MeshStandardMaterial) {
-            const original = object.userData['originalMaterial'] as Material | undefined
-            if (selected) {
-                if (!original) {
-                    object.userData['originalMaterial'] = object.material
+    traversePartNodes(part, object => {
+        if (!(object instanceof Mesh)) {
+            return
+        }
+        const legacyRaw = object.userData?.['originalMaterial']
+        if (object.userData && 'originalMaterial' in object.userData) {
+            if (!getOriginalMaterial(object) && isMaterialOrArray(legacyRaw) && !isGhostMaterial(legacyRaw)) {
+                if (!isSelectionEmissiveMaterial(legacyRaw)) {
+                    markSharedLDrawMaterial(legacyRaw)
+                    setOriginalMaterial(object, legacyRaw)
                 }
-                const base = (object.userData['originalMaterial'] as Material) || object.material
-                if (object.material === base) {
-                    const cloned = base.clone()
-                    if (cloned instanceof MeshStandardMaterial) {
-                        cloned.emissive.setScalar(0.1)
+            }
+            delete object.userData['originalMaterial']
+        }
+
+        const currentMaterial = object.material
+        const ghostBase = getGhostBaseMaterial(object)
+        const inGhostMode = isGhostMaterial(currentMaterial) || Boolean(ghostBase)
+
+        if (!hasStandardMaterial(currentMaterial) && !hasStandardMaterial(getOriginalMaterial(object)) && !hasStandardMaterial(ghostBase)) {
+            return
+        }
+
+        let original = getOriginalMaterial(object)
+        if (!original || isGhostMaterial(original)) {
+            const candidate = resolveNonGhostMaterial(object)
+            if (candidate && !isGhostMaterial(candidate) && !isSelectionEmissiveMaterial(candidate)) {
+                markSharedLDrawMaterial(candidate)
+                setOriginalMaterial(object, candidate)
+                original = candidate
+            }
+        }
+
+        const base = (original && !isGhostMaterial(original)) ? original : resolveNonGhostMaterial(object)
+        if (selected) {
+            if (!base) {
+                return
+            }
+            const protectedMats = collectMaterialsIntoSet(original)
+            collectMaterialsIntoSet(ghostBase, protectedMats)
+            collectMaterialsIntoSet(base, protectedMats)
+
+            const currentItems = Array.isArray(currentMaterial) ? currentMaterial : [currentMaterial]
+            const canMutateInPlace =
+                !inGhostMode &&
+                currentItems.length > 0 &&
+                currentItems.every(
+                    item => Boolean(item) && !protectedMats.has(item) && !isGhostMaterial(item) && !isSharedLDrawMaterial(item)
+                )
+
+            if (canMutateInPlace) {
+                for (const item of currentItems) {
+                    if (item instanceof MeshStandardMaterial && !item.wireframe) {
+                        item.emissive.setScalar(0.1)
                     }
-                    object.material = cloned
-                } else {
-                    object.material.emissive.setScalar(0.1)
                 }
-            } else if (original && object.material !== original) {
-                object.material.dispose()
+                return
+            }
+
+            const cloneForSelection = (slot: Material): Material => {
+                if (slot instanceof MeshStandardMaterial && !slot.wireframe) {
+                    const cloned = slot.clone()
+                    cloned.emissive.setScalar(0.1)
+                    if (inGhostMode) {
+                        cloned.transparent = true
+                        cloned.opacity = 0.1
+                        cloned.depthWrite = false
+                    }
+                    cloned.needsUpdate = true
+                    return cloned
+                }
+                if (inGhostMode) {
+                    const cloned = slot.clone()
+                    cloned.transparent = true
+                    cloned.opacity = 0.1
+                    cloned.depthWrite = false
+                    cloned.needsUpdate = true
+                    return cloned
+                }
+                return slot
+            }
+
+            const expectedGhostLen = inGhostMode
+                ? (Array.isArray(currentMaterial) ? currentMaterial.length : (Array.isArray(ghostBase) ? ghostBase.length : 0))
+                : 0
+            const nextMaterial = Array.isArray(base)
+                ? base.map(cloneForSelection)
+                : expectedGhostLen > 0
+                    ? Array.from({ length: expectedGhostLen }, () => cloneForSelection(base))
+                    : cloneForSelection(base)
+            const keepProtected = collectMaterialsIntoSet(nextMaterial, new Set(protectedMats))
+            disposeTransientMaterialSlots(currentMaterial, keepProtected)
+            object.material = nextMaterial
+        } else if (inGhostMode) {
+            if (isGhostMaterial(currentMaterial) && !isSelectionEmissiveMaterial(currentMaterial)) {
+                return
+            }
+            if (!base) {
+                return
+            }
+            const cloneNonEmissiveGhost = (slot: Material): Material => {
+                const cloned = slot.clone()
+                if (cloned instanceof MeshStandardMaterial) {
+                    cloned.emissive.setScalar(0)
+                }
+                cloned.transparent = true
+                cloned.opacity = 0.1
+                cloned.depthWrite = false
+                cloned.needsUpdate = true
+                return cloned
+            }
+            const expectedGhostLen = Array.isArray(currentMaterial)
+                ? currentMaterial.length
+                : (Array.isArray(ghostBase) ? ghostBase.length : 0)
+            const nextMaterial = Array.isArray(base)
+                ? base.map(cloneNonEmissiveGhost)
+                : expectedGhostLen > 0
+                    ? Array.from({ length: expectedGhostLen }, () => cloneNonEmissiveGhost(base))
+                    : cloneNonEmissiveGhost(base)
+            const protectedMats = collectMaterialsIntoSet(original)
+            collectMaterialsIntoSet(ghostBase, protectedMats)
+            collectMaterialsIntoSet(base, protectedMats)
+            collectMaterialsIntoSet(nextMaterial, protectedMats)
+            disposeTransientMaterialSlots(currentMaterial, protectedMats)
+            object.material = nextMaterial
+        } else if (original && !isGhostMaterial(original)) {
+            if (currentMaterial !== original) {
+                const protectedMats = collectMaterialsIntoSet(original)
+                collectMaterialsIntoSet(ghostBase, protectedMats)
+                disposeTransientMaterialSlots(currentMaterial, protectedMats)
                 object.material = original
-            } else {
-                object.material.emissive.setScalar(0)
+            }
+        } else {
+            const currentItems = Array.isArray(currentMaterial) ? currentMaterial : [currentMaterial]
+            for (const item of currentItems) {
+                if (item instanceof MeshStandardMaterial && !isSharedLDrawMaterial(item)) {
+                    item.emissive.setScalar(0)
+                }
             }
         }
     })
@@ -215,14 +454,100 @@ function setPartSelectionHighlight(part: Object3D, selected: boolean): void {
 
 function hasSelectionHighlight(part: Object3D): boolean {
     let highlighted = false
-    part.traverse(object => {
-        if (!highlighted && object instanceof Mesh && object.material instanceof MeshStandardMaterial) {
-            if (Math.abs(object.material.emissive.r - 0.1) < 0.01) {
-                highlighted = true
-            }
+    traversePartNodes(part, object => {
+        if (highlighted || !(object instanceof Mesh)) {
+            return
+        }
+        const items = Array.isArray(object.material) ? object.material : [object.material]
+        if (items.some(isSelectionEmissiveSlot)) {
+            highlighted = true
         }
     })
     return highlighted
+}
+
+function sanitizeCleanMaterial(
+    src: Mesh | LineSegments,
+    fallback: Material | Material[]
+): Material | Material[] {
+    const weakOrig = getOriginalMaterial(src)
+    if (weakOrig && !isGhostMaterial(weakOrig) && !isSelectionEmissiveMaterial(weakOrig)) {
+        return weakOrig
+    }
+    const nonGhost = resolveNonGhostMaterial(src)
+    const candidate = (nonGhost && !isGhostMaterial(nonGhost)) ? nonGhost : fallback
+
+    const sanitizeSingle = (slot: Material): Material => {
+        if (isGhostMaterial(slot)) {
+            const clean = slot.clone()
+            clean.transparent = false
+            clean.opacity = 1
+            clean.depthWrite = true
+            if (isConditionalLineMaterial(clean)) {
+                const uniforms = (clean as unknown as { uniforms?: Record<string, { value?: unknown }> }).uniforms
+                if (uniforms?.['opacity']) {
+                    uniforms['opacity'].value = 1
+                }
+            }
+            clean.needsUpdate = true
+            return clean
+        }
+        if (src instanceof Mesh && isSelectionEmissiveSlot(slot)) {
+            const clean = slot.clone()
+            if (clean instanceof MeshStandardMaterial) {
+                clean.emissive.setScalar(0)
+            }
+            return clean
+        }
+        return slot
+    }
+
+    return Array.isArray(candidate) ? candidate.map(sanitizeSingle) : sanitizeSingle(candidate)
+}
+
+function cloneCleanEditableObject(source: Object3D, regenerateIds: boolean): Object3D {
+    const cloned = source.clone(true)
+
+    const syncNode = (src: Object3D, dst: Object3D): void => {
+        if (dst.userData && 'originalMaterial' in dst.userData) {
+            delete dst.userData['originalMaterial']
+        }
+        if (regenerateIds && (dst === cloned || Boolean(src.userData?.['id']))) {
+            dst.userData['id'] = shortid()
+        }
+        if (dst instanceof Mesh || dst instanceof LineSegments) {
+            const srcNode = src as Mesh | LineSegments
+            const cleanMat = sanitizeCleanMaterial(srcNode, dst.material)
+            dst.material = cleanMat
+            if (!isGhostMaterial(cleanMat) && hasLDrawCodeOrSharedMaterial(cleanMat)) {
+                markSharedLDrawMaterial(cleanMat)
+                setOriginalMaterial(dst, cleanMat)
+            } else {
+                const weakOrig = getOriginalMaterial(srcNode)
+                if (weakOrig && !isGhostMaterial(weakOrig) && !isSelectionEmissiveMaterial(weakOrig)) {
+                    markSharedLDrawMaterial(weakOrig)
+                    setOriginalMaterial(dst, weakOrig)
+                }
+            }
+        }
+        for (let i = dst.children.length - 1; i >= 0; i--) {
+            const dstChild = dst.children[i]
+            const srcChild = src.children[i]
+            if (!dstChild) {
+                continue
+            }
+            if (isFemOverlayNode(dstChild)) {
+                dst.remove(dstChild)
+                continue
+            }
+            if (srcChild) {
+                syncNode(srcChild, dstChild)
+            }
+        }
+    }
+
+    syncNode(source, cloned)
+    return cloned
 }
 
 function buildGraphProxyTree(sourceModel: Group | undefined): Group | undefined {
@@ -254,7 +579,7 @@ function buildGraphProxyTree(sourceModel: Group | undefined): Group | undefined 
 }
 
 function getSafeMaterialCode(material: Material | undefined): string {
-    return String(material?.userData?.code ?? '16')
+    return String(material?.userData?.['code'] ?? '16')
 }
 
 function computeEditableModelSignature(targetModel: Group | undefined): string {
@@ -384,6 +709,8 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     } | null>(null)
     const gridHeightRef = React.useRef<number>(0)
     const partErrorRef = React.useRef<boolean>(false)
+    const partDragActiveRef = React.useRef<boolean>(false)
+    const slotBundleRef = React.useRef<EditorSlotBundle | undefined>(undefined)
     const sheetDragStartYRef = React.useRef<number | null>(null)
     const sheetMovedRef = React.useRef<boolean>(false)
 
@@ -392,6 +719,11 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     manipulatorRef.current = manipulator
     boxRef.current = box
     gridHeightRef.current = gridHeight
+
+    const disposeOverlaySync = React.useCallback((targetModel: Group | undefined = modelRef.current) => {
+        slotBundleRef.current?.onDisposeOverlay?.()
+        removeExistingFemOverlays(targetModel)
+    }, [])
 
     const updateSelectionState = React.useCallback((nextPart: Object3D | undefined, nextParts: Object3D[]) => {
         const next: EditorSelection = { part: nextPart, parts: [...nextParts] }
@@ -439,6 +771,8 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             return
         }
 
+        activeModel.updateMatrixWorld(true)
+
         const selectedParts: Object3D[] = []
         const seenIds = new Set<string>()
         const trackedIds = Array.isArray(activeModel.userData['selectedIds'])
@@ -453,12 +787,41 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                     seenIds.add(String(id))
                 }
             }
-        } else {
-            for (const part of getEditableChildren(activeModel)) {
-                if (hasSelectionHighlight(part)) {
-                    selectedParts.push(part)
+        }
+
+        if (selectedParts.length === 0) {
+            const visitFallback = (node: Object3D): boolean => {
+                let anyChildSelected = false
+                for (const child of node.children) {
+                    if (!isEditableModelObject(child)) {
+                        continue
+                    }
+                    const childId = child.userData?.['id'] ? String(child.userData['id']) : ''
+                    if (child.userData?.['isSubmodel']) {
+                        if (visitFallback(child)) {
+                            anyChildSelected = true
+                        } else if (hasSelectionHighlight(child)) {
+                            if (!childId || !seenIds.has(childId)) {
+                                selectedParts.push(child)
+                                if (childId) {
+                                    seenIds.add(childId)
+                                }
+                            }
+                            anyChildSelected = true
+                        }
+                    } else if (hasSelectionHighlight(child)) {
+                        if (!childId || !seenIds.has(childId)) {
+                            selectedParts.push(child)
+                            if (childId) {
+                                seenIds.add(childId)
+                            }
+                        }
+                        anyChildSelected = true
+                    }
                 }
+                return anyChildSelected
             }
+            visitFallback(activeModel)
         }
 
         let primaryPart: Object3D | undefined
@@ -476,6 +839,9 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         }
 
         updateSelectionState(primaryPart, selectedParts)
+        if (activeManipulator && selectedParts.length === 0) {
+            activeManipulator.visible = false
+        }
         if (activeBox) {
             updateBox({ part: primaryPart, parts: selectedParts }, activeBox)
         }
@@ -493,6 +859,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
 
     const {
         operations,
+        operationIndex,
         effectiveOperationIndex,
         thumbnails,
         thumbnailsGenerating,
@@ -587,7 +954,11 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             boxRef.current = sceneObjects.box
 
             updateSelectionState(undefined, [])
+            for (const prevCopied of copiedPartsRef.current) {
+                disposeObjectResources(prevCopied, availableMaterialsRef.current)
+            }
             copiedPartsRef.current = []
+            partDragActiveRef.current = false
             offsetRef.current.set(0, 0, 0)
             rotationStartRef.current = undefined
             rotationAngleRef.current = 0
@@ -629,6 +1000,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                                 nextModel.add(child)
                             }
                             disposeReplayGroup(group, availableMaterialsRef.current || [])
+                            nextModel.updateMatrixWorld(true)
                             updateEditorGrid(nextModel)
                             setBaseSnapshot(nextModel)
                             setCameraResetKey(prev => prev + 1)
@@ -652,6 +1024,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                                     }
                                     nextModel.add(child)
                                 }
+                                nextModel.updateMatrixWorld(true)
                                 updateEditorGrid(nextModel)
                                 bumpRevision()
                                 if (!baseCaptured && nextTotal > 0 && nextLoaded >= nextTotal) {
@@ -687,6 +1060,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                             nextModel.add(child)
                         }
                         disposeReplayGroup(group, availableMaterialsRef.current || [])
+                        nextModel.updateMatrixWorld(true)
                         updateEditorGrid(nextModel)
 
                         const deltadata = await CacheAPI.loadFile(`${version.versionId}.ldraw-delta`)
@@ -724,6 +1098,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                             } else if (ops[index].type === 'insert') {
                                 const insertOp = ops[index] as InsertOperation
                                 selectbyId(nextModel, insertOp.id)
+                                nextModel.updateMatrixWorld(true)
                                 const firstTarget = insertOp.id[0]
                                     ? findEditableObjectById(nextModel, insertOp.id[0])
                                     : undefined
@@ -767,8 +1142,33 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
 
         return () => {
             exec = false
+            dragCreateTokenRef.current += 1
+            const pending = pendingNewDragRef.current
+            pendingNewDragRef.current = null
+            if (pending?.part && !isPartInsertedRef.current) {
+                disposeObjectResources(pending.part, availableMaterialsRef.current)
+            }
+            isPartCreateRef.current = false
+            isPartInsertedRef.current = false
+            partDragActiveRef.current = false
+            for (const prevCopied of copiedPartsRef.current) {
+                disposeObjectResources(prevCopied, availableMaterialsRef.current)
+            }
+            copiedPartsRef.current = []
         }
     }, [versionId, version])
+
+    React.useEffect(() => {
+        const active = model
+        return () => {
+            if (!active) {
+                return
+            }
+            removeExistingFemOverlays(active)
+            disposeReplayGroup(active, availableMaterialsRef.current || [])
+            active.clear()
+        }
+    }, [model])
 
     React.useEffect(() => {
         if (model) {
@@ -824,8 +1224,15 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     }
 
     function moveTo(x: number, y: number, z: number) {
+        const activeModel = modelRef.current
         for (const part of selectionRef.current.parts) {
-            part.position.set(x, y, z)
+            if (activeModel && part.parent && part.parent !== activeModel) {
+                activeModel.updateMatrixWorld(true)
+                const worldPos = activeModel.localToWorld(new Vector3(x, y, z))
+                part.position.copy(part.parent.worldToLocal(worldPos))
+            } else {
+                part.position.set(x, y, z)
+            }
         }
         if (manipulatorRef.current) {
             manipulatorRef.current.position.set(x, y, z)
@@ -922,10 +1329,12 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
 
     // Existing part drag & drop
     function onPartDragStart(part: Object3D) {
-        if (!contextUser || !manipulatorRef.current || !boxRef.current) {
+        if (!contextUser || !manipulatorRef.current || !boxRef.current || !isEditableModelObject(part) || !part.userData?.['id']) {
+            partDragActiveRef.current = false
             return
         }
 
+        partDragActiveRef.current = true
         isPartCreateRef.current = false
         isPartInsertedRef.current = true
         setIsDraggingNewPart(false)
@@ -939,8 +1348,9 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             nextParts = [part]
             setPartSelectionHighlight(part, true)
 
-            if (idsBefore.length !== 1 || idsBefore[0] !== part.userData['id']) {
-                addOperations([new SelectOperation(shortid(), contextUser.userId, null, Date.now(), [part.userData['id']], idsBefore)])
+            const partId = String(part.userData['id'])
+            if (idsBefore.length !== 1 || idsBefore[0] !== partId) {
+                addOperations([new SelectOperation(shortid(), contextUser.userId, null, Date.now(), [partId], idsBefore)])
             }
         }
 
@@ -962,6 +1372,9 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     }
 
     function onPartDrag(pos: Vector3) {
+        if (!partDragActiveRef.current) {
+            return
+        }
         const current = selectionRef.current
         const referencePart = current.part || current.parts[0]
         if (current.parts.length > 0 && referencePart) {
@@ -977,6 +1390,10 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     }
 
     function onPartDrop(pos: Vector3) {
+        if (!partDragActiveRef.current) {
+            return
+        }
+        partDragActiveRef.current = false
         const current = selectionRef.current
         const referencePart = current.part || current.parts[0]
         if (current.parts.length > 0 && referencePart && contextUser) {
@@ -989,13 +1406,14 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                 updateBox(selectionRef.current, boxRef.current)
             }
             if (movementRef.current.length() !== 0) {
+                disposeOverlaySync(modelRef.current)
                 addOperations([
                     new MoveOperation(
                         shortid(),
                         contextUser.userId,
                         null,
                         Date.now(),
-                        selectionRef.current.parts.map(part => part.userData['id']),
+                        selectionRef.current.parts.map(part => String(part.userData['id'])),
                         movementRef.current.clone()
                     )
                 ])
@@ -1004,17 +1422,18 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     }
 
     function onPartDragLeave() {
+        partDragActiveRef.current = false
         if (isPartCreateRef.current) {
             dragCreateTokenRef.current += 1
             const pending = pendingNewDragRef.current
             pendingNewDragRef.current = null
             if (pending?.part && !isPartInsertedRef.current) {
-                disposeObjectResources(pending.part)
+                disposeObjectResources(pending.part, availableMaterialsRef.current)
             }
             if (isPartInsertedRef.current && modelRef.current) {
                 for (const part of selectionRef.current.parts) {
                     (part.parent || modelRef.current).remove(part)
-                    disposeObjectResources(part)
+                    disposeObjectResources(part, availableMaterialsRef.current)
                 }
             }
             isPartCreateRef.current = false
@@ -1039,7 +1458,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
 
         const previousPending = pendingNewDragRef.current
         if (previousPending?.part && !isPartInsertedRef.current) {
-            disposeObjectResources(previousPending.part)
+            disposeObjectResources(previousPending.part, availableMaterialsRef.current)
         }
 
         const token = ++dragCreateTokenRef.current
@@ -1060,10 +1479,11 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         parseLDrawModel(file, `1 ${colorCode} 0 0 0 1 0 0 0 1 0 0 0 1 ${file}`, undefined, false).then(parsedGroup => {
             const activePending = pendingNewDragRef.current
             if (dragCreateTokenRef.current !== token || !isPartCreateRef.current || !activePending || activePending.token !== token) {
-                disposeObjectResources(parsedGroup)
+                disposeObjectResources(parsedGroup, availableMaterialsRef.current)
                 return
             }
-            const newPart = parsedGroup.children[0]
+            const newPart = instantiateWrappedPart(parsedGroup, shortid(), file)
+            disposeObjectResources(parsedGroup, availableMaterialsRef.current)
             if (!newPart) {
                 isPartCreateRef.current = false
                 isPartInsertedRef.current = false
@@ -1073,7 +1493,6 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                 setLoadError(`Failed to load part ${file}: Part geometry is empty`)
                 return
             }
-            newPart.userData['id'] = shortid()
             activePending.part = newPart
 
             if (activePending.dropped && activePending.latestPos) {
@@ -1135,6 +1554,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             if (!candidate) {
                 return
             }
+            disposeOverlaySync(activeModel)
             setPartSelectionHighlight(candidate, true)
             activeModel.add(candidate)
             updateSelectionState(candidate, [candidate])
@@ -1155,12 +1575,14 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         const z = Math.round((-pos.z - offsetRef.current.z) / GRIDLOCK.z) * GRIDLOCK.z + offsetRef.current.z
 
         moveTo(x, y, z)
+        activeModel.updateMatrixWorld(true)
         updateEditorGrid(activeModel)
         if (boxRef.current) {
             updateBox(selectionRef.current, boxRef.current)
         }
 
         if (finalizeDrop && contextUser) {
+            disposeOverlaySync(activeModel)
             isPartCreateRef.current = false
             pendingNewDragRef.current = null
             setIsDraggingNewPart(false)
@@ -1170,7 +1592,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                     contextUser.userId,
                     null,
                     Date.now(),
-                    [part.userData['id']],
+                    [String(part.userData['id'])],
                     [part.name],
                     [getObjectMaterialCode(part)],
                     [new Vector3(x, y, z)],
@@ -1229,17 +1651,19 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         }
 
         void parseLDrawModel(file, `1 ${colorCode} 0 0 0 1 0 0 0 1 0 0 0 1 ${file}`, undefined, false).then(parsedGroup => {
-            if (!modelRef.current) {
-                disposeObjectResources(parsedGroup)
+            if (modelRef.current !== activeModel) {
+                disposeObjectResources(parsedGroup, availableMaterialsRef.current)
                 return
             }
-            const newPart = parsedGroup.children[0]
+            const newPart = instantiateWrappedPart(parsedGroup, shortid(), file)
+            disposeObjectResources(parsedGroup, availableMaterialsRef.current)
             if (!newPart) {
                 partErrorRef.current = true
                 setLoadError(`Failed to place part ${file}: Part geometry is empty`)
                 return
             }
-            newPart.userData['id'] = shortid()
+
+            disposeOverlaySync(activeModel)
 
             const partOffset = new Vector3()
             computePartOffset(newPart, partOffset)
@@ -1256,6 +1680,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             newPart.position.set(x, y, z)
             setPartSelectionHighlight(newPart, true)
             activeModel.add(newPart)
+            activeModel.updateMatrixWorld(true)
 
             updateSelectionState(newPart, [newPart])
             offsetRef.current.copy(partOffset)
@@ -1279,7 +1704,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                     contextUser.userId,
                     null,
                     Date.now(),
-                    [newPart.userData['id']],
+                    [String(newPart.userData['id'])],
                     [newPart.name],
                     [getObjectMaterialCode(newPart)],
                     [new Vector3(x, y, z)],
@@ -1327,27 +1752,29 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             moveByAxis(axis, pos)
             if (axis === 'rotation y') {
                 if (rotationAngleRef.current !== 0) {
+                    disposeOverlaySync(modelRef.current)
                     addOperations([
                         new RotateOperation(
                             shortid(),
                             contextUser.userId,
                             null,
                             Date.now(),
-                            selectionRef.current.parts.map(part => part.userData['id']),
-                            selectionRef.current.parts.length === 1 ? selectionRef.current.part?.userData['id'] : undefined,
+                            selectionRef.current.parts.map(part => String(part.userData['id'])),
+                            selectionRef.current.parts.length === 1 ? String(selectionRef.current.part?.userData['id']) : undefined,
                             rotationAngleRef.current,
                             manipulatorRef.current ? manipulatorRef.current.position.clone() : undefined
                         )
                     ])
                 }
             } else if (movementRef.current.length() !== 0) {
+                disposeOverlaySync(modelRef.current)
                 addOperations([
                     new MoveOperation(
                         shortid(),
                         contextUser.userId,
                         null,
                         Date.now(),
-                        selectionRef.current.parts.map(part => part.userData['id']),
+                        selectionRef.current.parts.map(part => String(part.userData['id'])),
                         movementRef.current.clone()
                     )
                 ])
@@ -1394,7 +1821,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         if (!contextUser) {
             return
         }
-        if (part != null && !isEditableModelObject(part)) {
+        if (part != null && (!isEditableModelObject(part) || !part.userData?.['id'])) {
             return
         }
 
@@ -1411,7 +1838,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             }
         }
 
-        if (part != null && isEditableModelObject(part)) {
+        if (part != null && isEditableModelObject(part) && part.userData?.['id']) {
             const existingIndex = nextParts.indexOf(part)
             if (existingIndex === -1) {
                 nextParts.push(part)
@@ -1425,6 +1852,10 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                 nextParts.splice(existingIndex, 1)
                 setPartSelectionHighlight(part, false)
             }
+        }
+
+        if (activeModel) {
+            activeModel.updateMatrixWorld(true)
         }
 
         const nextPart = nextParts.length === 1 ? nextParts[0] : undefined
@@ -1484,29 +1915,115 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             return
         }
 
+        if (!(material instanceof MeshStandardMaterial)) {
+            throw new Error('Material type not supported')
+        }
+
+        markSharedLDrawMaterial(material)
+        const edgeMaterial = material.userData?.['edgeMaterial'] as Material | undefined
+        if (edgeMaterial) {
+            markSharedLDrawMaterial(edgeMaterial)
+        }
+        const condMaterial = (
+            edgeMaterial?.userData?.['conditionalEdgeMaterial'] ??
+            material.userData?.['conditionalEdgeMaterial']
+        ) as Material | undefined
+        if (condMaterial) {
+            markSharedLDrawMaterial(condMaterial)
+        }
+
         const oldMaterial: string[] = []
         const ids: string[] = []
 
         for (const part of currentParts) {
             oldMaterial.push(getObjectMaterialCode(part))
             ids.push(String(part.userData['id']))
-            part.traverse(object => {
+            traversePartNodes(part, object => {
+                if (object.userData && 'originalMaterial' in object.userData) {
+                    delete object.userData['originalMaterial']
+                }
                 if (object instanceof Mesh) {
-                    const prev = object.material
-                    if (prev && !Array.isArray(prev) && prev !== object.userData['originalMaterial']) {
-                        prev.dispose()
+                    const prevMat = object.material
+                    const ghostBase = getGhostBaseMaterial(object)
+                    if (!hasStandardMaterial(prevMat) && !hasStandardMaterial(getOriginalMaterial(object)) && !hasStandardMaterial(ghostBase)) {
+                        return
                     }
-                    object.userData['originalMaterial'] = material
-                    const cloned = material.clone()
-                    if (cloned instanceof MeshStandardMaterial) {
+                    const inGhostMode = isGhostMaterial(prevMat) || Boolean(ghostBase)
+                    if (!inGhostMode) {
+                        applyStandardMaterial(object, material, 0.1)
+                        return
+                    }
+
+                    const protectedMats = collectMaterialsIntoSet(getOriginalMaterial(object))
+                    collectMaterialsIntoSet(ghostBase, protectedMats)
+                    protectedMats.add(material)
+
+                    const createGhostMeshClone = (): MeshStandardMaterial => {
+                        const cloned = material.clone()
                         cloned.emissive.setScalar(0.1)
-                    } else {
-                        cloned.dispose()
-                        throw new Error('Material type not supported')
+                        cloned.transparent = true
+                        cloned.opacity = 0.1
+                        cloned.depthWrite = false
+                        cloned.needsUpdate = true
+                        return cloned
                     }
-                    object.material = cloned
-                } else if (object instanceof LineSegments && object.material instanceof LineBasicMaterial && material.userData?.edgeMaterial) {
-                    object.material = material.userData.edgeMaterial as LineBasicMaterial
+
+                    const arrayLen = Array.isArray(prevMat)
+                        ? prevMat.length
+                        : (Array.isArray(ghostBase) ? ghostBase.length : 0)
+                    const nextMat: Material | Material[] = arrayLen > 0
+                        ? Array.from({ length: arrayLen }, createGhostMeshClone)
+                        : createGhostMeshClone()
+
+                    disposeTransientMaterialSlots(prevMat, protectedMats)
+                    setOriginalMaterial(object, material)
+                    object.material = nextMat
+                } else if (object instanceof LineSegments) {
+                    const prevMat = object.material
+                    const ghostBase = getGhostBaseMaterial(object)
+                    const isCond = isConditionalLineSegments(object)
+                    if (!isCond && !(prevMat instanceof LineBasicMaterial) && !Array.isArray(prevMat)) {
+                        return
+                    }
+                    const inGhostMode = isGhostMaterial(prevMat) || Boolean(ghostBase)
+                    if (!inGhostMode) {
+                        applyEdgeMaterial(object, edgeMaterial)
+                        return
+                    }
+
+                    const targetEdgeBase = isCond ? condMaterial : edgeMaterial
+                    if (!targetEdgeBase) {
+                        return
+                    }
+                    const protectedMats = collectMaterialsIntoSet(getOriginalMaterial(object))
+                    collectMaterialsIntoSet(ghostBase, protectedMats)
+                    protectedMats.add(targetEdgeBase)
+
+                    const createGhostLineClone = (): Material => {
+                        const cloned = targetEdgeBase.clone()
+                        cloned.transparent = true
+                        cloned.opacity = 0.38
+                        cloned.depthWrite = false
+                        if (isConditionalLineMaterial(cloned)) {
+                            const uniforms = (cloned as unknown as { uniforms?: Record<string, { value?: unknown }> }).uniforms
+                            if (uniforms?.['opacity']) {
+                                uniforms['opacity'].value = 0.38
+                            }
+                        }
+                        cloned.needsUpdate = true
+                        return cloned
+                    }
+
+                    const arrayLen = Array.isArray(prevMat)
+                        ? prevMat.length
+                        : (Array.isArray(ghostBase) ? ghostBase.length : 0)
+                    const nextMat: Material | Material[] = arrayLen > 0
+                        ? Array.from({ length: arrayLen }, createGhostLineClone)
+                        : createGhostLineClone()
+
+                    disposeTransientMaterialSlots(prevMat, protectedMats)
+                    setOriginalMaterial(object, targetEdgeBase)
+                    object.material = nextMat
                 }
             })
         }
@@ -1523,10 +2040,41 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         if (currentParts.length === 0) {
             return
         }
+        const activeModel = modelRef.current
+        if (activeModel) {
+            activeModel.updateMatrixWorld(true)
+        }
+        const modelInv = activeModel ? new Matrix4().copy(activeModel.matrixWorld).invert() : null
+        for (const prevCopied of copiedPartsRef.current) {
+            disposeObjectResources(prevCopied, availableMaterialsRef.current)
+        }
+
         const clones: Object3D[] = []
         for (const obj of currentParts) {
-            const clone = obj.clone(true)
-            clone.userData['id'] = shortid()
+            const modelPosition = new Vector3()
+            const modelQuaternion = new Quaternion()
+            const modelScale = new Vector3(1, 1, 1)
+            if (activeModel && modelInv) {
+                obj.updateMatrixWorld(true)
+                const relMatrix = new Matrix4().multiplyMatrices(modelInv, obj.matrixWorld)
+                relMatrix.decompose(modelPosition, modelQuaternion, modelScale)
+            } else {
+                modelPosition.copy(obj.position)
+                modelQuaternion.copy(obj.quaternion)
+                modelScale.copy(obj.scale)
+            }
+
+            const parentId = activeModel && obj.parent && obj.parent !== activeModel && typeof obj.parent.userData?.['id'] === 'string'
+                ? String(obj.parent.userData['id'])
+                : undefined
+
+            const clone = cloneCleanEditableObject(obj, true)
+            COPIED_PART_META.set(clone, {
+                parentId,
+                modelPosition,
+                modelQuaternion,
+                modelScale
+            })
             clones.push(clone)
         }
         copiedPartsRef.current = clones
@@ -1539,6 +2087,8 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             return
         }
 
+        disposeOverlaySync(activeModel)
+
         const selectedBefore = selectionRef.current.parts.map(part => String(part.userData['id']))
         unselect()
         const unselectOp = new SelectOperation(shortid(), contextUser.userId, null, Date.now(), [], selectedBefore)
@@ -1548,12 +2098,28 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         const colors: string[] = []
         const positions: Vector3[] = []
         const rotations: Euler[] = []
+        const parentIds: (string | undefined)[] = []
         const pastedParts: Object3D[] = []
 
+        activeModel.updateMatrixWorld(true)
+
         for (const obj of copied) {
-            const pasted = obj.clone(true)
+            const meta = COPIED_PART_META.get(obj)
+            const pasted = cloneCleanEditableObject(obj, true)
+            const resolvedParent = meta?.parentId ? findEditableObjectById(activeModel, meta.parentId) : undefined
+            if (resolvedParent instanceof Group) {
+                resolvedParent.add(pasted)
+                parentIds.push(meta?.parentId)
+            } else {
+                if (meta) {
+                    pasted.position.copy(meta.modelPosition)
+                    pasted.quaternion.copy(meta.modelQuaternion)
+                    pasted.scale.copy(meta.modelScale)
+                }
+                activeModel.add(pasted)
+                parentIds.push(undefined)
+            }
             setPartSelectionHighlight(pasted, true)
-            activeModel.add(pasted)
             pastedParts.push(pasted)
 
             ids.push(String(pasted.userData['id']))
@@ -1561,31 +2127,48 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             colors.push(getObjectMaterialCode(pasted))
             positions.push(pasted.position.clone())
             rotations.push(pasted.rotation.clone())
-
-            obj.userData['id'] = shortid()
         }
+
+        activeModel.updateMatrixWorld(true)
 
         const primary = pastedParts[pastedParts.length - 1]
         updateSelectionState(primary, pastedParts)
         updateOffsetFromSelection({ part: primary, parts: pastedParts })
 
-        const mat = resolveBaseMaterial(primary)
+        const mat = primary ? resolveBaseMaterial(primary) : undefined
         if (mat) {
             setSelectedMaterial(mat)
         }
 
-        if (manipulatorRef.current && primary) {
-            manipulatorRef.current.position.set(primary.position.x, primary.position.y, primary.position.z)
-            manipulatorRef.current.visible = true
+        if (manipulatorRef.current) {
+            const manipPos = getManipulatorPositionForParts(activeModel, pastedParts)
+            if (manipPos) {
+                manipulatorRef.current.position.copy(manipPos)
+                manipulatorRef.current.visible = true
+            } else {
+                manipulatorRef.current.visible = false
+            }
         }
         if (boxRef.current) {
             updateBox({ part: primary, parts: pastedParts }, boxRef.current)
         }
         updateEditorGrid(activeModel)
 
+        const hasParentIds = parentIds.some(id => id !== undefined)
         addOperations([
             unselectOp,
-            new InsertOperation(shortid(), contextUser.userId, null, Date.now(), ids, partNames, colors, positions, rotations)
+            new InsertOperation(
+                shortid(),
+                contextUser.userId,
+                null,
+                Date.now(),
+                ids,
+                partNames,
+                colors,
+                positions,
+                rotations,
+                hasParentIds ? parentIds : undefined
+            )
         ])
     }
 
@@ -1601,20 +2184,28 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             return
         }
 
+        disposeOverlaySync(activeModel)
+
         const ids: string[] = []
         const partNames: string[] = []
         const colors: string[] = []
         const positions: Vector3[] = []
         const rotations: Euler[] = []
+        const snapshots = []
+        const parentIds: (string | undefined)[] = []
 
         for (const part of currentParts) {
-            (part.parent || activeModel).remove(part)
+            const color = getObjectMaterialCode(part)
+            const snapshot = captureDeletedPartSnapshot(part, activeModel, color)
+            ;(part.parent || activeModel).remove(part)
             ids.push(String(part.userData['id']))
             partNames.push(part.name)
-            colors.push(getObjectMaterialCode(part))
+            colors.push(color)
             positions.push(part.position.clone())
             rotations.push(part.rotation.clone())
-            disposeObjectResources(part)
+            snapshots.push(snapshot)
+            parentIds.push(snapshot.parentId)
+            disposeObjectResources(part, availableMaterialsRef.current)
         }
 
         updateSelectionState(undefined, [])
@@ -1627,8 +2218,21 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             updateBox({ part: undefined, parts: [] }, boxRef.current)
         }
 
+        const hasParentIds = parentIds.some(id => id !== undefined)
         addOperations([
-            new DeleteOperation(shortid(), contextUser.userId, null, Date.now(), ids, partNames, colors, positions, rotations)
+            new DeleteOperation(
+                shortid(),
+                contextUser.userId,
+                null,
+                Date.now(),
+                ids,
+                partNames,
+                colors,
+                positions,
+                rotations,
+                snapshots,
+                hasParentIds ? parentIds : undefined
+            )
         ])
     }
 
@@ -1665,6 +2269,59 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         setGridHeight(-height / GRIDLOCK.y - (dimensions.y - 4) / GRIDLOCK.y)
     }
 
+    const handleUndo = React.useCallback(() => {
+        const startIdx = Math.min(operationIndex, operations.length - 1)
+        for (let i = startIdx; i >= 0; i--) {
+            const op = operations[i]
+            if (op.type === 'select') {
+                continue
+            }
+            if (op.type !== 'color change') {
+                disposeOverlaySync()
+            }
+            break
+        }
+        return undo()
+    }, [disposeOverlaySync, operationIndex, operations, undo])
+
+    const handleRedo = React.useCallback(() => {
+        for (let i = operationIndex + 1; i < operations.length; i++) {
+            const op = operations[i]
+            if (op.type === 'select') {
+                continue
+            }
+            if (op.type !== 'color change') {
+                disposeOverlaySync()
+            }
+            break
+        }
+        return redo()
+    }, [disposeOverlaySync, operationIndex, operations, redo])
+
+    const handleJumpToOperation = React.useCallback((targetIndex: number) => {
+        if (operations.length > 0) {
+            const clampedTarget = Math.max(-1, Math.min(targetIndex, operations.length - 1))
+            if (operationIndex > clampedTarget) {
+                for (let i = operationIndex; i > clampedTarget; i--) {
+                    const op = operations[i]
+                    if (op.type !== 'select' && op.type !== 'color change') {
+                        disposeOverlaySync()
+                        break
+                    }
+                }
+            } else if (operationIndex < clampedTarget) {
+                for (let i = operationIndex + 1; i <= clampedTarget; i++) {
+                    const op = operations[i]
+                    if (op.type !== 'select' && op.type !== 'color change') {
+                        disposeOverlaySync()
+                        break
+                    }
+                }
+            }
+        }
+        return jumpToOperation(targetIndex)
+    }, [disposeOverlaySync, jumpToOperation, operationIndex, operations])
+
     // Keyboard shortcuts
     function onKeyDown(event: React.KeyboardEvent) {
         const target = event.target as HTMLElement | null
@@ -1689,10 +2346,10 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             }
         } else if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'z') {
             event.preventDefault()
-            void undo()
+            void handleUndo()
         } else if ((event.ctrlKey && event.key.toLowerCase() === 'y') || (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 'z')) {
             event.preventDefault()
-            void redo()
+            void handleRedo()
         } else if (event.key === 'Escape') {
             if (activePlacementBlock) {
                 setActivePlacementBlock(undefined)
@@ -1717,6 +2374,8 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             disposeReplayGroup(group, materials)
             return
         }
+        disposeOverlaySync(activeModel)
+        unselect()
         for (const child of activeModel.children.filter(isEditableModelObject)) {
             activeModel.remove(child)
             disposeReplayGroup(child, materials)
@@ -1725,6 +2384,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             activeModel.add(child)
         }
         disposeReplayGroup(group, materials)
+        activeModel.updateMatrixWorld(true)
         updateEditorGrid(activeModel)
         if (options?.resetCamera) {
             viewRef.current?.resetCamera()
@@ -1734,21 +2394,23 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             setExternalEditCount(prev => prev + 1)
         }
         bumpRevision()
-    }, [bumpRevision, initializeOperations, unselect, updateEditorGrid])
+    }, [bumpRevision, disposeOverlaySync, initializeOperations, unselect, updateEditorGrid])
 
     const mutateModel = React.useCallback((mutator: (activeModel: Group) => boolean | void) => {
         const activeModel = modelRef.current
         if (!activeModel) {
             return
         }
+        disposeOverlaySync(activeModel)
         const changed = mutator(activeModel)
+        activeModel.updateMatrixWorld(true)
         updateEditorGrid(activeModel)
         if (changed !== false) {
             initializeOperations([], -1, activeModel)
             setExternalEditCount(prev => prev + 1)
         }
         bumpRevision()
-    }, [bumpRevision, initializeOperations, updateEditorGrid])
+    }, [bumpRevision, disposeOverlaySync, initializeOperations, updateEditorGrid])
 
     const openInspectorTab = React.useCallback((tabId: string) => {
         if (isCompactLayout) {
@@ -1906,6 +2568,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     ])
 
     const slotBundle = slotProvider ? slotProvider(slotBridge) : undefined
+    slotBundleRef.current = slotBundle
     const resolvedHistoryTabs = React.useMemo(
         () => [...extraHistoryTabs, ...(slotBundle?.extraHistoryTabs || [])],
         [extraHistoryTabs, slotBundle?.extraHistoryTabs]
@@ -1927,7 +2590,8 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         setIsSaving(true)
         setSaveError(undefined)
         try {
-            slotBundle?.onPrepareSave?.()
+            slotBundleRef.current?.onPrepareSave?.()
+            disposeOverlaySync(activeModel)
             unselect()
 
             const baseVersionIds = versionId !== 'new' ? [versionId] : []
@@ -2097,7 +2761,6 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                     isPaletteOpen={activePaletteState}
                     isHistoryOpen={activeHistoryState}
                     onSave={() => {
-                        slotBundle?.onPrepareSave?.()
                         setSaveError(undefined)
                         setSaveOpen(true)
                     }}
@@ -2105,10 +2768,10 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                         void goBack()
                     }}
                     onUndo={() => {
-                        void undo()
+                        void handleUndo()
                     }}
                     onRedo={() => {
-                        void redo()
+                        void handleRedo()
                     }}
                     onGridStepUp={() => setGridHeight(prev => prev + 1)}
                     onGridStepDown={() => setGridHeight(prev => prev - 1)}
@@ -2221,7 +2884,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                                     versions={versions}
                                     versionColors={versionColors}
                                     onSelectOperation={index => {
-                                        void jumpToOperation(index)
+                                        void handleJumpToOperation(index)
                                     }}
                                     graphModel={graphModel}
                                     selectedGraphPaths={selectedGraphPaths}
@@ -2364,7 +3027,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                                                 versions={versions}
                                                 versionColors={versionColors}
                                                 onSelectOperation={index => {
-                                                    void jumpToOperation(index)
+                                                    void handleJumpToOperation(index)
                                                 }}
                                                 graphModel={graphModel}
                                                 selectedGraphPaths={selectedGraphPaths}

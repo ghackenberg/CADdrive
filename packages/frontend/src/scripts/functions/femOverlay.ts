@@ -7,17 +7,21 @@ import {
     GridHelper,
     Group,
     InstancedMesh,
+    InterleavedBufferAttribute,
     LineBasicMaterial,
     LineSegments,
     Material,
     Matrix4,
     Mesh,
     MeshBasicMaterial,
-    MeshPhongMaterial,
     MeshStandardMaterial,
     Object3D,
-    SphereGeometry
+    SphereGeometry,
+    Vector2
 } from 'three'
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
+import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
+import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 
 import { FemSimulationResult, LEN_LDU } from 'productboard-fem'
 import {
@@ -32,15 +36,21 @@ import {
 
 export const FEM_OVERLAY_GROUP_NAME = '__fem_overlay__'
 export const FEM_STUD_MARKERS_GROUP_NAME = '__fem_stud_markers__'
+export const FEM_SURFACE_MESH_NAME = 'fem_surface_mesh'
+export const FEM_SUBDIVISION_LINES_NAME = 'fem_subdivision_lines'
+export const FEM_MAIN_GRID_LINES_NAME = 'fem_main_grid_lines'
 export const DEFAULT_FEM_WARP_SCALE = 20
 export const MAX_FEM_WARP_SCALE = 50
 
+export type FemColorMode = 'displacement' | 'stress' | 'traffic'
+export const DEFAULT_FEM_COLOR_MODE: FemColorMode = 'displacement'
 export type TrafficLightLevel = 'green' | 'yellow' | 'red'
 
 export interface FemOverlayOptions {
     warpScale?: number
     ghostMode?: boolean
     showOverlay?: boolean
+    colorMode?: FemColorMode
 }
 
 export interface FemOverlayHandle {
@@ -48,12 +58,36 @@ export interface FemOverlayHandle {
     updateWarpScale: (warpScale: number) => void
     setGhostMode: (enabled: boolean) => void
     setVisible: (visible: boolean) => void
+    setColorMode: (colorMode: FemColorMode) => void
     dispose: () => void
 }
 
-const TRAFFIC_GREEN = new Color(0x22c55e).convertSRGBToLinear()
-const TRAFFIC_YELLOW = new Color(0xfacc15).convertSRGBToLinear()
-const TRAFFIC_RED = new Color(0xef4444).convertSRGBToLinear()
+export interface SurfaceNormalAngleStats {
+    angleAvg: Float32Array
+    angleRelative: Float32Array
+    angleMin: number
+    angleMax: number
+    quadNormals: Float32Array
+}
+
+export interface QuadEdgeTopology {
+    subdivisionEdges: Uint32Array
+    mainEdges: Uint32Array
+}
+
+const TRAFFIC_GREEN_SRGB = new Color(0x22c55e)
+const TRAFFIC_YELLOW_SRGB = new Color(0xfacc15)
+const TRAFFIC_RED_SRGB = new Color(0xef4444)
+
+const TRAFFIC_GREEN = TRAFFIC_GREEN_SRGB.clone().convertSRGBToLinear()
+const TRAFFIC_YELLOW = TRAFFIC_YELLOW_SRGB.clone().convertSRGBToLinear()
+const TRAFFIC_RED = TRAFFIC_RED_SRGB.clone().convertSRGBToLinear()
+
+const TRAFFIC_SUB_GREEN = TRAFFIC_GREEN_SRGB.clone().multiplyScalar(0.38).convertSRGBToLinear()
+const TRAFFIC_SUB_YELLOW = TRAFFIC_YELLOW_SRGB.clone().multiplyScalar(0.38).convertSRGBToLinear()
+const TRAFFIC_SUB_RED = TRAFFIC_RED_SRGB.clone().multiplyScalar(0.38).convertSRGBToLinear()
+const TRAFFIC_MAIN_LINE_COLOR = new Color(0x0f172a).convertSRGBToLinear()
+
 const MARKER_OUTER_COLOR = new Color(0xdc2626).convertSRGBToLinear()
 const MARKER_INNER_COLOR = new Color(0xfef08a).convertSRGBToLinear()
 
@@ -64,6 +98,10 @@ const NOOP_RAYCAST = (): void => {
 const GHOST_MESH_OPACITY = 0.1
 const GHOST_LINE_OPACITY = 0.38
 const STUD_HIGHLIGHT_RADIUS_MM = 11.5
+const COPLANAR_NORMAL_DOT_THRESHOLD = 0.996
+const SUBDIVISION_LINE_WIDTH_PX = 1.4
+const MAIN_GRID_LINE_WIDTH_PX = 3.0
+const NUMERIC_EDGE_KEY_STRIDE_LIMIT = 67_108_864
 
 interface GhostMaterialEntry {
     prev: Material | Material[]
@@ -81,6 +119,29 @@ interface OverloadedStudMarker {
     dispX: number
     dispY: number
     dispZ: number
+}
+
+interface GridLineLayer {
+    mesh: LineSegments2
+    geometry: LineSegmentsGeometry
+    material: LineMaterial
+    edges: Uint32Array
+    posBuffer: Float32Array
+    colorBuffer: Float32Array
+}
+
+function clamp01(value: number): number {
+    if (value <= 0) {
+        return 0
+    }
+    if (value >= 1) {
+        return 1
+    }
+    return value
+}
+
+function isLineSegments2Object(obj: Object3D): obj is LineSegments2 {
+    return obj instanceof LineSegments2 || (obj as { isLineSegments2?: boolean }).isLineSegments2 === true
 }
 
 function isMaterialOrArray(value: unknown): value is Material | Material[] {
@@ -248,7 +309,10 @@ function disposeMaterialOrList(material: Material | Material[] | undefined, prot
 
 function disposeOverlayObjectTree(root: Object3D): void {
     root.traverse(obj => {
-        if (obj instanceof Mesh || obj instanceof LineSegments) {
+        if (isLineSegments2Object(obj)) {
+            obj.geometry?.dispose()
+            disposeMaterialOrList(obj.material)
+        } else if (obj instanceof Mesh || obj instanceof LineSegments) {
             obj.geometry?.dispose()
             disposeMaterialOrList(obj.material)
         }
@@ -277,6 +341,271 @@ function cloneGhostMaterialOrList(material: Material | Material[], isLine: boole
         return material.map(item => cloneGhostMaterial(item, isLine))
     }
     return cloneGhostMaterial(material, isLine)
+}
+
+export function computeSurfaceNormalAngles(positions: Float32Array, quads: Uint32Array): SurfaceNormalAngleStats {
+    const vertexCount = Math.floor(positions.length / 3)
+    const quadCount = Math.floor(quads.length / 4)
+    const angleAvg = new Float32Array(vertexCount)
+    const angleRelative = new Float32Array(vertexCount)
+    const quadNormals = new Float32Array(quadCount * 3)
+
+    if (vertexCount === 0 || quadCount === 0) {
+        return { angleAvg, angleRelative, angleMin: 0, angleMax: 0, quadNormals }
+    }
+
+    const vertexNormals: number[][] = Array.from({ length: vertexCount }, () => [])
+
+    const pushCornerNormal = (vertex: number, n1: number, n2: number): void => {
+        const v3 = vertex * 3
+        const a3 = n1 * 3
+        const b3 = n2 * 3
+        const abx = positions[a3] - positions[v3]
+        const aby = positions[a3 + 1] - positions[v3 + 1]
+        const abz = positions[a3 + 2] - positions[v3 + 2]
+        const acx = positions[b3] - positions[v3]
+        const acy = positions[b3 + 1] - positions[v3 + 1]
+        const acz = positions[b3 + 2] - positions[v3 + 2]
+        const nx = aby * acz - abz * acy
+        const ny = abz * acx - abx * acz
+        const nz = abx * acy - aby * acx
+        const len = Math.hypot(nx, ny, nz)
+        if (len > 1e-12) {
+            const list = vertexNormals[vertex]
+            if (list) {
+                list.push(nx / len, ny / len, nz / len)
+            }
+        }
+    }
+
+    for (let q = 0; q < quadCount; q++) {
+        const q4 = q * 4
+        const v0 = quads[q4]
+        const v1 = quads[q4 + 1]
+        const v2 = quads[q4 + 2]
+        const v3 = quads[q4 + 3]
+        if (v0 >= vertexCount || v1 >= vertexCount || v2 >= vertexCount || v3 >= vertexCount) {
+            continue
+        }
+
+        pushCornerNormal(v0, v1, v3)
+        pushCornerNormal(v1, v2, v0)
+        pushCornerNormal(v2, v3, v1)
+        pushCornerNormal(v3, v0, v2)
+
+        const p0x = positions[v0 * 3]
+        const p0y = positions[v0 * 3 + 1]
+        const p0z = positions[v0 * 3 + 2]
+        const p1x = positions[v1 * 3]
+        const p1y = positions[v1 * 3 + 1]
+        const p1z = positions[v1 * 3 + 2]
+        const p2x = positions[v2 * 3]
+        const p2y = positions[v2 * 3 + 1]
+        const p2z = positions[v2 * 3 + 2]
+        const p3x = positions[v3 * 3]
+        const p3y = positions[v3 * 3 + 1]
+        const p3z = positions[v3 * 3 + 2]
+
+        const d1x = p2x - p0x
+        const d1y = p2y - p0y
+        const d1z = p2z - p0z
+        const d2x = p3x - p1x
+        const d2y = p3y - p1y
+        const d2z = p3z - p1z
+
+        const qnx = d1y * d2z - d1z * d2y
+        const qny = d1z * d2x - d1x * d2z
+        const qnz = d1x * d2y - d1y * d2x
+        const qLen = Math.hypot(qnx, qny, qnz)
+        if (qLen > 1e-12) {
+            const q3 = q * 3
+            quadNormals[q3] = qnx / qLen
+            quadNormals[q3 + 1] = qny / qLen
+            quadNormals[q3 + 2] = qnz / qLen
+        }
+    }
+
+    let angleMin = Infinity
+    let angleMax = -Infinity
+
+    for (let v = 0; v < vertexCount; v++) {
+        const list = vertexNormals[v]
+        const normalCount = list ? Math.floor(list.length / 3) : 0
+        if (normalCount >= 2 && list) {
+            let sum = 0
+            let pairs = 0
+            for (let i = 0; i < normalCount - 1; i++) {
+                const i3 = i * 3
+                const n1x = list[i3] ?? 0
+                const n1y = list[i3 + 1] ?? 0
+                const n1z = list[i3 + 2] ?? 0
+                for (let j = i + 1; j < normalCount; j++) {
+                    const j3 = j * 3
+                    const dot = n1x * (list[j3] ?? 0) + n1y * (list[j3 + 1] ?? 0) + n1z * (list[j3 + 2] ?? 0)
+                    const clamped = dot <= -1 ? -1 : dot >= 1 ? 1 : dot
+                    sum += Math.acos(clamped)
+                    pairs++
+                }
+            }
+            angleAvg[v] = pairs > 0 ? sum / pairs : 0
+        } else {
+            angleAvg[v] = 0
+        }
+        const val = angleAvg[v]
+        if (val < angleMin) {
+            angleMin = val
+        }
+        if (val > angleMax) {
+            angleMax = val
+        }
+    }
+
+    if (!Number.isFinite(angleMin) || !Number.isFinite(angleMax)) {
+        angleMin = 0
+        angleMax = 0
+    }
+
+    const angleSpread = angleMax - angleMin
+    if (angleSpread > 1e-6) {
+        for (let v = 0; v < vertexCount; v++) {
+            angleRelative[v] = clamp01((angleAvg[v] - angleMin) / angleSpread)
+        }
+    }
+
+    return { angleAvg, angleRelative, angleMin, angleMax, quadNormals }
+}
+
+interface EdgeAccumulator {
+    a: number
+    b: number
+    count: number
+    hasN0: boolean
+    nx0: number
+    ny0: number
+    nz0: number
+    hasN1: boolean
+    nx1: number
+    ny1: number
+    nz1: number
+}
+
+export function extractQuadEdgeTopology(
+    quads: Uint32Array,
+    quadNormals: Float32Array,
+    vertexCount: number
+): QuadEdgeTopology {
+    const quadCount = Math.floor(quads.length / 4)
+    if (quadCount === 0 || vertexCount === 0) {
+        return {
+            subdivisionEdges: new Uint32Array(0),
+            mainEdges: new Uint32Array(0)
+        }
+    }
+
+    const stride = vertexCount + 1
+    const useNumericKey = stride <= NUMERIC_EDGE_KEY_STRIDE_LIMIT
+    const edgeMap = new Map<number | string, EdgeAccumulator>()
+
+    const recordEdge = (u: number, w: number, hasNormal: boolean, qnx: number, qny: number, qnz: number): void => {
+        if (u === w || u >= vertexCount || w >= vertexCount) {
+            return
+        }
+        const a = u < w ? u : w
+        const b = u < w ? w : u
+        const key: number | string = useNumericKey ? a * stride + b : `${a}:${b}`
+        let entry = edgeMap.get(key)
+        if (!entry) {
+            entry = {
+                a,
+                b,
+                count: 1,
+                hasN0: hasNormal,
+                nx0: qnx,
+                ny0: qny,
+                nz0: qnz,
+                hasN1: false,
+                nx1: 0,
+                ny1: 0,
+                nz1: 0
+            }
+            edgeMap.set(key, entry)
+            return
+        }
+        entry.count += 1
+        if (entry.count === 2 && hasNormal) {
+            entry.hasN1 = true
+            entry.nx1 = qnx
+            entry.ny1 = qny
+            entry.nz1 = qnz
+        }
+    }
+
+    for (let q = 0; q < quadCount; q++) {
+        const q4 = q * 4
+        const v0 = quads[q4]
+        const v1 = quads[q4 + 1]
+        const v2 = quads[q4 + 2]
+        const v3 = quads[q4 + 3]
+
+        const q3 = q * 3
+        const qnx = quadNormals[q3] ?? 0
+        const qny = quadNormals[q3 + 1] ?? 0
+        const qnz = quadNormals[q3 + 2] ?? 0
+        const hasNormal = qnx * qnx + qny * qny + qnz * qnz > 1e-12
+
+        recordEdge(v0, v1, hasNormal, qnx, qny, qnz)
+        recordEdge(v1, v2, hasNormal, qnx, qny, qnz)
+        recordEdge(v2, v3, hasNormal, qnx, qny, qnz)
+        recordEdge(v3, v0, hasNormal, qnx, qny, qnz)
+    }
+
+    const subdivisionList: number[] = []
+    const mainList: number[] = []
+
+    for (const entry of edgeMap.values()) {
+        let isMain = entry.count !== 2
+        if (!isMain && entry.hasN0 && entry.hasN1) {
+            const dot = entry.nx0 * entry.nx1 + entry.ny0 * entry.ny1 + entry.nz0 * entry.nz1
+            if (dot < COPLANAR_NORMAL_DOT_THRESHOLD) {
+                isMain = true
+            }
+        }
+        if (isMain) {
+            mainList.push(entry.a, entry.b)
+        } else {
+            subdivisionList.push(entry.a, entry.b)
+        }
+    }
+
+    return {
+        subdivisionEdges: Uint32Array.from(subdivisionList),
+        mainEdges: Uint32Array.from(mainList)
+    }
+}
+
+export function normalizeScalarField(values: Float32Array): Float32Array {
+    const out = new Float32Array(values.length)
+    if (values.length === 0) {
+        return out
+    }
+    let minVal = Infinity
+    let maxVal = -Infinity
+    for (let i = 0; i < values.length; i++) {
+        const v = values[i]
+        if (v < minVal) {
+            minVal = v
+        }
+        if (v > maxVal) {
+            maxVal = v
+        }
+    }
+    const spread = maxVal - minVal
+    if (spread > 1e-12) {
+        for (let i = 0; i < values.length; i++) {
+            out[i] = clamp01((values[i] - minVal) / spread)
+        }
+    }
+    return out
 }
 
 function collectOverloadedStudMarkers(
@@ -337,6 +666,130 @@ function collectOverloadedStudMarkers(
     return markers
 }
 
+function syncLineLayerPositions(layer: GridLineLayer | null, deformedPosLdu: Float32Array): void {
+    if (!layer) {
+        return
+    }
+    const { edges, posBuffer, geometry } = layer
+    const edgeCount = Math.floor(edges.length / 2)
+    for (let e = 0; e < edgeCount; e++) {
+        const a3 = edges[e * 2] * 3
+        const b3 = edges[e * 2 + 1] * 3
+        const e6 = e * 6
+        posBuffer[e6] = deformedPosLdu[a3]
+        posBuffer[e6 + 1] = deformedPosLdu[a3 + 1]
+        posBuffer[e6 + 2] = deformedPosLdu[a3 + 2]
+        posBuffer[e6 + 3] = deformedPosLdu[b3]
+        posBuffer[e6 + 4] = deformedPosLdu[b3 + 1]
+        posBuffer[e6 + 5] = deformedPosLdu[b3 + 2]
+    }
+    const startAttr = geometry.getAttribute('instanceStart') as InterleavedBufferAttribute | undefined
+    if (startAttr?.data) {
+        startAttr.data.needsUpdate = true
+    }
+    geometry.computeBoundingBox()
+    geometry.computeBoundingSphere()
+}
+
+function syncLineLayerColors(
+    layer: GridLineLayer | null,
+    vertexRgb: Float32Array,
+    constantColor?: Color
+): void {
+    if (!layer) {
+        return
+    }
+    const { edges, colorBuffer, geometry } = layer
+    const edgeCount = Math.floor(edges.length / 2)
+    if (constantColor) {
+        for (let e = 0; e < edgeCount; e++) {
+            const e6 = e * 6
+            colorBuffer[e6] = constantColor.r
+            colorBuffer[e6 + 1] = constantColor.g
+            colorBuffer[e6 + 2] = constantColor.b
+            colorBuffer[e6 + 3] = constantColor.r
+            colorBuffer[e6 + 4] = constantColor.g
+            colorBuffer[e6 + 5] = constantColor.b
+        }
+    } else {
+        for (let e = 0; e < edgeCount; e++) {
+            const a3 = edges[e * 2] * 3
+            const b3 = edges[e * 2 + 1] * 3
+            const e6 = e * 6
+            colorBuffer[e6] = vertexRgb[a3]
+            colorBuffer[e6 + 1] = vertexRgb[a3 + 1]
+            colorBuffer[e6 + 2] = vertexRgb[a3 + 2]
+            colorBuffer[e6 + 3] = vertexRgb[b3]
+            colorBuffer[e6 + 4] = vertexRgb[b3 + 1]
+            colorBuffer[e6 + 5] = vertexRgb[b3 + 2]
+        }
+    }
+    const colorStartAttr = geometry.getAttribute('instanceColorStart') as InterleavedBufferAttribute | undefined
+    if (colorStartAttr?.data) {
+        colorStartAttr.data.needsUpdate = true
+    }
+}
+
+function createGridLineLayer(
+    edges: Uint32Array,
+    deformedPosLdu: Float32Array,
+    options: {
+        name: string
+        linewidth: number
+        polygonOffsetFactor: number
+        polygonOffsetUnits: number
+        renderOrder: number
+    }
+): GridLineLayer | null {
+    const edgeCount = Math.floor(edges.length / 2)
+    if (edgeCount === 0) {
+        return null
+    }
+    const posBuffer = new Float32Array(edgeCount * 6)
+    const colorBuffer = new Float32Array(edgeCount * 6)
+
+    const geometry = new LineSegmentsGeometry()
+    geometry.setPositions(posBuffer)
+    geometry.setColors(colorBuffer)
+
+    const material = new LineMaterial({
+        vertexColors: true,
+        linewidth: options.linewidth,
+        toneMapped: false,
+        polygonOffset: true,
+        polygonOffsetFactor: options.polygonOffsetFactor,
+        polygonOffsetUnits: options.polygonOffsetUnits,
+        resolution: new Vector2(1280, 720)
+    })
+
+    const mesh = new LineSegments2(geometry, material)
+    mesh.name = options.name
+    mesh.renderOrder = options.renderOrder
+    mesh.userData['isFemOverlay'] = true
+    mesh.raycast = NOOP_RAYCAST
+
+    const sizeScratch = new Vector2()
+    mesh.onBeforeRender = renderer => {
+        if (renderer && typeof renderer.getSize === 'function') {
+            renderer.getSize(sizeScratch)
+            if (sizeScratch.x > 0 && sizeScratch.y > 0) {
+                material.resolution.copy(sizeScratch)
+            }
+        }
+    }
+
+    const layer: GridLineLayer = {
+        mesh,
+        geometry,
+        material,
+        edges,
+        posBuffer,
+        colorBuffer
+    }
+    syncLineLayerPositions(layer, deformedPosLdu)
+    return layer
+}
+
 export function createFemOverlay(
     targetModel: Group,
     result: FemSimulationResult,
@@ -347,6 +800,7 @@ export function createFemOverlay(
     let currentWarpScale = Math.max(0, options?.warpScale ?? DEFAULT_FEM_WARP_SCALE)
     let isGhostEnabled = Boolean(options?.ghostMode)
     let isOverlayVisible = options?.showOverlay !== false
+    let currentColorMode: FemColorMode = options?.colorMode ?? DEFAULT_FEM_COLOR_MODE
     let isDisposed = false
 
     const overlayGroup = new Group()
@@ -354,13 +808,18 @@ export function createFemOverlay(
     overlayGroup.userData['isFemOverlay'] = true
     overlayGroup.visible = isOverlayVisible
 
-    const { positions, displacements, stressValues, indices, vertexPartIndices } = result.surface
+    const { positions, displacements, stressValues, vonMisesMpa, indices, quads, vertexPartIndices } = result.surface
     const vertexCount = Math.floor(positions.length / 3)
 
     const basePosLdu = new Float32Array(vertexCount * 3)
     const dispLdu = new Float32Array(vertexCount * 3)
     const deformedPosLdu = new Float32Array(vertexCount * 3)
-    const vertexColors = new Float32Array(vertexCount * 3)
+    const dispMagnitudes = new Float32Array(vertexCount)
+    const vmValues = new Float32Array(vertexCount)
+
+    const surfaceColorBuffer = new Float32Array(vertexCount * 3)
+    const lineVertexColorBuffer = new Float32Array(vertexCount * 3)
+    const trafficLevels: TrafficLightLevel[] = new Array(vertexCount)
 
     const partDisconnected = result.summary.partSummaries.map(part => part.disconnected)
     const activeStudZones: Array<{ x: number; y: number; z: number; ratio: number }> = []
@@ -384,8 +843,12 @@ export function createFemOverlay(
         const pxMm = positions[i3]
         const pyMm = positions[i3 + 1]
         const pzMm = positions[i3 + 2]
+        const uxMm = displacements[i3]
+        const uyMm = displacements[i3 + 1]
+        const uzMm = displacements[i3 + 2]
+
         const [bx, by, bz] = femPositionToLdrawLdu(pxMm, pyMm, pzMm)
-        const [dx, dy, dz] = femPositionToLdrawLdu(displacements[i3], displacements[i3 + 1], displacements[i3 + 2])
+        const [dx, dy, dz] = femPositionToLdrawLdu(uxMm, uyMm, uzMm)
 
         basePosLdu[i3] = bx
         basePosLdu[i3 + 1] = by
@@ -399,12 +862,18 @@ export function createFemOverlay(
         deformedPosLdu[i3 + 1] = by + currentWarpScale * dy
         deformedPosLdu[i3 + 2] = bz + currentWarpScale * dz
 
+        dispMagnitudes[v] = Math.hypot(uxMm, uyMm, uzMm)
+        vmValues[v] = vonMisesMpa[v] ?? 0
+
         const partIdx = vertexPartIndices[v]
         const disconnected = partIdx !== undefined ? Boolean(partDisconnected[partIdx]) : false
         let effectiveStress = stressValues[v] ?? 0
         if (activeStudZones.length > 0 && effectiveStress < 1.0) {
             for (let s = 0; s < activeStudZones.length; s++) {
                 const zone = activeStudZones[s]
+                if (!zone) {
+                    continue
+                }
                 const ddx = pxMm - zone.x
                 const ddy = pyMm - zone.y
                 const ddz = pzMm - zone.z
@@ -418,13 +887,13 @@ export function createFemOverlay(
                 }
             }
         }
-        const level = classifyStressLevel(effectiveStress, disconnected)
-        const color = level === 'red' ? TRAFFIC_RED : level === 'yellow' ? TRAFFIC_YELLOW : TRAFFIC_GREEN
-
-        vertexColors[i3] = color.r
-        vertexColors[i3 + 1] = color.g
-        vertexColors[i3 + 2] = color.b
+        trafficLevels[v] = classifyStressLevel(effectiveStress, disconnected)
     }
+
+    const dispRelative = normalizeScalarField(dispMagnitudes)
+    const stressRelative = normalizeScalarField(vmValues)
+    const { angleRelative, quadNormals } = computeSurfaceNormalAngles(positions, quads)
+    const { subdivisionEdges, mainEdges } = extractQuadEdgeTopology(quads, quadNormals, vertexCount)
 
     let surfaceGeometry: BufferGeometry | null = null
     let surfaceMesh: Mesh | null = null
@@ -432,28 +901,97 @@ export function createFemOverlay(
     if (vertexCount > 0 && indices.length > 0) {
         surfaceGeometry = new BufferGeometry()
         surfaceGeometry.setAttribute('position', new BufferAttribute(deformedPosLdu, 3))
-        surfaceGeometry.setAttribute('color', new BufferAttribute(vertexColors, 3))
+        surfaceGeometry.setAttribute('color', new BufferAttribute(surfaceColorBuffer, 3))
         surfaceGeometry.setIndex(new BufferAttribute(new Uint32Array(indices), 1))
         surfaceGeometry.computeBoundingBox()
         surfaceGeometry.computeBoundingSphere()
 
-        // MeshPhongMaterial preserves flat brick shading and avoids ModelView3D MeshStandardMaterial highlight overrides.
-        const surfaceMaterial = new MeshPhongMaterial({
+        // Unlit MeshBasicMaterial with toneMapped=false preserves exact Python quad shading without diagonal triangle shadows.
+        const surfaceMaterial = new MeshBasicMaterial({
             vertexColors: true,
-            flatShading: true,
-            shininess: 14,
-            specular: 0x161616,
+            toneMapped: false,
             polygonOffset: true,
-            polygonOffsetFactor: -2,
-            polygonOffsetUnits: -2,
+            polygonOffsetFactor: -1,
+            polygonOffsetUnits: -1,
             side: FrontSide
         })
 
         surfaceMesh = new Mesh(surfaceGeometry, surfaceMaterial)
-        surfaceMesh.name = 'fem_surface_mesh'
+        surfaceMesh.name = FEM_SURFACE_MESH_NAME
+        surfaceMesh.renderOrder = 10
+        surfaceMesh.userData['isFemOverlay'] = true
         surfaceMesh.raycast = NOOP_RAYCAST
         overlayGroup.add(surfaceMesh)
     }
+
+    const subdivisionLayer = createGridLineLayer(subdivisionEdges, deformedPosLdu, {
+        name: FEM_SUBDIVISION_LINES_NAME,
+        linewidth: SUBDIVISION_LINE_WIDTH_PX,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+        renderOrder: 11
+    })
+    if (subdivisionLayer) {
+        overlayGroup.add(subdivisionLayer.mesh)
+    }
+
+    const mainGridLayer = createGridLineLayer(mainEdges, deformedPosLdu, {
+        name: FEM_MAIN_GRID_LINES_NAME,
+        linewidth: MAIN_GRID_LINE_WIDTH_PX,
+        polygonOffsetFactor: -3,
+        polygonOffsetUnits: -3,
+        renderOrder: 12
+    })
+    if (mainGridLayer) {
+        overlayGroup.add(mainGridLayer.mesh)
+    }
+
+    const scratchColor = new Color()
+    const applyColorMode = (mode: FemColorMode): void => {
+        if (mode === 'traffic') {
+            for (let v = 0; v < vertexCount; v++) {
+                const i3 = v * 3
+                const level = trafficLevels[v] ?? 'green'
+                const surfCol = level === 'red' ? TRAFFIC_RED : level === 'yellow' ? TRAFFIC_YELLOW : TRAFFIC_GREEN
+                surfaceColorBuffer[i3] = surfCol.r
+                surfaceColorBuffer[i3 + 1] = surfCol.g
+                surfaceColorBuffer[i3 + 2] = surfCol.b
+
+                const subCol = level === 'red' ? TRAFFIC_SUB_RED : level === 'yellow' ? TRAFFIC_SUB_YELLOW : TRAFFIC_SUB_GREEN
+                lineVertexColorBuffer[i3] = subCol.r
+                lineVertexColorBuffer[i3 + 1] = subCol.g
+                lineVertexColorBuffer[i3 + 2] = subCol.b
+            }
+            syncLineLayerColors(subdivisionLayer, lineVertexColorBuffer)
+            syncLineLayerColors(mainGridLayer, lineVertexColorBuffer, TRAFFIC_MAIN_LINE_COLOR)
+        } else {
+            const scalars = mode === 'stress' ? stressRelative : dispRelative
+            for (let v = 0; v < vertexCount; v++) {
+                const i3 = v * 3
+                const t = scalars[v] ?? 0
+                scratchColor.setRGB(t * 0.5, 0, (1 - t) * 0.5).convertSRGBToLinear()
+                surfaceColorBuffer[i3] = scratchColor.r
+                surfaceColorBuffer[i3 + 1] = scratchColor.g
+                surfaceColorBuffer[i3 + 2] = scratchColor.b
+
+                scratchColor.setRGB(t, angleRelative[v] ?? 0, 1 - t).convertSRGBToLinear()
+                lineVertexColorBuffer[i3] = scratchColor.r
+                lineVertexColorBuffer[i3 + 1] = scratchColor.g
+                lineVertexColorBuffer[i3 + 2] = scratchColor.b
+            }
+            syncLineLayerColors(subdivisionLayer, lineVertexColorBuffer)
+            syncLineLayerColors(mainGridLayer, lineVertexColorBuffer)
+        }
+
+        if (surfaceGeometry) {
+            const colorAttr = surfaceGeometry.getAttribute('color') as BufferAttribute | undefined
+            if (colorAttr) {
+                colorAttr.needsUpdate = true
+            }
+        }
+    }
+
+    applyColorMode(currentColorMode)
 
     const overloadedMarkers = collectOverloadedStudMarkers(result, basePosLdu, dispLdu)
     let outerMarkers: InstancedMesh | null = null
@@ -466,6 +1004,9 @@ export function createFemOverlay(
         }
         for (let i = 0; i < overloadedMarkers.length; i++) {
             const m = overloadedMarkers[i]
+            if (!m) {
+                continue
+            }
             markerMatrix.makeTranslation(
                 m.baseX + warpScale * m.dispX,
                 m.baseY + warpScale * m.dispY,
@@ -481,10 +1022,12 @@ export function createFemOverlay(
     if (overloadedMarkers.length > 0) {
         const markersGroup = new Group()
         markersGroup.name = FEM_STUD_MARKERS_GROUP_NAME
+        markersGroup.userData['isFemOverlay'] = true
 
         const outerGeo = new SphereGeometry(3.8, 14, 12)
         const outerMat = new MeshBasicMaterial({
             color: MARKER_OUTER_COLOR,
+            toneMapped: false,
             transparent: true,
             opacity: 0.92,
             depthTest: false,
@@ -494,11 +1037,13 @@ export function createFemOverlay(
         outerMarkers.name = 'fem_stud_marker_outer'
         outerMarkers.renderOrder = 50
         outerMarkers.frustumCulled = false
+        outerMarkers.userData['isFemOverlay'] = true
         outerMarkers.raycast = NOOP_RAYCAST
 
         const innerGeo = new SphereGeometry(1.9, 12, 10)
         const innerMat = new MeshBasicMaterial({
             color: MARKER_INNER_COLOR,
+            toneMapped: false,
             transparent: true,
             opacity: 1.0,
             depthTest: false,
@@ -508,6 +1053,7 @@ export function createFemOverlay(
         innerMarkers.name = 'fem_stud_marker_inner'
         innerMarkers.renderOrder = 51
         innerMarkers.frustumCulled = false
+        innerMarkers.userData['isFemOverlay'] = true
         innerMarkers.raycast = NOOP_RAYCAST
 
         updateMarkerTransforms(currentWarpScale)
@@ -681,18 +1227,19 @@ export function createFemOverlay(
                 return
             }
             currentWarpScale = Math.max(0, warpScale)
+            for (let i = 0; i < deformedPosLdu.length; i++) {
+                deformedPosLdu[i] = basePosLdu[i] + currentWarpScale * dispLdu[i]
+            }
             if (surfaceGeometry) {
                 const posAttr = surfaceGeometry.getAttribute('position') as BufferAttribute | undefined
                 if (posAttr) {
-                    const arr = posAttr.array as Float32Array
-                    for (let i = 0; i < arr.length; i++) {
-                        arr[i] = basePosLdu[i] + currentWarpScale * dispLdu[i]
-                    }
                     posAttr.needsUpdate = true
                     surfaceGeometry.computeBoundingBox()
                     surfaceGeometry.computeBoundingSphere()
                 }
             }
+            syncLineLayerPositions(subdivisionLayer, deformedPosLdu)
+            syncLineLayerPositions(mainGridLayer, deformedPosLdu)
             updateMarkerTransforms(currentWarpScale)
         },
         setGhostMode(enabled: boolean) {
@@ -709,6 +1256,13 @@ export function createFemOverlay(
             isOverlayVisible = visible
             overlayGroup.visible = visible
             syncEffectiveGhost()
+        },
+        setColorMode(colorMode: FemColorMode) {
+            if (isDisposed || currentColorMode === colorMode) {
+                return
+            }
+            currentColorMode = colorMode
+            applyColorMode(colorMode)
         },
         dispose() {
             if (isDisposed) {

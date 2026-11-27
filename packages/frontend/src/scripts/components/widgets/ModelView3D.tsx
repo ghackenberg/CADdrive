@@ -361,8 +361,10 @@ export class ModelView3D extends React.Component<Props> {
         }
         const items = Array.isArray(material) ? material : [material]
         for (const item of items) {
-            if (item && this.ownedMaterials.has(item) && !isGhostMaterial(item) && !isSharedLDrawMaterial(item)) {
-                item.dispose()
+            if (item && this.ownedMaterials.has(item)) {
+                if (!isGhostMaterial(item) && !isSharedLDrawMaterial(item) && typeof (item as { dispose?: unknown }).dispose === 'function') {
+                    item.dispose()
+                }
                 this.ownedMaterials.delete(item)
             }
         }

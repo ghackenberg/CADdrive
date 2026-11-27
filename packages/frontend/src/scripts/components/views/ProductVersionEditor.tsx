@@ -25,7 +25,6 @@ import {
     isConditionalLineMaterial,
     isConditionalLineSegments,
     isEditableModelObject,
-    isSharedLDrawMaterial,
     ldrawModelToCustomDocument,
     markSharedLDrawMaterial,
     MoveOperation,
@@ -45,7 +44,15 @@ import { LoadingView } from './Loading'
 import { UserContext } from '../../contexts/User'
 import { VersionContext } from '../../contexts/Version'
 import { COLOR_S, COLOR_X, COLOR_Y, COLOR_Z, createScene, disposeReplayGroup, serializeCustomLDrawGroup } from '../../functions/editor'
-import { FEM_OVERLAY_GROUP_NAME, getGhostBaseMaterial, isGhostMaterial, removeExistingFemOverlays, resolveNonGhostMaterial } from '../../functions/femOverlay'
+import { getGhostBaseMaterial, isGhostMaterial, markGhostMaterial, removeExistingFemOverlays, resolveNonGhostMaterial } from '../../functions/femOverlay'
+import {
+    cloneCleanEditableObject,
+    collectMaterialsIntoSet,
+    disposeTransientMaterialSlots,
+    isSelectionEmissiveSlot,
+    setPartSelectionHighlight,
+    traversePartNodes
+} from '../../functions/partClone'
 import { renderCleanPreviewBlob } from '../../functions/render'
 import { computeColor } from '../../functions/tree'
 import { useVersion } from '../../hooks/entity'
@@ -176,84 +183,35 @@ interface CopiedPartMeta {
 
 const COPIED_PART_META = new WeakMap<Object3D, CopiedPartMeta>()
 
-function isFemOverlayNode(node: Object3D | null | undefined): boolean {
-    return Boolean(node && (node.name === FEM_OVERLAY_GROUP_NAME || node.userData?.['isFemOverlay']))
-}
-
-function traversePartNodes(root: Object3D, fn: (node: Object3D) => void): void {
-    if (isFemOverlayNode(root) || root instanceof GridHelper || root instanceof BoxHelper) {
-        return
-    }
-    fn(root)
-    for (const child of root.children) {
-        traversePartNodes(child, fn)
-    }
-}
-
-function isMaterialOrArray(value: unknown): value is Material | Material[] {
-    return value instanceof Material || (Array.isArray(value) && value.length > 0 && value.every(item => item instanceof Material))
-}
-
-function collectMaterialsIntoSet(material: Material | Material[] | undefined | null, target = new Set<Material>()): Set<Material> {
-    if (!material) {
-        return target
-    }
-    const items = Array.isArray(material) ? material : [material]
-    for (const item of items) {
-        if (item) {
-            target.add(item)
+function collectProtectedEditorMaterials(availableMaterials: Material[] | undefined): Material[] {
+    const protectedSet = new Set<Material>()
+    const addMaterial = (mat: Material | Material[] | undefined | null) => {
+        if (!mat) {
+            return
+        }
+        const list = Array.isArray(mat) ? mat : [mat]
+        for (const item of list) {
+            if (item instanceof Material) {
+                protectedSet.add(item)
+            }
         }
     }
-    return target
-}
-
-function isSelectionEmissiveSlot(material: Material | undefined): boolean {
-    return Boolean(
-        material instanceof MeshStandardMaterial &&
-        !material.wireframe &&
-        !isSharedLDrawMaterial(material) &&
-        Math.abs(material.emissive.r - 0.1) < 0.01 &&
-        Math.abs(material.emissive.g - 0.1) < 0.01 &&
-        Math.abs(material.emissive.b - 0.1) < 0.01
-    )
-}
-
-function isSelectionEmissiveMaterial(material: Material | Material[] | undefined): boolean {
-    if (!material) {
-        return false
+    addMaterial(availableMaterials)
+    const loader = LDRAW_LOADER as unknown as {
+        materials?: Material[]
+        materialLibrary?: Record<string, Material>
+        missingColorMaterial?: Material
+        missingEdgeColorMaterial?: Material
+        missingConditionalEdgeColorMaterial?: Material
     }
-    const items = Array.isArray(material) ? material : [material]
-    return items.some(isSelectionEmissiveSlot)
-}
-
-function hasLDrawCodeOrSharedMaterial(material: Material | Material[] | undefined): boolean {
-    if (!material) {
-        return false
+    addMaterial(loader.materials)
+    if (loader.materialLibrary) {
+        addMaterial(Object.values(loader.materialLibrary))
     }
-    const items = Array.isArray(material) ? material : [material]
-    return items.some(
-        item => Boolean(
-            item && (
-                isSharedLDrawMaterial(item) ||
-                (item.userData?.['code'] !== undefined && item.userData?.['code'] !== null && String(item.userData['code']).length > 0)
-            )
-        )
-    )
-}
-
-function disposeTransientMaterialSlots(
-    material: Material | Material[] | undefined,
-    protectedMaterials: Set<Material>
-): void {
-    if (!material) {
-        return
-    }
-    const items = Array.isArray(material) ? material : [material]
-    for (const item of items) {
-        if (item && !protectedMaterials.has(item) && !isGhostMaterial(item) && !isSharedLDrawMaterial(item)) {
-            item.dispose()
-        }
-    }
+    addMaterial(loader.missingColorMaterial)
+    addMaterial(loader.missingEdgeColorMaterial)
+    addMaterial(loader.missingConditionalEdgeColorMaterial)
+    return Array.from(protectedSet)
 }
 
 function computePartOffset(target: Object3D | Object3D[], out: Vector3): void {
@@ -308,150 +266,6 @@ function resolveBaseMaterial(object: Object3D): Material | undefined {
     return preferred ?? fallback
 }
 
-function setPartSelectionHighlight(part: Object3D, selected: boolean): void {
-    traversePartNodes(part, object => {
-        if (!(object instanceof Mesh)) {
-            return
-        }
-        const legacyRaw = object.userData?.['originalMaterial']
-        if (object.userData && 'originalMaterial' in object.userData) {
-            if (!getOriginalMaterial(object) && isMaterialOrArray(legacyRaw) && !isGhostMaterial(legacyRaw)) {
-                if (!isSelectionEmissiveMaterial(legacyRaw)) {
-                    markSharedLDrawMaterial(legacyRaw)
-                    setOriginalMaterial(object, legacyRaw)
-                }
-            }
-            delete object.userData['originalMaterial']
-        }
-
-        const currentMaterial = object.material
-        const ghostBase = getGhostBaseMaterial(object)
-        const inGhostMode = isGhostMaterial(currentMaterial) || Boolean(ghostBase)
-
-        if (!hasStandardMaterial(currentMaterial) && !hasStandardMaterial(getOriginalMaterial(object)) && !hasStandardMaterial(ghostBase)) {
-            return
-        }
-
-        let original = getOriginalMaterial(object)
-        if (!original || isGhostMaterial(original)) {
-            const candidate = resolveNonGhostMaterial(object)
-            if (candidate && !isGhostMaterial(candidate) && !isSelectionEmissiveMaterial(candidate)) {
-                markSharedLDrawMaterial(candidate)
-                setOriginalMaterial(object, candidate)
-                original = candidate
-            }
-        }
-
-        const base = (original && !isGhostMaterial(original)) ? original : resolveNonGhostMaterial(object)
-        if (selected) {
-            if (!base) {
-                return
-            }
-            const protectedMats = collectMaterialsIntoSet(original)
-            collectMaterialsIntoSet(ghostBase, protectedMats)
-            collectMaterialsIntoSet(base, protectedMats)
-
-            const currentItems = Array.isArray(currentMaterial) ? currentMaterial : [currentMaterial]
-            const canMutateInPlace =
-                !inGhostMode &&
-                currentItems.length > 0 &&
-                currentItems.every(
-                    item => Boolean(item) && !protectedMats.has(item) && !isGhostMaterial(item) && !isSharedLDrawMaterial(item)
-                )
-
-            if (canMutateInPlace) {
-                for (const item of currentItems) {
-                    if (item instanceof MeshStandardMaterial && !item.wireframe) {
-                        item.emissive.setScalar(0.1)
-                    }
-                }
-                return
-            }
-
-            const cloneForSelection = (slot: Material): Material => {
-                if (slot instanceof MeshStandardMaterial && !slot.wireframe) {
-                    const cloned = slot.clone()
-                    cloned.emissive.setScalar(0.1)
-                    if (inGhostMode) {
-                        cloned.transparent = true
-                        cloned.opacity = 0.1
-                        cloned.depthWrite = false
-                    }
-                    cloned.needsUpdate = true
-                    return cloned
-                }
-                if (inGhostMode) {
-                    const cloned = slot.clone()
-                    cloned.transparent = true
-                    cloned.opacity = 0.1
-                    cloned.depthWrite = false
-                    cloned.needsUpdate = true
-                    return cloned
-                }
-                return slot
-            }
-
-            const expectedGhostLen = inGhostMode
-                ? (Array.isArray(currentMaterial) ? currentMaterial.length : (Array.isArray(ghostBase) ? ghostBase.length : 0))
-                : 0
-            const nextMaterial = Array.isArray(base)
-                ? base.map(cloneForSelection)
-                : expectedGhostLen > 0
-                    ? Array.from({ length: expectedGhostLen }, () => cloneForSelection(base))
-                    : cloneForSelection(base)
-            const keepProtected = collectMaterialsIntoSet(nextMaterial, new Set(protectedMats))
-            disposeTransientMaterialSlots(currentMaterial, keepProtected)
-            object.material = nextMaterial
-        } else if (inGhostMode) {
-            if (isGhostMaterial(currentMaterial) && !isSelectionEmissiveMaterial(currentMaterial)) {
-                return
-            }
-            if (!base) {
-                return
-            }
-            const cloneNonEmissiveGhost = (slot: Material): Material => {
-                const cloned = slot.clone()
-                if (cloned instanceof MeshStandardMaterial) {
-                    cloned.emissive.setScalar(0)
-                }
-                cloned.transparent = true
-                cloned.opacity = 0.1
-                cloned.depthWrite = false
-                cloned.needsUpdate = true
-                return cloned
-            }
-            const expectedGhostLen = Array.isArray(currentMaterial)
-                ? currentMaterial.length
-                : (Array.isArray(ghostBase) ? ghostBase.length : 0)
-            const nextMaterial = Array.isArray(base)
-                ? base.map(cloneNonEmissiveGhost)
-                : expectedGhostLen > 0
-                    ? Array.from({ length: expectedGhostLen }, () => cloneNonEmissiveGhost(base))
-                    : cloneNonEmissiveGhost(base)
-            const protectedMats = collectMaterialsIntoSet(original)
-            collectMaterialsIntoSet(ghostBase, protectedMats)
-            collectMaterialsIntoSet(base, protectedMats)
-            collectMaterialsIntoSet(nextMaterial, protectedMats)
-            disposeTransientMaterialSlots(currentMaterial, protectedMats)
-            object.material = nextMaterial
-        } else if (original && !isGhostMaterial(original)) {
-            if (currentMaterial !== original) {
-                const protectedMats = collectMaterialsIntoSet(original)
-                collectMaterialsIntoSet(ghostBase, protectedMats)
-                disposeTransientMaterialSlots(currentMaterial, protectedMats)
-                object.material = original
-            }
-        } else {
-            const currentItems = Array.isArray(currentMaterial) ? currentMaterial : [currentMaterial]
-            for (const item of currentItems) {
-                if (item instanceof MeshStandardMaterial && !isSharedLDrawMaterial(item)) {
-                    item.emissive.setScalar(0)
-                }
-            }
-        }
-    })
-}
-
 function hasSelectionHighlight(part: Object3D): boolean {
     let highlighted = false
     traversePartNodes(part, object => {
@@ -464,90 +278,6 @@ function hasSelectionHighlight(part: Object3D): boolean {
         }
     })
     return highlighted
-}
-
-function sanitizeCleanMaterial(
-    src: Mesh | LineSegments,
-    fallback: Material | Material[]
-): Material | Material[] {
-    const weakOrig = getOriginalMaterial(src)
-    if (weakOrig && !isGhostMaterial(weakOrig) && !isSelectionEmissiveMaterial(weakOrig)) {
-        return weakOrig
-    }
-    const nonGhost = resolveNonGhostMaterial(src)
-    const candidate = (nonGhost && !isGhostMaterial(nonGhost)) ? nonGhost : fallback
-
-    const sanitizeSingle = (slot: Material): Material => {
-        if (isGhostMaterial(slot)) {
-            const clean = slot.clone()
-            clean.transparent = false
-            clean.opacity = 1
-            clean.depthWrite = true
-            if (isConditionalLineMaterial(clean)) {
-                const uniforms = (clean as unknown as { uniforms?: Record<string, { value?: unknown }> }).uniforms
-                if (uniforms?.['opacity']) {
-                    uniforms['opacity'].value = 1
-                }
-            }
-            clean.needsUpdate = true
-            return clean
-        }
-        if (src instanceof Mesh && isSelectionEmissiveSlot(slot)) {
-            const clean = slot.clone()
-            if (clean instanceof MeshStandardMaterial) {
-                clean.emissive.setScalar(0)
-            }
-            return clean
-        }
-        return slot
-    }
-
-    return Array.isArray(candidate) ? candidate.map(sanitizeSingle) : sanitizeSingle(candidate)
-}
-
-function cloneCleanEditableObject(source: Object3D, regenerateIds: boolean): Object3D {
-    const cloned = source.clone(true)
-
-    const syncNode = (src: Object3D, dst: Object3D): void => {
-        if (dst.userData && 'originalMaterial' in dst.userData) {
-            delete dst.userData['originalMaterial']
-        }
-        if (regenerateIds && (dst === cloned || Boolean(src.userData?.['id']))) {
-            dst.userData['id'] = shortid()
-        }
-        if (dst instanceof Mesh || dst instanceof LineSegments) {
-            const srcNode = src as Mesh | LineSegments
-            const cleanMat = sanitizeCleanMaterial(srcNode, dst.material)
-            dst.material = cleanMat
-            if (!isGhostMaterial(cleanMat) && hasLDrawCodeOrSharedMaterial(cleanMat)) {
-                markSharedLDrawMaterial(cleanMat)
-                setOriginalMaterial(dst, cleanMat)
-            } else {
-                const weakOrig = getOriginalMaterial(srcNode)
-                if (weakOrig && !isGhostMaterial(weakOrig) && !isSelectionEmissiveMaterial(weakOrig)) {
-                    markSharedLDrawMaterial(weakOrig)
-                    setOriginalMaterial(dst, weakOrig)
-                }
-            }
-        }
-        for (let i = dst.children.length - 1; i >= 0; i--) {
-            const dstChild = dst.children[i]
-            const srcChild = src.children[i]
-            if (!dstChild) {
-                continue
-            }
-            if (isFemOverlayNode(dstChild)) {
-                dst.remove(dstChild)
-                continue
-            }
-            if (srcChild) {
-                syncNode(srcChild, dstChild)
-            }
-        }
-    }
-
-    syncNode(source, cloned)
-    return cloned
 }
 
 function buildGraphProxyTree(sourceModel: Group | undefined): Group | undefined {
@@ -955,7 +685,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
 
             updateSelectionState(undefined, [])
             for (const prevCopied of copiedPartsRef.current) {
-                disposeObjectResources(prevCopied, availableMaterialsRef.current)
+                disposeObjectResources(prevCopied, collectProtectedEditorMaterials(availableMaterialsRef.current))
             }
             copiedPartsRef.current = []
             partDragActiveRef.current = false
@@ -1146,13 +876,13 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             const pending = pendingNewDragRef.current
             pendingNewDragRef.current = null
             if (pending?.part && !isPartInsertedRef.current) {
-                disposeObjectResources(pending.part, availableMaterialsRef.current)
+                disposeObjectResources(pending.part, collectProtectedEditorMaterials(availableMaterialsRef.current))
             }
             isPartCreateRef.current = false
             isPartInsertedRef.current = false
             partDragActiveRef.current = false
             for (const prevCopied of copiedPartsRef.current) {
-                disposeObjectResources(prevCopied, availableMaterialsRef.current)
+                disposeObjectResources(prevCopied, collectProtectedEditorMaterials(availableMaterialsRef.current))
             }
             copiedPartsRef.current = []
         }
@@ -1428,12 +1158,12 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             const pending = pendingNewDragRef.current
             pendingNewDragRef.current = null
             if (pending?.part && !isPartInsertedRef.current) {
-                disposeObjectResources(pending.part, availableMaterialsRef.current)
+                disposeObjectResources(pending.part, collectProtectedEditorMaterials(availableMaterialsRef.current))
             }
             if (isPartInsertedRef.current && modelRef.current) {
                 for (const part of selectionRef.current.parts) {
                     (part.parent || modelRef.current).remove(part)
-                    disposeObjectResources(part, availableMaterialsRef.current)
+                    disposeObjectResources(part, collectProtectedEditorMaterials(availableMaterialsRef.current))
                 }
             }
             isPartCreateRef.current = false
@@ -1458,7 +1188,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
 
         const previousPending = pendingNewDragRef.current
         if (previousPending?.part && !isPartInsertedRef.current) {
-            disposeObjectResources(previousPending.part, availableMaterialsRef.current)
+            disposeObjectResources(previousPending.part, collectProtectedEditorMaterials(availableMaterialsRef.current))
         }
 
         const token = ++dragCreateTokenRef.current
@@ -1479,11 +1209,11 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         parseLDrawModel(file, `1 ${colorCode} 0 0 0 1 0 0 0 1 0 0 0 1 ${file}`, undefined, false).then(parsedGroup => {
             const activePending = pendingNewDragRef.current
             if (dragCreateTokenRef.current !== token || !isPartCreateRef.current || !activePending || activePending.token !== token) {
-                disposeObjectResources(parsedGroup, availableMaterialsRef.current)
+                disposeObjectResources(parsedGroup, collectProtectedEditorMaterials(availableMaterialsRef.current))
                 return
             }
             const newPart = instantiateWrappedPart(parsedGroup, shortid(), file)
-            disposeObjectResources(parsedGroup, availableMaterialsRef.current)
+            disposeObjectResources(parsedGroup, collectProtectedEditorMaterials(availableMaterialsRef.current))
             if (!newPart) {
                 isPartCreateRef.current = false
                 isPartInsertedRef.current = false
@@ -1652,11 +1382,11 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
 
         void parseLDrawModel(file, `1 ${colorCode} 0 0 0 1 0 0 0 1 0 0 0 1 ${file}`, undefined, false).then(parsedGroup => {
             if (modelRef.current !== activeModel) {
-                disposeObjectResources(parsedGroup, availableMaterialsRef.current)
+                disposeObjectResources(parsedGroup, collectProtectedEditorMaterials(availableMaterialsRef.current))
                 return
             }
             const newPart = instantiateWrappedPart(parsedGroup, shortid(), file)
-            disposeObjectResources(parsedGroup, availableMaterialsRef.current)
+            disposeObjectResources(parsedGroup, collectProtectedEditorMaterials(availableMaterialsRef.current))
             if (!newPart) {
                 partErrorRef.current = true
                 setLoadError(`Failed to place part ${file}: Part geometry is empty`)
@@ -1964,6 +1694,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                         cloned.transparent = true
                         cloned.opacity = 0.1
                         cloned.depthWrite = false
+                        markGhostMaterial(cloned)
                         cloned.needsUpdate = true
                         return cloned
                     }
@@ -2010,6 +1741,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                                 uniforms['opacity'].value = 0.38
                             }
                         }
+                        markGhostMaterial(cloned)
                         cloned.needsUpdate = true
                         return cloned
                     }
@@ -2046,7 +1778,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         }
         const modelInv = activeModel ? new Matrix4().copy(activeModel.matrixWorld).invert() : null
         for (const prevCopied of copiedPartsRef.current) {
-            disposeObjectResources(prevCopied, availableMaterialsRef.current)
+            disposeObjectResources(prevCopied, collectProtectedEditorMaterials(availableMaterialsRef.current))
         }
 
         const clones: Object3D[] = []
@@ -2205,7 +1937,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             rotations.push(part.rotation.clone())
             snapshots.push(snapshot)
             parentIds.push(snapshot.parentId)
-            disposeObjectResources(part, availableMaterialsRef.current)
+            disposeObjectResources(part, collectProtectedEditorMaterials(availableMaterialsRef.current))
         }
 
         updateSelectionState(undefined, [])

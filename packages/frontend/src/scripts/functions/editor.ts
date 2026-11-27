@@ -236,9 +236,9 @@ function buildSharedMaterialSet(sharedMaterials: Material[]): Set<Material> {
 function collectLocalProtectedMaterials(object: Object3D, globalShared: Set<Material>): Set<Material> {
         const local = new Set<Material>(globalShared)
         collectMaterialWithEdges(getOriginalMaterial(object), local)
-        const legacy = object.userData?.['originalMaterial'] as Material | Material[] | undefined
+        const legacy = object.userData?.['originalMaterial']
         if (legacy instanceof Material || Array.isArray(legacy)) {
-                collectMaterialWithEdges(legacy, local)
+                collectMaterialWithEdges(legacy as Material | Material[], local)
         }
         return local
 }
@@ -261,10 +261,10 @@ export function disposeTransientMaterials(root: Object3D, sharedMaterials: Mater
                                         continue
                                 }
                                 if (object instanceof Mesh) {
-                                        if (item instanceof MeshStandardMaterial) {
+                                        if (item instanceof MeshStandardMaterial && typeof item.dispose === 'function') {
                                                 item.dispose()
                                         }
-                                } else if (item instanceof LineBasicMaterial || isConditionalLineMaterial(item)) {
+                                } else if ((item instanceof LineBasicMaterial || isConditionalLineMaterial(item)) && typeof item.dispose === 'function') {
                                         item.dispose()
                                 }
                         }
@@ -282,22 +282,31 @@ export function disposeReplayGroup(root: Object3D, sharedMaterials: Material[]):
         root.traverse(object => {
                 if (object instanceof Mesh || object instanceof LineSegments) {
                         const geometry = object.geometry
-                        if (geometry && !isSharedLDrawGeometry(geometry)) {
+                        if (geometry && !isSharedLDrawGeometry(geometry) && typeof (geometry as { dispose?: unknown }).dispose === 'function') {
                                 geometry.dispose()
                         }
                         if (object instanceof GridHelper || object instanceof BoxHelper) {
                                 const mat = object.material
                                 if (Array.isArray(mat)) {
-                                        mat.forEach(item => item?.dispose())
-                                } else {
-                                        mat?.dispose()
+                                        mat.forEach(item => {
+                                                if (item && typeof (item as { dispose?: unknown }).dispose === 'function') {
+                                                        item.dispose()
+                                                }
+                                        })
+                                } else if (mat && typeof (mat as { dispose?: unknown }).dispose === 'function') {
+                                        mat.dispose()
                                 }
                         } else if (object instanceof Mesh) {
                                 const localProtected = collectLocalProtectedMaterials(object, sharedSet)
                                 const mat = object.material
                                 const items = Array.isArray(mat) ? mat : [mat]
                                 for (const item of items) {
-                                        if (item && !localProtected.has(item) && !isSharedLDrawMaterial(item)) {
+                                        if (
+                                                item &&
+                                                !localProtected.has(item) &&
+                                                !isSharedLDrawMaterial(item) &&
+                                                typeof (item as { dispose?: unknown }).dispose === 'function'
+                                        ) {
                                                 item.dispose()
                                         }
                                 }

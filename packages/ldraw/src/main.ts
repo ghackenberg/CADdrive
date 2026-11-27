@@ -101,13 +101,20 @@ export function hasStandardMaterial(material: Material | Material[] | undefined)
         : material instanceof MeshStandardMaterial
 }
 
+function safeDispose(resource: unknown): void {
+    if (resource && typeof (resource as { dispose?: unknown }).dispose === 'function') {
+        const disposable = resource as { dispose: () => void }
+        disposable.dispose()
+    }
+}
+
 function collectMaterialSet(mat: Material | Material[] | undefined, target = new Set<Material>()): Set<Material> {
     if (!mat) {
         return target
     }
     const items = Array.isArray(mat) ? mat : [mat]
     for (const item of items) {
-        if (item) {
+        if (item instanceof Material) {
             target.add(item)
         }
     }
@@ -130,7 +137,7 @@ function addMaterialAndEdgesToTarget(mat: Material | Material[] | undefined, int
     }
     const items = Array.isArray(mat) ? mat : [mat]
     for (const item of items) {
-        if (!item) {
+        if (!(item instanceof Material)) {
             continue
         }
         record(item)
@@ -359,6 +366,35 @@ export function wrapPartGroup(group: Group, partName?: string, id?: string): Gro
     return group
 }
 
+function hasValidMaterialSlot(material: unknown): material is Material | Material[] {
+    if (material instanceof Material) {
+        return true
+    }
+    return Array.isArray(material) && material.length > 0 && material.some(item => item instanceof Material)
+}
+
+function syncWrappedPartResources(src: Object3D, dst: Object3D): void {
+    if (dst.userData && 'originalMaterial' in dst.userData) {
+        delete dst.userData['originalMaterial']
+    }
+    if (dst instanceof Mesh || dst instanceof LineSegments) {
+        const orig = getOriginalMaterial(src)
+        if (orig) {
+            setOriginalMaterial(dst, orig)
+        } else if (hasValidMaterialSlot(dst.material)) {
+            setOriginalMaterial(dst, dst.material)
+        }
+    }
+    const count = Math.min(src.children.length, dst.children.length)
+    for (let i = 0; i < count; i++) {
+        const srcChild = src.children[i]
+        const dstChild = dst.children[i]
+        if (srcChild && dstChild) {
+            syncWrappedPartResources(srcChild, dstChild)
+        }
+    }
+}
+
 export function instantiateWrappedPart(parsedGroup: Group, id: string, partName?: string): Group | undefined {
     wrapPartGroup(parsedGroup, partName)
     if (parsedGroup.children.length === 0) {
@@ -369,22 +405,28 @@ export function instantiateWrappedPart(parsedGroup: Group, id: string, partName?
         const onlyChild = parsedGroup.children[0]
         if (onlyChild instanceof Group) {
             copy = onlyChild.clone(true)
+            syncWrappedPartResources(onlyChild, copy)
         } else {
             copy = new Group()
             if (onlyChild) {
-                copy.add(onlyChild.clone(true))
+                const clonedChild = onlyChild.clone(true)
+                syncWrappedPartResources(onlyChild, clonedChild)
+                copy.add(clonedChild)
             }
         }
     } else {
         copy = new Group()
         for (const child of parsedGroup.children) {
-            copy.add(child.clone(true))
+            const clonedChild = child.clone(true)
+            syncWrappedPartResources(child, clonedChild)
+            copy.add(clonedChild)
         }
     }
     if (!copy.name && partName) {
         copy.name = partName
     }
     copy.userData['id'] = id
+    markSharedLDrawResources(copy)
     return copy
 }
 
@@ -423,12 +465,15 @@ export function applyStandardMaterial(mesh: Mesh, baseMaterial: Material | Mater
     markSharedLDrawMaterial(baseMaterial)
 
     const cloneSingle = (mat: Material): MeshStandardMaterial => {
+        if (!(mat instanceof Material)) {
+            throw new Error('Material type not supported')
+        }
         const cloned = mat.clone()
         if (cloned instanceof MeshStandardMaterial) {
             cloned.emissive.setScalar(emissiveScalar)
             return cloned
         }
-        cloned.dispose()
+        safeDispose(cloned)
         throw new Error('Material type not supported')
     }
 
@@ -444,7 +489,7 @@ export function applyStandardMaterial(mesh: Mesh, baseMaterial: Material | Mater
             }
         } catch (error) {
             for (const created of clonedList) {
-                created.dispose()
+                safeDispose(created)
             }
             throw error
         }
@@ -457,7 +502,7 @@ export function applyStandardMaterial(mesh: Mesh, baseMaterial: Material | Mater
         const previousList = Array.isArray(previous) ? previous : [previous]
         for (const item of previousList) {
             if (item && !protectedMaterials.has(item) && !isSharedLDrawMaterial(item)) {
-                item.dispose()
+                safeDispose(item)
             }
         }
     }
@@ -496,18 +541,21 @@ export function disposeObjectResources(root: Object3D, sharedMaterials?: Materia
         if (object instanceof Mesh || object instanceof LineSegments) {
             const geometry = object.geometry
             if (geometry && !isSharedLDrawGeometry(geometry)) {
-                geometry.dispose()
+                safeDispose(geometry)
             }
 
             const localProtected = new Set<Material>(globalProtected)
             addMaterialAndEdgesToTarget(getOriginalMaterial(object), localProtected)
-            addMaterialAndEdgesToTarget(object.userData?.['originalMaterial'] as Material | Material[] | undefined, localProtected)
+            const legacyOrig = object.userData?.['originalMaterial']
+            if (legacyOrig instanceof Material || (Array.isArray(legacyOrig) && legacyOrig.some(m => m instanceof Material))) {
+                addMaterialAndEdgesToTarget(legacyOrig as Material | Material[], localProtected)
+            }
 
             const mat = object.material
             const matList = Array.isArray(mat) ? mat : [mat]
             for (const item of matList) {
                 if (item && !localProtected.has(item) && !isSharedLDrawMaterial(item)) {
-                    item.dispose()
+                    safeDispose(item)
                 }
             }
         }
@@ -571,7 +619,7 @@ export function unselectbyId(model: Group, id: string[]): void {
                 const currentList = Array.isArray(object.material) ? object.material : [object.material]
                 for (const mat of currentList) {
                     if (mat && !originalSet.has(mat) && !isSharedLDrawMaterial(mat)) {
-                        mat.dispose()
+                        safeDispose(mat)
                     }
                 }
                 object.material = original
@@ -653,11 +701,11 @@ export function updateGrid(model: Group): void {
         const child = model.children[i]
         if (child instanceof GridHelper) {
             model.remove(child)
-            child.geometry?.dispose()
+            safeDispose(child.geometry)
             if (Array.isArray(child.material)) {
-                child.material.forEach(mat => mat.dispose())
+                child.material.forEach(mat => safeDispose(mat))
             } else {
-                child.material?.dispose()
+                safeDispose(child.material)
             }
         }
     }

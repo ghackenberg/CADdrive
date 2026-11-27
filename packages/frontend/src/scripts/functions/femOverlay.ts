@@ -158,13 +158,20 @@ function materialsMatch(a: unknown, b: unknown): boolean {
     return false
 }
 
+function hasValidMaterialSlot(material: unknown): material is Material | Material[] {
+    if (material instanceof Material) {
+        return true
+    }
+    return Array.isArray(material) && material.length > 0 && material.some(item => item instanceof Material)
+}
+
 function collectMaterialsIntoSet(material: Material | Material[] | undefined | null, target = new Set<Material>()): Set<Material> {
     if (!material) {
         return target
     }
     const items = Array.isArray(material) ? material : [material]
     for (const item of items) {
-        if (item) {
+        if (item instanceof Material) {
             target.add(item)
         }
     }
@@ -221,6 +228,18 @@ function isGhostCloneMaterial(material: Material | Material[], expectedGhost: Ma
             (!prevItem || Math.abs(prevItem.opacity - ghostItem.opacity) > 1e-4 || prevItem.depthWrite !== false)
         )
     })
+}
+
+export function markGhostMaterial(material: Material | Material[] | null | undefined): void {
+    if (!material) {
+        return
+    }
+    const items = Array.isArray(material) ? material : [material]
+    for (const item of items) {
+        if (item instanceof Material) {
+            GHOST_MATERIALS.add(item)
+        }
+    }
 }
 
 export function isGhostMaterial(material: Material | Material[] | null | undefined): boolean {
@@ -301,7 +320,12 @@ function disposeMaterialOrList(material: Material | Material[] | undefined, prot
     }
     const items = Array.isArray(material) ? material : [material]
     for (const item of items) {
-        if (item && !protectedMaterials?.has(item) && !isSharedLDrawMaterial(item)) {
+        if (
+            item &&
+            !protectedMaterials?.has(item) &&
+            !isSharedLDrawMaterial(item) &&
+            typeof (item as { dispose?: unknown }).dispose === 'function'
+        ) {
             item.dispose()
         }
     }
@@ -310,16 +334,23 @@ function disposeMaterialOrList(material: Material | Material[] | undefined, prot
 function disposeOverlayObjectTree(root: Object3D): void {
     root.traverse(obj => {
         if (isLineSegments2Object(obj)) {
-            obj.geometry?.dispose()
+            if (typeof (obj.geometry as { dispose?: unknown } | undefined)?.dispose === 'function') {
+                obj.geometry.dispose()
+            }
             disposeMaterialOrList(obj.material)
         } else if (obj instanceof Mesh || obj instanceof LineSegments) {
-            obj.geometry?.dispose()
+            if (typeof (obj.geometry as { dispose?: unknown } | undefined)?.dispose === 'function') {
+                obj.geometry.dispose()
+            }
             disposeMaterialOrList(obj.material)
         }
     })
 }
 
 function cloneGhostMaterial(material: Material, isLine: boolean): Material {
+    if (!(material instanceof Material)) {
+        return material
+    }
     const cloned = material.clone()
     const targetOpacity = isLine ? GHOST_LINE_OPACITY : GHOST_MESH_OPACITY
     cloned.transparent = true
@@ -1100,6 +1131,9 @@ export function createFemOverlay(
                     const currentMats = Array.isArray(ghostDerivedMat) ? ghostDerivedMat : [ghostDerivedMat]
                     const hasEmissive = isSelectionEmissiveMaterial(ghostDerivedMat)
                     const restoreSingle = (baseItem: Material, idx: number): Material => {
+                        if (!(baseItem instanceof Material)) {
+                            return baseItem
+                        }
                         if (!hasEmissive) {
                             return baseItem
                         }
@@ -1115,17 +1149,13 @@ export function createFemOverlay(
                         : restoreSingle(trueBase, 0)
 
                     setOriginalMaterial(obj, trueBase)
-                    if (legacyMatchesGhost && obj.userData) {
-                        if (hasEmissive) {
-                            obj.userData['originalMaterial'] = trueBase
-                        } else {
-                            delete obj.userData['originalMaterial']
-                        }
+                    if (obj.userData && 'originalMaterial' in obj.userData) {
+                        delete obj.userData['originalMaterial']
                     }
                     obj.material = restored
                 } else {
                     obj.material = trueBase
-                    if (legacyMatchesGhost && obj.userData) {
+                    if (obj.userData && 'originalMaterial' in obj.userData) {
                         delete obj.userData['originalMaterial']
                     }
                 }
@@ -1138,14 +1168,15 @@ export function createFemOverlay(
                     }
                 }
             } else {
-                if (legacyMatchesGhost && obj.userData) {
-                    delete obj.userData['originalMaterial']
-                } else if (isMaterialOrArray(legacyOrig) && !isGhostMaterial(legacyOrig)) {
+                if (isMaterialOrArray(legacyOrig) && !isGhostMaterial(legacyOrig)) {
                     const weakOrig = getOriginalMaterial(obj)
                     if (weakOrig !== legacyOrig) {
                         markSharedLDrawMaterial(legacyOrig)
                         setOriginalMaterial(obj, legacyOrig)
                     }
+                }
+                if (obj.userData && 'originalMaterial' in obj.userData) {
+                    delete obj.userData['originalMaterial']
                 }
             }
 
@@ -1183,8 +1214,10 @@ export function createFemOverlay(
                         if (isMaterialOrArray(legacyOrig) && !isGhostMaterial(legacyOrig)) {
                             markSharedLDrawMaterial(legacyOrig)
                             setOriginalMaterial(node, legacyOrig)
-                        } else if (!isGhostMaterial(prev) && hasLDrawMaterialCode(prev) && !isSelectionEmissiveMaterial(prev)) {
-                            markSharedLDrawMaterial(prev)
+                        } else if (!isGhostMaterial(prev) && !isSelectionEmissiveMaterial(prev) && hasValidMaterialSlot(prev)) {
+                            if (hasLDrawMaterialCode(prev)) {
+                                markSharedLDrawMaterial(prev)
+                            }
                             setOriginalMaterial(node, prev)
                         }
                     }
@@ -1197,8 +1230,10 @@ export function createFemOverlay(
                     const current = node.material
                     if (isConditionalLineSegments(node) || hasGhostableLineMaterial(current)) {
                         const prev = isGhostMaterial(current) ? (resolveNonGhostMaterial(node) ?? current) : current
-                        if (!getOriginalMaterial(node) && !isGhostMaterial(prev) && hasLDrawMaterialCode(prev)) {
-                            markSharedLDrawMaterial(prev)
+                        if (!getOriginalMaterial(node) && !isGhostMaterial(prev) && hasValidMaterialSlot(prev)) {
+                            if (hasLDrawMaterialCode(prev)) {
+                                markSharedLDrawMaterial(prev)
+                            }
                             setOriginalMaterial(node, prev)
                         }
                         const ghost = cloneGhostMaterialOrList(prev, true)

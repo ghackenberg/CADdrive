@@ -10,6 +10,7 @@
     },
     "include": [
         "src/scripts/functions/femOverlay.ts",
+        "src/scripts/functions/partClone.ts",
         "src/scripts/hooks/useFemSimulation.ts",
         "src/scripts/femWorker.ts",
         "test/**/*.ts",

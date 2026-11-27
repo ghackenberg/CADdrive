@@ -156,6 +156,9 @@ function resolveCleanMaterialForNode(
     const candidate = nonGhostWeak ?? nonGhostLegacy ?? nonGhostPrev ?? src.material
 
     const sanitizeSingle = (mat: Material): Material => {
+        if (!(mat instanceof Material)) {
+            return mat
+        }
         if (isGhostMaterial(mat)) {
             const cleanClone = mat.clone()
             cleanClone.transparent = false
@@ -228,7 +231,9 @@ export async function renderCleanPreviewBlob(sourceGroup: Group, width = 1000, h
     }
     if (previewGroup.children.length === 0) {
         for (const mat of transientMaterials) {
-            mat.dispose()
+            if (typeof (mat as { dispose?: unknown }).dispose === 'function') {
+                mat.dispose()
+            }
         }
         return null
     }
@@ -244,7 +249,9 @@ export async function renderCleanPreviewBlob(sourceGroup: Group, width = 1000, h
         }
         disposeTransientMaterials(previewGroup, Array.from(borrowedMaterials))
         for (const mat of transientMaterials) {
-            mat.dispose()
+            if (typeof (mat as { dispose?: unknown }).dispose === 'function') {
+                mat.dispose()
+            }
         }
         previewGroup.clear()
     }

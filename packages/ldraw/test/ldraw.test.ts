@@ -1,7 +1,7 @@
 import * as assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { Box3, BoxGeometry, BoxHelper, BufferGeometry, Euler, Group, LineBasicMaterial, LineSegments, Material, Mesh, MeshStandardMaterial, Quaternion, ShaderMaterial, Vector3 } from 'three'
+import { Box3, BoxGeometry, BoxHelper, BufferGeometry, Euler, GridHelper, Group, LineBasicMaterial, LineSegments, Material, Mesh, MeshStandardMaterial, Quaternion, ShaderMaterial, Vector3 } from 'three'
 import type { LDrawLoader } from 'three/examples/jsm/loaders/LDrawLoader'
 
 import {
@@ -32,10 +32,12 @@ import {
     getOriginalMaterial,
     getVersionColorHSL,
     InsertOperation,
+    instantiateWrappedPart,
     isConditionalLineSegments,
     isCustomLDrawDocument,
     isEditableModelObject,
     isSharedLDrawGeometry,
+    isSharedLDrawMaterial,
     ldrawModelToCustomDocument,
     MoveOperation,
     moveMergeStep,
@@ -58,6 +60,7 @@ import {
     toggleMergeStep,
     unselectbyId,
     updateBox,
+    updateGrid,
     updateUvrFeatureConstraints,
     upsertUvrConfiguration,
     upsertUvrGlobalConstraint,
@@ -1174,4 +1177,101 @@ test('updateBox computes accurate world bounding box on unrendered parent transf
     assert.ok(Math.abs(localCenter.x - 10) < 1e-4, `expected local x near 10, got ${localCenter.x}`)
     assert.ok(Math.abs(localCenter.z - 30) < 1e-4, `expected local z near 30, got ${localCenter.z}`)
     assert.ok(Math.abs(worldCenter.z + 30) < 1e-4, `expected world z near -30, got ${worldCenter.z}`)
+})
+
+test('disposeObjectResources, unselectbyId and updateGrid tolerate plain-object userData.originalMaterial and non-Material slots without throwing', () => {
+    const model = new Group()
+    const part = new Group()
+    part.name = '3001.dat'
+    part.userData['id'] = 'p-corrupt'
+
+    const mat4 = new MeshStandardMaterial({ color: 0xcc0000 })
+    const lineMat = new LineBasicMaterial({ color: 0x111111 })
+    const meshGeo = new BoxGeometry(10, 10, 10)
+    const lineGeo = new BufferGeometry()
+    const mesh = new Mesh(meshGeo, [mat4, '16' as unknown as Material, { uuid: 'plain-slot' } as unknown as Material])
+    mesh.userData['originalMaterial'] = { uuid: 'stale-json', type: 'MeshStandardMaterial' }
+    const lines = new LineSegments(lineGeo, lineMat)
+    lines.userData['originalMaterial'] = [{ uuid: 'stale-line' }]
+    part.add(mesh, lines)
+    model.add(part)
+
+    // select + unselect with stale/plain material entries must not throw "dispose is not a function"
+    assert.doesNotThrow(() => {
+        unselectbyId(model, ['p-corrupt'])
+    })
+
+    // updateGrid with a GridHelper containing a non-disposable slot must not throw
+    const badGrid = new GridHelper(10, 10)
+    const badGridMutable = badGrid as unknown as { geometry: unknown; material: unknown }
+    badGridMutable.geometry = { broken: true }
+    badGridMutable.material = [{ broken: true }, '16']
+    model.add(badGrid)
+    assert.doesNotThrow(() => {
+        updateGrid(model)
+    })
+
+    // disposeObjectResources must tolerate plain-object userData.originalMaterial and non-Material slots
+    assert.doesNotThrow(() => {
+        disposeObjectResources(part)
+    })
+})
+
+test('instantiateWrappedPart preserves shared resources and ORIGINAL_MATERIALS across clone and disposeObjectResources', () => {
+    const parsedGroup = new Group()
+    const brickGeo = new BoxGeometry(20, 24, 40)
+    const edgeGeo = new BufferGeometry()
+    const condGeo = new BufferGeometry()
+
+    const mat4 = new MeshStandardMaterial({ color: 0xc91a09 })
+    mat4.userData['code'] = '4'
+    const directMat = new MeshStandardMaterial({ color: 0xff8800 })
+    directMat.userData['code'] = '-1'
+    const missingColorMat = new MeshStandardMaterial({ color: 0xeeeeee })
+    const edgeMat = new LineBasicMaterial({ color: 0x000000 })
+    const condMat = new ShaderMaterial()
+    const condMatFlag = condMat as unknown as { isLDrawConditionalLineMaterial: boolean }
+    condMatFlag.isLDrawConditionalLineMaterial = true
+
+    let meshGeoDisposed = 0
+    let missingMatDisposed = 0
+    let directMatDisposed = 0
+    const origGeoDispose = brickGeo.dispose.bind(brickGeo)
+    brickGeo.dispose = () => {
+        meshGeoDisposed += 1
+        origGeoDispose()
+    }
+    const origMissingDispose = missingColorMat.dispose.bind(missingColorMat)
+    missingColorMat.dispose = () => {
+        missingMatDisposed += 1
+        origMissingDispose()
+    }
+    const origDirectDispose = directMat.dispose.bind(directMat)
+    directMat.dispose = () => {
+        directMatDisposed += 1
+        origDirectDispose()
+    }
+
+    const mesh = new Mesh(brickGeo, [mat4, directMat, missingColorMat])
+    const edges = new LineSegments(edgeGeo, edgeMat)
+    const condEdges = new LineSegments(condGeo, condMat)
+    const condEdgesFlag = condEdges as unknown as { isConditionalLine: boolean }
+    condEdgesFlag.isConditionalLine = true
+    parsedGroup.add(mesh, edges, condEdges)
+
+    const instantiated = instantiateWrappedPart(parsedGroup, 'inst-1', '3001.dat')
+    assert.ok(instantiated)
+
+    const clonedMesh = instantiated.children.find((c): c is Mesh => c instanceof Mesh)
+    assert.ok(clonedMesh)
+    assert.ok(getOriginalMaterial(clonedMesh), 'instantiated mesh should retain ORIGINAL_MATERIALS')
+    assert.equal(isSharedLDrawGeometry(clonedMesh.geometry), true)
+    assert.equal(isSharedLDrawMaterial(missingColorMat), true)
+    assert.equal(isSharedLDrawMaterial(directMat), true)
+
+    // Disposing parsedGroup (as editor placement does right after instantiateWrappedPart) must keep shared resources intact
+    disposeObjectResources(parsedGroup, [mat4])
+    assert.equal(meshGeoDisposed, 0)
+    assert.equal(missingMatDisposed, 0)
+    assert.equal(directMatDisposed, 0)
 })

@@ -1627,6 +1627,16 @@ main.view div.save form.editor-save-form div.action {
         padding: 0.2rem 0.55rem;
     }
 
+    main.view.product-version-editor .editor-workbench.sheet-half .editor-stage-status-pill {
+        left: 0.45rem;
+        transform: none;
+        max-width: calc(100% - min(21rem, 48vw) - 1.35rem);
+    }
+
+    main.view.product-version-editor .editor-workbench.sheet-expanded .editor-stage-status-pill {
+        display: none;
+    }
+
     main.view.product-version-editor .editor-bottom-sheet {
         position: absolute;
         left: auto;

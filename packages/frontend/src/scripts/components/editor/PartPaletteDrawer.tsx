@@ -355,16 +355,6 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
         touchSessionRef.current = session
     }
 
-    if (!isOpen && !embeddedInSheet) {
-        return null
-    }
-
-    const normalizedQuery = searchQuery.trim().toLowerCase()
-    const selectedBlockId = selectedPartName ? selectedPartName.split('.')[0] : undefined
-    const selectedMaterialCode = selectedMaterial?.userData?.code !== undefined
-        ? String(selectedMaterial.userData.code)
-        : undefined
-
     const quickColors = React.useMemo(() => {
         if (!availableMaterials || availableMaterials.length === 0) {
             return []
@@ -381,6 +371,16 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
             .filter((mat): mat is Material => Boolean(mat))
         return matched.length > 0 ? matched : availableMaterials.slice(0, 8)
     }, [availableMaterials])
+
+    if (!isOpen && !embeddedInSheet) {
+        return null
+    }
+
+    const normalizedQuery = searchQuery.trim().toLowerCase()
+    const selectedBlockId = selectedPartName ? selectedPartName.split('.')[0] : undefined
+    const selectedMaterialCode = selectedMaterial?.userData?.code !== undefined
+        ? String(selectedMaterial.userData.code)
+        : undefined
 
     const filteredGroups = blocks
         .filter(group => activeGroup === 'all' || group.group === activeGroup)

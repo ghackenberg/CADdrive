@@ -229,6 +229,7 @@ header.view > div.tabs > span > a.active {
 
 @media screen and (max-height: 500px) and (orientation: landscape) {
     body:has(main.view.product-version-editor) header.page,
+    body:has(main.view.product-version-editor) header.view,
     body:has(main.view.persistent-split) header.page,
     body:has(main.view.persistent-split) header.view {
         display: none;

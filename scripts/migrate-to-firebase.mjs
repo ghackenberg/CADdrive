@@ -808,17 +808,23 @@ async function main() {
                 const deleted = u.deleted != null ? Number(u.deleted) : null
 
                 if (!opts.dryRun) {
+                    const authEmail = /^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/i.test(email)
+                        ? email
+                        : `legacy-${userId.toLowerCase()}@caddrive.local`
+                    if (authEmail !== email) {
+                        console.warn(`[migrate] Legacy email "${email}" for user ${userId} mapped to Auth email "${authEmail}"`)
+                    }
                     try {
                         await auth.getUser(userId)
                         await auth.updateUser(userId, {
-                            email,
+                            email: authEmail,
                             emailVerified: true,
                             ...(name ? { displayName: name } : {})
                         })
                     } catch {
                         await auth.createUser({
                             uid: userId,
-                            email,
+                            email: authEmail,
                             emailVerified: true,
                             ...(name ? { displayName: name } : {})
                         })

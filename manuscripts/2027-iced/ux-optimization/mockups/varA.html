@@ -1,0 +1,600 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Variante A – Baustein-Studio (CADdrive Kids)</title>
+<style>
+  :root {
+    --bg: #eef3f9;
+    --surface: #ffffff;
+    --surface-soft: #f7faff;
+    --ink: #172436;
+    --muted: #5a6c82;
+    --border: #d5e0ec;
+    --blue: #2563eb;
+    --blue-soft: #dbeafe;
+    --green: #16a34a;
+    --green-soft: #dcfce7;
+    --amber: #d97706;
+    --amber-soft: #fef3c7;
+    --red: #dc2626;
+    --red-soft: #fee2e2;
+    --purple: #7c3aed;
+    --purple-soft: #ede9fe;
+    --radius: 16px;
+    --shadow: 0 10px 28px rgba(23, 36, 54, 0.12);
+    --tap: 46px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); }
+
+  .app {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100dvh;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  /* Schlanke Top-Bar (nur 56px!) */
+  .topbar {
+    height: 56px;
+    flex: 0 0 56px;
+    background: var(--surface);
+    border-bottom: 2px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 14px;
+    gap: 10px;
+    z-index: 20;
+  }
+  .top-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .btn-home {
+    height: 40px; padding: 0 12px; border-radius: 12px; border: 2px solid var(--border);
+    background: var(--surface-soft); color: var(--ink); font-weight: 700; font-size: 14px;
+    display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  }
+  .model-title { font-size: 17px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .save-pill {
+    font-size: 12px; font-weight: 700; color: var(--green); background: var(--green-soft);
+    padding: 4px 10px; border-radius: 999px; white-space: nowrap;
+  }
+
+  .mode-tabs {
+    display: flex; align-items: center; gap: 6px; background: #edf2f8; padding: 4px; border-radius: 14px;
+  }
+  .mode-tab {
+    height: 38px; padding: 0 14px; border-radius: 10px; border: none; font-weight: 800; font-size: 14px;
+    background: transparent; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  }
+  .mode-tab.active-build { background: var(--blue); color: #fff; box-shadow: 0 3px 10px rgba(37,99,235,0.28); }
+  .mode-tab.active-var { background: var(--purple); color: #fff; box-shadow: 0 3px 10px rgba(124,58,237,0.28); }
+  .mode-tab.active-test { background: var(--green); color: #fff; box-shadow: 0 3px 10px rgba(22,163,74,0.28); }
+
+  .top-right { display: flex; align-items: center; gap: 8px; }
+  .icon-btn {
+    min-width: 42px; height: 42px; padding: 0 12px; border-radius: 12px; border: 2px solid var(--border);
+    background: var(--surface); font-weight: 700; font-size: 14px; color: var(--ink);
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  .btn-snap {
+    height: 42px; padding: 0 14px; border-radius: 12px; border: none;
+    background: var(--green); color: #fff; font-weight: 800; font-size: 14px;
+    display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  }
+
+  /* Hauptbereich */
+  .stage-wrap {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+    background: radial-gradient(circle at 55% 40%, #f6f9fd 0%, #dce6f2 100%);
+  }
+  .canvas-center {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  /* Linke Teile-Box (Desktop) */
+  .left-drawer {
+    position: absolute; left: 14px; top: 14px; bottom: 96px; width: 280px;
+    background: var(--surface); border-radius: var(--radius); border: 2px solid var(--border);
+    box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; z-index: 12;
+  }
+  .panel-head {
+    padding: 12px 14px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; font-weight: 800; font-size: 15px;
+  }
+  .search-box {
+    margin: 10px 12px 8px; padding: 9px 12px; border-radius: 12px; border: 2px solid var(--border);
+    background: var(--surface-soft); font-size: 14px; color: var(--muted);
+  }
+  .cat-row { display: flex; gap: 6px; padding: 0 12px 10px; flex-wrap: wrap; }
+  .chip {
+    padding: 6px 11px; border-radius: 999px; font-size: 13px; font-weight: 700;
+    background: #edf2f8; color: var(--ink); border: 1px solid transparent;
+  }
+  .chip.on { background: var(--blue-soft); color: var(--blue); border-color: #93c5fd; }
+  .brick-grid {
+    padding: 0 12px 12px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; overflow-y: auto;
+  }
+  .brick-card {
+    background: var(--surface-soft); border: 2px solid var(--border); border-radius: 14px;
+    padding: 8px; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center;
+  }
+  .brick-card.selected { border-color: var(--blue); background: var(--blue-soft); }
+  .brick-name { font-size: 12px; font-weight: 800; line-height: 1.2; }
+  .color-dots { display: flex; gap: 6px; padding: 8px 12px; border-top: 1px solid var(--border); justify-content: space-between; }
+  .dot { width: 24px; height: 24px; border-radius: 50%; border: 2px solid rgba(0,0,0,0.15); }
+  .dot.on { outline: 3px solid var(--blue); outline-offset: 2px; }
+
+  /* Rechtes Cockpit (Testen / Varianten) */
+  .right-drawer {
+    position: absolute; right: 14px; top: 14px; bottom: 96px; width: 320px;
+    background: var(--surface); border-radius: var(--radius); border: 2px solid var(--border);
+    box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; z-index: 12;
+  }
+  .panel-body { padding: 12px 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; flex: 1; }
+
+  .ampel-card {
+    border-radius: 14px; padding: 12px; background: var(--amber-soft); border: 2px solid #f59e0b;
+    display: flex; gap: 12px; align-items: center;
+  }
+  .ampel-card.green { background: var(--green-soft); border-color: var(--green); }
+  .ampel-lights {
+    width: 28px; background: #1e293b; border-radius: 12px; padding: 4px; display: flex; flex-direction: column; gap: 4px; align-items: center; flex: 0 0 28px;
+  }
+  .lamp { width: 16px; height: 16px; border-radius: 50%; opacity: 0.25; }
+  .lamp.r { background: #ef4444; } .lamp.y { background: #f59e0b; opacity: 1; box-shadow: 0 0 10px #f59e0b; } .lamp.g { background: #22c55e; }
+  .ampel-card.green .lamp.y { opacity: 0.25; box-shadow: none; }
+  .ampel-card.green .lamp.g { opacity: 1; box-shadow: 0 0 10px #22c55e; }
+
+  .sec-title { font-size: 13px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+  .load-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .choice-card {
+    border: 2px solid var(--border); border-radius: 12px; padding: 9px; background: var(--surface-soft);
+    display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700;
+  }
+  .choice-card.on { border-color: var(--blue); background: var(--blue-soft); color: #1e3a8a; }
+  .play-bar {
+    background: var(--surface-soft); border: 2px solid var(--border); border-radius: 12px; padding: 10px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .play-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .play-btn {
+    height: 38px; padding: 0 12px; border-radius: 10px; border: none; background: var(--blue); color: #fff; font-weight: 800; font-size: 13px;
+  }
+  .fix-tip {
+    background: #eff6ff; border: 2px dashed #60a5fa; border-radius: 12px; padding: 10px;
+    font-size: 13px; display: flex; flex-direction: column; gap: 6px;
+  }
+  .cta-green {
+    height: 46px; border-radius: 12px; border: none; background: var(--green); color: #fff;
+    font-weight: 800; font-size: 15px; width: 100%;
+  }
+
+  /* Foto-Album / Zeitreise-Leiste unten (Versionskontrolle ohne Git!) */
+  .timeline-dock {
+    position: absolute; left: 14px; right: 14px; bottom: 12px; height: 74px;
+    background: rgba(255,255,255,0.95); backdrop-filter: blur(8px);
+    border: 2px solid var(--border); border-radius: 16px; box-shadow: var(--shadow);
+    padding: 8px 12px; display: flex; align-items: center; gap: 10px; z-index: 14;
+  }
+  .tl-label { font-size: 13px; font-weight: 800; color: var(--muted); white-space: nowrap; }
+  .snap-list { display: flex; gap: 8px; overflow-x: auto; flex: 1; align-items: center; }
+  .snap-card {
+    height: 54px; padding: 4px 10px 4px 6px; border-radius: 12px; border: 2px solid var(--border);
+    background: var(--surface-soft); display: flex; align-items: center; gap: 8px; flex: 0 0 auto;
+  }
+  .snap-card.active { border-color: var(--blue); background: var(--blue-soft); }
+  .snap-thumb {
+    width: 40px; height: 40px; border-radius: 8px; background: #e2e8f0;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .snap-meta { display: flex; flex-direction: column; font-size: 12px; line-height: 1.25; }
+  .snap-meta b { font-size: 13px; }
+  .tl-actions { display: flex; gap: 6px; flex: 0 0 auto; }
+  .btn-outline {
+    height: 40px; padding: 0 12px; border-radius: 10px; border: 2px solid var(--border);
+    background: var(--surface); font-weight: 700; font-size: 13px; white-space: nowrap;
+  }
+
+  /* 3D HUD Pill oben mittig */
+  .stage-hud {
+    position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+    background: rgba(255,255,255,0.9); border: 1px solid var(--border); border-radius: 999px;
+    padding: 6px 14px; font-size: 13px; font-weight: 700; display: flex; gap: 12px; align-items: center; z-index: 10;
+    white-space: nowrap;
+  }
+
+  /* Modus-abhängige Sichtbarkeit (steuert Desktop & Mobile Demo) */
+  .only-mobile { display: none; }
+  .only-landscape { display: none; }
+  .view-var, .view-build { display: none; }
+  body[data-mode="test"] .view-test { display: flex; }
+  body[data-mode="var"] .view-var { display: flex; }
+  body[data-mode="build"] .view-build { display: flex; }
+
+  /* Varianten-Karten Styling */
+  .preset-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .preset-pill {
+    padding: 8px 12px; border-radius: 12px; border: 2px solid var(--border); background: var(--surface-soft);
+    font-weight: 800; font-size: 13px;
+  }
+  .preset-pill.on { background: var(--purple-soft); border-color: var(--purple); color: #4c1d95; }
+  .auto-note {
+    background: var(--purple-soft); border-radius: 12px; padding: 9px 11px; font-size: 12px; font-weight: 600; color: #4c1d95;
+  }
+  .opt-card {
+    border: 2px solid var(--border); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .opt-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .opt-btn {
+    min-height: 44px; border-radius: 10px; border: 2px solid var(--border); background: #fff; font-weight: 700; font-size: 13px;
+  }
+  .opt-btn.on { border-color: var(--purple); background: var(--purple-soft); color: #4c1d95; }
+
+  /* ================= MOBILE PORTRAIT (<= 639px) ================= */
+  @media (max-width: 639px) and (orientation: portrait) {
+    .desktop-only { display: none !important; }
+    .only-mobile { display: flex; }
+    .topbar { padding: 0 8px; gap: 6px; height: 54px; flex: 0 0 54px; overflow: hidden; }
+    .top-left { gap: 4px; flex: 0 0 auto; }
+    .btn-home { padding: 0; width: 38px; justify-content: center; font-size: 16px; height: 38px; }
+    .btn-home .home-lbl { display: none; }
+    .model-title { display: none; }
+    .save-pill { display: none; }
+    .mode-tabs { gap: 2px; padding: 3px; flex: 1 1 auto; justify-content: center; min-width: 0; }
+    .mode-tab { padding: 0 7px; font-size: 11.5px; height: 34px; gap: 3px; }
+    .top-right { flex: 0 0 auto; gap: 4px; }
+    .btn-snap { padding: 0 9px; height: 38px; font-size: 12px; gap: 4px; }
+    .btn-snap .snap-extra { display: none; }
+    .icon-btn { min-width: 38px; height: 38px; padding: 0 8px; }
+    .stage-hud { top: 8px; font-size: 11px; padding: 4px 10px; max-width: calc(100% - 16px); }
+
+    .left-drawer, .right-drawer { display: none !important; }
+    .timeline-dock { display: none !important; }
+
+    .canvas-center { bottom: 56%; }
+    .mobile-sheet {
+      position: absolute; left: 8px; right: 8px; bottom: 8px; height: 54%;
+      background: var(--surface); border: 2px solid var(--border); border-radius: 20px;
+      box-shadow: var(--shadow); flex-direction: column; overflow: hidden; z-index: 16;
+    }
+    .sheet-grip { width: 42px; height: 5px; background: #cbd5e1; border-radius: 99px; margin: 6px auto 3px; flex: 0 0 auto; }
+    .sheet-head {
+      padding: 4px 12px 6px; display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid var(--border); font-weight: 800; font-size: 13.5px;
+    }
+    .sheet-scroll { padding: 8px 10px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+    .preset-pill { padding: 6px 10px; font-size: 12px; }
+    .auto-note { padding: 6px 10px; font-size: 11.5px; }
+    .opt-card { padding: 7px 10px; gap: 5px; }
+    .opt-btn { min-height: 40px; font-size: 12px; }
+    .cta-green { height: 44px; font-size: 14px; flex: 0 0 auto; }
+  }
+
+  /* ================= MOBILE LANDSCAPE (max-height <= 500px) ================= */
+  @media (max-height: 500px) and (orientation: landscape) {
+    .topbar { display: none !important; }
+    .left-drawer, .right-drawer, .timeline-dock { display: none !important; }
+    .only-landscape { display: flex; }
+    .stage-hud { top: 8px; font-size: 12px; }
+
+    /* Schmale vertikale Rail links mit Safe-Area */
+    .land-rail {
+      position: absolute; left: max(8px, env(safe-area-inset-left)); top: 8px; bottom: 8px; width: 64px;
+      background: rgba(255,255,255,0.94); border: 2px solid var(--border); border-radius: 16px;
+      box-shadow: var(--shadow); flex-direction: column; align-items: center; justify-content: space-between;
+      padding: 8px 4px; z-index: 18;
+    }
+    .rail-btn {
+      width: 50px; height: 44px; border-radius: 12px; border: 2px solid transparent; background: #f1f5f9;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      font-size: 10px; font-weight: 800; color: var(--ink); gap: 2px;
+    }
+    .rail-btn.on { background: var(--blue); color: #fff; }
+    .rail-btn.save { background: var(--green); color: #fff; }
+
+    /* Kompaktes rechtes Bau-Panel mit Safe-Area */
+    .land-panel {
+      position: absolute; right: max(8px, env(safe-area-inset-right)); top: 8px; bottom: 8px; width: 256px;
+      background: rgba(255,255,255,0.95); border: 2px solid var(--border); border-radius: 16px;
+      box-shadow: var(--shadow); flex-direction: column; overflow: hidden; z-index: 18;
+    }
+    .canvas-center { left: 72px; right: 264px; }
+  }
+</style>
+</head>
+<body data-mode="test">
+<div class="app">
+  <!-- TOPBAR (Desktop & Mobile Portrait) -->
+  <header class="topbar">
+    <div class="top-left">
+      <button class="btn-home">←<span class="home-lbl"> Modelle</span></button>
+      <span class="model-title" id="docTitle">Meine Brücke</span>
+      <span class="save-pill">✓ Automatisch gesichert</span>
+    </div>
+
+    <div class="mode-tabs">
+      <button class="mode-tab" id="tabBuild">🧱 Bauen</button>
+      <button class="mode-tab" id="tabVar">🎛️ Varianten</button>
+      <button class="mode-tab active-test" id="tabTest">🚦 Hält das?</button>
+    </div>
+
+    <div class="top-right">
+      <button class="icon-btn desktop-only">↩ Zurück</button>
+      <button class="icon-btn desktop-only">↪ Vor</button>
+      <button class="btn-snap">📸 <span class="desktop-only">Stand merken</span><span class="only-mobile">Merken</span></button>
+    </div>
+  </header>
+
+  <main class="stage-wrap">
+    <!-- 3D HUD -->
+    <div class="stage-hud" id="hudText">🔍 Ansicht drehen: Ziehen · Hineinzoomen: 2 Finger</div>
+
+    <!-- 3D BÜHNE -->
+    <div class="canvas-center" id="sceneSlot">
+      <!-- Wird je nach Modus/Bildschirmgröße mit Brücken- oder Drohnen-SVG bestückt -->
+    </div>
+
+    <!-- DESKTOP LINKS: Teile-Box -->
+    <aside class="left-drawer">
+      <div class="panel-head"><span>🧱 Bausteine</span><span style="font-size:12px;color:var(--muted)">15 im Modell</span></div>
+      <div class="search-box">🔍 Stein suchen (z. B. 2×4, Rad)...</div>
+      <div class="cat-row">
+        <span class="chip on">Alle</span>
+        <span class="chip">Klötze</span>
+        <span class="chip">Platten</span>
+        <span class="chip">Räder</span>
+      </div>
+      <div class="brick-grid">
+        <div class="brick-card selected">
+          <svg width="52" height="36" viewBox="0 0 60 44"><polygon points="30,6 54,18 30,30 6,18" fill="#4ade80" stroke="#166534" stroke-width="2"/><polygon points="6,18 30,30 30,42 6,30" fill="#22c55e" stroke="#166534" stroke-width="2"/><polygon points="30,30 54,18 54,30 30,42" fill="#16a34a" stroke="#166534" stroke-width="2"/><ellipse cx="23" cy="17" rx="4" ry="2.2" fill="#86efac"/><ellipse cx="37" cy="17" rx="4" ry="2.2" fill="#86efac"/></svg>
+          <span class="brick-name">2×4 Stein</span>
+        </div>
+        <div class="brick-card">
+          <svg width="52" height="36" viewBox="0 0 60 44"><polygon points="30,10 48,19 30,28 12,19" fill="#60a5fa" stroke="#1e40af" stroke-width="2"/><polygon points="12,19 30,28 30,39 12,30" fill="#3b82f6" stroke="#1e40af" stroke-width="2"/><polygon points="30,28 48,19 48,30 30,39" fill="#2563eb" stroke="#1e40af" stroke-width="2"/></svg>
+          <span class="brick-name">2×2 Stein</span>
+        </div>
+        <div class="brick-card">
+          <svg width="52" height="36" viewBox="0 0 60 44"><polygon points="30,14 52,25 30,36 8,25" fill="#fbbf24" stroke="#92400e" stroke-width="2"/><polygon points="8,25 30,36 30,41 8,30" fill="#f59e0b" stroke="#92400e" stroke-width="2"/><polygon points="30,36 52,25 52,30 30,41" fill="#d97706" stroke="#92400e" stroke-width="2"/></svg>
+          <span class="brick-name">1×4 Platte</span>
+        </div>
+        <div class="brick-card">
+          <svg width="52" height="36" viewBox="0 0 60 44"><polygon points="30,8 48,17 48,32 30,41 12,32 12,17" fill="#e2e8f0" stroke="#475569" stroke-width="2"/><polygon points="12,24 30,10 48,24 30,34" fill="#f8fafc" stroke="#475569" stroke-width="2"/></svg>
+          <span class="brick-name">Dach-Schräge</span>
+        </div>
+        <div class="brick-card">
+          <svg width="52" height="36" viewBox="0 0 60 44"><circle cx="30" cy="22" r="14" fill="#334155" stroke="#0f172a" stroke-width="2"/><circle cx="30" cy="22" r="6" fill="#cbd5e1"/></svg>
+          <span class="brick-name">Reifen</span>
+        </div>
+        <div class="brick-card">
+          <svg width="52" height="36" viewBox="0 0 60 44"><rect x="22" y="6" width="16" height="32" rx="3" fill="#cbd5e1" stroke="#475569" stroke-width="2"/></svg>
+          <span class="brick-name">Stütz-Pfeiler</span>
+        </div>
+      </div>
+      <div class="color-dots" title="Farbe wählen">
+        <span class="dot on" style="background:#22c55e"></span>
+        <span class="dot" style="background:#ef4444"></span>
+        <span class="dot" style="background:#3b82f6"></span>
+        <span class="dot" style="background:#facc15"></span>
+        <span class="dot" style="background:#f97316"></span>
+        <span class="dot" style="background:#ffffff"></span>
+        <span class="dot" style="background:#1e293b"></span>
+      </div>
+    </aside>
+
+    <!-- DESKTOP RECHTS: Testen / Varianten Cockpit -->
+    <aside class="right-drawer view-test" style="display:flex">
+      <div class="panel-head"><span>🚦 Stabilitätstest</span><span class="chip on">Ampel-Ansicht</span></div>
+      <div class="panel-body">
+        <div class="ampel-card">
+          <div class="ampel-lights"><span class="lamp r"></span><span class="lamp y"></span><span class="lamp g"></span></div>
+          <div>
+            <div style="font-weight:800;font-size:15px">Wackelt in der Mitte!</div>
+            <div style="font-size:12px;margin-top:2px">Ein Backstein (2 kg) biegt deine Brücke stark nach unten.</div>
+          </div>
+        </div>
+
+        <div class="fix-tip">
+          <b>💡 Bau-Tipp:</b>
+          <span>Setze 1 Stütz-Pfeiler unter die gelbe Stelle!</span>
+          <button class="btn-outline" style="background:#fff;border-color:#60a5fa;color:#1d4ed8">✨ Vorschlag in 3D zeigen</button>
+        </div>
+
+        <div class="sec-title">1. Was drückt auf die Brücke?</div>
+        <div class="load-grid">
+          <div class="choice-card">🪶 Feder (0 g)</div>
+          <div class="choice-card">🍎 Apfel (100 g)</div>
+          <div class="choice-card">📘 Buch (500 g)</div>
+          <div class="choice-card on">🧱 Backstein (2 kg)</div>
+        </div>
+
+        <div class="sec-title">2. Bewegung ansehen</div>
+        <div class="play-bar">
+          <div class="play-row">
+            <button class="play-btn">▶ Wackel-Test</button>
+            <span style="font-size:13px;font-weight:800;color:var(--blue)">Lupe: 10×</span>
+          </div>
+          <div style="height:8px;background:#e2e8f0;border-radius:99px;position:relative">
+            <div style="width:45%;height:100%;background:var(--blue);border-radius:99px"></div>
+          </div>
+          <span style="font-size:11px;color:var(--muted)">Grün = bombenfest · Gelb = knapp · Rot = bricht</span>
+        </div>
+
+        <button class="cta-green">🔄 Mit Änderung neu testen</button>
+      </div>
+    </aside>
+
+    <!-- DESKTOP UNTEN: Foto-Album Zeitreise (einfache Versionskontrolle) -->
+    <section class="timeline-dock">
+      <span class="tl-label">📷 Bau-Schritte:</span>
+      <div class="snap-list">
+        <div class="snap-card">
+          <div class="snap-thumb">🧱</div>
+          <div class="snap-meta"><b>1. Erster Bogen</b><span>vor 12 Min · 8 Steine</span></div>
+        </div>
+        <div class="snap-card active">
+          <div class="snap-thumb" style="background:#fef3c7">🟡</div>
+          <div class="snap-meta"><b>2. Lange Brücke</b><span>jetzt · 15 Steine</span></div>
+        </div>
+        <div class="snap-card">
+          <div class="snap-thumb" style="background:#dcfce7">🟢</div>
+          <div class="snap-meta"><b>3. Idee mit Pfeiler</b><span>Kopie · Bombenfest!</span></div>
+        </div>
+      </div>
+      <div class="tl-actions">
+        <button class="btn-outline">🌿 Neue Idee abzweigen</button>
+        <button class="btn-outline" style="border-color:var(--blue);color:var(--blue)">⚖️ Vergleichen</button>
+      </div>
+    </section>
+
+    <!-- MOBILE PORTRAIT SHEET (Varianten-Demo für Screenshot) -->
+    <section class="mobile-sheet only-mobile">
+      <div class="sheet-grip"></div>
+      <div class="sheet-head">
+        <span>🎛️ Drohne anpassen (3 Baugruppen)</span>
+        <span class="chip on">⚖️ A vs. B</span>
+      </div>
+      <div class="sheet-scroll">
+        <div class="preset-row">
+          <span class="preset-pill">⚡ Mini-Flitzer</span>
+          <span class="preset-pill on">🎥 Stunt-Drohne</span>
+          <span class="preset-pill">🔋 Lang-Flieger</span>
+        </div>
+        <div class="auto-note">✨ Automatisch angepasst: Großer Rahmen braucht den Großen Deckel!</div>
+        <div class="opt-card">
+          <b style="font-size:13px">1. Wie groß ist der Rahmen?</b>
+          <div class="opt-choices">
+            <button class="opt-btn">Klein (leicht)</button>
+            <button class="opt-btn on">Groß (stark) ✓</button>
+          </div>
+        </div>
+        <div class="opt-card">
+          <b style="font-size:13px">2. Welcher Akku kommt rein?</b>
+          <div class="opt-choices">
+            <button class="opt-btn">Normal (5 Min)</button>
+            <button class="opt-btn on">Stark (12 Min) ✓</button>
+          </div>
+        </div>
+        <button class="cta-green">📸 Als eigenes Modell speichern</button>
+      </div>
+    </section>
+
+    <!-- MOBILE LANDSCAPE RAIL + PANEL (Bauen-Demo für Screenshot) -->
+    <aside class="land-rail only-landscape">
+      <button class="rail-btn">←<br>Home</button>
+      <button class="rail-btn on">🧱<br>Bauen</button>
+      <button class="rail-btn">🎛️<br>Teile</button>
+      <button class="rail-btn">🚦<br>Test</button>
+      <button class="rail-btn">📷<br>Stand</button>
+      <button class="rail-btn save">✓<br>Save</button>
+    </aside>
+
+    <aside class="land-panel only-landscape">
+      <div class="panel-head" style="padding:8px 10px"><span>🧱 Steine</span><span style="font-size:12px;color:var(--blue)">↩ Undo</span></div>
+      <div class="brick-grid" style="padding:8px;gap:6px">
+        <div class="brick-card selected"><span style="font-size:18px">🟩</span><span class="brick-name">2×4 Stein</span></div>
+        <div class="brick-card"><span style="font-size:18px">🟦</span><span class="brick-name">2×2 Stein</span></div>
+        <div class="brick-card"><span style="font-size:18px">🟨</span><span class="brick-name">1×4 Platte</span></div>
+        <div class="brick-card"><span style="font-size:18px">🔺</span><span class="brick-name">Schräge</span></div>
+        <div class="brick-card"><span style="font-size:18px">⚫</span><span class="brick-name">Reifen</span></div>
+        <div class="brick-card"><span style="font-size:18px">🏛️</span><span class="brick-name">Pfeiler</span></div>
+      </div>
+      <div class="color-dots" style="padding:6px 10px">
+        <span class="dot on" style="background:#22c55e;width:20px;height:20px"></span>
+        <span class="dot" style="background:#ef4444;width:20px;height:20px"></span>
+        <span class="dot" style="background:#3b82f6;width:20px;height:20px"></span>
+        <span class="dot" style="background:#facc15;width:20px;height:20px"></span>
+        <span class="dot" style="background:#ffffff;width:20px;height:20px"></span>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<script>
+const bridgeSvg = `
+<svg viewBox="0 0 640 420" width="600" style="max-width:92%;max-height:92%">
+  <!-- Grundplatte -->
+  <polygon points="320,330 590,220 320,120 50,220" fill="#cbd5e1" stroke="#94a3b8" stroke-width="2"/>
+  <path d="M185,170 L455,275 M118,195 L388,300 M252,145 L522,250 M185,275 L455,170 M252,300 L522,195 M118,250 L388,145" stroke="#94a3b8" stroke-width="1" opacity="0.5"/>
+  <!-- Brücke links (grün - stabil) -->
+  <g stroke="#14532d" stroke-width="2">
+    <polygon points="150,245 220,218 220,242 150,269" fill="#22c55e"/>
+    <polygon points="150,245 220,218 195,205 125,232" fill="#4ade80"/>
+    <polygon points="175,212 255,182 255,206 175,236" fill="#22c55e"/>
+    <polygon points="175,212 255,182 230,169 150,199" fill="#86efac"/>
+  </g>
+  <!-- Brückenmitte (gelb-orange hervorgehoben = hier biegt es!) -->
+  <g stroke="#92400e" stroke-width="2.2">
+    <polygon points="240,185 385,130 385,156 240,211" fill="#fbbf24"/>
+    <polygon points="240,185 385,130 360,117 215,172" fill="#fde047"/>
+  </g>
+  <!-- Kraftpfeil von Backstein oben -->
+  <g>
+    <rect x="285" y="42" width="54" height="30" rx="6" fill="#ea580c" stroke="#9a3412" stroke-width="2"/>
+    <text x="312" y="62" text-anchor="middle" fill="#fff" font-size="13" font-weight="800">2 kg</text>
+    <path d="M312,76 L312,116 M302,106 L312,118 L322,106" stroke="#dc2626" stroke-width="4" fill="none" stroke-linecap="round"/>
+  </g>
+  <!-- Gestrichelter Stütz-Vorschlag -->
+  <g opacity="0.78">
+    <rect x="300" y="176" width="24" height="72" rx="4" fill="#bfdbfe" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="6,4"/>
+    <text x="312" y="272" text-anchor="middle" fill="#1d4ed8" font-size="13" font-weight="800">✨ Stütze hilft hier!</text>
+  </g>
+  <!-- Brücke rechts (grün - stabil) -->
+  <g stroke="#14532d" stroke-width="2">
+    <polygon points="370,136 455,172 455,196 370,160" fill="#16a34a"/>
+    <polygon points="370,136 455,172 430,184 345,148" fill="#4ade80"/>
+    <polygon points="435,172 495,198 495,222 435,196" fill="#22c55e"/>
+    <polygon points="435,172 495,198 470,210 410,184" fill="#86efac"/>
+  </g>
+</svg>`;
+
+const droneSvg = `
+<svg viewBox="0 0 420 260" width="350" style="max-width:94%;max-height:94%">
+  <polygon points="210,232 390,152 210,76 30,152" fill="#cbd5e1" stroke="#94a3b8" stroke-width="2"/>
+  <!-- 4 Drohnenarme (lila/grün) -->
+  <line x1="110" y1="122" x2="310" y2="178" stroke="#475569" stroke-width="14" stroke-linecap="round"/>
+  <line x1="310" y1="122" x2="110" y2="178" stroke="#475569" stroke-width="14" stroke-linecap="round"/>
+  <!-- Rumpf -->
+  <polygon points="210,115 262,140 210,165 158,140" fill="#8b5cf6" stroke="#4c1d95" stroke-width="2"/>
+  <polygon points="158,140 210,165 210,185 158,160" fill="#7c3aed" stroke="#4c1d95" stroke-width="2"/>
+  <polygon points="210,165 262,140 262,160 210,185" fill="#6d28d9" stroke="#4c1d95" stroke-width="2"/>
+  <!-- Rotoren -->
+  <ellipse cx="110" cy="118" rx="34" ry="12" fill="rgba(59,130,246,0.28)" stroke="#2563eb" stroke-width="2"/>
+  <ellipse cx="310" cy="118" rx="34" ry="12" fill="rgba(59,130,246,0.28)" stroke="#2563eb" stroke-width="2"/>
+  <ellipse cx="110" cy="176" rx="34" ry="12" fill="rgba(59,130,246,0.28)" stroke="#2563eb" stroke-width="2"/>
+  <ellipse cx="310" cy="176" rx="34" ry="12" fill="rgba(59,130,246,0.28)" stroke="#2563eb" stroke-width="2"/>
+  <!-- Akku-Highlight -->
+  <rect x="190" y="132" width="40" height="16" rx="4" fill="#22c55e" stroke="#14532d" stroke-width="1.5"/>
+  <text x="210" y="102" text-anchor="middle" fill="#4c1d95" font-size="13" font-weight="800">Stunt-Drohne · 100% passend ✓</text>
+</svg>`;
+
+function updateScene() {
+  const isPort = window.innerWidth <= 639 && window.innerHeight > window.innerWidth;
+  const isLand = window.innerHeight <= 500 && window.innerWidth > window.innerHeight;
+  const slot = document.getElementById('sceneSlot');
+  if (isPort) {
+    slot.innerHTML = droneSvg;
+    document.getElementById('tabTest').className = 'mode-tab';
+    document.getElementById('tabVar').className = 'mode-tab active-var';
+    document.getElementById('hudText').textContent = '🎛️ Tippe eine Variante – die Drohne ändert sich live';
+  } else if (isLand) {
+    slot.innerHTML = bridgeSvg;
+    document.getElementById('hudText').textContent = '🧱 Tippe aufs Raster, um einen 2×4 Stein zu setzen';
+  } else {
+    slot.innerHTML = bridgeSvg;
+    document.getElementById('tabVar').className = 'mode-tab';
+    document.getElementById('tabTest').className = 'mode-tab active-test';
+    document.getElementById('hudText').textContent = '🔍 Ziehen = Drehen · Tippen auf Bauwerk = Stelle testen';
+  }
+}
+window.addEventListener('resize', updateScene);
+updateScene();
+</script>
+</body>
+</html>

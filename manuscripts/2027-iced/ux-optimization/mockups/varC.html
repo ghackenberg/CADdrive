@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Variante C – Story-Karten & Live-Vergleich (CADdrive Kids)</title>
+<style>
+  :root {
+    --bg: #f1f5f9;
+    --surface: #ffffff;
+    --soft: #f8fafc;
+    --ink: #0f172a;
+    --muted: #475569;
+    --border: #cbd5e1;
+    --blue: #2563eb;
+    --blue-soft: #dbeafe;
+    --green: #16a34a;
+    --green-soft: #dcfce7;
+    --amber: #d97706;
+    --amber-soft: #fef3c7;
+    --purple: #7c3aed;
+    --purple-soft: #ede9fe;
+    --shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); }
+
+  .shell {
+    display: flex; flex-direction: column; width: 100%; height: 100dvh;
+    padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
+  }
+  .topbar {
+    height: 54px; flex: 0 0 54px; background: var(--surface); border-bottom: 2px solid var(--border);
+    padding: 0 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 16px; }
+  .btn-back {
+    height: 38px; padding: 0 12px; border-radius: 10px; border: 2px solid var(--border);
+    background: var(--soft); font-weight: 700; font-size: 13px;
+  }
+  .compare-pill {
+    background: var(--blue-soft); color: #1e40af; border: 2px solid #93c5fd;
+    padding: 6px 12px; border-radius: 999px; font-weight: 800; font-size: 13px; white-space: nowrap;
+  }
+  .top-actions { display: flex; gap: 8px; }
+  .btn-primary {
+    height: 40px; padding: 0 14px; border-radius: 12px; border: none;
+    background: var(--green); color: #fff; font-weight: 800; font-size: 13px; white-space: nowrap;
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+
+  /* 2-Zonen Split-Workspace (0 Überlappungen!) */
+  .workspace {
+    flex: 1; display: grid; grid-template-columns: 1fr 400px; overflow: hidden;
+  }
+
+  .stage-pane {
+    position: relative; background: linear-gradient(160deg, #e2e8f0 0%, #f8fafc 100%);
+    display: flex; flex-direction: column; overflow: hidden; border-right: 2px solid var(--border);
+  }
+  .split-labels {
+    position: absolute; top: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between; z-index: 10; pointer-events: none;
+  }
+  .tag-left {
+    background: rgba(254, 243, 199, 0.96); border: 2px solid #f59e0b; color: #78350f;
+    padding: 8px 14px; border-radius: 14px; font-weight: 800; font-size: 13px; box-shadow: var(--shadow);
+  }
+  .tag-right {
+    background: rgba(220, 252, 231, 0.96); border: 2px solid #16a34a; color: #14532d;
+    padding: 8px 14px; border-radius: 14px; font-weight: 800; font-size: 13px; box-shadow: var(--shadow);
+  }
+  .split-canvas {
+    flex: 1; position: relative; display: flex; align-items: center; justify-content: center;
+  }
+  .split-divider {
+    position: absolute; top: 0; bottom: 0; left: 50%; width: 4px; background: var(--blue); z-index: 8;
+  }
+  .split-knob {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: 44px; height: 44px; border-radius: 50%; background: var(--blue); color: #fff;
+    border: 3px solid #fff; box-shadow: var(--shadow); display: flex; align-items: center; justify-content: center;
+    font-weight: 900; font-size: 15px; z-index: 9;
+  }
+  .diff-footer {
+    background: rgba(255,255,255,0.95); border-top: 2px solid var(--border); padding: 10px 14px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .diff-badges { display: flex; gap: 8px; flex-wrap: wrap; }
+  .diff-badge {
+    padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 800;
+    background: var(--green-soft); color: #166534;
+  }
+
+  /* Rechtes Karten-Regal */
+  .shelf-pane {
+    background: var(--surface); display: flex; flex-direction: column; overflow: hidden;
+  }
+  .shelf-tabs {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 10px 12px; border-bottom: 2px solid var(--border); background: var(--soft);
+  }
+  .s-tab {
+    height: 40px; border-radius: 12px; border: 2px solid transparent; background: #e2e8f0;
+    font-weight: 800; font-size: 13px; color: var(--ink);
+  }
+  .s-tab.on { background: var(--blue); color: #fff; }
+  .shelf-scroll { padding: 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+
+  .story-card {
+    border: 2px solid var(--border); border-radius: 16px; padding: 10px; background: var(--soft);
+    display: grid; grid-template-columns: 64px 1fr; gap: 10px; align-items: center;
+  }
+  .story-card.sel-a { border-color: #f59e0b; background: #fffbeb; }
+  .story-card.sel-b { border-color: var(--green); background: #f0fdf4; }
+  .story-thumb {
+    width: 64px; height: 64px; border-radius: 12px; background: #e2e8f0;
+    display: flex; align-items: center; justify-content: center; font-size: 26px;
+  }
+  .story-meta { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .story-title { font-weight: 800; font-size: 14px; display: flex; justify-content: space-between; gap: 6px; }
+  .story-sub { font-size: 12px; color: var(--muted); }
+  .story-stickers { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+  .sticker { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; background: #e2e8f0; }
+  .sticker.ok { background: var(--green-soft); color: #166534; }
+  .sticker.warn { background: var(--amber-soft); color: #92400e; }
+
+  .shelf-cta-box {
+    padding: 10px 12px; border-top: 2px solid var(--border); background: var(--soft);
+    display: flex; gap: 8px;
+  }
+  .btn-sec {
+    flex: 1; height: 42px; border-radius: 12px; border: 2px solid var(--border); background: #fff; font-weight: 800; font-size: 13px;
+  }
+
+  .only-port, .only-land, .only-port-inline { display: none; }
+
+  /* ================= MOBILE PORTRAIT (<= 639px) ================= */
+  @media (max-width: 639px) and (orientation: portrait) {
+    .desktop-only { display: none !important; }
+    .only-port { display: flex; }
+    .only-port-inline { display: inline; }
+    .topbar { height: 50px; flex: 0 0 50px; padding: 0 8px; gap: 6px; overflow: hidden; }
+    .brand { gap: 6px; font-size: 13px; min-width: 0; white-space: nowrap; }
+    .btn-back { height: 36px; padding: 0 10px; font-size: 13px; white-space: nowrap; }
+    .btn-back .lbl-hide { display: none; }
+    .brand-title .lbl-hide { display: none; }
+    .compare-pill { font-size: 11.5px; padding: 5px 9px; flex: 0 0 auto; }
+    .compare-pill .lbl-hide { display: none; }
+    .btn-primary { height: 36px; padding: 0 10px; font-size: 12px; flex: 0 0 auto; }
+    .btn-primary .lbl-hide { display: none; }
+
+    /* Vertikaler 50/50 Split: oben 3D, unten Karten-Regal (kein versteckter Tab!) */
+    .workspace { grid-template-columns: 1fr; grid-template-rows: 48% 52%; }
+    .stage-pane { border-right: none; border-bottom: 2px solid var(--border); }
+    .split-labels { top: 8px; left: 8px; right: 8px; }
+    .tag-left, .tag-right { padding: 5px 8px; font-size: 11px; }
+    .diff-footer { padding: 6px 10px; }
+    .diff-badge { font-size: 11px; padding: 3px 8px; }
+
+    .grip-row {
+      display: flex; justify-content: center; padding: 6px 0 2px; background: var(--soft);
+    }
+    .grip { width: 40px; height: 4px; background: #cbd5e1; border-radius: 99px; }
+    .shelf-tabs { padding: 6px 8px; }
+    .s-tab { height: 36px; font-size: 12px; }
+    .shelf-scroll { padding: 8px; gap: 8px; }
+    .story-card { padding: 8px; grid-template-columns: 48px 1fr; }
+    .story-thumb { width: 48px; height: 48px; font-size: 20px; }
+  }
+
+  /* ================= MOBILE LANDSCAPE (max-height <= 500px) ================= */
+  @media (max-height: 500px) and (orientation: landscape) {
+    .topbar { display: none !important; }
+    .desktop-only, .only-port { display: none !important; }
+    .only-land { display: flex; }
+
+    /* Links schmale Rail + Mitte 3D + Rechts Karten-Regal */
+    .workspace {
+      grid-template-columns: 52px 1fr 290px;
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
+    }
+    .land-rail {
+      background: var(--surface); border-right: 2px solid var(--border);
+      flex-direction: column; align-items: center; justify-content: space-between; padding: 8px 4px;
+    }
+    .r-btn {
+      width: 42px; height: 42px; border-radius: 12px; border: 2px solid var(--border); background: var(--soft);
+      font-size: 15px; font-weight: 800; display: flex; align-items: center; justify-content: center;
+    }
+    .r-btn.on { background: var(--blue); color: #fff; border-color: var(--blue); }
+    .r-btn.save { background: var(--green); color: #fff; border-color: var(--green); }
+
+    .split-labels { top: 8px; left: 8px; right: 8px; }
+    .tag-left, .tag-right { padding: 5px 8px; font-size: 11px; }
+    .diff-footer { padding: 6px 8px; }
+    .shelf-tabs { padding: 6px 8px; }
+    .s-tab { height: 34px; font-size: 11px; }
+    .shelf-scroll { padding: 8px; gap: 6px; }
+    .story-card { padding: 7px; grid-template-columns: 42px 1fr; gap: 8px; }
+    .story-thumb { width: 42px; height: 42px; font-size: 18px; }
+    .shelf-cta-box { padding: 6px 8px; }
+    .btn-sec { height: 36px; font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="topbar">
+    <div class="brand">
+      <button class="btn-back">←<span class="lbl-hide"> Modelle</span></button>
+      <span class="brand-title">🌉 <span class="lbl-hide">Meine </span>Brücke</span>
+    </div>
+    <div class="compare-pill">⚖️ <span class="lbl-hide">Vergleich aktiv: </span>Stand 2 vs. <span class="lbl-hide">Stand </span>3</div>
+    <div class="top-actions">
+      <button class="btn-back desktop-only">↩ Zurück</button>
+      <button class="btn-primary">📸 <span class="desktop-only">Neuen Stand merken</span><span class="only-port-inline">Merken</span></button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Landscape Left Rail -->
+    <aside class="land-rail only-land">
+      <button class="r-btn">←</button>
+      <button class="r-btn">↩</button>
+      <button class="r-btn on">⚖️</button>
+      <button class="r-btn">🧱</button>
+      <button class="r-btn save">✓</button>
+    </aside>
+
+    <!-- 3D Bühne mit Side-by-Side Vergleich -->
+    <section class="stage-pane">
+      <div class="split-labels">
+        <div class="tag-left">◀ Stand 2: Ohne Pfeiler (🟡 Wackelt)</div>
+        <div class="tag-right">Stand 3: Mit Pfeiler (🟢 Bombenfest) ▶</div>
+      </div>
+
+      <div class="split-canvas">
+        <div class="split-divider"></div>
+        <div class="split-knob">⇄</div>
+        <svg viewBox="0 0 700 360" width="660" style="max-width:96%;max-height:92%">
+          <!-- Grundplatte -->
+          <polygon points="350,315 650,195 350,78 50,195" fill="#cbd5e1" stroke="#94a3b8" stroke-width="2"/>
+          <!-- Linke Hälfte (vor dem Schieber = gelb-orange in der Mitte, kein Pfeiler) -->
+          <g clip-path="url(#leftClip)">
+            <polygon points="120,210 215,172 215,196 120,234" fill="#22c55e" stroke="#14532d" stroke-width="2"/>
+            <polygon points="120,210 215,172 190,159 95,197" fill="#4ade80" stroke="#14532d" stroke-width="2"/>
+            <polygon points="210,174 350,118 350,144 210,200" fill="#f59e0b" stroke="#92400e" stroke-width="2.2"/>
+            <polygon points="210,174 350,118 325,105 185,161" fill="#fde047" stroke="#92400e" stroke-width="2.2"/>
+            <text x="230" y="255" text-anchor="middle" fill="#b45309" font-size="14" font-weight="800">Ohne Pfeiler: biegt sich</text>
+          </g>
+          <!-- Rechte Hälfte (hinter dem Schieber = komplett grün + Stützpfeiler!) -->
+          <g clip-path="url(#rightClip)">
+            <polygon points="350,118 480,172 480,196 350,142" fill="#16a34a" stroke="#14532d" stroke-width="2"/>
+            <polygon points="350,118 480,172 455,184 325,130" fill="#4ade80" stroke="#14532d" stroke-width="2"/>
+            <polygon points="470,172 560,210 560,234 470,196" fill="#22c55e" stroke="#14532d" stroke-width="2"/>
+            <polygon points="470,172 560,210 535,222 445,184" fill="#86efac" stroke="#14532d" stroke-width="2"/>
+            <!-- Echter grüner Mittelpfeiler -->
+            <rect x="354" y="142" width="28" height="86" rx="4" fill="#2563eb" stroke="#1e3a8a" stroke-width="2.2"/>
+            <text x="455" y="255" text-anchor="middle" fill="#15803d" font-size="14" font-weight="800">+1 Pfeiler = Bombenfest ✓</text>
+          </g>
+          <defs>
+            <clipPath id="leftClip"><rect x="0" y="0" width="350" height="360"/></clipPath>
+            <clipPath id="rightClip"><rect x="350" y="0" width="350" height="360"/></clipPath>
+          </defs>
+        </svg>
+      </div>
+
+      <div class="diff-footer">
+        <div class="diff-badges">
+          <span class="diff-badge">➕ 1 Stütz-Pfeiler neu</span>
+          <span class="diff-badge">⚖️ Biegung 85% kleiner</span>
+          <span class="diff-badge">🚦 Jetzt komplett Grün!</span>
+        </div>
+        <button class="btn-primary desktop-only">✓ Diesen Stand behalten</button>
+      </div>
+    </section>
+
+    <!-- Rechtes/Unteres Karten-Regal -->
+    <aside class="shelf-pane">
+      <div class="grip-row only-port"><div class="grip"></div></div>
+      <div class="shelf-tabs">
+        <button class="s-tab on">📷 Tagebuch</button>
+        <button class="s-tab">🎛️ Baukasten</button>
+        <button class="s-tab">🚦 Härtetest</button>
+      </div>
+      <div class="shelf-scroll">
+        <div class="story-card">
+          <div class="story-thumb">🧱</div>
+          <div class="story-meta">
+            <div class="story-title"><span>1. Erster Bogen</span><span style="font-size:11px;color:var(--muted)">vor 15 Min</span></div>
+            <div class="story-sub">8 Bausteine · Startmodell</div>
+          </div>
+        </div>
+
+        <div class="story-card sel-a">
+          <div class="story-thumb" style="background:#fef3c7">🟡</div>
+          <div class="story-meta">
+            <div class="story-title"><span>2. Lange Brücke</span><span class="sticker warn">Links (A)</span></div>
+            <div class="story-sub">15 Steine · Backstein-Test: Wackelt</div>
+            <div class="story-stickers"><span class="sticker warn">Ampel Gelb</span><span class="sticker">7 Steine dazu</span></div>
+          </div>
+        </div>
+
+        <div class="story-card sel-b">
+          <div class="story-thumb" style="background:#dcfce7">🟢</div>
+          <div class="story-meta">
+            <div class="story-title"><span>3. Idee mit Pfeiler</span><span class="sticker ok">Rechts (B)</span></div>
+            <div class="story-sub">16 Steine · Backstein-Test: Grün!</div>
+            <div class="story-stickers"><span class="sticker ok">Testsieger</span><span class="sticker ok">+1 Pfeiler</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="shelf-cta-box">
+        <button class="btn-sec">🌿 Neue Idee starten</button>
+        <button class="btn-sec" style="border-color:var(--blue);color:var(--blue)">🔗 Ideen verbinden</button>
+      </div>
+    </aside>
+  </main>
+</div>
+</body>
+</html>

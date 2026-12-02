@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Variante B – Abenteuer-Pfad / Floating Dock (CADdrive Kids)</title>
+<style>
+  :root {
+    --bg1: #e0f2fe;
+    --bg2: #f8fafc;
+    --glass: rgba(255,255,255,0.94);
+    --ink: #0f172a;
+    --muted: #475569;
+    --border: #cbd5e1;
+    --blue: #0284c7;
+    --blue-soft: #e0f2fe;
+    --purple: #7c3aed;
+    --purple-soft: #ede9fe;
+    --green: #16a34a;
+    --green-soft: #dcfce7;
+    --amber: #f59e0b;
+    --amber-soft: #fef3c7;
+    --shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+  html, body { width: 100%; height: 100%; overflow: hidden; color: var(--ink); }
+
+  /* Vollbild 3D Bühne ohne starre Header-Balken */
+  .stage {
+    position: relative; width: 100%; height: 100dvh; overflow: hidden;
+    background: radial-gradient(circle at 50% 42%, #ffffff 0%, #dbeafe 55%, #bfdbfe 100%);
+  }
+  .scene {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    padding-bottom: 130px;
+  }
+
+  /* Schwebende Top-Pills (Edge-to-Edge frei!) */
+  .top-float-left {
+    position: absolute; top: max(12px, env(safe-area-inset-top)); left: max(14px, env(safe-area-inset-left));
+    display: flex; align-items: center; gap: 8px; z-index: 20;
+  }
+  .top-float-right {
+    position: absolute; top: max(12px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right));
+    display: flex; align-items: center; gap: 8px; z-index: 20;
+  }
+  .pill {
+    height: 44px; padding: 0 14px; border-radius: 999px; background: var(--glass); backdrop-filter: blur(10px);
+    border: 2px solid rgba(255,255,255,0.9); box-shadow: var(--shadow);
+    display: inline-flex; align-items: center; gap: 8px; font-weight: 800; font-size: 14px; white-space: nowrap;
+  }
+  .pill-btn {
+    min-width: 44px; height: 44px; padding: 0 13px; border-radius: 999px; background: var(--glass);
+    border: 2px solid #fff; box-shadow: var(--shadow); font-weight: 800; font-size: 14px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap;
+  }
+  .pill-save { background: var(--green); color: #fff; border-color: #bbf7d0; }
+  .pill-badge { background: var(--blue-soft); color: var(--blue); padding: 3px 9px; border-radius: 999px; font-size: 12px; }
+
+  /* Schwebendes Ergebnis-/Status-Banner oben mittig */
+  .status-bubble {
+    position: absolute; top: max(12px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+    background: var(--green-soft); border: 2px solid var(--green); color: #14532d;
+    border-radius: 999px; padding: 8px 16px; font-weight: 800; font-size: 14px;
+    box-shadow: var(--shadow); z-index: 18; white-space: nowrap; display: flex; align-items: center; gap: 8px;
+  }
+  .status-bubble.warn { background: var(--amber-soft); border-color: var(--amber); color: #78350f; }
+
+  /* Linke optionale Mini-Steine/Bau-Bubble (Desktop) */
+  .mini-toolbox {
+    position: absolute; left: 14px; top: 72px; width: 228px;
+    background: var(--glass); border: 2px solid #fff; border-radius: 20px; box-shadow: var(--shadow);
+    padding: 12px; display: flex; flex-direction: column; gap: 10px; z-index: 15;
+  }
+  .tool-title { font-size: 13px; font-weight: 800; color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .tool-title-badge { background: var(--blue-soft); color: var(--blue); padding: 2px 8px; border-radius: 999px; font-size: 11px; white-space: nowrap; }
+  .snap-mini {
+    background: #f8fafc; border: 2px solid var(--border); border-radius: 12px; padding: 8px 10px;
+    display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700;
+  }
+  .snap-mini.on { border-color: var(--blue); background: var(--blue-soft); }
+
+  /* Zentrierte schwebende Dock-Insel unten */
+  .dock-island {
+    position: absolute; left: 50%; transform: translateX(-50%);
+    bottom: max(14px, env(safe-area-inset-bottom));
+    width: min(920px, calc(100% - 28px));
+    background: var(--glass); backdrop-filter: blur(12px);
+    border: 2px solid #fff; border-radius: 24px; box-shadow: var(--shadow);
+    padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 10px; z-index: 20;
+  }
+  .step-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .steps { display: flex; gap: 6px; background: #e2e8f0; padding: 4px; border-radius: 999px; }
+  .step {
+    height: 36px; padding: 0 14px; border-radius: 999px; border: none; background: transparent;
+    font-weight: 800; font-size: 13px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  }
+  .step.on-var { background: var(--purple); color: #fff; }
+  .step.on-test { background: var(--amber); color: #fff; }
+
+  .carousel {
+    display: flex; gap: 10px; overflow-x: auto; align-items: stretch; padding-bottom: 2px;
+  }
+  .var-card {
+    flex: 1 0 175px; background: #f8fafc; border: 2px solid var(--border); border-radius: 16px;
+    padding: 10px 12px; display: flex; flex-direction: column; gap: 4px;
+  }
+  .var-card.on { background: var(--purple-soft); border-color: var(--purple); }
+  .var-card b { font-size: 14px; }
+  .var-card span { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .toggle-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .part-chip {
+    height: 38px; padding: 0 12px; border-radius: 12px; border: 2px solid var(--border); background: #fff;
+    font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  }
+  .part-chip.on { border-color: var(--purple); background: var(--purple-soft); color: #4c1d95; }
+
+  .only-port, .only-land { display: none; }
+
+  /* ================= MOBILE PORTRAIT (<= 639px) ================= */
+  @media (max-width: 639px) and (orientation: portrait) {
+    .desktop-only { display: none !important; }
+    .only-port { display: flex; }
+    .scene { padding-bottom: 165px; }
+    .top-float-left { gap: 6px; max-width: calc(100% - 130px); }
+    .top-float-left .pill-btn { width: 40px; min-width: 40px; padding: 0; justify-content: center; }
+    .top-float-left .pill-btn .lbl-hide { display: none; }
+    .pill { height: 40px; padding: 0 10px; font-size: 13px; max-width: 100%; overflow: hidden; }
+    .pill-badge { padding: 2px 7px; font-size: 11px; }
+    .pill-badge .badge-extra { display: none; }
+    .pill-btn { min-width: 40px; height: 40px; padding: 0 11px; font-size: 13px; }
+    .status-bubble {
+      top: 64px; font-size: 12px; padding: 7px 12px; max-width: calc(100% - 24px);
+    }
+    .dock-island {
+      width: calc(100% - 16px); left: 8px; transform: none;
+      bottom: max(10px, env(safe-area-inset-bottom)); border-radius: 22px; padding: 9px 10px;
+    }
+    .step { padding: 0 10px; font-size: 12px; height: 34px; }
+    .carousel.only-port { gap: 6px; }
+    .sim-chip {
+      flex: 0 0 auto; height: 44px; padding: 0 9px; border-radius: 13px;
+      border: 2px solid var(--border); background: #fff; font-weight: 800; font-size: 12px;
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+    .sim-chip.on { border-color: var(--amber); background: var(--amber-soft); color: #78350f; }
+  }
+
+  /* ================= MOBILE LANDSCAPE (max-height <= 500px) ================= */
+  @media (max-height: 500px) and (orientation: landscape) {
+    .desktop-only, .only-port { display: none !important; }
+    .only-land { display: flex; }
+    .scene { padding-bottom: 84px; padding-left: 58px; }
+    .top-float-left { display: none; }
+    .top-float-right { top: 8px; right: max(10px, env(safe-area-inset-right)); }
+    .status-bubble { top: 8px; font-size: 12px; padding: 6px 12px; }
+
+    .land-bubbles {
+      position: absolute; left: max(10px, env(safe-area-inset-left)); top: 10px; bottom: 88px;
+      flex-direction: column; justify-content: space-between; z-index: 20;
+    }
+    .dock-island {
+      width: calc(100% - 86px); left: 76px; transform: none;
+      bottom: max(8px, env(safe-area-inset-bottom)); padding: 8px 12px; border-radius: 18px;
+      flex-direction: row; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .var-card { flex: 0 0 148px; padding: 6px 10px; }
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <!-- Top Floating Pills -->
+  <div class="top-float-left">
+    <button class="pill-btn">←<span class="lbl-hide"> Modelle</span></button>
+    <div class="pill">🚁 Flitze-Drohne <span class="pill-badge">📷 3<span class="badge-extra"> Stände</span></span></div>
+  </div>
+
+  <div class="status-bubble" id="statusBubble">
+    <span>🟢</span> <span id="statusMsg">Alles passt zusammen! · Flugzeit ca. 12 Min</span>
+  </div>
+
+  <div class="top-float-right">
+    <button class="pill-btn desktop-only">↩</button>
+    <button class="pill-btn desktop-only">↪</button>
+    <button class="pill-btn pill-save">📸 Merken</button>
+  </div>
+
+  <!-- Landscape Left Bubbles -->
+  <div class="land-bubbles only-land">
+    <button class="pill-btn">←</button>
+    <button class="pill-btn">↩</button>
+    <button class="pill-btn" style="background:var(--purple);color:#fff">🎛️</button>
+    <button class="pill-btn">🚦</button>
+  </div>
+
+  <!-- Desktop: Linke Zeitreise- / Bau-Schritte-Bubble -->
+  <aside class="mini-toolbox desktop-only">
+    <div class="tool-title"><span>📷 Bau-Stände</span><span class="tool-title-badge">1-Klick</span></div>
+    <div class="snap-mini"><span>1</span><div><b>Start-Rahmen</b><div style="color:var(--muted)">18 Steine</div></div></div>
+    <div class="snap-mini on"><span>2</span><div><b>Mit Kamera ✓</b><div style="color:var(--blue)">aktuell · 24 Steine</div></div></div>
+    <div class="snap-mini"><span>🌿</span><div><b>Neue Idee</b><div style="color:var(--muted)">Kopie abzweigen</div></div></div>
+    <button class="pill-btn" style="width:100%;height:38px;border-color:var(--blue);color:var(--blue);font-size:13px">⚖️ 2 Stände vergleichen</button>
+  </aside>
+
+  <!-- 3D Szene -->
+  <div class="scene" id="sceneSlot"></div>
+
+  <!-- Zentrale Floating Dock-Insel unten -->
+  <section class="dock-island">
+    <div class="step-bar desktop-only">
+      <div class="steps">
+        <button class="step">1. 🧱 Bauen</button>
+        <button class="step on-var">2. 🎛️ Ausstatten</button>
+        <button class="step">3. 🚦 Härtetest</button>
+      </div>
+      <div class="toggle-row">
+        <span class="part-chip on">Rahmen: Groß ✓</span>
+        <span class="part-chip on">Akku: Stark ✓</span>
+        <span class="part-chip">Kamera: HD</span>
+        <button class="pill-btn" style="height:38px;border-color:var(--purple);color:var(--purple);font-size:13px">⚖️ Vergleichen</button>
+      </div>
+    </div>
+
+    <div class="carousel desktop-only">
+      <div class="var-card"><b>⚡ Mini-Flitzer</b><span>Leicht & wendig · 5 Min</span></div>
+      <div class="var-card on"><b>🎥 Stunt-Drohne ✓</b><span>Großer Rahmen + HD · 12 Min</span></div>
+      <div class="var-card"><b>🔋 Lang-Flieger</b><span>Extra Akku · 18 Min</span></div>
+      <div class="var-card" style="border-style:dashed;justify-content:center;align-items:center;color:var(--purple)"><b>➕ Eigene Idee speichern</b></div>
+    </div>
+
+    <!-- Mobile Portrait: Härtetest-Dock -->
+    <div class="step-bar only-port">
+      <div class="steps">
+        <button class="step">🧱 Bauen</button>
+        <button class="step">🎛️ Teile</button>
+        <button class="step on-test">🚦 Härtetest</button>
+      </div>
+      <button class="pill-btn" style="height:34px;background:#2563eb;color:#fff;font-size:12px">▶ Wackeln</button>
+    </div>
+    <div class="carousel only-port">
+      <div class="sim-chip">🪶 Feder</div>
+      <div class="sim-chip">🍎 Apfel</div>
+      <div class="sim-chip">📘 Buch</div>
+      <div class="sim-chip on">🧱 Backstein ✓</div>
+      <div class="sim-chip" style="border-color:#2563eb;color:#1d4ed8">✨ Stütze zeigen</div>
+    </div>
+
+    <!-- Mobile Landscape: Ultrakompaktes Varianten-Karussell -->
+    <div class="steps only-land" style="flex:0 0 auto">
+      <button class="step on-var">🎛️ Drohne</button>
+    </div>
+    <div class="carousel only-land" style="flex:1">
+      <div class="var-card"><b>⚡ Flitzer</b><span>5 Min</span></div>
+      <div class="var-card on"><b>🎥 Stunt ✓</b><span>12 Min</span></div>
+      <div class="var-card"><b>🔋 Lang</b><span>18 Min</span></div>
+      <div class="var-card"><b>⚖️ A vs B</b><span>Vergleich</span></div>
+    </div>
+  </section>
+</div>
+
+<script>
+const droneSvg = `
+<svg viewBox="0 0 560 360" width="520" style="max-width:92%;max-height:92%">
+  <polygon points="280,310 520,205 280,104 40,205" fill="#cbd5e1" stroke="#94a3b8" stroke-width="2.5"/>
+  <path d="M160,155 L400,255 M100,180 L340,280 M220,130 L460,230 M160,255 L400,155 M220,280 L460,180 M100,230 L340,130" stroke="#94a3b8" stroke-width="1.2" opacity="0.45"/>
+  <line x1="150" y1="160" x2="410" y2="236" stroke="#334155" stroke-width="18" stroke-linecap="round"/>
+  <line x1="410" y1="160" x2="150" y2="236" stroke="#334155" stroke-width="18" stroke-linecap="round"/>
+  <polygon points="280,145 348,180 280,215 212,180" fill="#a78bfa" stroke="#5b21b6" stroke-width="2.5"/>
+  <polygon points="212,180 280,215 280,242 212,207" fill="#8b5cf6" stroke="#5b21b6" stroke-width="2.5"/>
+  <polygon points="280,215 348,180 348,207 280,242" fill="#7c3aed" stroke="#5b21b6" stroke-width="2.5"/>
+  <ellipse cx="150" cy="155" rx="46" ry="16" fill="rgba(14,165,233,0.28)" stroke="#0284c7" stroke-width="2.5"/>
+  <ellipse cx="410" cy="155" rx="46" ry="16" fill="rgba(14,165,233,0.28)" stroke="#0284c7" stroke-width="2.5"/>
+  <ellipse cx="150" cy="236" rx="46" ry="16" fill="rgba(14,165,233,0.28)" stroke="#0284c7" stroke-width="2.5"/>
+  <ellipse cx="410" cy="236" rx="46" ry="16" fill="rgba(14,165,233,0.28)" stroke="#0284c7" stroke-width="2.5"/>
+  <rect x="252" y="168" width="56" height="22" rx="6" fill="#22c55e" stroke="#14532d" stroke-width="2"/>
+</svg>`;
+
+const bridgeTestSvg = `
+<svg viewBox="0 0 420 320" width="360" style="max-width:94%;max-height:94%">
+  <polygon points="210,275 390,198 210,122 30,198" fill="#cbd5e1" stroke="#94a3b8" stroke-width="2"/>
+  <polygon points="86,204 142,180 142,202 86,226" fill="#22c55e" stroke="#14532d" stroke-width="2"/>
+  <polygon points="86,204 142,180 122,170 66,194" fill="#86efac" stroke="#14532d" stroke-width="2"/>
+  <polygon points="140,182 280,122 280,146 140,206" fill="#fbbf24" stroke="#92400e" stroke-width="2.2"/>
+  <polygon points="140,182 280,122 260,112 120,172" fill="#fde047" stroke="#92400e" stroke-width="2.2"/>
+  <polygon points="274,126 334,154 334,176 274,148" fill="#16a34a" stroke="#14532d" stroke-width="2"/>
+  <polygon points="274,126 334,154 314,164 254,136" fill="#4ade80" stroke="#14532d" stroke-width="2"/>
+  <!-- Zielscheibe / Kraft oben -->
+  <circle cx="210" cy="140" r="18" fill="rgba(220,38,38,0.18)" stroke="#dc2626" stroke-width="2.5" stroke-dasharray="4,3"/>
+  <rect x="184" y="42" width="52" height="28" rx="6" fill="#ea580c" stroke="#9a3412" stroke-width="2"/>
+  <text x="210" y="61" text-anchor="middle" fill="#fff" font-size="13" font-weight="800">2 kg</text>
+  <path d="M210,73 L210,115 M200,104 L210,116 L220,104" stroke="#dc2626" stroke-width="4" fill="none" stroke-linecap="round"/>
+  <rect x="198" y="164" width="24" height="58" rx="5" fill="#bfdbfe" stroke="#2563eb" stroke-width="2.5" stroke-dasharray="5,4"/>
+  <text x="210" y="242" text-anchor="middle" fill="#1d4ed8" font-size="13" font-weight="800">✨ Tippen = Stütze bauen</text>
+</svg>`;
+
+function render() {
+  const isPort = window.innerWidth <= 639 && window.innerHeight > window.innerWidth;
+  const slot = document.getElementById('sceneSlot');
+  const bubble = document.getElementById('statusBubble');
+  const msg = document.getElementById('statusMsg');
+  if (isPort) {
+    slot.innerHTML = bridgeTestSvg;
+    bubble.className = 'status-bubble warn';
+    bubble.firstElementChild.textContent = '🟡';
+    msg.textContent = 'Wackelt! Setze 1 Stütze drunter';
+  } else {
+    slot.innerHTML = droneSvg;
+    bubble.className = 'status-bubble';
+    bubble.firstElementChild.textContent = '🟢';
+    msg.textContent = 'Alles passt! · Flugzeit ca. 12 Min';
+  }
+}
+window.addEventListener('resize', render);
+render();
+</script>
+</body>
+</html>

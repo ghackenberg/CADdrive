@@ -147,8 +147,18 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
 
     React.useEffect(() => {
         if ((status === 'running' || status === 'done' || status === 'error') && panelRef.current) {
-            panelRef.current.scrollTo?.({ top: 0, behavior: 'smooth' })
+            const el = panelRef.current
+            el.scrollTo?.({ top: 0, behavior: 'auto' })
+            const raf = window.requestAnimationFrame?.(() => {
+                el.scrollTop = 0
+            })
+            return () => {
+                if (raf !== undefined) {
+                    window.cancelAnimationFrame?.(raf)
+                }
+            }
         }
+        return undefined
     }, [status])
 
     const isRunning = status === 'running'

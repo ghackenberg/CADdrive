@@ -732,7 +732,7 @@ main.view.product-version-editor .editor-chip-row {
     display: flex;
     align-items: center;
     gap: 0.3rem;
-    overflow-x: auto;
+    flex-wrap: wrap;
 }
 
 main.view.product-version-editor .editor-chip {
@@ -1330,6 +1330,16 @@ main.view div.save form.editor-save-form div.action {
         padding: 0.35rem 0.5rem;
     }
 
+    main.view.product-version-editor .editor-chip-row {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+
+    main.view.product-version-editor .editor-chip-row::-webkit-scrollbar {
+        display: none;
+    }
+
     main.view.product-version-editor .editor-bottom-sheet.stage-expanded {
         height: calc(100% - 0.5rem);
     }
@@ -1676,6 +1686,21 @@ main.view div.save form.editor-save-form div.action {
         top: 3.7rem;
         height: auto;
         width: min(30rem, 76vw);
+    }
+
+    main.view.product-version-editor .editor-drawer.embedded .editor-palette-controls {
+        padding: 0.25rem 0.45rem;
+        gap: 0.2rem;
+    }
+
+    main.view.product-version-editor .editor-drawer.embedded .editor-quick-colors {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+
+    main.view.product-version-editor .editor-drawer.embedded .editor-quick-colors::-webkit-scrollbar {
+        display: none;
     }
 
     main.view.product-version-editor .editor-workbench.sheet-peek .editor-contextual-bar,
@@ -2428,6 +2453,7 @@ main.view.product-version-editor .fem-panel {
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
+    overflow-anchor: none;
     padding: 0.45rem 0.5rem;
     display: flex;
     flex-direction: column;

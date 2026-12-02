@@ -99,6 +99,10 @@ main.view > div:nth-child(1) > div.footer > a:hover {
     color: black;
 }
 
+main.view > nav.workbench-landscape-rail {
+    display: none;
+}
+
 main.view > div:nth-child(2) {
     flex: 1;
 
@@ -160,14 +164,51 @@ main.view > div:nth-child(2) {
         flex: 0 0 60px;
         display: flex;
         flex-direction: column;
-        align-items: center;
+        align-items: stretch;
         justify-content: flex-start;
         gap: 0.35rem;
-        padding: 0.45rem max(0.3rem, env(safe-area-inset-left)) 0.45rem max(0.3rem, env(safe-area-inset-left));
+        padding: 0.45rem max(0.25rem, env(safe-area-inset-left)) 0.45rem max(0.25rem, env(safe-area-inset-left));
         background: #0f172a;
         color: #f8fafc;
         overflow-y: auto;
         box-sizing: border-box;
+    }
+
+    main.view.sidebar.persistent-split > nav.workbench-landscape-rail .workbench-rail-btn {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.15rem;
+        min-height: 44px;
+        padding: 0.3rem 0.2rem;
+        border: 1px solid transparent;
+        border-radius: 0.55rem;
+        background: rgba(255, 255, 255, 0.08);
+        color: #e2e8f0;
+        font-size: 0.66rem;
+        font-weight: 700;
+        line-height: 1.1;
+        text-align: center;
+        text-decoration: none;
+        cursor: pointer;
+    }
+
+    main.view.sidebar.persistent-split > nav.workbench-landscape-rail .workbench-rail-btn.active {
+        background: #2563eb;
+        border-color: #60a5fa;
+        color: #ffffff;
+    }
+
+    main.view.sidebar.persistent-split > nav.workbench-landscape-rail .workbench-rail-btn svg,
+    main.view.sidebar.persistent-split > nav.workbench-landscape-rail .workbench-rail-btn img {
+        width: 1rem;
+        height: 1rem;
+        flex: 0 0 auto;
+    }
+
+    main.view.sidebar.persistent-split > nav.workbench-landscape-rail .workbench-rail-btn img {
+        filter: invert(1);
     }
 
     main.view.sidebar.persistent-split > div:nth-child(2),

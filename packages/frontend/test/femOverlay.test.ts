@@ -214,10 +214,10 @@ test('extractQuadEdgeTopology deduplicates quad edges without diagonals and keep
 })
 
 test('createFemOverlay renders Python unlit colors, LineSegments2 layers, mode switching, warp sync, and safe disposal', () => {
-    assert.equal(DEFAULT_FEM_COLOR_MODE, 'displacement')
+    assert.equal(DEFAULT_FEM_COLOR_MODE, 'traffic')
     assert.deepEqual(
         FEM_COLOR_MODES.map(m => m.id),
-        ['displacement', 'stress', 'traffic']
+        ['traffic', 'displacement', 'stress']
     )
 
     // Zero-load edge case: displacementRelative must be 0 -> deep blue (0, 0, 0.5) sRGB -> linear
@@ -226,7 +226,7 @@ test('createFemOverlay renders Python unlit colors, LineSegments2 layers, mode s
         gravityScale: 0
     })
     const zeroModelWrap = buildMockModelGroup(['z1'])
-    const zeroHandle = createFemOverlay(zeroModelWrap.model, zeroLoadRes)
+    const zeroHandle = createFemOverlay(zeroModelWrap.model, zeroLoadRes, { colorMode: 'displacement' })
     const zeroSurface = findOverlayChild(zeroHandle.group, FEM_SURFACE_MESH_NAME) as Mesh
     assert.ok(zeroSurface)
     const zeroColorAttr = zeroSurface.geometry.getAttribute('color') as BufferAttribute
@@ -247,10 +247,29 @@ test('createFemOverlay renders Python unlit colors, LineSegments2 layers, mode s
         gravityScale: 100.0
     })
     const { model, brickMeshMat, brickLineMat } = buildMockModelGroup(bridgeParts.map(p => p.id))
-    const handle = createFemOverlay(model, bridgeRes, {
+    const defaultTrafficHandle = createFemOverlay(model, bridgeRes, {
         warpScale: 20,
         ghostMode: true,
         showOverlay: true
+    })
+    const defaultMainLines = findOverlayChild(defaultTrafficHandle.group, FEM_MAIN_GRID_LINES_NAME) as LineSegments2
+    assert.ok(defaultMainLines)
+    const defaultTrafficMainColors = readInterleavedPairBuffer(defaultMainLines.geometry as LineSegmentsGeometry, 'instanceColorStart')
+    assertColorClose(
+        defaultTrafficMainColors[0] ?? 0,
+        defaultTrafficMainColors[1] ?? 0,
+        defaultTrafficMainColors[2] ?? 0,
+        new Color(0x0f172a).convertSRGBToLinear(),
+        'default traffic main gridline'
+    )
+    defaultTrafficHandle.setSupportHintVisible(true)
+    defaultTrafficHandle.dispose()
+
+    const handle = createFemOverlay(model, bridgeRes, {
+        warpScale: 20,
+        ghostMode: true,
+        showOverlay: true,
+        colorMode: 'displacement'
     })
 
     const surfaceMesh = findOverlayChild(handle.group, FEM_SURFACE_MESH_NAME) as Mesh

@@ -53,22 +53,22 @@ export interface FemColorModeOption {
 }
 
 export const FEM_COLOR_MODES: ReadonlyArray<FemColorModeOption> = [
-    { id: 'displacement', label: 'Verformung', subtitle: 'Zeigt die Durchbiegung von Dunkelblau bis Dunkelrot' },
-    { id: 'stress', label: 'Spannung', subtitle: 'Zeigt innere Materialspannung (von Mises)' },
-    { id: 'traffic', label: 'Ampel', subtitle: 'Zeigt Grün, Gelb und Rot nach Auslastung' }
+    { id: 'traffic', label: 'Traffic Light', subtitle: 'Green, Yellow, and Red show what holds' },
+    { id: 'displacement', label: 'Bending', subtitle: 'Shows how much bricks bend from blue to red' },
+    { id: 'stress', label: 'Material Push', subtitle: 'Shows inner push inside bricks (Von Mises)' }
 ]
 
 export const GRAVITY_PRESETS: ReadonlyArray<GravityPresetOption> = [
-    { id: 'normal', label: 'Normal', subtitle: 'Wie auf der Erde', gravityScale: 1 },
-    { id: 'heavy', label: 'Schwer', subtitle: 'Alles wiegt mehr', gravityScale: 40 },
-    { id: 'super', label: 'Super-Schwer', subtitle: 'Extrem-Test!', gravityScale: 200 }
+    { id: 'normal', label: 'Earth (1×)', subtitle: 'Normal weight', gravityScale: 1 },
+    { id: 'heavy', label: 'Heavy Planet (40×)', subtitle: 'Everything weighs more', gravityScale: 40 },
+    { id: 'super', label: 'Extreme Test (200×)', subtitle: 'Super strong pull!', gravityScale: 200 }
 ]
 
 export const PUSH_LOAD_PRESETS: ReadonlyArray<PushLoadPresetOption> = [
-    { id: 'none', label: 'Nichts', weightLabel: '0 g', subtitle: 'Nur eigenes Gewicht', forceN: 0 },
-    { id: 'apple', label: 'Apfel', weightLabel: '100 g', subtitle: 'Leichter Druck', forceN: 1.0 },
-    { id: 'book', label: 'Buch', weightLabel: '500 g', subtitle: 'Mittlerer Druck', forceN: 4.9 },
-    { id: 'brick', label: 'Backstein', weightLabel: '2 kg', subtitle: 'Starker Druck', forceN: 19.6 }
+    { id: 'none', label: 'None', weightLabel: '0 g', subtitle: 'Own weight only', forceN: 0 },
+    { id: 'apple', label: 'Apple', weightLabel: '100 g', subtitle: 'Light push', forceN: 1.0 },
+    { id: 'book', label: 'Book', weightLabel: '500 g', subtitle: 'Medium push', forceN: 4.9 },
+    { id: 'brick', label: 'Brick', weightLabel: '2 kg', subtitle: 'Heavy push', forceN: 19.6 }
 ]
 
 export interface EditorPartDescriptor {
@@ -119,6 +119,15 @@ export interface UseFemSimulationResult {
     setGhostMode: (enabled: boolean) => void
     overlayVisible: boolean
     setOverlayVisible: (visible: boolean) => void
+    wiggleActive: boolean
+    setWiggleActive: (active: boolean) => void
+    toggleWiggle: () => void
+    showSupportHint: boolean
+    setShowSupportHint: (visible: boolean) => void
+    hasSupportHint: boolean
+    hoveredPartId: string | null
+    setHoveredPartId: (partId: string | null) => void
+    hasStaleResult: boolean
     colorMode: FemColorMode
     setColorMode: (mode: FemColorMode) => void
     status: FemSimulationStatus
@@ -192,24 +201,24 @@ function formatBasePartLabel(name: string, catalog: PartCatalogEntry | undefined
     if (catalog) {
         const dims = `${catalog.dimx}×${catalog.dimy}`
         if (catalog.label.includes('cone')) {
-            return `Kegel ${dims}`
+            return `${dims} Cone`
         }
         if (catalog.label.includes('round')) {
-            return catalog.category === 'flat' || catalog.dimz === 1 ? `Rundplatte ${dims}` : `Rundstein ${dims}`
+            return catalog.category === 'flat' || catalog.dimz === 1 ? `${dims} Round Plate` : `${dims} Round Brick`
         }
         if (catalog.label.startsWith('tile')) {
-            return `Fliese ${dims}`
+            return `${dims} Flat Tile`
         }
         if (catalog.category === 'baseplate') {
-            return `Bauplatte ${dims}`
+            return `${dims} Baseplate`
         }
         if (catalog.category === 'flat' || catalog.dimz === 1) {
-            return `Platte ${dims}`
+            return `${dims} Plate`
         }
-        return `Stein ${dims}`
+        return `${dims} Brick`
     }
     const clean = name.replace(/\.dat$/i, '').trim()
-    return clean ? `Teil ${clean}` : 'Baustein'
+    return clean ? `Part ${clean}` : 'Brick'
 }
 
 export function extractFemPartsFromModelGroup(activeModel: Group | undefined): ExtractedEditorFemModel {
@@ -413,23 +422,23 @@ export function buildFemSimulationInput(
 
 export function formatKidProgressMessage(event: FemProgressEvent | null): string {
     if (!event) {
-        return 'Test läuft...'
+        return 'Running test...'
     }
     switch (event.phase) {
         case 'meshing':
-            return 'Steine werden vorbereitet...'
+            return 'Getting your bricks ready...'
         case 'assembling':
-            return 'Noppen und Kräfte werden verbunden...'
+            return 'Connecting studs and weights...'
         case 'solving':
-            return 'Wir testen, ob alles hält...'
+            return 'Testing if everything holds...'
         case 'postprocessing':
-            return 'Ampel wird angemalt...'
+            return 'Painting traffic lights...'
         case 'done':
-            return 'Fertig!'
+            return 'Done!'
         case 'cancelled':
-            return 'Test gestoppt'
+            return 'Test stopped'
         default:
-            return 'Test läuft...'
+            return 'Running test...'
     }
 }
 
@@ -458,40 +467,40 @@ export function buildKidFriendlyFeedback(result: FemSimulationResult): FemFeedba
         level = 'yellow'
     }
 
-    let headline = 'Super stabil! Dein Bauwerk hält bombenfest.'
+    let headline = 'Super sturdy! Your build holds rock solid.'
     if (level === 'red') {
         headline = overloadedStudCount > 0
-            ? 'Achtung! Hier ist zu viel Last – rote Noppen könnten abspringen.'
-            : 'Achtung! Hier biegt oder spannt sich dein Bauwerk zu stark.'
+            ? 'Careful! Too much push here — red studs might pop off.'
+            : 'Careful! Your build bends or stretches too hard here.'
     } else if (level === 'yellow') {
         headline = disconnectedCount > 0 && maxStress < 0.6
-            ? 'Fast perfekt – ein paar Steine schweben noch frei!'
-            : 'Es hält – aber an den gelben Stellen wird es schon knapp!'
+            ? 'Almost perfect — a few bricks are still floating!'
+            : 'It holds — though the yellow spots are working hard!'
     }
 
     const hints: string[] = []
     if (disconnectedCount > 0) {
         hints.push(
             disconnectedCount === 1
-                ? '1 Stein berührt die anderen noch nicht richtig. Stecke ihn fest auf eine Noppe!'
-                : `${disconnectedCount} Steine berühren die anderen noch nicht richtig. Stecke sie fest zusammen!`
+                ? '1 brick does not touch the others yet. Snap it firmly onto a stud!'
+                : `${disconnectedCount} bricks do not touch the others yet. Snap them together!`
         )
     }
     if (overloadedStudCount > 0) {
         hints.push(
             overloadedStudCount === 1
-                ? '1 Noppe trägt sehr viel Gewicht. Eine zusätzliche Stütze hilft sofort!'
-                : `${overloadedStudCount} Noppen tragen sehr viel Gewicht. Mit einer Stütze darunter hält es besser!`
+                ? '1 stud carries a lot of weight. A support brick underneath helps right away!'
+                : `${overloadedStudCount} studs carry a lot of weight. Adding a support underneath makes it stronger!`
         )
     }
     if (summary.maxDisplacementMm >= 0.1) {
-        hints.push('Ein Überhang biegt sich stark durch – ein zweiter Stein oder eine Säule darunter macht ihn stabil!')
+        hints.push('An overhang bends downward — stack a second brick or pillar under it for extra support!')
     }
     if (hints.length === 0) {
         if (level === 'yellow') {
-            hints.push('An den gelben Steinen arbeitet die Verbindung schon kräftig. Ein breiterer Stein gibt extra Halt!')
+            hints.push('Yellow bricks are carrying a strong load. A wider brick gives extra grip!')
         } else {
-            hints.push('Alle Noppen halten sicher zusammen. Probier doch mal ein schwereres Gewicht!')
+            hints.push('All studs hold together safely. Try a heavier weight or planet test!')
         }
     }
 
@@ -529,6 +538,11 @@ export function useFemSimulation({ model, revision }: UseFemSimulationOptions): 
     const [warpScale, setWarpScale] = React.useState<number>(DEFAULT_FEM_WARP_SCALE)
     const [ghostMode, setGhostMode] = React.useState<boolean>(true)
     const [overlayVisible, setOverlayVisible] = React.useState<boolean>(true)
+    const [wiggleActive, setWiggleActive] = React.useState<boolean>(false)
+    const [showSupportHint, setShowSupportHint] = React.useState<boolean>(false)
+    const [hasSupportHint, setHasSupportHint] = React.useState<boolean>(false)
+    const [hoveredPartId, setHoveredPartId] = React.useState<string | null>(null)
+    const [hasStaleResult, setHasStaleResult] = React.useState<boolean>(false)
     const [colorMode, setColorMode] = React.useState<FemColorMode>(DEFAULT_FEM_COLOR_MODE)
 
     const [status, setStatus] = React.useState<FemSimulationStatus>('idle')
@@ -541,12 +555,15 @@ export function useFemSimulation({ model, revision }: UseFemSimulationOptions): 
     const prevModelRef = React.useRef<Group | undefined>(model)
     const overlayRef = React.useRef<FemOverlayHandle | null>(null)
     const runGenRef = React.useRef<number>(0)
+    const hasCompletedOnCurrentModelRef = React.useRef<boolean>(false)
     const warpScaleRef = React.useRef<number>(warpScale)
     warpScaleRef.current = warpScale
     const ghostModeRef = React.useRef<boolean>(ghostMode)
     ghostModeRef.current = ghostMode
     const overlayVisibleRef = React.useRef<boolean>(overlayVisible)
     overlayVisibleRef.current = overlayVisible
+    const showSupportHintRef = React.useRef<boolean>(showSupportHint)
+    showSupportHintRef.current = showSupportHint
     const colorModeRef = React.useRef<FemColorMode>(colorMode)
     colorModeRef.current = colorMode
 
@@ -603,18 +620,24 @@ export function useFemSimulation({ model, revision }: UseFemSimulationOptions): 
         removeExistingFemOverlays(targetModel)
     }, [])
 
-    const resetInternalState = React.useCallback((targetModel: Group | undefined = modelRef.current) => {
+    const resetInternalState = React.useCallback((targetModel: Group | undefined = modelRef.current, preserveAsStale = false) => {
         runGenRef.current += 1
         resultOwnerRef.current = null
         cancelFemSimulation()
         disposeActiveOverlay(targetModel)
+        setWiggleActive(false)
+        setShowSupportHint(false)
+        setHasSupportHint(false)
         setStatus('idle')
         setProgress(null)
         setResult(null)
         setErrorMessage(null)
+        if (!preserveAsStale) {
+            setHasStaleResult(false)
+        }
     }, [disposeActiveOverlay])
 
-    // Auto-reset simulation & clean up overlay whenever model or structural FEM parts change (excludes SelectOperation).
+    // Auto-clear stale overlay on edits while preserving chosen presets/pins and offering 1-click re-test.
     React.useEffect(() => {
         const previousModel = prevModelRef.current
         const modelChanged = previousModel !== model
@@ -623,7 +646,14 @@ export function useFemSimulation({ model, revision }: UseFemSimulationOptions): 
         if (modelChanged && previousModel) {
             disposeActiveOverlay(previousModel)
         }
-        resetInternalState(model)
+        const hadCompleted = !modelChanged && hasCompletedOnCurrentModelRef.current
+        if (modelChanged) {
+            hasCompletedOnCurrentModelRef.current = false
+        }
+        resetInternalState(model, hadCompleted)
+        if (hadCompleted) {
+            setHasStaleResult(true)
+        }
 
         if (modelChanged) {
             setFixedPartIds([])
@@ -640,15 +670,18 @@ export function useFemSimulation({ model, revision }: UseFemSimulationOptions): 
     React.useEffect(() => {
         disposeActiveOverlay(model)
         if (!model || !result || resultOwnerRef.current?.model !== model || resultOwnerRef.current?.extracted !== extracted) {
+            setHasSupportHint(false)
             return undefined
         }
         const handle = createFemOverlay(model, result, {
             warpScale: warpScaleRef.current,
             ghostMode: ghostModeRef.current,
             showOverlay: overlayVisibleRef.current,
+            showSupportHint: showSupportHintRef.current,
             colorMode: colorModeRef.current
         })
         overlayRef.current = handle
+        setHasSupportHint(handle.hasSupportHint)
         return () => {
             if (overlayRef.current === handle) {
                 overlayRef.current = null
@@ -658,8 +691,30 @@ export function useFemSimulation({ model, revision }: UseFemSimulationOptions): 
     }, [model, extracted, result, disposeActiveOverlay])
 
     React.useEffect(() => {
-        overlayRef.current?.updateWarpScale(warpScale)
-    }, [warpScale])
+        if (!wiggleActive) {
+            overlayRef.current?.updateWarpScale(warpScale)
+        }
+    }, [warpScale, wiggleActive])
+
+    React.useEffect(() => {
+        if (!wiggleActive || status !== 'done' || !overlayVisible || typeof window === 'undefined') {
+            return undefined
+        }
+        let frameId = 0
+        const startTs = performance.now()
+        const tick = (now: number) => {
+            const elapsed = now - startTs
+            const base = Math.max(4, warpScaleRef.current)
+            const wave = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(elapsed * 0.006))
+            overlayRef.current?.updateWarpScale(base * wave)
+            frameId = window.requestAnimationFrame(tick)
+        }
+        frameId = window.requestAnimationFrame(tick)
+        return () => {
+            window.cancelAnimationFrame(frameId)
+            overlayRef.current?.updateWarpScale(warpScaleRef.current)
+        }
+    }, [wiggleActive, status, overlayVisible])
 
     React.useEffect(() => {
         overlayRef.current?.setGhostMode(ghostMode)
@@ -668,6 +723,10 @@ export function useFemSimulation({ model, revision }: UseFemSimulationOptions): 
     React.useEffect(() => {
         overlayRef.current?.setVisible(overlayVisible)
     }, [overlayVisible])
+
+    React.useEffect(() => {
+        overlayRef.current?.setSupportHintVisible(showSupportHint)
+    }, [showSupportHint])
 
     React.useEffect(() => {
         overlayRef.current?.setColorMode(colorMode)
@@ -762,11 +821,14 @@ export function useFemSimulation({ model, revision }: UseFemSimulationOptions): 
         disposeActiveOverlay(simModel)
         setResult(null)
         setErrorMessage(null)
+        setHasStaleResult(false)
+        setWiggleActive(false)
+        setShowSupportHint(false)
         setOverlayVisible(true)
         setProgress({
             phase: 'meshing',
             progressPct: 5,
-            message: 'Steine werden vorbereitet...'
+            message: 'Getting your bricks ready...'
         })
         setStatus('running')
 
@@ -791,11 +853,13 @@ export function useFemSimulation({ model, revision }: UseFemSimulationOptions): 
                 return
             }
             resultOwnerRef.current = { model: simModel, extracted: simExtracted }
+            hasCompletedOnCurrentModelRef.current = true
+            setHasStaleResult(false)
             setResult(simResult)
             setProgress({
                 phase: 'done',
                 progressPct: 100,
-                message: 'Fertig!'
+                message: 'Done!'
             })
             setStatus('done')
         }).catch((err: unknown) => {
@@ -804,21 +868,28 @@ export function useFemSimulation({ model, revision }: UseFemSimulationOptions): 
             }
             setStatus('error')
             setProgress(null)
-            setErrorMessage('Ups, beim Test ist etwas schiefgelaufen. Versuch es bitte noch einmal!')
+            setErrorMessage('Oops, something went wrong during the strength test. Please try again!')
         })
     }, [disposeActiveOverlay, fixedPartIds, gravityPreset, model, pushLoadPreset])
 
     const stopSimulation = React.useCallback(() => {
+        hasCompletedOnCurrentModelRef.current = false
         resetInternalState(modelRef.current)
     }, [resetInternalState])
 
     const resetSimulation = React.useCallback(() => {
+        hasCompletedOnCurrentModelRef.current = false
         resetInternalState(modelRef.current)
     }, [resetInternalState])
 
     const prepareSave = React.useCallback(() => {
+        hasCompletedOnCurrentModelRef.current = false
         resetInternalState(modelRef.current)
     }, [resetInternalState])
+
+    const toggleWiggle = React.useCallback(() => {
+        setWiggleActive(prev => !prev)
+    }, [])
 
     const feedback = React.useMemo(
         () => (result ? buildKidFriendlyFeedback(result) : null),
@@ -848,6 +919,15 @@ export function useFemSimulation({ model, revision }: UseFemSimulationOptions): 
         setGhostMode,
         overlayVisible,
         setOverlayVisible,
+        wiggleActive,
+        setWiggleActive,
+        toggleWiggle,
+        showSupportHint,
+        setShowSupportHint,
+        hasSupportHint,
+        hoveredPartId,
+        setHoveredPartId,
+        hasStaleResult,
         colorMode,
         setColorMode,
         status,

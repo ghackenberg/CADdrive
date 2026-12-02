@@ -294,7 +294,7 @@ export function clearModel(path: string) {
     }
 }
 
-export const FileView3D = (props: { path: string, mouse: boolean, highlighted?: string[], marked?: string[], selected?: string[], over?: (object: Object3D) => void, out?: (object: Object3D) => void, click?: (object: Object3D) => void }) => {
+export const FileView3D = (props: { path: string, comparePath?: string, splitRatio?: number, mouse: boolean, highlighted?: string[], marked?: string[], selected?: string[], preserveOriginalOnMarked?: boolean, over?: (object: Object3D) => void, out?: (object: Object3D) => void, click?: (object: Object3D) => void }) => {
 
     // CONSTANTS
 
@@ -317,6 +317,7 @@ export const FileView3D = (props: { path: string, mouse: boolean, highlighted?: 
 
     // Entities
     const [group, setGroup] = useState<Group>(initialGroup)
+    const [compareGroup, setCompareGroup] = useState<Group>(props.comparePath ? getCachedGroup(props.comparePath) : undefined)
     const [error, setError] = useState<string>()
     const [loaded, setLoaded] = useState<number>(initialLoaded)
     const [total, setTotal] = useState<number>(initialTotal)
@@ -371,6 +372,28 @@ export const FileView3D = (props: { path: string, mouse: boolean, highlighted?: 
         return () => { exec = false }
     }, [props.path])
 
+    useEffect(() => {
+        let exec = true
+        if (props.comparePath) {
+            setCompareGroup(getCachedGroup(props.comparePath))
+            loadModelByPath(props.comparePath)
+                .then(loadedGroup => {
+                    if (exec) {
+                        setCompareGroup(loadedGroup)
+                    }
+                })
+                .catch(err => {
+                    console.error(`Failed to load compare 3D model "${props.comparePath}":`, err)
+                    if (exec) {
+                        setCompareGroup(undefined)
+                    }
+                })
+        } else {
+            setCompareGroup(undefined)
+        }
+        return () => { exec = false }
+    }, [props.comparePath])
+
     useEffect(() => { setSelected(props.selected) }, [props.selected])
 
     // RETURN
@@ -390,9 +413,9 @@ export const FileView3D = (props: { path: string, mouse: boolean, highlighted?: 
                     )}
 
                     {loaded != total ? (
-                        <ModelView3D model={group} update={update}/>
+                        <ModelView3D model={group} compareModel={compareGroup} splitRatio={props.splitRatio} update={update}/>
                     ) : (
-                        <ModelView3D model={group} update={update} highlighted={props.highlighted} marked={props.marked} selected={selected} onMouseOver={over} onMouseOut={out} onClick={props.click}/>
+                        <ModelView3D model={group} compareModel={compareGroup} splitRatio={props.splitRatio} update={update} highlighted={props.highlighted} marked={props.marked} selected={selected} preserveOriginalOnMarked={props.preserveOriginalOnMarked} onMouseOver={over} onMouseOut={out} onClick={props.click}/>
                     )}
 
                     {loaded != total && (

@@ -2824,6 +2824,34 @@ main.view.product-version-editor .fem-reset-link {
     padding: 0.25rem 0.2rem;
 }
 
+main.view.product-version-editor .fem-stale-banner {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.65rem 0.75rem;
+    border-radius: 0.8rem;
+    background: #eff6ff;
+    border: 1.5px solid #93c5fd;
+    color: #1e3a8a;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+main.view.product-version-editor .fem-retest-btn,
+main.view.product-version-editor .fem-tip-btn,
+main.view.product-version-editor .fem-wiggle-btn {
+    width: 100%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    min-height: 2.35rem;
+    border-radius: 0.65rem;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
 @media screen and (max-width: 64em) {
     main.view.product-version-editor .fem-panel {
         padding: 0.6rem;

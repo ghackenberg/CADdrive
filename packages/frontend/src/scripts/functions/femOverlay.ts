@@ -1,14 +1,17 @@
 import {
+    BoxGeometry,
     BoxHelper,
     BufferAttribute,
     BufferGeometry,
     Color,
+    EdgesGeometry,
     FrontSide,
     GridHelper,
     Group,
     InstancedMesh,
     InterleavedBufferAttribute,
     LineBasicMaterial,
+    LineDashedMaterial,
     LineSegments,
     Material,
     Matrix4,
@@ -36,6 +39,7 @@ import {
 
 export const FEM_OVERLAY_GROUP_NAME = '__fem_overlay__'
 export const FEM_STUD_MARKERS_GROUP_NAME = '__fem_stud_markers__'
+export const FEM_SUPPORT_HINT_GROUP_NAME = '__fem_support_hint__'
 export const FEM_SURFACE_MESH_NAME = 'fem_surface_mesh'
 export const FEM_SUBDIVISION_LINES_NAME = 'fem_subdivision_lines'
 export const FEM_MAIN_GRID_LINES_NAME = 'fem_main_grid_lines'
@@ -43,21 +47,24 @@ export const DEFAULT_FEM_WARP_SCALE = 20
 export const MAX_FEM_WARP_SCALE = 50
 
 export type FemColorMode = 'displacement' | 'stress' | 'traffic'
-export const DEFAULT_FEM_COLOR_MODE: FemColorMode = 'displacement'
+export const DEFAULT_FEM_COLOR_MODE: FemColorMode = 'traffic'
 export type TrafficLightLevel = 'green' | 'yellow' | 'red'
 
 export interface FemOverlayOptions {
     warpScale?: number
     ghostMode?: boolean
     showOverlay?: boolean
+    showSupportHint?: boolean
     colorMode?: FemColorMode
 }
 
 export interface FemOverlayHandle {
     readonly group: Group
+    readonly hasSupportHint: boolean
     updateWarpScale: (warpScale: number) => void
     setGhostMode: (enabled: boolean) => void
     setVisible: (visible: boolean) => void
+    setSupportHintVisible: (visible: boolean) => void
     setColorMode: (colorMode: FemColorMode) => void
     dispose: () => void
 }
@@ -1093,6 +1100,79 @@ export function createFemOverlay(
         overlayGroup.add(markersGroup)
     }
 
+    // Build optional dashed blue 3D support pillar preview under the weakest elevated span/hotspot.
+    let supportHintGroup: Group | null = null
+    if (vertexCount > 0) {
+        let minZMm = Infinity
+        for (let v = 0; v < vertexCount; v++) {
+            const zMm = positions[v * 3 + 2] ?? 0
+            if (zMm < minZMm) {
+                minZMm = zMm
+            }
+        }
+        let targetIdx = -1
+        let bestScore = -1
+        for (let v = 0; v < vertexCount; v++) {
+            const zMm = positions[v * 3 + 2] ?? 0
+            if (zMm <= minZMm + 4.0) {
+                continue
+            }
+            const dispNormScore = dispRelative[v] ?? 0
+            const stressScore = stressValues[v] ?? 0
+            const score = stressScore * 1.4 + dispNormScore
+            if (score > bestScore) {
+                bestScore = score
+                targetIdx = v
+            }
+        }
+        if (targetIdx >= 0) {
+            const pxMm = positions[targetIdx * 3] ?? 0
+            const pyMm = positions[targetIdx * 3 + 1] ?? 0
+            const pzMm = positions[targetIdx * 3 + 2] ?? 0
+            const [hx, hy, hz] = femPositionToLdrawLdu(pxMm, pyMm, pzMm)
+            const floorY = -minZMm / LEN_LDU
+            const heightLdu = Math.max(20, floorY - hy)
+            const centerY = hy + heightLdu * 0.5
+
+            supportHintGroup = new Group()
+            supportHintGroup.name = FEM_SUPPORT_HINT_GROUP_NAME
+            supportHintGroup.userData['isFemOverlay'] = true
+            supportHintGroup.visible = Boolean(options?.showSupportHint)
+
+            const boxGeo = new BoxGeometry(18, heightLdu, 18)
+            const fillMat = new MeshBasicMaterial({
+                color: 0x3b82f6,
+                transparent: true,
+                opacity: 0.22,
+                depthWrite: false,
+                toneMapped: false
+            })
+            const pillarMesh = new Mesh(boxGeo, fillMat)
+            pillarMesh.position.set(hx, centerY, hz)
+            pillarMesh.renderOrder = 35
+            pillarMesh.userData['isFemOverlay'] = true
+            pillarMesh.raycast = NOOP_RAYCAST
+
+            const edgeGeo = new EdgesGeometry(boxGeo)
+            const dashMat = new LineDashedMaterial({
+                color: 0x1d4ed8,
+                dashSize: 6,
+                gapSize: 4,
+                toneMapped: false
+            })
+            const dashedEdges = new LineSegments(edgeGeo, dashMat)
+            dashedEdges.computeLineDistances()
+            dashedEdges.position.set(hx, centerY, hz)
+            dashedEdges.renderOrder = 36
+            dashedEdges.userData['isFemOverlay'] = true
+            dashedEdges.raycast = NOOP_RAYCAST
+
+            supportHintGroup.add(pillarMesh)
+            supportHintGroup.add(dashedEdges)
+            overlayGroup.add(supportHintGroup)
+        }
+    }
+
     const ghostEntries = new Map<Mesh | LineSegments, GhostMaterialEntry>()
 
     const resolveTrueBaseMaterial = (obj: Mesh | LineSegments, entryPrev: Material | Material[]): Material | Material[] => {
@@ -1257,6 +1337,7 @@ export function createFemOverlay(
 
     return {
         group: overlayGroup,
+        hasSupportHint: Boolean(supportHintGroup),
         updateWarpScale(warpScale: number) {
             if (isDisposed) {
                 return
@@ -1291,6 +1372,12 @@ export function createFemOverlay(
             isOverlayVisible = visible
             overlayGroup.visible = visible
             syncEffectiveGhost()
+        },
+        setSupportHintVisible(visible: boolean) {
+            if (isDisposed || !supportHintGroup) {
+                return
+            }
+            supportHintGroup.visible = visible
         },
         setColorMode(colorMode: FemColorMode) {
             if (isDisposed || currentColorMode === colorMode) {

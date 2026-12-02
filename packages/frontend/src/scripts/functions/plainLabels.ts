@@ -166,22 +166,27 @@ export function humanizeUvrViolation(
 ): PlainConstraintMessage {
     const labelOf = (id: string): string => {
         const node = featureById.get(id)
-        return node ? humanizeUvrIdentifier(node.label || node.name || node.id) : humanizeUvrIdentifier(id)
+        return node ? humanizeUvrIdentifier(node.label || node.submodelName || node.id) : humanizeUvrIdentifier(id)
     }
 
-    if (violation.kind === 'missing-mandatory' && violation.featureId) {
-        const target = labelOf(violation.featureId)
-        return {
-            headline: `"${target}" is required`,
-            detail: 'This core building block must stay turned on.',
-            fixLabel: `Turn on ${target}`,
-            selectFeatureIds: [violation.featureId]
+    if (violation.kind === 'mandatory_missing') {
+        const missingId = violation.sourceFeatureId || violation.targetFeatureIds[0]
+        if (missingId) {
+            const target = labelOf(missingId)
+            return {
+                headline: `"${target}" is required`,
+                detail: 'This core building block must stay turned on.',
+                fixLabel: `Turn on ${target}`,
+                selectFeatureIds: [missingId]
+            }
         }
     }
 
-    if (violation.kind === 'xor-cardinality') {
-        const parentName = violation.featureId ? labelOf(violation.featureId) : 'this group'
-        const candidateIds = violation.relatedFeatureIds
+    if (violation.kind === 'group_xor') {
+        const parentName = violation.sourceFeatureId ? labelOf(violation.sourceFeatureId) : 'this group'
+        const candidateIds = violation.targetFeatureIds.length > 0
+            ? violation.targetFeatureIds
+            : violation.conflictingFeatureIds
         if (candidateIds.length > 0) {
             const firstOption = labelOf(candidateIds[0])
             return {
@@ -198,9 +203,11 @@ export function humanizeUvrViolation(
         }
     }
 
-    if (violation.kind === 'or-cardinality') {
-        const parentName = violation.featureId ? labelOf(violation.featureId) : 'this group'
-        const candidateIds = violation.relatedFeatureIds
+    if (violation.kind === 'group_or') {
+        const parentName = violation.sourceFeatureId ? labelOf(violation.sourceFeatureId) : 'this group'
+        const candidateIds = violation.targetFeatureIds.length > 0
+            ? violation.targetFeatureIds
+            : violation.conflictingFeatureIds
         if (candidateIds.length > 0) {
             const firstOption = labelOf(candidateIds[0])
             return {
@@ -216,31 +223,62 @@ export function humanizeUvrViolation(
         }
     }
 
-    if (violation.kind === 'local-requires' && violation.featureId && violation.relatedFeatureIds.length > 0) {
-        const source = labelOf(violation.featureId)
-        const requiredId = violation.relatedFeatureIds[0]
+    if (violation.kind === 'local_req' && violation.sourceFeatureId && violation.targetFeatureIds.length > 0) {
+        const source = labelOf(violation.sourceFeatureId)
+        const requiredId = violation.targetFeatureIds[0]
         const required = labelOf(requiredId)
         return {
             headline: `${source} needs ${required}`,
             detail: `To build with ${source}, turn on ${required} as well.`,
             fixLabel: `Add ${required}`,
-            selectFeatureIds: violation.relatedFeatureIds
+            selectFeatureIds: violation.targetFeatureIds
         }
     }
 
-    if (violation.kind === 'local-excludes' && violation.featureId && violation.relatedFeatureIds.length > 0) {
-        const source = labelOf(violation.featureId)
-        const conflictId = violation.relatedFeatureIds[0]
+    const excludeIds = violation.conflictingFeatureIds.length > 0
+        ? violation.conflictingFeatureIds
+        : violation.targetFeatureIds
+    if (violation.kind === 'local_excl' && violation.sourceFeatureId && excludeIds.length > 0) {
+        const source = labelOf(violation.sourceFeatureId)
+        const conflictId = excludeIds[0]
         const conflict = labelOf(conflictId)
         return {
             headline: `${source} can't mix with ${conflict}`,
             detail: 'These two parts do not fit together at the same time.',
             fixLabel: `Remove ${conflict}`,
-            deselectFeatureIds: violation.relatedFeatureIds
+            deselectFeatureIds: excludeIds
         }
     }
 
-    const related = violation.relatedFeatureIds.map(labelOf)
+    const combinedIds = Array.from(new Set([
+        ...(violation.sourceFeatureId ? [violation.sourceFeatureId] : []),
+        ...violation.targetFeatureIds,
+        ...violation.conflictingFeatureIds
+    ]))
+    const related = combinedIds.map(labelOf)
+    if (violation.targetFeatureIds.length > 0) {
+        const needed = labelOf(violation.targetFeatureIds[0])
+        return {
+            headline: related.length >= 2
+                ? `${related[0]} & ${related[1]} need matching parts`
+                : `Add ${needed} so your design fits together`,
+            detail: `Rule check: turn on ${needed} to make every part click cleanly.`,
+            fixLabel: `Add ${needed}`,
+            selectFeatureIds: [violation.targetFeatureIds[0]]
+        }
+    }
+    if (violation.conflictingFeatureIds.length > 0) {
+        const removeId = violation.conflictingFeatureIds[violation.conflictingFeatureIds.length - 1]
+        const removeLabel = labelOf(removeId)
+        return {
+            headline: related.length >= 2
+                ? `${related[0]} & ${related[1]} don't fit together yet`
+                : 'Some chosen parts don\'t fit together yet',
+            detail: `Removing ${removeLabel} makes the selected parts fit cleanly.`,
+            fixLabel: `Remove ${removeLabel}`,
+            deselectFeatureIds: [removeId]
+        }
+    }
     return {
         headline: related.length >= 2
             ? `${related[0]} & ${related[1]} don't fit together yet`

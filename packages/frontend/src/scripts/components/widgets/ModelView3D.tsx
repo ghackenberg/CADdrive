@@ -18,10 +18,13 @@ interface ClientPoint {
 
 interface Props {
     model: Group
+    compareModel?: Group
+    splitRatio?: number
     update?: number
     highlighted?: string[]
     marked?: string[]
     selected?: string[]
+    preserveOriginalOnMarked?: boolean
 
     onMouseOver?: (object: Object3D, intersections: Intersection<Object3D<Event>>[]) => void
     onMouseOut?: (object: Object3D, intersections: Intersection<Object3D<Event>>[]) => void
@@ -64,6 +67,8 @@ export class ModelView3D extends React.Component<Props> {
     private resizeObserver?: ResizeObserver
     private modelAnchor?: Group
     private mountedModel?: Group
+    private compareAnchor?: Group
+    private mountedCompareModel?: Group
     private ownedMaterials = new WeakSet<Material>()
 
     private position_start: ClientPoint
@@ -124,6 +129,11 @@ export class ModelView3D extends React.Component<Props> {
         this.modelAnchor.name = '__model_anchor__'
         this.modelAnchor.userData['isModelAnchor'] = true
         this.scene.add(this.modelAnchor)
+        this.compareAnchor = new Group()
+        this.compareAnchor.name = '__compare_anchor__'
+        this.compareAnchor.userData['isModelAnchor'] = true
+        this.compareAnchor.visible = false
+        this.scene.add(this.compareAnchor)
         // Camera
         this.camera = initializeCamera(aspect)
         // Renderer
@@ -168,6 +178,10 @@ export class ModelView3D extends React.Component<Props> {
             this.modelAnchor.remove(this.mountedModel)
         }
         this.mountedModel = undefined
+        if (this.mountedCompareModel && this.compareAnchor) {
+            this.compareAnchor.remove(this.mountedCompareModel)
+        }
+        this.mountedCompareModel = undefined
 
         // Resize & pointer listeners
         window.removeEventListener('resize', this.resize)
@@ -230,6 +244,12 @@ export class ModelView3D extends React.Component<Props> {
             return
         }
         const box = new Box3().setFromObject(this.props.model)
+        if (this.props.compareModel) {
+            const compareBox = new Box3().setFromObject(this.props.compareModel)
+            if (!compareBox.isEmpty()) {
+                box.union(compareBox)
+            }
+        }
         if (box.isEmpty()) {
             this.camera.near = 1
             this.camera.far = 10000
@@ -237,6 +257,26 @@ export class ModelView3D extends React.Component<Props> {
             this.orbit.target0.set(0, 0, 0)
             this.orbit.position0.set(-230, 100, 200)
             this.orbit.reset()
+            return
+        }
+        if (this.props.compareModel && this.compareAnchor) {
+            const prevVis = this.compareAnchor.visible
+            this.compareAnchor.visible = true
+            const combined = new Group()
+            // Compute camera framing using union box via temporary wrapper without reparenting.
+            const center = box.getCenter(new Vector3())
+            const size = box.getSize(new Vector3())
+            const maxDim = Math.max(size.x, size.y, size.z, 1)
+            const fovRad = (this.camera.fov * Math.PI) / 180
+            const dist = Math.max(80, (maxDim / (2 * Math.tan(fovRad / 2))) * 1.55)
+            this.camera.near = Math.max(0.5, dist * 0.01)
+            this.camera.far = Math.max(10000, dist * 20)
+            this.camera.updateProjectionMatrix()
+            this.orbit.target0.copy(center)
+            this.orbit.position0.set(center.x - dist * 0.72, center.y + dist * 0.45, center.z + dist * 0.72)
+            this.orbit.reset()
+            this.compareAnchor.visible = prevVis
+            void combined
             return
         }
         reset(this.props.model, this.camera, this.orbit)
@@ -258,7 +298,8 @@ export class ModelView3D extends React.Component<Props> {
         }
         // Updating scene
         const hasModelChanged = this.mountedModel !== this.props.model
-        if (hasModelChanged || this.update != this.props.update) {
+        const hasCompareChanged = this.mountedCompareModel !== this.props.compareModel
+        if (hasModelChanged || hasCompareChanged || this.update != this.props.update) {
             // Update
             this.update = this.props.update
             // Scene
@@ -274,6 +315,16 @@ export class ModelView3D extends React.Component<Props> {
                         this.scene.add(this.props.model)
                     }
                     this.mountedModel = this.props.model
+                }
+            }
+            if (hasCompareChanged) {
+                if (this.mountedCompareModel) {
+                    this.compareAnchor?.remove(this.mountedCompareModel)
+                    this.mountedCompareModel = undefined
+                }
+                if (this.props.compareModel && this.compareAnchor) {
+                    this.compareAnchor.add(this.props.compareModel)
+                    this.mountedCompareModel = this.props.compareModel
                 }
             }
             // Orbit
@@ -310,6 +361,41 @@ export class ModelView3D extends React.Component<Props> {
     private paint() {
         if (this.orbit.enabled) {
             this.orbit.update()
+        }
+        const container = this.div.current
+        if (this.mountedCompareModel && this.compareAnchor && this.modelAnchor && container && container.offsetWidth > 0 && container.offsetHeight > 0) {
+            const width = container.offsetWidth
+            const height = container.offsetHeight
+            const ratio = Math.max(0.05, Math.min(0.95, this.props.splitRatio ?? 0.5))
+            const splitX = Math.round(width * ratio)
+            this.renderer.setScissorTest(true)
+
+            this.modelAnchor.visible = true
+            this.compareAnchor.visible = false
+            this.renderer.setViewport(0, 0, width, height)
+            this.renderer.setScissor(0, 0, splitX, height)
+            this.renderer.render(this.scene, this.camera)
+
+            this.modelAnchor.visible = false
+            this.compareAnchor.visible = true
+            this.renderer.setViewport(0, 0, width, height)
+            this.renderer.setScissor(splitX, 0, width - splitX, height)
+            this.renderer.render(this.scene, this.camera)
+
+            this.modelAnchor.visible = true
+            this.compareAnchor.visible = false
+            this.renderer.setScissorTest(false)
+            return
+        }
+        if (this.modelAnchor) {
+            this.modelAnchor.visible = true
+        }
+        if (this.compareAnchor) {
+            this.compareAnchor.visible = false
+        }
+        this.renderer.setScissorTest(false)
+        if (container && container.offsetWidth > 0 && container.offsetHeight > 0) {
+            this.renderer.setViewport(0, 0, container.offsetWidth, container.offsetHeight)
         }
         this.renderer.render(this.scene, this.camera)
     }
@@ -392,26 +478,30 @@ export class ModelView3D extends React.Component<Props> {
                 const baseList = Array.isArray(cacheBase) ? cacheBase : [cacheBase]
                 const hasHighlightable = baseList.some(item => item instanceof MeshStandardMaterial && !item.wireframe)
                 if (hasHighlightable) {
-                    const createHighlightMaterial = (): MeshStandardMaterial => {
-                        let mat: MeshStandardMaterial
-                        if (highlighted && marked) {
-                            mat = new MeshStandardMaterial({ color: 0x0000ff })
-                        } else if (highlighted) {
-                            mat = new MeshStandardMaterial({ color: 0xff0000 })
-                        } else if (marked) {
-                            mat = new MeshStandardMaterial({ color: 0x00ff00 })
-                        } else {
-                            mat = new MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.25 })
+                    if (this.props.preserveOriginalOnMarked && marked && !highlighted) {
+                        // Preserve original LDraw colors on active parts while ghosting inactive parts.
+                    } else {
+                        const createHighlightMaterial = (): MeshStandardMaterial => {
+                            let mat: MeshStandardMaterial
+                            if (highlighted && marked) {
+                                mat = new MeshStandardMaterial({ color: 0x0000ff })
+                            } else if (highlighted) {
+                                mat = new MeshStandardMaterial({ color: 0xff0000 })
+                            } else if (marked) {
+                                mat = new MeshStandardMaterial({ color: 0x00ff00 })
+                            } else {
+                                mat = new MeshStandardMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.22, depthWrite: false })
+                            }
+                            this.trackOwnedMaterial(mat)
+                            return mat
                         }
-                        this.trackOwnedMaterial(mat)
-                        return mat
-                    }
 
-                    this.highlight_cache[mesh.uuid] = cacheBase
-                    this.ensureOriginalMaterialRecorded(mesh, cacheBase)
-                    mesh.material = Array.isArray(cacheBase)
-                        ? baseList.map(item => (item instanceof MeshStandardMaterial && !item.wireframe ? createHighlightMaterial() : item))
-                        : createHighlightMaterial()
+                        this.highlight_cache[mesh.uuid] = cacheBase
+                        this.ensureOriginalMaterialRecorded(mesh, cacheBase)
+                        mesh.material = Array.isArray(cacheBase)
+                            ? baseList.map(item => (item instanceof MeshStandardMaterial && !item.wireframe ? createHighlightMaterial() : item))
+                            : createHighlightMaterial()
+                    }
                 }
             }
         }

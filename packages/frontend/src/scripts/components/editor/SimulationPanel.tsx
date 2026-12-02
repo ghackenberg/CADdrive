@@ -2,6 +2,7 @@ import * as React from 'react'
 
 import { Object3D } from 'three'
 
+import { collectObjectPathsByIds } from '../../functions/editor'
 import { MAX_FEM_WARP_SCALE } from '../../functions/femOverlay'
 import {
     FEM_COLOR_MODES,
@@ -124,6 +125,13 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
         setGhostMode,
         overlayVisible,
         setOverlayVisible,
+        wiggleActive,
+        toggleWiggle,
+        showSupportHint,
+        setShowSupportHint,
+        hasSupportHint,
+        setHoveredPartId,
+        hasStaleResult,
         colorMode,
         setColorMode,
         status,
@@ -156,10 +164,24 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
         return map
     }, [descriptors])
 
-    const showResultBannerTop = status === 'running' || status === 'error' || (status === 'done' && Boolean(feedback))
+    const showResultBannerTop = status === 'running' || status === 'error' || (status === 'done' && Boolean(feedback)) || (status === 'idle' && hasStaleResult)
 
     const renderActionOrResult = () => (
         <>
+            {status === 'idle' && hasStaleResult && (
+                <div className='fem-stale-banner' role='status'>
+                    <span>Bricks changed — your settings are still saved!</span>
+                    <button
+                        type='button'
+                        className='button fill blue fem-retest-btn'
+                        onClick={startSimulation}
+                    >
+                        <PlayIcon/>
+                        <span>Re-test with changes</span>
+                    </button>
+                </div>
+            )}
+
             {status === 'error' && errorMessage && (
                 <div className='fem-error-box' role='alert'>
                     {errorMessage}
@@ -181,13 +203,13 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
                         onClick={stopSimulation}
                     >
                         <StopIcon/>
-                        <span>Stopp</span>
+                        <span>Stop</span>
                     </button>
                 </div>
             )}
 
             {status === 'done' && feedback && (
-                <section className={`fem-verdict level-${feedback.level}`} aria-label='Ergebnis des Tests'>
+                <section className={`fem-verdict level-${feedback.level}`} aria-label='Strength test result'>
                     <div className='fem-verdict-top'>
                         <div className='fem-ampel' aria-hidden='true'>
                             <span className={`fem-ampel-lamp red ${feedback.level === 'red' ? 'lit' : ''}`}/>
@@ -205,15 +227,26 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
                         ))}
                     </ul>
 
+                    {hasSupportHint && (
+                        <button
+                            type='button'
+                            className={`button ${showSupportHint ? 'fill blue' : 'stroke blue'} fem-tip-btn`}
+                            aria-pressed={showSupportHint}
+                            onClick={() => setShowSupportHint(!showSupportHint)}
+                        >
+                            <span>{showSupportHint ? 'Hide 3D support tip' : 'Show tip in 3D'}</span>
+                        </button>
+                    )}
+
                     <div className='fem-overlay-controls'>
                         <div className='fem-color-mode-control'>
                             <div className='fem-color-mode-head'>
-                                <span className='fem-color-mode-title'>Farbansicht</span>
+                                <span className='fem-color-mode-title'>Color View</span>
                                 <span className='fem-color-mode-active'>
-                                    {FEM_COLOR_MODES.find(mode => mode.id === colorMode)?.label ?? 'Verformung'}
+                                    {FEM_COLOR_MODES.find(mode => mode.id === colorMode)?.label ?? 'Traffic Light'}
                                 </span>
                             </div>
-                            <div className='fem-color-mode-group' role='group' aria-label='Farbmodus wählen'>
+                            <div className='fem-color-mode-group' role='group' aria-label='Choose color mode'>
                                 {FEM_COLOR_MODES.map(mode => {
                                     const active = colorMode === mode.id
                                     return (
@@ -234,13 +267,13 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
                                     <>
                                         <div className='fem-legend-bar displacement' aria-hidden='true'/>
                                         <div className='fem-legend-labels'>
-                                            <span>Wenig Biegung</span>
+                                            <span>Low Bending</span>
                                             <span>
-                                                {result ? `Max. ${result.summary.maxDisplacementMm.toFixed(2)} mm` : 'Starke Biegung'}
+                                                {result ? `Max. ${result.summary.maxDisplacementMm.toFixed(2)} mm` : 'Strong Bending'}
                                             </span>
                                         </div>
                                         <span className='fem-legend-note'>
-                                            Dunkelblau → Dunkelrot · Kantenlinien zeigen Steine &amp; Knicke
+                                            Blue → Red · Edge lines highlight brick seams
                                         </span>
                                     </>
                                 )}
@@ -250,11 +283,11 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
                                         <div className='fem-legend-labels'>
                                             <span>0 MPa</span>
                                             <span>
-                                                {result ? `Max. ${result.summary.maxVonMisesMpa.toFixed(1)} MPa` : 'Hohe Spannung'}
+                                                {result ? `Max. ${result.summary.maxVonMisesMpa.toFixed(1)} MPa` : 'High Push'}
                                             </span>
                                         </div>
                                         <span className='fem-legend-note'>
-                                            Von-Mises-Spannung (Dunkelblau → Dunkelrot) · mit Kantenlinien
+                                            Inner push (Von Mises, Blue → Red) · with brick edges
                                         </span>
                                     </>
                                 )}
@@ -262,15 +295,15 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
                                     <div className='fem-legend-chips'>
                                         <span className='fem-legend-chip'>
                                             <span className='fem-legend-dot green' aria-hidden='true'/>
-                                            <span>Stabil</span>
+                                            <span>Strong</span>
                                         </span>
                                         <span className='fem-legend-chip'>
                                             <span className='fem-legend-dot yellow' aria-hidden='true'/>
-                                            <span>Knapp</span>
+                                            <span>Close</span>
                                         </span>
                                         <span className='fem-legend-chip'>
                                             <span className='fem-legend-dot red' aria-hidden='true'/>
-                                            <span>Überlastet</span>
+                                            <span>Too Heavy</span>
                                         </span>
                                     </div>
                                 )}
@@ -281,7 +314,7 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
                             <div className='fem-warp-head'>
                                 <span className='fem-warp-title'>
                                     <SearchIcon/>
-                                    <span>Biege-Lupe</span>
+                                    <span>Bend Magnifier</span>
                                 </span>
                                 <span className='fem-warp-badge'>{warpScale}×</span>
                             </div>
@@ -293,13 +326,24 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
                                 max={MAX_FEM_WARP_SCALE}
                                 step={1}
                                 value={warpScale}
-                                aria-label='Biege-Lupe'
+                                aria-label='Bend Magnifier'
                                 onChange={event => setWarpScale(Number(event.currentTarget.value))}
                             />
                             <span className='fem-warp-sub'>
-                                Zeigt die Biegung stärker, damit du jede Stelle gut erkennst.
+                                Exaggerates bending so weak spots are easy to spot.
                             </span>
                         </label>
+
+                        <button
+                            type='button'
+                            className={`button ${wiggleActive ? 'fill purple' : 'stroke purple'} fem-wiggle-btn`}
+                            aria-pressed={wiggleActive}
+                            disabled={!overlayVisible}
+                            onClick={toggleWiggle}
+                        >
+                            {wiggleActive ? <StopIcon/> : <PlayIcon/>}
+                            <span>{wiggleActive ? 'Stop Wiggle' : 'Wiggle Test'}</span>
+                        </button>
 
                         <div className='fem-toggles-row'>
                             <button
@@ -308,7 +352,7 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
                                 aria-pressed={ghostMode}
                                 onClick={() => setGhostMode(!ghostMode)}
                             >
-                                <span>{ghostMode ? 'Geister-Ansicht: An' : 'Geister-Ansicht'}</span>
+                                <span>{ghostMode ? 'Ghost View: On' : 'Ghost View'}</span>
                             </button>
                             <button
                                 type='button'
@@ -317,7 +361,7 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
                                 onClick={() => setOverlayVisible(!overlayVisible)}
                             >
                                 {overlayVisible ? <HideIcon/> : <ShowIcon/>}
-                                <span>{overlayVisible ? 'Farben ausblenden' : 'Farben zeigen'}</span>
+                                <span>{overlayVisible ? 'Hide Colors' : 'Show Colors'}</span>
                             </button>
                         </div>
 
@@ -328,14 +372,14 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
                                 onClick={startSimulation}
                             >
                                 <PlayIcon/>
-                                <span>Nochmal testen!</span>
+                                <span>Test Again!</span>
                             </button>
                             <button
                                 type='button'
                                 className='fem-reset-link'
                                 onClick={resetSimulation}
                             >
-                                Ergebnis zurücksetzen
+                                Clear test result
                             </button>
                         </div>
                     </div>
@@ -349,7 +393,7 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
             {!showResultBannerTop && (
                 <div className='fem-panel-intro'>
                     <p className='fem-intro-text'>
-                        Schau nach, ob dein Bauwerk hält! Die Ampel zeigt dir Grün, Gelb oder Rot.
+                        Check if your brick build holds! Traffic lights show Green, Yellow, or Red.
                     </p>
                 </div>
             )}
@@ -358,16 +402,16 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
                 <div className='fem-empty-card'>
                     <StabilityTestIcon/>
                     <div>
-                        <strong>Noch keine Steine da!</strong>
-                        <p>Setze zuerst ein paar Bausteine zusammen, dann können wir ihre Stabilität testen.</p>
+                        <strong>No bricks yet!</strong>
+                        <p>Snap a few bricks together first, then test how strong your build is.</p>
                     </div>
                 </div>
             ) : (
                 <>
                     {showResultBannerTop && renderActionOrResult()}
 
-                    <section className='fem-section' aria-label='Schwerkraft wählen'>
-                        <h4 className='fem-section-title'>1. Wie stark zieht die Schwerkraft?</h4>
+                    <section className='fem-section' aria-label='Choose gravity pull'>
+                        <h4 className='fem-section-title'>1. How strong is gravity?</h4>
                         <div className='fem-choice-grid cols-3'>
                             {GRAVITY_PRESETS.map(option => {
                                 const active = gravityPreset === option.id
@@ -389,8 +433,8 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
                         </div>
                     </section>
 
-                    <section className='fem-section' aria-label='Gewicht zum Draufdrücken wählen'>
-                        <h4 className='fem-section-title'>2. Was drückt von oben drauf?</h4>
+                    <section className='fem-section' aria-label='Choose top push weight'>
+                        <h4 className='fem-section-title'>2. What pushes down on top?</h4>
                         <div className='fem-choice-grid cols-2'>
                             {PUSH_LOAD_PRESETS.map(option => {
                                 const active = pushLoadPreset === option.id
@@ -414,9 +458,9 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
                         </div>
                     </section>
 
-                    <section className='fem-section' aria-label='Steine festhalten'>
+                    <section className='fem-section' aria-label='Pin bricks in place'>
                         <div className='fem-section-head'>
-                            <h4 className='fem-section-title'>3. Stein festhalten (optional)</h4>
+                            <h4 className='fem-section-title'>3. Pin a brick in place (optional)</h4>
                             {fixedPartIds.length > 0 && (
                                 <button
                                     type='button'
@@ -424,12 +468,12 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
                                     disabled={isRunning}
                                     onClick={clearFixedParts}
                                 >
-                                    Alle loslassen
+                                    Unpin all
                                 </button>
                             )}
                         </div>
                         <p className='fem-hint-note'>
-                            Unterste Steine stehen fest am Boden. Extra festhalten:
+                            Bottom bricks rest on the ground. Extra pinned bricks:
                         </p>
 
                         <div className='fem-pin-actions'>
@@ -442,9 +486,7 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
                                 >
                                     <PinIcon/>
                                     <span>
-                                        {selectedAlreadyFixed
-                                            ? (selectedPartIds.length === 1 ? 'Auswahl loslassen' : 'Auswahl loslassen')
-                                            : (selectedPartIds.length === 1 ? 'Auswahl festhalten' : 'Auswahl festhalten')}
+                                        {selectedAlreadyFixed ? 'Unpin Selected' : 'Pin Selected'}
                                     </span>
                                 </button>
                             )}
@@ -459,22 +501,27 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
                                 <PinIcon/>
                                 <span>
                                     {showPartPicker
-                                        ? 'Steinliste zuklappen'
-                                        : `Aus Liste wählen (${partCount})`}
+                                        ? 'Hide brick list'
+                                        : `Pick from list (${partCount})`}
                                 </span>
                             </button>
                         </div>
 
                         {fixedPartIds.length > 0 && (
-                            <div className='fem-fixed-chips' aria-label='Festgehaltene Steine'>
+                            <div className='fem-fixed-chips' aria-label='Pinned bricks'>
                                 {fixedPartIds.map(id => (
-                                    <span key={id} className='fem-fixed-chip'>
+                                    <span
+                                        key={id}
+                                        className='fem-fixed-chip'
+                                        onMouseEnter={() => setHoveredPartId(id)}
+                                        onMouseLeave={() => setHoveredPartId(null)}
+                                    >
                                         <PinIcon/>
                                         <span>{descriptorById.get(id) ?? id}</span>
                                         <button
                                             type='button'
                                             className='fem-chip-remove'
-                                            aria-label={`${descriptorById.get(id) ?? id} loslassen`}
+                                            aria-label={`Unpin ${descriptorById.get(id) ?? id}`}
                                             disabled={isRunning}
                                             onClick={() => toggleFixedPart(id)}
                                         >
@@ -486,7 +533,7 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
                         )}
 
                         {showPartPicker && (
-                            <div className='fem-part-picker' role='group' aria-label='Steine zum Festhalten antippen'>
+                            <div className='fem-part-picker' role='group' aria-label='Tap bricks to pin in place'>
                                 {descriptors.map(part => {
                                     const isFixed = fixedPartIds.includes(part.id)
                                     return (
@@ -496,6 +543,10 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
                                             className={`fem-part-chip ${isFixed ? 'fixed' : ''}`}
                                             aria-pressed={isFixed}
                                             disabled={isRunning}
+                                            onMouseEnter={() => setHoveredPartId(part.id)}
+                                            onMouseLeave={() => setHoveredPartId(null)}
+                                            onFocus={() => setHoveredPartId(part.id)}
+                                            onBlur={() => setHoveredPartId(null)}
                                             onClick={() => {
                                                 toggleFixedPart(part.id)
                                                 onSelectPartById?.(part.id)
@@ -510,7 +561,7 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
                         )}
                     </section>
 
-                    {!isRunning && status !== 'done' && (
+                    {!isRunning && status !== 'done' && !hasStaleResult && (
                         <div className='fem-action-bar'>
                             <button
                                 type='button'
@@ -518,7 +569,7 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
                                 onClick={startSimulation}
                             >
                                 <PlayIcon/>
-                                <span>Los geht&apos;s!</span>
+                                <span>Will it hold? Let&apos;s Test!</span>
                             </button>
                         </div>
                     )}
@@ -538,12 +589,15 @@ export function buildFemEditorSlotBundle(
         : undefined
     const selectedIds = simulation.resolveObjectPartIds(bridge.selection.parts)
     const isSelectionPinned = selectedIds.length > 0 && simulation.areObjectsFixed(bridge.selection.parts)
+    const hoveredPaths = simulation.hoveredPartId
+        ? collectObjectPathsByIds(bridge.model, [simulation.hoveredPartId])
+        : undefined
 
     return {
         extraHistoryTabs: [
             {
                 id: FEM_SIMULATION_TAB_ID,
-                label: 'Stabilität',
+                label: 'Will it hold?',
                 icon: <StabilityTestIcon/>,
                 badge: statusLevel === 'red' ? '!' : statusLevel === 'yellow' ? '•' : statusLevel === 'green' ? '✓' : undefined,
                 render: () => (
@@ -559,13 +613,13 @@ export function buildFemEditorSlotBundle(
             <button
                 type='button'
                 className={`button ${isOpen ? 'fill blue' : 'fill white'} editor-icon-btn fem-toolbar-btn`}
-                title='Stabilität testen'
-                aria-label='Stabilität testen'
+                title='Will it hold? Run strength test'
+                aria-label='Will it hold?'
                 aria-pressed={isOpen}
                 onClick={() => bridge.toggleInspectorTab(FEM_SIMULATION_TAB_ID)}
             >
                 <StabilityTestIcon/>
-                <span className='editor-btn-label'>Stabilität testen</span>
+                <span className='editor-btn-label'>Will it hold?</span>
                 {statusLevel && (
                     <span className={`fem-toolbar-dot level-${statusLevel}`} aria-hidden='true'/>
                 )}
@@ -575,14 +629,15 @@ export function buildFemEditorSlotBundle(
             <button
                 type='button'
                 className={`button ${isSelectionPinned ? 'fill blue' : 'stroke blue'} fem-selection-pin-btn`}
-                title={isSelectionPinned ? 'Stein für Stabilitätstest loslassen' : 'Stein für Stabilitätstest festhalten'}
+                title={isSelectionPinned ? 'Unpin brick for strength test' : 'Pin brick in place for strength test'}
                 aria-pressed={isSelectionPinned}
                 onClick={() => simulation.toggleFixedForObjects(bridge.selection.parts)}
             >
                 <PinIcon/>
-                <span>{isSelectionPinned ? 'Festgehalten ✓' : 'Festhalten'}</span>
+                <span>{isSelectionPinned ? 'Pinned ✓' : 'Pin Brick'}</span>
             </button>
         ) : undefined,
+        highlightedPaths: hoveredPaths,
         onPrepareSave: simulation.prepareSave,
         onDisposeOverlay: () => simulation.disposeActiveOverlay(bridge.model)
     }

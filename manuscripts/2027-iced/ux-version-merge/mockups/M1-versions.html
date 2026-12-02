@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>M1 — Unified Split-Workbench: Versionen &amp; Ideenpfade</title>
+<style>
+  :root {
+    --bg: #f1f5f9;
+    --surface: #ffffff;
+    --soft: #f8fafc;
+    --ink: #0f172a;
+    --muted: #475569;
+    --border: #cbd5e1;
+    --blue: #2563eb;
+    --blue-soft: #dbeafe;
+    --green: #15803d;
+    --green-soft: #dcfce7;
+    --amber: #b45309;
+    --amber-soft: #fef3c7;
+    --purple: #6d28d9;
+    --purple-soft: #ede9fe;
+    --red: #b91c1c;
+    --red-soft: #fee2e2;
+    --radius: 14px;
+    --shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); }
+
+  .shell {
+    display: flex; flex-direction: column; width: 100%; height: 100dvh;
+    padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  /* Schlanke Single-Row Topbar */
+  .topbar {
+    height: 56px; flex: 0 0 56px; background: var(--surface); border-bottom: 1.5px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; padding: 0 16px; gap: 12px; z-index: 20;
+  }
+  .top-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .btn-back {
+    height: 40px; padding: 0 12px; border-radius: 10px; border: 1.5px solid var(--border);
+    background: var(--soft); color: var(--ink); font-weight: 700; font-size: 13.5px;
+    display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  }
+  .proj-title { font-size: 16.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .badge-family {
+    font-size: 12px; font-weight: 700; color: var(--purple); background: var(--purple-soft);
+    padding: 4px 10px; border-radius: 999px; white-space: nowrap;
+  }
+
+  .nav-pills {
+    display: flex; align-items: center; gap: 4px; background: #e2e8f0; padding: 4px; border-radius: 12px;
+  }
+  .nav-pill {
+    height: 36px; padding: 0 14px; border-radius: 9px; border: none; background: transparent;
+    color: var(--muted); font-weight: 700; font-size: 13.5px; white-space: nowrap;
+  }
+  .nav-pill.on { background: var(--surface); color: var(--blue); box-shadow: 0 2px 6px rgba(15,23,42,0.08); }
+
+  .top-right { display: flex; align-items: center; gap: 8px; }
+  .btn-primary {
+    height: 40px; padding: 0 14px; border-radius: 10px; border: none; background: var(--blue);
+    color: #fff; font-weight: 700; font-size: 13.5px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  }
+
+  /* Split-Workbench Desktop */
+  .main-grid {
+    flex: 1; min-height: 0; display: grid; grid-template-columns: 740px 1fr;
+  }
+
+  /* Linke Spalte: Suche, Filter, DAG-Liste & Compare/Merge-Footer */
+  .left-pane {
+    display: flex; flex-direction: column; min-height: 0; background: var(--surface);
+    border-right: 1.5px solid var(--border);
+  }
+  .filter-bar {
+    padding: 12px 16px 10px; border-bottom: 1px solid var(--border); background: var(--soft);
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .search-row { display: flex; gap: 8px; align-items: center; }
+  .search-input {
+    flex: 1; height: 40px; border-radius: 10px; border: 1.5px solid var(--border); background: var(--surface);
+    padding: 0 12px; display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--muted);
+  }
+  .pill-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .f-chip {
+    height: 32px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--border);
+    background: var(--surface); font-size: 12.5px; font-weight: 700; color: var(--muted);
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+  .f-chip.on { background: var(--blue-soft); color: var(--blue); border-color: #93c5fd; }
+
+  .branch-legend {
+    display: flex; align-items: center; gap: 14px; padding: 7px 16px; border-bottom: 1px solid #e2e8f0;
+    font-size: 12px; font-weight: 700; color: var(--muted); background: #fff;
+  }
+  .leg-item { display: inline-flex; align-items: center; gap: 6px; }
+  .leg-dot { width: 10px; height: 10px; border-radius: 50%; }
+
+  .version-list {
+    flex: 1; min-height: 0; overflow-y: auto; padding: 10px 14px; display: flex; flex-direction: column; gap: 8px;
+  }
+
+  .v-row {
+    display: grid; grid-template-columns: 44px 1fr 84px; gap: 10px; align-items: stretch;
+    border: 1.5px solid var(--border); border-radius: var(--radius); padding: 10px 12px; background: var(--surface);
+  }
+  .v-row.sel-a { border-color: var(--green); background: #f0fdf4; }
+  .v-row.sel-b { border-color: var(--blue); background: #eff6ff; }
+
+  .dag-col { position: relative; display: flex; align-items: center; justify-content: center; }
+
+  .v-body { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .v-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .v-stand {
+    font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 7px; color: #fff; white-space: nowrap;
+  }
+  .v-branch-tag {
+    font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap;
+  }
+  .v-badge-uvr {
+    font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+    background: var(--purple-soft); color: var(--purple); white-space: nowrap;
+  }
+  .v-badge-var {
+    font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+    background: var(--green-soft); color: var(--green); white-space: nowrap;
+  }
+  .v-sel-flag {
+    font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 6px; margin-left: auto; white-space: nowrap;
+  }
+  .v-title { font-size: 14px; font-weight: 700; color: var(--ink); line-height: 1.25; }
+  .v-meta { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 10px; }
+
+  /* Benannte Aktionen (keine stummen Icon-Ketten, >= 44px Touch auf Mobil, sauber gruppiert) */
+  .v-actions { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 2px; }
+  .act-btn {
+    height: 32px; padding: 0 9px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--soft); color: var(--ink); font-size: 12px; font-weight: 700;
+    display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+  }
+  .act-btn.chosen-a { background: var(--green); color: #fff; border-color: var(--green); }
+  .act-btn.chosen-b { background: var(--blue); color: #fff; border-color: var(--blue); }
+  .act-btn.warn { color: var(--red); border-color: #fecaca; background: #fff5f5; }
+
+  .v-thumb {
+    width: 84px; height: 84px; align-self: center; border-radius: 10px; border: 1px solid var(--border);
+    background: linear-gradient(145deg, #f8fafc, #e2e8f0); display: flex; align-items: center; justify-content: center;
+  }
+
+  /* Geführte 2-Stand-Vergleichs- & Zusammenführungs-Leiste unten */
+  .action-dock {
+    padding: 10px 14px; border-top: 1.5px solid var(--border); background: #eff6ff;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .dock-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .dock-title { font-size: 13px; font-weight: 800; color: #1e3a8a; }
+  .dock-sub { font-size: 12px; color: #3b82f6; font-weight: 600; }
+  .dock-btns { display: flex; gap: 8px; flex: 0 0 auto; }
+  .btn-compare {
+    height: 40px; padding: 0 13px; border-radius: 10px; border: 1.5px solid var(--blue);
+    background: #fff; color: var(--blue); font-weight: 800; font-size: 13px; white-space: nowrap;
+  }
+  .btn-merge {
+    height: 40px; padding: 0 14px; border-radius: 10px; border: none;
+    background: var(--green); color: #fff; font-weight: 800; font-size: 13px; white-space: nowrap;
+  }
+
+  /* Rechte 3D-Bühne */
+  .stage-pane {
+    position: relative; background: radial-gradient(circle at 50% 44%, #f8fafc 0%, #cbd5e1 100%);
+    display: flex; flex-direction: column; justify-content: space-between; padding: 16px; overflow: hidden;
+  }
+  .stage-top-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; z-index: 5;
+  }
+  .stage-pill {
+    background: rgba(255,255,255,0.95); border: 1.5px solid var(--border); border-radius: 12px;
+    padding: 8px 14px; box-shadow: var(--shadow); display: flex; align-items: center; gap: 8px;
+    font-size: 13.5px; font-weight: 800;
+  }
+  .stage-canvas {
+    flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0;
+  }
+  .stage-bottom-card {
+    background: rgba(255,255,255,0.96); border: 1.5px solid var(--border); border-radius: var(--radius);
+    padding: 12px 16px; box-shadow: var(--shadow); display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .guard-note { font-size: 12.5px; color: var(--muted); line-height: 1.35; }
+  .guard-note strong { color: var(--ink); }
+
+  .only-mobile { display: none; }
+
+  /* ================= MOBILE PORTRAIT (390x844) ================= */
+  @media (max-width: 639px) and (orientation: portrait) {
+    .desktop-only { display: none !important; }
+    .only-mobile { display: flex; }
+    .topbar { height: 50px; flex: 0 0 50px; padding: 0 8px; gap: 6px; }
+    .btn-back { height: 38px; padding: 0 10px; font-size: 13px; }
+    .btn-back .lbl { display: none; }
+    .proj-title { font-size: 14.5px; }
+    .badge-family { display: none; }
+    .nav-pills { display: none; }
+    .btn-primary { height: 38px; padding: 0 10px; font-size: 12.5px; }
+
+    /* Permanenter 36% / 64% Split: 3D-Vorschau immer sichtbar + Thumbnails in jeder Karte! */
+    .main-grid { grid-template-columns: 1fr; grid-template-rows: 35% 65%; }
+    .stage-pane { order: 1; padding: 8px; border-bottom: 1.5px solid var(--border); }
+    .stage-pill { padding: 5px 10px; font-size: 11.5px; border-radius: 9px; }
+    .stage-bottom-card { display: none; }
+
+    .left-pane { order: 2; border-right: none; }
+    .filter-bar { padding: 7px 10px; gap: 6px; }
+    .search-input { height: 34px; font-size: 12px; }
+    .f-chip { height: 28px; font-size: 11px; padding: 0 8px; }
+    .branch-legend { padding: 5px 10px; font-size: 10.5px; gap: 8px; overflow-x: auto; white-space: nowrap; }
+    .version-list { padding: 8px; gap: 7px; }
+    .v-row { grid-template-columns: 28px 1fr 56px; gap: 8px; padding: 8px 9px; }
+    .v-thumb { width: 56px; height: 56px; }
+    .v-title { font-size: 12.5px; }
+    .v-meta { font-size: 11px; }
+    .act-btn { min-height: 36px; padding: 0 8px; font-size: 11px; }
+    .v-actions .hide-mob { display: none; }
+
+    .action-dock { padding: 7px 10px; gap: 8px; }
+    .dock-title { font-size: 11.5px; }
+    .dock-sub { display: none; }
+    .btn-compare, .btn-merge { height: 40px; padding: 0 10px; font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="topbar">
+    <div class="top-left">
+      <button class="btn-back">←<span class="lbl"> Projekte</span></button>
+      <span class="proj-title">🚁 FPV-Drohne<span class="desktop-only"> Baukasten</span></span>
+      <span class="badge-family">Produktfamilie · 3 Varianten</span>
+    </div>
+    <nav class="nav-pills">
+      <button class="nav-pill on">Stände &amp; Ideen (6)</button>
+      <button class="nav-pill">Varianten (3)</button>
+      <button class="nav-pill">Freigaben &amp; Hinweise</button>
+    </nav>
+    <div class="top-right">
+      <button class="btn-primary">+ Neuen Stand starten</button>
+    </div>
+  </header>
+
+  <main class="main-grid">
+    <!-- Linke Spalte: Versionen & Ideenpfade -->
+    <section class="left-pane">
+      <div class="filter-bar">
+        <div class="search-row">
+          <div class="search-input">🔍 Suche nach Beschreibung, Autor oder Baugruppe…</div>
+        </div>
+        <div class="pill-row">
+          <span class="f-chip on">Alle Stände (6)</span>
+          <span class="f-chip">Produktfamilien (4)</span>
+          <span class="f-chip">Abgelegte Varianten (1)</span>
+          <span class="f-chip">Nur Ideenpfade</span>
+        </div>
+      </div>
+
+      <div class="branch-legend">
+        <span>Ideenpfade:</span>
+        <span class="leg-item"><span class="leg-dot" style="background:#2563eb"></span>Hauptlinie</span>
+        <span class="leg-item"><span class="leg-dot" style="background:#15803d"></span>Idee: HD-Kamera</span>
+        <span class="leg-item"><span class="leg-dot" style="background:#d97706"></span>Idee: GPS-Modul</span>
+      </div>
+
+      <div class="version-list">
+        <!-- Stand 5: Idee HD-Kamera (Ausgewählt A) -->
+        <article class="v-row sel-a">
+          <div class="dag-col">
+            <svg width="40" height="96" viewBox="0 0 40 96">
+              <line x1="12" y1="48" x2="12" y2="96" stroke="#2563eb" stroke-width="3"/>
+              <path d="M28,0 L28,96" stroke="#15803d" stroke-width="3"/>
+              <circle cx="28" cy="36" r="6" fill="#15803d" stroke="#fff" stroke-width="2"/>
+            </svg>
+          </div>
+          <div class="v-body">
+            <div class="v-top">
+              <span class="v-stand" style="background:#15803d">Stand 5</span>
+              <span class="v-branch-tag" style="background:#dcfce7;color:#15803d">Idee: HD-Kamera</span>
+              <span class="v-badge-uvr">Produktfamilie · 3 Varianten</span>
+              <span class="v-sel-flag" style="background:#dcfce7;color:#15803d">Auswahl A</span>
+            </div>
+            <div class="v-title">HD-Kameragehäuse + gelbe Frontfliese ergänzt</div>
+            <div class="v-meta"><span>👤 Dr. Georg Hackenberg</span><span>• vor 18 Min</span></div>
+            <div class="v-actions">
+              <button class="act-btn chosen-a">✓ Für Vergleich / Merge (A)</button>
+              <button class="act-btn">✏️ 3D bearbeiten</button>
+              <button class="act-btn">🎛️ Varianten</button>
+              <button class="act-btn hide-mob">⬇ Export</button>
+              <button class="act-btn hide-mob">⚙️</button>
+            </div>
+          </div>
+          <div class="v-thumb">
+            <svg width="70" height="62" viewBox="0 0 120 90">
+              <polygon points="60,80 110,55 60,30 10,55" fill="#e2e8f0" stroke="#94a3b8"/>
+              <line x1="25" y1="46" x2="95" y2="62" stroke="#15803d" stroke-width="6" stroke-linecap="round"/>
+              <line x1="95" y1="46" x2="25" y2="62" stroke="#15803d" stroke-width="6" stroke-linecap="round"/>
+              <rect x="47" y="42" width="26" height="16" rx="3" fill="#2563eb"/>
+              <rect x="52" y="34" width="16" height="10" rx="2" fill="#facc15" stroke="#854d0e" stroke-width="1.5"/>
+            </svg>
+          </div>
+        </article>
+
+        <!-- Stand 4: Hauptlinie nach Merge (Ausgewählt B) -->
+        <article class="v-row sel-b">
+          <div class="dag-col">
+            <svg width="40" height="96" viewBox="0 0 40 96">
+              <line x1="12" y1="0" x2="12" y2="96" stroke="#2563eb" stroke-width="3"/>
+              <path d="M12,68 C22,68 28,55 28,40 L28,0" fill="none" stroke="#15803d" stroke-width="2.5"/>
+              <path d="M28,96 C28,74 12,68 12,42" fill="none" stroke="#d97706" stroke-width="2.5"/>
+              <circle cx="12" cy="40" r="6" fill="#2563eb" stroke="#fff" stroke-width="2"/>
+            </svg>
+          </div>
+          <div class="v-body">
+            <div class="v-top">
+              <span class="v-stand" style="background:#2563eb">Stand 4</span>
+              <span class="v-branch-tag" style="background:#dbeafe;color:#1d4ed8">Hauptlinie · Aktuell</span>
+              <span class="v-badge-uvr">Produktfamilie · 3 Varianten</span>
+              <span class="v-sel-flag" style="background:#dbeafe;color:#1d4ed8">Auswahl B</span>
+            </div>
+            <div class="v-title">GPS-Modul &amp; Antennenmast in Hauptlinie übernommen</div>
+            <div class="v-meta"><span>👤 Dr. Georg Hackenberg</span><span>• vor 2 Std</span><span>🔗 Zusammengeführt aus Stand 2 + 3</span></div>
+            <div class="v-actions">
+              <button class="act-btn chosen-b">✓ Für Vergleich / Merge (B)</button>
+              <button class="act-btn">✏️ 3D bearbeiten</button>
+              <button class="act-btn">🎛️ Varianten</button>
+              <button class="act-btn hide-mob">⬇ Export</button>
+              <button class="act-btn hide-mob">⚙️</button>
+            </div>
+          </div>
+          <div class="v-thumb">
+            <svg width="70" height="62" viewBox="0 0 120 90">
+              <polygon points="60,80 110,55 60,30 10,55" fill="#e2e8f0" stroke="#94a3b8"/>
+              <line x1="25" y1="46" x2="95" y2="62" stroke="#4d7c0f" stroke-width="6" stroke-linecap="round"/>
+              <line x1="95" y1="46" x2="25" y2="62" stroke="#4d7c0f" stroke-width="6" stroke-linecap="round"/>
+              <rect x="47" y="42" width="26" height="16" rx="3" fill="#2563eb"/>
+              <rect x="53" y="34" width="14" height="9" rx="2" fill="#64748b"/>
+              <line x1="72" y1="44" x2="72" y2="22" stroke="#0f172a" stroke-width="2.5"/>
+              <circle cx="72" cy="21" r="3.5" fill="#f59e0b"/>
+            </svg>
+          </div>
+        </article>
+
+        <!-- Stand 3: Abgelegte fertige Variante -->
+        <article class="v-row">
+          <div class="dag-col">
+            <svg width="40" height="96" viewBox="0 0 40 96">
+              <line x1="12" y1="0" x2="12" y2="96" stroke="#2563eb" stroke-width="3"/>
+              <path d="M12,44 L28,44" stroke="#15803d" stroke-width="2.5" stroke-dasharray="4 3"/>
+              <circle cx="12" cy="44" r="5.5" fill="#2563eb" stroke="#fff" stroke-width="2"/>
+            </svg>
+          </div>
+          <div class="v-body">
+            <div class="v-top">
+              <span class="v-stand" style="background:#475569">Stand 3</span>
+              <span class="v-branch-tag" style="background:#f1f5f9;color:#334155">Abgelegte Variante</span>
+              <span class="v-badge-var">Fertige Variante: Freestyle</span>
+            </div>
+            <div class="v-title">Abgeleitete Einzel-Variante „Freestyle“ (12 Baugruppen aktiv)</div>
+            <div class="v-meta"><span>👤 Dr. Georg Hackenberg</span><span>• gestern</span></div>
+            <div class="v-actions">
+              <button class="act-btn">⚖️ Auswählen</button>
+              <button class="act-btn">✏️ 3D bearbeiten</button>
+              <button class="act-btn">⬇ Export</button>
+              <button class="act-btn hide-mob">🗑️</button>
+            </div>
+          </div>
+          <div class="v-thumb">
+            <svg width="70" height="62" viewBox="0 0 120 90">
+              <polygon points="60,80 110,55 60,30 10,55" fill="#e2e8f0" stroke="#94a3b8"/>
+              <line x1="27" y1="47" x2="93" y2="61" stroke="#65a30d" stroke-width="6" stroke-linecap="round"/>
+              <line x1="93" y1="47" x2="27" y2="61" stroke="#65a30d" stroke-width="6" stroke-linecap="round"/>
+              <rect x="48" y="43" width="24" height="15" rx="3" fill="#0284c7"/>
+            </svg>
+          </div>
+        </article>
+
+        <!-- Stand 2: Idee GPS-Modul -->
+        <article class="v-row">
+          <div class="dag-col">
+            <svg width="40" height="96" viewBox="0 0 40 96">
+              <line x1="12" y1="0" x2="12" y2="96" stroke="#2563eb" stroke-width="3"/>
+              <line x1="28" y1="0" x2="28" y2="65" stroke="#d97706" stroke-width="3"/>
+              <path d="M12,80 C20,80 28,72 28,60" fill="none" stroke="#d97706" stroke-width="3"/>
+              <circle cx="28" cy="40" r="6" fill="#d97706" stroke="#fff" stroke-width="2"/>
+            </svg>
+          </div>
+          <div class="v-body">
+            <div class="v-top">
+              <span class="v-stand" style="background:#d97706">Stand 2</span>
+              <span class="v-branch-tag" style="background:#fef3c7;color:#b45309">Idee: GPS-Modul</span>
+              <span class="v-badge-uvr">Produktfamilie · 3 Varianten</span>
+            </div>
+            <div class="v-title">Antennenmast &amp; GPS-Träger auf Heckplatte</div>
+            <div class="v-meta"><span>👤 Dr. Georg Hackenberg</span><span>• vor 2 Tagen</span></div>
+            <div class="v-actions">
+              <button class="act-btn">⚖️ Auswählen</button>
+              <button class="act-btn">✏️ 3D bearbeiten</button>
+              <button class="act-btn">🎛️ Varianten</button>
+            </div>
+          </div>
+          <div class="v-thumb">
+            <svg width="70" height="62" viewBox="0 0 120 90">
+              <polygon points="60,80 110,55 60,30 10,55" fill="#e2e8f0" stroke="#94a3b8"/>
+              <line x1="25" y1="46" x2="95" y2="62" stroke="#4d7c0f" stroke-width="6" stroke-linecap="round"/>
+              <line x1="95" y1="46" x2="25" y2="62" stroke="#4d7c0f" stroke-width="6" stroke-linecap="round"/>
+              <line x1="72" y1="44" x2="72" y2="20" stroke="#d97706" stroke-width="3"/>
+            </svg>
+          </div>
+        </article>
+      </div>
+
+      <!-- Geführte 2-Stand-Vergleichs- & Merge-Leiste -->
+      <div class="action-dock">
+        <div class="dock-info">
+          <div class="dock-title">2 Stände gewählt: Stand 5 (Idee: HD-Kamera) ↔ Stand 4 (Hauptlinie)</div>
+          <div class="dock-sub">Beide Stände enthalten Baugruppen-Änderungen • Vorher prüfen oder direkt zusammenführen</div>
+        </div>
+        <div class="dock-btns">
+          <button class="btn-compare">⚖️ Vergleichen</button>
+          <button class="btn-merge">🔗 Zusammenführen</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Rechte Spalte: Permanente 3D-Bühne -->
+    <section class="stage-pane">
+      <div class="stage-top-bar">
+        <div class="stage-pill">
+          <span style="color:#15803d">●</span>
+          <span>Vorschau: Stand 5 — Idee: HD-Kamera</span>
+        </div>
+        <div class="stage-pill" style="font-size:12px;color:#475569;">
+          <span>3D drehen &amp; zoomen</span>
+        </div>
+      </div>
+
+      <div class="stage-canvas">
+        <svg viewBox="0 0 640 420" width="580" style="max-width:96%;max-height:92%">
+          <!-- Isometrische Arbeitsplatte -->
+          <polygon points="320,370 590,235 320,105 50,235" fill="#d8e2ee" stroke="#94a3b8" stroke-width="2"/>
+          <line x1="185" y1="170" x2="455" y2="302" stroke="#94a3b8" stroke-width="1" stroke-dasharray="4 4"/>
+          <line x1="455" y1="170" x2="185" y2="302" stroke="#94a3b8" stroke-width="1" stroke-dasharray="4 4"/>
+
+          <!-- 4 Drohnen-Arme + Rotoren -->
+          <polygon points="155,175 280,225 270,238 145,188" fill="#65a30d" stroke="#365314" stroke-width="2"/>
+          <polygon points="485,175 360,225 370,238 495,188" fill="#65a30d" stroke="#365314" stroke-width="2"/>
+          <polygon points="150,295 275,245 285,258 160,308" fill="#4d7c0f" stroke="#365314" stroke-width="2"/>
+          <polygon points="490,295 365,245 355,258 480,308" fill="#4d7c0f" stroke="#365314" stroke-width="2"/>
+
+          <!-- Rotorringe -->
+          <ellipse cx="148" cy="176" rx="44" ry="20" fill="rgba(132,204,22,0.22)" stroke="#3f6212" stroke-width="2"/>
+          <ellipse cx="492" cy="176" rx="44" ry="20" fill="rgba(132,204,22,0.22)" stroke="#3f6212" stroke-width="2"/>
+          <ellipse cx="152" cy="296" rx="44" ry="20" fill="rgba(132,204,22,0.22)" stroke="#3f6212" stroke-width="2"/>
+          <ellipse cx="488" cy="296" rx="44" ry="20" fill="rgba(132,204,22,0.22)" stroke="#3f6212" stroke-width="2"/>
+
+          <!-- Zentrale Drohnen-Plattform -->
+          <polygon points="320,275 405,232 320,190 235,232" fill="#3b82f6" stroke="#1e3a8a" stroke-width="2"/>
+          <polygon points="235,232 320,275 320,296 235,253" fill="#2563eb" stroke="#1e3a8a" stroke-width="2"/>
+          <polygon points="320,275 405,232 405,253 320,296" fill="#1d4ed8" stroke="#1e3a8a" stroke-width="2"/>
+
+          <!-- Neues HD-Kameragehäuse + gelbe Fliese (Highlight) -->
+          <polygon points="320,224 362,203 320,182 278,203" fill="#fde047" stroke="#b45309" stroke-width="2.5"/>
+          <polygon points="278,203 320,224 320,242 278,221" fill="#eab308" stroke="#b45309" stroke-width="2"/>
+          <polygon points="320,224 362,203 362,221 320,242" fill="#ca8a04" stroke="#b45309" stroke-width="2"/>
+          <circle cx="298" cy="222" r="8" fill="#0f172a" stroke="#e2e8f0" stroke-width="2"/>
+
+          <!-- Callout auf neue Kamera -->
+          <line x1="342" y1="194" x2="432" y2="128" stroke="#15803d" stroke-width="2" stroke-dasharray="4 3"/>
+          <rect x="410" y="96" width="186" height="36" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+          <text x="503" y="119" text-anchor="middle" fill="#14532d" font-size="13" font-weight="800">+ Neu: HD-Kamera (Gelb)</text>
+        </svg>
+      </div>
+
+      <div class="stage-bottom-card">
+        <div class="guard-note">
+          <strong>Schutz bei Löschung &amp; Verzweigung:</strong> Stand 4 hat 1 aktiven Ideenpfad (Stand 5) und 1 abgelegte Variante (Stand 3). Beim Verwerfen oder Umbenennen wird vorab gewarnt — <strong>keine stummen Datenverluste</strong>.
+        </div>
+        <button class="act-btn" style="height:38px;padding:0 12px;background:#fff;">🌿 Neuen Ideenpfad abzweigen</button>
+      </div>
+    </section>
+  </main>
+</div>
+</body>
+</html>

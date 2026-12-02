@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>M2 — Direct Canvas Merge Resolver (Desktop &amp; 844×390 Landscape)</title>
+<style>
+  :root {
+    --bg: #e2e8f0;
+    --surface: #ffffff;
+    --soft: #f8fafc;
+    --ink: #0f172a;
+    --muted: #475569;
+    --border: #cbd5e1;
+    --blue: #2563eb;
+    --blue-soft: #dbeafe;
+    --green: #15803d;
+    --green-soft: #dcfce7;
+    --amber: #b45309;
+    --amber-soft: #fef3c7;
+    --red: #b91c1c;
+    --red-soft: #fee2e2;
+    --shadow: 0 10px 28px rgba(15, 23, 42, 0.14);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); }
+
+  .shell {
+    display: flex; flex-direction: column; width: 100%; height: 100dvh;
+    padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  /* Desktop Topbar */
+  .topbar {
+    height: 56px; flex: 0 0 56px; background: var(--surface); border-bottom: 1.5px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; padding: 0 16px; gap: 10px; z-index: 20;
+  }
+  .top-left { display: flex; align-items: center; gap: 10px; }
+  .btn-exit {
+    height: 40px; padding: 0 12px; border-radius: 10px; border: 1.5px solid #fca5a5;
+    background: #fff5f5; color: var(--red); font-weight: 800; font-size: 13px;
+  }
+  .title { font-size: 15.5px; font-weight: 800; }
+  .pair-pill {
+    background: #eff6ff; border: 1px solid #93c5fd; color: #1e3a8a; border-radius: 999px;
+    padding: 5px 12px; font-size: 12.5px; font-weight: 800;
+  }
+  .top-right { display: flex; align-items: center; gap: 8px; }
+  .btn-hist {
+    height: 40px; padding: 0 12px; border-radius: 10px; border: 1.5px solid var(--border);
+    background: var(--soft); font-weight: 700; font-size: 13px; color: var(--ink);
+  }
+  .btn-save-wait {
+    height: 40px; padding: 0 14px; border-radius: 10px; border: 1.5px dashed #94a3b8;
+    background: #e2e8f0; color: #475569; font-weight: 800; font-size: 13px;
+  }
+
+  /* Desktop Spatial Workspace: 3D-Bühne mit direkt verankerter Konflikt-Karte */
+  .workspace {
+    flex: 1; min-height: 0; position: relative;
+    background: radial-gradient(circle at 46% 45%, #f8fafc 0%, #cbd5e1 100%);
+    overflow: hidden;
+  }
+  .stage-pane {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    padding: 20px 20px 84px;
+  }
+
+  /* Direkt über dem 3D-Konflikt verankerte Entscheidungskarte (Desktop) */
+  .canvas-card {
+    position: absolute; right: 32px; top: 32px; width: 410px;
+    background: rgba(255,255,255,0.97); border: 2px solid #f59e0b; border-radius: 16px;
+    padding: 14px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 10px; z-index: 15;
+  }
+  .cc-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .cc-title { font-size: 15px; font-weight: 800; color: var(--ink); }
+  .cc-sub { font-size: 12px; color: #78350f; margin-top: 2px; }
+  .cc-badge {
+    font-size: 11.5px; font-weight: 800; padding: 4px 9px; border-radius: 999px;
+    background: var(--amber-soft); color: #92400e; white-space: nowrap;
+  }
+  .cc-options { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .cc-opt {
+    border: 1.5px solid var(--border); border-radius: 12px; padding: 10px; background: var(--soft);
+    display: flex; flex-direction: column; gap: 7px;
+  }
+  .cc-opt-lbl { font-size: 12px; font-weight: 800; }
+  .swatch-row { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 800; }
+  .swatch { width: 16px; height: 16px; border-radius: 5px; }
+  .btn-pick {
+    height: 38px; border-radius: 9px; border: 1.5px solid var(--blue); background: #eff6ff;
+    color: var(--blue); font-weight: 800; font-size: 12.5px;
+  }
+  .btn-pick.green { border-color: var(--green); background: #f0fdf4; color: var(--green); }
+
+  /* Schwebende Statusleiste unten (Desktop) */
+  .bottom-bar {
+    position: absolute; left: 24px; right: 24px; bottom: 16px;
+    background: rgba(255,255,255,0.96); border: 1.5px solid var(--border); border-radius: 14px;
+    padding: 10px 16px; box-shadow: var(--shadow);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; z-index: 15;
+  }
+  .compat-chips { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .chip-ok {
+    background: var(--green-soft); color: #14532d; border: 1px solid #86efac;
+    border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 800;
+  }
+  .chip-uvr {
+    background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe;
+    border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 800;
+  }
+
+  .only-land { display: none; }
+
+  /* ================= MOBILE LANDSCAPE (844x390) ================= */
+  /* Behebt ist-05 vollständig: 0 px Headerverlust, 3-Spalten-Grid (Rail | 3D | Entscheidung) */
+  @media (max-height: 500px) and (orientation: landscape) {
+    .topbar, .bottom-bar, .desktop-only { display: none !important; }
+    .only-land { display: flex; }
+
+    .workspace {
+      display: grid; grid-template-columns: 60px 1fr 296px;
+      padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right);
+    }
+
+    /* Linke beschriftete Daumen-Rail */
+    .land-rail {
+      background: var(--surface); border-right: 1.5px solid var(--border);
+      flex-direction: column; align-items: center; justify-content: space-between; padding: 6px 4px; z-index: 18;
+    }
+    .r-btn {
+      width: 50px; height: 44px; border-radius: 10px; border: 1.5px solid var(--border); background: var(--soft);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      font-size: 9.5px; font-weight: 800; color: var(--ink); gap: 1px;
+    }
+    .r-btn.on { background: var(--blue); color: #fff; border-color: var(--blue); }
+    .r-btn.blocked { background: #e2e8f0; color: #64748b; border-style: dashed; }
+
+    /* Mittlere 3D-Bühne */
+    .stage-pane {
+      position: relative; inset: auto; padding: 8px; height: 100%;
+    }
+    .land-hud-top {
+      position: absolute; top: 8px; left: 8px; right: 8px;
+      display: flex; justify-content: space-between; align-items: center; z-index: 10;
+    }
+    .l-pill {
+      background: rgba(255,255,255,0.95); border: 1.5px solid var(--border); border-radius: 9px;
+      padding: 4px 9px; font-size: 11px; font-weight: 800; box-shadow: 0 3px 10px rgba(15,23,42,0.08);
+    }
+
+    /* Rechts kompaktes Entscheidungs-Panel statt schwebender Karte */
+    .canvas-card {
+      position: static; width: auto; height: 100%; border: none; border-left: 1.5px solid var(--border);
+      border-radius: 0; box-shadow: none; padding: 10px; gap: 7px; overflow-y: auto;
+    }
+    .cc-title { font-size: 13px; }
+    .cc-sub { font-size: 11px; }
+    .cc-options { grid-template-columns: 1fr; gap: 6px; }
+    .cc-opt { padding: 7px 9px; gap: 5px; }
+    .btn-pick { height: 38px; font-size: 12px; }
+    .land-uvr-box {
+      background: #f0fdf4; border: 1px solid #86efac; border-radius: 9px;
+      padding: 6px 8px; font-size: 11px; font-weight: 800; color: #14532d;
+    }
+    .land-save-bar {
+      margin-top: auto; background: #fef3c7; border: 1px solid #fcd34d; border-radius: 9px;
+      padding: 6px 8px; font-size: 11px; font-weight: 800; color: #92400e; text-align: center;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="topbar">
+    <div class="top-left">
+      <button class="btn-exit">✕ Verlassen</button>
+      <span class="title">Räumliche Zusammenführung</span>
+      <span class="pair-pill">Hauptlinie (Stand 4) ← Idee: HD-Kamera (Stand 5)</span>
+    </div>
+    <div class="top-right">
+      <button class="btn-hist">↩ Rückgängig</button>
+      <button class="btn-hist">🎯 Konflikt fokussieren</button>
+      <button class="btn-save-wait">🔒 Erst Konflikt 1/1 klären</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Nur Landscape: Beschriftete Links-Rail -->
+    <aside class="land-rail only-land">
+      <button class="r-btn" style="color:#b91c1c;border-color:#fca5a5;"><span>✕</span><span>Zurück</span></button>
+      <button class="r-btn"><span>↩</span><span>Undo</span></button>
+      <button class="r-btn on"><span>🎯</span><span>Fokus</span></button>
+      <button class="r-btn"><span>✓</span><span>Komp.</span></button>
+      <button class="r-btn blocked"><span>🔒</span><span>Sichern</span></button>
+    </aside>
+
+    <!-- 3D-Bühne -->
+    <section class="stage-pane">
+      <div class="land-hud-top only-land">
+        <span class="l-pill" style="color:#b45309;border-color:#f59e0b;">⚡ Konflikt 1/1: Fliese 2×2</span>
+        <span class="l-pill" style="color:#15803d;border-color:#86efac;">✓ 2 Baugruppen grün übernommen</span>
+      </div>
+
+      <svg viewBox="0 0 720 430" width="660" style="max-width:96%;max-height:94%">
+        <polygon points="360,382 660,232 360,86 60,232" fill="#d8e2ee" stroke="#94a3b8" stroke-width="2"/>
+
+        <!-- Bereits grün integrierte kompatible Änderungen -->
+        <polygon points="168,185 292,232 280,246 156,199" fill="#64748b" opacity="0.38"/>
+        <polygon points="552,185 428,232 440,246 564,199" fill="#64748b" opacity="0.38"/>
+        <polygon points="162,300 288,252 300,266 174,314" fill="#64748b" opacity="0.38"/>
+        <polygon points="558,300 432,252 420,266 546,314" fill="#64748b" opacity="0.38"/>
+        <polygon points="360,282 448,238 360,194 272,238" fill="#64748b" opacity="0.45"/>
+
+        <!-- Grün integriertes HD-Kameramodul (Front) -->
+        <rect x="292" y="236" width="44" height="26" rx="5" fill="#22c55e" stroke="#14532d" stroke-width="2.2"/>
+        <circle cx="314" cy="249" r="7" fill="#0f172a" stroke="#fff" stroke-width="2"/>
+
+        <!-- Grün integrierter Heck-Antennenmast -->
+        <line x1="428" y1="218" x2="428" y2="152" stroke="#15803d" stroke-width="4" stroke-linecap="round"/>
+        <circle cx="428" cy="148" r="7" fill="#22c55e" stroke="#14532d" stroke-width="2"/>
+
+        <!-- Isolierter Farbunterschied Fliese 2x2 -->
+        <polygon points="360,224 410,199 360,174 310,199" fill="#fde047" stroke="#dc2626" stroke-width="3"/>
+        <polygon points="310,199 360,224 360,248 310,223" fill="#64748b" stroke="#dc2626" stroke-width="2.5"/>
+        <polygon points="360,224 410,199 410,223 360,248" fill="#eab308" stroke="#dc2626" stroke-width="2.5"/>
+
+        <!-- Callout-Pfeile -->
+        <rect x="26" y="72" width="252" height="36" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="1.6"/>
+        <text x="152" y="95" text-anchor="middle" fill="#14532d" font-size="12" font-weight="800">✓ + HD-Kamera automatisch integriert</text>
+        <line x1="205" y1="108" x2="300" y2="234" stroke="#15803d" stroke-width="1.8" stroke-dasharray="4 3"/>
+
+        <rect x="430" y="88" width="252" height="36" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="1.6"/>
+        <text x="556" y="111" text-anchor="middle" fill="#14532d" font-size="12" font-weight="800">✓ Heck-Antenne automatisch behalten</text>
+        <line x1="510" y1="124" x2="436" y2="152" stroke="#15803d" stroke-width="1.8" stroke-dasharray="4 3"/>
+
+        <!-- Leader Linie zur schwebenden Konflikt-Karte (Desktop) -->
+        <line class="desktop-only" x1="406" y1="194" x2="640" y2="128" stroke="#dc2626" stroke-width="2.5" stroke-dasharray="5 4"/>
+      </svg>
+    </section>
+
+    <!-- Direkt verankerte Konflikt-Karte (Desktop) / Rechtes Panel (Landscape) -->
+    <aside class="canvas-card">
+      <div class="cc-head">
+        <div>
+          <div class="cc-title">Kameragehäuse-Fliese 2×2</div>
+          <div class="cc-sub">Farbe unterscheidet sich zwischen beiden Ideen</div>
+        </div>
+        <span class="cc-badge">1 / 1 offen</span>
+      </div>
+
+      <div class="cc-options">
+        <div class="cc-opt">
+          <div class="cc-opt-lbl" style="color:#1d4ed8;">Option A · Hauptlinie</div>
+          <div class="swatch-row"><span class="swatch" style="background:#64748b;"></span>Dunkelgrau</div>
+          <button class="btn-pick">Option A wählen</button>
+        </div>
+        <div class="cc-opt">
+          <div class="cc-opt-lbl" style="color:#15803d;">Option B · HD-Kamera</div>
+          <div class="swatch-row"><span class="swatch" style="background:#facc15;border:1px solid #ca8a04;"></span>Signal-Gelb</div>
+          <button class="btn-pick green">Option B wählen</button>
+        </div>
+      </div>
+
+      <div class="land-uvr-box only-land">Varianten-Prüfung: 3 / 3 gültig ✓</div>
+      <div class="land-save-bar only-land">🔒 Bitte Option A oder B tippen, dann Sichern</div>
+    </aside>
+
+    <!-- Schwebende Statusleiste unten (Desktop) -->
+    <div class="bottom-bar desktop-only">
+      <div class="compat-chips">
+        <span class="chip-ok">✓ 2 kompatible Baugruppen grün zusammengeführt</span>
+        <span class="chip-uvr">Varianten-Prüfung: 3/3 gültig (Leichtgewicht ✓ · Freestyle ✓ · Langstrecke ✓)</span>
+      </div>
+      <span style="font-size:12.5px;font-weight:800;color:#b45309;">1 von 1 Konflikt offen — Sichern wird nach Wahl aktiv</span>
+    </div>
+  </main>
+</div>
+</body>
+</html>

@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>M2 — Spatial 3D Diff: Geister-Baugruppen &amp; visuelle Regel-Konnektoren</title>
+<style>
+  :root {
+    --bg: #e2e8f0;
+    --surface: rgba(255,255,255,0.95);
+    --ink: #0f172a;
+    --muted: #475569;
+    --border: #cbd5e1;
+    --blue: #2563eb;
+    --blue-soft: #dbeafe;
+    --green: #15803d;
+    --green-soft: #dcfce7;
+    --purple: #6d28d9;
+    --purple-soft: #ede9fe;
+    --red: #b91c1c;
+    --red-soft: #fee2e2;
+    --amber: #b45309;
+    --amber-soft: #fef3c7;
+    --shadow: 0 10px 28px rgba(15, 23, 42, 0.14);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); }
+
+  .stage-root {
+    position: relative; width: 100%; height: 100dvh; overflow: hidden;
+    background: radial-gradient(circle at 50% 45%, #f8fafc 0%, #cbd5e1 100%);
+  }
+
+  /* Schwebende Top-HUD */
+  .top-hud {
+    position: absolute; top: 14px; left: 16px; right: 16px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; z-index: 20; pointer-events: none;
+  }
+  .hud-group { display: flex; align-items: center; gap: 8px; pointer-events: auto; }
+  .pill {
+    background: var(--surface); border: 1.5px solid var(--border); border-radius: 13px;
+    padding: 8px 14px; box-shadow: var(--shadow); display: inline-flex; align-items: center; gap: 8px;
+    font-size: 13.5px; font-weight: 800; color: var(--ink);
+  }
+  .pill-btn {
+    height: 42px; padding: 0 14px; border-radius: 12px; border: 1.5px solid var(--border);
+    background: var(--surface); font-size: 13.5px; font-weight: 800; color: var(--ink); box-shadow: var(--shadow);
+  }
+  .pill-ab {
+    background: var(--surface); border: 1.5px solid #93c5fd; border-radius: 999px;
+    padding: 8px 16px; box-shadow: var(--shadow); font-size: 13px; font-weight: 800; color: #1e3a8a;
+    pointer-events: auto;
+  }
+  .pill-primary {
+    height: 42px; padding: 0 16px; border-radius: 12px; border: none;
+    background: var(--green); color: #fff; font-weight: 800; font-size: 13.5px; box-shadow: var(--shadow);
+  }
+
+  /* Zentrale 3D-Bühne mit Geister-Baugruppen & visuellen Regel-Konnektoren */
+  .spatial-canvas {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 64px 24px 148px;
+  }
+
+  /* Schwebendes Bottom-Dock mit Preset-Karussell & Selbstheilungs-Aktion */
+  .bottom-dock {
+    position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(1160px, calc(100% - 32px));
+    background: var(--surface); border: 1.5px solid var(--border); border-radius: 18px;
+    padding: 12px 16px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 10px; z-index: 20;
+  }
+  .dock-top {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  }
+  .heal-strip {
+    background: var(--amber-soft); border: 1.5px solid #fcd34d; border-radius: 11px;
+    padding: 7px 12px; display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: #78350f; font-weight: 700;
+  }
+  .btn-fix {
+    height: 32px; padding: 0 12px; border-radius: 8px; border: none; background: #d97706;
+    color: #fff; font-weight: 800; font-size: 12px; white-space: nowrap;
+  }
+  .ghost-toggle {
+    display: inline-flex; gap: 4px; background: #e2e8f0; padding: 4px; border-radius: 11px;
+  }
+  .gt-btn {
+    height: 32px; padding: 0 12px; border-radius: 8px; border: none; background: transparent;
+    font-size: 12px; font-weight: 800; color: var(--muted);
+  }
+  .gt-btn.on { background: var(--purple); color: #fff; }
+
+  .carousel { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .var-chip {
+    border: 1.5px solid var(--border); border-radius: 12px; padding: 9px 12px; background: #f8fafc;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .var-chip.on { border-color: var(--purple); background: var(--purple-soft); }
+  .var-chip.cmp { border-color: var(--blue); background: var(--blue-soft); }
+  .vc-name { font-size: 13.5px; font-weight: 800; color: var(--ink); }
+  .vc-meta { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+  .vc-tag {
+    font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 999px; background: #fff; border: 1px solid var(--border);
+  }
+</style>
+</head>
+<body>
+<div class="stage-root">
+  <div class="top-hud">
+    <div class="hud-group">
+      <button class="pill-btn">← Stände</button>
+      <div class="pill">🚁 FPV-Drohne · Räumlicher Varianten-Abgleich</div>
+    </div>
+    <div class="pill-ab">⚖️ A vs. B aktiv: Freestyle (412 g · 9 Min) ↔ Langstrecke (538 g · 16 Min)</div>
+    <div class="hud-group">
+      <button class="pill-btn">📋 Stückliste (42 Teile)</button>
+      <button class="pill-primary">✓ Als Modell ableiten</button>
+    </div>
+  </div>
+
+  <div class="spatial-canvas">
+    <svg viewBox="0 0 1120 520" width="1060" style="max-width:98%;max-height:98%">
+      <!-- Arbeitsplatte -->
+      <polygon points="560,468 960,275 560,86 160,275" fill="#d8e2ee" stroke="#94a3b8" stroke-width="2.2"/>
+
+      <!-- Halbtransparente Geister-Baugruppen: Großer Rahmen (Variante Langstrecke) -->
+      <g opacity="0.9">
+        <polygon points="225,165 465,248 448,266 208,183" fill="rgba(109,40,217,0.14)" stroke="#7c3aed" stroke-width="2.5" stroke-dasharray="7 5"/>
+        <polygon points="895,165 655,248 672,266 912,183" fill="rgba(109,40,217,0.14)" stroke="#7c3aed" stroke-width="2.5" stroke-dasharray="7 5"/>
+        <ellipse cx="212" cy="172" rx="64" ry="28" fill="rgba(109,40,217,0.08)" stroke="#7c3aed" stroke-width="2" stroke-dasharray="6 4"/>
+        <ellipse cx="908" cy="172" rx="64" ry="28" fill="rgba(109,40,217,0.08)" stroke="#7c3aed" stroke-width="2" stroke-dasharray="6 4"/>
+      </g>
+
+      <!-- Aktive Kompakt-Arme (Grün) -->
+      <polygon points="315,212 490,262 478,278 303,228" fill="#22c55e" stroke="#14532d" stroke-width="2.2"/>
+      <polygon points="805,212 630,262 642,278 817,228" fill="#22c55e" stroke="#14532d" stroke-width="2.2"/>
+      <polygon points="305,342 482,286 494,302 317,358" fill="#16a34a" stroke="#14532d" stroke-width="2.2"/>
+      <polygon points="815,342 638,286 626,302 803,358" fill="#16a34a" stroke="#14532d" stroke-width="2.2"/>
+      <ellipse cx="305" cy="216" rx="46" ry="20" fill="rgba(34,197,94,0.2)" stroke="#15803d" stroke-width="2"/>
+      <ellipse cx="815" cy="216" rx="46" ry="20" fill="rgba(34,197,94,0.2)" stroke="#15803d" stroke-width="2"/>
+      <ellipse cx="308" cy="346" rx="46" ry="20" fill="rgba(34,197,94,0.2)" stroke="#15803d" stroke-width="2"/>
+      <ellipse cx="812" cy="346" rx="46" ry="20" fill="rgba(34,197,94,0.2)" stroke="#15803d" stroke-width="2"/>
+
+      <!-- Zentrales Chassis -->
+      <polygon points="560,318 675,260 560,202 445,260" fill="#3b82f6" stroke="#1e3a8a" stroke-width="2.2"/>
+      <polygon points="445,260 560,318 560,346 445,288" fill="#2563eb" stroke="#1e3a8a" stroke-width="2.2"/>
+      <polygon points="560,318 675,260 675,288 560,346" fill="#1d4ed8" stroke="#1e3a8a" stroke-width="2.2"/>
+
+      <!-- Großer Akku (Amber Konflikt-Highlight) -->
+      <polygon points="560,240 645,198 560,156 475,198" fill="#fbbf24" stroke="#b91c1c" stroke-width="3"/>
+      <polygon points="475,198 560,240 560,268 475,226" fill="#f59e0b" stroke="#b91c1c" stroke-width="2.5"/>
+      <polygon points="560,240 645,198 645,226 560,268" fill="#d97706" stroke="#b91c1c" stroke-width="2.5"/>
+
+      <!-- Visuelle Regel-Konnektoren im 3D-Raum (kein Boolean-Code!) -->
+      <!-- 1. Blau gestrichelter "Erfordert"-Konnektor -->
+      <path d="M475,186 C360,115 260,105 218,148" fill="none" stroke="#2563eb" stroke-width="3.2" stroke-dasharray="7 4"/>
+      <polygon points="214,152 218,138 228,148" fill="#2563eb"/>
+      <rect x="218" y="64" width="234" height="44" rx="11" fill="#dbeafe" stroke="#2563eb" stroke-width="1.8"/>
+      <text x="335" y="84" text-anchor="middle" fill="#1e3a8a" font-size="13" font-weight="800">Erfordert → Großer Rahmen</text>
+      <text x="335" y="100" text-anchor="middle" fill="#1d4ed8" font-size="11.5" font-weight="700">Für längere 16-Min-Akkus nötig</text>
+
+      <!-- 2. Roter "Schließt aus"-Konnektor -->
+      <path d="M645,212 C735,235 765,282 778,318" fill="none" stroke="#dc2626" stroke-width="3.2"/>
+      <circle cx="722" cy="248" r="14" fill="#fee2e2" stroke="#dc2626" stroke-width="2"/>
+      <text x="722" y="253" text-anchor="middle" fill="#b91c1c" font-size="14" font-weight="900">✕</text>
+      <rect x="752" y="102" width="256" height="44" rx="11" fill="#fee2e2" stroke="#dc2626" stroke-width="1.8"/>
+      <text x="880" y="122" text-anchor="middle" fill="#991b1b" font-size="13" font-weight="800">Schließt aus ✕ Kompakt-Arme</text>
+      <text x="880" y="138" text-anchor="middle" fill="#b91c1c" font-size="11.5" font-weight="700">Arme sind zu kurz für 4S-Akku</text>
+
+      <!-- 3. Baugruppen-Callout Großer Rahmen -->
+      <rect x="70" y="255" width="194" height="36" rx="10" fill="rgba(237,233,254,0.96)" stroke="#7c3aed" stroke-width="1.5"/>
+      <text x="167" y="278" text-anchor="middle" fill="#4c1d95" font-size="12" font-weight="800">Geister-Baugruppe: Langstrecke</text>
+    </svg>
+  </div>
+
+  <div class="bottom-dock">
+    <div class="dock-top">
+      <div class="heal-strip">
+        <span>⚡ <strong>Großer Akku (4S)</strong> schließt <strong>Kompakt-Arme</strong> aus</span>
+        <button class="btn-fix">✨ Großen Rahmen automatisch aktivieren</button>
+      </div>
+      <div class="ghost-toggle">
+        <button class="gt-btn">Nur aktiv</button>
+        <button class="gt-btn on">Geister + Regel-Pfeile ✓</button>
+        <button class="gt-btn">Alle Baugruppen</button>
+      </div>
+    </div>
+
+    <div class="carousel">
+      <div class="var-chip">
+        <div>
+          <div class="vc-name">Leichtgewicht</div>
+          <div class="vc-meta">348 g · Kompakt · 7 Min</div>
+        </div>
+        <span class="vc-tag">Gültig ✓</span>
+      </div>
+      <div class="var-chip on">
+        <div>
+          <div class="vc-name">Freestyle (Aktiv A)</div>
+          <div class="vc-meta">412 g · HD-Kamera · 9 Min</div>
+        </div>
+        <span class="vc-tag" style="color:#6d28d9;border-color:#c4b5fd;">⚠ 1 Hinweis</span>
+      </div>
+      <div class="var-chip cmp">
+        <div>
+          <div class="vc-name">Langstrecke (Vergleich B)</div>
+          <div class="vc-meta">538 g · Großer Rahmen · 16 Min</div>
+        </div>
+        <span class="vc-tag" style="color:#1d4ed8;border-color:#93c5fd;">Geister ✓</span>
+      </div>
+      <div class="var-chip" style="border-style:dashed;justify-content:center;">
+        <span style="font-size:13px;font-weight:800;color:#6d28d9;">+ Neue Produkt-Vorlage merken</span>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>M3 — Guided Step-Wizard: 3-Schritt Merge-Assistent</title>
+<style>
+  :root {
+    --bg: #f1f5f9;
+    --surface: #ffffff;
+    --soft: #f8fafc;
+    --ink: #0f172a;
+    --muted: #475569;
+    --border: #cbd5e1;
+    --blue: #2563eb;
+    --blue-soft: #dbeafe;
+    --green: #15803d;
+    --green-soft: #dcfce7;
+    --amber: #b45309;
+    --amber-soft: #fef3c7;
+    --red: #b91c1c;
+    --radius: 14px;
+    --shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); }
+
+  .shell {
+    display: flex; flex-direction: column; width: 100%; height: 100dvh;
+    padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  /* Wizard Stepper Header */
+  .topbar {
+    height: 62px; flex: 0 0 62px; background: var(--surface); border-bottom: 1.5px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; padding: 0 18px; gap: 12px;
+  }
+  .btn-abort {
+    height: 40px; padding: 0 12px; border-radius: 10px; border: 1.5px solid #fca5a5;
+    background: #fff5f5; color: var(--red); font-weight: 800; font-size: 13px; white-space: nowrap;
+  }
+  .stepper { display: flex; align-items: center; gap: 8px; }
+  .step-pill {
+    height: 38px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--border);
+    background: var(--soft); display: inline-flex; align-items: center; gap: 7px;
+    font-size: 13px; font-weight: 800; color: var(--muted); white-space: nowrap;
+  }
+  .step-pill.done { background: var(--green-soft); border-color: #86efac; color: #14532d; }
+  .step-pill.active { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .step-arrow { color: #94a3b8; font-weight: 800; }
+
+  .top-right { display: flex; gap: 8px; }
+  .btn-undo {
+    height: 40px; padding: 0 12px; border-radius: 10px; border: 1.5px solid var(--border);
+    background: var(--soft); font-weight: 700; font-size: 13px; color: var(--ink);
+  }
+
+  /* Hauptbereich: Links Auswirkungsmatrix + Checklist, Rechts 3D-Doppelvorschau */
+  .main-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 480px; }
+
+  .matrix-pane {
+    display: flex; flex-direction: column; min-height: 0; background: var(--surface);
+    border-right: 1.5px solid var(--border);
+  }
+  .pane-scroll {
+    flex: 1; min-height: 0; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 14px;
+  }
+  .intro-box {
+    background: #eff6ff; border: 1.5px solid #bfdbfe; border-radius: 12px; padding: 11px 14px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .intro-title { font-size: 15px; font-weight: 800; color: #1e3a8a; }
+  .intro-sub { font-size: 12.5px; color: #1d4ed8; margin-top: 2px; }
+
+  /* Tabellarische A/B-Auswirkungsmatrix */
+  table.impact-tbl { width: 100%; border-collapse: collapse; border: 1.5px solid var(--border); border-radius: 12px; overflow: hidden; }
+  table.impact-tbl th {
+    text-align: left; padding: 10px 12px; background: var(--soft); border-bottom: 1.5px solid var(--border);
+    font-size: 12px; font-weight: 800; color: var(--muted); text-transform: uppercase;
+  }
+  table.impact-tbl td { padding: 12px; border-bottom: 1px solid #e2e8f0; vertical-align: top; font-size: 13px; }
+  table.impact-tbl tr.conflict-row { background: #fffbeb; }
+
+  .opt-card {
+    border: 1.5px solid var(--border); border-radius: 10px; padding: 9px 10px; background: #fff;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .opt-card.picked { border-color: var(--green); background: #f0fdf4; }
+  .swatch-line { display: flex; align-items: center; gap: 7px; font-weight: 800; }
+  .dot { width: 14px; height: 14px; border-radius: 4px; }
+  .btn-w {
+    height: 34px; border-radius: 8px; border: 1.5px solid var(--blue); background: #eff6ff;
+    color: var(--blue); font-weight: 800; font-size: 12px;
+  }
+  .btn-w.green { border-color: var(--green); background: var(--green); color: #fff; }
+
+  /* Explizite Endabnahme-Checkliste */
+  .checklist-box {
+    border: 1.5px solid var(--border); border-radius: 14px; padding: 12px 14px; background: var(--soft);
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .chk-title { font-size: 13.5px; font-weight: 800; color: var(--ink); }
+  .chk-items { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+  .chk-item {
+    background: #fff; border: 1px solid var(--border); border-radius: 9px; padding: 8px 10px;
+    font-size: 12.5px; font-weight: 700; display: flex; align-items: center; gap: 7px;
+  }
+  .chk-item.ok { border-color: #86efac; color: #14532d; background: #f0fdf4; }
+  .chk-item.open { border-color: #fcd34d; color: #92400e; background: #fffbeb; }
+
+  .wizard-footer {
+    padding: 12px 20px; border-top: 1.5px solid var(--border); background: var(--soft);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .btn-prev {
+    height: 42px; padding: 0 14px; border-radius: 10px; border: 1.5px solid var(--border);
+    background: #fff; font-weight: 800; font-size: 13px; color: var(--ink);
+  }
+  .btn-next-locked {
+    height: 42px; padding: 0 16px; border-radius: 10px; border: 1.5px dashed #94a3b8;
+    background: #e2e8f0; color: #475569; font-weight: 800; font-size: 13px;
+  }
+
+  /* Rechte Spalte: 3D-Doppelvorschau A vs B + Ergebnis */
+  .preview-pane {
+    background: radial-gradient(circle at 50% 45%, #f8fafc 0%, #cbd5e1 100%);
+    padding: 14px; display: flex; flex-direction: column; gap: 10px; overflow: hidden;
+  }
+  .preview-head {
+    background: rgba(255,255,255,0.95); border: 1.5px solid var(--border); border-radius: 12px;
+    padding: 8px 12px; font-size: 13px; font-weight: 800; display: flex; justify-content: space-between;
+  }
+  .preview-stage {
+    flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0;
+  }
+  .mini-ab-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .mini-card {
+    background: rgba(255,255,255,0.95); border: 1.5px solid var(--border); border-radius: 12px;
+    padding: 8px 10px; display: flex; flex-direction: column; gap: 3px; font-size: 12px;
+  }
+
+  .only-mobile { display: none; }
+
+  /* ================= MOBILE PORTRAIT (390x844) ================= */
+  @media (max-width: 639px) and (orientation: portrait) {
+    .desktop-only { display: none !important; }
+    .only-mobile { display: flex; }
+    .step-pill .only-mobile { display: inline; }
+    .topbar { height: 50px; flex: 0 0 50px; padding: 0 8px; gap: 5px; }
+    .btn-abort { height: 36px; padding: 0 8px; font-size: 11px; }
+    .stepper { gap: 3px; }
+    .step-pill { height: 32px; padding: 0 7px; font-size: 10.5px; white-space: nowrap; }
+    .step-arrow { font-size: 10.5px; }
+    .btn-undo { height: 36px; padding: 0 8px; font-size: 12px; }
+
+    /* Permanenter 38% / 62% 3D-Split */
+    .main-grid { grid-template-columns: 1fr; grid-template-rows: 37% 63%; }
+    .preview-pane { order: 1; padding: 8px; gap: 5px; border-bottom: 1.5px solid var(--border); }
+    .preview-head { padding: 5px 9px; font-size: 11.5px; }
+    .mini-ab-row { display: none; }
+
+    .matrix-pane { order: 2; border-right: none; }
+    .pane-scroll { padding: 8px 10px; gap: 8px; }
+    .intro-box { padding: 8px 10px; }
+    .intro-title { font-size: 13px; }
+    .intro-sub { font-size: 11px; }
+    .mob-ab-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+    .opt-card { padding: 8px; gap: 5px; }
+    .btn-w { height: 40px; font-size: 11.5px; }
+    .checklist-box { padding: 8px 10px; gap: 5px; }
+    .chk-title { font-size: 12px; }
+    .chk-items { grid-template-columns: 1fr; gap: 4px; }
+    .chk-item { padding: 6px 8px; font-size: 11.5px; }
+    .wizard-footer { padding: 8px 10px; gap: 6px; }
+    .btn-prev, .btn-next-locked { height: 42px; font-size: 11.5px; padding: 0 10px; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="topbar">
+    <button class="btn-abort">✕ Verlassen</button>
+    <div class="stepper">
+      <span class="step-pill done"><span>✓ 1.<span class="desktop-only"> Kompatibles prüfen (2)</span></span></span>
+      <span class="step-arrow">→</span>
+      <span class="step-pill active"><span>2. Konflikt<span class="desktop-only">e entscheiden (1 offen)</span></span></span>
+      <span class="step-arrow">→</span>
+      <span class="step-pill"><span>3.<span class="desktop-only"> Ergebnis &amp; Varianten sichern</span><span class="only-mobile"> Sichern</span></span></span>
+    </div>
+    <div class="top-right">
+      <button class="btn-undo">↩<span class="desktop-only"> Rückgängig</span></button>
+    </div>
+  </header>
+
+  <main class="main-grid">
+    <!-- Linker Wizard-Inhalt -->
+    <section class="matrix-pane">
+      <div class="pane-scroll">
+        <div class="intro-box">
+          <div>
+            <div class="intro-title">Schritt 2 von 3: Ein Bauteil hat in beiden Ideen unterschiedliche Farben</div>
+            <div class="intro-sub">Ziel: Hauptlinie (Stand 4) ← Quelle: Idee HD-Kamera (Stand 5)</div>
+          </div>
+          <span class="desktop-only" style="font-size:12px;font-weight:800;color:#15803d;background:#dcfce7;padding:5px 10px;border-radius:999px;">3/3 Varianten gültig ✓</span>
+        </div>
+
+        <!-- Desktop: Tabellarische A/B-Auswirkungsmatrix -->
+        <table class="impact-tbl desktop-only">
+          <thead>
+            <tr>
+              <th style="width:190px;">Baugruppe / Merkmal</th>
+              <th>Option A: Hauptlinie (Stand 4)</th>
+              <th>Option B: Idee HD-Kamera (Stand 5)</th>
+              <th style="width:170px;">Varianten-Auswirkung</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="conflict-row">
+              <td>
+                <strong>⚡ Kameragehäuse-Fliese 2×2</strong><br/>
+                <span style="font-size:11.5px;color:#b45309;font-weight:700;">Entscheidung nötig (1/1)</span>
+              </td>
+              <td>
+                <div class="opt-card">
+                  <div class="swatch-line"><span class="dot" style="background:#64748b;"></span>Dunkelgrau</div>
+                  <span style="font-size:11.5px;color:#475569;">Dezent im Rahmen integriert</span>
+                  <button class="btn-w">Option A wählen</button>
+                </div>
+              </td>
+              <td>
+                <div class="opt-card">
+                  <div class="swatch-line"><span class="dot" style="background:#facc15;border:1px solid #ca8a04;"></span>Signal-Gelb</div>
+                  <span style="font-size:11.5px;color:#475569;">Bessere Sichtbarkeit beim Flug</span>
+                  <button class="btn-w green">Option B wählen</button>
+                </div>
+              </td>
+              <td>
+                <span style="color:#15803d;font-weight:800;">Alle 3 gültig ✓</span><br/>
+                <span style="font-size:11.5px;color:#475569;">Keine Regel verletzt</span>
+              </td>
+            </tr>
+            <tr>
+              <td><strong>✓ HD-Kameramodul</strong><br/><span style="font-size:11.5px;color:#15803d;">Schritt 1 geprüft</span></td>
+              <td>Noch nicht vorhanden</td>
+              <td><strong>+ 3 Teile ergänzt</strong> (Kamera, Linse, Halter)</td>
+              <td>+18 g in „Freestyle“ &amp; „Langstrecke“ ✓</td>
+            </tr>
+            <tr>
+              <td><strong>✓ Heck-Antennenmast</strong><br/><span style="font-size:11.5px;color:#15803d;">Schritt 1 geprüft</span></td>
+              <td><strong>Vorhanden (2 Teile)</strong></td>
+              <td>Identisch in beiden Ständen</td>
+              <td>Bleibt in allen Varianten erhalten ✓</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <!-- Mobile Portrait: Kompakte A/B-Auswahlkarten statt breiter Tabelle -->
+        <div class="only-mobile mob-ab-grid">
+          <div class="opt-card">
+            <div style="font-size:11.5px;font-weight:800;color:#1d4ed8;">Option A · Hauptlinie</div>
+            <div class="swatch-line" style="font-size:12px;"><span class="dot" style="background:#64748b;"></span>Dunkelgrau</div>
+            <button class="btn-w">Option A wählen</button>
+          </div>
+          <div class="opt-card">
+            <div style="font-size:11.5px;font-weight:800;color:#15803d;">Option B · HD-Kamera</div>
+            <div class="swatch-line" style="font-size:12px;"><span class="dot" style="background:#facc15;border:1px solid #ca8a04;"></span>Signal-Gelb</div>
+            <button class="btn-w green">Option B wählen</button>
+          </div>
+        </div>
+
+        <!-- Endabnahme-Checkliste -->
+        <div class="checklist-box">
+          <div class="chk-title">Endabnahme-Checkliste vor dem Sichern</div>
+          <div class="chk-items">
+            <div class="chk-item ok">✓ 2 kompatible Baugruppen bestätigt</div>
+            <div class="chk-item open">○ 1 Konflikt entschieden (Option A/B)</div>
+            <div class="chk-item ok">✓ Alle 3 Produktvarianten regelkonform</div>
+            <div class="chk-item open">○ Kurze Notiz in Schritt 3 ergänzen</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="wizard-footer">
+        <button class="btn-prev">← Zurück zu Schritt 1</button>
+        <button class="btn-next-locked">🔒 Weiter zu Schritt 3 (erst Konflikt wählen)</button>
+      </div>
+    </section>
+
+    <!-- Rechte 3D-Doppelvorschau -->
+    <aside class="preview-pane">
+      <div class="preview-head">
+        <span>🎯 Konflikt-Vorschau: Kameragehäuse-Fliese 2×2</span>
+        <span style="color:#b45309;">Schritt 2/3</span>
+      </div>
+
+      <div class="preview-stage">
+        <svg viewBox="0 0 460 320" width="430" style="max-width:96%;max-height:94%">
+          <polygon points="230,285 430,185 230,85 30,185" fill="#d8e2ee" stroke="#94a3b8" stroke-width="2"/>
+          <g opacity="0.42">
+            <polygon points="95,152 185,188 175,200 85,164" fill="#64748b"/>
+            <polygon points="365,152 275,188 285,200 375,164" fill="#64748b"/>
+            <polygon points="90,224 180,192 190,204 100,236" fill="#475569"/>
+            <polygon points="370,224 280,192 270,204 360,236" fill="#475569"/>
+            <polygon points="230,222 295,190 230,158 165,190" fill="#64748b"/>
+          </g>
+          <!-- Highlight Fliese Grau vs Gelb -->
+          <polygon points="230,182 274,160 230,138 186,160" fill="#fde047" stroke="#dc2626" stroke-width="2.8"/>
+          <polygon points="186,160 230,182 230,202 186,180" fill="#64748b" stroke="#dc2626" stroke-width="2.4"/>
+          <polygon points="230,182 274,160 274,180 230,202" fill="#eab308" stroke="#dc2626" stroke-width="2.4"/>
+
+          <!-- Callout -->
+          <rect x="115" y="42" width="230" height="36" rx="10" fill="#fffbeb" stroke="#dc2626" stroke-width="1.6"/>
+          <text x="230" y="65" text-anchor="middle" fill="#991b1b" font-size="12" font-weight="800">Option A (Grau) ↔ Option B (Gelb)</text>
+          <line x1="230" y1="78" x2="230" y2="136" stroke="#dc2626" stroke-width="2"/>
+        </svg>
+      </div>
+
+      <div class="mini-ab-row">
+        <div class="mini-card">
+          <strong style="color:#1d4ed8;">Vorschau A (Hauptlinie)</strong>
+          <span>Fliese Dunkelgrau + Antennenmast</span>
+        </div>
+        <div class="mini-card">
+          <strong style="color:#15803d;">Vorschau B (Idee HD-Kamera)</strong>
+          <span>Fliese Signal-Gelb + HD-Kameramodul</span>
+        </div>
+      </div>
+    </aside>
+  </main>
+</div>
+</body>
+</html>

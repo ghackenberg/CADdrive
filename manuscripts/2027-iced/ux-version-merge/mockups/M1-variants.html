@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>M1 — Unified Split-Workbench: Varianten-Studio</title>
+<style>
+  :root {
+    --bg: #f1f5f9;
+    --surface: #ffffff;
+    --soft: #f8fafc;
+    --ink: #0f172a;
+    --muted: #475569;
+    --border: #cbd5e1;
+    --blue: #2563eb;
+    --blue-soft: #dbeafe;
+    --green: #15803d;
+    --green-soft: #dcfce7;
+    --amber: #b45309;
+    --amber-soft: #fef3c7;
+    --purple: #6d28d9;
+    --purple-soft: #ede9fe;
+    --radius: 14px;
+    --shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); }
+
+  .shell {
+    display: flex; flex-direction: column; width: 100%; height: 100dvh;
+    padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .topbar {
+    height: 56px; flex: 0 0 56px; background: var(--surface); border-bottom: 1.5px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; padding: 0 16px; gap: 12px; z-index: 20;
+  }
+  .top-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .btn-back {
+    height: 40px; padding: 0 12px; border-radius: 10px; border: 1.5px solid var(--border);
+    background: var(--soft); color: var(--ink); font-weight: 700; font-size: 13.5px;
+    display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  }
+  .proj-title { font-size: 16.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .badge-mode {
+    font-size: 12px; font-weight: 700; color: var(--purple); background: var(--purple-soft);
+    padding: 4px 10px; border-radius: 999px; white-space: nowrap;
+  }
+  .nav-pills {
+    display: flex; align-items: center; gap: 4px; background: #e2e8f0; padding: 4px; border-radius: 12px;
+  }
+  .nav-pill {
+    height: 36px; padding: 0 14px; border-radius: 9px; border: none; background: transparent;
+    color: var(--muted); font-weight: 700; font-size: 13.5px; white-space: nowrap;
+  }
+  .nav-pill.on { background: var(--surface); color: var(--purple); box-shadow: 0 2px 6px rgba(15,23,42,0.08); }
+  .top-right { display: flex; align-items: center; gap: 8px; }
+  .btn-sec {
+    height: 40px; padding: 0 12px; border-radius: 10px; border: 1.5px solid var(--border);
+    background: var(--surface); color: var(--ink); font-weight: 700; font-size: 13px; white-space: nowrap;
+  }
+  .btn-primary {
+    height: 40px; padding: 0 14px; border-radius: 10px; border: none; background: var(--green);
+    color: #fff; font-weight: 700; font-size: 13.5px; white-space: nowrap;
+  }
+
+  .main-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 540px 1fr; }
+
+  .left-pane {
+    display: flex; flex-direction: column; min-height: 0; background: var(--surface);
+    border-right: 1.5px solid var(--border);
+  }
+  .pane-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+
+  .sec-title {
+    font-size: 12.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em;
+    color: var(--muted); display: flex; align-items: center; justify-content: space-between;
+  }
+
+  /* Produkt-Vorlagen */
+  .preset-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .preset-card {
+    border: 1.5px solid var(--border); border-radius: 12px; padding: 10px; background: var(--soft);
+    display: flex; flex-direction: column; gap: 3px;
+  }
+  .preset-card.on { border-color: var(--purple); background: var(--purple-soft); }
+  .preset-name { font-size: 13.5px; font-weight: 800; color: var(--ink); display: flex; justify-content: space-between; }
+  .preset-meta { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+
+  /* Selbstheilungs-Banner bei Regelkonflikt */
+  .heal-banner {
+    background: var(--amber-soft); border: 1.5px solid #fcd34d; border-radius: 12px;
+    padding: 10px 12px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .heal-text { font-size: 12.5px; color: #78350f; line-height: 1.35; }
+  .heal-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn-heal {
+    height: 36px; padding: 0 12px; border-radius: 9px; border: none; background: #d97706;
+    color: #fff; font-weight: 800; font-size: 12.5px;
+  }
+  .btn-heal-alt {
+    height: 36px; padding: 0 11px; border-radius: 9px; border: 1px solid #f59e0b; background: #fff;
+    color: #92400e; font-weight: 700; font-size: 12.5px;
+  }
+
+  /* Baugruppen-Wahl ohne Code-Jargon */
+  .grp-card {
+    border: 1.5px solid var(--border); border-radius: var(--radius); padding: 11px 12px;
+    background: var(--surface); display: flex; flex-direction: column; gap: 8px;
+  }
+  .grp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .grp-name { font-size: 14px; font-weight: 800; color: var(--ink); }
+  .grp-rule {
+    font-size: 11.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+    background: #eef2ff; color: #3730a3; white-space: nowrap;
+  }
+  .opt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .opt-tile {
+    min-height: 48px; padding: 8px 10px; border-radius: 10px; border: 1.5px solid var(--border);
+    background: var(--soft); display: flex; flex-direction: column; gap: 2px; justify-content: center;
+  }
+  .opt-tile.on { border-color: var(--purple); background: var(--purple-soft); }
+  .opt-tile.conflict { border-color: #f59e0b; background: #fffbeb; }
+  .opt-lbl { font-size: 13px; font-weight: 800; color: var(--ink); display: flex; justify-content: space-between; }
+  .opt-sub { font-size: 11.5px; color: var(--muted); }
+
+  /* Klartext-Stückliste */
+  .bom-box {
+    border: 1.5px solid var(--border); border-radius: var(--radius); padding: 10px 12px; background: var(--soft);
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .bom-row { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; }
+  .bom-name { font-weight: 700; color: var(--ink); }
+  .bom-qty { font-weight: 800; color: var(--blue); background: var(--blue-soft); padding: 2px 8px; border-radius: 999px; font-size: 11.5px; }
+
+  /* Footer im Panel: Kein unerwartetes goBack()! */
+  .pane-footer {
+    padding: 10px 16px; border-top: 1.5px solid var(--border); background: var(--soft);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .btn-save-preset {
+    height: 42px; padding: 0 14px; border-radius: 10px; border: 1.5px solid var(--purple);
+    background: #fff; color: var(--purple); font-weight: 800; font-size: 13px; flex: 1;
+  }
+  .btn-derive {
+    height: 42px; padding: 0 14px; border-radius: 10px; border: none;
+    background: var(--green); color: #fff; font-weight: 800; font-size: 13px; flex: 1;
+  }
+
+  /* Rechte 3D-Bühne mit echter Geister-Umschaltung */
+  .stage-pane {
+    position: relative; background: radial-gradient(circle at 50% 45%, #f8fafc 0%, #cbd5e1 100%);
+    display: flex; flex-direction: column; justify-content: space-between; padding: 16px; overflow: hidden;
+  }
+  .stage-controls {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  }
+  .ghost-switch {
+    background: rgba(255,255,255,0.95); border: 1.5px solid var(--border); border-radius: 12px;
+    padding: 4px; display: inline-flex; gap: 4px; box-shadow: var(--shadow);
+  }
+  .g-btn {
+    height: 36px; padding: 0 12px; border-radius: 8px; border: none; background: transparent;
+    font-size: 12.5px; font-weight: 700; color: var(--muted); white-space: nowrap;
+  }
+  .g-btn.on { background: var(--purple); color: #fff; }
+  .status-pill {
+    background: rgba(255,255,255,0.95); border: 1.5px solid #fcd34d; border-radius: 12px;
+    padding: 8px 14px; box-shadow: var(--shadow); font-size: 13px; font-weight: 800; color: #92400e;
+  }
+  .stage-canvas { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 0; }
+  .stage-legend {
+    background: rgba(255,255,255,0.94); border: 1.5px solid var(--border); border-radius: 12px;
+    padding: 9px 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 12.5px;
+  }
+  .leg-group { display: flex; gap: 14px; flex-wrap: wrap; font-weight: 700; color: var(--muted); }
+  .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: middle; margin-right: 5px; }
+
+  /* ================= MOBILE PORTRAIT (390x844) ================= */
+  @media (max-width: 639px) and (orientation: portrait) {
+    .desktop-only { display: none !important; }
+    .topbar { height: 50px; flex: 0 0 50px; padding: 0 8px; gap: 6px; }
+    .btn-back { height: 38px; padding: 0 10px; }
+    .btn-back .lbl { display: none; }
+    .proj-title { font-size: 14px; }
+    .badge-mode, .nav-pills, .btn-sec { display: none; }
+    .btn-primary { height: 38px; padding: 0 10px; font-size: 12px; }
+
+    .main-grid { grid-template-columns: 1fr; grid-template-rows: 38% 62%; }
+    .stage-pane { order: 1; padding: 8px; border-bottom: 1.5px solid var(--border); }
+    .ghost-switch { padding: 3px; }
+    .g-btn { height: 30px; padding: 0 8px; font-size: 10.5px; }
+    .status-pill { padding: 4px 8px; font-size: 11px; }
+    .stage-legend { display: none; }
+
+    .left-pane { order: 2; border-right: none; }
+    .pane-scroll { padding: 9px 10px; gap: 8px; }
+    .preset-row { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .preset-card { padding: 7px; }
+    .preset-name { font-size: 12px; }
+    .preset-meta { font-size: 10px; }
+    .heal-banner { padding: 8px 10px; gap: 6px; }
+    .heal-text { font-size: 11.5px; }
+    .btn-heal, .btn-heal-alt { height: 34px; font-size: 11.5px; padding: 0 9px; }
+    .grp-card { padding: 8px 10px; gap: 6px; }
+    .grp-name { font-size: 13px; }
+    .opt-tile { min-height: 44px; padding: 6px 8px; }
+    .opt-lbl { font-size: 12px; }
+    .opt-sub { font-size: 10.5px; }
+    .pane-footer { padding: 8px 10px; gap: 6px; }
+    .btn-save-preset, .btn-derive { height: 42px; font-size: 12px; padding: 0 8px; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="topbar">
+    <div class="top-left">
+      <button class="btn-back">←<span class="lbl"> Stände</span></button>
+      <span class="proj-title">🚁 FPV-Drohne Baukasten</span>
+      <span class="badge-mode">Stand 4 · Produktfamilie</span>
+    </div>
+    <nav class="nav-pills">
+      <button class="nav-pill">Stände &amp; Ideen</button>
+      <button class="nav-pill on">Varianten-Studio (3)</button>
+      <button class="nav-pill">Vergleich A vs. B</button>
+    </nav>
+    <div class="top-right">
+      <button class="btn-sec">⬇ Stückliste &amp; Modell</button>
+      <button class="btn-primary">✓ Variante ableiten</button>
+    </div>
+  </header>
+
+  <main class="main-grid">
+    <!-- Linkes Konfigurator-Cockpit -->
+    <section class="left-pane">
+      <div class="pane-scroll">
+        <div class="sec-title">
+          <span>1. Produkt-Vorlage wählen</span>
+          <span class="desktop-only" style="color:#6d28d9;text-transform:none;">Kein Sprung beim Speichern</span>
+        </div>
+        <div class="preset-row">
+          <div class="preset-card">
+            <div class="preset-name"><span>Leichtgewicht</span></div>
+            <div class="preset-meta">348 g · 8 Baugruppen</div>
+          </div>
+          <div class="preset-card on">
+            <div class="preset-name"><span>Freestyle</span><span>✓</span></div>
+            <div class="preset-meta">412 g · 10 Baugruppen</div>
+          </div>
+          <div class="preset-card">
+            <div class="preset-name"><span>Langstrecke</span></div>
+            <div class="preset-meta">538 g · 12 Baugruppen</div>
+          </div>
+        </div>
+
+        <!-- Aktiver Selbstheilungs-Hinweis bei Regelkonflikt -->
+        <div class="heal-banner">
+          <div class="heal-text">
+            <strong>⚡ Regel-Hinweis:</strong> Der <strong>Große Akku (4S 1500 mAh)</strong> passt nicht auf die <strong>Kompakt-Arme</strong>, sondern erfordert den <strong>Großen Rahmen</strong>.
+          </div>
+          <div class="heal-actions">
+            <button class="btn-heal">✨ Passenden großen Rahmen wählen</button>
+            <button class="btn-heal-alt">Akku auf Standard zurücksetzen</button>
+          </div>
+        </div>
+
+        <div class="sec-title">
+          <span>2. Baugruppen anpassen</span>
+          <span>Regeln in Klartext</span>
+        </div>
+
+        <div class="grp-card">
+          <div class="grp-head">
+            <span class="grp-name">Rahmen &amp; Arme</span>
+            <span class="grp-rule">Genau 1 wählen</span>
+          </div>
+          <div class="opt-grid">
+            <div class="opt-tile conflict">
+              <div class="opt-lbl"><span>Kompakt-Arme</span><span>⚠</span></div>
+              <div class="opt-sub">Leicht, schließt großen Akku aus</div>
+            </div>
+            <div class="opt-tile">
+              <div class="opt-lbl"><span>Großer Rahmen</span><span>→</span></div>
+              <div class="opt-sub">Erfordert großen Akku &amp; Deckel</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grp-card">
+          <div class="grp-head">
+            <span class="grp-name">Akku &amp; Reichweite</span>
+            <span class="grp-rule">Genau 1 wählen</span>
+          </div>
+          <div class="opt-grid">
+            <div class="opt-tile">
+              <div class="opt-lbl"><span>Standard-Akku</span></div>
+              <div class="opt-sub">ca. 9 Min Flugzeit</div>
+            </div>
+            <div class="opt-tile on">
+              <div class="opt-lbl"><span>Großer Akku (4S)</span><span>✓</span></div>
+              <div class="opt-sub">ca. 16 Min · braucht großen Rahmen</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grp-card">
+          <div class="grp-head">
+            <span class="grp-name">Kamera &amp; Sensorik</span>
+            <span class="grp-rule">Beliebig kombinierbar</span>
+          </div>
+          <div class="opt-grid">
+            <div class="opt-tile on">
+              <div class="opt-lbl"><span>HD-Kameragehäuse</span><span>✓</span></div>
+              <div class="opt-sub">Frontmodul mit Neigung</div>
+            </div>
+            <div class="opt-tile on">
+              <div class="opt-lbl"><span>GPS-Träger</span><span>✓</span></div>
+              <div class="opt-sub">Heckplatte inkl. Mast</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bom-box">
+          <div class="sec-title"><span>Aktive Bauteile-Liste (Stückliste)</span><span>42 Teile</span></div>
+          <div class="bom-row"><span class="bom-name">Trägerrahmen &amp; 4× Motorarme</span><span class="bom-qty">1 Baugruppe</span></div>
+          <div class="bom-row"><span class="bom-name">HD-Kameragehäuse + Schutzfliese</span><span class="bom-qty">6 Teile</span></div>
+          <div class="bom-row"><span class="bom-name">Großer 4S-Akkupack (Heckhalterung)</span><span class="bom-qty">8 Teile</span></div>
+        </div>
+      </div>
+
+      <div class="pane-footer">
+        <button class="btn-save-preset">+ Als neue Vorlage merken</button>
+        <button class="btn-derive">✓ Als eigenes Modell ableiten</button>
+      </div>
+    </section>
+
+    <!-- Rechte 3D-Bühne mit echter Geister-Darstellung -->
+    <section class="stage-pane">
+      <div class="stage-controls">
+        <div class="ghost-switch">
+          <button class="g-btn">Nur aktive Variante</button>
+          <button class="g-btn on">Andere Varianten halbtransparent</button>
+          <button class="g-btn desktop-only">Alle Baugruppen</button>
+        </div>
+        <div class="status-pill">⚠ 1 Baugruppen-Konflikt in 3D markiert</div>
+      </div>
+
+      <div class="stage-canvas">
+        <svg viewBox="0 0 640 420" width="580" style="max-width:96%;max-height:92%">
+          <polygon points="320,375 595,235 320,100 45,235" fill="#d8e2ee" stroke="#94a3b8" stroke-width="2"/>
+
+          <!-- Halbtransparente Geister-Arme (Großer Rahmen aus anderer Variante) -->
+          <polygon points="105,155 270,222 260,235 95,168" fill="rgba(109,40,217,0.12)" stroke="#7c3aed" stroke-width="2" stroke-dasharray="6 4"/>
+          <polygon points="535,155 370,222 380,235 545,168" fill="rgba(109,40,217,0.12)" stroke="#7c3aed" stroke-width="2" stroke-dasharray="6 4"/>
+          <ellipse cx="96" cy="158" rx="46" ry="20" fill="none" stroke="#7c3aed" stroke-width="1.8" stroke-dasharray="5 4"/>
+          <ellipse cx="544" cy="158" rx="46" ry="20" fill="none" stroke="#7c3aed" stroke-width="1.8" stroke-dasharray="5 4"/>
+
+          <!-- Aktive Kompakt-Arme (Grün) -->
+          <polygon points="175,188 282,228 273,240 166,200" fill="#22c55e" stroke="#14532d" stroke-width="2"/>
+          <polygon points="465,188 358,228 367,240 474,200" fill="#22c55e" stroke="#14532d" stroke-width="2"/>
+          <polygon points="168,288 278,246 287,258 177,300" fill="#16a34a" stroke="#14532d" stroke-width="2"/>
+          <polygon points="472,288 362,246 353,258 463,300" fill="#16a34a" stroke="#14532d" stroke-width="2"/>
+
+          <!-- Zentrale Basis -->
+          <polygon points="320,272 400,232 320,192 240,232" fill="#3b82f6" stroke="#1e3a8a" stroke-width="2"/>
+          <polygon points="240,232 320,272 320,294 240,254" fill="#2563eb" stroke="#1e3a8a" stroke-width="2"/>
+          <polygon points="320,272 400,232 400,254 320,294" fill="#1d4ed8" stroke="#1e3a8a" stroke-width="2"/>
+
+          <!-- Konflikt-Akku (Amber/Rot umrandet) -->
+          <polygon points="320,214 378,185 320,156 262,185" fill="#fbbf24" stroke="#b91c1c" stroke-width="3"/>
+          <polygon points="262,185 320,214 320,236 262,207" fill="#f59e0b" stroke="#b91c1c" stroke-width="2.5"/>
+          <polygon points="320,214 378,185 378,207 320,236" fill="#d97706" stroke="#b91c1c" stroke-width="2.5"/>
+
+          <!-- Callouts -->
+          <rect x="44" y="92" width="194" height="34" rx="10" fill="rgba(237,233,254,0.95)" stroke="#7c3aed" stroke-width="1.5"/>
+          <text x="141" y="114" text-anchor="middle" fill="#4c1d95" font-size="12" font-weight="800">Geister-Option: Großer Rahmen</text>
+          <line x1="141" y1="126" x2="120" y2="154" stroke="#7c3aed" stroke-width="1.5" stroke-dasharray="4 3"/>
+
+          <rect x="372" y="96" width="248" height="34" rx="10" fill="#fef3c7" stroke="#b91c1c" stroke-width="1.5"/>
+          <text x="496" y="118" text-anchor="middle" fill="#991b1b" font-size="12" font-weight="800">⚠ Großer Akku braucht großen Rahmen</text>
+          <line x1="448" y1="130" x2="352" y2="174" stroke="#b91c1c" stroke-width="2"/>
+        </svg>
+      </div>
+
+      <div class="stage-legend">
+        <div class="leg-group">
+          <span><span class="swatch" style="background:#22c55e;"></span>Aktive Baugruppen</span>
+          <span><span class="swatch" style="background:#ede9fe;border:1.5px dashed #7c3aed;"></span>Optionen anderer Varianten (Geister)</span>
+          <span><span class="swatch" style="background:#fbbf24;border:1.5px solid #b91c1c;"></span>Regelkonflikt</span>
+        </div>
+        <span style="font-weight:700;color:#475569;">Kein technischer Code sichtbar</span>
+      </div>
+    </section>
+  </main>
+</div>
+</body>
+</html>

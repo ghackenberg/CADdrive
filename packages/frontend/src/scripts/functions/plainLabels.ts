@@ -120,6 +120,27 @@ export function humanizeUvrIdentifier(raw?: string): string {
     return clean.replace(/\b[a-z]/g, ch => ch.toUpperCase())
 }
 
+export function formatModelGraphNodeName(rawName?: string): string {
+    if (!rawName) {
+        return ''
+    }
+    const strippedTags = rawName
+        .replace(/\s*\((?:EXCL|REQ):[^)]*\)/gi, '')
+        .trim()
+    const baseTarget = strippedTags || rawName.trim()
+    const normalized = baseTarget.toLowerCase()
+    const fileBase = normalized.split('/').pop() || normalized
+    const withDat = fileBase.endsWith('.dat') ? fileBase : `${fileBase}.dat`
+    if (CURATED_PART_META[fileBase] || CURATED_PART_META[withDat] || lookupPartCatalog(baseTarget)) {
+        return getPlainPartLabel(baseTarget)
+    }
+    const cleanedTokens = baseTarget
+        .replace(/\.ldr$/i, '')
+        .replace(/\.dat$/i, '')
+        .replace(/\b(?:ct|ft_cst|ft|pt)_+/gi, '')
+    return humanizeUvrIdentifier(cleanedTokens) || baseTarget
+}
+
 export function humanizeUvrPresence(
     presence: UvrFeaturePresence,
     groupLogic?: UvrGroupLogic

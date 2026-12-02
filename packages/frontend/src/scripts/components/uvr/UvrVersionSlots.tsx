@@ -4,6 +4,7 @@ import { NavLink } from 'react-router-dom'
 
 import { VersionRead } from 'productboard-common'
 
+import { humanizeUvrIdentifier } from '../../functions/plainLabels'
 import { useVersions } from '../../hooks/list'
 import { isLDrawVersionType, useProductUvrSummaries } from '../../hooks/useProductUvrSummaries'
 import { VariantsIcon } from '../icons/EditorIcons'
@@ -22,7 +23,7 @@ export const ProductVersionWithUvr: React.FC = () => {
 
         if (summary.is150Percent) {
             const variantLabel = summary.variantNames.length > 0
-                ? `Configured designs: ${summary.variantNames.join(', ')}`
+                ? `Configured designs: ${summary.variantNames.map(humanizeUvrIdentifier).join(', ')}`
                 : 'Configured product designs'
             return (
                 <>

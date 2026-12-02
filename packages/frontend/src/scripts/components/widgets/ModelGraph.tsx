@@ -3,6 +3,7 @@ import * as React from 'react'
 import { Group, Object3D } from 'three'
 
 import { comparePath } from '../../functions/path'
+import { formatModelGraphNodeName } from '../../functions/plainLabels'
 
 import ObjectIcon from '/src/images/types/Object.png'
 import GroupIcon from '/src/images/types/Group.png'
@@ -40,7 +41,7 @@ const NodeItem = (props: { path: string, object: Object3D, highlighted?: string[
             <a onMouseOver={() => over(object)} onMouseOut={() => out(object)} onClick={() => click(object)} className={classes}>
                 <img src={icons[object.type]} className='icon small'/>
                 {object.name ? (
-                    <span>{object.name}</span>
+                    <span>{formatModelGraphNodeName(object.name)}</span>
                 ) : (
                     object.parent && object.parent.type != "Scene" && !object.parent.userData?.['isModelAnchor'] ? (
                         <em>Anonymous</em>

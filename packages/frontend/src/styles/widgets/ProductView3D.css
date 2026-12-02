@@ -9,7 +9,17 @@ div.widget.product_view_3d > select {
     position: absolute;
     top: 1em;
     left: 1em;
-    max-width: calc(100% - 22em);
+    max-width: calc(100% - 21.5em);
+    padding-right: 2.25rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    appearance: none;
+    -webkit-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23374151' d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E"), linear-gradient(rgba(0,0,0,0), rgba(0,0,0,0.1));
+    background-repeat: no-repeat, repeat;
+    background-position: right 0.75rem center, 0 0;
+    background-size: 12px 12px, 100% 100%;
     z-index: 1;
 }
 
@@ -24,7 +34,7 @@ div.widget.product_view_3d > select {
 
 @media screen and (max-width: 639px) {
     div.widget.product_view_3d > select {
-        max-width: calc(100% - 1.1rem);
+        max-width: calc(100% - 4.35rem);
     }
 }
 
@@ -32,6 +42,6 @@ div.widget.product_view_3d > select {
     div.widget.product_view_3d > select {
         top: 0.45rem;
         left: 0.45rem;
-        max-width: calc(100% - 3.5rem);
+        max-width: calc(100% - 4.35rem);
     }
 }

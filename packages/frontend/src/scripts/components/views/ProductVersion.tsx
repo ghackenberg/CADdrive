@@ -238,13 +238,28 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
         return Array.from(seen.entries()).map(([label, hue]) => ({ label, hue }))
     }, [orderedVersions, ideaPathById, color])
 
-    const quickStartFamilies = useMemo(() => {
-        return orderedVersions
-            .filter(v => {
-                const summary = uvrSummaries[v.versionId]
-                return Boolean(summary?.isUvr && summary.is150Percent && summary.variantNames.length > 0)
-            })
-            .slice(0, 2)
+    const quickStartPills = useMemo(() => {
+        const seen = new Set<string>()
+        const pills: { versionId: string; preset: string; label: string }[] = []
+        for (const v of orderedVersions) {
+            const summary = uvrSummaries[v.versionId]
+            if (!summary?.isUvr || !summary.is150Percent || summary.variantNames.length === 0) {
+                continue
+            }
+            for (const preset of summary.variantNames) {
+                const label = humanizeUvrIdentifier(preset)
+                const key = label.toLowerCase()
+                if (!key || seen.has(key)) {
+                    continue
+                }
+                seen.add(key)
+                pills.push({ versionId: v.versionId, preset, label })
+                if (pills.length >= 6) {
+                    return pills
+                }
+            }
+        }
+        return pills
     }, [orderedVersions, uvrSummaries])
 
     const isFiltered = searchQuery.trim().length > 0 || typeFilter !== 'all' || pathFilter.length > 0
@@ -521,20 +536,18 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                                 )}
                             </div>
 
-                            {quickStartFamilies.length > 0 && (
+                            {quickStartPills.length > 0 && (
                                 <div className='version-quickstart-strip'>
                                     <span className='version-quickstart-title'>Ready-Made Designs:</span>
                                     <div className='version-quickstart-pills'>
-                                        {quickStartFamilies.flatMap(familyVer => (
-                                            (uvrSummaries[familyVer.versionId]?.variantNames || []).slice(0, 4).map(preset => (
-                                                <NavLink
-                                                    key={`${familyVer.versionId}:${preset}`}
-                                                    to={`/products/${productId}/versions/${familyVer.versionId}/variants?preset=${encodeURIComponent(preset)}`}
-                                                    className='version-quickstart-pill'
-                                                >
-                                                    {humanizeUvrIdentifier(preset)}
-                                                </NavLink>
-                                            ))
+                                        {quickStartPills.map(pill => (
+                                            <NavLink
+                                                key={`${pill.versionId}:${pill.preset}`}
+                                                to={`/products/${productId}/versions/${pill.versionId}/variants?preset=${encodeURIComponent(pill.preset)}`}
+                                                className='version-quickstart-pill'
+                                            >
+                                                {pill.label}
+                                            </NavLink>
                                         ))}
                                     </div>
                                 </div>

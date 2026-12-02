@@ -1309,17 +1309,28 @@ main.view div.save form.editor-save-form div.action {
     }
 
     main.view.product-version-editor .editor-bottom-sheet.stage-half {
-        height: 44%;
+        height: 52%;
         min-height: 15.5rem;
     }
 
     main.view.product-version-editor .editor-drawer.embedded .editor-drawer-header {
-        padding: 0.25rem 0.55rem;
+        padding: 0.15rem 0.5rem;
     }
 
     main.view.product-version-editor .editor-drawer.embedded .editor-palette-controls {
-        padding: 0.3rem 0.5rem;
-        gap: 0.25rem;
+        padding: 0.2rem 0.5rem;
+        gap: 0.18rem;
+    }
+
+    main.view.product-version-editor .editor-drawer.embedded .editor-quick-colors {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+        padding: 4px 2px;
+    }
+
+    main.view.product-version-editor .editor-drawer.embedded .editor-quick-colors::-webkit-scrollbar {
+        display: none;
     }
 
     main.view.product-version-editor .editor-drawer.embedded .editor-palette-hint {
@@ -1327,7 +1338,7 @@ main.view div.save form.editor-save-form div.action {
     }
 
     main.view.product-version-editor .editor-drawer.embedded .editor-parts-scroll {
-        padding: 0.35rem 0.5rem;
+        padding: 0.25rem 0.5rem;
     }
 
     main.view.product-version-editor .editor-chip-row {
@@ -1437,7 +1448,7 @@ main.view div.save form.editor-save-form div.action {
     }
 
     main.view.product-version-editor .editor-workbench.sheet-half .editor-contextual-bar {
-        bottom: calc(44% + 0.55rem);
+        bottom: calc(52% + 0.55rem);
     }
 
     main.view.product-version-editor .editor-workbench.sheet-expanded .editor-contextual-bar {
@@ -1623,7 +1634,13 @@ main.view div.save form.editor-save-form div.action {
         left: calc(60px + 0.45rem);
         right: 0.45rem;
         min-height: 2.85rem;
+        max-height: none;
         padding: 0.2rem 0.45rem;
+        flex-wrap: nowrap;
+        white-space: nowrap;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
         border: 1px solid #d1d5db;
         border-radius: 0.75rem;
         box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.14);
@@ -1631,8 +1648,16 @@ main.view div.save form.editor-save-form div.action {
         backdrop-filter: blur(8px);
     }
 
+    main.view.product-version-editor .editor-toolbar::-webkit-scrollbar {
+        display: none;
+    }
+
+    main.view.product-version-editor .editor-workbench.sheet-half .editor-toolbar {
+        right: calc(min(21rem, 48vw) + 0.9rem);
+    }
+
     main.view.product-version-editor .editor-stage-status-pill {
-        top: 3.65rem;
+        top: 4.05rem;
         font-size: 0.72rem;
         padding: 0.2rem 0.55rem;
     }
@@ -1676,14 +1701,14 @@ main.view div.save form.editor-save-form div.action {
     }
 
     main.view.product-version-editor .editor-bottom-sheet.stage-half {
-        top: 3.7rem;
+        top: 0.45rem;
         height: auto;
         min-height: 0;
         width: min(21rem, 48vw);
     }
 
     main.view.product-version-editor .editor-bottom-sheet.stage-expanded {
-        top: 3.7rem;
+        top: 4.1rem;
         height: auto;
         width: min(30rem, 76vw);
     }
@@ -1697,6 +1722,7 @@ main.view div.save form.editor-save-form div.action {
         flex-wrap: nowrap;
         overflow-x: auto;
         scrollbar-width: none;
+        padding: 4px 2px;
     }
 
     main.view.product-version-editor .editor-drawer.embedded .editor-quick-colors::-webkit-scrollbar {
@@ -1712,6 +1738,10 @@ main.view div.save form.editor-save-form div.action {
         opacity: 1;
         pointer-events: auto;
         max-width: calc(100% - 14rem);
+    }
+
+    main.view.product-version-editor .editor-workbench.sheet-half .editor-contextual-bar {
+        max-width: calc(100% - min(21rem, 48vw) - 1.35rem);
     }
 
     main.view.product-version-editor .editor-contextual-bar .editor-swatch-popover.align-center {

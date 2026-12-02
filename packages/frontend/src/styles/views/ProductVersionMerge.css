@@ -1053,22 +1053,79 @@ main.view.product-version-merge .merge-preview-hud {
 
 @media screen and (max-height: 500px) and (orientation: landscape) {
     main.view.product-version-merge > div.mergeData {
+        flex: 0 0 clamp(295px, 40vw, 345px);
+        width: clamp(295px, 40vw, 345px);
         border-right: 0;
     }
 
+    main.view.product-version-merge > div.mergeData > div {
+        padding-left: 0.45rem;
+        padding-right: 0.45rem;
+    }
+
     main.view.product-version-merge .merge-toolbar {
-        padding: 0.35rem 0.5rem;
-        gap: 0.3rem;
+        padding: 0.22rem 0.45rem;
+        gap: 0.22rem;
+    }
+
+    main.view.product-version-merge .merge-btn-label,
+    main.view.product-version-merge .merge-toolbar-spacer {
+        display: none;
+    }
+
+    main.view.product-version-merge .merge-version-pill,
+    main.view.product-version-merge .merge-status-pill {
+        font-size: 0.7rem;
+        padding: 0.1rem 0.4rem;
     }
 
     main.view.product-version-merge .merge-tabs-bar {
-        padding: 0.35rem 0.5rem;
+        padding: 0.2rem 0.45rem;
+        gap: 0.22rem;
+    }
+
+    main.view.product-version-merge .merge-tabs,
+    main.view.product-version-merge .merge-tabs-meta {
+        gap: 0.2rem;
     }
 
     main.view.product-version-merge .merge-tab,
     main.view.product-version-merge .merge-chip,
     main.view.product-version-merge .merge-wizard-pill,
     main.view.product-version-merge .merge-uvr-details-toggle {
+        min-width: 44px;
         min-height: 36px;
+        padding: 0.18rem 0.42rem;
+        font-size: 0.72rem;
+        gap: 0.2rem;
+    }
+
+    main.view.product-version-merge .merge-uvr-strip {
+        padding-top: 0.2rem;
+        padding-bottom: 0.2rem;
+    }
+
+    main.view.product-version-merge .merge-uvr-badge {
+        font-size: 0.71rem;
+        padding: 0.14rem 0.45rem;
+    }
+
+    main.view.product-version-merge .merge-content {
+        padding-top: 0.35rem;
+        padding-bottom: 0.65rem;
+    }
+
+    main.view.product-version-merge .merge-conflict-nav {
+        margin-bottom: 0.3rem;
+        gap: 0.25rem;
+    }
+
+    main.view.product-version-merge .merge-conflict-progress {
+        font-size: 0.75rem;
+    }
+
+    main.view.product-version-merge .merge-conflict-card {
+        padding: 0.5rem;
+        gap: 0.4rem;
     }
 }

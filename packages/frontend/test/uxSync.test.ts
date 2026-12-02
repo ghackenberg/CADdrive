@@ -36,6 +36,7 @@ import {
 import {
     deriveIdeaPathLabel,
     formatFriendlyOperationSummary,
+    formatModelGraphNodeName,
     getPlainPartLabel,
     getPlainPartSearchText,
     humanizeGlobalConstraintExpr,
@@ -92,6 +93,15 @@ test('plainLabels: translates LDraw part IDs, search text, UVR identifiers and p
     assert.equal(humanizeUvrIdentifier('ct_ultralight'), 'Ultralight')
     assert.equal(humanizeUvrIdentifier('ft_mc_flight_controller'), 'Mc Flight Controller')
     assert.equal(humanizeUvrIdentifier('pt_prop_guard.ldr'), 'Prop Guard')
+
+    assert.equal(formatModelGraphNodeName('3001.dat'), '2×4 Brick')
+    assert.equal(formatModelGraphNodeName('pt_fc_board'), 'Fc Board')
+    assert.equal(formatModelGraphNodeName('ft_mc_flight_controller.ldr'), 'Mc Flight Controller')
+    assert.equal(
+        formatModelGraphNodeName('ft_c_frame_small (EXCL: ft_c_batt_large, ft_c_prop_large) (REQ: ft_c_cover_small).ldr'),
+        'C Frame Small'
+    )
+    assert.equal(formatModelGraphNodeName('ct_ultralight'), 'Ultralight')
 
     assert.equal(humanizeUvrPresence('mandatory', 'xor').badge, 'Pick 1')
     assert.equal(humanizeUvrPresence('optional', 'or').badge, 'Pick 1 or more')

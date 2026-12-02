@@ -357,3 +357,43 @@ export function formatFriendlyOperationSummary(
     }
     return `${verb}: ${cleanNames.slice(0, 2).join(', ')}${cleanNames.length > 2 ? ` +${cleanNames.length - 2}` : ''}`
 }
+
+export function humanizeGlobalConstraintExpr(
+    expression: string,
+    featureById: Map<string, UvrFeatureNode>
+): string {
+    const trimmed = expression.trim()
+    if (!trimmed) {
+        return ''
+    }
+    const labelOf = (rawId: string): string => {
+        const key = rawId.trim().toLowerCase()
+        const node = featureById.get(key) || featureById.get(rawId.trim())
+        return node ? humanizeUvrIdentifier(node.label || node.submodelName || node.id) : humanizeUvrIdentifier(rawId)
+    }
+
+    const impliesNotMatch = trimmed.match(/^(ft_[a-z0-9_]+)\s*->\s*!\s*(ft_[a-z0-9_]+)$/i)
+    if (impliesNotMatch) {
+        return `${labelOf(impliesNotMatch[1])} can't mix with ${labelOf(impliesNotMatch[2])}`
+    }
+
+    const nandMatch = trimmed.match(/^!\s*\(\s*(ft_[a-z0-9_]+)\s*&\s*(ft_[a-z0-9_]+)\s*\)$/i)
+    if (nandMatch) {
+        return `${labelOf(nandMatch[1])} can't mix with ${labelOf(nandMatch[2])}`
+    }
+
+    const impliesMatch = trimmed.match(/^(ft_[a-z0-9_]+)\s*->\s*(ft_[a-z0-9_]+)$/i)
+    if (impliesMatch) {
+        return `${labelOf(impliesMatch[1])} needs ${labelOf(impliesMatch[2])}`
+    }
+
+    return trimmed
+        .replace(/ft_[a-z0-9_]+/gi, token => labelOf(token))
+        .replace(/<->/g, ' always matches ')
+        .replace(/->/g, ' needs ')
+        .replace(/&/g, ' and ')
+        .replace(/\|/g, ' or ')
+        .replace(/!/g, 'not ')
+        .replace(/\s+/g, ' ')
+        .trim()
+}

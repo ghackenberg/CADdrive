@@ -6,7 +6,21 @@ import { ensureLDrawIndex, hasLDrawPartThumbnailSync, resolveLDrawPartUrlSync } 
 
 import { ColorSwatchPopover } from './ContextualSelectionBar'
 import { getCachedPartThumbnailSync, getOrRenderPartThumbnail } from '../../functions/partThumbnails'
+import { getPlainPartLabel, getPlainPartSearchText } from '../../functions/plainLabels'
+import { getMaterialColor } from '../../loaders/ldraw'
 import { CloseIcon, PartIcon, PlacementIcon, SearchIcon } from '../icons/EditorIcons'
+
+const BASIC_COLOR_CODES = ['4', '1', '14', '2', '15', '0', '25', '71']
+
+const GROUP_LABELS: Record<string, string> = {
+    brick: 'Bricks',
+    round: 'Round & Cones',
+    flat: 'Plates & Tiles'
+}
+
+function getGroupDisplayLabel(groupKey: string): string {
+    return GROUP_LABELS[groupKey] || groupKey
+}
 
 export interface PartBlockGroup {
     group: string
@@ -347,30 +361,57 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
 
     const normalizedQuery = searchQuery.trim().toLowerCase()
     const selectedBlockId = selectedPartName ? selectedPartName.split('.')[0] : undefined
+    const selectedMaterialCode = selectedMaterial?.userData?.code !== undefined
+        ? String(selectedMaterial.userData.code)
+        : undefined
+
+    const quickColors = React.useMemo(() => {
+        if (!availableMaterials || availableMaterials.length === 0) {
+            return []
+        }
+        const byCode = new Map<string, Material>()
+        for (const mat of availableMaterials) {
+            const code = mat.userData?.code
+            if (code !== undefined && code !== null) {
+                byCode.set(String(code), mat)
+            }
+        }
+        const matched = BASIC_COLOR_CODES
+            .map(code => byCode.get(code))
+            .filter((mat): mat is Material => Boolean(mat))
+        return matched.length > 0 ? matched : availableMaterials.slice(0, 8)
+    }, [availableMaterials])
 
     const filteredGroups = blocks
         .filter(group => activeGroup === 'all' || group.group === activeGroup)
-        .map(group => ({
-            group: group.group,
-            items: normalizedQuery
-                ? group.items.filter(item => item.toLowerCase().includes(normalizedQuery) || group.group.toLowerCase().includes(normalizedQuery))
-                : group.items
-        }))
+        .map(group => {
+            const groupLabel = getGroupDisplayLabel(group.group).toLowerCase()
+            return {
+                group: group.group,
+                items: normalizedQuery
+                    ? group.items.filter(item =>
+                        getPlainPartSearchText(item).includes(normalizedQuery)
+                        || group.group.toLowerCase().includes(normalizedQuery)
+                        || groupLabel.includes(normalizedQuery)
+                    )
+                    : group.items
+            }
+        })
         .filter(group => group.items.length > 0)
 
     return (
-        <aside className={`editor-drawer editor-palette-drawer ${embeddedInSheet ? 'embedded' : ''}`} aria-label='Parts palette'>
+        <aside className={`editor-drawer editor-palette-drawer ${embeddedInSheet ? 'embedded' : ''}`} aria-label='Bricks palette'>
             <div className='editor-drawer-header'>
                 <div className='editor-drawer-title'>
                     <PartIcon/>
-                    <span>Parts</span>
+                    <span>Bricks</span>
                 </div>
                 <div className='editor-drawer-header-actions'>
                     <ColorSwatchPopover
                         availableMaterials={availableMaterials}
                         selectedMaterial={selectedMaterial}
                         onSelectMaterial={onSelectColor}
-                        title='Active color for new parts'
+                        title='More colors'
                         placement='bottom'
                         align='right'
                     />
@@ -379,8 +420,8 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
                         <button
                             type='button'
                             className='editor-drawer-close'
-                            title='Close parts drawer'
-                            aria-label='Close parts drawer'
+                            title='Close bricks drawer'
+                            aria-label='Close bricks drawer'
                             onClick={onClose}
                         >
                             <CloseIcon/>
@@ -390,11 +431,39 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
             </div>
 
             <div className='editor-palette-controls'>
+                {quickColors.length > 0 && (
+                    <div className='editor-quick-colors' role='group' aria-label='Quick basic colors'>
+                        {quickColors.map(mat => {
+                            const code = String(mat.userData?.code ?? '')
+                            const matName = mat.name ? mat.name.trim() : `Color ${code}`
+                            const isSelected = selectedMaterialCode === code
+                            let backgroundColor = '#cccccc'
+                            try {
+                                backgroundColor = getMaterialColor(mat)
+                            } catch {
+                                // fallback
+                            }
+                            return (
+                                <button
+                                    key={code}
+                                    type='button'
+                                    className={`editor-quick-color-btn ${isSelected ? 'selected' : ''}`}
+                                    style={{ backgroundColor }}
+                                    title={matName}
+                                    aria-label={`Color ${matName}`}
+                                    aria-pressed={isSelected}
+                                    onClick={event => onSelectColor(mat, event)}
+                                />
+                            )
+                        })}
+                    </div>
+                )}
+
                 <div className='editor-search-field'>
                     <SearchIcon/>
                     <input
                         type='search'
-                        placeholder='Filter part ID...'
+                        placeholder='Search bricks (e.g. 2x4, cone, plate)...'
                         value={searchQuery}
                         onChange={event => setSearchQuery(event.currentTarget.value)}
                     />
@@ -402,7 +471,7 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
                         <button
                             type='button'
                             className='editor-search-clear'
-                            aria-label='Clear part search'
+                            aria-label='Clear brick search'
                             onClick={() => setSearchQuery('')}
                         >
                             <CloseIcon/>
@@ -410,7 +479,7 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
                     )}
                 </div>
 
-                <div className='editor-chip-row' role='tablist' aria-label='Part categories'>
+                <div className='editor-chip-row' role='tablist' aria-label='Brick categories'>
                     <button
                         type='button'
                         className={`editor-chip ${activeGroup === 'all' ? 'active' : ''}`}
@@ -425,17 +494,17 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
                             className={`editor-chip ${activeGroup === group.group ? 'active' : ''}`}
                             onClick={() => setActiveGroup(group.group)}
                         >
-                            {group.group}
+                            {getGroupDisplayLabel(group.group)}
                         </button>
                     ))}
                 </div>
 
                 <div className='editor-palette-hint'>
                     {readOnly
-                        ? 'Sign in with edit permission to drag or place parts'
+                        ? 'Sign in with edit permission to drag or place bricks'
                         : activePlacementBlock
-                            ? `Tap 3D grid to place ${activePlacementBlock} (tap again to exit)`
-                            : 'Drag onto 3D scene or tap a part to place'}
+                            ? `Tap 3D mat to place ${getPlainPartLabel(activePlacementBlock)} (tap again to stop)`
+                            : 'Drag onto 3D mat or tap a brick to place'}
                 </div>
             </div>
 
@@ -443,11 +512,12 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
                 {filteredGroups.length > 0 ? (
                     filteredGroups.map(brickList => (
                         <section className={`editor-part-group ${brickList.group}`} key={brickList.group}>
-                            <h3 className='editor-part-group-title'>{brickList.group}</h3>
+                            <h3 className='editor-part-group-title'>{getGroupDisplayLabel(brickList.group)}</h3>
                             <div className='editor-part-grid'>
                                 {brickList.items.map(block => {
                                     const isPlacementTarget = activePlacementBlock === block
                                     const isSelectedMatch = selectedBlockId === block
+                                    const plainLabel = getPlainPartLabel(block)
                                     return (
                                         <button
                                             key={block}
@@ -455,7 +525,7 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
                                             draggable={!readOnly}
                                             disabled={readOnly}
                                             className={`editor-part-tile ${isPlacementTarget ? 'placement-active' : ''} ${isSelectedMatch ? 'selected' : ''}`}
-                                            title={readOnly ? 'Sign in with edit permission to place parts' : `Drag or tap to place part ${block}`}
+                                            title={readOnly ? 'Sign in with edit permission to place bricks' : `${plainLabel} — drag or tap to place`}
                                             aria-pressed={isPlacementTarget}
                                             onDragStart={event => onNewPartDragStart(event, `${block}.dat`)}
                                             onDragEnd={() => onNewPartDragEnd?.()}
@@ -491,14 +561,14 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
                                                 return (
                                                     <img
                                                         src={fallbackSrc || resolveLDrawPartUrlSync(`${block}.png`)}
-                                                        alt={`Part ${block}`}
+                                                        alt={plainLabel}
                                                         loading='lazy'
                                                         draggable={false}
                                                         onError={() => requestFallbackThumbnail(block)}
                                                     />
                                                 )
                                             })()}
-                                            <span className='editor-part-code'>{block}</span>
+                                            <span className='editor-part-code'>{plainLabel}</span>
                                             {isPlacementTarget && (
                                                 <span className='editor-part-place-badge' aria-hidden='true'>
                                                     <PlacementIcon/>
@@ -511,7 +581,7 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
                         </section>
                     ))
                 ) : (
-                    <div className='editor-empty-state'>No matching parts found</div>
+                    <div className='editor-empty-state'>No matching bricks found</div>
                 )}
             </div>
             {touchGhost && (
@@ -536,7 +606,7 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
                             />
                         )
                     })()}
-                    <span>{touchGhost.block}</span>
+                    <span>{getPlainPartLabel(touchGhost.block)}</span>
                 </div>
             )}
         </aside>

@@ -30,6 +30,12 @@ import {
 } from 'productboard-ldraw'
 
 import { serializeCustomLDrawGroup } from '../../functions/editor'
+import {
+    humanizeGlobalConstraintExpr,
+    humanizeUvrIdentifier,
+    humanizeUvrPresence,
+    humanizeUvrViolation
+} from '../../functions/plainLabels'
 import { getObjectMaterialCode } from '../../loaders/ldraw'
 import {
     AddIcon,
@@ -56,11 +62,18 @@ export interface UvrEditorPanelProps {
     onHighlightIdsChange: (ids: string[]) => void
 }
 
-function roleBadgeLabel(presence: UvrFeaturePresence, nature: UvrFeatureNature, groupLogic: UvrGroupLogic): string {
-    const p = presence === 'mandatory' ? 'M' : presence === 'optional' ? 'O' : ''
-    const n = nature === 'abstract' ? 'A' : 'C'
-    const g = groupLogic !== 'none' ? `·${groupLogic.toUpperCase()}` : ''
-    return `${p}${n}${g}`
+function getFriendlyRoleChip(presence: UvrFeaturePresence, groupLogic: UvrGroupLogic): { text: string; helper: string; tone: 'blue' | 'purple' | 'gray' } {
+    const info = humanizeUvrPresence(presence, groupLogic)
+    if (groupLogic === 'xor') {
+        return { text: 'Pick 1', helper: info.helper, tone: info.tone }
+    }
+    if (groupLogic === 'or') {
+        return { text: 'Pick 1+', helper: info.helper, tone: info.tone }
+    }
+    if (presence === 'mandatory') {
+        return { text: 'Always', helper: info.helper, tone: info.tone }
+    }
+    return { text: 'Optional', helper: info.helper, tone: info.tone }
 }
 
 export function collectUvrSubmodelPaths(root: Group | undefined, canonicalTargetIds: string[]): string[] {
@@ -118,11 +131,20 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
 
     const [showNewGlobal, setShowNewGlobal] = React.useState(false)
     const [globalName, setGlobalName] = React.useState('')
+    const [ruleSourceId, setRuleSourceId] = React.useState('')
+    const [ruleRelation, setRuleRelation] = React.useState<'needs' | 'excludes'>('needs')
+    const [ruleTargetId, setRuleTargetId] = React.useState('')
+    const [showAdvancedGlobal, setShowAdvancedGlobal] = React.useState(false)
     const [globalExpr, setGlobalExpr] = React.useState('')
 
     // Tier 3: New part module builder
     const [showNewPart, setShowNewPart] = React.useState(false)
     const [newPartName, setNewPartName] = React.useState('')
+
+    const featureById = React.useMemo(
+        () => new Map(Object.entries(uvrModel.features)),
+        [uvrModel.features]
+    )
 
     const getCurrentDoc = React.useCallback((): CustomLDrawDocument => {
         if (!bridge.model) {
@@ -148,7 +170,7 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
         const demoDoc = createFpvDroneUvrDocument()
         await applyUvrUpdate(demoDoc, {
             resetCamera: true,
-            note: 'Loaded 150% FPV Drone UVR model (3 variants, 4 XOR groups, 12 modules).'
+            note: 'Loaded FPV Drone Kit (3 ready designs, 4 choice groups, 12 brick groups).'
         })
     }
 
@@ -172,8 +194,8 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
         await applyUvrUpdate(nextDoc, {
             resetCamera: existingLooseParts.length === 0,
             note: existingLooseParts.length > 0
-                ? `Wrapped ${existingLooseParts.length} existing part(s) into Tier 3 pt_base_module.`
-                : 'Initialized 3-Tier UVR scaffold.'
+                ? `Turned ${existingLooseParts.length} brick(s) into a reusable Base Brick Group.`
+                : 'Created a Mix & Match starter kit.'
         })
     }
 
@@ -186,10 +208,9 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
             <div className='uvr-editor-panel uvr-onboarding'>
                 <div className='uvr-onboarding-hero'>
                     <VariantsIcon/>
-                    <h3>Three-Tier UVR Variant Management</h3>
+                    <h3>Mix &amp; Match Variants</h3>
                     <p>
-                        Embed Tier 1 configurations (<code>ct_*</code>), Tier 2 feature logic (<code>ft_*</code>),
-                        and Tier 3 reusable parts (<code>pt_*</code>) directly in your 150% LDraw model.
+                        Build one reusable kit and let makers swap parts—like different drone cameras, arms, or landing legs.
                     </p>
                 </div>
 
@@ -202,7 +223,7 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                         }}
                     >
                         <VariantsIcon/>
-                        <span>Load FPV Drone 150% Case Study</span>
+                        <span>Try FPV Drone Kit</span>
                     </button>
 
                     <button
@@ -213,12 +234,12 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                         }}
                     >
                         <AddIcon/>
-                        <span>Initialize 3-Tier UVR Scaffold</span>
+                        <span>Turn Current Build into Kit</span>
                     </button>
                 </div>
 
                 <p className='uvr-onboarding-hint'>
-                    Save as a new version afterwards to enable variant configuration and 100% derivation in the version tree.
+                    Save a snapshot afterwards so everyone can pick and preview designs in the Variants studio.
                 </p>
             </div>
         )
@@ -248,7 +269,7 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
             return
         }
         const nextDoc = upsertUvrConfiguration(getCurrentDoc(), newConfigName.trim(), newConfigFeatures)
-        await applyUvrUpdate(nextDoc, { note: `Saved Tier-1 configuration ct_${newConfigName.trim()}.` })
+        await applyUvrUpdate(nextDoc, { note: `Saved design "${humanizeUvrIdentifier(newConfigName.trim())}".` })
         setNewConfigName('')
         setNewConfigFeatures([])
         setShowNewConfig(false)
@@ -256,7 +277,7 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
 
     const handleDeleteConfig = async (configId: string) => {
         const nextDoc = removeUvrConfiguration(getCurrentDoc(), configId)
-        await applyUvrUpdate(nextDoc, { note: `Removed ${configId}.` })
+        await applyUvrUpdate(nextDoc, { note: `Removed design "${humanizeUvrIdentifier(configId)}".` })
     }
 
     const handleCreateFeature = async (event: React.FormEvent) => {
@@ -271,7 +292,7 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
             groupLogic: newFeatNature === 'abstract' ? newFeatLogic : 'none',
             parentFeatureId: newFeatParent || undefined
         })
-        await applyUvrUpdate(nextDoc, { note: `Added Tier-2 feature "${newFeatDesc.trim()}".` })
+        await applyUvrUpdate(nextDoc, { note: `Added part choice "${humanizeUvrIdentifier(newFeatDesc.trim())}".` })
         setNewFeatDesc('')
         setShowNewFeature(false)
     }
@@ -290,7 +311,7 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
             : [...existing, { type: newCstType, targets: [newCstTarget] }]
 
         const nextDoc = updateUvrFeatureConstraints(getCurrentDoc(), selectedFeature.id, updated)
-        await applyUvrUpdate(nextDoc, { note: `Updated ${newCstType} constraint on ${selectedFeature.id}.` })
+        await applyUvrUpdate(nextDoc, { note: `Updated rule on "${humanizeUvrIdentifier(selectedFeature.label)}".` })
         setNewCstTarget('')
     }
 
@@ -303,7 +324,7 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
             .map(c => (c.type === type ? { ...c, targets: c.targets.filter(t => t !== targetId) } : c))
             .filter(c => c.targets.length > 0)
         const nextDoc = updateUvrFeatureConstraints(getCurrentDoc(), featureId, nextConstraints)
-        await applyUvrUpdate(nextDoc, { note: `Removed ${type}:${targetId} from ${featureId}.` })
+        await applyUvrUpdate(nextDoc, { note: `Removed rule from "${humanizeUvrIdentifier(feat.label)}".` })
     }
 
     const handleAssignPartModule = async () => {
@@ -311,23 +332,31 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
             return
         }
         const nextDoc = assignPartModuleToFeature(getCurrentDoc(), selectedFeature.id, assignPartChoice)
-        await applyUvrUpdate(nextDoc, { note: `Attached ${assignPartChoice} to ${selectedFeature.label}.` })
+        await applyUvrUpdate(nextDoc, {
+            note: `Attached "${humanizeUvrIdentifier(assignPartChoice)}" to "${humanizeUvrIdentifier(selectedFeature.label)}".`
+        })
         setAssignPartChoice('')
     }
 
+    const effectiveGlobalExpr = showAdvancedGlobal
+        ? globalExpr.trim()
+        : (ruleSourceId && ruleTargetId ? `${ruleSourceId} -> ${ruleRelation === 'excludes' ? '!' : ''}${ruleTargetId}` : '')
+
     const handleCreateGlobalConstraint = async (event: React.FormEvent) => {
         event.preventDefault()
-        if (!globalName.trim() || !globalExpr.trim()) {
+        if (!globalName.trim() || !effectiveGlobalExpr) {
             return
         }
-        const check = validateBooleanExpression(globalExpr)
+        const check = validateBooleanExpression(effectiveGlobalExpr)
         if (!check.valid) {
-            setStatusNote(`Syntax error: ${check.error}`)
+            setStatusNote(`Could not save rule: ${check.error}`)
             return
         }
-        const nextDoc = upsertUvrGlobalConstraint(getCurrentDoc(), globalName.trim(), globalExpr.trim())
-        await applyUvrUpdate(nextDoc, { note: `Saved global constraint ft_cst_${globalName.trim()}.` })
+        const nextDoc = upsertUvrGlobalConstraint(getCurrentDoc(), globalName.trim(), effectiveGlobalExpr)
+        await applyUvrUpdate(nextDoc, { note: `Saved rule "${humanizeUvrIdentifier(globalName.trim())}".` })
         setGlobalName('')
+        setRuleSourceId('')
+        setRuleTargetId('')
         setGlobalExpr('')
         setShowNewGlobal(false)
     }
@@ -384,10 +413,11 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
         }
 
         const nextDoc = createUvrPartModule(workingDoc, newPartName.trim(), wrappedParts, true)
+        const friendlyGroup = humanizeUvrIdentifier(newPartName.trim())
         await applyUvrUpdate(nextDoc, {
             note: wrappedParts.length > 0
-                ? `Created pt_${newPartName.trim()} from ${wrappedParts.length} selected part(s).`
-                : `Created empty Tier-3 module pt_${newPartName.trim()}.`
+                ? `Created Brick Group "${friendlyGroup}" from ${wrappedParts.length} brick(s).`
+                : `Created empty Brick Group "${friendlyGroup}".`
         })
         setNewPartName('')
         setShowNewPart(false)
@@ -395,7 +425,7 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
 
     const handleRecolorPartModule = async (moduleId: string) => {
         if (!bridge.selectedMaterial) {
-            setStatusNote('Select a material color in the Parts palette first.')
+            setStatusNote('Pick a color in the Bricks palette first.')
             return
         }
         const nextCode = String(bridge.selectedMaterial.userData?.code ?? '16')
@@ -419,7 +449,7 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
 
         if (changed > 0) {
             await applyUvrUpdate(nextDoc, {
-                note: `Propagated color #${nextCode} across all instances of ${moduleId}.`
+                note: `Updated color across every "${humanizeUvrIdentifier(moduleId)}" brick group.`
             })
         }
     }
@@ -427,7 +457,7 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
     const handleAppendSelectedToPartModule = async (moduleId: string) => {
         const selectedParts = extractSelectedLeafParts()
         if (selectedParts.length === 0) {
-            setStatusNote('Select one or more root bricks in 3D first.')
+            setStatusNote('Select one or more loose bricks in 3D first.')
             return
         }
         const selectedIds = new Set(selectedParts.map(p => p.id))
@@ -438,12 +468,12 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
         }
         const nextDoc = createUvrPartModule(cleanDoc, moduleId, selectedParts, false)
         await applyUvrUpdate(nextDoc, {
-            note: `Added ${selectedParts.length} brick(s) to ${moduleId} and propagated.`
+            note: `Added ${selectedParts.length} brick(s) to "${humanizeUvrIdentifier(moduleId)}".`
         })
     }
 
     const newConfigValidation = validateUvrSelection(uvrModel, newConfigFeatures)
-    const globalCheck = globalExpr.trim() ? validateBooleanExpression(globalExpr) : undefined
+    const globalCheck = effectiveGlobalExpr ? validateBooleanExpression(effectiveGlobalExpr) : undefined
 
     const renderFeatureTree = (featureId: string, depth: number): React.ReactNode => {
         const node = uvrModel.features[featureId]
@@ -452,7 +482,8 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
         }
         const isSelected = selectedFeatureId === node.id
         const isHighlighted = highlightedIds.includes(node.id)
-        const roleTag = roleBadgeLabel(node.presence, node.nature, node.groupLogic)
+        const roleChip = getFriendlyRoleChip(node.presence, node.groupLogic)
+        const friendlyName = humanizeUvrIdentifier(node.label || node.id)
 
         return (
             <div key={node.id} className='uvr-tree-branch'>
@@ -461,23 +492,25 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                     style={{ paddingLeft: `${0.5 + depth * 0.85}rem` }}
                     onClick={() => setSelectedFeatureId(prev => (prev === node.id ? undefined : node.id))}
                 >
-                    <span className={`uvr-role-tag role-${node.presence}-${node.nature}`}>{roleTag}</span>
-                    <span className='uvr-feature-name' title={node.submodelName}>{node.label}</span>
+                    <span className={`uvr-role-tag role-${node.presence}-${node.nature}`} title={roleChip.helper}>
+                        {roleChip.text}
+                    </span>
+                    <span className='uvr-feature-name' title={friendlyName}>{friendlyName}</span>
                     {node.partModuleRefs.length > 0 && (
-                        <span className='uvr-mini-chip' title='Linked Tier-3 modules'>
-                            {node.partModuleRefs.map(r => `${r.count > 1 ? `${r.count}× ` : ''}${r.moduleId}`).join(', ')}
+                        <span className='uvr-mini-chip' title='Linked brick groups'>
+                            {node.partModuleRefs.map(r => `${r.count > 1 ? `${r.count}× ` : ''}${humanizeUvrIdentifier(r.moduleId)}`).join(', ')}
                         </span>
                     )}
                     {node.localConstraints.map((c, idx) => (
                         <span key={`${c.type}-${idx}`} className={`uvr-cst-chip cst-${c.type.toLowerCase()}`}>
-                            {c.type}:{c.targets.length}
+                            {c.type === 'REQ' ? `Needs ${c.targets.length}` : `Not w/ ${c.targets.length}`}
                         </span>
                     ))}
                     <button
                         type='button'
                         className={`uvr-icon-mini ${isHighlighted ? 'active' : ''}`}
                         title={isHighlighted ? 'Clear 3D highlight' : 'Highlight in 3D'}
-                        aria-label={`Highlight ${node.label} in 3D`}
+                        aria-label={`Highlight ${friendlyName} in 3D`}
                         onClick={event => {
                             event.stopPropagation()
                             toggleHighlight(node.id)
@@ -490,23 +523,28 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                 {isSelected && (
                     <div className='uvr-feature-detail'>
                         <div className='uvr-detail-line'>
-                            <code>{node.id}</code>
+                            <span className='uvr-detail-helper'>{roleChip.helper}</span>
                             {node.localConstraints.map(c =>
-                                c.targets.map(t => (
-                                    <span key={`${c.type}-${t}`} className={`uvr-cst-pill cst-${c.type.toLowerCase()}`}>
-                                        <span>{c.type}: {t}</span>
-                                        <button
-                                            type='button'
-                                            title={`Remove ${c.type}: ${t}`}
-                                            aria-label={`Remove ${c.type} ${t}`}
-                                            onClick={() => {
-                                                void handleRemoveLocalTarget(node.id, c.type, t)
-                                            }}
-                                        >
-                                            ×
-                                        </button>
-                                    </span>
-                                ))
+                                c.targets.map(t => {
+                                    const targetNode = uvrModel.features[t]
+                                    const targetLabel = humanizeUvrIdentifier(targetNode?.label || t)
+                                    const ruleLabel = c.type === 'REQ' ? 'Needs' : "Can't mix with"
+                                    return (
+                                        <span key={`${c.type}-${t}`} className={`uvr-cst-pill cst-${c.type.toLowerCase()}`}>
+                                            <span>{ruleLabel}: {targetLabel}</span>
+                                            <button
+                                                type='button'
+                                                title={`Remove rule with ${targetLabel}`}
+                                                aria-label={`Remove rule with ${targetLabel}`}
+                                                onClick={() => {
+                                                    void handleRemoveLocalTarget(node.id, c.type, t)
+                                                }}
+                                            >
+                                                ×
+                                            </button>
+                                        </span>
+                                    )
+                                })
                             )}
                         </div>
 
@@ -514,21 +552,21 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                             <select
                                 value={newCstType}
                                 onChange={event => setNewCstType(event.currentTarget.value as UvrLocalConstraintType)}
-                                aria-label='Constraint type'
+                                aria-label='Rule type'
                             >
-                                <option value='REQ'>REQ</option>
-                                <option value='EXCL'>EXCL</option>
+                                <option value='REQ'>Needs</option>
+                                <option value='EXCL'>Can&apos;t mix with</option>
                             </select>
                             <select
                                 value={newCstTarget}
                                 onChange={event => setNewCstTarget(event.currentTarget.value)}
-                                aria-label='Target feature'
+                                aria-label='Target part choice'
                             >
-                                <option value=''>+ Rule target...</option>
+                                <option value=''>+ Pick choice...</option>
                                 {allFeatures
                                     .filter(f => f.id !== node.id)
                                     .map(f => (
-                                        <option key={f.id} value={f.id}>{f.label} ({f.id})</option>
+                                        <option key={f.id} value={f.id}>{humanizeUvrIdentifier(f.label || f.id)}</option>
                                     ))}
                             </select>
                             <button
@@ -548,11 +586,11 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                                 <select
                                     value={assignPartChoice}
                                     onChange={event => setAssignPartChoice(event.currentTarget.value)}
-                                    aria-label='Attach Tier 3 part module'
+                                    aria-label='Attach brick group'
                                 >
-                                    <option value=''>+ Attach pt_* module...</option>
+                                    <option value=''>+ Attach Brick Group...</option>
                                     {allPartModules.map(mod => (
-                                        <option key={mod.id} value={mod.id}>{mod.label} ({mod.id})</option>
+                                        <option key={mod.id} value={mod.id}>{humanizeUvrIdentifier(mod.label || mod.id)}</option>
                                     ))}
                                 </select>
                                 <button
@@ -577,7 +615,7 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
 
     return (
         <div className='uvr-editor-panel'>
-            <div className='uvr-tier-bar' role='tablist' aria-label='Three-Tier UVR layers'>
+            <div className='uvr-tier-bar' role='tablist' aria-label='Mix and match steps'>
                 <button
                     type='button'
                     role='tab'
@@ -585,7 +623,7 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                     className={`uvr-tier-tab ${activeTierTab === 'configs' ? 'active' : ''}`}
                     onClick={() => onTierTabChange('configs')}
                 >
-                    <span>1 · Configs</span>
+                    <span>1 · Ready Designs</span>
                     <span className='uvr-tier-count'>{uvrModel.configurations.length}</span>
                 </button>
                 <button
@@ -595,7 +633,7 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                     className={`uvr-tier-tab ${activeTierTab === 'features' ? 'active' : ''}`}
                     onClick={() => onTierTabChange('features')}
                 >
-                    <span>2 · Features</span>
+                    <span>2 · Part Choices</span>
                     <span className='uvr-tier-count'>{allFeatures.length}</span>
                 </button>
                 <button
@@ -605,7 +643,7 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                     className={`uvr-tier-tab ${activeTierTab === 'parts' ? 'active' : ''}`}
                     onClick={() => onTierTabChange('parts')}
                 >
-                    <span>3 · Parts</span>
+                    <span>3 · Brick Groups</span>
                     <span className='uvr-tier-count'>{allPartModules.length}</span>
                 </button>
             </div>
@@ -617,19 +655,19 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                 </div>
             )}
 
-            {/* TIER 1: CONFIGURATIONS (ct_*) */}
+            {/* TIER 1: READY DESIGNS */}
             {activeTierTab === 'configs' && (
                 <div className='uvr-tier-body'>
                     <div className='uvr-section-head'>
-                        <span>Tier 1 · Product Map (<code>ct_*</code>)</span>
+                        <span>Ready Designs</span>
                         <div className='uvr-head-actions'>
                             {bridge.versionId !== 'new' && (
                                 <NavLink
                                     to={`/products/${bridge.productId}/versions/${bridge.versionId}/variants`}
                                     className='button stroke blue uvr-mini-btn'
-                                    title='Open dedicated Configurator & 100% Derivation Workbench'
+                                    title='Open the Mix & Match Variants studio'
                                 >
-                                    Configurator
+                                    Variants Studio
                                 </NavLink>
                             )}
                             <button
@@ -638,7 +676,7 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                                 onClick={() => setShowNewConfig(prev => !prev)}
                             >
                                 <AddIcon/>
-                                <span>New</span>
+                                <span>New Design</span>
                             </button>
                         </div>
                     </div>
@@ -649,7 +687,7 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                         }}>
                             <input
                                 type='text'
-                                placeholder='Variant name (e.g. racing)'
+                                placeholder='Design name (e.g. Racing)'
                                 value={newConfigName}
                                 required={true}
                                 onChange={event => setNewConfigName(event.currentTarget.value)}
@@ -670,7 +708,7 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                                                     )
                                                 }}
                                             />
-                                            <span>{feat.label}</span>
+                                            <span>{humanizeUvrIdentifier(feat.label || feat.id)}</span>
                                         </label>
                                     )
                                 })}
@@ -679,18 +717,22 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                                 {newConfigValidation.valid ? (
                                     <>
                                         <CheckIcon/>
-                                        <span>Valid configuration</span>
+                                        <span>All chosen parts fit cleanly</span>
                                     </>
                                 ) : (
                                     <>
                                         <ConflictIcon/>
-                                        <span>{newConfigValidation.violations[0]?.message}</span>
+                                        <span>
+                                            {newConfigValidation.violations[0]
+                                                ? humanizeUvrViolation(newConfigValidation.violations[0], featureById).headline
+                                                : 'Some chosen parts do not fit yet'}
+                                        </span>
                                     </>
                                 )}
                             </div>
                             <div className='uvr-form-actions'>
                                 <button type='submit' className='button fill green uvr-mini-btn' disabled={!newConfigName.trim()}>
-                                    Create ct_*
+                                    Save Design
                                 </button>
                                 <button type='button' className='button stroke gray uvr-mini-btn' onClick={() => setShowNewConfig(false)}>
                                     Cancel
@@ -700,28 +742,32 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                     )}
 
                     {uvrModel.configurations.length === 0 ? (
-                        <div className='editor-empty-state'>No Tier-1 configurations defined yet.</div>
+                        <div className='editor-empty-state'>No ready designs yet. Tap New Design to create one!</div>
                     ) : (
                         <div className='uvr-card-list'>
                             {uvrModel.configurations.map(cfg => {
                                 const validation = validateUvrSelection(uvrModel, cfg.id)
                                 const isPreviewing = previewConfigId === cfg.id
                                 const derivedCount = deriveUvrVariant(uvrModel, cfg.id, { allowInvalid: true }).validation.bom.length
+                                const friendlyCfgName = humanizeUvrIdentifier(cfg.name)
+                                const plainViolation = !validation.valid && validation.violations[0]
+                                    ? humanizeUvrViolation(validation.violations[0], featureById)
+                                    : null
                                 return (
                                     <div key={cfg.id} className={`uvr-card ${isPreviewing ? 'previewing' : ''} ${validation.valid ? '' : 'invalid'}`}>
                                         <div className='uvr-card-top'>
                                             <div className='uvr-card-title'>
-                                                <strong>{cfg.name}</strong>
+                                                <strong>{friendlyCfgName}</strong>
                                                 <span className={`uvr-valid-pill ${validation.valid ? 'valid' : 'invalid'}`}>
-                                                    {validation.valid ? 'Valid' : 'Invalid'}
+                                                    {validation.valid ? 'Ready' : 'Needs fix'}
                                                 </span>
                                             </div>
                                             <div className='uvr-card-actions'>
                                                 <button
                                                     type='button'
                                                     className={`uvr-icon-mini ${isPreviewing ? 'active' : ''}`}
-                                                    title={isPreviewing ? 'Show full 150% model' : 'Preview 100% variant in 3D'}
-                                                    aria-label={`Preview ${cfg.name}`}
+                                                    title={isPreviewing ? 'Show full kit' : 'Preview this design in 3D'}
+                                                    aria-label={`Preview ${friendlyCfgName}`}
                                                     onClick={() => onPreviewConfigChange(isPreviewing ? null : cfg.id)}
                                                 >
                                                     {isPreviewing ? <HideIcon/> : <ShowIcon/>}
@@ -729,8 +775,8 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                                                 <button
                                                     type='button'
                                                     className='uvr-icon-mini danger'
-                                                    title={`Delete ${cfg.id}`}
-                                                    aria-label={`Delete ${cfg.id}`}
+                                                    title={`Delete ${friendlyCfgName}`}
+                                                    aria-label={`Delete ${friendlyCfgName}`}
                                                     onClick={() => {
                                                         void handleDeleteConfig(cfg.id)
                                                     }}
@@ -740,13 +786,13 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                                             </div>
                                         </div>
                                         <div className='uvr-card-meta'>
-                                            <span>{cfg.requiredFeatures.length} selected feature(s)</span>
-                                            <span>{derivedCount} Tier-3 module(s)</span>
+                                            <span>{cfg.requiredFeatures.length} part choice(s)</span>
+                                            <span>{derivedCount} brick group(s)</span>
                                         </div>
-                                        {!validation.valid && (
+                                        {plainViolation && (
                                             <div className='uvr-card-error'>
                                                 <ConflictIcon/>
-                                                <span>{validation.violations[0]?.message}</span>
+                                                <span>{plainViolation.headline}</span>
                                             </div>
                                         )}
                                     </div>
@@ -757,18 +803,18 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                 </div>
             )}
 
-            {/* TIER 2: FEATURES & CONSTRAINTS (ft_* + ft_cst_*) */}
+            {/* TIER 2: PART CHOICES & COMPATIBILITY RULES */}
             {activeTierTab === 'features' && (
                 <div className='uvr-tier-body'>
                     <div className='uvr-section-head'>
-                        <span>Tier 2 · Feature Tree (<code>ft_*</code>)</span>
+                        <span>Part Choices</span>
                         <button
                             type='button'
                             className='button fill green uvr-mini-btn'
                             onClick={() => setShowNewFeature(prev => !prev)}
                         >
                             <AddIcon/>
-                            <span>Feature</span>
+                            <span>Choice</span>
                         </button>
                     </div>
 
@@ -778,40 +824,40 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                         }}>
                             <input
                                 type='text'
-                                placeholder='Feature name (e.g. camera_hd)'
+                                placeholder='Choice name (e.g. HD Camera)'
                                 value={newFeatDesc}
                                 required={true}
                                 onChange={event => setNewFeatDesc(event.currentTarget.value)}
                             />
                             <div className='uvr-form-row'>
-                                <select value={newFeatPresence} onChange={e => setNewFeatPresence(e.currentTarget.value as UvrFeaturePresence)} aria-label='Presence'>
-                                    <option value='mandatory'>Mandatory (m)</option>
-                                    <option value='optional'>Optional (o)</option>
-                                    <option value='derived'>Group Child</option>
+                                <select value={newFeatPresence} onChange={e => setNewFeatPresence(e.currentTarget.value as UvrFeaturePresence)} aria-label='When included'>
+                                    <option value='mandatory'>Always included</option>
+                                    <option value='optional'>Optional add-on</option>
+                                    <option value='derived'>Option inside a group</option>
                                 </select>
-                                <select value={newFeatNature} onChange={e => setNewFeatNature(e.currentTarget.value as UvrFeatureNature)} aria-label='Nature'>
-                                    <option value='concrete'>Concrete (c)</option>
-                                    <option value='abstract'>Abstract (a)</option>
+                                <select value={newFeatNature} onChange={e => setNewFeatNature(e.currentTarget.value as UvrFeatureNature)} aria-label='Choice kind'>
+                                    <option value='concrete'>Single part choice</option>
+                                    <option value='abstract'>Choice group</option>
                                 </select>
                                 {newFeatNature === 'abstract' && (
-                                    <select value={newFeatLogic} onChange={e => setNewFeatLogic(e.currentTarget.value as UvrGroupLogic)} aria-label='Group logic'>
-                                        <option value='xor'>XOR [1..1]</option>
-                                        <option value='or'>OR [1..n]</option>
-                                        <option value='none'>Group</option>
+                                    <select value={newFeatLogic} onChange={e => setNewFeatLogic(e.currentTarget.value as UvrGroupLogic)} aria-label='Group pick rule'>
+                                        <option value='xor'>Pick 1 only</option>
+                                        <option value='or'>Pick 1 or more</option>
+                                        <option value='none'>Simple group</option>
                                     </select>
                                 )}
                             </div>
                             {abstractGroups.length > 0 && (
-                                <select value={newFeatParent} onChange={e => setNewFeatParent(e.currentTarget.value)} aria-label='Parent feature'>
-                                    <option value=''>Root feature</option>
+                                <select value={newFeatParent} onChange={e => setNewFeatParent(e.currentTarget.value)} aria-label='Parent group'>
+                                    <option value=''>Top-level choice</option>
                                     {abstractGroups.map(g => (
-                                        <option key={g.id} value={g.id}>Parent: {g.label}</option>
+                                        <option key={g.id} value={g.id}>Inside: {humanizeUvrIdentifier(g.label || g.id)}</option>
                                     ))}
                                 </select>
                             )}
                             <div className='uvr-form-actions'>
                                 <button type='submit' className='button fill green uvr-mini-btn' disabled={!newFeatDesc.trim()}>
-                                    Add ft_*
+                                    Add Choice
                                 </button>
                                 <button type='button' className='button stroke gray uvr-mini-btn' onClick={() => setShowNewFeature(false)}>
                                     Cancel
@@ -824,12 +870,12 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                         {uvrModel.rootFeatureIds.length > 0 ? (
                             uvrModel.rootFeatureIds.map(rootId => renderFeatureTree(rootId, 0))
                         ) : (
-                            <div className='editor-empty-state'>No Tier-2 features defined yet.</div>
+                            <div className='editor-empty-state'>No part choices yet.</div>
                         )}
                     </div>
 
                     <div className='uvr-section-head uvr-subsection'>
-                        <span>Global Constraints (<code>ft_cst_*</code>)</span>
+                        <span>Compatibility Rules</span>
                         <button
                             type='button'
                             className='button stroke blue uvr-mini-btn'
@@ -846,18 +892,69 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                         }}>
                             <input
                                 type='text'
-                                placeholder='Rule name (e.g. thermal)'
+                                placeholder='Rule name (e.g. Heavy Battery)'
                                 value={globalName}
                                 required={true}
                                 onChange={event => setGlobalName(event.currentTarget.value)}
                             />
-                            <input
-                                type='text'
-                                placeholder='Expr: ft_c_a -> ft_c_b  (! & | ->)'
-                                value={globalExpr}
-                                required={true}
-                                onChange={event => setGlobalExpr(event.currentTarget.value)}
-                            />
+                            {!showAdvancedGlobal ? (
+                                <>
+                                    <select
+                                        value={ruleSourceId}
+                                        onChange={event => setRuleSourceId(event.currentTarget.value)}
+                                        aria-label='If picked choice'
+                                    >
+                                        <option value=''>If picked...</option>
+                                        {allFeatures.map(f => (
+                                            <option key={f.id} value={f.id}>{humanizeUvrIdentifier(f.label || f.id)}</option>
+                                        ))}
+                                    </select>
+                                    <div className='uvr-form-row'>
+                                        <select
+                                            value={ruleRelation}
+                                            onChange={event => setRuleRelation(event.currentTarget.value as 'needs' | 'excludes')}
+                                            aria-label='Rule action'
+                                        >
+                                            <option value='needs'>Needs</option>
+                                            <option value='excludes'>Can&apos;t mix with</option>
+                                        </select>
+                                        <select
+                                            value={ruleTargetId}
+                                            onChange={event => setRuleTargetId(event.currentTarget.value)}
+                                            aria-label='Target choice'
+                                        >
+                                            <option value=''>Pick target...</option>
+                                            {allFeatures
+                                                .filter(f => f.id !== ruleSourceId)
+                                                .map(f => (
+                                                    <option key={f.id} value={f.id}>{humanizeUvrIdentifier(f.label || f.id)}</option>
+                                                ))}
+                                        </select>
+                                    </div>
+                                </>
+                            ) : (
+                                <input
+                                    type='text'
+                                    placeholder='Boolean expression (e.g. ft_c_a -> ft_c_b)'
+                                    value={globalExpr}
+                                    required={true}
+                                    onChange={event => setGlobalExpr(event.currentTarget.value)}
+                                />
+                            )}
+                            <div className='uvr-form-actions'>
+                                <button
+                                    type='button'
+                                    className='button stroke gray uvr-mini-btn'
+                                    onClick={() => {
+                                        if (!showAdvancedGlobal && ruleSourceId && ruleTargetId && !globalExpr) {
+                                            setGlobalExpr(`${ruleSourceId} -> ${ruleRelation === 'excludes' ? '!' : ''}${ruleTargetId}`)
+                                        }
+                                        setShowAdvancedGlobal(prev => !prev)
+                                    }}
+                                >
+                                    {showAdvancedGlobal ? 'Simple Rule Builder' : 'Advanced formula'}
+                                </button>
+                            </div>
                             {globalCheck && !globalCheck.valid && (
                                 <div className='uvr-inline-validation invalid'>
                                     <ConflictIcon/>
@@ -879,16 +976,19 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                         {uvrModel.globalConstraints.map(cst => (
                             <div key={cst.id} className='uvr-global-row'>
                                 <div className='uvr-global-info'>
-                                    <strong>{cst.name}</strong>
-                                    <code>{cst.expression}</code>
+                                    <strong>{humanizeUvrIdentifier(cst.name)}</strong>
+                                    <span>{humanizeGlobalConstraintExpr(cst.expression, featureById)}</span>
                                 </div>
                                 <button
                                     type='button'
                                     className='uvr-icon-mini danger'
-                                    title={`Delete ${cst.id}`}
-                                    aria-label={`Delete ${cst.id}`}
+                                    title={`Delete ${humanizeUvrIdentifier(cst.name)}`}
+                                    aria-label={`Delete ${humanizeUvrIdentifier(cst.name)}`}
                                     onClick={() => {
-                                        void applyUvrUpdate(removeUvrGlobalConstraint(getCurrentDoc(), cst.id), { note: `Removed ${cst.id}.` })
+                                        void applyUvrUpdate(
+                                            removeUvrGlobalConstraint(getCurrentDoc(), cst.id),
+                                            { note: `Removed rule "${humanizeUvrIdentifier(cst.name)}".` }
+                                        )
                                     }}
                                 >
                                     <DeleteIcon/>
@@ -899,18 +999,18 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                 </div>
             )}
 
-            {/* TIER 3: PART MODULES / BAUKASTEN (pt_*) */}
+            {/* TIER 3: BRICK GROUPS */}
             {activeTierTab === 'parts' && (
                 <div className='uvr-tier-body'>
                     <div className='uvr-section-head'>
-                        <span>Tier 3 · Baukasten (<code>pt_*</code>)</span>
+                        <span>Brick Groups</span>
                         <button
                             type='button'
                             className='button fill green uvr-mini-btn'
                             onClick={() => setShowNewPart(prev => !prev)}
                         >
                             <AddIcon/>
-                            <span>Module</span>
+                            <span>Group</span>
                         </button>
                     </div>
 
@@ -920,7 +1020,7 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                         }}>
                             <input
                                 type='text'
-                                placeholder='Module name (e.g. motor_2207)'
+                                placeholder='Group name (e.g. Motor Arm)'
                                 value={newPartName}
                                 required={true}
                                 onChange={event => setNewPartName(event.currentTarget.value)}
@@ -928,8 +1028,8 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                             <div className='uvr-form-actions'>
                                 <button type='submit' className='button fill green uvr-mini-btn' disabled={!newPartName.trim()}>
                                     {bridge.selection.parts.length > 0
-                                        ? `Wrap ${bridge.selection.parts.length} Selected`
-                                        : 'Create Empty pt_*'}
+                                        ? `Group ${bridge.selection.parts.length} Selected Bricks`
+                                        : 'Create Empty Brick Group'}
                                 </button>
                                 <button type='button' className='button stroke gray uvr-mini-btn' onClick={() => setShowNewPart(false)}>
                                     Cancel
@@ -939,24 +1039,25 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                     )}
 
                     {allPartModules.length === 0 ? (
-                        <div className='editor-empty-state'>No logic-free Tier-3 modules yet.</div>
+                        <div className='editor-empty-state'>No reusable brick groups yet.</div>
                     ) : (
                         <div className='uvr-card-list'>
                             {allPartModules.map(mod => {
                                 const isHighlighted = highlightedIds.includes(mod.id)
+                                const friendlyGroupName = humanizeUvrIdentifier(mod.label || mod.id)
                                 return (
                                     <div key={mod.id} className='uvr-card'>
                                         <div className='uvr-card-top'>
                                             <div className='uvr-card-title'>
                                                 <PartIcon/>
-                                                <strong>{mod.label}</strong>
+                                                <strong>{friendlyGroupName}</strong>
                                             </div>
                                             <div className='uvr-card-actions'>
                                                 <button
                                                     type='button'
                                                     className={`uvr-icon-mini ${isHighlighted ? 'active' : ''}`}
-                                                    title='Highlight all instances in 3D'
-                                                    aria-label={`Highlight ${mod.id}`}
+                                                    title='Highlight all copies in 3D'
+                                                    aria-label={`Highlight ${friendlyGroupName}`}
                                                     onClick={() => toggleHighlight(mod.id)}
                                                 >
                                                     {isHighlighted ? <HideIcon/> : <ShowIcon/>}
@@ -964,20 +1065,19 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                                             </div>
                                         </div>
                                         <div className='uvr-card-meta'>
-                                            <code>{mod.id}</code>
-                                            <span>{mod.leafPartCount} brick(s)</span>
-                                            <span>Used by {mod.usedByFeatures.length} feature(s) · {mod.instanceCount}×</span>
+                                            <span>{mod.leafPartCount} brick{mod.leafPartCount === 1 ? '' : 's'}</span>
+                                            <span>Used in {mod.usedByFeatures.length} choice(s) · {mod.instanceCount}×</span>
                                         </div>
                                         <div className='uvr-part-actions'>
                                             <button
                                                 type='button'
                                                 className='button stroke blue uvr-mini-btn'
-                                                title='Propagate active palette color to every instance of this module'
+                                                title='Paint every copy of this group with the active color'
                                                 onClick={() => {
                                                     void handleRecolorPartModule(mod.id)
                                                 }}
                                             >
-                                                Tint with Active Color
+                                                Paint with Active Color
                                             </button>
                                             {bridge.selection.parts.length > 0 && (
                                                 <button
@@ -987,7 +1087,7 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                                                         void handleAppendSelectedToPartModule(mod.id)
                                                     }}
                                                 >
-                                                    + Add Selected
+                                                    + Add Selected Bricks
                                                 </button>
                                             )}
                                         </div>

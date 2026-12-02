@@ -8,7 +8,17 @@ import { AbstractOperation, getOriginalMaterial, isEditableModelObject, isShared
 import { createScene, disposeReplayGroup, disposeTransientMaterials, yieldToMainThread } from '../functions/editor'
 import { isGhostMaterial, resolveNonGhostMaterial } from '../functions/femOverlay'
 import { render } from '../functions/render'
+import {
+    branchTimelineBeforeEdit,
+    buildBranchLabel,
+    computeCommonTimelineIndex,
+    MAX_TIME_TRAVEL_BRANCHES,
+    TimeTravelBranch
+} from '../functions/timeTravel'
 import { LDRAW_LOADER } from '../loaders/ldraw'
+
+export type { TimeTravelBranch }
+export { branchTimelineBeforeEdit, computeCommonTimelineIndex }
 
 export type SemVerBump = 'major' | 'minor' | 'patch'
 
@@ -41,12 +51,15 @@ export interface UseEditorOperationsResult {
     canRedo: boolean
     pendingOperationsCount: number
     revision: number
+    branchedTimelines: TimeTravelBranch<AbstractOperation>[]
     initializeOperations: (ops: AbstractOperation[], initialIndex?: number, baseSnapshot?: Group) => void
     setBaseSnapshot: (baseSnapshot: Group | undefined) => void
     addOperations: (newOperations: AbstractOperation[]) => void
     undo: () => Promise<void>
     redo: () => Promise<void>
     jumpToOperation: (targetIndex: number) => Promise<void>
+    restoreBranchedTimeline: (branchId: string) => Promise<void>
+    dismissBranchedTimeline: (branchId: string) => void
     setThumbnailsActive: (active: boolean) => void
     buildDeltaPayload: (versionTag: string) => AbstractOperation[]
     bumpRevision: () => void
@@ -238,9 +251,11 @@ export function useEditorOperations({
     const [thumbnails, setThumbnails] = React.useState<OperationThumbnailMap>({})
     const [thumbnailsGenerating, setThumbnailsGenerating] = React.useState<boolean>(false)
     const [revision, setRevision] = React.useState<number>(0)
+    const [branchedTimelines, setBranchedTimelines] = React.useState<TimeTravelBranch<AbstractOperation>[]>([])
 
     const operationsRef = React.useRef<AbstractOperation[]>([])
     const operationIndexRef = React.useRef<number>(-1)
+    const branchedTimelinesRef = React.useRef<TimeTravelBranch<AbstractOperation>[]>([])
     const thumbnailsRef = React.useRef<OperationThumbnailMap>({})
     const thumbnailsActiveRef = React.useRef<boolean>(false)
     const baseSnapshotRef = React.useRef<Group | undefined>(undefined)
@@ -408,9 +423,11 @@ export function useEditorOperations({
             baseSnapshotRef.current = capturedSnapshot
             operationsRef.current = clonedOps
             operationIndexRef.current = resolvedIndex
+            branchedTimelinesRef.current = []
             thumbnailsRef.current = {}
             setOperations(clonedOps)
             setOperationIndex(resolvedIndex)
+            setBranchedTimelines([])
             setThumbnails({})
             setThumbnailsGenerating(false)
             setRevision(prev => prev + 1)
@@ -453,11 +470,14 @@ export function useEditorOperations({
             }
             const currentOps = operationsRef.current
             const currentIdx = operationIndexRef.current
-            const base = currentIdx >= 0 ? currentOps.slice(0, currentIdx + 1) : []
-            const nextOps = [...base, ...capturedNewOps]
-            const nextIdx = nextOps.length - 1
+            const result = branchTimelineBeforeEdit(
+                currentOps,
+                currentIdx,
+                capturedNewOps,
+                branchedTimelinesRef.current
+            )
 
-            const retainedIds = new Set(base.map(op => op.operationId))
+            const retainedIds = new Set(result.nextOps.map(op => op.operationId))
             const nextThumbs: OperationThumbnailMap = {}
             for (const key of Object.keys(thumbnailsRef.current)) {
                 if (retainedIds.has(key)) {
@@ -468,12 +488,14 @@ export function useEditorOperations({
                 }
             }
 
-            operationsRef.current = nextOps
-            operationIndexRef.current = nextIdx
+            operationsRef.current = result.nextOps
+            operationIndexRef.current = result.nextIdx
+            branchedTimelinesRef.current = result.branches
             thumbnailsRef.current = nextThumbs
 
-            setOperations(nextOps)
-            setOperationIndex(nextIdx)
+            setOperations(result.nextOps)
+            setOperationIndex(result.nextIdx)
+            setBranchedTimelines(result.branches)
             setThumbnails(nextThumbs)
             setRevision(prev => prev + 1)
         })
@@ -591,6 +613,81 @@ export function useEditorOperations({
         })
     }, [enqueueMutation])
 
+    const restoreBranchedTimeline = React.useCallback((branchId: string) => {
+        activeThumbnailRunRef.current += 1
+        return enqueueMutation(async () => {
+            const activeModel = modelRef.current
+            if (!activeModel || !mountedRef.current) {
+                return
+            }
+            const targetBranch = branchedTimelinesRef.current.find(b => b.id === branchId)
+            if (!targetBranch) {
+                return
+            }
+            const currentOps = operationsRef.current
+            const currentIdx = operationIndexRef.current
+            const commonIdx = computeCommonTimelineIndex(currentOps, targetBranch.operations)
+            const replayFrom = currentIdx > commonIdx ? commonIdx : currentIdx
+
+            for (let i = currentIdx; i > replayFrom; i--) {
+                await currentOps[i].undo(activeModel, LDRAW_LOADER)
+            }
+            for (let i = replayFrom + 1; i < targetBranch.operations.length; i++) {
+                await targetBranch.operations[i].redo(activeModel, LDRAW_LOADER)
+            }
+
+            const remainingBranches = branchedTimelinesRef.current.filter(b => b.id !== branchId)
+            const hasDivergingCurrent = currentOps.slice(commonIdx + 1).some(op => op.type !== 'select')
+            const nextBranches = hasDivergingCurrent
+                ? [
+                    {
+                        id: `branch-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                        createdAt: Date.now(),
+                        branchAtIndex: commonIdx,
+                        label: buildBranchLabel(currentOps.slice(commonIdx + 1)),
+                        operations: [...currentOps]
+                    },
+                    ...remainingBranches
+                ].slice(0, MAX_TIME_TRAVEL_BRANCHES)
+                : remainingBranches
+
+            const nextOps = [...targetBranch.operations]
+            const nextIdx = nextOps.length - 1
+            const retainedIds = new Set(nextOps.map(op => op.operationId))
+            const nextThumbs: OperationThumbnailMap = {}
+            for (const key of Object.keys(thumbnailsRef.current)) {
+                if (retainedIds.has(key)) {
+                    const thumb = thumbnailsRef.current[key]
+                    if (thumb !== undefined) {
+                        nextThumbs[key] = thumb
+                    }
+                }
+            }
+
+            operationsRef.current = nextOps
+            operationIndexRef.current = nextIdx
+            branchedTimelinesRef.current = nextBranches
+            thumbnailsRef.current = nextThumbs
+
+            if (mountedRef.current) {
+                setOperations(nextOps)
+                setOperationIndex(nextIdx)
+                setBranchedTimelines(nextBranches)
+                setThumbnails(nextThumbs)
+                syncSelectionRef.current()
+                setRevision(prev => prev + 1)
+            }
+        })
+    }, [enqueueMutation])
+
+    const dismissBranchedTimeline = React.useCallback((branchId: string) => {
+        const next = branchedTimelinesRef.current.filter(b => b.id !== branchId)
+        branchedTimelinesRef.current = next
+        if (mountedRef.current) {
+            setBranchedTimelines(next)
+        }
+    }, [])
+
     const buildDeltaPayload = React.useCallback((versionTag: string): AbstractOperation[] => {
         const ops = operationsRef.current
         const end = operationIndexRef.current
@@ -647,12 +744,15 @@ export function useEditorOperations({
         canRedo,
         pendingOperationsCount,
         revision,
+        branchedTimelines,
         initializeOperations,
         setBaseSnapshot,
         addOperations,
         undo,
         redo,
         jumpToOperation,
+        restoreBranchedTimeline,
+        dismissBranchedTimeline,
         setThumbnailsActive,
         buildDeltaPayload,
         bumpRevision

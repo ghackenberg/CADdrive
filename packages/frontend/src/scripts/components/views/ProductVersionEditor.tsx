@@ -97,6 +97,7 @@ export interface EditorSlotBundle {
     extraHistoryTabs?: EditorDrawerTab[]
     extraToolbarActions?: React.ReactNode
     extraSelectionActions?: React.ReactNode
+    stageStatusPill?: React.ReactNode
     highlightedPaths?: string[]
     markedPaths?: string[]
     onPrepareSave?: () => void
@@ -2536,6 +2537,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                         </div>
                     )}
                     <div className='model editor-stage'>
+                        {slotBundle?.stageStatusPill}
                         {model && (
                             <ModelView3D
                                 ref={viewRef}

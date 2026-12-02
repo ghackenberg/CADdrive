@@ -1,5 +1,6 @@
 import * as React from 'react'
 
+import { getPlainPartLabel } from '../../functions/plainLabels'
 import {
     AbortIcon,
     CloseIcon,
@@ -16,12 +17,15 @@ import {
     UndoIcon
 } from '../icons/EditorIcons'
 
+export type EditorAutoSaveStatus = 'idle' | 'saving' | 'saved' | 'restored'
+
 export interface EditorToolbarProps {
     canUndo: boolean
     canRedo: boolean
     canSave?: boolean
     gridHeight: number
     pendingCount: number
+    autoSaveStatus?: EditorAutoSaveStatus
     activePlacementBlock?: string
     isPaletteOpen: boolean
     isHistoryOpen: boolean
@@ -46,6 +50,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
     canSave = true,
     gridHeight,
     pendingCount,
+    autoSaveStatus = 'idle',
     activePlacementBlock,
     isPaletteOpen,
     isHistoryOpen,
@@ -71,24 +76,33 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
                 <button
                     type='button'
                     className='button fill green editor-icon-btn editor-save-btn'
-                    title={canSave ? 'Save new version' : 'Sign in with edit permission to save'}
-                    aria-label='Save new version'
+                    title={canSave ? 'Save build snapshot' : 'Sign in with edit permission to save'}
+                    aria-label='Save Snapshot'
                     disabled={!canSave}
                     onClick={onSave}
                 >
                     <SaveIcon/>
-                    <span className='editor-btn-label'>Save</span>
+                    <span className='editor-btn-label'>Save Snapshot</span>
                     {pendingCount > 0 && (
-                        <span className='editor-count-badge' title={`${pendingCount} unsaved edit(s)`}>
+                        <span className='editor-count-badge' title={`${pendingCount} unsaved change(s)`}>
                             {pendingCount}
                         </span>
                     )}
                 </button>
+                {autoSaveStatus !== 'idle' && (
+                    <span className={`editor-autosave-pill status-${autoSaveStatus}`} role='status'>
+                        {autoSaveStatus === 'saving'
+                            ? 'Saving…'
+                            : autoSaveStatus === 'restored'
+                                ? '✓ Draft restored'
+                                : '✓ Auto-saved'}
+                    </span>
+                )}
                 <button
                     type='button'
                     className='button fill red editor-icon-btn'
-                    title='Discard editing and go back'
-                    aria-label='Discard editing and go back'
+                    title='Leave editor'
+                    aria-label='Leave editor'
                     onClick={onAbort}
                 >
                     <AbortIcon/>
@@ -180,7 +194,7 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
                 {activePlacementBlock && (
                     <div className='editor-placement-pill'>
                         <PlacementIcon/>
-                        <span>Place {activePlacementBlock}</span>
+                        <span>Place {getPlainPartLabel(activePlacementBlock)}</span>
                         {onCancelPlacement && (
                             <button
                                 type='button'
@@ -208,22 +222,22 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
                 <button
                     type='button'
                     className={`button ${isHistoryOpen ? 'fill blue' : 'fill white'} editor-icon-btn editor-drawer-toggle`}
-                    title='Toggle History & Model Tree drawer'
+                    title='Toggle Steps & Model Parts drawer'
                     aria-pressed={isHistoryOpen}
                     onClick={onToggleHistory}
                 >
                     <HistoryIcon/>
-                    <span className='editor-btn-label'>History</span>
+                    <span className='editor-btn-label'>Steps</span>
                 </button>
                 <button
                     type='button'
                     className={`button ${isPaletteOpen ? 'fill blue' : 'fill white'} editor-icon-btn editor-drawer-toggle`}
-                    title='Toggle Parts Palette drawer'
+                    title='Toggle Bricks drawer'
                     aria-pressed={isPaletteOpen}
                     onClick={onTogglePalette}
                 >
                     <PartIcon/>
-                    <span className='editor-btn-label'>Parts</span>
+                    <span className='editor-btn-label'>Bricks</span>
                 </button>
             </div>
         </header>

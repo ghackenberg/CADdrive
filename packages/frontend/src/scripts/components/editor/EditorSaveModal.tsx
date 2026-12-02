@@ -88,47 +88,49 @@ export const EditorSaveModal: React.FC<EditorSaveModalProps> = ({
                 onSubmit={handleSubmit}
             >
                 <div className='editor-save-header'>
-                    <h2 id='editor-save-modal-title'>Save Version</h2>
+                    <h2 id='editor-save-modal-title'>Save Snapshot</h2>
                     <span className='editor-version-preview'>v{formatSemVer(nextSemVer)}</span>
                 </div>
 
                 <div className='editor-save-meta'>
-                    <span>{baseVersionLabel ? `Base: ${baseVersionLabel}` : 'New model branch'}</span>
-                    <span>{pendingOperationsCount} new edit{pendingOperationsCount === 1 ? '' : 's'}</span>
+                    <span>{baseVersionLabel ? `Based on v${baseVersionLabel}` : 'New idea branch'}</span>
+                    <span>{pendingOperationsCount} new change{pendingOperationsCount === 1 ? '' : 's'}</span>
                 </div>
 
                 <div className='text'>
-                    <label htmlFor='editor-version-description'>Description</label>
+                    <label htmlFor='editor-version-description'>Snapshot name (optional)</label>
                     <input
                         id='editor-version-description'
                         ref={inputRef}
                         className='button fill lightgray'
-                        placeholder='Describe your changes...'
-                        required={true}
+                        placeholder='Describe what you built (e.g. Added wings)...'
                         disabled={isSaving}
                         value={description}
                         onChange={event => onDescriptionChange(event.currentTarget.value)}
                     />
                 </div>
 
-                <div className='number editor-bump-group' role='radiogroup' aria-label='Version increment'>
-                    {BUMP_OPTIONS.map(option => (
-                        <label
-                            key={option.value}
-                            className={`editor-bump-option ${bump === option.value ? 'selected' : ''}`}
-                        >
-                            <input
-                                type='radio'
-                                name='number'
-                                value={option.value}
-                                checked={bump === option.value}
-                                disabled={isSaving}
-                                onChange={() => onBumpChange(option.value)}
-                            />
-                            <span>{option.label}</span>
-                        </label>
-                    ))}
-                </div>
+                <details className='editor-save-advanced'>
+                    <summary>Advanced (Version number v{formatSemVer(nextSemVer)})</summary>
+                    <div className='number editor-bump-group' role='radiogroup' aria-label='Version increment'>
+                        {BUMP_OPTIONS.map(option => (
+                            <label
+                                key={option.value}
+                                className={`editor-bump-option ${bump === option.value ? 'selected' : ''}`}
+                            >
+                                <input
+                                    type='radio'
+                                    name='number'
+                                    value={option.value}
+                                    checked={bump === option.value}
+                                    disabled={isSaving}
+                                    onChange={() => onBumpChange(option.value)}
+                                />
+                                <span>{option.label}</span>
+                            </label>
+                        ))}
+                    </div>
+                </details>
 
                 {errorMessage && (
                     <div className='editor-save-error' role='alert'>
@@ -140,7 +142,7 @@ export const EditorSaveModal: React.FC<EditorSaveModalProps> = ({
                 <div className='action'>
                     <button type='submit' className='button fill green editor-icon-btn' disabled={isSaving}>
                         <SaveIcon/>
-                        <span>{isSaving ? 'Saving...' : 'Save'}</span>
+                        <span>{isSaving ? 'Saving...' : 'Save Snapshot'}</span>
                     </button>
                     <button
                         type='button'

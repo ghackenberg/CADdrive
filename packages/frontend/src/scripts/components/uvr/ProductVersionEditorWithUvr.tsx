@@ -13,9 +13,10 @@ import {
 
 import { collectUvrSubmodelPaths, UvrEditorPanel, UvrTierTab } from './UvrEditorPanel'
 import { serializeCustomLDrawGroup } from '../../functions/editor'
+import { humanizeUvrIdentifier } from '../../functions/plainLabels'
 import { useFemSimulation } from '../../hooks/useFemSimulation'
 import { buildFemEditorSlotBundle } from '../editor/SimulationPanel'
-import { VariantsIcon } from '../icons/EditorIcons'
+import { PartIcon, VariantsIcon } from '../icons/EditorIcons'
 import { EditorSlotBridge, EditorSlotBundle, ProductVersionEditorView } from '../views/ProductVersionEditor'
 
 const EMPTY_DOC: CustomLDrawDocument = { version: 2, parts: [], submodels: [] }
@@ -46,20 +47,20 @@ function applyVisibilityFilter(activeModel: Group, activeSubmodels: Set<string> 
     visit(activeModel)
 }
 
-function findSelectionTierTag(selectionPart: Object3D | undefined): { tierLabel: string; id: string } | null {
+function findSelectionTierTag(selectionPart: Object3D | undefined): { tierLabel: string; friendlyName: string } | null {
     let cur: Object3D | null | undefined = selectionPart
     while (cur) {
         if (cur.userData?.['isSubmodel']) {
             const subName = String(cur.userData['submodel'] || cur.name || '')
             const id = canonicalizeUvrId(subName)
             if (id.startsWith('pt_')) {
-                return { tierLabel: 'Tier 3', id }
+                return { tierLabel: 'Brick Group', friendlyName: humanizeUvrIdentifier(id) }
             }
             if (id.startsWith('ft_')) {
-                return { tierLabel: 'Tier 2', id }
+                return { tierLabel: 'Part Choice', friendlyName: humanizeUvrIdentifier(id) }
             }
             if (id.startsWith('ct_')) {
-                return { tierLabel: 'Tier 1', id }
+                return { tierLabel: 'Design', friendlyName: humanizeUvrIdentifier(id) }
             }
         }
         cur = cur.parent
@@ -136,7 +137,12 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             }
         }
 
-        const highlightedPaths = collectUvrSubmodelPaths(bridge.model, highlightedIds)
+        const femBundle = buildFemEditorSlotBundle(bridge, femSimulation)
+
+        const uvrHighlightedPaths = collectUvrSubmodelPaths(bridge.model, highlightedIds)
+        const femHighlightedPaths = femBundle.highlightedPaths ?? []
+        const mergedHighlightedPaths = Array.from(new Set([...uvrHighlightedPaths, ...femHighlightedPaths]))
+        const highlightedPaths = mergedHighlightedPaths.length > 0 ? mergedHighlightedPaths : undefined
 
         const extraHistoryTabs = [
             {
@@ -159,22 +165,71 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             }
         ]
 
-        const femBundle = buildFemEditorSlotBundle(bridge, femSimulation)
+        const isVariantsOpen = bridge.activeInspectorTab === 'variants'
+        const isSimOpen = bridge.activeInspectorTab === 'simulation'
+        const isBuildMode = !isVariantsOpen && !isSimOpen
+        const activePreviewCfg = previewConfigId
+            ? uvrModel.configurations.find(c => c.id === previewConfigId)
+            : undefined
+
+        const stageStatusPill = (
+            <div className='editor-stage-status-pill' role='status'>
+                {activePreviewCfg ? (
+                    <span>Viewing Design: {humanizeUvrIdentifier(activePreviewCfg.name)}</span>
+                ) : uvrModel.isUvrModel ? (
+                    <span>
+                        Full Kit · {uvrModel.configurations.length} Design{uvrModel.configurations.length === 1 ? '' : 's'}
+                    </span>
+                ) : femSimulation.status === 'done' && femSimulation.feedback ? (
+                    <span>Strength: {femSimulation.feedback.headline}</span>
+                ) : (
+                    <span>
+                        {femSimulation.partCount === 0
+                            ? 'Empty mat · Drag bricks to build'
+                            : `${femSimulation.partCount} brick${femSimulation.partCount === 1 ? '' : 's'} · Ready to build`}
+                    </span>
+                )}
+            </div>
+        )
 
         const extraToolbarActions = (
             <>
-                {femBundle.extraToolbarActions}
-                {uvrModel.isUvrModel ? (
+                <div className='editor-mode-switcher' role='group' aria-label='Workspace modes'>
+                    <button
+                        type='button'
+                        className={`button ${isBuildMode ? 'fill blue' : 'fill white'} editor-icon-btn`}
+                        title='Build bricks in 3D'
+                        aria-pressed={isBuildMode}
+                        onClick={() => bridge.closeInspector()}
+                    >
+                        <PartIcon/>
+                        <span className='editor-btn-label'>Build</span>
+                    </button>
+                    <button
+                        type='button'
+                        className={`button ${isVariantsOpen ? 'fill blue' : 'fill white'} editor-icon-btn`}
+                        title='Mix & Match Variants'
+                        aria-pressed={isVariantsOpen}
+                        onClick={() => bridge.toggleInspectorTab('variants')}
+                    >
+                        <VariantsIcon/>
+                        <span className='editor-btn-label'>Variants</span>
+                    </button>
+                    {femBundle.extraToolbarActions}
+                </div>
+                {uvrModel.isUvrModel && (
                     <div className='uvr-toolbar-switch'>
                         <VariantsIcon/>
                         <select
-                            aria-label='UVR 3D viewport mode'
+                            aria-label='Design variant preview'
                             value={previewConfigId || ''}
                             onChange={event => handlePreviewChange(event.currentTarget.value || null)}
                         >
-                            <option value=''>150% Master</option>
+                            <option value=''>Full Kit (All Parts)</option>
                             {uvrModel.configurations.map(cfg => (
-                                <option key={cfg.id} value={cfg.id}>100%: {cfg.name}</option>
+                                <option key={cfg.id} value={cfg.id}>
+                                    {humanizeUvrIdentifier(cfg.name)}
+                                </option>
                             ))}
                         </select>
                         {previewConfigId && (
@@ -183,41 +238,31 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
                                 className='button stroke blue uvr-mini-btn'
                                 onClick={() => handlePreviewChange(null)}
                             >
-                                150%
+                                Show All
                             </button>
                         )}
                     </div>
-                ) : (
-                    <button
-                        type='button'
-                        className='button fill white editor-icon-btn'
-                        title='Open Three-Tier UVR Variant Management'
-                        onClick={() => bridge.openInspectorTab('variants')}
-                    >
-                        <VariantsIcon/>
-                        <span className='editor-btn-label'>UVR</span>
-                    </button>
                 )}
             </>
         )
 
         const tierInfo = findSelectionTierTag(bridge.selection.part)
         const uvrSelectionActions = tierInfo ? (
-            <span className='uvr-selection-tier' title={`${tierInfo.tierLabel}: ${tierInfo.id}`}>
-                {tierInfo.tierLabel}: {tierInfo.id}
+            <span className='uvr-selection-tier' title={`${tierInfo.tierLabel}: ${tierInfo.friendlyName}`}>
+                {tierInfo.tierLabel}: {tierInfo.friendlyName}
             </span>
         ) : bridge.selection.parts.length > 0 ? (
             <button
                 type='button'
                 className='button stroke blue uvr-selection-wrap-btn'
-                title='Wrap selected parts into a Tier-3 pt_* module'
+                title='Group selected bricks into a reusable Brick Group'
                 onClick={() => {
                     setActiveTierTab('parts')
                     bridge.openInspectorTab('variants')
                 }}
             >
                 <VariantsIcon/>
-                <span>Wrap pt_*</span>
+                <span>Make Brick Group</span>
             </button>
         ) : null
 
@@ -236,6 +281,7 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             extraToolbarActions,
             extraSelectionActions,
             highlightedPaths,
+            stageStatusPill,
             onPrepareSave: () => {
                 handlePrepareSave()
                 femBundle.onPrepareSave?.()

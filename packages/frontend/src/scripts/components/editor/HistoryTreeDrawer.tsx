@@ -5,7 +5,8 @@ import { Group, Object3D } from 'three'
 import { VersionRead } from 'productboard-common'
 import { AbstractOperation } from 'productboard-ldraw'
 
-import { getVersionHSL, OperationThumbnailMap } from '../../hooks/useEditorOperations'
+import { humanizeOperationType } from '../../functions/plainLabels'
+import { getVersionHSL, OperationThumbnailMap, TimeTravelBranch } from '../../hooks/useEditorOperations'
 import { CloseIcon, EditorOperationIcon, HistoryIcon, TreeIcon } from '../icons/EditorIcons'
 import { ModelGraph } from '../widgets/ModelGraph'
 import { UserPictureWidget } from '../widgets/UserPicture'
@@ -35,6 +36,9 @@ export interface HistoryTreeDrawerProps {
     selectedGraphPaths: string[]
     onSelectGraphObject: (object: Object3D) => void
     extraTabs?: EditorDrawerTab[]
+    branchedTimelines?: TimeTravelBranch<AbstractOperation>[]
+    onRestoreBranch?: (branchId: string) => void
+    onDismissBranch?: (branchId: string) => void
 }
 
 export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
@@ -53,7 +57,10 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
     graphModel,
     selectedGraphPaths,
     onSelectGraphObject,
-    extraTabs = []
+    extraTabs = [],
+    branchedTimelines = [],
+    onRestoreBranch,
+    onDismissBranch
 }) => {
     const visibleOperations = React.useMemo(() => {
         const result: { operation: AbstractOperation; index: number }[] = []
@@ -83,7 +90,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
     const activeExtraTab = extraTabs.find(tab => tab.id === activeTab)
 
     return (
-        <aside className={`editor-drawer editor-history-drawer ${embeddedInSheet ? 'embedded' : ''}`} aria-label='History and model structure'>
+        <aside className={`editor-drawer editor-history-drawer ${embeddedInSheet ? 'embedded' : ''}`} aria-label='Steps and model parts'>
             {!embeddedInSheet && (
                 <div className='editor-drawer-header'>
                     <div className='editor-drawer-tabs' ref={tabListRef} role='tablist' aria-label='Inspector tabs'>
@@ -95,7 +102,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                             onClick={() => onTabChange('history')}
                         >
                             <HistoryIcon/>
-                            <span>History</span>
+                            <span>Steps</span>
                             {visibleOperations.length > 0 && (
                                 <span className='editor-tab-badge'>{visibleOperations.length}</span>
                             )}
@@ -108,7 +115,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                             onClick={() => onTabChange('tree')}
                         >
                             <TreeIcon/>
-                            <span>Tree</span>
+                            <span>Model Parts</span>
                         </button>
                         {extraTabs.map(tab => (
                             <button
@@ -155,13 +162,47 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                                 click={onSelectGraphObject}
                             />
                         ) : (
-                            <div className='editor-empty-state'>No parts are available</div>
+                            <div className='editor-empty-state'>No bricks in this model yet</div>
                         )}
                     </div>
                 ) : (
                     <div className='editor-history-panel'>
                         {thumbnailsGenerating && (
-                            <div className='editor-history-status'>Rendering previews...</div>
+                            <div className='editor-history-status'>Drawing step previews…</div>
+                        )}
+                        {branchedTimelines.length > 0 && (
+                            <div className='editor-branch-list' aria-label='Saved idea branches'>
+                                {branchedTimelines.map(branch => (
+                                    <div key={branch.id} className='editor-branch-banner'>
+                                        <div className='editor-branch-info'>
+                                            <strong>{branch.label}</strong>
+                                            <span>Saved before stepping back</span>
+                                        </div>
+                                        <div className='editor-branch-actions'>
+                                            {onRestoreBranch && (
+                                                <button
+                                                    type='button'
+                                                    className='button fill blue editor-branch-restore-btn'
+                                                    onClick={() => onRestoreBranch(branch.id)}
+                                                >
+                                                    Restore Idea Branch
+                                                </button>
+                                            )}
+                                            {onDismissBranch && (
+                                                <button
+                                                    type='button'
+                                                    className='editor-branch-dismiss-btn'
+                                                    title='Dismiss saved idea branch'
+                                                    aria-label='Dismiss saved idea branch'
+                                                    onClick={() => onDismissBranch(branch.id)}
+                                                >
+                                                    ×
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
                         )}
                         {visibleOperations.length > 0 ? (
                             <ul className='OperationList'>
@@ -170,6 +211,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                                     const prevOp = listIdx > 0 ? arr[listIdx - 1].operation : undefined
                                     const thumbnailUrl = thumbnails[operation.operationId]
                                     const isSelected = effectiveOperationIndex === index
+                                    const friendlyType = humanizeOperationType(operation.type)
                                     return (
                                         <React.Fragment key={operation.operationId || `op-${index}`}>
                                             {listIdx > 0 && prevOp && prevOp.versionId !== operation.versionId && (
@@ -178,29 +220,29 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                                                     key={`Version-${prevOp.versionId ?? 'new'}-${index}`}
                                                     style={{ backgroundColor: getVersionHSL(prevOp.versionId, versionColors, versions) }}
                                                 >
-                                                    {prevOp.versionId == null ? 'New Operations' : `Version: ${prevOp.versionId}`}
+                                                    {prevOp.versionId == null ? 'Unsaved Steps' : `Snapshot v${prevOp.versionId}`}
                                                 </li>
                                             )}
                                             <li
                                                 key={operation.operationId || `item-${index}`}
                                                 className={`editor-op-item ${isSelected ? 'selected' : ''}`}
-                                                title={`${operation.type} operation`}
+                                                title={friendlyType}
                                                 onClick={() => onSelectOperation(index)}
                                             >
                                                 <div className='editor-op-card'>
                                                     {thumbnailUrl ? (
                                                         <img
                                                             src={thumbnailUrl}
-                                                            alt={`${operation.type} preview`}
+                                                            alt={friendlyType}
                                                             className='editor-op-thumb'
                                                         />
                                                     ) : (
                                                         <div className='editor-op-placeholder'>
                                                             <EditorOperationIcon type={operation.type} className='medium'/>
-                                                            <span>{operation.type}</span>
+                                                            <span>{friendlyType}</span>
                                                         </div>
                                                     )}
-                                                    <span className='operation icon' title={`${operation.type} operation`}>
+                                                    <span className='operation icon' title={friendlyType}>
                                                         <EditorOperationIcon type={operation.type}/>
                                                     </span>
                                                     <UserPictureWidget userId={operation.userId} class='user picture'/>
@@ -212,7 +254,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                                                     key={`Version-end-${operation.versionId ?? 'new'}`}
                                                     style={{ backgroundColor: getVersionHSL(operation.versionId, versionColors, versions) }}
                                                 >
-                                                    {operation.versionId == null ? 'New Operations' : `Version: ${operation.versionId}`}
+                                                    {operation.versionId == null ? 'Unsaved Steps' : `Snapshot v${operation.versionId}`}
                                                 </li>
                                             )}
                                         </React.Fragment>
@@ -220,7 +262,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                                 })}
                             </ul>
                         ) : (
-                            <div className='editor-empty-state'>No operations recorded</div>
+                            <div className='editor-empty-state'>No build steps yet</div>
                         )}
                     </div>
                 )}

@@ -14,7 +14,7 @@ header.page {
     color: white;
 }
 header.page > div {
-    padding: 1em;
+    padding: max(0.75rem, env(safe-area-inset-top)) 1rem 0.75rem 1rem;
 
     height: 2em;
     
@@ -25,9 +25,16 @@ header.page > div {
 header.page > div:first-child {
     position: relative;
 
-    width: calc(100vw - 6em);
+    flex: 1 1 auto;
+    min-width: 0;
+    width: auto;
+    padding-left: max(1rem, env(safe-area-inset-left));
 
     overflow: hidden;
+}
+header.page > div:last-child {
+    flex: 0 0 auto;
+    padding-right: max(1rem, env(safe-area-inset-right));
 }
 header.page > div:first-child::after {
     content: "";
@@ -160,11 +167,15 @@ header.view > div.tabs > span > a.active {
     margin-bottom: -1px;
 }
 
-@media screen and (max-width: 48em) {
+@media screen and (max-width: 639px) {
     header.page > div {
-        padding: 0.5rem 0.75rem;
+        padding: max(0.5rem, env(safe-area-inset-top)) 0.75rem 0.5rem 0.75rem;
         height: 1.75rem;
         line-height: 1.75rem;
+    }
+
+    header.page > div:first-child > span > a > span:nth-child(4) {
+        display: none;
     }
 
     header.view > div.entity {
@@ -192,10 +203,34 @@ header.view > div.tabs > span > a.active {
     }
 
     header.view > div.tabs > span > a {
-        padding: 0.4rem 0.6rem;
+        padding: 0.55rem 0.65rem;
+        min-height: 44px;
+        box-sizing: border-box;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
     }
 
     header.view > div.tabs:first-child > span > a {
-        padding-top: 0.4rem;
+        padding-top: 0.55rem;
+    }
+}
+
+@media screen and (min-width: 640px) and (max-width: 1023px) {
+    header.page > div {
+        padding: max(0.55rem, env(safe-area-inset-top)) 0.85rem 0.55rem 0.85rem;
+    }
+
+    header.view > div.entity {
+        padding: 0.55rem 0.85rem;
+        font-size: 155%;
+    }
+}
+
+@media screen and (max-height: 500px) and (orientation: landscape) {
+    body:has(main.view.product-version-editor) header.page,
+    body:has(main.view.persistent-split) header.page,
+    body:has(main.view.persistent-split) header.view {
+        display: none;
     }
 }

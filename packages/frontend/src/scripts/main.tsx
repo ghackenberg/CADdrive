@@ -32,8 +32,8 @@ document.body.appendChild(root)
 // Render root
 ReactDOM.render((
     <BrowserRouter>
-        <Helmet>
-            <title>CADdrive - Your collaborative workspace for LDraw&trade; models</title>
+        <Helmet htmlAttributes={{ lang: 'en' }}>
+            <title>CADdrive — Playful 3D Brick CAD &amp; Variants</title>
             <link rel="icon" href={AppIcon}/>
         </Helmet>
         <React.Suspense fallback={<Fallback/>}>

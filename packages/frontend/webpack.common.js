@@ -97,12 +97,14 @@ export default {
         }),
         new HtmlWebpackPlugin({
             publicPath: '/',
-            title: 'CADdrive - Your collaborative workspace for LDraw&trade; models',
+            template: './src/index.html',
+            title: 'CADdrive — Playful 3D Brick CAD & Variants',
             filename: 'index.html'
         }),
         new HtmlWebpackPlugin({
             publicPath: '/',
-            title: 'CADdrive - Your collaborative workspace for LDraw&trade; models',
+            template: './src/index.html',
+            title: 'CADdrive — Playful 3D Brick CAD & Variants',
             filename: '404.html'
         }),
         new CopyWorkerAssetsPlugin()

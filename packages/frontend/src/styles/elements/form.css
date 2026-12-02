@@ -47,6 +47,13 @@ form > div > div > label::after {
     content: ":";
 }
 
+form > div > div > input,
+form > div > div > select,
+form > div > div > textarea {
+    box-sizing: border-box;
+    max-width: 100%;
+}
+
 form > div > div > input[type="text"],
 form > div > div > input[type="email"],
 form > div > div > input[type="password"] {

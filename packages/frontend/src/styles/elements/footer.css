@@ -10,6 +10,7 @@ footer.page {
     border-top-width: 1px;
     border-top-style: solid;
     border-top-color: rgb(215,215,215);
+    padding-bottom: env(safe-area-inset-bottom);
 }
 footer.page > div {
     white-space: nowrap;
@@ -18,11 +19,12 @@ footer.page > div {
     overflow-x: auto;
 }
 footer.page > div > span > a {
-    display: inline-block;
-    
-    padding-left: 1em;
-    padding-right: 1em;
-    padding-bottom: 0.75em;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-height: 44px;
+    box-sizing: border-box;
+    padding: 0 1em;
 
     color: black;
 }
@@ -33,13 +35,19 @@ footer.page > div > span > a.active {
     border-top-style: solid;
     border-top-color: orange;
 
-    padding-top: calc(0.75em - 1px);
+    padding-top: 0;
 
     margin-top: -1px;
 }
 
-@media screen and (max-width: 70em) {
+@media screen and (max-width: 1023px) {
     footer.page {
         display: block;
+    }
+}
+
+@media screen and (max-height: 500px) and (orientation: landscape) {
+    body:has(main.view.persistent-split) footer.page {
+        display: none;
     }
 }

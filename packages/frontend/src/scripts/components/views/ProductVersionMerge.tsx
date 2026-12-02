@@ -8,6 +8,7 @@ import { VersionRead } from 'productboard-common'
 import {
     AbstractOperation,
     createMergePlan,
+    CustomLDrawDocument,
     disposeObjectResources,
     finalizeMergedOperations,
     formatSemVer,
@@ -17,6 +18,7 @@ import {
     MergePlan,
     MergeStep,
     moveMergeStep,
+    normalizeCustomLDrawModel,
     parseCustomLDrawDelta,
     renderPreparation,
     resolveMergeConflict,
@@ -36,11 +38,30 @@ import {
     serializeCustomLDrawGroup,
     yieldToMainThread
 } from '../../functions/editor'
+import {
+    applyMergeDecisionSnapshot,
+    buildPartNameIndex,
+    canRedoMerge,
+    canUndoMerge,
+    captureMergeDecisionSnapshot,
+    collectScenePartNameIndex,
+    createMergeDecisionHistory,
+    evaluateMergePlanUvrStatus,
+    formatVersionSemVerLabel,
+    getMergeSaveGateState,
+    MergeDecisionHistory,
+    pushMergeSnapshot,
+    redoMergeSnapshot,
+    resolveOperationPlainSummary,
+    undoMergeSnapshot
+} from '../../functions/mergeHelpers'
+import { getPlainPartLabel, humanizeOperationType } from '../../functions/plainLabels'
 import { render, renderCleanPreviewBlob } from '../../functions/render'
 import { computeColor } from '../../functions/tree'
 import { useAsyncHistory } from '../../hooks/history'
 import { useVersions } from '../../hooks/list'
 import { computeNextSemVer, OperationThumbnailMap, SemVerBump } from '../../hooks/useEditorOperations'
+import { isLDrawVersionType, loadVersionAsCustomLDrawDocument } from '../../hooks/useProductUvrSummaries'
 import { getMaterials, LDRAW_LOADER, loadMaterials } from '../../loaders/ldraw'
 import { EditorSaveModal } from '../editor/EditorSaveModal'
 import {
@@ -57,9 +78,11 @@ import {
     EditorOperationIcon,
     HideIcon,
     HistoryIcon,
+    RedoIcon,
     ResetCameraIcon,
     SaveIcon,
-    ShowIcon
+    ShowIcon,
+    UndoIcon
 } from '../icons/EditorIcons'
 import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
 import { ModelView3D } from '../widgets/ModelView3D'
@@ -71,6 +94,7 @@ import PartIcon from '/src/images/part.png'
 const MOVE_INSIDE_VERSIONS = false
 
 type MergeTab = 'conflicts' | 'steps'
+type WizardStep = 1 | 2 | 3
 
 function pickHighestSemVerVersion(selectedVersions: VersionRead[]): VersionRead | undefined {
     let highest: VersionRead | undefined
@@ -184,9 +208,14 @@ const LazyObservedBlock: React.FC<LazyObservedCardProps> = ({
 }
 
 export const ProductVersionMergeView: React.FC = () => {
-    const { hash } = useLocation()
+    const { hash, search } = useLocation()
     const { productId, versionId } = useParams<{ productId: string; versionId: string }>()
     const { goBack, push } = useAsyncHistory()
+
+    const initialGuided = React.useMemo(
+        () => new URLSearchParams(search).get('guided') === '1',
+        [search]
+    )
 
     const versions = useVersions(productId)
     const { setContextVersion } = React.useContext(VersionContext)
@@ -228,9 +257,10 @@ export const ProductVersionMergeView: React.FC = () => {
 
     const [availableMaterials, setAvailableMaterials] = React.useState<Material[]>()
     const [mergePlan, setMergePlan] = React.useState<MergePlan | null>(null)
+    const [referenceDocs, setReferenceDocs] = React.useState<CustomLDrawDocument[]>([])
     const [mergedModel, setMergedModel] = React.useState<Group | undefined>(undefined)
     const [modelLoadVersion, setModelLoadVersion] = React.useState<number>(0)
-    const [, setSceneTick] = React.useState<number>(0)
+    const [sceneTick, setSceneTick] = React.useState<number>(0)
 
     const [isLoading, setIsLoading] = React.useState<boolean>(true)
     const [loadError, setLoadError] = React.useState<string>()
@@ -238,11 +268,16 @@ export const ProductVersionMergeView: React.FC = () => {
     const [reloadToken, setReloadToken] = React.useState<number>(0)
 
     const [activeTab, setActiveTab] = React.useState<MergeTab>('conflicts')
+    const [guidedMode, setGuidedMode] = React.useState<boolean>(initialGuided)
+    const [wizardStep, setWizardStep] = React.useState<WizardStep>(1)
     const [focusedConflictId, setFocusedConflictId] = React.useState<string>()
     const [inspectedOpId, setInspectedOpId] = React.useState<string>()
     const [isolateIn3D, setIsolateIn3D] = React.useState<boolean>(false)
     const [showBaseSteps, setShowBaseSteps] = React.useState<boolean>(false)
+    const [showCompatibleSteps, setShowCompatibleSteps] = React.useState<boolean>(true)
+    const [showVariantDetails, setShowVariantDetails] = React.useState<boolean>(false)
     const [reviewedConflictIds, setReviewedConflictIds] = React.useState<string[]>([])
+    const [decisionHistory, setDecisionHistory] = React.useState<MergeDecisionHistory | null>(null)
 
     const [thumbnailsEnabled, setThumbnailsEnabled] = React.useState<boolean>(true)
     const [thumbnails, setThumbnails] = React.useState<OperationThumbnailMap>({})
@@ -257,9 +292,12 @@ export const ProductVersionMergeView: React.FC = () => {
 
     // Refs for cancellation-safe async queues
     const mountedRef = React.useRef<boolean>(true)
+    const savedRef = React.useRef<boolean>(false)
     const mergedModelRef = React.useRef<Group | undefined>(undefined)
     const availableMaterialsRef = React.useRef<Material[] | undefined>(undefined)
     const mergePlanRef = React.useRef<MergePlan | null>(null)
+    const reviewedRef = React.useRef<string[]>([])
+    const historyRef = React.useRef<MergeDecisionHistory | null>(null)
     const thumbnailsRef = React.useRef<OperationThumbnailMap>({})
     const thumbnailsEnabledRef = React.useRef<boolean>(true)
     const requestedThumbIdsRef = React.useRef<Set<string>>(new Set())
@@ -270,6 +308,8 @@ export const ProductVersionMergeView: React.FC = () => {
     mergedModelRef.current = mergedModel
     availableMaterialsRef.current = availableMaterials
     mergePlanRef.current = mergePlan
+    reviewedRef.current = reviewedConflictIds
+    historyRef.current = decisionHistory
     thumbnailsEnabledRef.current = thumbnailsEnabled
 
     React.useEffect(() => {
@@ -315,10 +355,12 @@ export const ProductVersionMergeView: React.FC = () => {
         if (!versionValidation.valid) {
             setIsLoading(false)
             setMergePlan(null)
+            setDecisionHistory(null)
             return undefined
         }
 
         let exec = true
+        savedRef.current = false
         activeThumbRunRef.current += 1
         replayRunRef.current += 1
         requestedThumbIdsRef.current = new Set()
@@ -329,19 +371,33 @@ export const ProductVersionMergeView: React.FC = () => {
         setLoadError(undefined)
         setReplayError(undefined)
         setReviewedConflictIds([])
+        setDecisionHistory(null)
+        setReferenceDocs([])
 
         ;(async () => {
             try {
                 await loadMaterials()
-                const deltaTexts = await Promise.all(
-                    selectedVersions.map(async v => {
-                        const buf = await FileClient.getFile(`${v.versionId}.${v.deltaType}`)
-                        return new TextDecoder().decode(buf)
-                    })
-                )
+                const [deltaTexts, settledDocs] = await Promise.all([
+                    Promise.all(
+                        selectedVersions.map(async v => {
+                            const buf = await FileClient.getFile(`${v.versionId}.${v.deltaType}`, productId)
+                            return new TextDecoder().decode(buf)
+                        })
+                    ),
+                    Promise.allSettled(
+                        selectedVersions
+                            .filter(v => isLDrawVersionType(v.modelType))
+                            .map(v => loadVersionAsCustomLDrawDocument(v))
+                    )
+                ])
                 if (!exec) {
                     return
                 }
+
+                const loadedDocs = settledDocs
+                    .filter((res): res is PromiseFulfilledResult<CustomLDrawDocument | null> => res.status === 'fulfilled')
+                    .map(res => res.value)
+                    .filter((doc): doc is CustomLDrawDocument => Boolean(doc))
 
                 const parsedDeltas: AbstractOperation[][] = await Promise.all(
                     deltaTexts.map(text => parseCustomLDrawDelta(text))
@@ -362,18 +418,34 @@ export const ProductVersionMergeView: React.FC = () => {
                     disposeReplayGroup(mergedModelRef.current, availableMaterialsRef.current || [])
                 }
 
+                const hasConflicts = plan.conflicts.length > 0
+                const firstConflict = plan.conflicts[0]
+                const lastActiveBranch = [...plan.steps].reverse().find(s => !s.disabled)
+                const initialInspected = firstConflict?.operations[0]?.operationId || lastActiveBranch?.operation.operationId
+
+                const initialSnapshot = captureMergeDecisionSnapshot(plan, [], {
+                    focusedConflictId: firstConflict?.conflictId,
+                    inspectedOpId: initialInspected,
+                    label: 'Initial plan'
+                })
+                const initialHistory = createMergeDecisionHistory(initialSnapshot)
+
                 mergedModelRef.current = sceneModel
+                mergePlanRef.current = plan
+                historyRef.current = initialHistory
+                reviewedRef.current = []
+
+                setReferenceDocs(loadedDocs)
                 setMergedModel(sceneModel)
                 setMergePlan(plan)
+                setDecisionHistory(initialHistory)
                 setModelLoadVersion(prev => prev + 1)
                 setSceneTick(prev => prev + 1)
 
-                const hasConflicts = plan.conflicts.length > 0
                 setActiveTab(hasConflicts ? 'conflicts' : 'steps')
-                const firstConflict = plan.conflicts[0]
+                setWizardStep(hasConflicts ? 2 : 1)
                 setFocusedConflictId(firstConflict?.conflictId)
-                const lastActiveBranch = [...plan.steps].reverse().find(s => !s.disabled)
-                setInspectedOpId(firstConflict?.operations[0]?.operationId || lastActiveBranch?.operation.operationId)
+                setInspectedOpId(initialInspected)
                 setIsLoading(false)
             } catch (err) {
                 if (exec) {
@@ -386,11 +458,11 @@ export const ProductVersionMergeView: React.FC = () => {
         return () => {
             exec = false
         }
-    }, [versions, versionValidation.valid, versionId, reloadToken])
+    }, [versions, versionValidation.valid, versionId, reloadToken, productId])
 
     // Auto-request thumbnails for all operations inside the currently focused conflict
     React.useEffect(() => {
-        if (!mergePlan || !focusedConflictId || activeTab !== 'conflicts') {
+        if (!mergePlan || !focusedConflictId || (activeTab !== 'conflicts' && !(guidedMode && wizardStep === 2))) {
             return
         }
         const conflict = mergePlan.conflicts.find(c => c.conflictId === focusedConflictId)
@@ -400,7 +472,7 @@ export const ProductVersionMergeView: React.FC = () => {
         for (const op of conflict.operations) {
             requestThumbnail(op.operationId)
         }
-    }, [mergePlan, focusedConflictId, activeTab, requestThumbnail])
+    }, [mergePlan, focusedConflictId, activeTab, guidedMode, wizardStep, requestThumbnail])
 
     // Cancellable, yield-based lazy WebGL thumbnail generator
     React.useEffect(() => {
@@ -498,17 +570,29 @@ export const ProductVersionMergeView: React.FC = () => {
     }, [thumbnailsEnabled, mergePlan, availableMaterials, requestedThumbVersion])
 
     // Apply immutable MergePlan update and rebuild 3D preview sequentially with rollback on invalid reorder/toggle
-    const applyPlanTransition = React.useCallback((updater: (current: MergePlan) => MergePlan) => {
+    const applyPlanTransition = React.useCallback((
+        updater: (current: MergePlan) => MergePlan,
+        options?: {
+            nextReviewedConflictIds?: string[]
+            nextFocusedConflictId?: string
+            nextInspectedOpId?: string
+            recordHistory?: boolean
+            nextHistory?: MergeDecisionHistory
+            label?: string
+        }
+    ) => {
         const previousPlan = mergePlanRef.current
+        const previousHistory = historyRef.current
+        const previousReviewed = reviewedRef.current
         const activeModel = mergedModelRef.current
         if (!previousPlan || !activeModel) {
             return
         }
 
         const nextPlan = updater(previousPlan)
-        if (nextPlan === previousPlan) {
-            return
-        }
+        const nextReviewed = options?.nextReviewedConflictIds ?? previousReviewed
+        const nextFocused = options?.nextFocusedConflictId ?? focusedConflictId
+        const nextInspected = options?.nextInspectedOpId ?? inspectedOpId
 
         const changedFrom = findFirstChangedStepIndex(previousPlan.steps, nextPlan.steps)
         const preservedThumbnails: OperationThumbnailMap = {}
@@ -519,6 +603,16 @@ export const ProductVersionMergeView: React.FC = () => {
             }
         }
 
+        let updatedHistory = options?.nextHistory ?? previousHistory
+        if (options?.recordHistory !== false && previousHistory) {
+            const snap = captureMergeDecisionSnapshot(nextPlan, nextReviewed, {
+                focusedConflictId: nextFocused,
+                inspectedOpId: nextInspected,
+                label: options?.label
+            })
+            updatedHistory = pushMergeSnapshot(previousHistory, snap)
+        }
+
         activeThumbRunRef.current += 1
         thumbnailsRef.current = preservedThumbnails
         setThumbnails(preservedThumbnails)
@@ -526,6 +620,18 @@ export const ProductVersionMergeView: React.FC = () => {
         setReplayError(undefined)
         setMergePlan(nextPlan)
         mergePlanRef.current = nextPlan
+        setReviewedConflictIds(nextReviewed)
+        reviewedRef.current = nextReviewed
+        if (updatedHistory) {
+            setDecisionHistory(updatedHistory)
+            historyRef.current = updatedHistory
+        }
+        if (options?.nextFocusedConflictId !== undefined) {
+            setFocusedConflictId(options.nextFocusedConflictId)
+        }
+        if (options?.nextInspectedOpId !== undefined) {
+            setInspectedOpId(options.nextInspectedOpId)
+        }
 
         const runId = ++replayRunRef.current
         replayQueueRef.current = replayQueueRef.current.then(async () => {
@@ -546,6 +652,12 @@ export const ProductVersionMergeView: React.FC = () => {
                 if (mountedRef.current && replayRunRef.current === runId) {
                     setMergePlan(previousPlan)
                     mergePlanRef.current = previousPlan
+                    setReviewedConflictIds(previousReviewed)
+                    reviewedRef.current = previousReviewed
+                    if (previousHistory) {
+                        setDecisionHistory(previousHistory)
+                        historyRef.current = previousHistory
+                    }
                     setReplayError(
                         err instanceof Error
                             ? `Action reverted because the resulting operation sequence is invalid: ${err.message}`
@@ -555,31 +667,148 @@ export const ProductVersionMergeView: React.FC = () => {
                 }
             }
         }, async () => undefined)
-    }, [])
+    }, [focusedConflictId, inspectedOpId])
 
     function handleResolveConflict(conflictId: string, keepOperationIds: string[], focusOpId?: string) {
-        setReviewedConflictIds(prev => (prev.includes(conflictId) ? prev : [...prev, conflictId]))
-        setFocusedConflictId(conflictId)
-        if (focusOpId) {
-            setInspectedOpId(focusOpId)
-        }
-        applyPlanTransition(plan => resolveMergeConflict(plan, conflictId, keepOperationIds))
+        const nextReviewed = reviewedRef.current.includes(conflictId)
+            ? reviewedRef.current
+            : [...reviewedRef.current, conflictId]
+        applyPlanTransition(
+            plan => resolveMergeConflict(plan, conflictId, keepOperationIds),
+            {
+                nextReviewedConflictIds: nextReviewed,
+                nextFocusedConflictId: conflictId,
+                nextInspectedOpId: focusOpId,
+                label: 'Resolved conflict'
+            }
+        )
     }
 
     function handleToggleStep(step: MergeStep) {
-        setInspectedOpId(step.operation.operationId)
-        if (step.conflictId) {
-            setReviewedConflictIds(prev => (prev.includes(step.conflictId) ? prev : [...prev, step.conflictId]))
-        }
-        applyPlanTransition(plan => toggleMergeStep(plan, step.operation.operationId, step.disabled))
+        const nextReviewed = step.conflictId && !reviewedRef.current.includes(step.conflictId)
+            ? [...reviewedRef.current, step.conflictId]
+            : reviewedRef.current
+        applyPlanTransition(
+            plan => toggleMergeStep(plan, step.operation.operationId, step.disabled),
+            {
+                nextReviewedConflictIds: nextReviewed,
+                nextInspectedOpId: step.operation.operationId,
+                label: step.disabled ? 'Enabled step' : 'Disabled step'
+            }
+        )
     }
 
     function handleMoveStep(fromIndex: number, toIndex: number) {
         const moving = mergePlan?.steps[fromIndex]
-        if (moving) {
-            setInspectedOpId(moving.operation.operationId)
+        applyPlanTransition(
+            plan => moveMergeStep(plan, fromIndex, toIndex, MOVE_INSIDE_VERSIONS),
+            {
+                nextInspectedOpId: moving?.operation.operationId,
+                label: 'Reordered step'
+            }
+        )
+    }
+
+    const handleUndo = React.useCallback(() => {
+        const currentHistory = historyRef.current
+        if (!currentHistory) {
+            return
         }
-        applyPlanTransition(plan => moveMergeStep(plan, fromIndex, toIndex, MOVE_INSIDE_VERSIONS))
+        const undone = undoMergeSnapshot(currentHistory)
+        if (!undone) {
+            return
+        }
+        applyPlanTransition(
+            plan => applyMergeDecisionSnapshot(plan, undone.snapshot),
+            {
+                recordHistory: false,
+                nextHistory: undone.history,
+                nextReviewedConflictIds: undone.snapshot.reviewedConflictIds,
+                nextFocusedConflictId: undone.snapshot.focusedConflictId,
+                nextInspectedOpId: undone.snapshot.inspectedOpId
+            }
+        )
+    }, [applyPlanTransition])
+
+    const handleRedo = React.useCallback(() => {
+        const currentHistory = historyRef.current
+        if (!currentHistory) {
+            return
+        }
+        const redone = redoMergeSnapshot(currentHistory)
+        if (!redone) {
+            return
+        }
+        applyPlanTransition(
+            plan => applyMergeDecisionSnapshot(plan, redone.snapshot),
+            {
+                recordHistory: false,
+                nextHistory: redone.history,
+                nextReviewedConflictIds: redone.snapshot.reviewedConflictIds,
+                nextFocusedConflictId: redone.snapshot.focusedConflictId,
+                nextInspectedOpId: redone.snapshot.inspectedOpId
+            }
+        )
+    }, [applyPlanTransition])
+
+    const hasUnsavedChanges = Boolean(
+        !savedRef.current &&
+        mergePlan &&
+        decisionHistory &&
+        (decisionHistory.past.length > 0 || reviewedConflictIds.length > 0)
+    )
+
+    // Keyboard Undo / Redo (Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z)
+    React.useEffect(() => {
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (saveOpen || isSaving) {
+                return
+            }
+            const target = event.target as HTMLElement | null
+            if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) {
+                return
+            }
+            if (!(event.ctrlKey || event.metaKey) || event.altKey) {
+                return
+            }
+            const key = event.key.toLowerCase()
+            if (key === 'z' && !event.shiftKey) {
+                if (canUndoMerge(historyRef.current)) {
+                    event.preventDefault()
+                    handleUndo()
+                }
+            } else if (key === 'y' || (key === 'z' && event.shiftKey)) {
+                if (canRedoMerge(historyRef.current)) {
+                    event.preventDefault()
+                    handleRedo()
+                }
+            }
+        }
+        window.addEventListener('keydown', handleKeyDown)
+        return () => window.removeEventListener('keydown', handleKeyDown)
+    }, [saveOpen, isSaving, handleUndo, handleRedo])
+
+    // Unsaved decision guard on browser unload
+    React.useEffect(() => {
+        if (!hasUnsavedChanges || isSaving) {
+            return undefined
+        }
+        const onBeforeUnload = (event: BeforeUnloadEvent) => {
+            event.preventDefault()
+            event.returnValue = ''
+        }
+        window.addEventListener('beforeunload', onBeforeUnload)
+        return () => window.removeEventListener('beforeunload', onBeforeUnload)
+    }, [hasUnsavedChanges, isSaving])
+
+    function handleLeave() {
+        if (hasUnsavedChanges && typeof window !== 'undefined' && typeof window.confirm === 'function') {
+            const confirmed = window.confirm('You have unsaved merge decisions. Leave merge workbench without saving?')
+            if (!confirmed) {
+                return
+            }
+        }
+        void goBack()
     }
 
     function handleInspectConflict(conflict: MergeConflict) {
@@ -590,11 +819,14 @@ export const ProductVersionMergeView: React.FC = () => {
         }
     }
 
-    async function handleFocusIn3D(conflict: MergeConflict) {
+    function handleFocusIn3D(conflict: MergeConflict) {
         handleInspectConflict(conflict)
         setIsolateIn3D(true)
-        if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 70em)').matches && hash !== '#model') {
-            await push('#model')
+        if (typeof window !== 'undefined' && window.matchMedia) {
+            const isNarrow = window.matchMedia('(max-width: 1023px)').matches
+            if (!isNarrow) {
+                viewRef.current?.resetCamera()
+            }
         }
     }
 
@@ -608,8 +840,37 @@ export const ProductVersionMergeView: React.FC = () => {
         [versions, relativeVersion, bump]
     )
 
+    const conflicts = React.useMemo(
+        () => (mergePlan ? mergePlan.conflicts : []),
+        [mergePlan]
+    )
+
+    const saveGate = React.useMemo(
+        () => getMergeSaveGateState(conflicts.map(c => c.conflictId), reviewedConflictIds),
+        [conflicts, reviewedConflictIds]
+    )
+
+    const partNameIndex = React.useMemo(() => {
+        const seed = buildPartNameIndex(mergePlan?.steps || [], referenceDocs)
+        return collectScenePartNameIndex(mergedModel, seed)
+    }, [mergePlan, referenceDocs, mergedModel, sceneTick])
+
+    const mergeUvrStatus = React.useMemo(() => {
+        if (!mergePlan || !mergedModel) {
+            return evaluateMergePlanUvrStatus({ steps: [], conflicts: [], baseCount: 0, compatibleCount: 0, versionIds: [] }, null, null)
+        }
+        const serialized = serializeCustomLDrawGroup(mergedModel)
+        const liveDoc = normalizeCustomLDrawModel(serialized)
+        const baseDoc = referenceDocs[0] || null
+        return evaluateMergePlanUvrStatus(mergePlan, baseDoc, liveDoc)
+    }, [mergePlan, mergedModel, referenceDocs, sceneTick])
+
     async function handleConfirmSave() {
         if (!mergePlan || !versions) {
+            return
+        }
+        if (!saveGate.allowed) {
+            setSaveError(saveGate.statusLabel)
             return
         }
         if (!contextUser) {
@@ -648,6 +909,7 @@ export const ProductVersionMergeView: React.FC = () => {
                 },
                 { model: modelBlob, delta: deltaBlob, image: imageBlob }
             )
+            savedRef.current = true
             setContextVersion(newVers)
             await goBack()
         } catch (err) {
@@ -663,7 +925,7 @@ export const ProductVersionMergeView: React.FC = () => {
         if (!mergePlan) {
             return []
         }
-        if (activeTab === 'conflicts' && focusedConflictId) {
+        if ((activeTab === 'conflicts' || (guidedMode && wizardStep === 2)) && focusedConflictId) {
             const conflict = mergePlan.conflicts.find(c => c.conflictId === focusedConflictId)
             if (conflict) {
                 return conflict.partIds
@@ -676,7 +938,7 @@ export const ProductVersionMergeView: React.FC = () => {
             }
         }
         return []
-    }, [mergePlan, activeTab, focusedConflictId, inspectedOpId])
+    }, [mergePlan, activeTab, guidedMode, wizardStep, focusedConflictId, inspectedOpId])
 
     const highlightedPaths = React.useMemo(() => {
         if (!isolateIn3D || targetPartIds.length === 0) {
@@ -694,7 +956,7 @@ export const ProductVersionMergeView: React.FC = () => {
 
     const footerItems: ProductFooterItem[] = [
         { text: 'Merge view', image: MergeIcon, hash: '' },
-        { text: 'Model view', image: PartIcon, hash: '#model' }
+        { text: '3D full view', image: PartIcon, hash: '#model' }
     ]
 
     if (!versions) {
@@ -709,7 +971,7 @@ export const ProductVersionMergeView: React.FC = () => {
                     <h2>Cannot Merge Selected Versions</h2>
                     <p>{versionValidation.reason || 'Select at least two versions created with the 3D editor.'}</p>
                     <button type='button' className='button fill green editor-icon-btn' onClick={() => void goBack()}>
-                        <AbortIcon/>
+                        <BackIcon/>
                         <span>Back to versions</span>
                     </button>
                 </div>
@@ -723,25 +985,595 @@ export const ProductVersionMergeView: React.FC = () => {
             .map((step, stepIndex) => ({ step, stepIndex }))
             .filter(entry => !entry.step.isBase)
         : []
+    const compatibleStepsWithIndex = branchStepsWithIndex.filter(entry => !entry.step.isConflict)
+    const conflictStepsWithIndex = branchStepsWithIndex.filter(entry => entry.step.isConflict)
     const activeBranchCount = branchStepsWithIndex.filter(entry => !entry.step.disabled).length
-    const conflicts = mergePlan ? mergePlan.conflicts : []
+    const activeCompatibleCount = compatibleStepsWithIndex.filter(entry => !entry.step.disabled).length
     const focusedConflictIndex = focusedConflictId
         ? conflicts.findIndex(c => c.conflictId === focusedConflictId)
         : -1
     const baseVersionLabel = selectedVersions.map(v => formatSemVer(v)).join(' + ')
+    const canUndo = canUndoMerge(decisionHistory)
+    const canRedo = canRedoMerge(decisionHistory)
+
+    const renderConflictCards = () => {
+        if (!mergePlan) {
+            return null
+        }
+        if (conflicts.length === 0) {
+            return (
+                <div className='merge-empty-state clean'>
+                    <CheckIcon size={32}/>
+                    <h3>All branch changes are compatible</h3>
+                    <p>
+                        {mergePlan.baseCount} shared base brick{mergePlan.baseCount === 1 ? '' : 's'} and {compatibleStepsWithIndex.length} compatible change{compatibleStepsWithIndex.length === 1 ? '' : 's'} combined cleanly.
+                    </p>
+                    <button
+                        type='button'
+                        className='button fill blue editor-icon-btn'
+                        onClick={() => {
+                            if (guidedMode) {
+                                setWizardStep(3)
+                            } else {
+                                setActiveTab('steps')
+                            }
+                        }}
+                    >
+                        <HistoryIcon/>
+                        <span>{guidedMode ? 'Continue to Review & Save' : 'Inspect compatible changes'}</span>
+                    </button>
+                </div>
+            )
+        }
+
+        return (
+            <>
+                <div className='merge-conflict-nav'>
+                    <span className='merge-conflict-progress'>
+                        Conflicts ({saveGate.openConflicts} open · {reviewedConflictIds.length}/{conflicts.length} reviewed)
+                    </span>
+                    {conflicts.length > 1 && (
+                        <div className='merge-conflict-stepper'>
+                            <button
+                                type='button'
+                                className='button fill lightgray editor-icon-btn'
+                                title='Previous conflict'
+                                aria-label='Previous conflict'
+                                onClick={() => {
+                                    const prevIdx = focusedConflictIndex <= 0 ? conflicts.length - 1 : focusedConflictIndex - 1
+                                    handleInspectConflict(conflicts[prevIdx])
+                                }}
+                            >
+                                <ChevronLeftIcon/>
+                            </button>
+                            <span className='merge-stepper-label'>
+                                {focusedConflictIndex >= 0 ? `${focusedConflictIndex + 1} / ${conflicts.length}` : `1 / ${conflicts.length}`}
+                            </span>
+                            <button
+                                type='button'
+                                className='button fill lightgray editor-icon-btn'
+                                title='Next conflict'
+                                aria-label='Next conflict'
+                                onClick={() => {
+                                    const nextIdx = focusedConflictIndex < 0 || focusedConflictIndex >= conflicts.length - 1 ? 0 : focusedConflictIndex + 1
+                                    handleInspectConflict(conflicts[nextIdx])
+                                }}
+                            >
+                                <ChevronRightIcon/>
+                            </button>
+                        </div>
+                    )}
+                </div>
+
+                <div className='merge-conflict-list'>
+                    {conflicts.map((conflict, conflictIdx) => {
+                        const isFocused = focusedConflictId === conflict.conflictId
+                        const isReviewed = reviewedConflictIds.includes(conflict.conflictId)
+                        const conflictSteps = mergePlan.steps.filter(s => s.conflictId === conflict.conflictId)
+                        const keptCount = conflictSteps.filter(s => !s.disabled).length
+                        const plainTypes = Array.from(new Set(conflict.types.map(t => humanizeOperationType(t))))
+                        const plainPartNames = Array.from(
+                            new Set(
+                                conflict.partIds
+                                    .map(pid => partNameIndex.get(pid))
+                                    .filter((name): name is string => Boolean(name))
+                                    .map(name => getPlainPartLabel(name))
+                            )
+                        )
+                        const partBadge = plainPartNames.length > 0
+                            ? plainPartNames.slice(0, 2).join(', ')
+                            : `${conflict.partIds.length} brick${conflict.partIds.length === 1 ? '' : 's'}`
+
+                        return (
+                            <section
+                                key={conflict.conflictId}
+                                className={`merge-conflict-card ${isFocused ? 'focused' : ''}`}
+                                onClick={() => handleInspectConflict(conflict)}
+                            >
+                                <div className='merge-conflict-card-head'>
+                                    <div className='merge-conflict-title-group'>
+                                        <span className='merge-conflict-index'>Conflict #{conflictIdx + 1}</span>
+                                        <span className='merge-conflict-types'>{plainTypes.join(' vs ')}</span>
+                                        <span className='merge-conflict-parts'>{partBadge}</span>
+                                        <span className={`merge-review-pill ${isReviewed ? 'reviewed' : ''}`}>
+                                            {isReviewed ? 'Reviewed ✓' : `${keptCount} active`}
+                                        </span>
+                                    </div>
+                                    <div className='merge-conflict-quick-actions'>
+                                        <button
+                                            type='button'
+                                            className={`merge-chip ${isFocused && isolateIn3D ? 'active' : ''}`}
+                                            title='Focus affected brick in 3D view'
+                                            onClick={event => {
+                                                event.stopPropagation()
+                                                handleFocusIn3D(conflict)
+                                            }}
+                                        >
+                                            <span>Focus 3D</span>
+                                        </button>
+                                        <button
+                                            type='button'
+                                            className='merge-chip'
+                                            title='Keep all competing changes in order'
+                                            onClick={event => {
+                                                event.stopPropagation()
+                                                handleResolveConflict(
+                                                    conflict.conflictId,
+                                                    conflict.operations.map(op => op.operationId)
+                                                )
+                                            }}
+                                        >
+                                            <span>Keep All</span>
+                                        </button>
+                                        <button
+                                            type='button'
+                                            className='merge-chip'
+                                            title='Skip all competing changes in this conflict'
+                                            onClick={event => {
+                                                event.stopPropagation()
+                                                handleResolveConflict(conflict.conflictId, [])
+                                            }}
+                                        >
+                                            <span>Disable All</span>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div className='merge-conflict-options'>
+                                    {conflictSteps.map(step => {
+                                        const op = step.operation
+                                        const thumb = thumbnails[op.operationId]
+                                        const isKept = !step.disabled
+                                        const versionBg = getVersionColorHSL(op.versionId, versionColors, versions)
+                                        const versionLabel = formatVersionSemVerLabel(op.versionId, versions, 'Branch')
+                                        const summary = resolveOperationPlainSummary(op, partNameIndex)
+
+                                        return (
+                                            <LazyObservedBlock
+                                                key={op.operationId}
+                                                operationId={op.operationId}
+                                                onVisible={requestThumbnail}
+                                                className={`merge-conflict-option ${isKept ? 'kept' : 'skipped'} ${inspectedOpId === op.operationId ? 'inspected' : ''}`}
+                                            >
+                                                <div
+                                                    className='merge-option-body'
+                                                    onClick={event => {
+                                                        event.stopPropagation()
+                                                        setFocusedConflictId(conflict.conflictId)
+                                                        setInspectedOpId(op.operationId)
+                                                    }}
+                                                >
+                                                    <div className='merge-thumb-box'>
+                                                        {thumb ? (
+                                                            <img className='merge-thumb-img' src={thumb} alt={summary.headline}/>
+                                                        ) : (
+                                                            <div className='merge-thumb-placeholder'>
+                                                                <EditorOperationIcon type={op.type}/>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                    <div className='merge-option-meta'>
+                                                        <div className='merge-option-row'>
+                                                            <span className='version label' style={{ backgroundColor: versionBg }}>
+                                                                {versionLabel}
+                                                            </span>
+                                                            <span className='merge-op-type'>
+                                                                <EditorOperationIcon type={op.type}/>
+                                                                <span>{summary.headline}</span>
+                                                            </span>
+                                                            <UserPictureWidget userId={op.userId} class='icon small round'/>
+                                                        </div>
+                                                        <div className='merge-option-sub'>
+                                                            {summary.detail}
+                                                        </div>
+                                                    </div>
+                                                    <button
+                                                        type='button'
+                                                        className={`button ${isKept ? 'fill green' : 'stroke green'} editor-icon-btn merge-keep-btn`}
+                                                        onClick={event => {
+                                                            event.stopPropagation()
+                                                            handleResolveConflict(conflict.conflictId, [op.operationId], op.operationId)
+                                                        }}
+                                                    >
+                                                        {isKept && <CheckIcon/>}
+                                                        <span>{isKept ? `Kept ${versionLabel}` : `Keep ${versionLabel}`}</span>
+                                                    </button>
+                                                </div>
+                                            </LazyObservedBlock>
+                                        )
+                                    })}
+                                </div>
+                            </section>
+                        )
+                    })}
+                </div>
+            </>
+        )
+    }
+
+    const renderStepItem = (step: MergeStep, stepIndex: number) => {
+        if (!mergePlan) {
+            return null
+        }
+        const op = step.operation
+        const thumb = thumbnails[op.operationId]
+        const versionBg = getVersionColorHSL(op.versionId, versionColors, versions)
+        const versionLabel = formatVersionSemVerLabel(op.versionId, versions, 'Branch')
+        const summary = resolveOperationPlainSummary(op, partNameIndex)
+        const prevStep = stepIndex > 0 ? mergePlan.steps[stepIndex - 1] : undefined
+        const nextStep = stepIndex < mergePlan.steps.length - 1 ? mergePlan.steps[stepIndex + 1] : undefined
+        const canMoveEarlier = Boolean(
+            prevStep &&
+            !prevStep.isBase &&
+            (MOVE_INSIDE_VERSIONS || prevStep.sourceVersionId !== step.sourceVersionId)
+        )
+        const canMoveLater = Boolean(
+            nextStep &&
+            !nextStep.isBase &&
+            (MOVE_INSIDE_VERSIONS || nextStep.sourceVersionId !== step.sourceVersionId)
+        )
+
+        return (
+            <li
+                key={op.operationId}
+                className={`merge-step-card ${inspectedOpId === op.operationId ? 'selected' : ''} ${step.disabled ? 'disabled' : ''} ${step.isConflict ? 'has-conflict' : ''}`}
+                onClick={() => setInspectedOpId(op.operationId)}
+            >
+                <LazyObservedBlock operationId={op.operationId} onVisible={requestThumbnail} className='merge-step-inner'>
+                    <span className='merge-step-num'>#{stepIndex + 1}</span>
+                    <div className='merge-thumb-box'>
+                        {thumb ? (
+                            <img className='merge-thumb-img' src={thumb} alt={summary.headline}/>
+                        ) : (
+                            <div className='merge-thumb-placeholder'>
+                                <EditorOperationIcon type={op.type}/>
+                            </div>
+                        )}
+                    </div>
+                    <div className='merge-step-info'>
+                        <div className='merge-option-row'>
+                            <span className='version label' style={{ backgroundColor: versionBg }}>
+                                {versionLabel}
+                            </span>
+                            <span className='merge-op-type'>
+                                <EditorOperationIcon type={op.type}/>
+                                <span>{summary.headline}</span>
+                            </span>
+                            <UserPictureWidget userId={op.userId} class='icon small round'/>
+                            {step.isConflict && step.conflictId && (
+                                <button
+                                    type='button'
+                                    className='merge-conflict-jump'
+                                    title='Jump to conflict resolution card'
+                                    onClick={event => {
+                                        event.stopPropagation()
+                                        setFocusedConflictId(step.conflictId || undefined)
+                                        if (guidedMode) {
+                                            setWizardStep(2)
+                                        } else {
+                                            setActiveTab('conflicts')
+                                        }
+                                    }}
+                                >
+                                    <ConflictIcon/>
+                                    <span>Conflict</span>
+                                </button>
+                            )}
+                        </div>
+                        <div className='merge-option-sub'>
+                            {summary.detail}
+                        </div>
+                    </div>
+                    <div className='merge-step-actions' onClick={event => event.stopPropagation()}>
+                        <button
+                            type='button'
+                            className='button fill white editor-icon-btn'
+                            title='Move step earlier'
+                            aria-label='Move step earlier'
+                            disabled={!canMoveEarlier}
+                            onClick={() => handleMoveStep(stepIndex, stepIndex - 1)}
+                        >
+                            <ArrowUpIcon/>
+                        </button>
+                        <button
+                            type='button'
+                            className='button fill white editor-icon-btn'
+                            title='Move step later'
+                            aria-label='Move step later'
+                            disabled={!canMoveLater}
+                            onClick={() => handleMoveStep(stepIndex, stepIndex + 1)}
+                        >
+                            <ArrowDownIcon/>
+                        </button>
+                        <button
+                            type='button'
+                            className={`button ${step.disabled ? 'fill lightgray' : 'fill blue'} editor-icon-btn`}
+                            title={step.disabled ? 'Include change' : 'Exclude change'}
+                            aria-label={step.disabled ? 'Include change' : 'Exclude change'}
+                            aria-pressed={!step.disabled}
+                            onClick={() => handleToggleStep(step)}
+                        >
+                            {step.disabled ? <ShowIcon/> : <HideIcon/>}
+                        </button>
+                    </div>
+                </LazyObservedBlock>
+            </li>
+        )
+    }
+
+    const renderCompatibleAndStepsPanel = (onlyCompatibleInWizard = false) => {
+        if (!mergePlan) {
+            return null
+        }
+        return (
+            <div className='merge-steps-panel'>
+                <div className='merge-summary-bar'>
+                    <span>Shared base: <strong>{mergePlan.baseCount}</strong></span>
+                    <span>Compatible changes: <strong>{compatibleStepsWithIndex.length}</strong></span>
+                    <span>Active edits: <strong>{activeBranchCount}</strong></span>
+                </div>
+
+                {baseSteps.length > 0 && (
+                    <div className='merge-base-section'>
+                        <button
+                            type='button'
+                            className='merge-base-toggle'
+                            aria-expanded={showBaseSteps}
+                            onClick={() => setShowBaseSteps(prev => !prev)}
+                        >
+                            {showBaseSteps ? <ChevronUpIcon/> : <ChevronDownIcon/>}
+                            <span>Shared base foundation ({baseSteps.length})</span>
+                        </button>
+
+                        {showBaseSteps && (
+                            <ol className='merge-steps-list base-list'>
+                                {baseSteps.map((step, idx) => {
+                                    const op = step.operation
+                                    const thumb = thumbnails[op.operationId]
+                                    const versionBg = getVersionColorHSL(op.versionId, versionColors, versions)
+                                    const versionLabel = formatVersionSemVerLabel(op.versionId, versions, 'Base')
+                                    const summary = resolveOperationPlainSummary(op, partNameIndex)
+                                    return (
+                                        <li
+                                            key={op.operationId}
+                                            className={`merge-step-card is-base ${inspectedOpId === op.operationId ? 'selected' : ''}`}
+                                            onClick={() => setInspectedOpId(op.operationId)}
+                                        >
+                                            <LazyObservedBlock operationId={op.operationId} onVisible={requestThumbnail} className='merge-step-inner'>
+                                                <span className='merge-step-num'>#{idx + 1}</span>
+                                                <div className='merge-thumb-box small'>
+                                                    {thumb ? (
+                                                        <img className='merge-thumb-img' src={thumb} alt={summary.headline}/>
+                                                    ) : (
+                                                        <div className='merge-thumb-placeholder'>
+                                                            <EditorOperationIcon type={op.type}/>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                                <div className='merge-step-info'>
+                                                    <div className='merge-option-row'>
+                                                        <span className='version label' style={{ backgroundColor: versionBg }}>
+                                                            {versionLabel}
+                                                        </span>
+                                                        <span className='merge-op-type'>
+                                                            <EditorOperationIcon type={op.type}/>
+                                                            <span>{summary.headline}</span>
+                                                        </span>
+                                                        <UserPictureWidget userId={op.userId} class='icon small round'/>
+                                                    </div>
+                                                    <div className='merge-option-sub'>Shared base brick (locked)</div>
+                                                </div>
+                                            </LazyObservedBlock>
+                                        </li>
+                                    )
+                                })}
+                            </ol>
+                        )}
+                    </div>
+                )}
+
+                <div className='merge-group-section'>
+                    <button
+                        type='button'
+                        className='merge-base-toggle'
+                        aria-expanded={showCompatibleSteps}
+                        onClick={() => setShowCompatibleSteps(prev => !prev)}
+                    >
+                        {showCompatibleSteps ? <ChevronUpIcon/> : <ChevronDownIcon/>}
+                        <span>Compatible Brick Changes ({activeCompatibleCount}/{compatibleStepsWithIndex.length} included)</span>
+                    </button>
+
+                    {showCompatibleSteps && (
+                        compatibleStepsWithIndex.length === 0 ? (
+                            <div className='merge-empty-state compact'>
+                                <p>No non-conflicting branch edits found between these builds.</p>
+                            </div>
+                        ) : (
+                            <ol className='merge-steps-list'>
+                                {compatibleStepsWithIndex.map(({ step, stepIndex }) => renderStepItem(step, stepIndex))}
+                            </ol>
+                        )
+                    )}
+                </div>
+
+                {!onlyCompatibleInWizard && conflictStepsWithIndex.length > 0 && (
+                    <div className='merge-group-section'>
+                        <div className='merge-group-heading'>
+                            <span>Conflict Resolution Steps ({conflictStepsWithIndex.length})</span>
+                        </div>
+                        <ol className='merge-steps-list'>
+                            {conflictStepsWithIndex.map(({ step, stepIndex }) => renderStepItem(step, stepIndex))}
+                        </ol>
+                    </div>
+                )}
+            </div>
+        )
+    }
+
+    const renderGuidedWizardBody = () => {
+        if (!mergePlan) {
+            return null
+        }
+        return (
+            <div className='merge-wizard-body'>
+                <div className='merge-wizard-stepper' role='tablist' aria-label='Guided 3-step merge progress'>
+                    <button
+                        type='button'
+                        role='tab'
+                        aria-selected={wizardStep === 1}
+                        className={`merge-wizard-pill ${wizardStep === 1 ? 'active' : wizardStep > 1 ? 'done' : ''}`}
+                        onClick={() => setWizardStep(1)}
+                    >
+                        <span>1. Compatible</span>
+                    </button>
+                    <button
+                        type='button'
+                        role='tab'
+                        aria-selected={wizardStep === 2}
+                        className={`merge-wizard-pill ${wizardStep === 2 ? 'active' : saveGate.allowed && wizardStep > 2 ? 'done' : ''}`}
+                        onClick={() => setWizardStep(2)}
+                    >
+                        <span>2. Decide Conflicts</span>
+                    </button>
+                    <button
+                        type='button'
+                        role='tab'
+                        aria-selected={wizardStep === 3}
+                        className={`merge-wizard-pill ${wizardStep === 3 ? 'active' : ''}`}
+                        onClick={() => setWizardStep(3)}
+                    >
+                        <span>3. Review &amp; Save</span>
+                    </button>
+                </div>
+
+                {wizardStep === 1 && (
+                    <>
+                        {renderCompatibleAndStepsPanel(true)}
+                        <div className='merge-wizard-nav'>
+                            <button
+                                type='button'
+                                className='button fill blue editor-icon-btn'
+                                onClick={() => setWizardStep(2)}
+                            >
+                                <span>Next: Decide Conflicts</span>
+                                <ChevronRightIcon/>
+                            </button>
+                        </div>
+                    </>
+                )}
+
+                {wizardStep === 2 && (
+                    <>
+                        {renderConflictCards()}
+                        <div className='merge-wizard-nav'>
+                            <button
+                                type='button'
+                                className='button stroke gray editor-icon-btn'
+                                onClick={() => setWizardStep(1)}
+                            >
+                                <ChevronLeftIcon/>
+                                <span>Compatible</span>
+                            </button>
+                            <button
+                                type='button'
+                                className='button fill blue editor-icon-btn'
+                                onClick={() => setWizardStep(3)}
+                            >
+                                <span>Review &amp; Save</span>
+                                <ChevronRightIcon/>
+                            </button>
+                        </div>
+                    </>
+                )}
+
+                {wizardStep === 3 && (
+                    <div className='merge-review-checklist'>
+                        <h3>Final Merge Check</h3>
+                        <ul className='merge-checklist-items'>
+                            <li className={`merge-check-item ${saveGate.allowed ? 'ok' : 'warn'}`}>
+                                {saveGate.allowed ? <CheckIcon/> : <ConflictIcon/>}
+                                <div>
+                                    <strong>Conflict Decisions</strong>
+                                    <span>{saveGate.statusLabel}</span>
+                                </div>
+                            </li>
+                            <li className='merge-check-item ok'>
+                                <CheckIcon/>
+                                <div>
+                                    <strong>Compatible Changes</strong>
+                                    <span>{activeCompatibleCount} of {compatibleStepsWithIndex.length} included ({activeBranchCount} active edits total)</span>
+                                </div>
+                            </li>
+                            <li className={`merge-check-item ${mergeUvrStatus.allValid ? 'ok' : 'warn'}`}>
+                                {mergeUvrStatus.allValid ? <CheckIcon/> : <ConflictIcon/>}
+                                <div>
+                                    <strong>Product Variants Check</strong>
+                                    <span>{mergeUvrStatus.badgeLabel}</span>
+                                </div>
+                            </li>
+                        </ul>
+
+                        <div className='merge-wizard-nav'>
+                            <button
+                                type='button'
+                                className='button stroke gray editor-icon-btn'
+                                onClick={() => setWizardStep(2)}
+                            >
+                                <ChevronLeftIcon/>
+                                <span>Conflicts</span>
+                            </button>
+                            <button
+                                type='button'
+                                className='button fill green editor-icon-btn'
+                                disabled={!saveGate.allowed}
+                                title={saveGate.allowed ? 'Save merged version' : saveGate.statusLabel}
+                                onClick={() => {
+                                    setSaveError(undefined)
+                                    setSaveOpen(true)
+                                }}
+                            >
+                                <SaveIcon/>
+                                <span>Save Merged Build</span>
+                            </button>
+                        </div>
+                    </div>
+                )}
+            </div>
+        )
+    }
 
     return (
         <>
-            <main className={`view product-version-merge sidebar ${!hash ? 'hidden' : 'visible'}`}>
+            <main className={`view product-version-merge persistent-split sidebar ${!hash ? 'hidden' : 'visible'}`}>
                 <div className='mergeData'>
                     <header className='merge-toolbar' role='toolbar' aria-label='Version merge toolbar'>
                         <div className='merge-toolbar-group'>
                             <button
                                 type='button'
                                 className='button fill green editor-icon-btn'
-                                title='Save merged version'
-                                aria-label='Save merged version'
-                                disabled={isLoading || Boolean(loadError) || !mergePlan}
+                                title={saveGate.allowed ? 'Save merged version' : saveGate.statusLabel}
+                                aria-label={saveGate.allowed ? 'Save merged version' : saveGate.statusLabel}
+                                disabled={isLoading || Boolean(loadError) || !mergePlan || !saveGate.allowed}
                                 onClick={() => {
                                     setSaveError(undefined)
                                     setSaveOpen(true)
@@ -755,12 +1587,33 @@ export const ProductVersionMergeView: React.FC = () => {
                             </button>
                             <button
                                 type='button'
-                                className='button fill red editor-icon-btn'
-                                title='Abort merging and leave merger without saving'
-                                aria-label='Abort merging and leave merger without saving'
-                                onClick={() => void goBack()}
+                                className='button fill white editor-icon-btn'
+                                title='Undo last merge decision (Ctrl+Z)'
+                                aria-label='Undo'
+                                disabled={!canUndo || isLoading}
+                                onClick={handleUndo}
+                            >
+                                <UndoIcon/>
+                            </button>
+                            <button
+                                type='button'
+                                className='button fill white editor-icon-btn'
+                                title='Redo merge decision (Ctrl+Y)'
+                                aria-label='Redo'
+                                disabled={!canRedo || isLoading}
+                                onClick={handleRedo}
+                            >
+                                <RedoIcon/>
+                            </button>
+                            <button
+                                type='button'
+                                className='button stroke red editor-icon-btn merge-leave-btn'
+                                title='Leave merge workbench'
+                                aria-label='Leave merge workbench'
+                                onClick={handleLeave}
                             >
                                 <AbortIcon/>
+                                <span className='merge-btn-label'>Leave</span>
                             </button>
                         </div>
 
@@ -771,7 +1624,7 @@ export const ProductVersionMergeView: React.FC = () => {
                                     className='merge-version-pill'
                                     style={{ backgroundColor: `hsl(${versionColors[ver.versionId] ?? 240}, 50%, 46%)` }}
                                 >
-                                    {formatSemVer(ver)}
+                                    v{formatSemVer(ver)}
                                 </span>
                             ))}
                         </div>
@@ -779,56 +1632,106 @@ export const ProductVersionMergeView: React.FC = () => {
                         <div className='merge-toolbar-spacer'/>
 
                         {mergePlan && (
-                            <span className={`merge-status-pill ${conflicts.length > 0 ? 'has-conflicts' : 'clean'}`}>
-                                {conflicts.length > 0 ? <ConflictIcon/> : <CheckIcon/>}
+                            <span className={`merge-status-pill ${!saveGate.allowed ? 'has-conflicts' : 'clean'}`}>
+                                {!saveGate.allowed ? <ConflictIcon/> : <CheckIcon/>}
                                 <span>
-                                    {conflicts.length > 0
-                                        ? `${conflicts.length} conflict${conflicts.length === 1 ? '' : 's'}`
-                                        : 'No conflicts'}
+                                    {!saveGate.allowed
+                                        ? `${saveGate.openConflicts} open — Save locked`
+                                        : conflicts.length > 0
+                                            ? `${conflicts.length} reviewed ✓`
+                                            : 'No conflicts'}
                                 </span>
                             </span>
                         )}
                     </header>
 
                     {mergePlan && (
-                        <div className='merge-tabs-bar'>
-                            <div className='merge-tabs' role='tablist' aria-label='Merge workbench tabs'>
-                                <button
-                                    type='button'
-                                    role='tab'
-                                    aria-selected={activeTab === 'conflicts'}
-                                    className={`merge-tab ${activeTab === 'conflicts' ? 'active' : ''}`}
-                                    onClick={() => setActiveTab('conflicts')}
-                                >
-                                    <ConflictIcon/>
-                                    <span>Conflicts</span>
-                                    <span className='merge-tab-count'>{conflicts.length}</span>
-                                </button>
-                                <button
-                                    type='button'
-                                    role='tab'
-                                    aria-selected={activeTab === 'steps'}
-                                    className={`merge-tab ${activeTab === 'steps' ? 'active' : ''}`}
-                                    onClick={() => setActiveTab('steps')}
-                                >
-                                    <HistoryIcon/>
-                                    <span>All Steps</span>
-                                    <span className='merge-tab-count'>{branchStepsWithIndex.length}</span>
-                                </button>
+                        <>
+                            <div className='merge-tabs-bar'>
+                                <div className='merge-tabs' role='tablist' aria-label='Merge workbench views'>
+                                    <button
+                                        type='button'
+                                        role='tab'
+                                        aria-selected={!guidedMode && activeTab === 'conflicts'}
+                                        className={`merge-tab ${!guidedMode && activeTab === 'conflicts' ? 'active' : ''}`}
+                                        onClick={() => {
+                                            setGuidedMode(false)
+                                            setActiveTab('conflicts')
+                                        }}
+                                    >
+                                        <ConflictIcon/>
+                                        <span>Conflicts</span>
+                                        <span className='merge-tab-count'>{conflicts.length}</span>
+                                    </button>
+                                    <button
+                                        type='button'
+                                        role='tab'
+                                        aria-selected={!guidedMode && activeTab === 'steps'}
+                                        className={`merge-tab ${!guidedMode && activeTab === 'steps' ? 'active' : ''}`}
+                                        onClick={() => {
+                                            setGuidedMode(false)
+                                            setActiveTab('steps')
+                                        }}
+                                    >
+                                        <HistoryIcon/>
+                                        <span>Changes</span>
+                                        <span className='merge-tab-count'>{branchStepsWithIndex.length}</span>
+                                    </button>
+                                </div>
+
+                                <div className='merge-tabs-meta'>
+                                    <button
+                                        type='button'
+                                        className={`merge-chip ${guidedMode ? 'active' : ''}`}
+                                        title='Switch to Guided 3-Step Mode'
+                                        aria-pressed={guidedMode}
+                                        onClick={() => setGuidedMode(prev => !prev)}
+                                    >
+                                        <span>Guided 3-Step</span>
+                                    </button>
+                                    <button
+                                        type='button'
+                                        className={`merge-chip ${thumbnailsEnabled ? 'active' : ''}`}
+                                        title='Toggle brick preview thumbnails'
+                                        aria-pressed={thumbnailsEnabled}
+                                        onClick={() => setThumbnailsEnabled(prev => !prev)}
+                                    >
+                                        <span>{thumbnailsGenerating ? 'Rendering...' : thumbnailsEnabled ? 'Previews On' : 'Previews Off'}</span>
+                                    </button>
+                                </div>
                             </div>
 
-                            <div className='merge-tabs-meta'>
-                                <button
-                                    type='button'
-                                    className={`merge-chip ${thumbnailsEnabled ? 'active' : ''}`}
-                                    title='Toggle lazy thumbnail preview rendering'
-                                    aria-pressed={thumbnailsEnabled}
-                                    onClick={() => setThumbnailsEnabled(prev => !prev)}
-                                >
-                                    <span>{thumbnailsGenerating ? 'Rendering...' : thumbnailsEnabled ? 'Previews On' : 'Previews Off'}</span>
-                                </button>
+                            <div className={`merge-uvr-strip ${mergeUvrStatus.allValid ? 'valid' : 'invalid'}`}>
+                                <div className='merge-uvr-strip-head'>
+                                    <span className={`merge-uvr-badge ${mergeUvrStatus.allValid ? 'valid' : 'invalid'}`}>
+                                        {mergeUvrStatus.badgeLabel}
+                                    </span>
+                                    {mergeUvrStatus.variants.length > 0 && (
+                                        <button
+                                            type='button'
+                                            className='merge-uvr-details-toggle'
+                                            aria-expanded={showVariantDetails}
+                                            onClick={() => setShowVariantDetails(prev => !prev)}
+                                        >
+                                            <span>{showVariantDetails ? 'Hide variants' : 'Check variants'}</span>
+                                            {showVariantDetails ? <ChevronUpIcon/> : <ChevronDownIcon/>}
+                                        </button>
+                                    )}
+                                </div>
+                                {showVariantDetails && mergeUvrStatus.variants.length > 0 && (
+                                    <ul className='merge-uvr-variant-list'>
+                                        {mergeUvrStatus.variants.map(variant => (
+                                            <li key={variant.configId} className={`merge-uvr-variant-item ${variant.valid ? 'valid' : 'invalid'}`}>
+                                                <span>{variant.label}</span>
+                                                <span className='merge-uvr-variant-state'>
+                                                    {variant.valid ? 'Valid ✓' : variant.issues[0] || 'Needs adjustment'}
+                                                </span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
                             </div>
-                        </div>
+                        </>
                     )}
 
                     {replayError && (
@@ -844,7 +1747,7 @@ export const ProductVersionMergeView: React.FC = () => {
                     <div className='main merge-content'>
                         {isLoading ? (
                             <div className='merge-empty-state'>
-                                <p>Analyzing branch deltas and building merge plan...</p>
+                                <p>Analyzing branch changes and building merge plan...</p>
                             </div>
                         ) : loadError ? (
                             <div className='merge-empty-state error' role='alert'>
@@ -860,366 +1763,14 @@ export const ProductVersionMergeView: React.FC = () => {
                                     </button>
                                 </div>
                             </div>
+                        ) : mergePlan && guidedMode ? (
+                            renderGuidedWizardBody()
                         ) : mergePlan && activeTab === 'conflicts' ? (
                             <div className='merge-conflicts-panel'>
-                                {conflicts.length === 0 ? (
-                                    <div className='merge-empty-state clean'>
-                                        <CheckIcon size={32}/>
-                                        <h3>All branch changes are compatible</h3>
-                                        <p>
-                                            {mergePlan.baseCount} shared base step{mergePlan.baseCount === 1 ? '' : 's'} and {branchStepsWithIndex.length} branch change{branchStepsWithIndex.length === 1 ? '' : 's'} merged without conflicts.
-                                        </p>
-                                        <button type='button' className='button fill blue editor-icon-btn' onClick={() => setActiveTab('steps')}>
-                                            <HistoryIcon/>
-                                            <span>Inspect all steps</span>
-                                        </button>
-                                    </div>
-                                ) : (
-                                    <>
-                                        <div className='merge-conflict-nav'>
-                                            <span className='merge-conflict-progress'>
-                                                {reviewedConflictIds.length} of {conflicts.length} reviewed
-                                            </span>
-                                            {conflicts.length > 1 && (
-                                                <div className='merge-conflict-stepper'>
-                                                    <button
-                                                        type='button'
-                                                        className='button fill lightgray editor-icon-btn'
-                                                        title='Previous conflict'
-                                                        aria-label='Previous conflict'
-                                                        onClick={() => {
-                                                            const prevIdx = focusedConflictIndex <= 0 ? conflicts.length - 1 : focusedConflictIndex - 1
-                                                            handleInspectConflict(conflicts[prevIdx])
-                                                        }}
-                                                    >
-                                                        <ChevronLeftIcon/>
-                                                    </button>
-                                                    <span className='merge-stepper-label'>
-                                                        {focusedConflictIndex >= 0 ? `${focusedConflictIndex + 1} / ${conflicts.length}` : `1 / ${conflicts.length}`}
-                                                    </span>
-                                                    <button
-                                                        type='button'
-                                                        className='button fill lightgray editor-icon-btn'
-                                                        title='Next conflict'
-                                                        aria-label='Next conflict'
-                                                        onClick={() => {
-                                                            const nextIdx = focusedConflictIndex < 0 || focusedConflictIndex >= conflicts.length - 1 ? 0 : focusedConflictIndex + 1
-                                                            handleInspectConflict(conflicts[nextIdx])
-                                                        }}
-                                                    >
-                                                        <ChevronRightIcon/>
-                                                    </button>
-                                                </div>
-                                            )}
-                                        </div>
-
-                                        <div className='merge-conflict-list'>
-                                            {conflicts.map((conflict, conflictIdx) => {
-                                                const isFocused = focusedConflictId === conflict.conflictId
-                                                const isReviewed = reviewedConflictIds.includes(conflict.conflictId)
-                                                const conflictSteps = mergePlan.steps.filter(s => s.conflictId === conflict.conflictId)
-                                                const keptCount = conflictSteps.filter(s => !s.disabled).length
-
-                                                return (
-                                                    <section
-                                                        key={conflict.conflictId}
-                                                        className={`merge-conflict-card ${isFocused ? 'focused' : ''}`}
-                                                        onClick={() => handleInspectConflict(conflict)}
-                                                    >
-                                                        <div className='merge-conflict-card-head'>
-                                                            <div className='merge-conflict-title-group'>
-                                                                <span className='merge-conflict-index'>Conflict #{conflictIdx + 1}</span>
-                                                                <span className='merge-conflict-types'>{conflict.types.join(' vs ')}</span>
-                                                                <span className='merge-conflict-parts'>
-                                                                    {conflict.partIds.length} part{conflict.partIds.length === 1 ? '' : 's'}
-                                                                </span>
-                                                                <span className={`merge-review-pill ${isReviewed ? 'reviewed' : ''}`}>
-                                                                    {isReviewed ? 'Reviewed' : `${keptCount} kept`}
-                                                                </span>
-                                                            </div>
-                                                            <div className='merge-conflict-quick-actions'>
-                                                                <button
-                                                                    type='button'
-                                                                    className={`merge-chip ${isFocused && isolateIn3D ? 'active' : ''}`}
-                                                                    title='Focus affected part(s) in 3D view'
-                                                                    onClick={event => {
-                                                                        event.stopPropagation()
-                                                                        void handleFocusIn3D(conflict)
-                                                                    }}
-                                                                >
-                                                                    <span>Focus 3D</span>
-                                                                </button>
-                                                                <button
-                                                                    type='button'
-                                                                    className='merge-chip'
-                                                                    title='Keep all competing operations in sequence'
-                                                                    onClick={event => {
-                                                                        event.stopPropagation()
-                                                                        handleResolveConflict(
-                                                                            conflict.conflictId,
-                                                                            conflict.operations.map(op => op.operationId)
-                                                                        )
-                                                                    }}
-                                                                >
-                                                                    <span>Keep All</span>
-                                                                </button>
-                                                                <button
-                                                                    type='button'
-                                                                    className='merge-chip'
-                                                                    title='Disable all operations in this conflict'
-                                                                    onClick={event => {
-                                                                        event.stopPropagation()
-                                                                        handleResolveConflict(conflict.conflictId, [])
-                                                                    }}
-                                                                >
-                                                                    <span>Disable All</span>
-                                                                </button>
-                                                            </div>
-                                                        </div>
-
-                                                        <div className='merge-conflict-options'>
-                                                            {conflictSteps.map(step => {
-                                                                const op = step.operation
-                                                                const thumb = thumbnails[op.operationId]
-                                                                const isKept = !step.disabled
-                                                                const versionBg = getVersionColorHSL(op.versionId, versionColors, versions)
-
-                                                                return (
-                                                                    <LazyObservedBlock
-                                                                        key={op.operationId}
-                                                                        operationId={op.operationId}
-                                                                        onVisible={requestThumbnail}
-                                                                        className={`merge-conflict-option ${isKept ? 'kept' : 'skipped'} ${inspectedOpId === op.operationId ? 'inspected' : ''}`}
-                                                                    >
-                                                                        <div
-                                                                            className='merge-option-body'
-                                                                            onClick={event => {
-                                                                                event.stopPropagation()
-                                                                                setFocusedConflictId(conflict.conflictId)
-                                                                                setInspectedOpId(op.operationId)
-                                                                            }}
-                                                                        >
-                                                                            <div className='merge-thumb-box'>
-                                                                                {thumb ? (
-                                                                                    <img className='merge-thumb-img' src={thumb} alt={`${op.type} preview`}/>
-                                                                                ) : (
-                                                                                    <div className='merge-thumb-placeholder'>
-                                                                                        <EditorOperationIcon type={op.type}/>
-                                                                                    </div>
-                                                                                )}
-                                                                            </div>
-                                                                            <div className='merge-option-meta'>
-                                                                                <div className='merge-option-row'>
-                                                                                    <span className='version label' style={{ backgroundColor: versionBg }}>
-                                                                                        {op.versionId || 'merge'}
-                                                                                    </span>
-                                                                                    <span className='merge-op-type'>
-                                                                                        <EditorOperationIcon type={op.type}/>
-                                                                                        <span>{op.type}</span>
-                                                                                    </span>
-                                                                                    <UserPictureWidget userId={op.userId} class='icon small round'/>
-                                                                                </div>
-                                                                                <div className='merge-option-sub'>
-                                                                                    Parts: {op.getIds().join(', ') || 'none'}
-                                                                                </div>
-                                                                            </div>
-                                                                            <button
-                                                                                type='button'
-                                                                                className={`button ${isKept ? 'fill green' : 'stroke green'} editor-icon-btn merge-keep-btn`}
-                                                                                onClick={event => {
-                                                                                    event.stopPropagation()
-                                                                                    handleResolveConflict(conflict.conflictId, [op.operationId], op.operationId)
-                                                                                }}
-                                                                            >
-                                                                                {isKept && <CheckIcon/>}
-                                                                                <span>{isKept ? 'Kept' : `Keep ${op.versionId || ''}`}</span>
-                                                                            </button>
-                                                                        </div>
-                                                                    </LazyObservedBlock>
-                                                                )
-                                                            })}
-                                                        </div>
-                                                    </section>
-                                                )
-                                            })}
-                                        </div>
-                                    </>
-                                )}
+                                {renderConflictCards()}
                             </div>
                         ) : mergePlan ? (
-                            <div className='merge-steps-panel'>
-                                <div className='merge-summary-bar'>
-                                    <span>Base: <strong>{mergePlan.baseCount}</strong></span>
-                                    <span>Branch edits: <strong>{branchStepsWithIndex.length}</strong></span>
-                                    <span>Active: <strong>{activeBranchCount}</strong></span>
-                                </div>
-
-                                {baseSteps.length > 0 && (
-                                    <div className='merge-base-section'>
-                                        <button
-                                            type='button'
-                                            className='merge-base-toggle'
-                                            aria-expanded={showBaseSteps}
-                                            onClick={() => setShowBaseSteps(prev => !prev)}
-                                        >
-                                            {showBaseSteps ? <ChevronUpIcon/> : <ChevronDownIcon/>}
-                                            <span>Unchangeable base ancestor operations ({baseSteps.length})</span>
-                                        </button>
-
-                                        {showBaseSteps && (
-                                            <ol className='merge-steps-list base-list'>
-                                                {baseSteps.map((step, idx) => {
-                                                    const op = step.operation
-                                                    const thumb = thumbnails[op.operationId]
-                                                    const versionBg = getVersionColorHSL(op.versionId, versionColors, versions)
-                                                    return (
-                                                        <li
-                                                            key={op.operationId}
-                                                            className={`merge-step-card is-base ${inspectedOpId === op.operationId ? 'selected' : ''}`}
-                                                            onClick={() => setInspectedOpId(op.operationId)}
-                                                        >
-                                                            <LazyObservedBlock operationId={op.operationId} onVisible={requestThumbnail} className='merge-step-inner'>
-                                                                <span className='merge-step-num'>#{idx + 1}</span>
-                                                                <div className='merge-thumb-box small'>
-                                                                    {thumb ? (
-                                                                        <img className='merge-thumb-img' src={thumb} alt={`${op.type} preview`}/>
-                                                                    ) : (
-                                                                        <div className='merge-thumb-placeholder'>
-                                                                            <EditorOperationIcon type={op.type}/>
-                                                                        </div>
-                                                                    )}
-                                                                </div>
-                                                                <div className='merge-step-info'>
-                                                                    <div className='merge-option-row'>
-                                                                        <span className='version label' style={{ backgroundColor: versionBg }}>
-                                                                            {op.versionId || 'base'}
-                                                                        </span>
-                                                                        <span className='merge-op-type'>
-                                                                            <EditorOperationIcon type={op.type}/>
-                                                                            <span>{op.type}</span>
-                                                                        </span>
-                                                                        <UserPictureWidget userId={op.userId} class='icon small round'/>
-                                                                    </div>
-                                                                    <div className='merge-option-sub'>Base ancestor (locked)</div>
-                                                                </div>
-                                                            </LazyObservedBlock>
-                                                        </li>
-                                                    )
-                                                })}
-                                            </ol>
-                                        )}
-                                    </div>
-                                )}
-
-                                {branchStepsWithIndex.length === 0 ? (
-                                    <div className='merge-empty-state'>
-                                        <p>No diverging branch operations found between selected versions.</p>
-                                    </div>
-                                ) : (
-                                    <ol className='merge-steps-list'>
-                                        {branchStepsWithIndex.map(({ step, stepIndex }) => {
-                                            const op = step.operation
-                                            const thumb = thumbnails[op.operationId]
-                                            const versionBg = getVersionColorHSL(op.versionId, versionColors, versions)
-                                            const prevStep = stepIndex > 0 ? mergePlan.steps[stepIndex - 1] : undefined
-                                            const nextStep = stepIndex < mergePlan.steps.length - 1 ? mergePlan.steps[stepIndex + 1] : undefined
-                                            const canMoveEarlier = Boolean(
-                                                prevStep &&
-                                                !prevStep.isBase &&
-                                                (MOVE_INSIDE_VERSIONS || prevStep.sourceVersionId !== step.sourceVersionId)
-                                            )
-                                            const canMoveLater = Boolean(
-                                                nextStep &&
-                                                !nextStep.isBase &&
-                                                (MOVE_INSIDE_VERSIONS || nextStep.sourceVersionId !== step.sourceVersionId)
-                                            )
-
-                                            return (
-                                                <li
-                                                    key={op.operationId}
-                                                    className={`merge-step-card ${inspectedOpId === op.operationId ? 'selected' : ''} ${step.disabled ? 'disabled' : ''} ${step.isConflict ? 'has-conflict' : ''}`}
-                                                    onClick={() => setInspectedOpId(op.operationId)}
-                                                >
-                                                    <LazyObservedBlock operationId={op.operationId} onVisible={requestThumbnail} className='merge-step-inner'>
-                                                        <span className='merge-step-num'>#{stepIndex + 1}</span>
-                                                        <div className='merge-thumb-box'>
-                                                            {thumb ? (
-                                                                <img className='merge-thumb-img' src={thumb} alt={`${op.type} preview`}/>
-                                                            ) : (
-                                                                <div className='merge-thumb-placeholder'>
-                                                                    <EditorOperationIcon type={op.type}/>
-                                                                </div>
-                                                            )}
-                                                        </div>
-                                                        <div className='merge-step-info'>
-                                                            <div className='merge-option-row'>
-                                                                <span className='version label' style={{ backgroundColor: versionBg }}>
-                                                                    {op.versionId || 'merge'}
-                                                                </span>
-                                                                <span className='merge-op-type'>
-                                                                    <EditorOperationIcon type={op.type}/>
-                                                                    <span>{op.type}</span>
-                                                                </span>
-                                                                <UserPictureWidget userId={op.userId} class='icon small round'/>
-                                                                {step.isConflict && step.conflictId && (
-                                                                    <button
-                                                                        type='button'
-                                                                        className='merge-conflict-jump'
-                                                                        title='Jump to conflict resolution card'
-                                                                        onClick={event => {
-                                                                            event.stopPropagation()
-                                                                            setFocusedConflictId(step.conflictId)
-                                                                            setActiveTab('conflicts')
-                                                                        }}
-                                                                    >
-                                                                        <ConflictIcon/>
-                                                                        <span>Conflict</span>
-                                                                    </button>
-                                                                )}
-                                                            </div>
-                                                            <div className='merge-option-sub'>
-                                                                Parts: {op.getIds().join(', ') || 'none'}
-                                                            </div>
-                                                        </div>
-                                                        <div className='merge-step-actions' onClick={event => event.stopPropagation()}>
-                                                            <button
-                                                                type='button'
-                                                                className='button fill white editor-icon-btn'
-                                                                title='Move operation earlier'
-                                                                aria-label='Move operation earlier'
-                                                                disabled={!canMoveEarlier}
-                                                                onClick={() => handleMoveStep(stepIndex, stepIndex - 1)}
-                                                            >
-                                                                <ArrowUpIcon/>
-                                                            </button>
-                                                            <button
-                                                                type='button'
-                                                                className='button fill white editor-icon-btn'
-                                                                title='Move operation later'
-                                                                aria-label='Move operation later'
-                                                                disabled={!canMoveLater}
-                                                                onClick={() => handleMoveStep(stepIndex, stepIndex + 1)}
-                                                            >
-                                                                <ArrowDownIcon/>
-                                                            </button>
-                                                            <button
-                                                                type='button'
-                                                                className={`button ${step.disabled ? 'fill lightgray' : 'fill blue'} editor-icon-btn`}
-                                                                title={step.disabled ? 'Enable operation' : 'Disable operation'}
-                                                                aria-label={step.disabled ? 'Enable operation' : 'Disable operation'}
-                                                                aria-pressed={!step.disabled}
-                                                                onClick={() => handleToggleStep(step)}
-                                                            >
-                                                                {step.disabled ? <ShowIcon/> : <HideIcon/>}
-                                                            </button>
-                                                        </div>
-                                                    </LazyObservedBlock>
-                                                </li>
-                                            )
-                                        })}
-                                    </ol>
-                                )}
-                            </div>
+                            renderCompatibleAndStepsPanel(false)
                         ) : null}
                     </div>
                 </div>
@@ -1239,7 +1790,7 @@ export const ProductVersionMergeView: React.FC = () => {
                         <button
                             type='button'
                             className={`button ${isolateIn3D ? 'fill blue' : 'fill white'} editor-icon-btn`}
-                            title='Isolate selected conflict/step parts in 3D view'
+                            title='Isolate selected conflict/step bricks in 3D view'
                             aria-pressed={isolateIn3D}
                             onClick={() => setIsolateIn3D(prev => !prev)}
                         >
@@ -1258,21 +1809,89 @@ export const ProductVersionMergeView: React.FC = () => {
                     </div>
                 </div>
 
-                <EditorSaveModal
-                    isOpen={saveOpen}
-                    description={description}
-                    bump={bump}
-                    nextSemVer={nextSemVer}
-                    baseVersionLabel={baseVersionLabel}
-                    pendingOperationsCount={activeBranchCount}
-                    isSaving={isSaving}
-                    errorMessage={saveError}
-                    onDescriptionChange={setDescription}
-                    onBumpChange={setBump}
-                    onConfirmSave={handleConfirmSave}
-                    onCancel={() => setSaveOpen(false)}
-                />
+                <nav className='workbench-landscape-rail' aria-label='Merge workbench navigation'>
+                    <button
+                        type='button'
+                        className='workbench-rail-btn'
+                        title='Leave merge workbench'
+                        onClick={handleLeave}
+                    >
+                        <BackIcon/>
+                        <span>Back</span>
+                    </button>
+                    <button
+                        type='button'
+                        className={`workbench-rail-btn ${!guidedMode && activeTab === 'conflicts' ? 'active' : ''}`}
+                        title='Show merge conflicts'
+                        onClick={() => {
+                            setGuidedMode(false)
+                            setActiveTab('conflicts')
+                            if (hash === '#model') {
+                                void push('')
+                            }
+                        }}
+                    >
+                        <ConflictIcon/>
+                        <span>Conflicts</span>
+                    </button>
+                    <button
+                        type='button'
+                        className={`workbench-rail-btn ${guidedMode || activeTab === 'steps' ? 'active' : ''}`}
+                        title='Show compatible changes and guided 3-step mode'
+                        onClick={() => {
+                            if (activeTab === 'steps' && !guidedMode) {
+                                setGuidedMode(true)
+                            } else {
+                                setActiveTab('steps')
+                            }
+                            if (hash === '#model') {
+                                void push('')
+                            }
+                        }}
+                    >
+                        <HistoryIcon/>
+                        <span>Steps</span>
+                    </button>
+                    <button
+                        type='button'
+                        className={`workbench-rail-btn ${isolateIn3D ? 'active' : ''}`}
+                        title='Focus affected bricks in 3D view'
+                        onClick={() => setIsolateIn3D(prev => !prev)}
+                    >
+                        <ShowIcon/>
+                        <span>3D Focus</span>
+                    </button>
+                    <button
+                        type='button'
+                        className='workbench-rail-btn'
+                        title={saveGate.allowed ? 'Save merged version' : saveGate.statusLabel}
+                        disabled={isLoading || Boolean(loadError) || !mergePlan || !saveGate.allowed}
+                        onClick={() => {
+                            setSaveError(undefined)
+                            setSaveOpen(true)
+                        }}
+                    >
+                        <SaveIcon/>
+                        <span>Save</span>
+                    </button>
+                </nav>
             </main>
+
+            <EditorSaveModal
+                isOpen={saveOpen}
+                description={description}
+                bump={bump}
+                nextSemVer={nextSemVer}
+                baseVersionLabel={baseVersionLabel}
+                pendingOperationsCount={activeBranchCount}
+                isSaving={isSaving}
+                errorMessage={saveError}
+                onDescriptionChange={setDescription}
+                onBumpChange={setBump}
+                onConfirmSave={handleConfirmSave}
+                onCancel={() => setSaveOpen(false)}
+            />
+
             <ProductFooter items={footerItems}/>
         </>
     )

@@ -15,6 +15,7 @@ import {
     captureDeletedPartSnapshot,
     ColorOperation,
     CustomLDrawDocument,
+    CustomLDrawModel,
     DeleteOperation,
     disposeObjectResources,
     findEditableObjectById,
@@ -53,6 +54,7 @@ import {
     setPartSelectionHighlight,
     traversePartNodes
 } from '../../functions/partClone'
+import { getPlainPartLabel } from '../../functions/plainLabels'
 import { renderCleanPreviewBlob } from '../../functions/render'
 import { computeColor } from '../../functions/tree'
 import { useVersion } from '../../hooks/entity'
@@ -63,11 +65,23 @@ import { useFemSimulation } from '../../hooks/useFemSimulation'
 import { getMaterials, getObjectMaterialCode, LDRAW_LOADER, loadMaterials, parseLDrawModel } from '../../loaders/ldraw'
 import { ContextualSelectionBar } from '../editor/ContextualSelectionBar'
 import { EditorSaveModal } from '../editor/EditorSaveModal'
-import { EditorToolbar } from '../editor/EditorToolbar'
+import { EditorAutoSaveStatus, EditorToolbar } from '../editor/EditorToolbar'
 import { EditorDrawerTab, HistoryTreeDrawer } from '../editor/HistoryTreeDrawer'
 import { PartPaletteDrawer } from '../editor/PartPaletteDrawer'
-import { buildFemEditorSlotBundle } from '../editor/SimulationPanel'
-import { ChevronDownIcon, ChevronUpIcon, CloseIcon, ConflictIcon, HistoryIcon, PartIcon, TreeIcon } from '../icons/EditorIcons'
+import { buildFemEditorSlotBundle, FEM_SIMULATION_TAB_ID } from '../editor/SimulationPanel'
+import {
+    BackIcon,
+    ChevronDownIcon,
+    ChevronUpIcon,
+    CloseIcon,
+    ConflictIcon,
+    HistoryIcon,
+    PartIcon,
+    SaveIcon,
+    StabilityTestIcon,
+    TreeIcon,
+    VariantsIcon
+} from '../icons/EditorIcons'
 import { ModelView3D } from '../widgets/ModelView3D'
 
 export interface EditorSlotBridge {
@@ -116,7 +130,14 @@ type BottomSheetStage = 'peek' | 'half' | 'expanded'
 type CompactSheetTab = string
 
 const GRIDLOCK = new Vector3(20, 8, 20)
-const COMPACT_MEDIA_QUERY = '(max-width: 64em), (max-height: 32em) and (orientation: landscape)'
+const COMPACT_MEDIA_QUERY = '(max-width: 1023px), (max-height: 500px) and (orientation: landscape)'
+
+interface EditorDraftRecord {
+    savedAt: number
+    description: string
+    model: CustomLDrawModel
+    pendingCount: number
+}
 
 const TRANSPARENT_DRAG_IMAGE = (() => {
     if (typeof Image === 'undefined') {
@@ -414,6 +435,8 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     const [isSaving, setIsSaving] = React.useState<boolean>(false)
     const [saveError, setSaveError] = React.useState<string>()
     const [externalEditCount, setExternalEditCount] = React.useState<number>(0)
+    const [autoSaveStatus, setAutoSaveStatus] = React.useState<EditorAutoSaveStatus>('idle')
+    const [draftRecord, setDraftRecord] = React.useState<EditorDraftRecord | null>(null)
 
     // Imperative 3D Interaction Refs
     const modelRef = React.useRef<Group | undefined>(undefined)
@@ -598,12 +621,15 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         canRedo,
         pendingOperationsCount,
         revision,
+        branchedTimelines,
         initializeOperations,
         setBaseSnapshot,
         addOperations,
         undo,
         redo,
         jumpToOperation,
+        restoreBranchedTimeline,
+        dismissBranchedTimeline,
         setThumbnailsActive,
         buildDeltaPayload,
         bumpRevision
@@ -2330,7 +2356,8 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             const baseVersionIds = versionId !== 'new' ? [versionId] : []
             const { major, minor, patch } = computeNextSemVer(versions, version, bump)
             const versionTag = `${major}.${minor}.${patch}`
-            const data = { baseVersionIds, major, minor, patch, description }
+            const finalDescription = description.trim() || 'Build snapshot'
+            const data = { baseVersionIds, major, minor, patch, description: finalDescription }
 
             const ldrawModel = serializeCustomLDrawGroup(activeModel)
             const ldrawDelta = buildDeltaPayload(versionTag)
@@ -2344,6 +2371,13 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                 delta: deltaBlob,
                 image: imageBlob
             })
+            try {
+                localStorage.removeItem(draftKey)
+            } catch {
+                // ignore storage cleanup errors
+            }
+            setDraftRecord(null)
+            setAutoSaveStatus('idle')
             setContextVersion(newVers)
             await goBack()
         } catch (err) {
@@ -2473,23 +2507,188 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
 
     const visibleOpsCount = operations.filter(op => op.type !== 'select').length
     const totalPendingCount = pendingOperationsCount + externalEditCount
+    const draftKey = `caddrive_editor_draft_${productId}_${versionId}`
+
+    React.useEffect(() => {
+        if (isReadOnly) {
+            setDraftRecord(null)
+            return
+        }
+        try {
+            const raw = localStorage.getItem(draftKey)
+            if (!raw) {
+                setDraftRecord(null)
+                return
+            }
+            const parsed = JSON.parse(raw) as EditorDraftRecord
+            if (parsed && parsed.model && typeof parsed.savedAt === 'number') {
+                setDraftRecord(parsed)
+            } else {
+                setDraftRecord(null)
+            }
+        } catch {
+            setDraftRecord(null)
+        }
+    }, [draftKey, isReadOnly])
+
+    React.useEffect(() => {
+        if (isReadOnly || !model || totalPendingCount <= 0) {
+            return undefined
+        }
+        setAutoSaveStatus('saving')
+        const timerId = window.setTimeout(() => {
+            try {
+                const serialized = serializeCustomLDrawGroup(model)
+                const payload: EditorDraftRecord = {
+                    savedAt: Date.now(),
+                    description,
+                    model: serialized,
+                    pendingCount: totalPendingCount
+                }
+                localStorage.setItem(draftKey, JSON.stringify(payload))
+                setDraftRecord(null)
+                setAutoSaveStatus('saved')
+            } catch {
+                setAutoSaveStatus('idle')
+            }
+        }, 800)
+        return () => window.clearTimeout(timerId)
+    }, [description, draftKey, isReadOnly, model, modelRevision, totalPendingCount])
+
+    React.useEffect(() => {
+        if (isReadOnly || totalPendingCount <= 0) {
+            return undefined
+        }
+        const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+            event.preventDefault()
+            event.returnValue = ''
+        }
+        window.addEventListener('beforeunload', handleBeforeUnload)
+        return () => window.removeEventListener('beforeunload', handleBeforeUnload)
+    }, [isReadOnly, totalPendingCount])
+
+    const handleRestoreDraft = React.useCallback(async () => {
+        if (!draftRecord || !modelRef.current) {
+            return
+        }
+        const doc: CustomLDrawDocument = Array.isArray(draftRecord.model)
+            ? { version: 2, parts: draftRecord.model, submodels: [] }
+            : draftRecord.model
+        await applyDocument(doc, { resetCamera: false, markModified: true })
+        if (draftRecord.description && !description.trim()) {
+            setDescription(draftRecord.description)
+        }
+        setDraftRecord(null)
+        setAutoSaveStatus('restored')
+    }, [applyDocument, description, draftRecord])
+
+    const handleDismissDraft = React.useCallback(() => {
+        setDraftRecord(null)
+        try {
+            localStorage.removeItem(draftKey)
+        } catch {
+            // ignore storage errors
+        }
+    }, [draftKey])
+
+    const handleAbort = React.useCallback(() => {
+        if (!isReadOnly && totalPendingCount > 0) {
+            if (!window.confirm('You have unsaved changes. Leave the 3D editor anyway?')) {
+                return
+            }
+        }
+        void goBack()
+    }, [goBack, isReadOnly, totalPendingCount])
+
     const baseVersionLabel = version ? `${version.major}.${version.minor}.${version.patch}` : undefined
-    const selectedLabel = selection.part?.name ? selection.part.name.replace(/\.dat$/i, '') : undefined
+    const selectedLabel = selection.part?.name ? getPlainPartLabel(selection.part.name) : undefined
 
     const activePaletteState = isCompactLayout ? sheetStage !== 'peek' && sheetTab === 'parts' : isPaletteOpen
     const activeHistoryState = isCompactLayout
         ? sheetStage !== 'peek' && (sheetTab === 'history' || sheetTab === 'tree')
         : isHistoryOpen && (historyTab === 'history' || historyTab === 'tree')
+    const hasVariantsTab = resolvedHistoryTabs.some(tab => tab.id === 'variants')
+    const hasSimulationTab = resolvedHistoryTabs.some(tab => tab.id === FEM_SIMULATION_TAB_ID)
 
     return (
         <main className='view product-version-editor' onKeyDown={onKeyDown}>
             <div className={`editor-workbench ${isCompactLayout ? `compact sheet-${sheetStage}` : 'desktop'}`}>
+                <nav className='editor-landscape-rail' aria-label='Quick editor tools'>
+                    <button
+                        type='button'
+                        className='editor-rail-btn'
+                        title='Leave editor'
+                        onClick={handleAbort}
+                    >
+                        <BackIcon/>
+                        <span>Back</span>
+                    </button>
+                    <button
+                        type='button'
+                        className={`editor-rail-btn ${activePaletteState ? 'active' : ''}`}
+                        title='Toggle bricks palette'
+                        aria-pressed={activePaletteState}
+                        onClick={handleTogglePalette}
+                    >
+                        <PartIcon/>
+                        <span>Bricks</span>
+                    </button>
+                    <button
+                        type='button'
+                        className={`editor-rail-btn ${activeHistoryState ? 'active' : ''}`}
+                        title='Toggle steps & parts'
+                        aria-pressed={activeHistoryState}
+                        onClick={handleToggleHistory}
+                    >
+                        <HistoryIcon/>
+                        <span>Steps</span>
+                    </button>
+                    {hasVariantsTab && (
+                        <button
+                            type='button'
+                            className={`editor-rail-btn ${activeInspectorTab === 'variants' ? 'active' : ''}`}
+                            title='Mix & Match Variants'
+                            aria-pressed={activeInspectorTab === 'variants'}
+                            onClick={() => toggleInspectorTab('variants')}
+                        >
+                            <VariantsIcon/>
+                            <span>Variants</span>
+                        </button>
+                    )}
+                    {hasSimulationTab && (
+                        <button
+                            type='button'
+                            className={`editor-rail-btn ${activeInspectorTab === FEM_SIMULATION_TAB_ID ? 'active' : ''}`}
+                            title='Will it hold? Strength test'
+                            aria-pressed={activeInspectorTab === FEM_SIMULATION_TAB_ID}
+                            onClick={() => toggleInspectorTab(FEM_SIMULATION_TAB_ID)}
+                        >
+                            <StabilityTestIcon/>
+                            <span>Test</span>
+                        </button>
+                    )}
+                    <button
+                        type='button'
+                        className='editor-rail-btn rail-save'
+                        title={isReadOnly ? 'Sign in with edit permission to save' : 'Save build snapshot'}
+                        disabled={isReadOnly}
+                        onClick={() => {
+                            setSaveError(undefined)
+                            setSaveOpen(true)
+                        }}
+                    >
+                        <SaveIcon/>
+                        <span>Save</span>
+                    </button>
+                </nav>
+
                 <EditorToolbar
                     canUndo={canUndo}
                     canRedo={canRedo}
                     canSave={!isReadOnly}
                     gridHeight={gridHeight}
                     pendingCount={totalPendingCount}
+                    autoSaveStatus={autoSaveStatus}
                     activePlacementBlock={activePlacementBlock}
                     isPaletteOpen={activePaletteState}
                     isHistoryOpen={activeHistoryState}
@@ -2497,9 +2696,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                         setSaveError(undefined)
                         setSaveOpen(true)
                     }}
-                    onAbort={() => {
-                        void goBack()
-                    }}
+                    onAbort={handleAbort}
                     onUndo={() => {
                         void handleUndo()
                     }}
@@ -2534,6 +2731,31 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                             ) : (
                                 <span>Read-only preview — Manager or engineer membership is required to edit this product.</span>
                             )}
+                        </div>
+                    )}
+                    {!isReadOnly && draftRecord && (
+                        <div className='editor-draft-banner' role='status'>
+                            <span>
+                                Unsaved local draft found ({draftRecord.pendingCount} change{draftRecord.pendingCount === 1 ? '' : 's'}).
+                            </span>
+                            <div className='editor-draft-actions'>
+                                <button
+                                    type='button'
+                                    className='button fill blue editor-draft-btn'
+                                    onClick={() => {
+                                        void handleRestoreDraft()
+                                    }}
+                                >
+                                    Restore Draft
+                                </button>
+                                <button
+                                    type='button'
+                                    className='button stroke gray editor-draft-btn'
+                                    onClick={handleDismissDraft}
+                                >
+                                    Dismiss
+                                </button>
+                            </div>
                         </div>
                     )}
                     <div className='model editor-stage'>
@@ -2624,6 +2846,11 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                                     selectedGraphPaths={selectedGraphPaths}
                                     onSelectGraphObject={onSelectGraphObject}
                                     extraTabs={resolvedHistoryTabs}
+                                    branchedTimelines={branchedTimelines}
+                                    onRestoreBranch={id => {
+                                        void restoreBranchedTimeline(id)
+                                    }}
+                                    onDismissBranch={dismissBranchedTimeline}
                                 />
 
                                 <PartPaletteDrawer
@@ -2767,6 +2994,11 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                                                 selectedGraphPaths={selectedGraphPaths}
                                                 onSelectGraphObject={onSelectGraphObject}
                                                 extraTabs={resolvedHistoryTabs}
+                                                branchedTimelines={branchedTimelines}
+                                                onRestoreBranch={id => {
+                                                    void restoreBranchedTimeline(id)
+                                                }}
+                                                onDismissBranch={dismissBranchedTimeline}
                                             />
                                         )}
                                     </div>

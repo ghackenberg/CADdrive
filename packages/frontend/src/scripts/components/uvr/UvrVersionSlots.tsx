@@ -22,19 +22,19 @@ export const ProductVersionWithUvr: React.FC = () => {
 
         if (summary.is150Percent) {
             const variantLabel = summary.variantNames.length > 0
-                ? `Configured variants: ${summary.variantNames.join(', ')}`
-                : 'Configured variants'
+                ? `Configured designs: ${summary.variantNames.join(', ')}`
+                : 'Configured product designs'
             return (
                 <>
-                    <span className='badge blue' title='Three-Tier UVR 150% Product Line'>150% UVR</span>
+                    <span className='badge blue' title='Configurable product family with mix-and-match options'>Product Family</span>
                     {summary.variantCount > 0 && (
                         <span className='badge' title={variantLabel}>
-                            {summary.variantCount} variant{summary.variantCount === 1 ? '' : 's'}
+                            {summary.variantCount} Variant{summary.variantCount === 1 ? '' : 's'}
                         </span>
                     )}
                     {summary.invalidVariantCount > 0 && (
-                        <span className='badge red' title='One or more configured variants violate constraints'>
-                            {summary.invalidVariantCount} invalid
+                        <span className='badge red' title='One or more configured designs need a rule fix'>
+                            {summary.invalidVariantCount} Needs Fix
                         </span>
                     )}
                 </>
@@ -42,7 +42,7 @@ export const ProductVersionWithUvr: React.FC = () => {
         }
 
         return (
-            <span className='badge green' title='Derived 100% UVR variant'>100% UVR</span>
+            <span className='badge green' title='Ready-to-build finished design'>Ready Design</span>
         )
     }, [summaries])
 
@@ -52,23 +52,25 @@ export const ProductVersionWithUvr: React.FC = () => {
         }
         const summary = summaries[version.versionId]
         const title = summary?.isUvr
-            ? 'Configure & derive variants (UVR)'
-            : 'Open Variant Studio (UVR)'
+            ? 'Configure & mix ready-made designs'
+            : 'Open Variant Studio'
         return (
             <NavLink
                 title={title}
                 aria-label={title}
-                className={summary?.isUvr ? 'uvr-active-action' : undefined}
+                className={`version-action-btn ${summary?.isUvr ? 'uvr-active-action' : ''}`.trim()}
                 to={`/products/${productId}/versions/${version.versionId}/variants`}
                 onClick={event => event.stopPropagation()}
             >
                 <VariantsIcon/>
+                <span>Variants</span>
             </NavLink>
         )
     }, [productId, summaries])
 
     return (
         <ProductVersionView
+            uvrSummaries={summaries}
             renderVersionBadges={renderVersionBadges}
             versionExtraActions={versionExtraActions}
         />

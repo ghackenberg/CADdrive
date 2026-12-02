@@ -12,6 +12,7 @@ import { parseFreeCADModel } from 'productboard-freecad'
 import { LoadingView } from './Loading'
 import { UserContext } from '../../contexts/User'
 import { VersionContext } from '../../contexts/Version'
+import { deriveIdeaPathLabel } from '../../functions/plainLabels'
 import { render } from '../../functions/render'
 import { useProduct, useVersion } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
@@ -202,6 +203,13 @@ export const ProductVersionSettingView = () => {
         return () => { exec = false }
     }, [group, loaded, total])
 
+    const dependentVersions = React.useMemo(() => {
+        if (!versions || !versionId || versionId === 'new') {
+            return []
+        }
+        return versions.filter(v => v.versionId !== versionId && (v.baseVersionIds || []).includes(versionId))
+    }, [versions, versionId])
+
     // FUNCTIONS
 
     async function onChange(event: ChangeEvent<HTMLInputElement>) {
@@ -236,7 +244,17 @@ export const ProductVersionSettingView = () => {
 
     async function onClick(event: React.MouseEvent<HTMLButtonElement>) {
         event.preventDefault()
-        if (confirm('Are you sure?')) {
+        const label = version ? `v${version.major}.${version.minor}.${version.patch}` : 'this build'
+        let warningMsg = `Delete ${label}? This build and its files will be permanently removed.`
+        if (dependentVersions.length > 0 && versions) {
+            const depList = dependentVersions
+                .slice(0, 4)
+                .map(dep => `v${dep.major}.${dep.minor}.${dep.patch} (${deriveIdeaPathLabel(dep, versions)})`)
+                .join(', ')
+            const suffix = dependentVersions.length > 4 ? ` +${dependentVersions.length - 4} more` : ''
+            warningMsg = `Warning: ${dependentVersions.length} dependent build${dependentVersions.length === 1 ? '' : 's'} / idea path${dependentVersions.length === 1 ? '' : 's'} build on ${label}: ${depList}${suffix}.\n\nDeleting ${label} will break that history link. Delete anyway?`
+        }
+        if (confirm(warningMsg)) {
             await VersionClient.deleteVersion(productId, versionId)
             const filtered = versions && versions.filter(version => version.versionId != versionId)
             if (filtered && filtered.length > 0) {
@@ -315,6 +333,31 @@ export const ProductVersionSettingView = () => {
                                             )
                                         )}
                                     </GenericInput>
+                                    {versionId !== 'new' && dependentVersions.length > 0 && (
+                                        <div
+                                            role='alert'
+                                            style={{
+                                                margin: '0.75rem 0',
+                                                padding: '0.75rem 0.9rem',
+                                                borderRadius: '0.55rem',
+                                                border: '1px solid #fca5a5',
+                                                background: '#fef2f2',
+                                                color: '#991b1b',
+                                                fontSize: '0.88rem',
+                                                lineHeight: 1.45
+                                            }}
+                                        >
+                                            <strong>
+                                                {dependentVersions.length} dependent build{dependentVersions.length === 1 ? '' : 's'} / idea path{dependentVersions.length === 1 ? '' : 's'} rely on this build:
+                                            </strong>{' '}
+                                            {dependentVersions
+                                                .slice(0, 4)
+                                                .map(dep => `v${dep.major}.${dep.minor}.${dep.patch} (${deriveIdeaPathLabel(dep, versions)}${dep.description ? `: ${dep.description}` : ''})`)
+                                                .join(' · ')}
+                                            {dependentVersions.length > 4 ? ` (+${dependentVersions.length - 4} more)` : ''}
+                                            . Deleting this build removes a parent from their history.
+                                        </div>
+                                    )}
                                     {contextUser ? (
                                         contextUser.admin || members.filter(member => member.userId == contextUser.userId && member.role != 'customer').length == 1 ? (
                                             <>
@@ -354,7 +397,7 @@ export const ProductVersionSettingView = () => {
 
                                                     <ModelView3D model={group} update={update}/>
 
-                                                    {loaded != total && (
+                                                    {loaded != total && total > 0 && (
                                                         <div className='progress_bar'>
                                                             <div className='indicator' style={{width: `${Math.floor(loaded / total * 100)}%`}}></div>
                                                             <div className='text'>{Math.floor(loaded / total * 100)}%</div>
@@ -387,7 +430,7 @@ export const ProductVersionSettingView = () => {
 
                                                     <ModelView3D model={group} update={update}/>
 
-                                                    {loaded != total && (
+                                                    {loaded != total && total > 0 && (
                                                         <div className='progress_bar'>
                                                             <div className='indicator' style={{width: `${Math.floor(loaded / total * 100)}%`}}></div>
                                                             <div className='text'>{Math.floor(loaded / total * 100)}%</div>

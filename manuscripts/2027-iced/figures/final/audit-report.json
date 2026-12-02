@@ -1,0 +1,492 @@
+{
+  "baseUrl": "https://caddrive-dev.web.app",
+  "results": [
+    {
+      "scenario": "editor",
+      "file": "editor-desktop.png",
+      "viewport": "desktop",
+      "overflowX": 0,
+      "topbarOverflow": 0,
+      "topHeaderHeight": 56,
+      "railVisible": false,
+      "canvasRect": {
+        "w": 1440,
+        "h": 678
+      },
+      "clippedCount": 0,
+      "clipped": [],
+      "smallTargetsCount": 0,
+      "smallTargets": [],
+      "jargonMatches": []
+    },
+    {
+      "scenario": "editor",
+      "file": "editor-mobile-portrait.png",
+      "viewport": "mobile-portrait",
+      "overflowX": 0,
+      "topbarOverflow": 384,
+      "topHeaderHeight": 44,
+      "railVisible": false,
+      "canvasRect": {
+        "w": 390,
+        "h": 655
+      },
+      "clippedCount": 0,
+      "clipped": [],
+      "smallTargetsCount": 0,
+      "smallTargets": [],
+      "jargonMatches": []
+    },
+    {
+      "scenario": "editor",
+      "file": "editor-mobile-landscape.png",
+      "viewport": "mobile-landscape",
+      "overflowX": 0,
+      "topbarOverflow": 32,
+      "topHeaderHeight": 0,
+      "railVisible": true,
+      "canvasRect": {
+        "w": 784,
+        "h": 390
+      },
+      "clippedCount": 0,
+      "clipped": [],
+      "smallTargetsCount": 0,
+      "smallTargets": [],
+      "jargonMatches": []
+    },
+    {
+      "scenario": "editor-palette",
+      "file": "editor-palette-desktop.png",
+      "viewport": "desktop",
+      "overflowX": 0,
+      "topbarOverflow": 0,
+      "topHeaderHeight": 56,
+      "railVisible": false,
+      "canvasRect": {
+        "w": 1440,
+        "h": 678
+      },
+      "clippedCount": 0,
+      "clipped": [],
+      "smallTargetsCount": 0,
+      "smallTargets": [],
+      "jargonMatches": []
+    },
+    {
+      "scenario": "editor-palette",
+      "file": "editor-palette-mobile-portrait.png",
+      "viewport": "mobile-portrait",
+      "overflowX": 0,
+      "topbarOverflow": 384,
+      "topHeaderHeight": 44,
+      "railVisible": false,
+      "canvasRect": {
+        "w": 390,
+        "h": 655
+      },
+      "clippedCount": 0,
+      "clipped": [],
+      "smallTargetsCount": 0,
+      "smallTargets": [],
+      "jargonMatches": []
+    },
+    {
+      "scenario": "editor-palette",
+      "file": "editor-palette-mobile-landscape.png",
+      "viewport": "mobile-landscape",
+      "overflowX": 0,
+      "topbarOverflow": 376,
+      "topHeaderHeight": 0,
+      "railVisible": true,
+      "canvasRect": {
+        "w": 784,
+        "h": 390
+      },
+      "clippedCount": 0,
+      "clipped": [],
+      "smallTargetsCount": 0,
+      "smallTargets": [],
+      "jargonMatches": []
+    },
+    {
+      "scenario": "editor-sim",
+      "file": "editor-sim-desktop.png",
+      "viewport": "desktop",
+      "overflowX": 0,
+      "topbarOverflow": 0,
+      "topHeaderHeight": 56,
+      "railVisible": false,
+      "canvasRect": {
+        "w": 1440,
+        "h": 678
+      },
+      "clippedCount": 0,
+      "clipped": [],
+      "smallTargetsCount": 0,
+      "smallTargets": [],
+      "jargonMatches": []
+    },
+    {
+      "scenario": "editor-sim",
+      "file": "editor-sim-mobile-portrait.png",
+      "viewport": "mobile-portrait",
+      "overflowX": 0,
+      "topbarOverflow": 390,
+      "topHeaderHeight": 44,
+      "railVisible": false,
+      "canvasRect": {
+        "w": 390,
+        "h": 655
+      },
+      "clippedCount": 0,
+      "clipped": [],
+      "smallTargetsCount": 0,
+      "smallTargets": [],
+      "jargonMatches": []
+    },
+    {
+      "scenario": "editor-sim",
+      "file": "editor-sim-mobile-landscape.png",
+      "viewport": "mobile-landscape",
+      "overflowX": 0,
+      "topbarOverflow": 385,
+      "topHeaderHeight": 0,
+      "railVisible": true,
+      "canvasRect": {
+        "w": 784,
+        "h": 390
+      },
+      "clippedCount": 0,
+      "clipped": [],
+      "smallTargetsCount": 0,
+      "smallTargets": [],
+      "jargonMatches": []
+    },
+    {
+      "scenario": "versions",
+      "file": "versions-desktop.png",
+      "viewport": "desktop",
+      "overflowX": 0,
+      "topbarOverflow": 0,
+      "topHeaderHeight": 56,
+      "railVisible": false,
+      "canvasRect": {
+        "w": 640,
+        "h": 726
+      },
+      "clippedCount": 0,
+      "clipped": [],
+      "smallTargetsCount": 0,
+      "smallTargets": [],
+      "jargonMatches": []
+    },
+    {
+      "scenario": "versions",
+      "file": "versions-mobile-portrait.png",
+      "viewport": "mobile-portrait",
+      "overflowX": 0,
+      "topbarOverflow": 0,
+      "topHeaderHeight": 44,
+      "railVisible": false,
+      "canvasRect": {
+        "w": 390,
+        "h": 338
+      },
+      "clippedCount": 0,
+      "clipped": [],
+      "smallTargetsCount": 0,
+      "smallTargets": [],
+      "jargonMatches": []
+    },
+    {
+      "scenario": "versions",
+      "file": "versions-mobile-landscape.png",
+      "viewport": "mobile-landscape",
+      "overflowX": 0,
+      "topbarOverflow": 0,
+      "topHeaderHeight": 0,
+      "railVisible": true,
+      "canvasRect": {
+        "w": 479,
+        "h": 390
+      },
+      "clippedCount": 0,
+      "clipped": [],
+      "smallTargetsCount": 0,
+      "smallTargets": [],
+      "jargonMatches": []
+    },
+    {
+      "scenario": "versions-compare",
+      "file": "versions-compare-desktop.png",
+      "viewport": "desktop",
+      "overflowX": 0,
+      "topbarOverflow": 0,
+      "topHeaderHeight": 56,
+      "railVisible": false,
+      "canvasRect": {
+        "w": 640,
+        "h": 726
+      },
+      "clippedCount": 0,
+      "clipped": [],
+      "smallTargetsCount": 0,
+      "smallTargets": [],
+      "jargonMatches": []
+    },
+    {
+      "scenario": "versions-compare",
+      "file": "versions-compare-mobile-portrait.png",
+      "viewport": "mobile-portrait",
+      "overflowX": 0,
+      "topbarOverflow": 0,
+      "topHeaderHeight": 44,
+      "railVisible": false,
+      "canvasRect": {
+        "w": 390,
+        "h": 338
+      },
+      "clippedCount": 0,
+      "clipped": [],
+      "smallTargetsCount": 0,
+      "smallTargets": [],
+      "jargonMatches": []
+    },
+    {
+      "scenario": "versions-compare",
+      "file": "versions-compare-mobile-landscape.png",
+      "viewport": "mobile-landscape",
+      "overflowX": 0,
+      "topbarOverflow": 0,
+      "topHeaderHeight": 0,
+      "railVisible": true,
+      "canvasRect": {
+        "w": 479,
+        "h": 390
+      },
+      "clippedCount": 0,
+      "clipped": [],
+      "smallTargetsCount": 0,
+      "smallTargets": [],
+      "jargonMatches": []
+    },
+    {
+      "scenario": "variants-uvr",
+      "file": "variants-uvr-desktop.png",
+      "viewport": "desktop",
+      "overflowX": 0,
+      "topbarOverflow": 0,
+      "topHeaderHeight": 56,
+      "railVisible": false,
+      "canvasRect": {
+        "w": 805,
+        "h": 726
+      },
+      "clippedCount": 0,
+      "clipped": [],
+      "smallTargetsCount": 0,
+      "smallTargets": [],
+      "jargonMatches": []
+    },
+    {
+      "scenario": "variants-uvr",
+      "file": "variants-uvr-mobile-portrait.png",
+      "viewport": "mobile-portrait",
+      "overflowX": 0,
+      "topbarOverflow": 0,
+      "topHeaderHeight": 44,
+      "railVisible": false,
+      "canvasRect": {
+        "w": 390,
+        "h": 338
+      },
+      "clippedCount": 0,
+      "clipped": [],
+      "smallTargetsCount": 0,
+      "smallTargets": [],
+      "jargonMatches": []
+    },
+    {
+      "scenario": "variants-uvr",
+      "file": "variants-uvr-mobile-landscape.png",
+      "viewport": "mobile-landscape",
+      "overflowX": 0,
+      "topbarOverflow": 0,
+      "topHeaderHeight": 0,
+      "railVisible": true,
+      "canvasRect": {
+        "w": 479,
+        "h": 390
+      },
+      "clippedCount": 0,
+      "clipped": [],
+      "smallTargetsCount": 0,
+      "smallTargets": [],
+      "jargonMatches": []
+    },
+    {
+      "scenario": "variants-ghost",
+      "file": "variants-ghost-desktop.png",
+      "viewport": "desktop",
+      "overflowX": 0,
+      "topbarOverflow": 0,
+      "topHeaderHeight": 56,
+      "railVisible": false,
+      "canvasRect": {
+        "w": 805,
+        "h": 726
+      },
+      "clippedCount": 0,
+      "clipped": [],
+      "smallTargetsCount": 0,
+      "smallTargets": [],
+      "jargonMatches": []
+    },
+    {
+      "scenario": "variants-ghost",
+      "file": "variants-ghost-mobile-portrait.png",
+      "viewport": "mobile-portrait",
+      "overflowX": 0,
+      "topbarOverflow": 0,
+      "topHeaderHeight": 44,
+      "railVisible": false,
+      "canvasRect": {
+        "w": 390,
+        "h": 338
+      },
+      "clippedCount": 0,
+      "clipped": [],
+      "smallTargetsCount": 0,
+      "smallTargets": [],
+      "jargonMatches": []
+    },
+    {
+      "scenario": "variants-ghost",
+      "file": "variants-ghost-mobile-landscape.png",
+      "viewport": "mobile-landscape",
+      "overflowX": 0,
+      "topbarOverflow": 0,
+      "topHeaderHeight": 0,
+      "railVisible": true,
+      "canvasRect": {
+        "w": 479,
+        "h": 390
+      },
+      "clippedCount": 0,
+      "clipped": [],
+      "smallTargetsCount": 0,
+      "smallTargets": [],
+      "jargonMatches": []
+    },
+    {
+      "scenario": "merge",
+      "file": "merge-desktop.png",
+      "viewport": "desktop",
+      "overflowX": 0,
+      "topbarOverflow": 0,
+      "topHeaderHeight": 56,
+      "railVisible": false,
+      "canvasRect": {
+        "w": 805,
+        "h": 726
+      },
+      "clippedCount": 0,
+      "clipped": [],
+      "smallTargetsCount": 0,
+      "smallTargets": [],
+      "jargonMatches": []
+    },
+    {
+      "scenario": "merge",
+      "file": "merge-mobile-portrait.png",
+      "viewport": "mobile-portrait",
+      "overflowX": 0,
+      "topbarOverflow": 0,
+      "topHeaderHeight": 44,
+      "railVisible": false,
+      "canvasRect": {
+        "w": 390,
+        "h": 338
+      },
+      "clippedCount": 0,
+      "clipped": [],
+      "smallTargetsCount": 0,
+      "smallTargets": [],
+      "jargonMatches": []
+    },
+    {
+      "scenario": "merge",
+      "file": "merge-mobile-landscape.png",
+      "viewport": "mobile-landscape",
+      "overflowX": 0,
+      "topbarOverflow": 0,
+      "topHeaderHeight": 0,
+      "railVisible": true,
+      "canvasRect": {
+        "w": 479,
+        "h": 390
+      },
+      "clippedCount": 0,
+      "clipped": [],
+      "smallTargetsCount": 0,
+      "smallTargets": [],
+      "jargonMatches": []
+    },
+    {
+      "scenario": "merge-guided",
+      "file": "merge-guided-desktop.png",
+      "viewport": "desktop",
+      "overflowX": 0,
+      "topbarOverflow": 0,
+      "topHeaderHeight": 56,
+      "railVisible": false,
+      "canvasRect": {
+        "w": 805,
+        "h": 726
+      },
+      "clippedCount": 0,
+      "clipped": [],
+      "smallTargetsCount": 0,
+      "smallTargets": [],
+      "jargonMatches": []
+    },
+    {
+      "scenario": "merge-guided",
+      "file": "merge-guided-mobile-portrait.png",
+      "viewport": "mobile-portrait",
+      "overflowX": 0,
+      "topbarOverflow": 0,
+      "topHeaderHeight": 44,
+      "railVisible": false,
+      "canvasRect": {
+        "w": 390,
+        "h": 338
+      },
+      "clippedCount": 0,
+      "clipped": [],
+      "smallTargetsCount": 0,
+      "smallTargets": [],
+      "jargonMatches": []
+    },
+    {
+      "scenario": "merge-guided",
+      "file": "merge-guided-mobile-landscape.png",
+      "viewport": "mobile-landscape",
+      "overflowX": 0,
+      "topbarOverflow": 0,
+      "topHeaderHeight": 0,
+      "railVisible": true,
+      "canvasRect": {
+        "w": 479,
+        "h": 390
+      },
+      "clippedCount": 0,
+      "clipped": [],
+      "smallTargetsCount": 0,
+      "smallTargets": [],
+      "jargonMatches": []
+    }
+  ],
+  "errors": []
+}

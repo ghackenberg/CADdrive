@@ -105,42 +105,42 @@ const Root = () => {
                     then(() => push(`/products/${products6[1]}/${products6[2]}`)).
                     then(() => push(`/products/${products6[1]}/${products6[2]}/${products6[3]}/${products6[4]}`)).
                     then(() => push(`/products/${products6[1]}/${products6[2]}/${products6[3]}/${products6[4]}/${products6[5]}/comments`)).
-                    then(() => push(`/products/${products6[1]}/${products6[2]}/${products6[3]}/${products6[4]}/${products6[5]}/${products6[6]}`)).
+                    then(() => push(`/products/${products6[1]}/${products6[2]}/${products6[3]}/${products6[4]}/${products6[5]}/${products6[6]}${search}${hash}`)).
                     then(() => setInitialized(true))
             } else {
                 replace('/products').
                     then(() => push(`/products/${products6[1]}/${products6[2]}`)).
                     then(() => push(`/products/${products6[1]}/${products6[2]}/${products6[3]}/${products6[4]}`)).
-                    then(() => push(`/products/${products6[1]}/${products6[2]}/${products6[3]}/${products6[4]}/${products6[5]}/${products6[6]}`)).
+                    then(() => push(`/products/${products6[1]}/${products6[2]}/${products6[3]}/${products6[4]}/${products6[5]}/${products6[6]}${search}${hash}`)).
                     then(() => setInitialized(true))
             }
         } else if (products5) {
             replace('/products').
                 then(() => push(`/products/${products5[1]}/${products5[2]}`)).
                 then(() => push(`/products/${products5[1]}/${products5[2]}/${products5[3]}/${products5[4]}`)).
-                then(() => push(`/products/${products5[1]}/${products5[2]}/${products5[3]}/${products5[4]}/${products5[5]}`)).
+                then(() => push(`/products/${products5[1]}/${products5[2]}/${products5[3]}/${products5[4]}/${products5[5]}${search}${hash}`)).
                 then(() => setInitialized(true))
         } else if (products4) {
             if (products4[2] == 'issues' && products4[3] != 'new' && products4[4] == 'settings') {
                 replace('/products').
                     then(() => push(`/products/${products4[1]}/${products4[2]}`)).
                     then(() => push(`/products/${products4[1]}/${products4[2]}/${products4[3]}/comments`)).
-                    then(() => push(`/products/${products4[1]}/${products4[2]}/${products4[3]}/${products4[4]}`)).
+                    then(() => push(`/products/${products4[1]}/${products4[2]}/${products4[3]}/${products4[4]}${search}${hash}`)).
                     then(() => setInitialized(true))
             } else {
                 replace('/products').
                     then(() => push(`/products/${products4[1]}/${products4[2]}`)).
-                    then(() => push(`/products/${products4[1]}/${products4[2]}/${products4[3]}/${products4[4]}`)).
+                    then(() => push(`/products/${products4[1]}/${products4[2]}/${products4[3]}/${products4[4]}${search}${hash}`)).
                     then(() => setInitialized(true))
             }
         } else if (products3) {
             replace('/products').
                 then(() => push(`/products/${products3[1]}/${products3[2]}`)).
-                then(() => push(`/products/${products3[1]}/${products3[2]}/${products3[3]}`)).
+                then(() => push(`/products/${products3[1]}/${products3[2]}/${products3[3]}${search}${hash}`)).
                 then(() => setInitialized(true))
         } else if (products2) {
             replace('/products').
-                then(() => push(`/products/${products2[1]}/${products2[2]}`)).
+                then(() => push(`/products/${products2[1]}/${products2[2]}${search}${hash}`)).
                 then(() => setInitialized(true))
         } else if (products1) {
             replace('/products').

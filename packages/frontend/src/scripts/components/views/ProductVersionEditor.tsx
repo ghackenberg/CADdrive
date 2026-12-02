@@ -2501,16 +2501,13 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     }
 
     const isAllowedModel = versionId === 'new' || (version && (version.modelType === 'ldr' || version.modelType === 'mpd' || version.modelType === 'ldraw-model'))
-    if (!isAllowedModel) {
-        return <LoadingView/>
-    }
 
     const visibleOpsCount = operations.filter(op => op.type !== 'select').length
     const totalPendingCount = pendingOperationsCount + externalEditCount
     const draftKey = `caddrive_editor_draft_${productId}_${versionId}`
 
     React.useEffect(() => {
-        if (isReadOnly) {
+        if (!isAllowedModel || isReadOnly) {
             setDraftRecord(null)
             return
         }
@@ -2529,10 +2526,10 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         } catch {
             setDraftRecord(null)
         }
-    }, [draftKey, isReadOnly])
+    }, [draftKey, isAllowedModel, isReadOnly])
 
     React.useEffect(() => {
-        if (isReadOnly || !model || totalPendingCount <= 0) {
+        if (!isAllowedModel || isReadOnly || !model || totalPendingCount <= 0) {
             return undefined
         }
         setAutoSaveStatus('saving')
@@ -2553,10 +2550,10 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             }
         }, 800)
         return () => window.clearTimeout(timerId)
-    }, [description, draftKey, isReadOnly, model, modelRevision, totalPendingCount])
+    }, [description, draftKey, isAllowedModel, isReadOnly, model, modelRevision, totalPendingCount])
 
     React.useEffect(() => {
-        if (isReadOnly || totalPendingCount <= 0) {
+        if (!isAllowedModel || isReadOnly || totalPendingCount <= 0) {
             return undefined
         }
         const handleBeforeUnload = (event: BeforeUnloadEvent) => {
@@ -2565,7 +2562,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         }
         window.addEventListener('beforeunload', handleBeforeUnload)
         return () => window.removeEventListener('beforeunload', handleBeforeUnload)
-    }, [isReadOnly, totalPendingCount])
+    }, [isAllowedModel, isReadOnly, totalPendingCount])
 
     const handleRestoreDraft = React.useCallback(async () => {
         if (!draftRecord || !modelRef.current) {
@@ -2599,6 +2596,10 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         }
         void goBack()
     }, [goBack, isReadOnly, totalPendingCount])
+
+    if (!isAllowedModel) {
+        return <LoadingView/>
+    }
 
     const baseVersionLabel = version ? `${version.major}.${version.minor}.${version.patch}` : undefined
     const selectedLabel = selection.part?.name ? getPlainPartLabel(selection.part.name) : undefined

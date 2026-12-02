@@ -363,6 +363,28 @@ main.view.product-version .version-hud-close {
         gap: 0.3rem;
         font-size: 0.72rem;
     }
+
+    main.view.product-version .version-hud-close {
+        width: 2.75rem;
+        height: 2.75rem;
+        min-width: 44px;
+        min-height: 44px;
+    }
+
+    main.view.product-version .version-stage-pane div.widget.file_view_3d > div.widget.model_view_3d {
+        right: 0;
+    }
+
+    main.view.product-version .version-stage-pane div.widget.file_view_3d > div.progress_bar {
+        right: 1em;
+    }
+
+    main.view.product-version .version-stage-pane div.widget.file_view_3d > a {
+        display: block;
+        width: 2.75rem;
+        height: 2.75rem;
+        border-radius: 1.375rem;
+    }
 }
 
 @media screen and (max-width: 639px) {
@@ -405,6 +427,28 @@ main.view.product-version .version-hud-close {
     main.view.product-version .version-filter-pill,
     main.view.product-version .version-legend-pill,
     main.view.product-version .version-mini-btn {
-        min-height: 36px;
+        min-height: 44px;
+    }
+
+    main.view.product-version .version-hud-close {
+        width: 2.75rem;
+        height: 2.75rem;
+        min-width: 44px;
+        min-height: 44px;
+    }
+
+    main.view.product-version .version-stage-pane div.widget.file_view_3d > div.widget.model_view_3d {
+        right: 0;
+    }
+
+    main.view.product-version .version-stage-pane div.widget.file_view_3d > div.progress_bar {
+        right: 1em;
+    }
+
+    main.view.product-version .version-stage-pane div.widget.file_view_3d > a {
+        display: block;
+        width: 2.75rem;
+        height: 2.75rem;
+        border-radius: 1.375rem;
     }
 }

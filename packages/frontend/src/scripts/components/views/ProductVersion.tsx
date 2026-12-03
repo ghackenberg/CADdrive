@@ -82,7 +82,7 @@ const AuthorizedVersionImage = ({ fileId }: { fileId: string }) => {
         <img
             src={objectUrl}
             className='image'
-            alt='Build preview'
+            alt='Model preview'
             onError={() => setFailed(true)}
         />
     ) : (
@@ -109,7 +109,8 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
 
     const stageRef = useRef<HTMLDivElement>(null)
 
-    const [detailVersionId, setDetailVersionId] = useState<string | null>(null)
+    const [expandedVersionId, setExpandedVersionId] = useState<string | null>(null)
+    const [openCombineNonce, setOpenCombineNonce] = useState(0)
     const [mergeIds, setMergeIds] = useState<string[]>([])
     const [compareIds, setCompareIds] = useState<string[]>([])
     const [compareActive, setCompareActive] = useState(false)
@@ -117,7 +118,8 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
     const [bomDelta, setBomDelta] = useState<BomDeltaSummary | null>(null)
 
     useEffect(() => {
-        setDetailVersionId(null)
+        setExpandedVersionId(null)
+        setOpenCombineNonce(0)
         setMergeIds([])
         setCompareIds([])
         setCompareActive(false)
@@ -261,7 +263,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
             return
         }
         if (orderedVersions.length >= 2) {
-            const targetA = (detailVersionId && orderedVersions.find(v => v.versionId === detailVersionId))
+            const targetA = (expandedVersionId && orderedVersions.find(v => v.versionId === expandedVersionId))
                 || contextVersion
                 || orderedVersions[0]
             const targetB = orderedVersions.find(v => v.versionId !== targetA.versionId) || orderedVersions[1]
@@ -278,15 +280,20 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
         }
         const mergeables = orderedVersions.filter(isVersionMergeable)
         if (mergeables.length >= 2) {
-            const target = (detailVersionId && mergeables.find(v => v.versionId === detailVersionId)) || mergeables[0]
+            const target = (expandedVersionId && mergeables.find(v => v.versionId === expandedVersionId)) || mergeables[0]
             setContextVersion(target)
-            setDetailVersionId(target.versionId)
+            setExpandedVersionId(target.versionId)
+            setOpenCombineNonce(n => n + 1)
         }
     }
 
-    function handleSelectVersion(version: VersionRead) {
+    function handleToggleVersion(version: VersionRead) {
+        if (expandedVersionId === version.versionId) {
+            setExpandedVersionId(null)
+            return
+        }
         setContextVersion(version)
-        setDetailVersionId(version.versionId)
+        setExpandedVersionId(version.versionId)
     }
 
     function handleFocus3D(version: VersionRead) {
@@ -309,7 +316,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
     }
 
     const items: ProductFooterItem[] = [
-        { text: 'Builds view', image: VersionIcon, hash: '' },
+        { text: 'Models view', image: VersionIcon, hash: '' },
         { text: '3D focus', image: PartIconImg, hash: '#model' }
     ]
 
@@ -326,13 +333,14 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                             hasUser={Boolean(contextUser)}
                             canAuthor={canAuthor}
                             contextVersionId={contextVersion?.versionId}
-                            detailVersionId={detailVersionId}
+                            expandedVersionId={expandedVersionId}
+                            openCombineNonce={openCombineNonce}
                             compareIds={compareIds}
                             compareActive={compareActive}
                             splitRatio={splitRatio}
                             bomDelta={bomDelta}
                             mergeIds={mergeIds}
-                            emptyStateIcon={<img src={VersionIcon} alt='No builds'/>}
+                            emptyStateIcon={<img src={VersionIcon} alt='No models'/>}
                             versionExtraActions={versionExtraActions}
                             renderAuthor={version => (
                                 <>
@@ -355,8 +363,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                                     </span>
                                 )
                             )}
-                            onSelectVersion={handleSelectVersion}
-                            onBackToHistory={() => setDetailVersionId(null)}
+                            onToggleVersion={handleToggleVersion}
                             onFocus3D={handleFocus3D}
                             onDownloadVersion={version => {
                                 void handleDownloadVersion(version)
@@ -400,7 +407,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                                 </>
                             )}
                         </div>
-                        <nav className='workbench-landscape-rail' aria-label='Builds workspace rail'>
+                        <nav className='workbench-landscape-rail' aria-label='Models workspace rail'>
                             <NavLink to='/products' className='workbench-rail-btn' title='All Products'>
                                 <BackIcon/>
                                 <span>Products</span>
@@ -408,7 +415,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                             <button
                                 type='button'
                                 className={`workbench-rail-btn ${!hash && !compareActive ? 'active' : ''}`.trim()}
-                                title='Browse build history'
+                                title='Browse model history'
                                 onClick={() => {
                                     if (hash) {
                                         void push('')
@@ -439,10 +446,10 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                             <NavLink
                                 to={canAuthor ? `/products/${productId}/versions/new/editor` : '/auth/email'}
                                 className='workbench-rail-btn'
-                                title='Create new build'
+                                title='Create new model'
                             >
                                 <PlusIcon/>
-                                <span>New Build</span>
+                                <span>New model</span>
                             </NavLink>
                         </nav>
                     </main>

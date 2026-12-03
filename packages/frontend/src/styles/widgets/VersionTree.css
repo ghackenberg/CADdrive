@@ -4,6 +4,12 @@ div.widget.version_tree {
     margin-bottom: 0.5em;
 }
 
+div.widget.version_tree > div.between {
+    position: relative;
+    z-index: 2;
+    pointer-events: none;
+}
+
 div.widget.version_tree > div.between > svg {
     display: block;
     margin-top: -1em;
@@ -23,20 +29,21 @@ div.widget.version_tree > div.between > svg > g > .background {
 
 div.widget.version_tree > div.version {
     display: grid;
-    grid-template-columns: min-content minmax(0, 1fr) auto min-content;
+    grid-template-columns: min-content minmax(0, 1fr);
+    grid-template-rows: auto;
     align-items: stretch;
-    cursor: pointer;
     background-color: rgb(245, 245, 245);
     border-bottom: 1px solid rgba(15, 23, 42, 0.06);
     transition: background-color 140ms ease;
+    overflow: hidden;
+}
+div.widget.version_tree > div.version.expanded {
+    grid-template-rows: auto auto;
 }
 div.widget.version_tree > div.version.selected,
-div.widget.version_tree > div.version:hover {
+div.widget.version_tree > div.version.expanded,
+div.widget.version_tree > div.version:not(.expanded):hover {
     background-color: rgb(232, 238, 248);
-}
-div.widget.version_tree > div.version:focus-visible {
-    outline: 2px solid #2563eb;
-    outline-offset: -2px;
 }
 div.widget.version_tree > div.version:first-child {
     border-top-left-radius: 1em;
@@ -51,7 +58,7 @@ div.widget.version_tree > div.version:last-child {
 div.widget.version_tree > div.version > div.tree {
     position: relative;
     grid-column: 1;
-    grid-row: 1;
+    grid-row: 1 / -1;
     align-self: stretch;
 }
 div.widget.version_tree > div.version > div.tree > div {
@@ -74,7 +81,8 @@ div.widget.version_tree > div.version > div.tree > div > svg > line.horizontal.b
     stroke-dasharray: 6;
 }
 div.widget.version_tree > div.version.selected > div.tree > div > svg > line.horizontal.background,
-div.widget.version_tree > div.version:hover > div.tree > div > svg > line.horizontal.background {
+div.widget.version_tree > div.version.expanded > div.tree > div > svg > line.horizontal.background,
+div.widget.version_tree > div.version:not(.expanded):hover > div.tree > div > svg > line.horizontal.background {
     stroke: rgba(232, 238, 248, 0.5);
 }
 div.widget.version_tree > div.version > div.tree > div > svg > line.horizontal.foreground {
@@ -87,12 +95,31 @@ div.widget.version_tree > div.version > div.tree > div > svg > circle.background
     stroke-width: 4px;
 }
 div.widget.version_tree > div.version.selected > div.tree > div > svg > circle.background,
-div.widget.version_tree > div.version:hover > div.tree > div > svg > circle.background {
+div.widget.version_tree > div.version.expanded > div.tree > div > svg > circle.background,
+div.widget.version_tree > div.version:not(.expanded):hover > div.tree > div > svg > circle.background {
     stroke: rgba(232, 238, 248, 0.5);
 }
 
-div.widget.version_tree > div.version > div.text {
+div.widget.version_tree > div.version > div.version-card-trigger {
     grid-column: 2;
+    grid-row: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto min-content;
+    align-items: stretch;
+    min-width: 0;
+    cursor: pointer;
+    transition: background-color 140ms ease;
+}
+div.widget.version_tree > div.version.expanded > div.version-card-trigger:hover {
+    background-color: rgba(37, 99, 235, 0.05);
+}
+div.widget.version_tree > div.version > div.version-card-trigger:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: -2px;
+}
+
+div.widget.version_tree > div.version > div.version-card-trigger > div.text {
+    grid-column: 1;
     grid-row: 1;
     min-width: 0;
     justify-self: stretch;
@@ -103,7 +130,7 @@ div.widget.version_tree > div.version > div.text {
     padding: 0.62rem 0.5rem 0.62rem 0.25rem;
 }
 
-div.widget.version_tree > div.version > div.text > div.version-card-header {
+div.widget.version_tree > div.version > div.version-card-trigger > div.text > div.version-card-header {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -111,7 +138,7 @@ div.widget.version_tree > div.version > div.text > div.version-card-header {
     min-width: 0;
 }
 
-div.widget.version_tree > div.version > div.text > div.version-card-header > span.version-number {
+div.widget.version_tree > div.version > div.version-card-trigger > div.text > div.version-card-header > span.version-number {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
@@ -121,11 +148,11 @@ div.widget.version_tree > div.version > div.text > div.version-card-header > spa
     white-space: nowrap;
 }
 
-div.widget.version_tree > div.version > div.text > div.version-card-body {
+div.widget.version_tree > div.version > div.version-card-trigger > div.text > div.version-card-body {
     min-width: 0;
 }
 
-div.widget.version_tree > div.version > div.text > div.version-card-body > span.description {
+div.widget.version_tree > div.version > div.version-card-trigger > div.text > div.version-card-body > span.description {
     display: block;
     font-size: 0.88rem;
     line-height: 1.42;
@@ -133,8 +160,8 @@ div.widget.version_tree > div.version > div.text > div.version-card-body > span.
     overflow-wrap: anywhere;
 }
 
-div.widget.version_tree > div.version > span.version-card-chevron {
-    grid-column: 3;
+div.widget.version_tree > div.version > div.version-card-trigger > span.version-card-chevron {
+    grid-column: 2;
     grid-row: 1;
     align-self: center;
     display: inline-flex;
@@ -145,20 +172,25 @@ div.widget.version_tree > div.version > span.version-card-chevron {
     transition: color 140ms ease, transform 140ms ease;
 }
 
-div.widget.version_tree > div.version:hover > span.version-card-chevron,
-div.widget.version_tree > div.version.selected > span.version-card-chevron {
+div.widget.version_tree > div.version:not(.expanded) > div.version-card-trigger:hover > span.version-card-chevron,
+div.widget.version_tree > div.version.selected:not(.expanded) > div.version-card-trigger > span.version-card-chevron {
     color: #1e293b;
     transform: translateX(2px);
 }
 
-div.widget.version_tree > div.version > span.version-card-chevron > svg {
+div.widget.version_tree > div.version.expanded > div.version-card-trigger > span.version-card-chevron {
+    color: #0f172a;
+    transform: rotate(90deg);
+}
+
+div.widget.version_tree > div.version > div.version-card-trigger > span.version-card-chevron > svg {
     width: 1rem;
     height: 1rem;
 }
 
-div.widget.version_tree > div.version > div.model {
+div.widget.version_tree > div.version > div.version-card-trigger > div.model {
     display: grid;
-    grid-column: 4;
+    grid-column: 3;
     grid-row: 1;
     align-self: stretch;
     width: 6.25rem;
@@ -166,43 +198,56 @@ div.widget.version_tree > div.version > div.model {
     background-color: rgb(224, 228, 234);
     overflow: hidden;
 }
-div.widget.version_tree > div.version:first-child > div.model {
+div.widget.version_tree > div.version:first-child > div.version-card-trigger > div.model {
     border-top-right-radius: 1em;
 }
-div.widget.version_tree > div.version:last-child > div.model {
+div.widget.version_tree > div.version:last-child:not(.expanded) > div.version-card-trigger > div.model {
     border-bottom-right-radius: 1em;
 }
 
-div.widget.version_tree > div.version > div.model > * {
+div.widget.version_tree > div.version > div.version-card-trigger > div.model > * {
     align-self: center;
 }
-div.widget.version_tree > div.version > div.model > * > img {
+div.widget.version_tree > div.version > div.version-card-trigger > div.model > * > img {
     display: block;
     margin-left: auto;
     margin-right: auto;
 }
-div.widget.version_tree > div.version > div.model > * > img.image {
+div.widget.version_tree > div.version > div.version-card-trigger > div.model > * > img.image {
     width: 100%;
     height: auto;
     object-fit: cover;
 }
 
+div.widget.version_tree > div.version > div.version-inline-drawer {
+    grid-column: 2;
+    grid-row: 2;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+    padding: 0.65rem 0.75rem 0.75rem 0.25rem;
+    border-top: 1px solid rgba(15, 23, 42, 0.08);
+    cursor: default;
+    box-sizing: border-box;
+}
+
 @media screen and (max-width: 1023px) {
-    div.widget.version_tree > div.version > div.model {
+    div.widget.version_tree > div.version > div.version-card-trigger > div.model {
         width: 5.25rem;
     }
 }
 
 @media screen and (max-width: 639px) {
-    div.widget.version_tree > div.version > div.text {
+    div.widget.version_tree > div.version > div.version-card-trigger > div.text {
         padding: 0.52rem 0.35rem 0.52rem 0.2rem;
     }
 
-    div.widget.version_tree > div.version > div.text > div.version-card-header {
+    div.widget.version_tree > div.version > div.version-card-trigger > div.text > div.version-card-header {
         gap: 0.15rem 0.3rem;
     }
 
-    div.widget.version_tree > div.version > div.text > div.version-card-header > span.version-number {
+    div.widget.version_tree > div.version > div.version-card-trigger > div.text > div.version-card-header > span.version-number {
         flex: 0 0 100%;
     }
 
@@ -215,19 +260,24 @@ div.widget.version_tree > div.version > div.model > * > img.image {
         gap: 0.2rem;
     }
 
-    div.widget.version_tree > div.version > span.version-card-chevron {
+    div.widget.version_tree > div.version > div.version-card-trigger > span.version-card-chevron {
         padding: 0 0.25rem;
     }
 
-    div.widget.version_tree > div.version > div.model {
+    div.widget.version_tree > div.version > div.version-card-trigger > div.model {
         display: grid;
         width: 3.75rem;
         min-height: 3.5rem;
     }
+
+    div.widget.version_tree > div.version > div.version-inline-drawer {
+        padding: 0.55rem 0.55rem 0.65rem 0.2rem;
+        gap: 0.55rem;
+    }
 }
 
 @media screen and (max-height: 500px) and (orientation: landscape) {
-    div.widget.version_tree > div.version > div.model {
+    div.widget.version_tree > div.version > div.version-card-trigger > div.model {
         display: grid;
         width: 3.75rem;
     }

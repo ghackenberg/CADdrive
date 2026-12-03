@@ -60,7 +60,7 @@ function renderPane(overrides: Partial<ProductVersionPaneProps> = {}): string {
         hasUser: true,
         canAuthor: true,
         contextVersionId: 'ver-3',
-        detailVersionId: null,
+        expandedVersionId: null,
         compareIds: [],
         compareActive: false,
         splitRatio: 0.5,
@@ -68,8 +68,7 @@ function renderPane(overrides: Partial<ProductVersionPaneProps> = {}): string {
         mergeIds: [],
         renderAuthor: v => React.createElement('span', { className: 'test-author' }, `Maker-${v.userId}`),
         renderPreview: v => React.createElement('img', { className: 'image', src: `/thumb/${v.versionId}.png`, alt: v.versionId }),
-        onSelectVersion: () => {},
-        onBackToHistory: () => {},
+        onToggleVersion: () => {},
         onFocus3D: () => {},
         onDownloadVersion: () => {},
         onSetCompareIds: () => {},
@@ -130,8 +129,8 @@ test('ProductVersion helpers: sorts newest-first, formats tags, detects mergeabl
     assert.ok(delta.items.includes('-1 1×1 Brick'))
 })
 
-test('Ebene 1 (History Overview): renders calm chronological list with previews, zero clutter, and direct LegalFooter', () => {
-    const html = renderPane({ detailVersionId: null })
+test('Collapsed Tree Overview: renders calm chronological tree with Model wording, aria-expanded, zero clutter, and direct LegalFooter', () => {
+    const html = renderPane({ expandedVersionId: null })
 
     // Clean chronological order (newest first)
     const idx3 = html.indexOf('v0.3.0')
@@ -139,19 +138,26 @@ test('Ebene 1 (History Overview): renders calm chronological list with previews,
     const idx1 = html.indexOf('v0.1.0')
     assert.ok(idx3 > -1 && idx2 > idx3 && idx1 > idx2, 'Expected versions ordered newest-first')
 
-    // Shows preview, timestamp, author, description, and chevron affordance
+    // Consistent Model terminology & zero Build strings
+    assert.ok(html.includes('<strong>New</strong> model'))
+    assert.ok(html.includes('<strong>Upload</strong> model'))
+    assert.equal(/\bbuild(s)?\b/i.test(html), false)
+
+    // Shows preview, timestamp, author, description, collapsed aria-expanded, and chevron affordance
     assert.ok(html.includes('/thumb/ver-3.png'))
     assert.ok(html.includes(formatDateHourMinute(new Date(1700007200000))))
     assert.ok(html.includes('Maker-user-1'))
     assert.ok(html.includes('Long range battery bay'))
     assert.ok(html.includes('version-card-chevron'))
+    assert.ok(html.includes('aria-expanded="false"'))
+    assert.equal(html.includes('aria-expanded="true"'), false)
 
-    // Zero search, filters, build numbers, confusing badges, duplicate card color dots, or Ebene-1 card actions
+    // Zero search, filters, confusing badges, or collapsed inline drawers/actions
     assert.equal(html.includes('<input'), false)
-    assert.equal(html.includes('version-color-dot'), false)
+    assert.equal(html.includes('version-inline-drawer'), false)
+    assert.equal(html.includes('Back to version history'), false)
     assert.equal(html.includes('Product Families'), false)
     assert.equal(html.includes('Ready Designs'), false)
-    assert.equal(html.includes('Build #'), false)
     assert.equal(html.includes('Main Line'), false)
     assert.equal(html.includes('Combined Idea'), false)
     assert.equal(html.includes('Product Family'), false)
@@ -162,11 +168,17 @@ test('Ebene 1 (History Overview): renders calm chronological list with previews,
     assert.equal(html.includes('>Settings<'), false)
     assert.equal(html.includes('>Compare<'), false)
 
+    // Empty & auth-gated states also use Model terminology
+    const emptyHtml = renderPane({ versions: [], hasUser: false, canAuthor: false })
+    assert.ok(emptyHtml.includes('No models yet. Start a new 3D brick model above!'))
+    assert.ok(emptyHtml.includes('<strong>New</strong> model'))
+    assert.equal(/\bbuild(s)?\b/i.test(emptyHtml), false)
+
     // LegalFooter must be a direct child at the end of div.version-list-pane (not nested in another wrapper)
     assert.match(html, /<\/div><div class="footer"><span>© 2023 FHOOE<\/span>.*<\/div><\/div>$/)
 })
 
-test('Ebene 2 (Detail View): renders Back button, summary, all actions, Compare BOM delta, and Combine merge link', () => {
+test('Inline Expanded Card: keeps version tree visible with inline actions, Compare BOM delta, and Combine link', () => {
     const bomDelta: BomDeltaSummary = {
         loading: false,
         isLDraw: true,
@@ -178,7 +190,7 @@ test('Ebene 2 (Detail View): renders Back button, summary, all actions, Compare 
     }
 
     const html = renderPane({
-        detailVersionId: 'ver-2',
+        expandedVersionId: 'ver-2',
         compareIds: ['ver-2', 'ver-1'],
         compareActive: true,
         bomDelta,
@@ -192,13 +204,22 @@ test('Ebene 2 (Detail View): renders Back button, summary, all actions, Compare 
         )
     })
 
-    // Back button + summary card
-    assert.ok(html.includes('Back to version history'))
+    // Tree stays visible (no separate detail view / no Back button)
+    assert.equal(html.includes('Back to version history'), false)
+    assert.ok(html.includes('widget version_tree'))
+    assert.ok(html.includes('v0.3.0'))
     assert.ok(html.includes('v0.2.0'))
-    assert.ok(html.includes('Added camera mount'))
+    assert.ok(html.includes('v0.1.0'))
     assert.ok(html.includes('/thumb/ver-2.png'))
+    assert.ok(html.includes('Added camera mount'))
 
-    // All 6 detail actions
+    // Expanded state + inline drawer inside ver-2
+    assert.ok(html.includes('aria-expanded="true"'))
+    assert.ok(html.includes('aria-controls="version-drawer-ver-2"'))
+    assert.ok(html.includes('id="version-drawer-ver-2"'))
+    assert.ok(html.includes('class="version-inline-drawer"'))
+
+    // All 6 inline actions
     assert.ok(html.includes('href="/products/prod-1/versions/ver-2/editor"'))
     assert.ok(html.includes('>Open<'))
     assert.ok(html.includes('href="/products/prod-1/versions/ver-2/variants"'))
@@ -210,8 +231,9 @@ test('Ebene 2 (Detail View): renders Back button, summary, all actions, Compare 
     assert.ok(html.includes('href="#ver-2.ldraw-model"'))
     assert.ok(html.includes('>Download<'))
 
-    // Inline Compare without Build #
-    assert.equal(html.includes('Build #'), false)
+    // Inline Compare without duplicating bottom bar
+    assert.equal(html.includes('version-bottom-bar'), false)
+    assert.equal(/\bbuild(s)?\b/i.test(html), false)
     assert.ok(html.includes('A: v0.2.0'))
     assert.ok(html.includes('Swap A ⇄ B'))
     assert.ok(html.includes('3D Split (50% A / 50% B)'))
@@ -230,18 +252,30 @@ test('Ebene 2 (Detail View): renders Back button, summary, all actions, Compare 
     assert.match(html, /<\/div><div class="footer"><span>© 2023 FHOOE<\/span>.*<\/div><\/div>$/)
 })
 
-test('Ebene 2 (non-LDraw): uses 3D focus Open button and omits Combine button', () => {
+test('Inline Expanded (non-LDraw) & bottom compare fallback: uses 3D focus Open button and omits Combine button', () => {
     const stepVersion = makeVersion('ver-step', 1, 0, 0, 1700010000000, [], 'STEP enclosure', 'stp', null)
     const html = renderPane({
         versions: [stepVersion],
-        detailVersionId: 'ver-step'
+        expandedVersionId: 'ver-step'
     })
 
-    assert.ok(html.includes('Back to version history'))
+    assert.equal(html.includes('Back to version history'), false)
+    assert.equal(/\bbuild(s)?\b/i.test(html), false)
     assert.ok(html.includes('STEP enclosure'))
+    assert.ok(html.includes('aria-expanded="true"'))
     assert.ok(html.includes('<button type="button" class="version-action-btn primary"'))
     assert.ok(html.includes('>Open<'))
     assert.equal(html.includes('>Combine<'), false)
     assert.ok(html.includes('href="/products/prod-1/versions/ver-step/settings"'))
     assert.ok(html.includes('href="#ver-step.stp"'))
+
+    // When collapsed with active 3D compare, compact bottom bar appears
+    const compareBarHtml = renderPane({
+        expandedVersionId: null,
+        compareIds: ['ver-3', 'ver-2'],
+        compareActive: true
+    })
+    assert.ok(compareBarHtml.includes('version-bottom-bar'))
+    assert.ok(compareBarHtml.includes('A: v0.3.0'))
+    assert.ok(compareBarHtml.includes('B: v0.2.0'))
 })

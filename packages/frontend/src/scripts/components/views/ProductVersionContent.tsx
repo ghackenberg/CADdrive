@@ -9,7 +9,6 @@ import { getPlainPartLabel } from '../../functions/plainLabels'
 import { formatDateHourMinute } from '../../functions/time'
 import { computeColor, computeTree } from '../../functions/tree'
 import {
-    BackIcon,
     ChevronRightIcon,
     DownloadIcon,
     EditIcon,
@@ -156,7 +155,7 @@ export interface ProductVersionPaneProps {
     hasUser: boolean
     canAuthor: boolean
     contextVersionId?: string
-    detailVersionId: string | null
+    expandedVersionId: string | null
     compareIds: string[]
     compareActive: boolean
     splitRatio: number
@@ -164,12 +163,12 @@ export interface ProductVersionPaneProps {
     mergeIds: string[]
     initialCompareOpen?: boolean
     initialCombineOpen?: boolean
+    openCombineNonce?: number
     emptyStateIcon?: React.ReactNode
     versionExtraActions?: (version: VersionRead) => React.ReactNode
     renderAuthor: (version: VersionRead) => React.ReactNode
     renderPreview: (version: VersionRead) => React.ReactNode
-    onSelectVersion: (version: VersionRead) => void
-    onBackToHistory: () => void
+    onToggleVersion: (version: VersionRead) => void
     onFocus3D: (version: VersionRead) => void
     onDownloadVersion: (version: VersionRead) => void
     onSetCompareIds: (ids: string[]) => void
@@ -185,7 +184,7 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
     hasUser,
     canAuthor,
     contextVersionId,
-    detailVersionId,
+    expandedVersionId,
     compareIds,
     compareActive,
     splitRatio,
@@ -193,12 +192,12 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
     mergeIds,
     initialCompareOpen = false,
     initialCombineOpen = false,
+    openCombineNonce = 0,
     emptyStateIcon,
     versionExtraActions,
     renderAuthor,
     renderPreview,
-    onSelectVersion,
-    onBackToHistory,
+    onToggleVersion,
     onFocus3D,
     onDownloadVersion,
     onSetCompareIds,
@@ -211,6 +210,9 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
     const [combinePanelOpen, setCombinePanelOpen] = useState(initialCombineOpen)
     const comparePanelRef = useRef<HTMLElement | null>(null)
     const combinePanelRef = useRef<HTMLElement | null>(null)
+    const prevExpandedIdRef = useRef<string | null>(expandedVersionId)
+    const prevCompareActiveRef = useRef<boolean>(compareActive)
+    const prevOpenCombineNonceRef = useRef<number>(openCombineNonce)
 
     const chronologicalVersions = useMemo(
         () => orderVersionsChronological(versions),
@@ -229,17 +231,38 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
         [chronologicalVersions]
     )
 
-    const detailVersion = useMemo(
-        () => (detailVersionId ? orderedVersions.find(v => v.versionId === detailVersionId) || null : null),
-        [detailVersionId, orderedVersions]
+    const expandedVersion = useMemo(
+        () => (expandedVersionId ? orderedVersions.find(v => v.versionId === expandedVersionId) || null : null),
+        [expandedVersionId, orderedVersions]
     )
 
     useEffect(() => {
-        if (!detailVersion) {
+        if (prevExpandedIdRef.current !== expandedVersionId) {
+            prevExpandedIdRef.current = expandedVersionId
             setComparePanelOpen(false)
             setCombinePanelOpen(false)
         }
-    }, [detailVersion])
+    }, [expandedVersionId])
+
+    useEffect(() => {
+        const wasActive = prevCompareActiveRef.current
+        prevCompareActiveRef.current = compareActive
+        if (!wasActive && compareActive && expandedVersion && compareIds[0] === expandedVersion.versionId) {
+            setCombinePanelOpen(false)
+            setComparePanelOpen(true)
+        }
+    }, [compareActive, compareIds, expandedVersion])
+
+    useEffect(() => {
+        if (openCombineNonce !== prevOpenCombineNonceRef.current) {
+            prevOpenCombineNonceRef.current = openCombineNonce
+            if (expandedVersion && isVersionMergeable(expandedVersion)) {
+                setComparePanelOpen(false)
+                onSetCompareActive(false)
+                setCombinePanelOpen(true)
+            }
+        }
+    }, [openCombineNonce, expandedVersion, onSetCompareActive])
 
     const compareVersionA = useMemo(
         () => orderedVersions.find(v => v.versionId === compareIds[0]),
@@ -252,40 +275,41 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
 
     const otherCompareCandidates = useMemo(() => {
         if (!compareVersionA) {
-            return detailVersion
-                ? orderedVersions.filter(v => v.versionId !== detailVersion.versionId)
+            return expandedVersion
+                ? orderedVersions.filter(v => v.versionId !== expandedVersion.versionId)
                 : orderedVersions
         }
         return orderedVersions.filter(v => v.versionId !== compareVersionA.versionId)
-    }, [orderedVersions, compareVersionA, detailVersion])
+    }, [orderedVersions, compareVersionA, expandedVersion])
 
     const otherMergeableVersions = useMemo(() => {
-        if (!detailVersion || !isVersionMergeable(detailVersion)) {
+        if (!expandedVersion || !isVersionMergeable(expandedVersion)) {
             return []
         }
-        return orderedVersions.filter(v => v.versionId !== detailVersion.versionId && isVersionMergeable(v))
-    }, [orderedVersions, detailVersion])
+        return orderedVersions.filter(v => v.versionId !== expandedVersion.versionId && isVersionMergeable(v))
+    }, [orderedVersions, expandedVersion])
 
     const activeMergeVersions = useMemo(() => {
-        if (!detailVersion || !isVersionMergeable(detailVersion)) {
+        if (!expandedVersion || !isVersionMergeable(expandedVersion)) {
             return []
         }
         const selectedSet = new Set(mergeIds)
-        selectedSet.add(detailVersion.versionId)
+        selectedSet.add(expandedVersion.versionId)
         return orderedVersions.filter(v => selectedSet.has(v.versionId) && isVersionMergeable(v))
-    }, [detailVersion, mergeIds, orderedVersions])
+    }, [expandedVersion, mergeIds, orderedVersions])
 
     const mergeValidation = useMemo(
         () => validateVersionsForMerge(activeMergeVersions),
         [activeMergeVersions]
     )
 
-    function handleToggleDetailCompare(version: VersionRead) {
+    function handleToggleInlineCompare(version: VersionRead) {
         if (orderedVersions.length < 2) {
             return
         }
         if (comparePanelOpen) {
             setComparePanelOpen(false)
+            onSetCompareActive(false)
             return
         }
         setCombinePanelOpen(false)
@@ -305,7 +329,7 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
     }
 
     function handleCompareTargetChange(newTargetId: string) {
-        const baseA = compareVersionA || detailVersion
+        const baseA = compareVersionA || expandedVersion
         if (!baseA || !newTargetId || newTargetId === baseA.versionId) {
             return
         }
@@ -313,7 +337,7 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
         onSetCompareActive(true)
     }
 
-    function handleToggleDetailCombine(version: VersionRead) {
+    function handleToggleInlineCombine(version: VersionRead) {
         if (!isVersionMergeable(version)) {
             return
         }
@@ -339,12 +363,12 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
         }
     }
 
-    function handleToggleMergePartner(detailVer: VersionRead, partnerId: string) {
-        const currentPartners = mergeIds.filter(id => id !== detailVer.versionId)
+    function handleToggleMergePartner(baseVer: VersionRead, partnerId: string) {
+        const currentPartners = mergeIds.filter(id => id !== baseVer.versionId)
         const nextPartners = currentPartners.includes(partnerId)
             ? currentPartners.filter(id => id !== partnerId)
             : [...currentPartners, partnerId]
-        onSetMergeIds([detailVer.versionId, ...nextPartners])
+        onSetMergeIds([baseVer.versionId, ...nextPartners])
     }
 
     function renderCompareSplitAndDelta() {
@@ -402,228 +426,201 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
         )
     }
 
-    if (detailVersion) {
-        const versionHue = color[detailVersion.versionId] ?? 240
-        const isLDrawEditable = isVersionLDrawEditable(detailVersion)
-        const isCompareVisibleInDetail = comparePanelOpen || (compareActive && compareIds.length === 2)
-        const activeCompareA = compareVersionA || detailVersion
+    const isCompareVisibleInline = Boolean(expandedVersion && comparePanelOpen)
+
+    function renderInlineDrawer(version: VersionRead) {
+        const isLDrawEditable = isVersionLDrawEditable(version)
+        const activeCompareA = compareVersionA || version
+        const drawerId = `version-drawer-${version.versionId}`
 
         return (
-            <div className='version-list-pane'>
-                <div className='header version-detail-header'>
-                    <button
-                        type='button'
-                        className='version-back-btn'
-                        onClick={onBackToHistory}
-                    >
-                        <BackIcon/>
-                        <span>Back to version history</span>
-                    </button>
-                </div>
-
-                <div className='main version-detail-main'>
-                    <section className='version-detail-card' aria-label={`Details for ${formatVersionTag(detailVersion)}`}>
-                        <div className='version-detail-preview'>
-                            {renderPreview(detailVersion)}
-                        </div>
-                        <div className='version-detail-meta'>
-                            <div className='version-detail-title-row'>
-                                <span className='version-color-dot' style={{ backgroundColor: hsl(versionHue) }}/>
-                                <h2 className='version-detail-title'>{formatVersionTag(detailVersion)}</h2>
-                            </div>
-                            <div className='version-detail-submeta'>
-                                <span className='version-timestamp'>{formatDateHourMinute(new Date(detailVersion.created))}</span>
-                                <span className='version-maker'>{renderAuthor(detailVersion)}</span>
-                            </div>
-                            <p className='version-detail-description'>
-                                {detailVersion.description || 'Build snapshot'}
-                            </p>
-                        </div>
-                    </section>
-
-                    <div className='version-detail-actions' role='group' aria-label='Version actions'>
-                        {isLDrawEditable ? (
-                            <NavLink
-                                className='version-action-btn primary'
-                                title='Open in 3D Brick Editor'
-                                to={`/products/${productId}/versions/${detailVersion.versionId}/editor`}
-                            >
-                                <EditIcon/>
-                                <span>Open</span>
-                            </NavLink>
-                        ) : (
-                            <button
-                                type='button'
-                                className='version-action-btn primary'
-                                title='Open in 3D Viewer'
-                                onClick={() => onFocus3D(detailVersion)}
-                            >
-                                <ShowIcon/>
-                                <span>Open</span>
-                            </button>
-                        )}
-                        {versionExtraActions && versionExtraActions(detailVersion)}
+            <div
+                id={drawerId}
+                className='version-inline-drawer'
+                onClick={event => event.stopPropagation()}
+            >
+                <div className='version-inline-actions' role='group' aria-label='Model version actions'>
+                    {isLDrawEditable ? (
+                        <NavLink
+                            className='version-action-btn primary'
+                            title='Open in 3D Brick Editor'
+                            to={`/products/${productId}/versions/${version.versionId}/editor`}
+                        >
+                            <EditIcon/>
+                            <span>Open</span>
+                        </NavLink>
+                    ) : (
                         <button
                             type='button'
-                            className={`version-action-btn ${isCompareVisibleInDetail ? 'selected-compare' : ''}`.trim()}
-                            title={orderedVersions.length < 2 ? 'Add at least 2 versions to compare in 3D' : 'Compare two versions in 3D'}
-                            disabled={orderedVersions.length < 2}
-                            onClick={() => handleToggleDetailCompare(detailVersion)}
+                            className='version-action-btn primary'
+                            title='Open in 3D Viewer'
+                            onClick={() => onFocus3D(version)}
                         >
                             <ShowIcon/>
-                            <span>Compare</span>
+                            <span>Open</span>
                         </button>
-                        {isVersionMergeable(detailVersion) && (
-                            <button
-                                type='button'
-                                className={`version-action-btn ${combinePanelOpen ? 'selected' : ''}`.trim()}
-                                title='Combine with another build version'
-                                onClick={() => handleToggleDetailCombine(detailVersion)}
-                            >
-                                <MergeIcon/>
-                                <span>Combine</span>
-                            </button>
-                        )}
-                        <NavLink
-                            className='version-action-btn subtle'
-                            title='Version settings'
-                            to={`/products/${productId}/versions/${detailVersion.versionId}/settings`}
-                        >
-                            <SettingsIcon/>
-                            <span>Settings</span>
-                        </NavLink>
-                        <a
-                            className='version-action-btn subtle'
-                            title='Download 3D file'
-                            href={`#${detailVersion.versionId}.${detailVersion.modelType}`}
-                            onClick={event => {
-                                event.preventDefault()
-                                onDownloadVersion(detailVersion)
-                            }}
-                        >
-                            <DownloadIcon/>
-                            <span>Download</span>
-                        </a>
-                    </div>
-
-                    {isCompareVisibleInDetail && orderedVersions.length >= 2 && (
-                        <section ref={comparePanelRef} className='version-detail-panel compare' aria-label='Compare versions in 3D'>
-                            <div className='version-detail-panel-header'>
-                                <h3>Compare in 3D</h3>
-                                <button
-                                    type='button'
-                                    className='version-mini-btn'
-                                    onClick={() => {
-                                        setComparePanelOpen(false)
-                                        onSetCompareActive(false)
-                                        onSetCompareIds([])
-                                    }}
-                                >
-                                    Clear
-                                </button>
-                            </div>
-                            <div className='version-selection-row'>
-                                <span className='badge blue'>A: {formatVersionTag(activeCompareA)}</span>
-                                <span className='version-arrow'>⇄</span>
-                                <label className='version-compare-select-wrap'>
-                                    <span className='version-sr-label'>B:</span>
-                                    <select
-                                        className='version-compare-select'
-                                        aria-label='Compare with version'
-                                        value={compareVersionB ? compareVersionB.versionId : ''}
-                                        onChange={event => handleCompareTargetChange(event.currentTarget.value)}
-                                    >
-                                        {otherCompareCandidates.map(candidate => (
-                                            <option key={candidate.versionId} value={candidate.versionId}>
-                                                {`${formatVersionTag(candidate)} · ${formatDateHourMinute(new Date(candidate.created))}${candidate.description ? ` — ${candidate.description}` : ''}`}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </label>
-                                {compareVersionA && compareVersionB && (
-                                    <>
-                                        <button type='button' className='version-mini-btn' onClick={onSwapCompare}>
-                                            Swap A ⇄ B
-                                        </button>
-                                        <button
-                                            type='button'
-                                            className={`version-mini-btn ${compareActive ? 'active' : ''}`.trim()}
-                                            onClick={() => onSetCompareActive(!compareActive)}
-                                        >
-                                            {compareActive ? 'Hide 3D Split' : 'Show 3D Split'}
-                                        </button>
-                                    </>
-                                )}
-                            </div>
-                            {renderCompareSplitAndDelta()}
-                        </section>
                     )}
-
-                    {combinePanelOpen && isVersionMergeable(detailVersion) && (
-                        <section ref={combinePanelRef} className='version-detail-panel combine' aria-label='Combine versions'>
-                            <div className='version-detail-panel-header'>
-                                <h3>Combine Versions</h3>
-                                <button
-                                    type='button'
-                                    className='version-mini-btn'
-                                    onClick={() => {
-                                        setCombinePanelOpen(false)
-                                        onSetMergeIds([])
-                                    }}
-                                >
-                                    Close
-                                </button>
-                            </div>
-                            {otherMergeableVersions.length === 0 ? (
-                                <p className='version-guidance-note'>
-                                    Create at least one more brick build version to combine designs.
-                                </p>
-                            ) : (
-                                <>
-                                    <p className='version-guidance-note'>
-                                        Combining <strong>{formatVersionTag(detailVersion)}</strong> with selected version(s):
-                                    </p>
-                                    <div className='version-combine-list'>
-                                        {otherMergeableVersions.map(candidate => {
-                                            const checked = mergeIds.includes(candidate.versionId)
-                                            return (
-                                                <label key={candidate.versionId} className={`version-combine-option ${checked ? 'checked' : ''}`.trim()}>
-                                                    <input
-                                                        type='checkbox'
-                                                        checked={checked}
-                                                        onChange={() => handleToggleMergePartner(detailVersion, candidate.versionId)}
-                                                    />
-                                                    <span className='version-combine-option-tag'>{formatVersionTag(candidate)}</span>
-                                                    <span className='version-combine-option-date'>{formatDateHourMinute(new Date(candidate.created))}</span>
-                                                    {candidate.description && (
-                                                        <span className='version-combine-option-desc'>{candidate.description}</span>
-                                                    )}
-                                                </label>
-                                            )
-                                        })}
-                                    </div>
-                                    <div className='version-combine-row'>
-                                        {mergeValidation.valid ? (
-                                            <NavLink
-                                                to={`/products/${productId}/versions/${activeMergeVersions.map(v => v.versionId).join('+')}/merge`}
-                                                className='button blue fill'
-                                            >
-                                                <MergeIcon/>
-                                                <span>Open Combine Workspace ({activeMergeVersions.length})</span>
-                                            </NavLink>
-                                        ) : (
-                                            <span className='version-guidance-note error'>
-                                                {mergeValidation.reason || 'Select at least one compatible brick build to combine.'}
-                                            </span>
-                                        )}
-                                    </div>
-                                </>
-                            )}
-                        </section>
+                    {versionExtraActions && versionExtraActions(version)}
+                    <button
+                        type='button'
+                        className={`version-action-btn ${isCompareVisibleInline ? 'selected-compare' : ''}`.trim()}
+                        title={orderedVersions.length < 2 ? 'Add at least 2 versions to compare in 3D' : 'Compare two versions in 3D'}
+                        aria-pressed={isCompareVisibleInline}
+                        disabled={orderedVersions.length < 2}
+                        onClick={() => handleToggleInlineCompare(version)}
+                    >
+                        <ShowIcon/>
+                        <span>Compare</span>
+                    </button>
+                    {isVersionMergeable(version) && (
+                        <button
+                            type='button'
+                            className={`version-action-btn ${combinePanelOpen ? 'selected' : ''}`.trim()}
+                            title='Combine with another model version'
+                            aria-pressed={combinePanelOpen}
+                            onClick={() => handleToggleInlineCombine(version)}
+                        >
+                            <MergeIcon/>
+                            <span>Combine</span>
+                        </button>
                     )}
+                    <NavLink
+                        className='version-action-btn subtle'
+                        title='Version settings'
+                        to={`/products/${productId}/versions/${version.versionId}/settings`}
+                    >
+                        <SettingsIcon/>
+                        <span>Settings</span>
+                    </NavLink>
+                    <a
+                        className='version-action-btn subtle'
+                        title='Download 3D file'
+                        href={`#${version.versionId}.${version.modelType}`}
+                        onClick={event => {
+                            event.preventDefault()
+                            onDownloadVersion(version)
+                        }}
+                    >
+                        <DownloadIcon/>
+                        <span>Download</span>
+                    </a>
                 </div>
 
-                <LegalFooter/>
+                {isCompareVisibleInline && orderedVersions.length >= 2 && (
+                    <section ref={comparePanelRef} className='version-inline-panel compare' aria-label='Compare versions in 3D'>
+                        <div className='version-inline-panel-header'>
+                            <h3>Compare in 3D</h3>
+                            <button
+                                type='button'
+                                className='version-mini-btn'
+                                onClick={() => {
+                                    setComparePanelOpen(false)
+                                    onSetCompareActive(false)
+                                    onSetCompareIds([])
+                                }}
+                            >
+                                Clear
+                            </button>
+                        </div>
+                        <div className='version-selection-row'>
+                            <span className='badge blue'>A: {formatVersionTag(activeCompareA)}</span>
+                            <span className='version-arrow'>⇄</span>
+                            <label className='version-compare-select-wrap'>
+                                <span className='version-sr-label'>B:</span>
+                                <select
+                                    className='version-compare-select'
+                                    aria-label='Compare with version'
+                                    value={compareVersionB ? compareVersionB.versionId : ''}
+                                    onChange={event => handleCompareTargetChange(event.currentTarget.value)}
+                                >
+                                    {otherCompareCandidates.map(candidate => (
+                                        <option key={candidate.versionId} value={candidate.versionId}>
+                                            {`${formatVersionTag(candidate)} · ${formatDateHourMinute(new Date(candidate.created))}${candidate.description ? ` — ${candidate.description}` : ''}`}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                            {compareVersionA && compareVersionB && (
+                                <>
+                                    <button type='button' className='version-mini-btn' onClick={onSwapCompare}>
+                                        Swap A ⇄ B
+                                    </button>
+                                    <button
+                                        type='button'
+                                        className={`version-mini-btn ${compareActive ? 'active' : ''}`.trim()}
+                                        onClick={() => onSetCompareActive(!compareActive)}
+                                    >
+                                        {compareActive ? 'Hide 3D Split' : 'Show 3D Split'}
+                                    </button>
+                                </>
+                            )}
+                        </div>
+                        {renderCompareSplitAndDelta()}
+                    </section>
+                )}
+
+                {combinePanelOpen && isVersionMergeable(version) && (
+                    <section ref={combinePanelRef} className='version-inline-panel combine' aria-label='Combine versions'>
+                        <div className='version-inline-panel-header'>
+                            <h3>Combine Versions</h3>
+                            <button
+                                type='button'
+                                className='version-mini-btn'
+                                onClick={() => {
+                                    setCombinePanelOpen(false)
+                                    onSetMergeIds([])
+                                }}
+                            >
+                                Close
+                            </button>
+                        </div>
+                        {otherMergeableVersions.length === 0 ? (
+                            <p className='version-guidance-note'>
+                                Create at least one more brick model version to combine designs.
+                            </p>
+                        ) : (
+                            <>
+                                <p className='version-guidance-note'>
+                                    Combining <strong>{formatVersionTag(version)}</strong> with selected version(s):
+                                </p>
+                                <div className='version-combine-list'>
+                                    {otherMergeableVersions.map(candidate => {
+                                        const checked = mergeIds.includes(candidate.versionId)
+                                        return (
+                                            <label key={candidate.versionId} className={`version-combine-option ${checked ? 'checked' : ''}`.trim()}>
+                                                <input
+                                                    type='checkbox'
+                                                    checked={checked}
+                                                    onChange={() => handleToggleMergePartner(version, candidate.versionId)}
+                                                />
+                                                <span className='version-combine-option-tag'>{formatVersionTag(candidate)}</span>
+                                                <span className='version-combine-option-date'>{formatDateHourMinute(new Date(candidate.created))}</span>
+                                                {candidate.description && (
+                                                    <span className='version-combine-option-desc'>{candidate.description}</span>
+                                                )}
+                                            </label>
+                                        )
+                                    })}
+                                </div>
+                                <div className='version-combine-row'>
+                                    {mergeValidation.valid ? (
+                                        <NavLink
+                                            to={`/products/${productId}/versions/${activeMergeVersions.map(v => v.versionId).join('+')}/merge`}
+                                            className='button blue fill'
+                                        >
+                                            <MergeIcon/>
+                                            <span>Open Combine Workspace ({activeMergeVersions.length})</span>
+                                        </NavLink>
+                                    ) : (
+                                        <span className='version-guidance-note error'>
+                                            {mergeValidation.reason || 'Select at least one compatible brick model to combine.'}
+                                        </span>
+                                    )}
+                                </div>
+                            </>
+                        )}
+                    </section>
+                )}
             </div>
         )
     }
@@ -635,7 +632,7 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
                     canAuthor ? (
                         <>
                             <NavLink to={`/products/${productId}/versions/new/editor`} className='button green fill'>
-                                <strong>New</strong> build
+                                <strong>New</strong> model
                             </NavLink>
                             <NavLink to={`/products/${productId}/versions/new/settings`} className='button green stroke'>
                                 <strong>Upload</strong> model
@@ -643,12 +640,12 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
                         </>
                     ) : (
                         <a className='button green fill'>
-                            <strong>New</strong> build <span className='badge'>requires role</span>
+                            <strong>New</strong> model <span className='badge'>requires role</span>
                         </a>
                     )
                 ) : (
                     <NavLink to='/auth/email' className='button green fill'>
-                        <strong>New</strong> build <span className='badge'>requires login</span>
+                        <strong>New</strong> model <span className='badge'>requires login</span>
                     </NavLink>
                 )}
             </div>
@@ -657,7 +654,7 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
                 <div className='main center'>
                     <div>
                         {emptyStateIcon || <PartIcon className='version-empty-icon'/>}
-                        <p>No builds yet. Start a new 3D brick build above!</p>
+                        <p>No models yet. Start a new 3D brick model above!</p>
                     </div>
                 </div>
             ) : (
@@ -666,6 +663,8 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
                         {orderedVersions.map((curVers, curVersIdx) => {
                             const versionHue = color[curVers.versionId] ?? 240
                             const isSelected = contextVersionId === curVers.versionId
+                            const isExpanded = expandedVersionId === curVers.versionId
+                            const drawerId = `version-drawer-${curVers.versionId}`
 
                             return (
                                 <Fragment key={curVers.versionId}>
@@ -753,18 +752,8 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
                                         </div>
                                     )}
                                     <div
-                                        role='button'
-                                        tabIndex={0}
                                         data-version-id={curVers.versionId}
-                                        aria-label={`Open version ${formatVersionTag(curVers)}`}
-                                        className={`version${isSelected ? ' selected' : ''}`}
-                                        onClick={() => onSelectVersion(curVers)}
-                                        onKeyDown={event => {
-                                            if (event.key === 'Enter' || event.key === ' ') {
-                                                event.preventDefault()
-                                                onSelectVersion(curVers)
-                                            }
-                                        }}
+                                        className={`version${isSelected ? ' selected' : ''}${isExpanded ? ' expanded' : ''}`}
                                     >
                                         <div
                                             className='tree'
@@ -794,30 +783,47 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
                                                 )}
                                             </div>
                                         </div>
-                                        <div className='text'>
-                                            <div className='version-card-header'>
-                                                <span className='version-number'>
-                                                    <span>{formatVersionTag(curVers)}</span>
-                                                </span>
-                                                <span className='version-timestamp'>
-                                                    {formatDateHourMinute(new Date(curVers.created))}
-                                                </span>
-                                                <span className='version-maker'>
-                                                    {renderAuthor(curVers)}
-                                                </span>
+                                        <div
+                                            role='button'
+                                            tabIndex={0}
+                                            aria-expanded={isExpanded}
+                                            aria-controls={isExpanded ? drawerId : undefined}
+                                            aria-label={`${isExpanded ? 'Collapse' : 'Expand'} model version ${formatVersionTag(curVers)}`}
+                                            className='version-card-trigger'
+                                            onClick={() => onToggleVersion(curVers)}
+                                            onKeyDown={event => {
+                                                if (event.key === 'Enter' || event.key === ' ') {
+                                                    event.preventDefault()
+                                                    onToggleVersion(curVers)
+                                                }
+                                            }}
+                                        >
+                                            <div className='text'>
+                                                <div className='version-card-header'>
+                                                    <span className='version-number'>
+                                                        <span>{formatVersionTag(curVers)}</span>
+                                                    </span>
+                                                    <span className='version-timestamp'>
+                                                        {formatDateHourMinute(new Date(curVers.created))}
+                                                    </span>
+                                                    <span className='version-maker'>
+                                                        {renderAuthor(curVers)}
+                                                    </span>
+                                                </div>
+                                                <div className='version-card-body'>
+                                                    <span className='description'>
+                                                        {curVers.description || 'Model snapshot'}
+                                                    </span>
+                                                </div>
                                             </div>
-                                            <div className='version-card-body'>
-                                                <span className='description'>
-                                                    {curVers.description || 'Build snapshot'}
-                                                </span>
+                                            <span className='version-card-chevron' aria-hidden='true'>
+                                                <ChevronRightIcon/>
+                                            </span>
+                                            <div className='model'>
+                                                {renderPreview(curVers)}
                                             </div>
                                         </div>
-                                        <span className='version-card-chevron' aria-hidden='true'>
-                                            <ChevronRightIcon/>
-                                        </span>
-                                        <div className='model'>
-                                            {renderPreview(curVers)}
-                                        </div>
+                                        {isExpanded && renderInlineDrawer(curVers)}
                                     </div>
                                 </Fragment>
                             )
@@ -826,7 +832,7 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
                 </div>
             )}
 
-            {compareActive && compareVersionA && compareVersionB && (
+            {compareActive && compareVersionA && compareVersionB && !isCompareVisibleInline && (
                 <div className='version-bottom-bar'>
                     <div className='version-compare-panel'>
                         <div className='version-selection-row'>

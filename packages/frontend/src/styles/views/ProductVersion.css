@@ -1,4 +1,4 @@
-/* ProductVersion progressive disclosure (history overview + detail view), compare split & responsive layout */
+/* ProductVersion inline progressive disclosure (tree overview + inline drawer), compare split & responsive layout */
 
 main.view.product-version > div.version-list-pane {
     display: flex;
@@ -61,14 +61,7 @@ main.view.product-version > div.version-list-pane > div.footer > a:hover {
     text-decoration: underline;
 }
 
-/* Shared subtle typography / indicators across Ebene 1 & Ebene 2 */
-
-main.view.product-version .version-color-dot {
-    width: 0.55rem;
-    height: 0.55rem;
-    border-radius: 50%;
-    flex: 0 0 auto;
-}
+/* Shared subtle typography / indicators */
 
 main.view.product-version .version-timestamp {
     font-size: 0.78rem;
@@ -120,122 +113,13 @@ main.view.product-version .version-empty-icon {
     color: #94a3b8;
 }
 
-/* Ebene 2: Version Detail & Action View */
+/* Inline Version Drawer: Actions & Compare/Combine Panels */
 
-main.view.product-version .version-back-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    min-height: 2.35rem;
-    padding: 0.35rem 0.85rem;
-    border: 1px solid #cbd5e1;
-    border-radius: 0.6rem;
-    background: #ffffff;
-    color: #0f172a;
-    font-size: 0.86rem;
-    font-weight: 600;
-    cursor: pointer;
-}
-
-main.view.product-version .version-back-btn:hover {
-    background: #f1f5f9;
-    border-color: #94a3b8;
-}
-
-main.view.product-version .version-back-btn svg {
-    width: 1rem;
-    height: 1rem;
-    flex: 0 0 auto;
-}
-
-main.view.product-version .version-detail-main {
-    display: flex;
-    flex-direction: column;
-    gap: 0.85rem;
-    padding-bottom: 1rem;
-    min-width: 0;
-}
-
-main.view.product-version .version-detail-card {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.9rem;
-    padding: 0.9rem;
-    border: 1px solid #e2e8f0;
-    border-radius: 0.85rem;
-    background: #f8fafc;
-    min-width: 0;
-    box-sizing: border-box;
-}
-
-main.view.product-version .version-detail-preview {
-    flex: 0 0 6.5rem;
-    width: 6.5rem;
-    height: 6.5rem;
-    border-radius: 0.65rem;
-    background: rgb(224, 228, 234);
-    overflow: hidden;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-main.view.product-version .version-detail-preview > em {
-    display: block;
-    width: 100%;
-    height: 100%;
-}
-
-main.view.product-version .version-detail-preview img.image {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-}
-
-main.view.product-version .version-detail-meta {
-    flex: 1 1 auto;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-}
-
-main.view.product-version .version-detail-title-row {
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
-    min-width: 0;
-}
-
-main.view.product-version .version-detail-title {
-    margin: 0;
-    font-size: 1.15rem;
-    font-weight: 700;
-    line-height: 1.25;
-    color: #0f172a;
-}
-
-main.view.product-version .version-detail-submeta {
+main.view.product-version .version-inline-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.35rem 0.65rem;
-    min-width: 0;
-}
-
-main.view.product-version .version-detail-description {
-    margin: 0.15rem 0 0;
-    font-size: 0.9rem;
-    line-height: 1.45;
-    color: #1e293b;
-    overflow-wrap: anywhere;
-}
-
-main.view.product-version .version-detail-actions {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(7.25rem, 1fr));
-    gap: 0.5rem;
+    gap: 0.45rem;
     min-width: 0;
 }
 
@@ -333,28 +217,28 @@ main.view.product-version .version-action-btn.selected > svg.editor-icon {
     color: #ffffff;
 }
 
-main.view.product-version .version-detail-panel {
+main.view.product-version .version-inline-panel {
     display: flex;
     flex-direction: column;
-    gap: 0.6rem;
-    padding: 0.85rem;
+    gap: 0.55rem;
+    padding: 0.7rem 0.75rem;
     border: 1px solid #cbd5e1;
-    border-radius: 0.8rem;
-    background: #f8fafc;
+    border-radius: 0.65rem;
+    background: #ffffff;
     box-sizing: border-box;
     min-width: 0;
 }
 
-main.view.product-version .version-detail-panel-header {
+main.view.product-version .version-inline-panel-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
 }
 
-main.view.product-version .version-detail-panel-header > h3 {
+main.view.product-version .version-inline-panel-header > h3 {
     margin: 0;
-    font-size: 0.92rem;
+    font-size: 0.88rem;
     font-weight: 700;
     color: #0f172a;
 }
@@ -439,7 +323,7 @@ main.view.product-version .version-combine-option-desc {
     color: #334155;
 }
 
-/* Compact Bottom Bar (when 3D compare split remains active in Ebene 1) */
+/* Compact Bottom Bar (when 3D compare split is active without inline panel) */
 
 main.view.product-version > div.version-list-pane > div.version-bottom-bar {
     display: flex;
@@ -471,8 +355,13 @@ main.view.product-version .version-combine-row {
 main.view.product-version .version-combine-row > a.button {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 0.35rem;
+    max-width: 100%;
+    box-sizing: border-box;
     text-decoration: none;
+    white-space: normal;
+    text-align: center;
 }
 
 main.view.product-version .version-combine-row > a.button > svg {
@@ -679,7 +568,6 @@ main.view.product-version .version-hud-close {
     }
 
     main.view.product-version > div.version-list-pane > div.header > a.button,
-    main.view.product-version .version-back-btn,
     main.view.product-version .version-action-btn,
     main.view.product-version .version-mini-btn,
     main.view.product-version .version-compare-select {
@@ -742,25 +630,14 @@ main.view.product-version .version-hud-close {
         padding: 0.55rem 0.75rem calc(0.55rem + env(safe-area-inset-bottom));
     }
 
-    main.view.product-version .version-detail-main {
-        gap: 0.5rem;
-        padding-bottom: 0.25rem;
-    }
-
-    main.view.product-version .version-detail-card {
-        padding: 0.55rem 0.65rem;
-        gap: 0.6rem;
-    }
-
-    main.view.product-version .version-detail-preview {
-        flex: 0 0 4rem;
-        width: 4rem;
-        height: 4rem;
-    }
-
-    main.view.product-version .version-detail-actions {
+    main.view.product-version .version-inline-actions {
+        display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 0.4rem;
+    }
+
+    main.view.product-version .version-inline-panel {
+        padding: 0.55rem 0.6rem;
     }
 
     main.view.product-version .version-split-label {
@@ -786,7 +663,6 @@ main.view.product-version .version-hud-close {
         margin-right: 0.5rem;
     }
 
-    main.view.product-version .version-back-btn,
     main.view.product-version .version-action-btn,
     main.view.product-version .version-mini-btn {
         min-height: 44px;

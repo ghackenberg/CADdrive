@@ -124,6 +124,20 @@ const TS_CHECKED_PROPS = new Set([
 
 const DESIGN_TOKEN_PREFIX_RE = /var\(\s*(--(?:font-size|space|radius|safe|layout)-[a-zA-Z0-9_-]*)/g
 
+const MAX_TOTAL_TOKENS = 20
+const MAX_SPACE_TOKENS = 7
+const MAX_FONT_SIZE_TOKENS = 6
+const MAX_RADIUS_TOKENS = 4
+
+const DISALLOWED_TOKEN_PATTERNS = [
+    /^--space-em-/,
+    /^--space-rhythm-/,
+    /-stroke(?:-[a-z0-9-]+)?$/,
+    /^--radius-em-/,
+    /^--safe-/,
+    /^--layout-/
+]
+
 function walkFiles(dir, predicate) {
     if (!fs.existsSync(dir)) return []
     const out = []
@@ -395,11 +409,37 @@ function stripBalancedCalls(expr, fnNames, onArg) {
     return { valid: true, stripped: result }
 }
 
-function validateCssToken(token, category) {
+function isAllowedContainerUnit(numStr, unit, { allowPercent = false } = {}) {
+    const val = Number(numStr)
+    if (!Number.isFinite(val)) return false
+    const lowerUnit = unit.toLowerCase()
+    if (lowerUnit === 'rem' || lowerUnit === 'em') return val >= 3
+    if (lowerUnit === 'px') return val >= 48
+    if (/^(?:d|s|l)?v[wh]$/.test(lowerUnit)) return true
+    if (allowPercent && lowerUnit === '%') return true
+    return false
+}
+
+function validateCssToken(token, category, prop = '') {
     if (CSS_KEYWORDS.has(token)) return true
 
     if ((category === 'position' || category === 'radius') && (token === '50%' || token === '100%')) {
         return true
+    }
+
+    if (
+        category === 'spacing' &&
+        (prop === 'margin' || prop.startsWith('margin-')) &&
+        /^-(?:0\.5|1|2)px$/i.test(token)
+    ) {
+        return true
+    }
+
+    if (category === 'position') {
+        const containerMatch = token.match(/^((?:\d+(?:\.\d+)?|\.\d+))(rem|em|px|(?:d|s|l)?v[wh])$/i)
+        if (containerMatch && isAllowedContainerUnit(containerMatch[1], containerMatch[2])) {
+            return true
+        }
     }
 
     if (/^var\(/i.test(token) && token.endsWith(')')) {
@@ -409,7 +449,7 @@ function validateCssToken(token, category) {
         const [name, fallback] = splitFirstTopLevelComma(inner)
         if (!/^--[a-zA-Z0-9_-]+$/.test(name)) return false
         if (fallback === null) return true
-        return validateCssValue(fallback, category)
+        return validateCssValue(fallback, category, prop)
     }
 
     if (/^env\(/i.test(token) && token.endsWith(')')) {
@@ -419,7 +459,7 @@ function validateCssToken(token, category) {
         const [name, fallback] = splitFirstTopLevelComma(inner)
         if (!/^safe-area-inset-(?:top|right|bottom|left)$/i.test(name)) return false
         if (fallback === null) return true
-        return validateCssValue(fallback, category)
+        return validateCssValue(fallback, category, prop)
     }
 
     const mathMatch = token.match(/^(calc|min|max|clamp)\(/i)
@@ -429,18 +469,21 @@ function validateCssToken(token, category) {
         if (closeIdx !== token.length - 1) return false
         const inner = token.slice(fnName.length + 1, -1)
 
+        let hasTokenOrEnv = false
         const { valid, stripped } = stripBalancedCalls(inner, ['var', 'env'], (fn, arg) => {
             if (fn === 'var') {
+                hasTokenOrEnv = true
                 const [name, fallback] = splitFirstTopLevelComma(arg)
                 if (!/^--[a-zA-Z0-9_-]+$/.test(name)) return false
                 if (fallback === null) return true
-                return validateCssValue(fallback, category)
+                return validateCssValue(fallback, category, prop)
             }
             if (fn === 'env') {
+                hasTokenOrEnv = true
                 const [name, fallback] = splitFirstTopLevelComma(arg)
                 if (!/^safe-area-inset-(?:top|right|bottom|left)$/i.test(name)) return false
                 if (fallback === null) return true
-                return validateCssValue(fallback, category)
+                return validateCssValue(fallback, category, prop)
             }
             return false
         })
@@ -453,6 +496,23 @@ function validateCssToken(token, category) {
         if (category === 'position' || category === 'radius') {
             remainder = remainder.replace(/\b(?:50|100)%/g, '')
         }
+        if ((category === 'spacing' || category === 'position') && hasTokenOrEnv) {
+            remainder = remainder.replace(/(?<![.\d])(?:0\.5|1|2)px\b/gi, '')
+        }
+        if (category === 'position') {
+            let invalidPositionUnit = false
+            remainder = remainder.replace(
+                /((?:\d+(?:\.\d+)?|\.\d+))(rem|em|px|(?:d|s|l)?v[wh]|%)/gi,
+                (match, numStr, unit) => {
+                    if (isAllowedContainerUnit(numStr, unit, { allowPercent: true })) {
+                        return ''
+                    }
+                    invalidPositionUnit = true
+                    return match
+                }
+            )
+            if (invalidPositionUnit) return false
+        }
         // Reject any remaining length/percentage/keyword letters (e.g. rem, em, px, pt, %)
         if (/[a-zA-Z%]/.test(remainder)) return false
         return /^[\s+\-*/(),.\d]*$/.test(remainder)
@@ -461,12 +521,12 @@ function validateCssToken(token, category) {
     return false
 }
 
-function validateCssValue(rawValue, category) {
+function validateCssValue(rawValue, category, prop = '') {
     const cleaned = rawValue.replace(/\s*!important\s*$/i, '').trim()
     if (!cleaned) return false
     const tokens = splitTopLevelCssTokens(cleaned)
     if (tokens.length === 0) return false
-    return tokens.every(tok => validateCssToken(tok, category))
+    return tokens.every(tok => validateCssToken(tok, category, prop))
 }
 
 function extractCssDeclarations(cssNoComments) {
@@ -938,9 +998,45 @@ function lintDesignTokens(options = {}) {
         const defRe = /(--[a-zA-Z0-9_-]+)\s*:/g
         let m
         while ((m = defRe.exec(tokensRaw)) !== null) {
-            definedTokens.add(m[1])
+            const tokenName = m[1]
+            definedTokens.add(tokenName)
+            if (DISALLOWED_TOKEN_PATTERNS.some(re => re.test(tokenName))) {
+                const line = lineAt(tokensRaw, m.index)
+                errors.push({
+                    file: 'src/styles/tokens.css',
+                    line,
+                    rule: 'disallowed-token-definition',
+                    property: 'token-definition',
+                    value: tokenName,
+                    message: `src/styles/tokens.css:${line}: Disallowed legacy design token definition ${tokenName}`
+                })
+            }
         }
         checkUndefinedTokens(tokensRaw, 'src/styles/tokens.css', definedTokens, errors)
+
+        const totalTokens = definedTokens.size
+        const spaceTokens = [...definedTokens].filter(t => t.startsWith('--space-')).length
+        const fontSizeTokens = [...definedTokens].filter(t => t.startsWith('--font-size-')).length
+        const radiusTokens = [...definedTokens].filter(t => t.startsWith('--radius-')).length
+
+        const budgets = [
+            ['total', totalTokens, MAX_TOTAL_TOKENS, 'total design tokens'],
+            ['space', spaceTokens, MAX_SPACE_TOKENS, '--space-* tokens'],
+            ['font-size', fontSizeTokens, MAX_FONT_SIZE_TOKENS, '--font-size-* tokens'],
+            ['radius', radiusTokens, MAX_RADIUS_TOKENS, '--radius-* tokens']
+        ]
+        for (const [prop, count, max, label] of budgets) {
+            if (count > max) {
+                errors.push({
+                    file: 'src/styles/tokens.css',
+                    line: 1,
+                    rule: 'token-budget-exceeded',
+                    property: prop,
+                    value: String(count),
+                    message: `src/styles/tokens.css:1: Token budget exceeded for ${label}: ${count} > ${max}`
+                })
+            }
+        }
     }
 
     if (!fs.existsSync(rootCssPath)) {
@@ -986,7 +1082,7 @@ function lintDesignTokens(options = {}) {
         for (const decl of declarations) {
             const category = getCssPropCategory(decl.prop)
             if (!category) continue
-            if (!validateCssValue(decl.value, category)) {
+            if (!validateCssValue(decl.value, category, decl.prop)) {
                 errors.push({
                     file: relFile,
                     line: decl.line,
@@ -1032,4 +1128,10 @@ if (require.main === module) {
     )
 }
 
-module.exports = { lintDesignTokens }
+module.exports = {
+    lintDesignTokens,
+    MAX_TOTAL_TOKENS,
+    MAX_SPACE_TOKENS,
+    MAX_FONT_SIZE_TOKENS,
+    MAX_RADIUS_TOKENS
+}

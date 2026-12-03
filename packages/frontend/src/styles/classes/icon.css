@@ -34,21 +34,21 @@
     width: 1em;
     height: 1em;
 
-    padding: var(--space-em-xs);
+    padding: var(--space-xs);
 }
 *.icon.medium.pad {
     width: 1em;
     height: 1em;
 
-    padding: var(--space-em-lg);
+    padding: var(--space-xl);
 }
 *.icon.large.pad {
     width: 1em;
     height: 1em;
 
-    padding: var(--space-em-2xl);
+    padding: calc(var(--space-xl) + var(--space-lg));
 }
 
 *.icon.round {
-    border-radius: var(--radius-round);
+    border-radius: 50%;
 }

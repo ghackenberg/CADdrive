@@ -1,8 +1,8 @@
 /* List */
 
 .widget.product_list {
-    padding-top: var(--space-em-sm);
-    padding-bottom: var(--space-em-sm);
+    padding-top: var(--space-md);
+    padding-bottom: var(--space-md);
 
     display: flex;
 
@@ -10,13 +10,14 @@
 
     align-items: stretch;
 
-    gap: var(--space-em-lg);
+    gap: var(--space-xl);
 }
 
 /* Item */
 
 .widget.product_list > a {
-    display: block;
+    display: flex;
+    flex-direction: column;
 
     position: relative;
 
@@ -30,7 +31,7 @@
     flex-shrink: 1;
     flex-grow: 1;
 
-    border-radius: var(--radius-em-sm);
+    border-radius: var(--radius-sm);
  
     cursor: pointer;
 }
@@ -43,12 +44,14 @@
 /* Item model */
 
 .widget.product_list > a > div.model {
+    flex: 0 0 auto;
+
     background-color: rgb(215, 215, 215);
     background-size: cover;
     background-position: center;
 
-    border-top-left-radius: var(--radius-em-sm);
-    border-top-right-radius: var(--radius-em-sm);
+    border-top-left-radius: var(--radius-sm);
+    border-top-right-radius: var(--radius-sm);
 
     aspect-ratio: 16/9;
 }
@@ -56,24 +59,24 @@
 /* Item product */
 
 .widget.product_list > a > div.product {
-    padding-top: var(--space-em-sm);
-    padding-left: var(--space-em-lg);
-    padding-right: var(--space-em-lg);
-    padding-bottom: var(--layout-card-body-bottom);
+    flex: 1 1 auto;
+
+    padding: var(--space-md) var(--space-xl) var(--space-lg);
 }
 
 /* Item count */
 
 .widget.product_list > a > div.count {
-    position: absolute;
+    position: relative;
 
-    left: var(--space-em-lg);
-    right: var(--space-em-lg);
-    bottom: var(--layout-card-footer-offset);
+    margin: 0 var(--space-xl) var(--space-sm);
 
     white-space: nowrap;
 
     overflow: hidden;
+}
+.widget.product_list > a > div.count:empty {
+    display: none;
 }
 
 .widget.product_list > a > div.count::after {
@@ -96,11 +99,9 @@
 /* Item user */
 
 .widget.product_list > a > div.user {
-    position: absolute;
+    position: relative;
 
-    left: var(--space-em-lg);
-    right: var(--space-em-lg);
-    bottom: var(--space-em-lg);
+    margin: 0 var(--space-xl) var(--space-xl);
 
     font-style: italic;
 
@@ -127,5 +128,5 @@
 }
 
 .widget.product_list > a > div.user > img {
-    margin-right: var(--space-em-sm);
+    margin-right: var(--space-md);
 }

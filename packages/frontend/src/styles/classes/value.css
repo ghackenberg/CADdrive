@@ -8,7 +8,7 @@ span.value > span.loading {
     width: 7em;
     height: 1.5em;
 
-    border-radius: var(--radius-em-md);
+    border-radius: var(--radius-md);
 
     vertical-align: top;
 

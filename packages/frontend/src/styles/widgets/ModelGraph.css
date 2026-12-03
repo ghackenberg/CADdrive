@@ -1,18 +1,18 @@
 div.widget.model_graph {
-    padding: var(--space-em-lg);
+    padding: var(--space-xl);
 }
 div.widget.model_graph ul {
     list-style: none;
     
     margin: 0;
-    margin-left: var(--layout-tree-branch-offset);
+    margin-left: calc(var(--space-lg) - 0.5px);
     
     padding: 0;
     
     white-space: nowrap;
 }
 div.widget.model_graph li {
-    padding-left: var(--layout-tree-branch-indent);
+    padding-left: calc(var(--space-lg) + var(--space-md) - 0.5px);
     
     border-left: 1px dashed black;
 }
@@ -29,8 +29,8 @@ div.widget.model_graph li::before {
     width: calc(0.75em - 0.5px);
     height: calc(0.75em - 0.5px);
     
-    margin-left: var(--layout-tree-branch-pull);
-    margin-right: var(--space-em-sm);
+    margin-left: calc(-1 * (var(--space-lg) + var(--space-md)) + 0.5px);
+    margin-right: var(--space-md);
     
     border-bottom: 1px dashed black;
 }

@@ -433,7 +433,7 @@ main.view.product-version-merge .merge-empty-state {
     justify-content: center;
     text-align: center;
     gap: var(--space-lg);
-    padding: var(--space-3xl) var(--space-xl);
+    padding: calc(var(--space-xl) * 2) var(--space-xl);
     color: #4b5563;
 }
 
@@ -528,7 +528,7 @@ main.view.product-version-merge .merge-review-checklist {
 
 main.view.product-version-merge .merge-review-checklist h3 {
     margin: 0;
-    font-size: var(--font-size-base);
+    font-size: var(--font-size-md);
     color: #111827;
 }
 
@@ -779,7 +779,7 @@ main.view.product-version-merge .merge-op-type svg.editor-icon {
 main.view.product-version-merge span.version.label {
     display: inline-block;
     padding: var(--space-2xs) var(--space-md);
-    border-radius: var(--radius-xs);
+    border-radius: var(--radius-sm);
     color: #ffffff;
     font-size: var(--font-size-xs);
     font-weight: 700;
@@ -1075,7 +1075,7 @@ main.view.product-version-merge .merge-preview-hud {
 
     main.view.product-version-merge .merge-version-pill,
     main.view.product-version-merge .merge-status-pill {
-        font-size: var(--font-size-2xs);
+        font-size: var(--font-size-xs);
         padding: var(--space-2xs) var(--space-sm);
     }
 

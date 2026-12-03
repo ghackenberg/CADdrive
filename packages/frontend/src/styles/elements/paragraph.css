@@ -1,6 +1,6 @@
 p {
     margin: 0;
     
-    padding-top: var(--space-rhythm-y);
-    padding-bottom: var(--space-rhythm-y);
+    padding-top: var(--space-md);
+    padding-bottom: var(--space-md);
 }

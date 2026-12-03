@@ -1,56 +1,56 @@
 h1 {
-    font-size: var(--font-size-3xl);
-    
-    line-height: 150%;
-    
-    margin: 0;
-    
-    padding-top: var(--space-rhythm-y);
-    padding-bottom: var(--space-rhythm-y);
-}
-
-h2 {
     font-size: var(--font-size-2xl);
     
     line-height: 150%;
-
+    
     margin: 0;
     
-    padding-top: var(--space-rhythm-y);
-    padding-bottom: var(--space-rhythm-y);
+    padding-top: var(--space-xs);
+    padding-bottom: var(--space-xs);
 }
 
-h3 {
+h2 {
     font-size: var(--font-size-xl);
     
     line-height: 150%;
-    
+
     margin: 0;
     
-    padding-top: var(--space-rhythm-y);
-    padding-bottom: var(--space-rhythm-y);
+    padding-top: var(--space-sm);
+    padding-bottom: var(--space-sm);
 }
 
-h4 {
+h3 {
     font-size: var(--font-size-lg);
     
     line-height: 150%;
     
     margin: 0;
     
-    padding-top: var(--space-rhythm-y);
-    padding-bottom: var(--space-rhythm-y);
+    padding-top: var(--space-md);
+    padding-bottom: var(--space-md);
 }
 
-h5 {
-    font-size: var(--font-size-base);
+h4 {
+    font-size: var(--font-size-md);
     
     line-height: 150%;
     
     margin: 0;
     
-    padding-top: var(--space-rhythm-y);
-    padding-bottom: var(--space-rhythm-y);
+    padding-top: var(--space-md);
+    padding-bottom: var(--space-md);
+}
+
+h5 {
+    font-size: var(--font-size-md);
+    
+    line-height: 150%;
+    
+    margin: 0;
+    
+    padding-top: var(--space-md);
+    padding-bottom: var(--space-md);
 }
 
 h1 > a::after {

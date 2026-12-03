@@ -7,10 +7,10 @@ div.widget.product_view_3d {
 
 div.widget.product_view_3d > select {
     position: absolute;
-    top: var(--space-em-lg);
-    left: var(--space-em-lg);
+    top: var(--space-xl);
+    left: var(--space-xl);
     max-width: calc(100% - 21.5em);
-    padding-right: var(--space-3xl);
+    padding-right: calc(var(--space-xl) * 2);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

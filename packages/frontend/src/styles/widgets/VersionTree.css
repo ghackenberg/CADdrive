@@ -1,7 +1,7 @@
 div.widget.version_tree {
     width: 100%;
-    margin-top: var(--space-em-sm);
-    margin-bottom: var(--space-em-sm);
+    margin-top: var(--space-md);
+    margin-bottom: var(--space-md);
 }
 
 div.widget.version_tree > div.between {
@@ -12,8 +12,8 @@ div.widget.version_tree > div.between {
 
 div.widget.version_tree > div.between > svg {
     display: block;
-    margin-top: var(--layout-version-tree-connector-overlap);
-    margin-bottom: var(--layout-version-tree-connector-overlap);
+    margin-top: calc(-1 * var(--space-xl));
+    margin-bottom: calc(-1 * var(--space-xl));
 }
 div.widget.version_tree > div.between > svg > g > .foreground {
     stroke-width: 3px;
@@ -46,12 +46,12 @@ div.widget.version_tree > div.version:not(.expanded):hover {
     background-color: rgb(232, 238, 248);
 }
 div.widget.version_tree > div.version:first-child {
-    border-top-left-radius: var(--radius-em-lg);
-    border-top-right-radius: var(--radius-em-lg);
+    border-top-left-radius: var(--radius-lg);
+    border-top-right-radius: var(--radius-lg);
 }
 div.widget.version_tree > div.version:last-child {
-    border-bottom-left-radius: var(--radius-em-lg);
-    border-bottom-right-radius: var(--radius-em-lg);
+    border-bottom-left-radius: var(--radius-lg);
+    border-bottom-right-radius: var(--radius-lg);
     border-bottom: none;
 }
 
@@ -63,8 +63,8 @@ div.widget.version_tree > div.version > div.tree {
 }
 div.widget.version_tree > div.version > div.tree > div {
     position: absolute;
-    top: var(--layout-version-tree-rail-inset);
-    bottom: var(--layout-version-tree-rail-inset);
+    top: calc(var(--space-lg) + var(--space-2xs));
+    bottom: calc(var(--space-lg) + var(--space-2xs));
     overflow: hidden;
 }
 div.widget.version_tree > div.version > div.tree > div > svg {
@@ -199,10 +199,10 @@ div.widget.version_tree > div.version > div.version-card-trigger > div.model {
     overflow: hidden;
 }
 div.widget.version_tree > div.version:first-child > div.version-card-trigger > div.model {
-    border-top-right-radius: var(--radius-em-lg);
+    border-top-right-radius: var(--radius-lg);
 }
 div.widget.version_tree > div.version:last-child:not(.expanded) > div.version-card-trigger > div.model {
-    border-bottom-right-radius: var(--radius-em-lg);
+    border-bottom-right-radius: var(--radius-lg);
 }
 
 div.widget.version_tree > div.version > div.version-card-trigger > div.model > * {
@@ -252,11 +252,11 @@ div.widget.version_tree > div.version > div.version-inline-drawer {
     }
 
     main.view.product-version div.widget.version_tree .version-timestamp {
-        font-size: var(--font-size-2xs);
+        font-size: var(--font-size-xs);
     }
 
     main.view.product-version div.widget.version_tree .version-maker {
-        font-size: var(--font-size-2xs);
+        font-size: var(--font-size-xs);
         gap: var(--space-xs);
     }
 

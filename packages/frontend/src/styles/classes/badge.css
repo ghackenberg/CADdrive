@@ -23,8 +23,8 @@ span.badge {
 span.badge.stroke {
     line-height: calc(1.25rem - 2px);
 
-    padding-left: var(--space-md-stroke);
-    padding-right: var(--space-md-stroke);
+    padding-left: calc(var(--space-md) - 1px);
+    padding-right: calc(var(--space-md) - 1px);
 
     border-width: 1px;
     border-style: solid;

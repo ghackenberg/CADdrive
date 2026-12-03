@@ -1,49 +1,49 @@
 table {
     min-width: 100%;
     
-    margin-top: var(--space-em-md);
-    margin-bottom: var(--space-em-md);
+    margin-top: var(--space-lg);
+    margin-bottom: var(--space-lg);
     
     border-width: 1px;
     border-style: solid;
     border-color: rgb(215,215,215);
-    border-radius: var(--radius-em-lg);
+    border-radius: var(--radius-lg);
     border-spacing: 0;
 }
 table > thead > tr > th {
-    padding-top: var(--space-rhythm-y);
-    padding-left: var(--space-em-sm);
-    padding-right: var(--space-em-sm);
-    padding-bottom: var(--space-rhythm-y);
+    padding-top: var(--space-md);
+    padding-left: var(--space-md);
+    padding-right: var(--space-md);
+    padding-bottom: var(--space-md);
     
     background-color: rgb(245,245,245);
     
     white-space: nowrap;
 }
 table > thead > tr > th:first-child {
-    border-top-left-radius: var(--radius-em-lg);
+    border-top-left-radius: var(--radius-lg);
 }
 table > thead > tr > th:last-child {
-    border-top-right-radius: var(--radius-em-lg);
+    border-top-right-radius: var(--radius-lg);
 }
 table > tbody > tr > td {
-    padding-top: var(--space-rhythm-y);
-    padding-left: var(--space-em-sm);
-    padding-right: var(--space-em-sm);
-    padding-bottom: var(--space-rhythm-y);
+    padding-top: var(--space-md);
+    padding-left: var(--space-md);
+    padding-right: var(--space-md);
+    padding-bottom: var(--space-md);
 
     border-top: 1px solid rgb(215,215,215);
     overflow-wrap: anywhere;
 }
 table > tbody > tr > td:first-child {
-    padding-top: var(--space-rhythm-y);
-    padding-bottom: var(--space-rhythm-y);
+    padding-top: var(--space-md);
+    padding-bottom: var(--space-md);
 }
 table > tbody > tr:last-child > td:first-child {
-    border-bottom-left-radius: var(--radius-em-lg);
+    border-bottom-left-radius: var(--radius-lg);
 }
 table > tbody > tr:last-child > td:last-child {
-    border-bottom-right-radius: var(--radius-em-lg);
+    border-bottom-right-radius: var(--radius-lg);
 }
 table > tbody > tr:hover > td {
     background-color: rgb(245,245,245);

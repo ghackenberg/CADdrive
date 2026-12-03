@@ -23,6 +23,10 @@ interface DesignTokenLintResult {
 
 interface LintDesignTokensModule {
     lintDesignTokens: (options?: { rootDir?: string }) => DesignTokenLintResult
+    MAX_TOTAL_TOKENS: number
+    MAX_SPACE_TOKENS: number
+    MAX_FONT_SIZE_TOKENS: number
+    MAX_RADIUS_TOKENS: number
 }
 
 function resolveFrontendRoot(): string {
@@ -42,7 +46,13 @@ function resolveFrontendRoot(): string {
 
 const frontendRoot = resolveFrontendRoot()
 const nodeRequire = createRequire(__filename)
-const { lintDesignTokens } = nodeRequire(
+const {
+    lintDesignTokens,
+    MAX_TOTAL_TOKENS,
+    MAX_SPACE_TOKENS,
+    MAX_FONT_SIZE_TOKENS,
+    MAX_RADIUS_TOKENS
+} = nodeRequire(
     path.join(frontendRoot, 'scripts', 'lint-design-tokens.cjs')
 ) as LintDesignTokensModule
 
@@ -54,9 +64,9 @@ const BASE_TOKENS_CSS = `:root {
     --space-sm: 0.375rem;
     --space-md: 0.5rem;
     --space-lg: 0.75rem;
+    --space-xl: 1rem;
     --radius-sm: 0.5rem;
     --radius-pill: 999px;
-    --safe-top: max(var(--space-lg), env(safe-area-inset-top));
 }
 `
 
@@ -82,11 +92,16 @@ function withFixture(
     }
 }
 
-test('1. Repo audit gate: packages/frontend/src passes design token linter with 0 errors', () => {
+test('1. Repo audit gate: packages/frontend/src passes design token linter with 0 errors and exactly 17 tokens', () => {
     const result = lintDesignTokens({ rootDir: frontendRoot })
     assert.equal(result.errors.length, 0, result.errors.map(err => err.message).join('\n'))
     assert.ok(result.checkedCssFiles >= 42)
     assert.ok(result.checkedScriptFiles >= 139)
+    assert.equal(result.definedTokens.length, 17)
+    assert.equal(MAX_TOTAL_TOKENS, 20)
+    assert.equal(MAX_SPACE_TOKENS, 7)
+    assert.equal(MAX_FONT_SIZE_TOKENS, 6)
+    assert.equal(MAX_RADIUS_TOKENS, 4)
     assert.ok(result.definedTokens.includes('--space-md'))
     assert.ok(result.definedTokens.includes('--font-size-md'))
     assert.ok(result.definedTokens.includes('--radius-pill'))
@@ -119,23 +134,35 @@ test('2. CSS negative tests: rejects raw spacing, font-size, radius, and % font-
     )
 })
 
-test('3. CSS positive tests: accepts design tokens, 0/auto, 50% positions, and token-based calc()', () => {
+test('3. CSS positive tests: accepts design tokens, 0/auto, safe-area max(), border compensation, container offsets & 50% radii', () => {
     withFixture(
         {
             'src/styles/good.css': `
 .good-box {
     padding: var(--space-md);
-    padding-top: var(--safe-top);
+    padding-top: max(var(--space-lg), env(safe-area-inset-top));
     padding-bottom: env(safe-area-inset-bottom);
+    padding-left: calc(var(--space-md) - 1px);
     margin: 0 auto;
+    margin-top: -1px;
     border-radius: var(--radius-pill);
-    padding-left: calc(var(--space-lg) - var(--space-xs));
 }
 .good-centered {
     position: relative;
     top: 50%;
     left: 50%;
     border-radius: 50%;
+}
+.good-container-offsets {
+    position: absolute;
+    right: calc(20em + var(--space-xl));
+    left: calc(60px + var(--space-md));
+    bottom: calc(52% + var(--space-md));
+    top: 4.05rem;
+}
+.good-landscape-sheet {
+    position: absolute;
+    right: calc(min(21rem, 48vw) + var(--space-xl));
 }
 .good-uvr-row {
     padding: var(--space-sm) var(--space-sm) var(--space-sm) calc(var(--space-md) + var(--uvr-depth, 0) * var(--space-lg));
@@ -240,6 +267,105 @@ export const BadToken = () => <div style={{ fontSize: 'var(--font-size-missing)'
                 .filter(err => err.rule === 'undefined-token')
                 .map(err => err.value)
             assert.deepEqual(undefinedValues, ['--space-does-not-exist', '--font-size-missing'])
+        }
+    )
+})
+
+test('7. Token budget caps: rejects >20 total, >7 space, >6 font-size, and >4 radius tokens', () => {
+    withFixture(
+        {
+            'src/styles/tokens.css': `:root {
+    --font-size-a: 0.75rem;
+    --font-size-b: 0.8125rem;
+    --font-size-c: 0.875rem;
+    --font-size-d: 1rem;
+    --font-size-e: 1.125rem;
+    --font-size-f: 1.5rem;
+    --font-size-g: 2rem;
+    --space-a: 0.125rem;
+    --space-b: 0.25rem;
+    --space-c: 0.375rem;
+    --space-d: 0.5rem;
+    --space-e: 0.75rem;
+    --space-f: 1rem;
+    --space-g: 1.5rem;
+    --space-h: 2rem;
+    --radius-a: 0.25rem;
+    --radius-b: 0.5rem;
+    --radius-c: 0.75rem;
+    --radius-d: 1rem;
+    --radius-e: 999px;
+    --extra-token: 1;
+}
+`
+        },
+        rootDir => {
+            const result = lintDesignTokens({ rootDir })
+            const budgetErrors = result.errors.filter(err => err.rule === 'token-budget-exceeded')
+            assert.deepEqual(
+                budgetErrors.map(err => err.property).sort(),
+                ['font-size', 'radius', 'space', 'total']
+            )
+        }
+    )
+})
+
+test('8. Disallowed token prefixes: rejects --space-em-*, --space-rhythm-*, --*-stroke, --radius-em-*, --safe-*, --layout-*', () => {
+    withFixture(
+        {
+            'src/styles/tokens.css': `:root {
+    --space-em-sm: 0.5em;
+    --space-rhythm-y: 0.5rem;
+    --space-md-stroke: calc(var(--space-md) - 1px);
+    --space-md: 0.5rem;
+    --radius-em-sm: 0.5em;
+    --safe-top: env(safe-area-inset-top);
+    --layout-sidebar-width: 20em;
+}
+`
+        },
+        rootDir => {
+            const result = lintDesignTokens({ rootDir })
+            const disallowed = result.errors
+                .filter(err => err.rule === 'disallowed-token-definition')
+                .map(err => err.value)
+                .sort()
+            assert.deepEqual(disallowed, [
+                '--layout-sidebar-width',
+                '--radius-em-sm',
+                '--safe-top',
+                '--space-em-sm',
+                '--space-md-stroke',
+                '--space-rhythm-y'
+            ])
+        }
+    )
+})
+
+test('9. CSS negative border-compensation & position offset tests: rejects raw px/rem offsets and invalid math', () => {
+    withFixture(
+        {
+            'src/styles/bad-math.css': `
+.bad-math {
+    padding: calc(var(--space-md) + 12px);
+    padding-left: calc(10px - 1px);
+    padding-right: -1px;
+    margin: 1px;
+    top: 12px;
+    left: 0.75rem;
+    right: 1em;
+    bottom: calc(20em + 16px);
+}
+`
+        },
+        rootDir => {
+            const result = lintDesignTokens({ rootDir })
+            assert.equal(result.errors.length, 8, result.errors.map(err => err.message).join('\n'))
+            assert.deepEqual(
+                result.errors.map(err => err.property),
+                ['padding', 'padding-left', 'padding-right', 'margin', 'top', 'left', 'right', 'bottom']
+            )
+            assert.ok(result.errors.every(err => err.rule === 'css-design-token'))
         }
     )
 })

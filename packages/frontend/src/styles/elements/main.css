@@ -30,21 +30,21 @@ main.view > div:nth-child(1) > div {
 }
 
 main.view > div:nth-child(1) > div:first-child {
-    padding-top: var(--space-em-sm);
+    padding-top: var(--space-md);
 }
 main.view > div:nth-child(1) > div:last-child {    
     padding-bottom: var(--space-md);
 }
 
 main.view > div:nth-child(1) > div.header > a.button {
-    margin-top: var(--space-em-sm);
-    margin-right: var(--space-em-lg);
-    margin-bottom: var(--space-em-sm);
+    margin-top: var(--space-md);
+    margin-right: var(--space-xl);
+    margin-bottom: var(--space-md);
 }
 main.view > div:nth-child(1) > div.header > a.button.right {
     float: right;
 
-    margin-left: var(--space-em-lg);
+    margin-left: var(--space-xl);
     margin-right: 0;
 }
 
@@ -75,7 +75,7 @@ main.view > div:nth-child(1) > div.main.center > div {
 main.view > div:nth-child(1) > div.main.center > div > img {
     display: block;
 
-    margin: var(--space-em-lg);
+    margin: var(--space-xl);
 
     width: 5em;
     height: 5em;
@@ -167,7 +167,7 @@ main.view > div:nth-child(2) {
         align-items: stretch;
         justify-content: flex-start;
         gap: var(--space-sm);
-        padding: var(--space-md) var(--safe-left-xs) var(--space-md) var(--safe-left-xs);
+        padding: var(--space-md) max(var(--space-xs), env(safe-area-inset-left)) var(--space-md) max(var(--space-xs), env(safe-area-inset-left));
         background: #0f172a;
         color: #f8fafc;
         overflow-y: auto;
@@ -186,7 +186,7 @@ main.view > div:nth-child(2) {
         border-radius: var(--radius-sm);
         background: rgba(255, 255, 255, 0.08);
         color: #e2e8f0;
-        font-size: var(--font-size-2xs);
+        font-size: var(--font-size-xs);
         font-weight: 700;
         line-height: 1.1;
         text-align: center;

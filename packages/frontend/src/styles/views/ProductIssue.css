@@ -1,5 +1,5 @@
 main.view.product-issue td.assignees img {
-    margin-left: var(--space-em-xs);
+    margin-left: var(--space-xs);
 }
 main.view.product-issue td.assignees img:first-child {
     margin-left: 0;

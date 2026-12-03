@@ -4,8 +4,8 @@ form {
     box-sizing: border-box;
     
     margin: 0;
-    margin-top: var(--space-em-md);
-    margin-bottom: var(--space-em-md);
+    margin-top: var(--space-lg);
+    margin-bottom: var(--space-lg);
     
     width: 100%;
     
@@ -14,7 +14,7 @@ form {
     border-width: 1px;
     border-style: solid;
     border-color: rgb(215,215,215);
-    border-radius: var(--radius-em-lg);
+    border-radius: var(--radius-lg);
     border-spacing: 1.5em;
     border-collapse: separate;
 
@@ -91,14 +91,14 @@ form > div > div > table {
     form {
         display: block;
 
-        padding-bottom: var(--space-em-lg);
+        padding-bottom: var(--space-xl);
     }
     form > div {
         display: block;
 
         padding-top: 0;
-        padding-left: var(--space-em-lg);
-        padding-right: var(--space-em-lg);
+        padding-left: var(--space-xl);
+        padding-right: var(--space-xl);
         padding-bottom: 0;
     }
     form > div > div {
@@ -111,8 +111,8 @@ form > div > div > table {
     form > div > div > label {
         display: block;
 
-        padding-top: var(--space-rhythm-y-label);
-        padding-bottom: var(--space-rhythm-y-label);
+        padding-top: var(--space-lg);
+        padding-bottom: var(--space-lg);
     }
 
     form > div > div > input[type="text"],

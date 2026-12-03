@@ -526,10 +526,10 @@ main.view.product-version .version-hud-close {
     width: 1.75rem;
     height: 1.75rem;
     border: 0;
-    border-radius: var(--radius-round);
+    border-radius: 50%;
     background: rgba(255, 255, 255, 0.16);
     color: #ffffff;
-    font-size: var(--font-size-base);
+    font-size: var(--font-size-lg);
     cursor: pointer;
     flex: 0 0 auto;
 }
@@ -540,7 +540,7 @@ main.view.product-version-setting .version-setting-preview {
     display: block;
     width: 10em;
     background: rgb(215, 215, 215);
-    border-radius: var(--radius-em-lg);
+    border-radius: var(--radius-lg);
 }
 
 main.view.product-version-setting .version-dependent-alert {
@@ -593,14 +593,14 @@ main.view.product-version-setting .version-dependent-alert {
     }
 
     main.view.product-version .version-stage-pane div.widget.file_view_3d > div.progress_bar {
-        right: var(--space-em-lg);
+        right: var(--space-xl);
     }
 
     main.view.product-version .version-stage-pane div.widget.file_view_3d > a {
         display: block;
         width: 2.75rem;
         height: 2.75rem;
-        border-radius: var(--radius-round);
+        border-radius: 50%;
     }
 }
 
@@ -670,13 +670,13 @@ main.view.product-version-setting .version-dependent-alert {
     }
 
     main.view.product-version .version-stage-pane div.widget.file_view_3d > div.progress_bar {
-        right: var(--space-em-lg);
+        right: var(--space-xl);
     }
 
     main.view.product-version .version-stage-pane div.widget.file_view_3d > a {
         display: block;
         width: 2.75rem;
         height: 2.75rem;
-        border-radius: var(--radius-round);
+        border-radius: 50%;
     }
 }

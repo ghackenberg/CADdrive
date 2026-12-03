@@ -10,7 +10,7 @@ footer.page {
     border-top-width: 1px;
     border-top-style: solid;
     border-top-color: rgb(215,215,215);
-    padding-bottom: var(--safe-bottom);
+    padding-bottom: env(safe-area-inset-bottom);
 }
 footer.page > div {
     white-space: nowrap;
@@ -24,7 +24,7 @@ footer.page > div > span > a {
     gap: var(--space-sm);
     min-height: 44px;
     box-sizing: border-box;
-    padding: 0 var(--space-em-lg);
+    padding: 0 var(--space-xl);
 
     color: black;
 }
@@ -37,7 +37,7 @@ footer.page > div > span > a.active {
 
     padding-top: 0;
 
-    margin-top: var(--layout-border-overlap);
+    margin-top: -1px;
 }
 
 @media screen and (max-width: 1023px) {

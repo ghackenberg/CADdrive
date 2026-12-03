@@ -17,5 +17,5 @@ main.view.product-issue-comment div.header span.date {
 }
 
 main.view.product-issue-comment div.header span.assignees > * {
-    margin-left: var(--space-em-sm);
+    margin-left: var(--space-md);
 }

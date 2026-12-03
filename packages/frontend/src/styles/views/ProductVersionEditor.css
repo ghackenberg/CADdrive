@@ -142,7 +142,7 @@ main.view.product-version-editor .editor-pill-close {
     width: 1.5rem;
     height: 1.5rem;
     border: 0;
-    border-radius: var(--radius-round);
+    border-radius: 50%;
     background: rgba(30, 64, 175, 0.14);
     color: #1e40af;
     cursor: pointer;
@@ -311,7 +311,7 @@ main.view.product-version-editor .editor-load-error-dismiss {
     margin-left: var(--space-xs);
     padding: var(--space-2xs);
     border: 0;
-    border-radius: var(--radius-xs);
+    border-radius: var(--radius-sm);
     background: transparent;
     color: inherit;
     cursor: pointer;
@@ -384,7 +384,7 @@ main.view.product-version-editor .editor-swatch-wrapper {
 main.view.product-version-editor .editor-swatch-dot {
     width: 1rem;
     height: 1rem;
-    border-radius: var(--radius-round);
+    border-radius: 50%;
     border: 1px solid rgba(0, 0, 0, 0.25);
     flex: 0 0 auto;
 }
@@ -410,11 +410,11 @@ main.view.product-version-editor .editor-swatch-popover {
 }
 
 main.view.product-version-editor .editor-swatch-popover.placement-top {
-    bottom: var(--layout-popover-offset);
+    bottom: calc(100% + var(--space-md));
 }
 
 main.view.product-version-editor .editor-swatch-popover.placement-bottom {
-    top: var(--layout-popover-offset);
+    top: calc(100% + var(--space-md));
 }
 
 main.view.product-version-editor .editor-swatch-popover.align-center {
@@ -493,7 +493,7 @@ main.view.product-version-editor .editor-swatch-cell {
     width: 100%;
     min-height: 1.85rem;
     border: 2px solid transparent;
-    border-radius: var(--radius-xs);
+    border-radius: var(--radius-sm);
     cursor: pointer;
     padding: 0;
     color: #ffffff;
@@ -540,7 +540,7 @@ main.view.product-version-editor .editor-palette-drawer {
 }
 
 main.view.product-version-editor .editor-palette-drawer:not(.embedded) .editor-swatch-popover.align-right {
-    right: var(--layout-swatch-popover-right);
+    right: calc(-1 * (var(--space-2xl) + var(--space-lg)));
 }
 
 main.view.product-version-editor .editor-drawer.embedded {
@@ -883,7 +883,7 @@ main.view.product-version-editor .editor-part-place-badge {
     justify-content: center;
     width: 1.25rem;
     height: 1.25rem;
-    border-radius: var(--radius-round);
+    border-radius: 50%;
     background: #2563eb;
     color: #ffffff;
 }
@@ -956,7 +956,7 @@ main.view.product-version-editor .editor-branch-info strong {
 }
 
 main.view.product-version-editor .editor-branch-info span {
-    font-size: var(--font-size-2xs);
+    font-size: var(--font-size-xs);
     color: #6b7280;
 }
 
@@ -978,7 +978,7 @@ main.view.product-version-editor .editor-branch-dismiss-btn {
     width: 1.65rem;
     height: 1.65rem;
     border: 1px solid #e5e7eb;
-    border-radius: var(--radius-xs);
+    border-radius: var(--radius-sm);
     background: #f9fafb;
     color: #4b5563;
     font-weight: 700;
@@ -1007,7 +1007,7 @@ main.view.product-version-editor ul.OperationList li.Version.Element {
     display: inline-block;
     align-self: stretch;
     padding: var(--space-xs) var(--space-md);
-    border-radius: var(--radius-xs);
+    border-radius: var(--radius-sm);
     color: white;
     font-size: var(--font-size-sm);
     font-weight: 600;
@@ -1060,7 +1060,7 @@ main.view.product-version-editor ul.OperationList li.editor-op-item span.operati
     top: var(--space-md);
     width: 1.75rem;
     height: 1.75rem;
-    border-radius: var(--radius-round);
+    border-radius: 50%;
     background: rgba(255, 255, 255, 0.9);
     color: #111827;
     display: inline-flex;
@@ -1080,7 +1080,7 @@ main.view.product-version-editor ul.OperationList li.editor-op-item img.user.pic
     top: var(--space-md);
     width: 1.75rem;
     height: 1.75rem;
-    border-radius: var(--radius-round);
+    border-radius: 50%;
     border: 1px solid rgba(255, 255, 255, 0.85);
 }
 
@@ -1444,11 +1444,11 @@ main.view div.save form.editor-save-form div.action {
     }
 
     main.view.product-version-editor .editor-workbench.sheet-peek .editor-contextual-bar {
-        bottom: var(--layout-sheet-peek-clearance);
+        bottom: calc(4rem + var(--space-md));
     }
 
     main.view.product-version-editor .editor-workbench.sheet-half .editor-contextual-bar {
-        bottom: var(--layout-sheet-half-clearance);
+        bottom: calc(52% + var(--space-md));
     }
 
     main.view.product-version-editor .editor-workbench.sheet-expanded .editor-contextual-bar {
@@ -1507,7 +1507,7 @@ main.view div.save form.editor-save-form div.action {
     }
 
     main.view.product-version-editor .editor-workbench.sheet-peek .editor-contextual-bar {
-        bottom: var(--layout-sheet-peek-clearance-sm);
+        bottom: calc(4.55rem + var(--space-md));
     }
 
     main.view.product-version-editor .editor-sheet-tabs {
@@ -1524,7 +1524,7 @@ main.view div.save form.editor-save-form div.action {
         justify-content: center;
         gap: var(--space-2xs);
         padding: var(--space-xs) var(--space-2xs);
-        font-size: var(--font-size-2xs);
+        font-size: var(--font-size-xs);
         line-height: 1.05;
         min-height: 2.75rem;
     }
@@ -1536,7 +1536,7 @@ main.view div.save form.editor-save-form div.action {
         min-width: 0.9rem;
         height: 0.9rem;
         padding: 0 var(--space-xs);
-        font-size: var(--font-size-2xs);
+        font-size: var(--font-size-xs);
         line-height: 0.9rem;
     }
 }
@@ -1558,7 +1558,7 @@ main.view div.save form.editor-save-form div.action {
         align-items: stretch;
         justify-content: flex-start;
         gap: var(--space-sm);
-        padding: var(--space-sm) var(--safe-left-xs);
+        padding: var(--space-sm) max(var(--space-xs), env(safe-area-inset-left));
         background: #0f172a;
         color: #f8fafc;
         overflow-y: auto;
@@ -1578,7 +1578,7 @@ main.view div.save form.editor-save-form div.action {
         border-radius: var(--radius-sm);
         background: rgba(255, 255, 255, 0.08);
         color: #e2e8f0;
-        font-size: var(--font-size-2xs);
+        font-size: var(--font-size-xs);
         font-weight: 700;
         line-height: 1.05;
         text-align: center;
@@ -1631,7 +1631,7 @@ main.view div.save form.editor-save-form div.action {
     main.view.product-version-editor .editor-toolbar {
         position: absolute;
         top: var(--space-md);
-        left: var(--layout-toolbar-rail-left);
+        left: calc(60px + var(--space-md));
         right: var(--space-md);
         min-height: 2.85rem;
         max-height: none;
@@ -1653,11 +1653,11 @@ main.view div.save form.editor-save-form div.action {
     }
 
     main.view.product-version-editor .editor-workbench.sheet-half .editor-toolbar {
-        right: var(--layout-landscape-sheet-clearance);
+        right: calc(min(21rem, 48vw) + var(--space-xl));
     }
 
     main.view.product-version-editor .editor-stage-status-pill {
-        top: var(--layout-landscape-pill-top);
+        top: 4.05rem;
         font-size: var(--font-size-xs);
         padding: var(--space-xs) var(--space-md);
     }
@@ -1708,7 +1708,7 @@ main.view div.save form.editor-save-form div.action {
     }
 
     main.view.product-version-editor .editor-bottom-sheet.stage-expanded {
-        top: var(--layout-landscape-sheet-top);
+        top: 4.1rem;
         height: auto;
         width: min(30rem, 76vw);
     }
@@ -1844,7 +1844,7 @@ main.view.product-version-editor .uvr-onboarding-hero svg.editor-icon {
 
 main.view.product-version-editor .uvr-onboarding-hero h3 {
     margin: 0;
-    font-size: var(--font-size-base);
+    font-size: var(--font-size-md);
     color: #111827;
 }
 
@@ -1916,7 +1916,7 @@ main.view.product-version-editor .uvr-tier-count {
     border-radius: var(--radius-pill);
     background: #e5e7eb;
     color: #374151;
-    font-size: var(--font-size-2xs);
+    font-size: var(--font-size-xs);
 }
 
 main.view.product-version-editor .uvr-tier-tab.active .uvr-tier-count {
@@ -2001,7 +2001,7 @@ main.view.product-version-editor .uvr-icon-mini {
     width: 1.85rem;
     height: 1.85rem;
     border: 1px solid #e5e7eb;
-    border-radius: var(--radius-xs);
+    border-radius: var(--radius-sm);
     background: #ffffff;
     color: #4b5563;
     cursor: pointer;
@@ -2041,7 +2041,7 @@ main.view.product-version-editor .uvr-inline-form select,
 main.view.product-version-editor .uvr-detail-controls select {
     padding: var(--space-sm) var(--space-md);
     border: 1px solid #d1d5db;
-    border-radius: var(--radius-xs);
+    border-radius: var(--radius-sm);
     font-size: var(--font-size-sm);
     background: #ffffff;
     box-sizing: border-box;
@@ -2089,7 +2089,7 @@ main.view.product-version-editor .uvr-inline-validation {
     gap: var(--space-sm);
     font-size: var(--font-size-xs);
     padding: var(--space-sm) var(--space-md);
-    border-radius: var(--radius-xs);
+    border-radius: var(--radius-sm);
 }
 
 main.view.product-version-editor .uvr-inline-validation svg.editor-icon {
@@ -2174,7 +2174,7 @@ main.view.product-version-editor .uvr-card-actions {
 main.view.product-version-editor .uvr-valid-pill {
     padding: var(--space-2xs) var(--space-sm);
     border-radius: var(--radius-pill);
-    font-size: var(--font-size-2xs);
+    font-size: var(--font-size-xs);
     font-weight: 700;
 }
 
@@ -2234,8 +2234,8 @@ main.view.product-version-editor .uvr-feature-row.selected {
 main.view.product-version-editor .uvr-role-tag {
     flex: 0 0 auto;
     padding: var(--space-2xs) var(--space-sm);
-    border-radius: var(--radius-xs);
-    font-size: var(--font-size-2xs);
+    border-radius: var(--radius-sm);
+    font-size: var(--font-size-xs);
     font-weight: 700;
     background: #e5e7eb;
     color: #374151;
@@ -2262,7 +2262,7 @@ main.view.product-version-editor .uvr-feature-name {
 }
 
 main.view.product-version-editor .uvr-mini-chip {
-    font-size: var(--font-size-2xs);
+    font-size: var(--font-size-xs);
     padding: var(--space-2xs) var(--space-sm);
     border-radius: var(--radius-pill);
     background: #f3f4f6;
@@ -2278,7 +2278,7 @@ main.view.product-version-editor .uvr-cst-pill {
     display: inline-flex;
     align-items: center;
     gap: var(--space-xs);
-    font-size: var(--font-size-2xs);
+    font-size: var(--font-size-xs);
     font-weight: 700;
     padding: var(--space-2xs) var(--space-sm);
     border-radius: var(--radius-pill);
@@ -2642,7 +2642,7 @@ main.view.product-version-editor .fem-choice-label {
 }
 
 main.view.product-version-editor .fem-choice-sub {
-    font-size: var(--font-size-2xs);
+    font-size: var(--font-size-xs);
     line-height: 1.2;
     color: #64748b;
 }
@@ -2657,7 +2657,7 @@ main.view.product-version-editor .fem-weight-pill {
     padding: var(--space-2xs) var(--space-sm);
     border-radius: var(--radius-pill);
     background: rgba(15, 23, 42, 0.08);
-    font-size: var(--font-size-2xs);
+    font-size: var(--font-size-xs);
     font-weight: 700;
     color: #334155;
 }
@@ -3048,7 +3048,7 @@ main.view.product-version-editor .fem-legend-labels {
 }
 
 main.view.product-version-editor .fem-legend-note {
-    font-size: var(--font-size-2xs);
+    font-size: var(--font-size-xs);
     line-height: 1.3;
     color: #64748b;
 }

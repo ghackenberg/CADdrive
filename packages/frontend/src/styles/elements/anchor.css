@@ -7,7 +7,7 @@ a {
 }
 
 a > img.icon:first-child {
-    margin-right: var(--space-em-xs);
+    margin-right: var(--space-xs);
 }
 a > img.icon:last-child {
     margin-right: 0;

@@ -1,12 +1,12 @@
 div.widget.issue_thread {
     position: relative;
 
-    margin-top: var(--space-em-sm);
+    margin-top: var(--space-md);
     
     border-top: 1px solid rgb(215,215,215);
     
-    padding-top: var(--space-em-lg);
-    padding-bottom: var(--space-em-sm);
+    padding-top: var(--space-xl);
+    padding-bottom: var(--space-md);
 }
 div.widget.issue_thread::before {
     content: "";
@@ -15,9 +15,9 @@ div.widget.issue_thread::before {
     
     position: absolute;
     
-    top: var(--space-em-lg);
-    left: var(--layout-thread-spine-left);
-    bottom: var(--space-em-lg);
+    top: var(--space-xl);
+    left: calc(var(--space-2xl) * 3 + var(--space-xl) - 1px);
+    bottom: var(--space-xl);
     
     border-left: 2px solid rgb(215,215,215);
 }
@@ -29,7 +29,7 @@ div.widget.issue_thread > div {
     width: 100%;
 }
 div.widget.issue_thread > div {
-    margin-top: var(--space-em-lg);
+    margin-top: var(--space-xl);
 }
 div.widget.issue_thread > div:first-child {
     margin-top: 0;
@@ -47,7 +47,7 @@ div.widget.issue_thread > div > div > div {
 div.widget.issue_thread > div > div > div.icon {
     vertical-align: middle;
 
-    padding-right: var(--space-em-lg);
+    padding-right: var(--space-xl);
 }
 div.widget.issue_thread > div > div > div.icon > a {
     display: block;
@@ -62,7 +62,7 @@ div.widget.issue_thread > div > div > div.icon > a {
     border-width: 1px;
     border-style: solid;
     border-color: rgb(215,215,215);
-    border-radius: var(--radius-round);
+    border-radius: 50%;
 }
 div.widget.issue_thread > div.self > div > div.icon > a {
     background-color: rgb(225,235,245);
@@ -73,20 +73,20 @@ div.widget.issue_thread > div > div > div.icon > a > img {
     width: calc(2.5em - 2px);
     height: calc(2.5em - 2px);
 
-    border-radius: var(--radius-round);
+    border-radius: 50%;
 }
 div.widget.issue_thread > div > div > div.icon > a > img.pad {
     width: 1em;
     height: 1em;
 
-    padding: var(--space-em-md-stroke);
+    padding: calc(var(--space-lg) - 1px);
 }
 div.widget.issue_thread > div > div.head > div.text,
 div.widget.issue_thread > div > div.body > div.text {
     width: 100%;
 
-    padding-left: var(--space-em-lg);
-    padding-right: var(--space-em-lg);
+    padding-left: var(--space-xl);
+    padding-right: var(--space-xl);
     
     border-left-width: 1px;
     border-right-width: 1px;
@@ -96,8 +96,8 @@ div.widget.issue_thread > div > div.head > div.text {
 
     border-top-width: 1px;
     border-bottom-width: 1px;
-    border-top-left-radius: var(--radius-em-lg);
-    border-top-right-radius: var(--radius-em-lg);
+    border-top-left-radius: var(--radius-lg);
+    border-top-right-radius: var(--radius-lg);
 }
 div.widget.issue_thread > div > div.head > div.text::before {
     content: "";
@@ -111,8 +111,8 @@ div.widget.issue_thread > div > div.head > div.text::before {
     width: 0.5em;
     height: 0.5em;
     
-    top: var(--space-em-lg);
-    left: var(--layout-thread-arrow-left);
+    top: var(--space-xl);
+    left: calc(var(--space-2xl) + var(--space-xl) + var(--space-lg));
     
     background-color: rgb(245,245,245);
     
@@ -131,8 +131,8 @@ div.widget.issue_thread > div > div.body > div.text {
     background-color: white;
 
     border-bottom-width: 1px;
-    border-bottom-left-radius: var(--radius-em-lg);
-    border-bottom-right-radius: var(--radius-em-lg);
+    border-bottom-left-radius: var(--radius-lg);
+    border-bottom-right-radius: var(--radius-lg);
 }
 div.widget.issue_thread > div > div.body > div.text img {
     max-width: 100%;
@@ -145,19 +145,19 @@ div.widget.issue_thread > div > div.body > div.text > textarea {
 
     font-size: inherit;
 
-    margin-top: var(--space-em-lg);
-    margin-bottom: var(--space-em-lg);
+    margin-top: var(--space-xl);
+    margin-bottom: var(--space-xl);
 
     width: 100%;
     height: 10em;
 }
 
 div.widget.issue_thread > div > div.note > div.text {
-    padding-top: var(--space-em-lg);
-    padding-left: var(--space-em-lg);
+    padding-top: var(--space-xl);
+    padding-left: var(--space-xl);
 }
 div.widget.issue_thread > div > div.note > div.text > a[href] {
-    margin-right: var(--space-em-sm);
+    margin-right: var(--space-md);
 }
 div.widget.issue_thread > div > div.note > div.text > a > span {
     display: inline-block;
@@ -169,16 +169,16 @@ div.widget.issue_thread > div > div.note > div.text > a > span {
     width: 2em;
     height: 2em;
 
-    margin-right: var(--space-em-sm);
+    margin-right: var(--space-md);
 
-    padding: var(--space-em-sm-stroke);
+    padding: calc(var(--space-md) - 1px);
 
     background-color: white;
 
     border-width: 1px;
     border-style: solid;
     border-color: rgb(215,215,215);
-    border-radius: var(--radius-em-lg);
+    border-radius: var(--radius-lg);
 }
 div.widget.issue_thread > div > div.note.action.close > div.text > a > span {
     background-color: green;

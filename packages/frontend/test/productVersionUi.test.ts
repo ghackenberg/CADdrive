@@ -88,6 +88,13 @@ function renderPane(overrides: Partial<ProductVersionPaneProps> = {}): string {
     )
 }
 
+function assertNoLegalFooter(html: string): void {
+    assert.equal(html.includes('class="footer"'), false)
+    assert.equal(html.includes('© 2023 FHOOE'), false)
+    assert.equal(html.includes('caddrive.org'), false)
+    assert.equal(/\b(About|Terms|Privacy|Imprint)\b/.test(html), false)
+}
+
 test('ProductVersion helpers: sorts newest-first, formats tags, detects mergeable & BOM delta', () => {
     const v1 = makeVersion('v1', 0, 1, 0, 1000, [], 'First')
     const v2 = makeVersion('v2', 0, 2, 0, 3000, ['v1'], 'Third')
@@ -129,7 +136,7 @@ test('ProductVersion helpers: sorts newest-first, formats tags, detects mergeabl
     assert.ok(delta.items.includes('-1 1×1 Brick'))
 })
 
-test('Collapsed Tree Overview: renders calm chronological tree with Model wording, aria-expanded, zero clutter, and direct LegalFooter', () => {
+test('Collapsed Tree Overview: renders calm chronological tree with Model wording, aria-expanded, zero clutter, and no LegalFooter', () => {
     const html = renderPane({ expandedVersionId: null })
 
     // Clean chronological order (newest first)
@@ -174,8 +181,9 @@ test('Collapsed Tree Overview: renders calm chronological tree with Model wordin
     assert.ok(emptyHtml.includes('<strong>New</strong> model'))
     assert.equal(/\bbuild(s)?\b/i.test(emptyHtml), false)
 
-    // LegalFooter must be a direct child at the end of div.version-list-pane (not nested in another wrapper)
-    assert.match(html, /<\/div><div class="footer"><span>© 2023 FHOOE<\/span>.*<\/div><\/div>$/)
+    // ProductVersions must not render LegalFooter or its legal links
+    assertNoLegalFooter(html)
+    assertNoLegalFooter(emptyHtml)
 })
 
 test('Inline Expanded Card: keeps version tree visible with inline actions, Compare BOM delta, and Combine link', () => {
@@ -248,8 +256,8 @@ test('Inline Expanded Card: keeps version tree visible with inline actions, Comp
     assert.ok(html.includes('class="button blue fill"'))
     assert.ok(html.includes('Open Combine Workspace (2)'))
 
-    // LegalFooter still sits directly at end of div.version-list-pane
-    assert.match(html, /<\/div><div class="footer"><span>© 2023 FHOOE<\/span>.*<\/div><\/div>$/)
+    // ProductVersions must not render LegalFooter or its legal links when expanded
+    assertNoLegalFooter(html)
 })
 
 test('Inline Expanded (non-LDraw) & bottom compare fallback: uses 3D focus Open button and omits Combine button', () => {
@@ -278,4 +286,6 @@ test('Inline Expanded (non-LDraw) & bottom compare fallback: uses 3D focus Open 
     assert.ok(compareBarHtml.includes('version-bottom-bar'))
     assert.ok(compareBarHtml.includes('A: v0.3.0'))
     assert.ok(compareBarHtml.includes('B: v0.2.0'))
+    assertNoLegalFooter(html)
+    assertNoLegalFooter(compareBarHtml)
 })

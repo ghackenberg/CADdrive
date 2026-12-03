@@ -17,7 +17,6 @@ import {
     SettingsIcon,
     ShowIcon
 } from '../icons/EditorIcons'
-import { LegalFooter } from '../snippets/LegalFooter'
 
 const SVG_HEIGHT = 33
 const RATIO_TOTAL = 10
@@ -864,8 +863,6 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
                     </div>
                 </div>
             )}
-
-            <LegalFooter/>
         </div>
     )
 }

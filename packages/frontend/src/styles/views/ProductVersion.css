@@ -35,32 +35,6 @@ main.view.product-version > div.version-list-pane > div.main {
     flex: 1 0 auto;
 }
 
-main.view.product-version > div.version-list-pane > div.footer {
-    flex: 0 0 auto;
-    margin-top: auto;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    gap: 0.35rem 0.9rem;
-    padding: 0.85rem 1rem calc(0.85rem + env(safe-area-inset-bottom));
-    border-top: 1px solid rgba(15, 23, 42, 0.08);
-    text-align: center;
-    font-size: 0.75rem;
-    color: #64748b;
-}
-
-main.view.product-version > div.version-list-pane > div.footer > a {
-    margin-left: 0;
-    color: #64748b;
-    text-decoration: none;
-}
-
-main.view.product-version > div.version-list-pane > div.footer > a:hover {
-    color: #0f172a;
-    text-decoration: underline;
-}
-
 /* Shared subtle typography / indicators */
 
 main.view.product-version .version-timestamp {
@@ -624,10 +598,6 @@ main.view.product-version .version-hud-close {
     main.view.product-version > div.version-list-pane > div.version-bottom-bar {
         margin-left: 1rem;
         margin-right: 1rem;
-    }
-
-    main.view.product-version > div.version-list-pane > div.footer {
-        padding: 0.55rem 0.75rem calc(0.55rem + env(safe-area-inset-bottom));
     }
 
     main.view.product-version .version-inline-actions {

@@ -16,26 +16,26 @@ form *.button {
 }
 
 *.button.fill {
-    padding-top: calc(0.75rem - 0.25em);
-    padding-left: 0.75em;
-    padding-right: 0.75em;
-    padding-bottom: calc(0.75rem - 0.25em);
+    padding-top: var(--space-rhythm-y);
+    padding-left: var(--space-em-md);
+    padding-right: var(--space-em-md);
+    padding-bottom: var(--space-rhythm-y);
 
     border: 0;
-    border-radius: 0.5em;
+    border-radius: var(--radius-em-sm);
 
     outline: 0;
     
     background-image: linear-gradient(rgba(0,0,0,0),rgba(0,0,0,0.1));
 }
 *.button.stroke {
-    padding-top: calc(0.75rem - 0.25em - 1px);
-    padding-left: calc(0.75em - 1px);
-    padding-right: calc(0.75em - 1px);
-    padding-bottom: calc(0.75rem - 0.25em - 1px);
+    padding-top: var(--space-rhythm-y-stroke);
+    padding-left: var(--space-em-md-stroke);
+    padding-right: var(--space-em-md-stroke);
+    padding-bottom: var(--space-rhythm-y-stroke);
 
     border: 1px;
-    border-radius: 0.5em;
+    border-radius: var(--radius-em-sm);
     border-style: solid;
 
     outline: 0;
@@ -134,6 +134,6 @@ form *.button {
     *.button.block-when-responsive {
         display: block;
         width: fit-content;
-        margin-bottom: 0.75em;
+        margin-bottom: var(--space-em-md);
     }
 }

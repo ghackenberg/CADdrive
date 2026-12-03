@@ -324,7 +324,7 @@ export const ProductVersionSettingView = () => {
                                     <FileInput label='File' placeholder='Select file' accept='.dae,.fbx,.stl,.ply,.glb,.ldr,.mpd,.FCStd,.stp,.step' change={setFile} required={version == undefined}/>
                                     <GenericInput label='Preview'>
                                         {dataUrl ? (
-                                            <img src={dataUrl} style={{width: '10em', background: 'rgb(215,215,215)', borderRadius: '1em', display: 'block'}}/>
+                                            <img src={dataUrl} className='version-setting-preview'/>
                                         ) : (
                                             file ? (
                                                 <em>Rendering preview...</em>
@@ -336,16 +336,7 @@ export const ProductVersionSettingView = () => {
                                     {versionId !== 'new' && dependentVersions.length > 0 && (
                                         <div
                                             role='alert'
-                                            style={{
-                                                margin: '0.75rem 0',
-                                                padding: '0.75rem 0.9rem',
-                                                borderRadius: '0.55rem',
-                                                border: '1px solid #fca5a5',
-                                                background: '#fef2f2',
-                                                color: '#991b1b',
-                                                fontSize: '0.88rem',
-                                                lineHeight: 1.45
-                                            }}
+                                            className='version-dependent-alert'
                                         >
                                             <strong>
                                                 {dependentVersions.length} dependent build{dependentVersions.length === 1 ? '' : 's'} / idea path{dependentVersions.length === 1 ? '' : 's'} rely on this build:

@@ -35,7 +35,7 @@
     "scripts": {
         "clean": "node -e \"for (const d of ['public', 'bin-test']) require('fs').rmSync(d, { recursive: true, force: true })\"",
         "build": "webpack --config webpack.prod.js",
-        "lint": "eslint src/scripts",
+        "lint": "eslint src/scripts && node scripts/lint-design-tokens.cjs",
         "test": "tsc -p tsconfig.test.json && node -e \"require('fs').writeFileSync('bin-test/package.json', '{\\\"type\\\":\\\"commonjs\\\"}')\" && node -r ./test/register-workspaces.cjs --test bin-test/frontend/test/**/*.test.js",
         "loc": "sloc src/scripts",
         "dev": "webpack serve --config webpack.dev.js",

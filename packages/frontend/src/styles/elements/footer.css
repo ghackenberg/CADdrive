@@ -10,7 +10,7 @@ footer.page {
     border-top-width: 1px;
     border-top-style: solid;
     border-top-color: rgb(215,215,215);
-    padding-bottom: env(safe-area-inset-bottom);
+    padding-bottom: var(--safe-bottom);
 }
 footer.page > div {
     white-space: nowrap;
@@ -21,10 +21,10 @@ footer.page > div {
 footer.page > div > span > a {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: var(--space-sm);
     min-height: 44px;
     box-sizing: border-box;
-    padding: 0 1em;
+    padding: 0 var(--space-em-lg);
 
     color: black;
 }
@@ -37,7 +37,7 @@ footer.page > div > span > a.active {
 
     padding-top: 0;
 
-    margin-top: -1px;
+    margin-top: var(--layout-border-overlap);
 }
 
 @media screen and (max-width: 1023px) {

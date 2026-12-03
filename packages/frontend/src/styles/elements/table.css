@@ -1,49 +1,49 @@
 table {
     min-width: 100%;
     
-    margin-top: calc(0.75em);
-    margin-bottom: calc(0.75em);
+    margin-top: var(--space-em-md);
+    margin-bottom: var(--space-em-md);
     
     border-width: 1px;
     border-style: solid;
     border-color: rgb(215,215,215);
-    border-radius: 1em;
+    border-radius: var(--radius-em-lg);
     border-spacing: 0;
 }
 table > thead > tr > th {
-    padding-top: calc(0.75rem - 0.25em);
-    padding-left: 0.5em;
-    padding-right: 0.5em;
-    padding-bottom: calc(0.75rem - 0.25em);
+    padding-top: var(--space-rhythm-y);
+    padding-left: var(--space-em-sm);
+    padding-right: var(--space-em-sm);
+    padding-bottom: var(--space-rhythm-y);
     
     background-color: rgb(245,245,245);
     
     white-space: nowrap;
 }
 table > thead > tr > th:first-child {
-    border-top-left-radius: 1em;
+    border-top-left-radius: var(--radius-em-lg);
 }
 table > thead > tr > th:last-child {
-    border-top-right-radius: 1em;
+    border-top-right-radius: var(--radius-em-lg);
 }
 table > tbody > tr > td {
-    padding-top: calc(0.75rem - 0.25em);
-    padding-left: 0.5em;
-    padding-right: 0.5em;
-    padding-bottom: calc(0.75rem - 0.25em);
+    padding-top: var(--space-rhythm-y);
+    padding-left: var(--space-em-sm);
+    padding-right: var(--space-em-sm);
+    padding-bottom: var(--space-rhythm-y);
 
     border-top: 1px solid rgb(215,215,215);
     overflow-wrap: anywhere;
 }
 table > tbody > tr > td:first-child {
-    padding-top: calc(0.75rem - 0.25em);
-    padding-bottom: calc(0.75rem - 0.25em);
+    padding-top: var(--space-rhythm-y);
+    padding-bottom: var(--space-rhythm-y);
 }
 table > tbody > tr:last-child > td:first-child {
-    border-bottom-left-radius: 1em;
+    border-bottom-left-radius: var(--radius-em-lg);
 }
 table > tbody > tr:last-child > td:last-child {
-    border-bottom-right-radius: 1em;
+    border-bottom-right-radius: var(--radius-em-lg);
 }
 table > tbody > tr:hover > td {
     background-color: rgb(245,245,245);

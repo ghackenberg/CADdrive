@@ -25,27 +25,27 @@ main.view > div:nth-child(1) {
 main.view > div:nth-child(1) > div {
     box-sizing: border-box;
 
-    padding-left: 1rem;
-    padding-right: 1rem;
+    padding-left: var(--space-xl);
+    padding-right: var(--space-xl);
 }
 
 main.view > div:nth-child(1) > div:first-child {
-    padding-top: 0.5em;
+    padding-top: var(--space-em-sm);
 }
 main.view > div:nth-child(1) > div:last-child {    
-    padding-bottom: 0.5rem;
+    padding-bottom: var(--space-md);
 }
 
 main.view > div:nth-child(1) > div.header > a.button {
-    margin-top: 0.5em;
-    margin-right: 1em;
-    margin-bottom: 0.5em;
+    margin-top: var(--space-em-sm);
+    margin-right: var(--space-em-lg);
+    margin-bottom: var(--space-em-sm);
 }
 main.view > div:nth-child(1) > div.header > a.button.right {
     float: right;
 
-    margin-left: 1em;
-    margin-right: 0em;
+    margin-left: var(--space-em-lg);
+    margin-right: 0;
 }
 
 main.view > div:nth-child(1) > div.main {
@@ -75,7 +75,7 @@ main.view > div:nth-child(1) > div.main.center > div {
 main.view > div:nth-child(1) > div.main.center > div > img {
     display: block;
 
-    margin: 1em;
+    margin: var(--space-em-lg);
 
     width: 5em;
     height: 5em;
@@ -86,12 +86,12 @@ main.view > div:nth-child(1) > div.footer {
 
     text-align: center;
 
-    font-size: 0.75em;
+    font-size: var(--font-size-xs);
 
     color: rgb(128,128,128);
 }
 main.view > div:nth-child(1) > div.footer > a {
-    margin-left: 0.5rem;
+    margin-left: var(--space-md);
 
     color: rgb(192,192,192);
 }
@@ -166,8 +166,8 @@ main.view > div:nth-child(2) {
         flex-direction: column;
         align-items: stretch;
         justify-content: flex-start;
-        gap: 0.35rem;
-        padding: 0.45rem max(0.25rem, env(safe-area-inset-left)) 0.45rem max(0.25rem, env(safe-area-inset-left));
+        gap: var(--space-sm);
+        padding: var(--space-md) var(--safe-left-xs) var(--space-md) var(--safe-left-xs);
         background: #0f172a;
         color: #f8fafc;
         overflow-y: auto;
@@ -179,14 +179,14 @@ main.view > div:nth-child(2) {
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 0.15rem;
+        gap: var(--space-2xs);
         min-height: 44px;
-        padding: 0.3rem 0.2rem;
+        padding: var(--space-sm) var(--space-xs);
         border: 1px solid transparent;
-        border-radius: 0.55rem;
+        border-radius: var(--radius-sm);
         background: rgba(255, 255, 255, 0.08);
         color: #e2e8f0;
-        font-size: 0.66rem;
+        font-size: var(--font-size-2xs);
         font-weight: 700;
         line-height: 1.1;
         text-align: center;

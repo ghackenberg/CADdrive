@@ -1,8 +1,8 @@
 /* List */
 
 .widget.product_list {
-    padding-top: 0.5em;
-    padding-bottom: 0.5em;
+    padding-top: var(--space-em-sm);
+    padding-bottom: var(--space-em-sm);
 
     display: flex;
 
@@ -10,7 +10,7 @@
 
     align-items: stretch;
 
-    gap: 1em;
+    gap: var(--space-em-lg);
 }
 
 /* Item */
@@ -30,7 +30,7 @@
     flex-shrink: 1;
     flex-grow: 1;
 
-    border-radius: 0.5em;
+    border-radius: var(--radius-em-sm);
  
     cursor: pointer;
 }
@@ -47,8 +47,8 @@
     background-size: cover;
     background-position: center;
 
-    border-top-left-radius: 0.5em;
-    border-top-right-radius: 0.5em;
+    border-top-left-radius: var(--radius-em-sm);
+    border-top-right-radius: var(--radius-em-sm);
 
     aspect-ratio: 16/9;
 }
@@ -56,10 +56,10 @@
 /* Item product */
 
 .widget.product_list > a > div.product {
-    padding-top: 0.5em;
-    padding-left: 1em;
-    padding-right: 1em;
-    padding-bottom: 5.5em;
+    padding-top: var(--space-em-sm);
+    padding-left: var(--space-em-lg);
+    padding-right: var(--space-em-lg);
+    padding-bottom: var(--layout-card-body-bottom);
 }
 
 /* Item count */
@@ -67,9 +67,9 @@
 .widget.product_list > a > div.count {
     position: absolute;
 
-    left: 1em;
-    right: 1em;
-    bottom: 3.5em;
+    left: var(--space-em-lg);
+    right: var(--space-em-lg);
+    bottom: var(--layout-card-footer-offset);
 
     white-space: nowrap;
 
@@ -98,9 +98,9 @@
 .widget.product_list > a > div.user {
     position: absolute;
 
-    left: 1em;
-    right: 1em;
-    bottom: 1em;
+    left: var(--space-em-lg);
+    right: var(--space-em-lg);
+    bottom: var(--space-em-lg);
 
     font-style: italic;
 
@@ -127,5 +127,5 @@
 }
 
 .widget.product_list > a > div.user > img {
-    margin-right: 0.5em;
+    margin-right: var(--space-em-sm);
 }

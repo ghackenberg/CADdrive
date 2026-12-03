@@ -212,7 +212,7 @@ export const ProductMilestoneIssueView = () => {
                                     <span className='badge stroke'>
                                         {formatDateHourMinute(new Date(milestone.start))}
                                     </span>
-                                    <span style={{marginLeft: '0.5em'}}>and ends on</span>  
+                                    <span className='milestone-end-label'>and ends on</span>  
                                     <span className='badge stroke'>
                                         {formatDateHourMinute(new Date(milestone.end))}
                                     </span>

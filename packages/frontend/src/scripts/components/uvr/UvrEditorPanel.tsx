@@ -489,7 +489,7 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
             <div key={node.id} className='uvr-tree-branch'>
                 <div
                     className={`uvr-feature-row depth-${Math.min(depth, 3)} ${isSelected ? 'selected' : ''}`}
-                    style={{ paddingLeft: `${0.5 + depth * 0.85}rem` }}
+                    style={{ '--uvr-depth': depth } as React.CSSProperties}
                     onClick={() => setSelectedFeatureId(prev => (prev === node.id ? undefined : node.id))}
                 >
                     <span className={`uvr-role-tag role-${node.presence}-${node.nature}`} title={roleChip.helper}>

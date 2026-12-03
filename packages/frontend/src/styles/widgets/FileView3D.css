@@ -34,7 +34,7 @@ div.widget.file_view_3d > div.widget.model_view_3d {
 
     top: 0;
     left: 0;
-    right: 20em;
+    right: var(--layout-sidebar-width);
     bottom: 0;
 
     width: auto;
@@ -44,11 +44,11 @@ div.widget.file_view_3d > div.widget.model_view_3d {
 div.widget.file_view_3d > div.progress_bar {
     position: absolute;
     
-    left: 1em;
-    right: 21em;
-    bottom: 1em;
+    left: var(--space-em-lg);
+    right: var(--layout-sidebar-gutter);
+    bottom: var(--space-em-lg);
 
-    border-radius: 0.5em;
+    border-radius: var(--radius-em-sm);
 
     overflow: hidden;
     
@@ -82,15 +82,15 @@ div.widget.file_view_3d > a {
 
     z-index: 2;
 
-    top: 1em;
-    right: 1em;
+    top: var(--space-em-lg);
+    right: var(--space-em-lg);
 
     width: 2em;
     height: 2em;
 
     padding: 0;
 
-    border-radius: 1em;
+    border-radius: var(--radius-em-lg);
 }
 div.widget.file_view_3d > a > span {
     display: block;
@@ -107,12 +107,18 @@ div.widget.file_view_3d.toggle > a > span {
     background-image: url(../../images/delete.png);
 }
 
+div.widget.file_view_3d > div.file_view_error {
+    text-align: center;
+    padding: var(--space-em-lg);
+    max-width: 24em;
+}
+
 @media screen and (max-width: 100em) {
     div.widget.file_view_3d > div.widget.model_view_3d {
         right: 0;
     }
     div.widget.file_view_3d > div.progress_bar {
-        right: 1em;
+        right: var(--space-em-lg);
     }
     div.widget.file_view_3d > a {
         display: block;
@@ -121,10 +127,10 @@ div.widget.file_view_3d.toggle > a > span {
 
 @media screen and (max-width: 70em) {
     div.widget.file_view_3d > div.widget.model_view_3d {
-        right: 20em;
+        right: var(--layout-sidebar-width);
     }
     div.widget.file_view_3d > div.progress_bar {
-        right: 21em;
+        right: var(--layout-sidebar-gutter);
     }
     div.widget.file_view_3d > a {
         display: none;
@@ -136,7 +142,7 @@ div.widget.file_view_3d.toggle > a > span {
         right: 0;
     }
     div.widget.file_view_3d > div.progress_bar {
-        right: 1em;
+        right: var(--space-em-lg);
     }
     div.widget.file_view_3d > a {
         display: block;

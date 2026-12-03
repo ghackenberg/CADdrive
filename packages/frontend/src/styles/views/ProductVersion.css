@@ -11,9 +11,9 @@ main.view.product-version > div.version-list-pane > div.header {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem 0.75rem;
-    padding-top: 0.75rem;
-    padding-bottom: 0.5rem;
+    gap: var(--space-md) var(--space-lg);
+    padding-top: var(--space-lg);
+    padding-bottom: var(--space-md);
 }
 
 main.view.product-version > div.version-list-pane > div.header > a.button {
@@ -21,7 +21,7 @@ main.view.product-version > div.version-list-pane > div.header > a.button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.35rem;
+    gap: var(--space-sm);
     min-height: 2.5rem;
     white-space: nowrap;
 }
@@ -38,7 +38,7 @@ main.view.product-version > div.version-list-pane > div.main {
 /* Shared subtle typography / indicators */
 
 main.view.product-version .version-timestamp {
-    font-size: 0.78rem;
+    font-size: var(--font-size-sm);
     font-weight: 500;
     font-variant-numeric: tabular-nums;
     color: #64748b;
@@ -48,10 +48,10 @@ main.view.product-version .version-timestamp {
 main.view.product-version .version-maker {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: var(--space-sm);
     min-width: 0;
     font-weight: 600;
-    font-size: 0.8rem;
+    font-size: var(--font-size-sm);
     color: #334155;
 }
 
@@ -83,7 +83,7 @@ main.view.product-version .version-preview-fallback svg {
 main.view.product-version .version-empty-icon {
     width: 4.5rem;
     height: 4.5rem;
-    margin: 0.75rem;
+    margin: var(--space-lg);
     color: #94a3b8;
 }
 
@@ -93,7 +93,7 @@ main.view.product-version .version-inline-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.45rem;
+    gap: var(--space-md);
     min-width: 0;
 }
 
@@ -101,14 +101,14 @@ main.view.product-version .version-action-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.38rem;
+    gap: var(--space-sm);
     min-height: 2.4rem;
-    padding: 0.4rem 0.75rem;
+    padding: var(--space-sm) var(--space-lg);
     border: 1px solid #cbd5e1;
-    border-radius: 0.65rem;
+    border-radius: var(--radius-md);
     background-color: #ffffff;
     color: #1e293b;
-    font-size: 0.84rem;
+    font-size: var(--font-size-md);
     font-weight: 600;
     text-decoration: none;
     cursor: pointer;
@@ -194,10 +194,10 @@ main.view.product-version .version-action-btn.selected > svg.editor-icon {
 main.view.product-version .version-inline-panel {
     display: flex;
     flex-direction: column;
-    gap: 0.55rem;
-    padding: 0.7rem 0.75rem;
+    gap: var(--space-md);
+    padding: var(--space-lg) var(--space-lg);
     border: 1px solid #cbd5e1;
-    border-radius: 0.65rem;
+    border-radius: var(--radius-md);
     background: #ffffff;
     box-sizing: border-box;
     min-width: 0;
@@ -207,12 +207,12 @@ main.view.product-version .version-inline-panel-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.5rem;
+    gap: var(--space-md);
 }
 
 main.view.product-version .version-inline-panel-header > h3 {
     margin: 0;
-    font-size: 0.88rem;
+    font-size: var(--font-size-md);
     font-weight: 700;
     color: #0f172a;
 }
@@ -220,14 +220,14 @@ main.view.product-version .version-inline-panel-header > h3 {
 main.view.product-version .version-compare-select-wrap {
     display: flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: var(--space-sm);
     flex: 1 1 12rem;
     min-width: 0;
     max-width: 100%;
 }
 
 main.view.product-version .version-sr-label {
-    font-size: 0.8rem;
+    font-size: var(--font-size-sm);
     font-weight: 700;
     color: #334155;
     flex: 0 0 auto;
@@ -238,12 +238,12 @@ main.view.product-version .version-compare-select {
     min-width: 0;
     max-width: 100%;
     min-height: 2.15rem;
-    padding: 0.3rem 1.85rem 0.3rem 0.55rem;
+    padding: var(--space-sm) var(--space-2xl) var(--space-sm) var(--space-md);
     border: 1px solid #cbd5e1;
-    border-radius: 0.5rem;
+    border-radius: var(--radius-sm);
     background: #ffffff;
     color: #0f172a;
-    font-size: 0.82rem;
+    font-size: var(--font-size-sm);
     box-sizing: border-box;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -253,7 +253,7 @@ main.view.product-version .version-compare-select {
 main.view.product-version .version-combine-list {
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
+    gap: var(--space-sm);
     min-width: 0;
 }
 
@@ -261,13 +261,13 @@ main.view.product-version .version-combine-option {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.35rem 0.55rem;
-    padding: 0.45rem 0.6rem;
+    gap: var(--space-sm) var(--space-md);
+    padding: var(--space-md) var(--space-lg);
     border: 1px solid #cbd5e1;
-    border-radius: 0.55rem;
+    border-radius: var(--radius-sm);
     background: #ffffff;
     color: #1e293b;
-    font-size: 0.82rem;
+    font-size: var(--font-size-sm);
     cursor: pointer;
     min-width: 0;
 }
@@ -283,7 +283,7 @@ main.view.product-version .version-combine-option-tag {
 }
 
 main.view.product-version .version-combine-option-date {
-    font-size: 0.76rem;
+    font-size: var(--font-size-xs);
     color: #64748b;
     font-variant-numeric: tabular-nums;
 }
@@ -302,11 +302,11 @@ main.view.product-version .version-combine-option-desc {
 main.view.product-version > div.version-list-pane > div.version-bottom-bar {
     display: flex;
     flex-direction: column;
-    gap: 0.55rem;
-    margin: 0.5rem 1rem;
-    padding: 0.7rem 0.85rem;
+    gap: var(--space-md);
+    margin: var(--space-md) var(--space-xl);
+    padding: var(--space-lg) var(--space-lg);
     border: 1px solid #cbd5e1;
-    border-radius: 0.75rem;
+    border-radius: var(--radius-md);
     background: #f8fafc;
     box-sizing: border-box;
     min-width: 0;
@@ -316,7 +316,7 @@ main.view.product-version .version-compare-panel,
 main.view.product-version .version-combine-row {
     display: flex;
     flex-direction: column;
-    gap: 0.45rem;
+    gap: var(--space-md);
     min-width: 0;
 }
 
@@ -330,7 +330,7 @@ main.view.product-version .version-combine-row > a.button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.35rem;
+    gap: var(--space-sm);
     max-width: 100%;
     box-sizing: border-box;
     text-decoration: none;
@@ -347,7 +347,7 @@ main.view.product-version .version-selection-row {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.4rem;
+    gap: var(--space-sm);
     min-width: 0;
 }
 
@@ -361,12 +361,12 @@ main.view.product-version .version-mini-btn {
     align-items: center;
     justify-content: center;
     min-height: 2rem;
-    padding: 0.25rem 0.65rem;
+    padding: var(--space-xs) var(--space-lg);
     border: 1px solid #cbd5e1;
-    border-radius: 0.5rem;
+    border-radius: var(--radius-sm);
     background: #ffffff;
     color: #0f172a;
-    font-size: 0.78rem;
+    font-size: var(--font-size-sm);
     font-weight: 600;
     cursor: pointer;
 }
@@ -384,7 +384,7 @@ main.view.product-version .version-mini-btn.active {
 
 main.view.product-version .version-guidance-note {
     margin: 0;
-    font-size: 0.8rem;
+    font-size: var(--font-size-sm);
     color: #475569;
 }
 
@@ -396,15 +396,15 @@ main.view.product-version .version-guidance-note.error {
 main.view.product-version .version-split-controls {
     display: flex;
     flex-direction: column;
-    gap: 0.45rem;
+    gap: var(--space-md);
 }
 
 main.view.product-version .version-split-label {
     display: flex;
     flex-direction: row;
     align-items: center;
-    gap: 0.75rem;
-    font-size: 0.8rem;
+    gap: var(--space-lg);
+    font-size: var(--font-size-sm);
     font-weight: 600;
     color: #1e293b;
 }
@@ -423,19 +423,19 @@ main.view.product-version .version-split-label input[type='range'] {
 main.view.product-version .version-bom-delta {
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
-    padding: 0.5rem 0.65rem;
-    border-radius: 0.5rem;
+    gap: var(--space-sm);
+    padding: var(--space-md) var(--space-lg);
+    border-radius: var(--radius-sm);
     background: #ffffff;
     border: 1px solid #e2e8f0;
-    font-size: 0.78rem;
+    font-size: var(--font-size-sm);
     color: #334155;
 }
 
 main.view.product-version .version-delta-chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 0.3rem;
+    gap: var(--space-sm);
 }
 
 main.view.product-version .version-delta-chips > span.badge {
@@ -491,16 +491,16 @@ main.view.product-version .version-split-divider {
 
 main.view.product-version .version-compare-hud {
     position: absolute;
-    bottom: 0.75rem;
+    bottom: var(--space-lg);
     left: 50%;
     transform: translateX(-50%);
     z-index: 4;
     display: flex;
     align-items: center;
-    gap: 0.45rem;
+    gap: var(--space-md);
     max-width: calc(100% - 1.25rem);
-    padding: 0.35rem 0.65rem;
-    border-radius: 999px;
+    padding: var(--space-sm) var(--space-lg);
+    border-radius: var(--radius-pill);
     background: rgba(15, 23, 42, 0.88);
     color: #f8fafc;
     box-shadow: 0 8px 20px rgba(15, 23, 42, 0.24);
@@ -526,12 +526,32 @@ main.view.product-version .version-hud-close {
     width: 1.75rem;
     height: 1.75rem;
     border: 0;
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     background: rgba(255, 255, 255, 0.16);
     color: #ffffff;
-    font-size: 1rem;
+    font-size: var(--font-size-base);
     cursor: pointer;
     flex: 0 0 auto;
+}
+
+/* Version settings preview & dependent-builds alert */
+
+main.view.product-version-setting .version-setting-preview {
+    display: block;
+    width: 10em;
+    background: rgb(215, 215, 215);
+    border-radius: var(--radius-em-lg);
+}
+
+main.view.product-version-setting .version-dependent-alert {
+    margin: var(--space-lg) 0;
+    padding: var(--space-lg) var(--space-xl);
+    border-radius: var(--radius-sm);
+    border: 1px solid #fca5a5;
+    background: #fef2f2;
+    color: #991b1b;
+    font-size: var(--font-size-md);
+    line-height: 1.45;
 }
 
 @media screen and (max-width: 1023px) {
@@ -549,10 +569,10 @@ main.view.product-version .version-hud-close {
     }
 
     main.view.product-version .version-compare-hud {
-        bottom: 0.4rem;
-        padding: 0.15rem 0.25rem 0.15rem 0.5rem;
-        gap: 0.3rem;
-        font-size: 0.72rem;
+        bottom: var(--space-sm);
+        padding: var(--space-2xs) var(--space-xs) var(--space-2xs) var(--space-md);
+        gap: var(--space-sm);
+        font-size: var(--font-size-xs);
         min-height: 44px;
     }
 
@@ -573,20 +593,20 @@ main.view.product-version .version-hud-close {
     }
 
     main.view.product-version .version-stage-pane div.widget.file_view_3d > div.progress_bar {
-        right: 1em;
+        right: var(--space-em-lg);
     }
 
     main.view.product-version .version-stage-pane div.widget.file_view_3d > a {
         display: block;
         width: 2.75rem;
         height: 2.75rem;
-        border-radius: 1.375rem;
+        border-radius: var(--radius-round);
     }
 }
 
 @media screen and (max-width: 639px) {
     main.view.product-version > div.version-list-pane > div.header {
-        gap: 0.45rem;
+        gap: var(--space-md);
     }
 
     main.view.product-version > div.version-list-pane > div.header > a.button {
@@ -596,24 +616,24 @@ main.view.product-version .version-hud-close {
     }
 
     main.view.product-version > div.version-list-pane > div.version-bottom-bar {
-        margin-left: 1rem;
-        margin-right: 1rem;
+        margin-left: var(--space-xl);
+        margin-right: var(--space-xl);
     }
 
     main.view.product-version .version-inline-actions {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 0.4rem;
+        gap: var(--space-sm);
     }
 
     main.view.product-version .version-inline-panel {
-        padding: 0.55rem 0.6rem;
+        padding: var(--space-md) var(--space-lg);
     }
 
     main.view.product-version .version-split-label {
         flex-direction: column;
         align-items: stretch;
-        gap: 0.25rem;
+        gap: var(--space-xs);
     }
 
     main.view.product-version .version-compare-hud input[type='range'] {
@@ -623,14 +643,14 @@ main.view.product-version .version-hud-close {
 
 @media screen and (max-height: 500px) and (orientation: landscape) {
     main.view.product-version > div.version-list-pane > div.header {
-        padding-top: 0.4rem;
-        padding-bottom: 0.35rem;
-        gap: 0.35rem;
+        padding-top: var(--space-sm);
+        padding-bottom: var(--space-sm);
+        gap: var(--space-sm);
     }
 
     main.view.product-version > div.version-list-pane > div.version-bottom-bar {
-        margin-left: 0.5rem;
-        margin-right: 0.5rem;
+        margin-left: var(--space-md);
+        margin-right: var(--space-md);
     }
 
     main.view.product-version .version-action-btn,
@@ -650,13 +670,13 @@ main.view.product-version .version-hud-close {
     }
 
     main.view.product-version .version-stage-pane div.widget.file_view_3d > div.progress_bar {
-        right: 1em;
+        right: var(--space-em-lg);
     }
 
     main.view.product-version .version-stage-pane div.widget.file_view_3d > a {
         display: block;
         width: 2.75rem;
         height: 2.75rem;
-        border-radius: 1.375rem;
+        border-radius: var(--radius-round);
     }
 }

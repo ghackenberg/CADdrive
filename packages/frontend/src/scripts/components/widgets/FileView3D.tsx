@@ -430,7 +430,7 @@ export const FileView3D = (props: { path: string, comparePath?: string, splitRat
                     </a>
                 </>
             ) : error ? (
-                <div className='position center error' role='alert' style={{ textAlign: 'center', padding: '1em', maxWidth: '24em' }}>
+                <div className='position center error file_view_error' role='alert'>
                     <ConflictIcon className='icon medium' title='Model load error'/>
                     <p>Unable to load 3D model.</p>
                 </div>

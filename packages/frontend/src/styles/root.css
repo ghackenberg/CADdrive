@@ -25,6 +25,10 @@
     hyphens: auto;
 }
 
+/* Design tokens */
+
+@import url(./tokens.css);
+
 /* Element specific styles */
 
 @import url(./elements/anchor.css);

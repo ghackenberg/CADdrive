@@ -57,7 +57,7 @@ export const ProductView = () => {
                     <NavLink to='/products?public=false' replace={true} className={`button ${_public == 'false' ? 'fill' : 'stroke'} blue`}>
                         <strong>Private</strong> products{/* <span className='badge'><ProductCount public='false'/></span>*/}
                     </NavLink>
-                    <p style={{ margin: '0.35rem 0 0.25rem', color: '#475569', fontSize: '0.9rem', lineHeight: 1.4 }}>
+                    <p className='product-intro'>
                         Easy brick-based 3D design for beginners, kids, and teams — build ideas, test if they hold, and try variants with zero CAD jargon.
                     </p>
                 </div>

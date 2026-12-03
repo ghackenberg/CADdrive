@@ -6,8 +6,12 @@ main.view.product-milestone-issue div.header span.date {
     font-weight: bold;
 }
 
+main.view.product-milestone-issue div.header span.milestone-end-label {
+    margin-left: var(--space-em-sm);
+}
+
 main.view.product-milestone-issue td.assignees img {
-    margin-left: 0.25em;
+    margin-left: var(--space-em-xs);
 }
 main.view.product-milestone-issue td.assignees img:first-child {
     margin-left: 0;

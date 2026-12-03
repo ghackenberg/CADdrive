@@ -1,0 +1,84 @@
+/* Design Tokens — Typography, Spacing, Radii, Safe-Area & Layout Offsets */
+
+:root {
+    /* Typography scale (derived from 75%–200% baseline at 1rem = 16px) */
+    --font-size-2xs: 0.6875rem;
+    --font-size-xs: 0.75rem;
+    --font-size-sm: 0.8125rem;
+    --font-size-md: 0.875rem;
+    --font-size-base: 1rem;
+    --font-size-lg: 1.25rem;
+    --font-size-xl: 1.5rem;
+    --font-size-2xl: 1.75rem;
+    --font-size-3xl: 2rem;
+
+    /* Root-relative spacing scale (rem) */
+    --space-2xs: 0.125rem;
+    --space-xs: 0.25rem;
+    --space-sm: 0.375rem;
+    --space-md: 0.5rem;
+    --space-lg: 0.75rem;
+    --space-xl: 1rem;
+    --space-2xl: 1.5rem;
+    --space-3xl: 2rem;
+
+    /* Font-relative spacing scale (em — preserves scaling inside headings, buttons, tables, forms) */
+    --space-em-xs: 0.25em;
+    --space-em-sm: 0.5em;
+    --space-em-md: 0.75em;
+    --space-em-lg: 1em;
+    --space-em-xl: 1.5em;
+    --space-em-2xl: 1.75em;
+
+    /* Vertical rhythm & 1px/2px border-compensation tokens */
+    --space-rhythm-y: calc(var(--space-lg) - var(--space-em-xs));
+    --space-rhythm-y-label: calc(var(--space-xl) - var(--space-em-xs));
+    --space-rhythm-y-stroke: calc(var(--space-rhythm-y) - 1px);
+    --space-em-md-stroke: calc(var(--space-em-md) - 1px);
+    --space-em-md-stroke-2: calc(var(--space-em-md) - 2px);
+    --space-em-sm-stroke: calc(var(--space-em-sm) - 1px);
+    --space-md-stroke: calc(var(--space-md) - 1px);
+
+    /* Border radius scale */
+    --radius-xs: 0.375rem;
+    --radius-sm: 0.5rem;
+    --radius-md: 0.75rem;
+    --radius-lg: 1rem;
+    --radius-em-sm: 0.5em;
+    --radius-em-md: 0.75em;
+    --radius-em-lg: 1em;
+    --radius-pill: 999px;
+    --radius-round: 50%;
+
+    /* Safe-area insets */
+    --safe-top: max(var(--space-lg), env(safe-area-inset-top));
+    --safe-top-sm: max(var(--space-md), env(safe-area-inset-top));
+    --safe-left: max(var(--space-xl), env(safe-area-inset-left));
+    --safe-left-xs: max(var(--space-xs), env(safe-area-inset-left));
+    --safe-right: max(var(--space-xl), env(safe-area-inset-right));
+    --safe-bottom: env(safe-area-inset-bottom);
+
+    /* Documented layout & container offsets */
+    --layout-border-overlap: -1px;
+    --layout-rail-width: 60px;
+    --layout-sidebar-width: 20em;
+    --layout-sidebar-gutter: calc(var(--layout-sidebar-width) + var(--space-em-lg));
+    --layout-card-footer-offset: 3.5em;
+    --layout-card-body-bottom: 5.5em;
+    --layout-thread-spine-left: calc(5.5em - 1px);
+    --layout-thread-arrow-left: 3.25em;
+    --layout-tree-branch-offset: calc(var(--space-em-md) - 0.5px);
+    --layout-tree-branch-indent: calc(1.25em - 0.5px);
+    --layout-tree-branch-pull: calc(-1.25em + 0.5px);
+    --layout-version-tree-connector-overlap: calc(-1 * var(--space-em-lg));
+    --layout-version-tree-rail-inset: 0.9em;
+    --layout-popover-offset: calc(100% + var(--space-md));
+    --layout-swatch-popover-right: -2.2rem;
+    --layout-sheet-peek-clearance: 4.55rem;
+    --layout-sheet-peek-clearance-sm: 5.05rem;
+    --layout-sheet-half-clearance: calc(52% + var(--space-md));
+    --layout-toolbar-rail-left: calc(var(--layout-rail-width) + var(--space-md));
+    --layout-landscape-sheet-clearance: calc(min(21rem, 48vw) + var(--space-xl));
+    --layout-landscape-pill-top: 4.05rem;
+    --layout-landscape-sheet-top: 4.1rem;
+}

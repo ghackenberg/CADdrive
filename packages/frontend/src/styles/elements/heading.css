@@ -1,56 +1,56 @@
 h1 {
-    font-size: 200%;
+    font-size: var(--font-size-3xl);
     
     line-height: 150%;
     
     margin: 0;
     
-    padding-top: calc(0.75rem - 0.25em);
-    padding-bottom: calc(0.75rem - 0.25em);
+    padding-top: var(--space-rhythm-y);
+    padding-bottom: var(--space-rhythm-y);
 }
 
 h2 {
-    font-size: 175%;
+    font-size: var(--font-size-2xl);
     
     line-height: 150%;
 
     margin: 0;
     
-    padding-top: calc(0.75rem - 0.25em);
-    padding-bottom: calc(0.75rem - 0.25em);
+    padding-top: var(--space-rhythm-y);
+    padding-bottom: var(--space-rhythm-y);
 }
 
 h3 {
-    font-size: 150%;
+    font-size: var(--font-size-xl);
     
     line-height: 150%;
     
     margin: 0;
     
-    padding-top: calc(0.75rem - 0.25em);
-    padding-bottom: calc(0.75rem - 0.25em);
+    padding-top: var(--space-rhythm-y);
+    padding-bottom: var(--space-rhythm-y);
 }
 
 h4 {
-    font-size: 125%;
+    font-size: var(--font-size-lg);
     
     line-height: 150%;
     
     margin: 0;
     
-    padding-top: calc(0.75rem - 0.25em);
-    padding-bottom: calc(0.75rem - 0.25em);
+    padding-top: var(--space-rhythm-y);
+    padding-bottom: var(--space-rhythm-y);
 }
 
 h5 {
-    font-size: 100%;
+    font-size: var(--font-size-base);
     
     line-height: 150%;
     
     margin: 0;
     
-    padding-top: calc(0.75rem - 0.25em);
-    padding-bottom: calc(0.75rem - 0.25em);
+    padding-top: var(--space-rhythm-y);
+    padding-bottom: var(--space-rhythm-y);
 }
 
 h1 > a::after {

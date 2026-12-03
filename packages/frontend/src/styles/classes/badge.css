@@ -1,18 +1,18 @@
 span.badge {
     display: inline-block;
 
-    font-size: 75%;
+    font-size: var(--font-size-xs);
 
     line-height: 1.25rem;
 
-    margin-top: 0.125rem;
-    margin-left: 0.5rem;
-    margin-bottom: 0.125rem;
+    margin-top: var(--space-2xs);
+    margin-left: var(--space-md);
+    margin-bottom: var(--space-2xs);
 
-    padding-left: 0.5rem;
-    padding-right: 0.5rem;
+    padding-left: var(--space-md);
+    padding-right: var(--space-md);
 
-    border-radius: 0.5rem;
+    border-radius: var(--radius-sm);
 
     vertical-align: top;
 
@@ -23,8 +23,8 @@ span.badge {
 span.badge.stroke {
     line-height: calc(1.25rem - 2px);
 
-    padding-left: calc(0.5rem - 1px);
-    padding-right: calc(0.5rem - 1px);
+    padding-left: var(--space-md-stroke);
+    padding-right: var(--space-md-stroke);
 
     border-width: 1px;
     border-style: solid;

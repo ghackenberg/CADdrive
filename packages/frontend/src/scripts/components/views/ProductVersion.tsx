@@ -1,31 +1,31 @@
 import * as React from 'react'
-import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Redirect, useLocation, useParams } from 'react-router'
 import { NavLink } from 'react-router-dom'
 
 import { CacheAPI, FileClient } from 'productboard-client'
 import { VersionRead } from 'productboard-common'
-import { validateVersionsForMerge } from 'productboard-ldraw'
 
 import { LoadingView } from './Loading'
 import {
-    BomDeltaSummary,
-    computeBomDelta,
     formatVersionTag,
     isVersionMergeable,
     orderVersionsChronological,
     orderVersionsNewestFirst,
     ProductVersionPane,
-    ProductVersionStagePanels,
-    ProductVersionStageToolbar
+    ProductVersionStageToolbar,
+    VersionExtraActionContext,
+    VersionTreeSelectionMode
 } from './ProductVersionContent'
+import { VariantOverlayPanel } from './VariantOverlayPanel'
+import { VersionSettingsModal } from './VersionSettingsModal'
 import { UserContext } from '../../contexts/User'
 import { VersionContext } from '../../contexts/Version'
 import { computeColor } from '../../functions/tree'
 import { useProduct } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
 import { useMembers, useVersions } from '../../hooks/list'
-import { isLDrawVersionType, loadVersionAsCustomLDrawDocument } from '../../hooks/useProductUvrSummaries'
+import { isLDrawVersionType } from '../../hooks/useProductUvrSummaries'
 import {
     BackIcon,
     MergeIcon,
@@ -94,8 +94,26 @@ const AuthorizedVersionImage = ({ fileId }: { fileId: string }) => {
     )
 }
 
+export type VersionStageMode =
+    | { kind: 'view' }
+    | { kind: 'variants' }
+    | { kind: 'compare'; ids: [string] | [string, string] }
+    | { kind: 'merge-pick'; ids: string[] }
+
 export interface ProductVersionProps {
-    versionExtraActions?: (version: VersionRead) => React.ReactNode
+    versionExtraActions?: (version: VersionRead, context?: VersionExtraActionContext) => React.ReactNode
+}
+
+function clampSplitRatio(ratio: number): number {
+    return Math.min(0.95, Math.max(0.05, ratio))
+}
+
+function isMobilePortraitViewport(): boolean {
+    return (
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(max-width: 1023px) and (orientation: portrait)').matches
+    )
 }
 
 export const ProductVersionView: React.FC<ProductVersionProps> = ({
@@ -111,22 +129,18 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
     const members = useMembers(productId)
     const versions = useVersions(productId)
 
-    const stageRef = useRef<HTMLDivElement>(null)
+    const splitStageRef = useRef<HTMLDivElement>(null)
 
-    const [comparePanelOpen, setComparePanelOpen] = useState(false)
-    const [combinePanelOpen, setCombinePanelOpen] = useState(false)
-    const [mergeIds, setMergeIds] = useState<string[]>([])
-    const [compareIds, setCompareIds] = useState<string[]>([])
-    const [compareActive, setCompareActive] = useState(false)
+    const [stageMode, setStageMode] = useState<VersionStageMode>({ kind: 'view' })
+    const [settingsOpen, setSettingsOpen] = useState(false)
     const [splitRatio, setSplitRatio] = useState(0.5)
-    const [bomDelta, setBomDelta] = useState<BomDeltaSummary | null>(null)
+    const [isDraggingSplit, setIsDraggingSplit] = useState(false)
 
     useEffect(() => {
-        setComparePanelOpen(false)
-        setCombinePanelOpen(false)
-        setMergeIds([])
-        setCompareIds([])
-        setCompareActive(false)
+        setStageMode({ kind: 'view' })
+        setSettingsOpen(false)
+        setSplitRatio(0.5)
+        setIsDraggingSplit(false)
     }, [productId])
 
     const canAuthor = Boolean(
@@ -136,13 +150,21 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
         )
     )
 
-    const chronologicalVersions = useMemo(
-        () => (versions ? orderVersionsChronological(versions) : []),
+    const visibleVersions = useMemo(
+        () => versions?.filter(v => !v.deleted),
         [versions]
     )
+    const chronologicalVersions = useMemo(
+        () => (visibleVersions ? orderVersionsChronological(visibleVersions) : []),
+        [visibleVersions]
+    )
     const orderedVersions = useMemo(
-        () => (versions ? orderVersionsNewestFirst(versions) : []),
-        [versions]
+        () => (visibleVersions ? orderVersionsNewestFirst(visibleVersions) : []),
+        [visibleVersions]
+    )
+    const mergeableCount = useMemo(
+        () => orderedVersions.filter(isVersionMergeable).length,
+        [orderedVersions]
     )
     const versionColors = useMemo(
         () => computeColor(chronologicalVersions),
@@ -164,219 +186,217 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
 
     const activeHue = activeVersion ? (versionColors[activeVersion.versionId] ?? 240) : 240
 
+    const compareIds = useMemo(
+        () => (stageMode.kind === 'compare' ? stageMode.ids : []),
+        [stageMode]
+    )
+    const mergeIds = useMemo(
+        () => (stageMode.kind === 'merge-pick' ? stageMode.ids : []),
+        [stageMode]
+    )
+
     const compareVersionA = useMemo(
-        () => versions?.find(v => v.versionId === compareIds[0]),
-        [versions, compareIds]
+        () => (compareIds[0] ? visibleVersions?.find(v => v.versionId === compareIds[0]) : undefined),
+        [visibleVersions, compareIds]
     )
     const compareVersionB = useMemo(
-        () => versions?.find(v => v.versionId === compareIds[1]),
-        [versions, compareIds]
+        () => (compareIds[1] ? visibleVersions?.find(v => v.versionId === compareIds[1]) : undefined),
+        [visibleVersions, compareIds]
     )
+    const compareSplitReady = Boolean(stageMode.kind === 'compare' && compareVersionA && compareVersionB)
 
     const selectedMergeVersions = useMemo(() => {
-        if (!versions) {
+        if (!visibleVersions || stageMode.kind !== 'merge-pick') {
             return []
         }
-        return mergeIds
-            .map(id => versions.find(v => v.versionId === id))
+        return stageMode.ids
+            .map(id => visibleVersions.find(v => v.versionId === id))
             .filter((v): v is VersionRead => Boolean(v && isVersionMergeable(v)))
-    }, [versions, mergeIds])
-
-    const mergeValidation = useMemo(
-        () => validateVersionsForMerge(selectedMergeVersions),
-        [selectedMergeVersions]
-    )
+    }, [visibleVersions, stageMode])
 
     useEffect(() => {
-        if (!compareActive || !compareVersionA || !compareVersionB) {
-            setBomDelta(null)
-            return undefined
+        if (stageMode.kind === 'compare' && compareVersionA && contextVersion?.versionId !== compareVersionA.versionId) {
+            setContextVersion(compareVersionA)
         }
-        if (!isLDrawVersionType(compareVersionA.modelType) || !isLDrawVersionType(compareVersionB.modelType)) {
-            setBomDelta({
-                loading: false,
-                isLDraw: false,
-                addedCount: 0,
-                removedCount: 0,
-                changedCount: 0,
-                items: []
-            })
-            return undefined
-        }
-        let cancelled = false
-        setBomDelta({
-            loading: true,
-            isLDraw: true,
-            addedCount: 0,
-            removedCount: 0,
-            changedCount: 0,
-            items: []
-        })
-        Promise.all([
-            loadVersionAsCustomLDrawDocument(compareVersionA),
-            loadVersionAsCustomLDrawDocument(compareVersionB)
-        ])
-            .then(([docA, docB]) => {
-                if (cancelled) {
-                    return
-                }
-                if (!docA || !docB) {
-                    setBomDelta({
-                        loading: false,
-                        isLDraw: false,
-                        addedCount: 0,
-                        removedCount: 0,
-                        changedCount: 0,
-                        items: []
-                    })
-                    return
-                }
-                const delta = computeBomDelta(docA, docB)
-                setBomDelta({
-                    loading: false,
-                    isLDraw: true,
-                    ...delta
-                })
-            })
-            .catch(err => {
-                if (!cancelled) {
-                    setBomDelta({
-                        loading: false,
-                        isLDraw: true,
-                        addedCount: 0,
-                        removedCount: 0,
-                        changedCount: 0,
-                        items: [],
-                        error: err instanceof Error ? err.message : String(err)
-                    })
-                }
-            })
-        return () => {
-            cancelled = true
-        }
-    }, [compareActive, compareVersionA, compareVersionB])
+    }, [stageMode.kind, compareVersionA, contextVersion, setContextVersion])
 
-    function handleSetCompareIds(ids: string[]) {
-        setCompareIds(ids)
-        if (ids.length >= 1) {
-            const nextA = versions?.find(v => v.versionId === ids[0])
-            if (nextA) {
-                setContextVersion(nextA)
+    useEffect(() => {
+        if (stageMode.kind === 'variants' && activeVersion && !isLDrawVersionType(activeVersion.modelType)) {
+            setStageMode({ kind: 'view' })
+        }
+    }, [stageMode.kind, activeVersion])
+
+    useEffect(() => {
+        if (!visibleVersions) {
+            return
+        }
+        if (stageMode.kind === 'compare') {
+            if (orderedVersions.length < 2) {
+                setStageMode({ kind: 'view' })
+                return
+            }
+            const validIds = stageMode.ids.filter(id => visibleVersions.some(v => v.versionId === id))
+            const firstValidId = validIds[0]
+            if (!firstValidId) {
+                const fallback = orderedVersions[0]
+                setStageMode(fallback ? { kind: 'compare', ids: [fallback.versionId] } : { kind: 'view' })
+            } else if (validIds.length !== stageMode.ids.length) {
+                setStageMode({ kind: 'compare', ids: [firstValidId] })
+            }
+        } else if (stageMode.kind === 'merge-pick') {
+            if (mergeableCount < 2) {
+                setStageMode({ kind: 'view' })
+                return
+            }
+            const validIds = stageMode.ids.filter(id => visibleVersions.some(v => v.versionId === id && isVersionMergeable(v)))
+            if (validIds.length !== stageMode.ids.length) {
+                setStageMode({ kind: 'merge-pick', ids: validIds })
             }
         }
-    }
+    }, [visibleVersions, orderedVersions, mergeableCount, stageMode])
 
-    function handleSwapCompare() {
-        if (compareIds.length !== 2) {
+    const updateSplitFromClientX = useCallback((clientX: number) => {
+        const stageEl = splitStageRef.current
+        if (!stageEl) {
             return
         }
-        const swapped = [compareIds[1], compareIds[0]]
-        setCompareIds(swapped)
-        const nextA = versions?.find(v => v.versionId === swapped[0])
-        if (nextA) {
-            setContextVersion(nextA)
-        }
-    }
-
-    function handleToggleCompareQuick() {
-        if (compareIds.length === 2) {
-            setCompareActive(prev => {
-                const next = !prev
-                if (next && compareVersionA) {
-                    setContextVersion(compareVersionA)
-                }
-                return next
-            })
+        const rect = stageEl.getBoundingClientRect()
+        if (rect.width <= 0) {
             return
         }
-        if (orderedVersions.length >= 2) {
-            const targetA = activeVersion || orderedVersions[0]
-            const targetB = orderedVersions.find(v => v.versionId !== targetA.versionId) || orderedVersions[1]
-            setCompareIds([targetA.versionId, targetB.versionId])
-            setContextVersion(targetA)
-            setCombinePanelOpen(false)
-            setComparePanelOpen(true)
-            setCompareActive(true)
-        }
-    }
+        setSplitRatio(clampSplitRatio((clientX - rect.left) / rect.width))
+    }, [])
 
-    function handleQuickCombine() {
-        if (mergeValidation.valid) {
-            void push(`/products/${productId}/versions/${selectedMergeVersions.map(v => v.versionId).join('+')}/merge`)
-            return
+    useEffect(() => {
+        if (!isDraggingSplit) {
+            return undefined
         }
-        const mergeables = orderedVersions.filter(isVersionMergeable)
-        if (mergeables.length >= 2) {
-            const target = (activeVersion && isVersionMergeable(activeVersion)) ? activeVersion : mergeables[0]
-            const partner = mergeables.find(v => v.versionId !== target.versionId)
-            setContextVersion(target)
-            setComparePanelOpen(false)
-            setCombinePanelOpen(true)
-            setMergeIds(partner ? [target.versionId, partner.versionId] : [target.versionId])
+        const handlePointerMove = (event: PointerEvent) => {
+            updateSplitFromClientX(event.clientX)
         }
-    }
+        const stopDragging = () => {
+            setIsDraggingSplit(false)
+        }
+        window.addEventListener('pointermove', handlePointerMove)
+        window.addEventListener('pointerup', stopDragging)
+        window.addEventListener('pointercancel', stopDragging)
+        return () => {
+            window.removeEventListener('pointermove', handlePointerMove)
+            window.removeEventListener('pointerup', stopDragging)
+            window.removeEventListener('pointercancel', stopDragging)
+        }
+    }, [isDraggingSplit, updateSplitFromClientX])
 
     function handleSelectVersion(version: VersionRead) {
-        setContextVersion(version)
-        if ((comparePanelOpen || compareActive) && orderedVersions.length >= 2) {
-            const existingOther = (compareIds[1] && compareIds[1] !== version.versionId)
-                ? compareIds[1]
-                : (compareIds[0] && compareIds[0] !== version.versionId)
-                    ? compareIds[0]
-                    : orderedVersions.find(v => v.versionId !== version.versionId)?.versionId
-            if (existingOther) {
-                setCompareIds([version.versionId, existingOther])
-            }
-        }
-        if (combinePanelOpen && isVersionMergeable(version)) {
-            setMergeIds(current => {
-                const others = current.filter(id => id !== version.versionId && versions?.some(v => v.versionId === id && isVersionMergeable(v)))
-                if (others.length > 0) {
-                    return [version.versionId, ...others]
-                }
-                const partner = orderedVersions.find(v => v.versionId !== version.versionId && isVersionMergeable(v))
-                return partner ? [version.versionId, partner.versionId] : [version.versionId]
-            })
-        }
-    }
-
-    function handleToggleComparePanel(version: VersionRead) {
-        setCombinePanelOpen(false)
-        setComparePanelOpen(prev => {
-            const next = !prev
-            if (next) {
-                if (compareIds.length < 2 || compareIds[0] !== version.versionId) {
-                    const other = (compareIds[1] && compareIds[1] !== version.versionId)
-                        ? orderedVersions.find(v => v.versionId === compareIds[1])
-                        : orderedVersions.find(v => v.versionId !== version.versionId)
-                    if (other) {
-                        setCompareIds([version.versionId, other.versionId])
-                        setCompareActive(true)
+        if (stageMode.kind === 'compare') {
+            const ids = stageMode.ids
+            if (ids.length === 2) {
+                if (version.versionId === ids[0]) {
+                    const nextA = visibleVersions?.find(v => v.versionId === ids[1])
+                    if (nextA) {
+                        setContextVersion(nextA)
                     }
+                    setStageMode({ kind: 'compare', ids: [ids[1]] })
+                } else if (version.versionId === ids[1]) {
+                    setStageMode({ kind: 'compare', ids: [ids[0]] })
                 } else {
-                    setCompareActive(true)
+                    setStageMode({ kind: 'compare', ids: [ids[0], version.versionId] })
                 }
+            } else if (version.versionId !== ids[0]) {
+                setStageMode({ kind: 'compare', ids: [ids[0], version.versionId] })
             }
-            return next
-        })
+            return
+        }
+
+        if (stageMode.kind === 'merge-pick') {
+            if (!isVersionMergeable(version)) {
+                return
+            }
+            setContextVersion(version)
+            const currentIds = stageMode.ids
+            const firstId = currentIds[0]
+            if (currentIds.includes(version.versionId)) {
+                setStageMode({ kind: 'merge-pick', ids: currentIds.filter(id => id !== version.versionId) })
+            } else if (currentIds.length < 2 || !firstId) {
+                setStageMode({ kind: 'merge-pick', ids: [...currentIds, version.versionId] })
+            } else {
+                setStageMode({ kind: 'merge-pick', ids: [firstId, version.versionId] })
+            }
+            return
+        }
+
+        setContextVersion(version)
+        if (stageMode.kind === 'variants' && !isLDrawVersionType(version.modelType)) {
+            setStageMode({ kind: 'view' })
+        }
     }
 
-    function handleToggleCombinePanel(version: VersionRead) {
-        setComparePanelOpen(false)
-        setCombinePanelOpen(prev => {
-            const next = !prev
-            if (next) {
-                setMergeIds(current => {
-                    const others = current.filter(id => id !== version.versionId && versions?.some(v => v.versionId === id && isVersionMergeable(v)))
-                    if (others.length > 0) {
-                        return [version.versionId, ...others]
-                    }
-                    const partner = orderedVersions.find(v => v.versionId !== version.versionId && isVersionMergeable(v))
-                    return partner ? [version.versionId, partner.versionId] : [version.versionId]
-                })
-            }
-            return next
-        })
+    function handleToggleVariants(version?: VersionRead) {
+        const target = version || activeVersion
+        if (!target || !isLDrawVersionType(target.modelType)) {
+            return
+        }
+        if (stageMode.kind === 'variants' && target.versionId === activeVersion?.versionId) {
+            setStageMode({ kind: 'view' })
+            return
+        }
+        setContextVersion(target)
+        setStageMode({ kind: 'variants' })
+        if (!hash && isMobilePortraitViewport()) {
+            void push('#model')
+        }
+    }
+
+    function handleToggleCompare(version?: VersionRead) {
+        if (orderedVersions.length < 2) {
+            return
+        }
+        if (stageMode.kind === 'compare') {
+            setStageMode({ kind: 'view' })
+            return
+        }
+        const target = version || activeVersion || orderedVersions[0]
+        if (!target) {
+            return
+        }
+        setContextVersion(target)
+        setStageMode({ kind: 'compare', ids: [target.versionId] })
+        if (hash === '#model' && isMobilePortraitViewport()) {
+            void push('')
+        }
+    }
+
+    function handleToggleMerge(version?: VersionRead) {
+        if (mergeableCount < 2) {
+            return
+        }
+        if (stageMode.kind === 'merge-pick') {
+            setStageMode({ kind: 'view' })
+            return
+        }
+        const candidate = (version && isVersionMergeable(version))
+            ? version
+            : (activeVersion && isVersionMergeable(activeVersion) ? activeVersion : undefined)
+        setStageMode({ kind: 'merge-pick', ids: candidate ? [candidate.versionId] : [] })
+        if (hash === '#model' && isMobilePortraitViewport()) {
+            void push('')
+        }
+    }
+
+    function handleStartMerge() {
+        if (selectedMergeVersions.length !== 2) {
+            return
+        }
+        void push(`/products/${productId}/versions/${selectedMergeVersions.map(v => v.versionId).join('+')}/merge`)
+    }
+
+    function handleCancelMode() {
+        setStageMode({ kind: 'view' })
+    }
+
+    function handleOpenSettings(version: VersionRead) {
+        setContextVersion(version)
+        setSettingsOpen(true)
     }
 
     function handleFocus3D(version: VersionRead) {
@@ -385,10 +405,6 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
             void push('#model')
         }
     }
-
-    const showComparePanel = Boolean(comparePanelOpen && orderedVersions.length >= 2 && (compareVersionA || activeVersion))
-    const showCombinePanel = Boolean(combinePanelOpen && activeVersion && isVersionMergeable(activeVersion))
-    const hasOpenStagePanel = showComparePanel || showCombinePanel
 
     async function handleDownloadVersion(version: VersionRead) {
         const url = await FileClient.getFileUrl(`${version.versionId}.${version.modelType}`, productId)
@@ -402,13 +418,20 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
         document.body.removeChild(anchor)
     }
 
+    const selectionMode: VersionTreeSelectionMode =
+        stageMode.kind === 'compare'
+            ? 'compare'
+            : stageMode.kind === 'merge-pick'
+                ? 'merge'
+                : 'single'
+
     const items: ProductFooterItem[] = [
         { text: 'Models view', image: VersionIcon, hash: '' },
         { text: '3D focus', image: PartIconImg, hash: '#model' }
     ]
 
     return (
-        (product && members && versions) ? (
+        (product && members && visibleVersions) ? (
             product.deleted ? (
                 <Redirect to='/'/>
             ) : (
@@ -416,10 +439,13 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                     <main className={`view product-version sidebar persistent-split ${!hash ? 'hidden' : 'visible'}`}>
                         <ProductVersionPane
                             productId={productId}
-                            versions={versions}
+                            versions={visibleVersions}
                             hasUser={Boolean(contextUser)}
                             canAuthor={canAuthor}
                             contextVersionId={activeVersion?.versionId}
+                            selectionMode={selectionMode}
+                            compareIds={compareIds}
+                            mergeIds={mergeIds}
                             emptyStateIcon={<img src={VersionIcon} alt='No models'/>}
                             renderAuthor={version => (
                                 <>
@@ -443,59 +469,75 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                                 )
                             )}
                             onSelectVersion={handleSelectVersion}
+                            onCancelMode={handleCancelMode}
+                            onStartMerge={handleStartMerge}
                         />
-                        <div ref={stageRef} className={`version-stage-pane${hasOpenStagePanel ? ' stage-panel-open' : ''}`}>
+                        <div className='version-stage-pane'>
                             <ProductVersionStageToolbar
                                 productId={productId}
                                 activeVersion={activeVersion}
                                 activeHue={activeHue}
                                 versionCount={orderedVersions.length}
-                                comparePanelOpen={comparePanelOpen}
-                                combinePanelOpen={combinePanelOpen}
+                                mergeableCount={mergeableCount}
+                                variantsActive={stageMode.kind === 'variants'}
+                                compareActive={stageMode.kind === 'compare'}
+                                mergeActive={stageMode.kind === 'merge-pick'}
                                 versionExtraActions={versionExtraActions}
                                 onFocus3D={handleFocus3D}
-                                onToggleComparePanel={handleToggleComparePanel}
-                                onToggleCombinePanel={handleToggleCombinePanel}
+                                onToggleVariants={handleToggleVariants}
+                                onToggleCompare={handleToggleCompare}
+                                onToggleMerge={handleToggleMerge}
+                                onOpenSettings={handleOpenSettings}
                                 onDownloadVersion={version => {
                                     void handleDownloadVersion(version)
                                 }}
-                            />
-                            <ProductVersionStagePanels
-                                productId={productId}
-                                versions={versions}
-                                activeVersion={activeVersion}
-                                compareIds={compareIds}
-                                compareActive={compareActive}
-                                comparePanelOpen={comparePanelOpen}
-                                combinePanelOpen={combinePanelOpen}
-                                splitRatio={splitRatio}
-                                bomDelta={bomDelta}
-                                mergeIds={mergeIds}
-                                onSetCompareIds={handleSetCompareIds}
-                                onSetCompareActive={setCompareActive}
-                                onCloseComparePanel={() => setComparePanelOpen(false)}
-                                onSwapCompare={handleSwapCompare}
-                                onSplitRatioChange={setSplitRatio}
-                                onSetMergeIds={setMergeIds}
-                                onCloseCombinePanel={() => setCombinePanelOpen(false)}
                             />
                             <div className='version-stage-canvas'>
                                 <ProductView3D
                                     productId={productId}
                                     mouse={true}
-                                    compareVersion={compareActive ? compareVersionB : undefined}
-                                    splitRatio={compareActive ? splitRatio : undefined}
+                                    hideVersionSelect={true}
+                                    compareVersion={compareSplitReady ? compareVersionB : undefined}
+                                    splitRatio={compareSplitReady ? splitRatio : undefined}
                                 />
-                                {compareActive && compareVersionA && compareVersionB && (
+                                {compareSplitReady && compareVersionA && compareVersionB && (
                                     <>
-                                        <div className='version-split-divider' style={{ left: `${splitRatio * 100}%` }}/>
+                                        <div ref={splitStageRef} className='version-split-stage'>
+                                            <div
+                                                role='slider'
+                                                tabIndex={0}
+                                                aria-label='3D split comparison divider'
+                                                aria-valuemin={5}
+                                                aria-valuemax={95}
+                                                aria-valuenow={Math.round(splitRatio * 100)}
+                                                className={`version-split-divider${isDraggingSplit ? ' dragging' : ''}`}
+                                                style={{ left: `${splitRatio * 100}%` }}
+                                                onPointerDown={event => {
+                                                    event.stopPropagation()
+                                                    event.preventDefault()
+                                                    setIsDraggingSplit(true)
+                                                    updateSplitFromClientX(event.clientX)
+                                                }}
+                                                onKeyDown={event => {
+                                                    if (event.key === 'ArrowLeft') {
+                                                        event.preventDefault()
+                                                        setSplitRatio(prev => clampSplitRatio(prev - 0.05))
+                                                    } else if (event.key === 'ArrowRight') {
+                                                        event.preventDefault()
+                                                        setSplitRatio(prev => clampSplitRatio(prev + 0.05))
+                                                    }
+                                                }}
+                                            >
+                                                <span className='version-split-handle' aria-hidden='true'>⇄</span>
+                                            </div>
+                                        </div>
                                         <div className='version-compare-hud'>
                                             <span className='badge blue'>A: {formatVersionTag(compareVersionA)}</span>
                                             <input
                                                 type='range'
                                                 min={5}
                                                 max={95}
-                                                aria-label='3D split slider between version A and version B'
+                                                aria-label='3D split slider between model A and model B'
                                                 value={Math.round(splitRatio * 100)}
                                                 onChange={event => setSplitRatio(Number(event.currentTarget.value) / 100)}
                                             />
@@ -504,12 +546,23 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                                                 type='button'
                                                 className='version-hud-close'
                                                 title='Close 3D compare'
-                                                onClick={() => setCompareActive(false)}
+                                                aria-label='Close 3D compare'
+                                                onClick={handleCancelMode}
                                             >
                                                 ×
                                             </button>
                                         </div>
                                     </>
+                                )}
+                                {stageMode.kind === 'variants' && activeVersion && isLDrawVersionType(activeVersion.modelType) && (
+                                    <VariantOverlayPanel
+                                        productId={productId}
+                                        version={activeVersion}
+                                        onClose={handleCancelMode}
+                                        onSaved={savedVersion => {
+                                            setContextVersion(savedVersion)
+                                        }}
+                                    />
                                 )}
                             </div>
                         </div>
@@ -520,7 +573,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                             </NavLink>
                             <button
                                 type='button'
-                                className={`workbench-rail-btn ${!hash && !compareActive ? 'active' : ''}`.trim()}
+                                className={`workbench-rail-btn ${!hash && stageMode.kind === 'view' ? 'active' : ''}`.trim()}
                                 title='Browse model history'
                                 onClick={() => {
                                     if (hash) {
@@ -529,25 +582,27 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                                 }}
                             >
                                 <TreeIcon/>
-                                <span>Versions</span>
+                                <span>Models</span>
                             </button>
                             <button
                                 type='button'
-                                className={`workbench-rail-btn ${compareActive ? 'active' : ''}`.trim()}
-                                title='Compare two versions A ⇄ B in 3D'
-                                onClick={handleToggleCompareQuick}
+                                className={`workbench-rail-btn ${stageMode.kind === 'compare' ? 'active' : ''}`.trim()}
+                                title='Compare two models in 3D'
+                                disabled={orderedVersions.length < 2}
+                                onClick={() => handleToggleCompare()}
                             >
                                 <ShowIcon/>
                                 <span>Compare</span>
                             </button>
                             <button
                                 type='button'
-                                className={`workbench-rail-btn ${mergeValidation.valid ? 'active' : ''}`.trim()}
-                                title='Combine two versions'
-                                onClick={handleQuickCombine}
+                                className={`workbench-rail-btn ${stageMode.kind === 'merge-pick' ? 'active' : ''}`.trim()}
+                                title={mergeableCount >= 2 ? 'Combine two models' : 'Create at least 2 brick models to combine'}
+                                disabled={mergeableCount < 2}
+                                onClick={() => handleToggleMerge()}
                             >
                                 <MergeIcon/>
-                                <span>Combine</span>
+                                <span>Merge</span>
                             </button>
                             <NavLink
                                 to={canAuthor ? `/products/${productId}/versions/new/editor` : '/auth/email'}
@@ -558,6 +613,29 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                                 <span>New model</span>
                             </NavLink>
                         </nav>
+                        <VersionSettingsModal
+                            isOpen={settingsOpen}
+                            productId={productId}
+                            version={activeVersion}
+                            versions={visibleVersions}
+                            activeHue={activeHue}
+                            canAuthor={canAuthor}
+                            onClose={() => setSettingsOpen(false)}
+                            onUpdated={nextVersion => {
+                                if (nextVersion) {
+                                    setContextVersion(nextVersion)
+                                }
+                            }}
+                            onDeleted={deletedVersionId => {
+                                const remaining = orderedVersions.filter(v => v.versionId !== deletedVersionId)
+                                if (remaining[0]) {
+                                    setContextVersion(remaining[0])
+                                }
+                                if (stageMode.kind === 'variants') {
+                                    setStageMode({ kind: 'view' })
+                                }
+                            }}
+                        />
                     </main>
                     <ProductFooter items={items}/>
                 </>

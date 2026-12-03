@@ -213,7 +213,7 @@ export const ProductVersionMergeView: React.FC = () => {
     const { goBack, push } = useAsyncHistory()
 
     const initialGuided = React.useMemo(
-        () => new URLSearchParams(search).get('guided') === '1',
+        () => new URLSearchParams(search).get('guided') !== '0',
         [search]
     )
 
@@ -244,7 +244,7 @@ export const ProductVersionMergeView: React.FC = () => {
         if (selectedVersions.length !== versionIds.length) {
             return {
                 valid: false as const,
-                reason: 'One or more selected versions could not be found in this product.'
+                reason: 'One or more selected models could not be found in this product.'
             }
         }
         return validateVersionsForMerge(selectedVersions)
@@ -449,7 +449,7 @@ export const ProductVersionMergeView: React.FC = () => {
                 setIsLoading(false)
             } catch (err) {
                 if (exec) {
-                    setLoadError(err instanceof Error ? err.message : 'Failed to load merge versions')
+                    setLoadError(err instanceof Error ? err.message : 'Failed to load models for combining')
                     setIsLoading(false)
                 }
             }
@@ -660,8 +660,8 @@ export const ProductVersionMergeView: React.FC = () => {
                     }
                     setReplayError(
                         err instanceof Error
-                            ? `Action reverted because the resulting operation sequence is invalid: ${err.message}`
-                            : 'Action reverted because the resulting operation sequence could not be replayed.'
+                            ? `Action undone because those brick steps cannot play together: ${err.message}`
+                            : 'Action undone because those brick steps could not be combined.'
                     )
                     setSceneTick(prev => prev + 1)
                 }
@@ -679,7 +679,7 @@ export const ProductVersionMergeView: React.FC = () => {
                 nextReviewedConflictIds: nextReviewed,
                 nextFocusedConflictId: conflictId,
                 nextInspectedOpId: focusOpId,
-                label: 'Resolved conflict'
+                label: 'Picked choice'
             }
         )
     }
@@ -803,7 +803,7 @@ export const ProductVersionMergeView: React.FC = () => {
 
     function handleLeave() {
         if (hasUnsavedChanges && typeof window !== 'undefined' && typeof window.confirm === 'function') {
-            const confirmed = window.confirm('You have unsaved merge decisions. Leave merge workbench without saving?')
+            const confirmed = window.confirm('You have unsaved choices. Go back without saving?')
             if (!confirmed) {
                 return
             }
@@ -849,6 +849,15 @@ export const ProductVersionMergeView: React.FC = () => {
         () => getMergeSaveGateState(conflicts.map(c => c.conflictId), reviewedConflictIds),
         [conflicts, reviewedConflictIds]
     )
+    const friendlySaveStatus = React.useMemo(() => {
+        if (!saveGate.allowed) {
+            return `Need ${saveGate.openConflicts} choice${saveGate.openConflicts === 1 ? '' : 's'} before saving`
+        }
+        if (conflicts.length > 0) {
+            return `All ${conflicts.length} choice${conflicts.length === 1 ? '' : 's'} picked ✓`
+        }
+        return 'Ready to save'
+    }, [saveGate.allowed, saveGate.openConflicts, conflicts.length])
 
     const partNameIndex = React.useMemo(() => {
         const seed = buildPartNameIndex(mergePlan?.steps || [], referenceDocs)
@@ -870,15 +879,15 @@ export const ProductVersionMergeView: React.FC = () => {
             return
         }
         if (!saveGate.allowed) {
-            setSaveError(saveGate.statusLabel)
+            setSaveError(friendlySaveStatus)
             return
         }
         if (!contextUser) {
-            setSaveError('Please sign in to save the merged version.')
+            setSaveError('Please sign in to save the combined model.')
             return
         }
         if (!description.trim()) {
-            setSaveError('Please enter a version description.')
+            setSaveError('Please enter a model description.')
             return
         }
 
@@ -913,7 +922,7 @@ export const ProductVersionMergeView: React.FC = () => {
             setContextVersion(newVers)
             await goBack()
         } catch (err) {
-            setSaveError(err instanceof Error ? err.message : 'Failed to save merged version')
+            setSaveError(err instanceof Error ? err.message : 'Failed to save combined model')
             setIsSaving(false)
         } finally {
             disposeReplayGroup(saveModel, availableMaterialsRef.current || [])
@@ -955,7 +964,7 @@ export const ProductVersionMergeView: React.FC = () => {
     }, [isolateIn3D, mergedModel, targetPartIds])
 
     const footerItems: ProductFooterItem[] = [
-        { text: 'Merge view', image: MergeIcon, hash: '' },
+        { text: 'Combine view', image: MergeIcon, hash: '' },
         { text: '3D full view', image: PartIcon, hash: '#model' }
     ]
 
@@ -968,11 +977,15 @@ export const ProductVersionMergeView: React.FC = () => {
             <main className='view product-version-merge merge-guard-view'>
                 <div className='merge-guard-card' role='alert'>
                     <ConflictIcon size={36}/>
-                    <h2>Cannot Merge Selected Versions</h2>
-                    <p>{versionValidation.reason || 'Select at least two versions created with the 3D editor.'}</p>
+                    <h2>Cannot Combine Selected Models</h2>
+                    <p>
+                        {selectedVersions.length !== versionIds.length
+                            ? 'One or more selected models could not be found in this product.'
+                            : 'Select at least two brick models created with the 3D editor to combine them.'}
+                    </p>
                     <button type='button' className='button fill green editor-icon-btn' onClick={() => void goBack()}>
                         <BackIcon/>
-                        <span>Back to versions</span>
+                        <span>Back to models</span>
                     </button>
                 </div>
             </main>
@@ -1004,9 +1017,9 @@ export const ProductVersionMergeView: React.FC = () => {
             return (
                 <div className='merge-empty-state clean'>
                     <CheckIcon size={32}/>
-                    <h3>All branch changes are compatible</h3>
+                    <h3>All changes fit together!</h3>
                     <p>
-                        {mergePlan.baseCount} shared base brick{mergePlan.baseCount === 1 ? '' : 's'} and {compatibleStepsWithIndex.length} compatible change{compatibleStepsWithIndex.length === 1 ? '' : 's'} combined cleanly.
+                        {mergePlan.baseCount} starter brick{mergePlan.baseCount === 1 ? '' : 's'} and {compatibleStepsWithIndex.length} matching change{compatibleStepsWithIndex.length === 1 ? '' : 's'} fit cleanly.
                     </p>
                     <button
                         type='button'
@@ -1020,7 +1033,7 @@ export const ProductVersionMergeView: React.FC = () => {
                         }}
                     >
                         <HistoryIcon/>
-                        <span>{guidedMode ? 'Continue to Review & Save' : 'Inspect compatible changes'}</span>
+                        <span>{guidedMode ? 'Continue to Finish & Save' : 'Inspect matching changes'}</span>
                     </button>
                 </div>
             )
@@ -1030,15 +1043,15 @@ export const ProductVersionMergeView: React.FC = () => {
             <>
                 <div className='merge-conflict-nav'>
                     <span className='merge-conflict-progress'>
-                        Conflicts ({saveGate.openConflicts} open · {reviewedConflictIds.length}/{conflicts.length} reviewed)
+                        Choices ({saveGate.openConflicts} left · {reviewedConflictIds.length}/{conflicts.length} picked)
                     </span>
                     {conflicts.length > 1 && (
                         <div className='merge-conflict-stepper'>
                             <button
                                 type='button'
                                 className='button fill lightgray editor-icon-btn'
-                                title='Previous conflict'
-                                aria-label='Previous conflict'
+                                title='Previous choice'
+                                aria-label='Previous choice'
                                 onClick={() => {
                                     const prevIdx = focusedConflictIndex <= 0 ? conflicts.length - 1 : focusedConflictIndex - 1
                                     handleInspectConflict(conflicts[prevIdx])
@@ -1052,8 +1065,8 @@ export const ProductVersionMergeView: React.FC = () => {
                             <button
                                 type='button'
                                 className='button fill lightgray editor-icon-btn'
-                                title='Next conflict'
-                                aria-label='Next conflict'
+                                title='Next choice'
+                                aria-label='Next choice'
                                 onClick={() => {
                                     const nextIdx = focusedConflictIndex < 0 || focusedConflictIndex >= conflicts.length - 1 ? 0 : focusedConflictIndex + 1
                                     handleInspectConflict(conflicts[nextIdx])
@@ -1092,11 +1105,11 @@ export const ProductVersionMergeView: React.FC = () => {
                             >
                                 <div className='merge-conflict-card-head'>
                                     <div className='merge-conflict-title-group'>
-                                        <span className='merge-conflict-index'>Conflict #{conflictIdx + 1}</span>
+                                        <span className='merge-conflict-index'>Choice #{conflictIdx + 1}</span>
                                         <span className='merge-conflict-types'>{plainTypes.join(' vs ')}</span>
                                         <span className='merge-conflict-parts'>{partBadge}</span>
                                         <span className={`merge-review-pill ${isReviewed ? 'reviewed' : ''}`}>
-                                            {isReviewed ? 'Reviewed ✓' : `${keptCount} active`}
+                                            {isReviewed ? 'Picked ✓' : `${keptCount} active`}
                                         </span>
                                     </div>
                                     <div className='merge-conflict-quick-actions'>
@@ -1128,13 +1141,13 @@ export const ProductVersionMergeView: React.FC = () => {
                                         <button
                                             type='button'
                                             className='merge-chip'
-                                            title='Skip all competing changes in this conflict'
+                                            title='Skip all changes in this choice'
                                             onClick={event => {
                                                 event.stopPropagation()
                                                 handleResolveConflict(conflict.conflictId, [])
                                             }}
                                         >
-                                            <span>Disable All</span>
+                                            <span>Skip All</span>
                                         </button>
                                     </div>
                                 </div>
@@ -1145,7 +1158,7 @@ export const ProductVersionMergeView: React.FC = () => {
                                         const thumb = thumbnails[op.operationId]
                                         const isKept = !step.disabled
                                         const versionBg = getVersionColorHSL(op.versionId, versionColors, versions)
-                                        const versionLabel = formatVersionSemVerLabel(op.versionId, versions, 'Branch')
+                                        const versionLabel = formatVersionSemVerLabel(op.versionId, versions, 'Model')
                                         const summary = resolveOperationPlainSummary(op, partNameIndex)
 
                                         return (
@@ -1218,7 +1231,7 @@ export const ProductVersionMergeView: React.FC = () => {
         const op = step.operation
         const thumb = thumbnails[op.operationId]
         const versionBg = getVersionColorHSL(op.versionId, versionColors, versions)
-        const versionLabel = formatVersionSemVerLabel(op.versionId, versions, 'Branch')
+        const versionLabel = formatVersionSemVerLabel(op.versionId, versions, 'Model')
         const summary = resolveOperationPlainSummary(op, partNameIndex)
         const prevStep = stepIndex > 0 ? mergePlan.steps[stepIndex - 1] : undefined
         const nextStep = stepIndex < mergePlan.steps.length - 1 ? mergePlan.steps[stepIndex + 1] : undefined
@@ -1264,7 +1277,7 @@ export const ProductVersionMergeView: React.FC = () => {
                                 <button
                                     type='button'
                                     className='merge-conflict-jump'
-                                    title='Jump to conflict resolution card'
+                                    title='Jump to choice card'
                                     onClick={event => {
                                         event.stopPropagation()
                                         setFocusedConflictId(step.conflictId || undefined)
@@ -1276,7 +1289,7 @@ export const ProductVersionMergeView: React.FC = () => {
                                     }}
                                 >
                                     <ConflictIcon/>
-                                    <span>Conflict</span>
+                                    <span>Choice</span>
                                 </button>
                             )}
                         </div>
@@ -1328,9 +1341,9 @@ export const ProductVersionMergeView: React.FC = () => {
         return (
             <div className='merge-steps-panel'>
                 <div className='merge-summary-bar'>
-                    <span>Shared base: <strong>{mergePlan.baseCount}</strong></span>
-                    <span>Compatible changes: <strong>{compatibleStepsWithIndex.length}</strong></span>
-                    <span>Active edits: <strong>{activeBranchCount}</strong></span>
+                    <span>Starter bricks: <strong>{mergePlan.baseCount}</strong></span>
+                    <span>Matching changes: <strong>{compatibleStepsWithIndex.length}</strong></span>
+                    <span>Included edits: <strong>{activeBranchCount}</strong></span>
                 </div>
 
                 {baseSteps.length > 0 && (
@@ -1342,7 +1355,7 @@ export const ProductVersionMergeView: React.FC = () => {
                             onClick={() => setShowBaseSteps(prev => !prev)}
                         >
                             {showBaseSteps ? <ChevronUpIcon/> : <ChevronDownIcon/>}
-                            <span>Shared base foundation ({baseSteps.length})</span>
+                            <span>Starter Bricks ({baseSteps.length})</span>
                         </button>
 
                         {showBaseSteps && (
@@ -1351,7 +1364,7 @@ export const ProductVersionMergeView: React.FC = () => {
                                     const op = step.operation
                                     const thumb = thumbnails[op.operationId]
                                     const versionBg = getVersionColorHSL(op.versionId, versionColors, versions)
-                                    const versionLabel = formatVersionSemVerLabel(op.versionId, versions, 'Base')
+                                    const versionLabel = formatVersionSemVerLabel(op.versionId, versions, 'Starter')
                                     const summary = resolveOperationPlainSummary(op, partNameIndex)
                                     return (
                                         <li
@@ -1381,7 +1394,7 @@ export const ProductVersionMergeView: React.FC = () => {
                                                         </span>
                                                         <UserPictureWidget userId={op.userId} class='icon small round'/>
                                                     </div>
-                                                    <div className='merge-option-sub'>Shared base brick (locked)</div>
+                                                    <div className='merge-option-sub'>Starter brick (fixed)</div>
                                                 </div>
                                             </LazyObservedBlock>
                                         </li>
@@ -1400,13 +1413,13 @@ export const ProductVersionMergeView: React.FC = () => {
                         onClick={() => setShowCompatibleSteps(prev => !prev)}
                     >
                         {showCompatibleSteps ? <ChevronUpIcon/> : <ChevronDownIcon/>}
-                        <span>Compatible Brick Changes ({activeCompatibleCount}/{compatibleStepsWithIndex.length} included)</span>
+                        <span>Matching Brick Changes ({activeCompatibleCount}/{compatibleStepsWithIndex.length} included)</span>
                     </button>
 
                     {showCompatibleSteps && (
                         compatibleStepsWithIndex.length === 0 ? (
                             <div className='merge-empty-state compact'>
-                                <p>No non-conflicting branch edits found between these builds.</p>
+                                <p>No separate matching edits found between these models.</p>
                             </div>
                         ) : (
                             <ol className='merge-steps-list'>
@@ -1419,7 +1432,7 @@ export const ProductVersionMergeView: React.FC = () => {
                 {!onlyCompatibleInWizard && conflictStepsWithIndex.length > 0 && (
                     <div className='merge-group-section'>
                         <div className='merge-group-heading'>
-                            <span>Conflict Resolution Steps ({conflictStepsWithIndex.length})</span>
+                            <span>Choice Steps ({conflictStepsWithIndex.length})</span>
                         </div>
                         <ol className='merge-steps-list'>
                             {conflictStepsWithIndex.map(({ step, stepIndex }) => renderStepItem(step, stepIndex))}
@@ -1436,7 +1449,7 @@ export const ProductVersionMergeView: React.FC = () => {
         }
         return (
             <div className='merge-wizard-body'>
-                <div className='merge-wizard-stepper' role='tablist' aria-label='Guided 3-step merge progress'>
+                <div className='merge-wizard-stepper' role='tablist' aria-label='Guided 3-step combine progress'>
                     <button
                         type='button'
                         role='tab'
@@ -1444,7 +1457,7 @@ export const ProductVersionMergeView: React.FC = () => {
                         className={`merge-wizard-pill ${wizardStep === 1 ? 'active' : wizardStep > 1 ? 'done' : ''}`}
                         onClick={() => setWizardStep(1)}
                     >
-                        <span>1. Compatible</span>
+                        <span>1. Matching</span>
                     </button>
                     <button
                         type='button'
@@ -1453,7 +1466,7 @@ export const ProductVersionMergeView: React.FC = () => {
                         className={`merge-wizard-pill ${wizardStep === 2 ? 'active' : saveGate.allowed && wizardStep > 2 ? 'done' : ''}`}
                         onClick={() => setWizardStep(2)}
                     >
-                        <span>2. Decide Conflicts</span>
+                        <span>2. Pick Choices</span>
                     </button>
                     <button
                         type='button'
@@ -1462,7 +1475,7 @@ export const ProductVersionMergeView: React.FC = () => {
                         className={`merge-wizard-pill ${wizardStep === 3 ? 'active' : ''}`}
                         onClick={() => setWizardStep(3)}
                     >
-                        <span>3. Review &amp; Save</span>
+                        <span>3. Finish &amp; Save</span>
                     </button>
                 </div>
 
@@ -1475,7 +1488,7 @@ export const ProductVersionMergeView: React.FC = () => {
                                 className='button fill blue editor-icon-btn'
                                 onClick={() => setWizardStep(2)}
                             >
-                                <span>Next: Decide Conflicts</span>
+                                <span>Next: Pick Choices</span>
                                 <ChevronRightIcon/>
                             </button>
                         </div>
@@ -1492,14 +1505,14 @@ export const ProductVersionMergeView: React.FC = () => {
                                 onClick={() => setWizardStep(1)}
                             >
                                 <ChevronLeftIcon/>
-                                <span>Compatible</span>
+                                <span>Matching</span>
                             </button>
                             <button
                                 type='button'
                                 className='button fill blue editor-icon-btn'
                                 onClick={() => setWizardStep(3)}
                             >
-                                <span>Review &amp; Save</span>
+                                <span>Finish &amp; Save</span>
                                 <ChevronRightIcon/>
                             </button>
                         </div>
@@ -1508,29 +1521,33 @@ export const ProductVersionMergeView: React.FC = () => {
 
                 {wizardStep === 3 && (
                     <div className='merge-review-checklist'>
-                        <h3>Final Merge Check</h3>
+                        <h3>Final Check</h3>
                         <ul className='merge-checklist-items'>
                             <li className={`merge-check-item ${saveGate.allowed ? 'ok' : 'warn'}`}>
                                 {saveGate.allowed ? <CheckIcon/> : <ConflictIcon/>}
                                 <div>
-                                    <strong>Conflict Decisions</strong>
-                                    <span>{saveGate.statusLabel}</span>
+                                    <strong>Brick Choices</strong>
+                                    <span>{friendlySaveStatus}</span>
                                 </div>
                             </li>
                             <li className='merge-check-item ok'>
                                 <CheckIcon/>
                                 <div>
-                                    <strong>Compatible Changes</strong>
+                                    <strong>Matching Changes</strong>
                                     <span>{activeCompatibleCount} of {compatibleStepsWithIndex.length} included ({activeBranchCount} active edits total)</span>
                                 </div>
                             </li>
-                            <li className={`merge-check-item ${mergeUvrStatus.allValid ? 'ok' : 'warn'}`}>
-                                {mergeUvrStatus.allValid ? <CheckIcon/> : <ConflictIcon/>}
-                                <div>
-                                    <strong>Product Variants Check</strong>
-                                    <span>{mergeUvrStatus.badgeLabel}</span>
-                                </div>
-                            </li>
+                            {mergeUvrStatus.totalVariants > 0 && (
+                                <li className={`merge-check-item ${mergeUvrStatus.allValid ? 'ok' : 'warn'}`}>
+                                    {mergeUvrStatus.allValid ? <CheckIcon/> : <ConflictIcon/>}
+                                    <div>
+                                        <strong>Model Variants Check</strong>
+                                        <span>
+                                            {mergeUvrStatus.validVariants} / {mergeUvrStatus.totalVariants} variants ready{mergeUvrStatus.allValid ? ' ✓' : ''}
+                                        </span>
+                                    </div>
+                                </li>
+                            )}
                         </ul>
 
                         <div className='merge-wizard-nav'>
@@ -1540,20 +1557,20 @@ export const ProductVersionMergeView: React.FC = () => {
                                 onClick={() => setWizardStep(2)}
                             >
                                 <ChevronLeftIcon/>
-                                <span>Conflicts</span>
+                                <span>Choices</span>
                             </button>
                             <button
                                 type='button'
                                 className='button fill green editor-icon-btn'
                                 disabled={!saveGate.allowed}
-                                title={saveGate.allowed ? 'Save merged version' : saveGate.statusLabel}
+                                title={saveGate.allowed ? 'Save combined model' : friendlySaveStatus}
                                 onClick={() => {
                                     setSaveError(undefined)
                                     setSaveOpen(true)
                                 }}
                             >
                                 <SaveIcon/>
-                                <span>Save Merged Build</span>
+                                <span>Save Combined Model</span>
                             </button>
                         </div>
                     </div>
@@ -1566,13 +1583,13 @@ export const ProductVersionMergeView: React.FC = () => {
         <>
             <main className={`view product-version-merge persistent-split sidebar ${!hash ? 'hidden' : 'visible'}`}>
                 <div className='mergeData'>
-                    <header className='merge-toolbar' role='toolbar' aria-label='Version merge toolbar'>
+                    <header className='merge-toolbar' role='toolbar' aria-label='Combine models toolbar'>
                         <div className='merge-toolbar-group'>
                             <button
                                 type='button'
                                 className='button fill green editor-icon-btn'
-                                title={saveGate.allowed ? 'Save merged version' : saveGate.statusLabel}
-                                aria-label={saveGate.allowed ? 'Save merged version' : saveGate.statusLabel}
+                                title={saveGate.allowed ? 'Save combined model' : friendlySaveStatus}
+                                aria-label={saveGate.allowed ? 'Save combined model' : friendlySaveStatus}
                                 disabled={isLoading || Boolean(loadError) || !mergePlan || !saveGate.allowed}
                                 onClick={() => {
                                     setSaveError(undefined)
@@ -1588,7 +1605,7 @@ export const ProductVersionMergeView: React.FC = () => {
                             <button
                                 type='button'
                                 className='button fill white editor-icon-btn'
-                                title='Undo last merge decision (Ctrl+Z)'
+                                title='Undo last choice (Ctrl+Z)'
                                 aria-label='Undo'
                                 disabled={!canUndo || isLoading}
                                 onClick={handleUndo}
@@ -1598,7 +1615,7 @@ export const ProductVersionMergeView: React.FC = () => {
                             <button
                                 type='button'
                                 className='button fill white editor-icon-btn'
-                                title='Redo merge decision (Ctrl+Y)'
+                                title='Redo choice (Ctrl+Y)'
                                 aria-label='Redo'
                                 disabled={!canRedo || isLoading}
                                 onClick={handleRedo}
@@ -1608,16 +1625,16 @@ export const ProductVersionMergeView: React.FC = () => {
                             <button
                                 type='button'
                                 className='button stroke red editor-icon-btn merge-leave-btn'
-                                title='Leave merge workbench'
-                                aria-label='Leave merge workbench'
+                                title='Back to models'
+                                aria-label='Back to models'
                                 onClick={handleLeave}
                             >
-                                <AbortIcon/>
-                                <span className='merge-btn-label'>Leave</span>
+                                <BackIcon/>
+                                <span className='merge-btn-label'>Back</span>
                             </button>
                         </div>
 
-                        <div className='merge-version-pills' aria-label='Selected versions'>
+                        <div className='merge-version-pills' aria-label='Selected models'>
                             {selectedVersions.map(ver => (
                                 <span
                                     key={ver.versionId}
@@ -1636,10 +1653,10 @@ export const ProductVersionMergeView: React.FC = () => {
                                 {!saveGate.allowed ? <ConflictIcon/> : <CheckIcon/>}
                                 <span>
                                     {!saveGate.allowed
-                                        ? `${saveGate.openConflicts} open — Save locked`
+                                        ? `Need ${saveGate.openConflicts} choice${saveGate.openConflicts === 1 ? '' : 's'}`
                                         : conflicts.length > 0
-                                            ? `${conflicts.length} reviewed ✓`
-                                            : 'No conflicts'}
+                                            ? `${conflicts.length} picked ✓`
+                                            : 'Ready to save'}
                                 </span>
                             </span>
                         )}
@@ -1648,7 +1665,7 @@ export const ProductVersionMergeView: React.FC = () => {
                     {mergePlan && (
                         <>
                             <div className='merge-tabs-bar'>
-                                <div className='merge-tabs' role='tablist' aria-label='Merge workbench views'>
+                                <div className='merge-tabs' role='tablist' aria-label='Combine models views'>
                                     <button
                                         type='button'
                                         role='tab'
@@ -1660,7 +1677,7 @@ export const ProductVersionMergeView: React.FC = () => {
                                         }}
                                     >
                                         <ConflictIcon/>
-                                        <span>Conflicts</span>
+                                        <span>Choices</span>
                                         <span className='merge-tab-count'>{conflicts.length}</span>
                                     </button>
                                     <button
@@ -1701,36 +1718,38 @@ export const ProductVersionMergeView: React.FC = () => {
                                 </div>
                             </div>
 
-                            <div className={`merge-uvr-strip ${mergeUvrStatus.allValid ? 'valid' : 'invalid'}`}>
-                                <div className='merge-uvr-strip-head'>
-                                    <span className={`merge-uvr-badge ${mergeUvrStatus.allValid ? 'valid' : 'invalid'}`}>
-                                        {mergeUvrStatus.badgeLabel}
-                                    </span>
-                                    {mergeUvrStatus.variants.length > 0 && (
-                                        <button
-                                            type='button'
-                                            className='merge-uvr-details-toggle'
-                                            aria-expanded={showVariantDetails}
-                                            onClick={() => setShowVariantDetails(prev => !prev)}
-                                        >
-                                            <span>{showVariantDetails ? 'Hide variants' : 'Check variants'}</span>
-                                            {showVariantDetails ? <ChevronUpIcon/> : <ChevronDownIcon/>}
-                                        </button>
+                            {mergeUvrStatus.totalVariants > 0 && (
+                                <div className={`merge-uvr-strip ${mergeUvrStatus.allValid ? 'valid' : 'invalid'}`}>
+                                    <div className='merge-uvr-strip-head'>
+                                        <span className={`merge-uvr-badge ${mergeUvrStatus.allValid ? 'valid' : 'invalid'}`}>
+                                            {`Variants: ${mergeUvrStatus.validVariants} / ${mergeUvrStatus.totalVariants} ready${mergeUvrStatus.allValid ? ' ✓' : ''}`}
+                                        </span>
+                                        {mergeUvrStatus.variants.length > 0 && (
+                                            <button
+                                                type='button'
+                                                className='merge-uvr-details-toggle'
+                                                aria-expanded={showVariantDetails}
+                                                onClick={() => setShowVariantDetails(prev => !prev)}
+                                            >
+                                                <span>{showVariantDetails ? 'Hide variants' : 'Check variants'}</span>
+                                                {showVariantDetails ? <ChevronUpIcon/> : <ChevronDownIcon/>}
+                                            </button>
+                                        )}
+                                    </div>
+                                    {showVariantDetails && mergeUvrStatus.variants.length > 0 && (
+                                        <ul className='merge-uvr-variant-list'>
+                                            {mergeUvrStatus.variants.map(variant => (
+                                                <li key={variant.configId} className={`merge-uvr-variant-item ${variant.valid ? 'valid' : 'invalid'}`}>
+                                                    <span>{variant.label}</span>
+                                                    <span className='merge-uvr-variant-state'>
+                                                        {variant.valid ? 'Ready ✓' : variant.issues[0] || 'Needs adjustment'}
+                                                    </span>
+                                                </li>
+                                            ))}
+                                        </ul>
                                     )}
                                 </div>
-                                {showVariantDetails && mergeUvrStatus.variants.length > 0 && (
-                                    <ul className='merge-uvr-variant-list'>
-                                        {mergeUvrStatus.variants.map(variant => (
-                                            <li key={variant.configId} className={`merge-uvr-variant-item ${variant.valid ? 'valid' : 'invalid'}`}>
-                                                <span>{variant.label}</span>
-                                                <span className='merge-uvr-variant-state'>
-                                                    {variant.valid ? 'Valid ✓' : variant.issues[0] || 'Needs adjustment'}
-                                                </span>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                )}
-                            </div>
+                            )}
                         </>
                     )}
 
@@ -1747,7 +1766,7 @@ export const ProductVersionMergeView: React.FC = () => {
                     <div className='main merge-content'>
                         {isLoading ? (
                             <div className='merge-empty-state'>
-                                <p>Analyzing branch changes and building merge plan...</p>
+                                <p>Comparing models and preparing combine plan...</p>
                             </div>
                         ) : loadError ? (
                             <div className='merge-empty-state error' role='alert'>
@@ -1790,7 +1809,7 @@ export const ProductVersionMergeView: React.FC = () => {
                         <button
                             type='button'
                             className={`button ${isolateIn3D ? 'fill blue' : 'fill white'} editor-icon-btn`}
-                            title='Isolate selected conflict/step bricks in 3D view'
+                            title='Focus selected brick in 3D view'
                             aria-pressed={isolateIn3D}
                             onClick={() => setIsolateIn3D(prev => !prev)}
                         >
@@ -1800,7 +1819,7 @@ export const ProductVersionMergeView: React.FC = () => {
                         <button
                             type='button'
                             className='button fill white editor-icon-btn'
-                            title='Reset camera to fit merged model'
+                            title='Reset camera to fit combined model'
                             aria-label='Reset camera'
                             onClick={() => viewRef.current?.resetCamera()}
                         >
@@ -1809,11 +1828,11 @@ export const ProductVersionMergeView: React.FC = () => {
                     </div>
                 </div>
 
-                <nav className='workbench-landscape-rail' aria-label='Merge workbench navigation'>
+                <nav className='workbench-landscape-rail' aria-label='Combine models navigation'>
                     <button
                         type='button'
                         className='workbench-rail-btn'
-                        title='Leave merge workbench'
+                        title='Back to models'
                         onClick={handleLeave}
                     >
                         <BackIcon/>
@@ -1822,7 +1841,7 @@ export const ProductVersionMergeView: React.FC = () => {
                     <button
                         type='button'
                         className={`workbench-rail-btn ${!guidedMode && activeTab === 'conflicts' ? 'active' : ''}`}
-                        title='Show merge conflicts'
+                        title='Show brick choices'
                         onClick={() => {
                             setGuidedMode(false)
                             setActiveTab('conflicts')
@@ -1832,12 +1851,12 @@ export const ProductVersionMergeView: React.FC = () => {
                         }}
                     >
                         <ConflictIcon/>
-                        <span>Conflicts</span>
+                        <span>Choices</span>
                     </button>
                     <button
                         type='button'
                         className={`workbench-rail-btn ${guidedMode || activeTab === 'steps' ? 'active' : ''}`}
-                        title='Show compatible changes and guided 3-step mode'
+                        title='Show matching changes and guided 3-step mode'
                         onClick={() => {
                             if (activeTab === 'steps' && !guidedMode) {
                                 setGuidedMode(true)
@@ -1864,7 +1883,7 @@ export const ProductVersionMergeView: React.FC = () => {
                     <button
                         type='button'
                         className='workbench-rail-btn'
-                        title={saveGate.allowed ? 'Save merged version' : saveGate.statusLabel}
+                        title={saveGate.allowed ? 'Save combined model' : friendlySaveStatus}
                         disabled={isLoading || Boolean(loadError) || !mergePlan || !saveGate.allowed}
                         onClick={() => {
                             setSaveError(undefined)

@@ -1,4 +1,4 @@
-/* ProductVersion inline progressive disclosure (tree overview + inline drawer), compare split & responsive layout */
+/* ProductVersion calm tree list, 3D stage toolbar & compare/combine panels */
 
 main.view.product-version > div.version-list-pane {
     display: flex;
@@ -40,6 +40,7 @@ main.view.product-version > div.version-list-pane > div.main {
 main.view.product-version .version-timestamp {
     font-size: var(--font-size-sm);
     font-weight: 500;
+    line-height: 1.25rem;
     font-variant-numeric: tabular-nums;
     color: #64748b;
     white-space: nowrap;
@@ -52,12 +53,16 @@ main.view.product-version .version-maker {
     min-width: 0;
     font-weight: 600;
     font-size: var(--font-size-sm);
+    line-height: 1.25rem;
     color: #334155;
+    white-space: nowrap;
 }
 
 main.view.product-version .version-maker > span.user {
     margin-left: 0;
     min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 main.view.product-version .version-maker > img.icon {
@@ -87,14 +92,54 @@ main.view.product-version .version-empty-icon {
     color: #94a3b8;
 }
 
-/* Inline Version Drawer: Actions & Compare/Combine Panels */
+/* Stage Toolbar & Action Buttons */
 
-main.view.product-version .version-inline-actions {
+main.view.product-version .version-stage-pane {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+}
+
+main.view.product-version .version-stage-toolbar {
+    flex: 0 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-lg);
+    background: rgba(255, 255, 255, 0.96);
+    border-bottom: 1px solid #cbd5e1;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+main.view.product-version .version-stage-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 1.5rem;
+    line-height: 1;
+    margin: 0;
+    padding: 0 var(--space-sm);
+    border-radius: var(--radius-sm);
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+    color: #ffffff;
+    text-shadow: 0 1px 1px rgba(15, 23, 42, 0.28);
+    white-space: nowrap;
+    flex: 0 0 auto;
+}
+
+main.view.product-version .version-stage-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-sm);
     min-width: 0;
+    flex: 1 1 auto;
 }
 
 main.view.product-version .version-action-btn {
@@ -102,7 +147,7 @@ main.view.product-version .version-action-btn {
     align-items: center;
     justify-content: center;
     gap: var(--space-sm);
-    min-height: 2.4rem;
+    min-height: 2.25rem;
     padding: var(--space-sm) var(--space-lg);
     border: 1px solid #cbd5e1;
     border-radius: var(--radius-md);
@@ -114,6 +159,7 @@ main.view.product-version .version-action-btn {
     cursor: pointer;
     box-sizing: border-box;
     white-space: nowrap;
+    flex: 0 0 auto;
 }
 
 main.view.product-version .version-action-btn:hover:not(:disabled) {
@@ -191,11 +237,27 @@ main.view.product-version .version-action-btn.selected > svg.editor-icon {
     color: #ffffff;
 }
 
-main.view.product-version .version-inline-panel {
+/* Stage Compare & Combine Panels */
+
+main.view.product-version .version-stage-panels {
+    flex: 0 0 auto;
     display: flex;
     flex-direction: column;
     gap: var(--space-sm);
-    padding: var(--space-lg) var(--space-lg);
+    padding: var(--space-sm) var(--space-lg);
+    background: #f8fafc;
+    border-bottom: 1px solid #cbd5e1;
+    max-height: 44%;
+    overflow-y: auto;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+main.view.product-version .version-stage-panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-lg);
     border: 1px solid #cbd5e1;
     border-radius: var(--radius-md);
     background: #ffffff;
@@ -203,14 +265,14 @@ main.view.product-version .version-inline-panel {
     min-width: 0;
 }
 
-main.view.product-version .version-inline-panel-header {
+main.view.product-version .version-stage-panel-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-sm);
 }
 
-main.view.product-version .version-inline-panel-header > h3 {
+main.view.product-version .version-stage-panel-header > h3 {
     margin: 0;
     font-size: var(--font-size-md);
     font-weight: 700;
@@ -261,7 +323,7 @@ main.view.product-version .version-combine-option {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-sm) var(--space-sm);
+    gap: var(--space-sm);
     padding: var(--space-sm) var(--space-lg);
     border: 1px solid #cbd5e1;
     border-radius: var(--radius-sm);
@@ -297,33 +359,13 @@ main.view.product-version .version-combine-option-desc {
     color: #334155;
 }
 
-/* Compact Bottom Bar (when 3D compare split is active without inline panel) */
-
-main.view.product-version > div.version-list-pane > div.version-bottom-bar {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-sm);
-    margin: var(--space-sm) var(--space-lg);
-    padding: var(--space-lg) var(--space-lg);
-    border: 1px solid #cbd5e1;
-    border-radius: var(--radius-md);
-    background: #f8fafc;
-    box-sizing: border-box;
-    min-width: 0;
-}
-
-main.view.product-version .version-compare-panel,
 main.view.product-version .version-combine-row {
     display: flex;
-    flex-direction: column;
-    gap: var(--space-sm);
-    min-width: 0;
-}
-
-main.view.product-version .version-combine-row {
     flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
+    gap: var(--space-sm);
+    min-width: 0;
 }
 
 main.view.product-version .version-combine-row > a.button {
@@ -349,6 +391,10 @@ main.view.product-version .version-selection-row {
     align-items: center;
     gap: var(--space-sm);
     min-width: 0;
+}
+
+main.view.product-version .version-selection-row > span.badge {
+    margin: 0;
 }
 
 main.view.product-version .version-arrow {
@@ -464,10 +510,14 @@ main.view.product-version .version-delta-chips > span.badge.more {
     color: #475569;
 }
 
-/* Right 3D Stage & Compare HUD */
+/* 3D Stage Canvas & Compare HUD */
 
-main.view.product-version .version-stage-pane {
+main.view.product-version .version-stage-canvas {
     position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
 }
 
 main.view.product-version .version-stage-pane div.widget.product_view_3d > select {
@@ -545,7 +595,7 @@ main.view.product-version-setting .version-setting-preview {
 
 main.view.product-version-setting .version-dependent-alert {
     margin: var(--space-lg) 0;
-    padding: var(--space-lg) var(--space-lg);
+    padding: var(--space-lg);
     border-radius: var(--radius-sm);
     border: 1px solid #fca5a5;
     background: #fef2f2;
@@ -555,10 +605,27 @@ main.view.product-version-setting .version-dependent-alert {
 }
 
 @media screen and (max-width: 1023px) {
-    main.view.product-version.persistent-split:not(.visible) > div:nth-child(2) {
+    main.view.product-version.sidebar.persistent-split > div.version-stage-pane,
+    main.view.product-version.sidebar.persistent-split:not(.visible) > div.version-stage-pane,
+    main.view.product-version.sidebar.persistent-split.visible > div.version-stage-pane {
+        display: flex;
+        flex-direction: column;
+    }
+
+    main.view.product-version.sidebar.persistent-split:not(.visible) > div.version-stage-pane {
         flex: 0 0 29dvh;
-        min-height: 160px;
-        max-height: 245px;
+        min-height: 185px;
+        max-height: 260px;
+    }
+
+    main.view.product-version.sidebar.persistent-split:not(.visible) > div.version-stage-pane.stage-panel-open {
+        flex: 0 0 52dvh;
+        min-height: 240px;
+        max-height: 52dvh;
+    }
+
+    main.view.product-version.sidebar.persistent-split:not(.visible) > div.version-stage-pane.stage-panel-open > .version-stage-panels {
+        max-height: 28dvh;
     }
 
     main.view.product-version > div.version-list-pane > div.header > a.button,
@@ -570,7 +637,7 @@ main.view.product-version-setting .version-dependent-alert {
 
     main.view.product-version .version-compare-hud {
         bottom: var(--space-sm);
-        padding: var(--space-sm) var(--space-sm) var(--space-sm) var(--space-sm);
+        padding: var(--space-sm);
         gap: var(--space-sm);
         font-size: var(--font-size-xs);
         min-height: 44px;
@@ -615,19 +682,34 @@ main.view.product-version-setting .version-dependent-alert {
         text-align: center;
     }
 
-    main.view.product-version > div.version-list-pane > div.version-bottom-bar {
-        margin-left: var(--space-lg);
-        margin-right: var(--space-lg);
+    main.view.product-version:not(.visible) .version-stage-toolbar {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+        padding: var(--space-sm);
     }
 
-    main.view.product-version .version-inline-actions {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: var(--space-sm);
+    main.view.product-version:not(.visible) .version-stage-actions {
+        flex-wrap: nowrap;
+        flex: 0 0 auto;
     }
 
-    main.view.product-version .version-inline-panel {
-        padding: var(--space-sm) var(--space-lg);
+    main.view.product-version.visible .version-stage-toolbar {
+        flex-wrap: wrap;
+        overflow-x: visible;
+        padding: var(--space-sm);
+    }
+
+    main.view.product-version.visible .version-stage-actions {
+        flex-wrap: wrap;
+    }
+
+    main.view.product-version .version-stage-panels {
+        padding: var(--space-sm);
+    }
+
+    main.view.product-version .version-stage-panel {
+        padding: var(--space-sm);
     }
 
     main.view.product-version .version-split-label {
@@ -642,15 +724,40 @@ main.view.product-version-setting .version-dependent-alert {
 }
 
 @media screen and (max-height: 500px) and (orientation: landscape) {
+    main.view.product-version.sidebar.persistent-split > div.version-stage-pane,
+    main.view.product-version.sidebar.persistent-split:not(.visible) > div.version-stage-pane,
+    main.view.product-version.sidebar.persistent-split:not(.visible) > div.version-stage-pane.stage-panel-open,
+    main.view.product-version.sidebar.persistent-split.visible > div.version-stage-pane {
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 auto;
+        min-width: 0;
+        min-height: 0;
+        height: 100%;
+        max-height: none;
+    }
+
     main.view.product-version > div.version-list-pane > div.header {
         padding-top: var(--space-sm);
         padding-bottom: var(--space-sm);
         gap: var(--space-sm);
     }
 
-    main.view.product-version > div.version-list-pane > div.version-bottom-bar {
-        margin-left: var(--space-sm);
-        margin-right: var(--space-sm);
+    main.view.product-version .version-stage-toolbar {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+        padding: var(--space-sm);
+    }
+
+    main.view.product-version .version-stage-actions {
+        flex-wrap: nowrap;
+        flex: 0 0 auto;
+    }
+
+    main.view.product-version .version-stage-panels {
+        max-height: 52dvh;
+        padding: var(--space-sm);
     }
 
     main.view.product-version .version-action-btn,

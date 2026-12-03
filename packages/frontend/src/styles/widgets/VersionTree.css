@@ -23,17 +23,20 @@ div.widget.version_tree > div.between > svg > g > .background {
 
 div.widget.version_tree > div.version {
     display: grid;
-    grid-template-columns: min-content minmax(0, 1fr) min-content;
+    grid-template-columns: min-content minmax(0, 1fr) auto min-content;
+    align-items: stretch;
     cursor: pointer;
     background-color: rgb(245, 245, 245);
     border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+    transition: background-color 140ms ease;
 }
 div.widget.version_tree > div.version.selected,
 div.widget.version_tree > div.version:hover {
     background-color: rgb(232, 238, 248);
 }
-div.widget.version_tree > div.version.compare-picked {
-    box-shadow: inset 3px 0 0 #2563eb;
+div.widget.version_tree > div.version:focus-visible {
+    outline: 2px solid #2563eb;
+    outline-offset: -2px;
 }
 div.widget.version_tree > div.version:first-child {
     border-top-left-radius: 1em;
@@ -93,78 +96,29 @@ div.widget.version_tree > div.version > div.text {
     grid-row: 1;
     min-width: 0;
     justify-self: stretch;
-    align-self: stretch;
+    align-self: center;
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
-    padding: 0.75rem 0.85rem 0.75rem 0.25rem;
+    gap: 0.25rem;
+    padding: 0.62rem 0.5rem 0.62rem 0.25rem;
 }
 
 div.widget.version_tree > div.version > div.text > div.version-card-header {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.35rem 0.45rem;
+    gap: 0.3rem 0.55rem;
     min-width: 0;
-    font-weight: 700;
 }
 
-div.widget.version_tree > div.version > div.text > div.version-card-header > span.label {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.15rem 0.5rem;
-    border-radius: 0.35rem;
-    background-color: #0f172a;
-    color: #ffffff;
-    font-size: 0.8rem;
-    white-space: nowrap;
-}
-
-div.widget.version_tree > div.version > div.text > div.version-card-header > span.version-semver-tag {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.1rem 0.42rem;
-    border-radius: 0.3rem;
-    background: rgba(15, 23, 42, 0.08);
-    color: #475569;
-    font-size: 0.72rem;
-    font-weight: 600;
-    white-space: nowrap;
-}
-
-div.widget.version_tree > div.version > div.text > div.version-card-header > span.version-path-tag {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.1rem 0.48rem;
-    border: 1.5px solid #64748b;
-    border-radius: 999px;
-    background: #ffffff;
-    color: #0f172a;
-    font-size: 0.72rem;
-    font-weight: 700;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-div.widget.version_tree > div.version > div.text > div.version-card-header > span.version-maker {
+div.widget.version_tree > div.version > div.text > div.version-card-header > span.version-number {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-    min-width: 0;
-    font-weight: 600;
-    font-size: 0.8rem;
-    color: #334155;
-}
-
-div.widget.version_tree > div.version > div.text > div.version-card-header > span.version-maker > span.user {
-    margin-left: 0;
-    min-width: 0;
-}
-
-div.widget.version_tree > div.version > div.text > div.version-card-header > span.version-maker > span.user > span.email {
-    display: none;
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: #0f172a;
+    white-space: nowrap;
 }
 
 div.widget.version_tree > div.version > div.text > div.version-card-body {
@@ -174,87 +128,41 @@ div.widget.version_tree > div.version > div.text > div.version-card-body {
 div.widget.version_tree > div.version > div.text > div.version-card-body > span.description {
     display: block;
     font-size: 0.88rem;
-    line-height: 1.38;
+    line-height: 1.42;
     color: #1e293b;
     overflow-wrap: anywhere;
 }
 
-div.widget.version_tree > div.version > div.text > div.actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.35rem;
-    min-width: 0;
-}
-
-div.widget.version_tree > div.version > div.text > div.actions > .version-action-btn {
+div.widget.version_tree > div.version > span.version-card-chevron {
+    grid-column: 3;
+    grid-row: 1;
+    align-self: center;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.3rem;
-    min-height: 2rem;
-    padding: 0.25rem 0.6rem;
-    border: 1px solid #cbd5e1;
-    border-radius: 999px;
-    background-color: #ffffff;
+    padding: 0 0.45rem;
+    color: #94a3b8;
+    transition: color 140ms ease, transform 140ms ease;
+}
+
+div.widget.version_tree > div.version:hover > span.version-card-chevron,
+div.widget.version_tree > div.version.selected > span.version-card-chevron {
     color: #1e293b;
-    font-size: 0.76rem;
-    font-weight: 600;
-    text-decoration: none;
-    cursor: pointer;
-    box-sizing: border-box;
-    white-space: nowrap;
+    transform: translateX(2px);
 }
 
-div.widget.version_tree > div.version > div.text > div.actions > .version-action-btn:hover {
-    background-color: #f1f5f9;
-    border-color: #94a3b8;
-}
-
-div.widget.version_tree > div.version > div.text > div.actions > .version-action-btn.primary {
-    background-color: #0f172a;
-    border-color: #0f172a;
-    color: #ffffff;
-}
-
-div.widget.version_tree > div.version > div.text > div.actions > .version-action-btn.uvr-active-action {
-    border-color: #3b82f6;
-    background-color: #eff6ff;
-    color: #1d4ed8;
-}
-
-div.widget.version_tree > div.version > div.text > div.actions > .version-action-btn.selected-compare {
-    background-color: #2563eb;
-    border-color: #1d4ed8;
-    color: #ffffff;
-}
-
-div.widget.version_tree > div.version > div.text > div.actions > .version-action-btn.selected {
-    background-color: #dc2626;
-    border-color: #b91c1c;
-    color: #ffffff;
-}
-
-div.widget.version_tree > div.version > div.text > div.actions > .version-action-btn > svg.editor-icon,
-div.widget.version_tree > div.version > div.text > div.actions > .version-action-btn > img {
-    width: 0.9rem;
-    height: 0.9rem;
-    flex: 0 0 auto;
-    padding: 0;
-}
-
-div.widget.version_tree > div.version > div.text > div.actions > .version-action-btn.primary > svg.editor-icon,
-div.widget.version_tree > div.version > div.text > div.actions > .version-action-btn.selected-compare > svg.editor-icon,
-div.widget.version_tree > div.version > div.text > div.actions > .version-action-btn.selected > svg.editor-icon {
-    color: #ffffff;
+div.widget.version_tree > div.version > span.version-card-chevron > svg {
+    width: 1rem;
+    height: 1rem;
 }
 
 div.widget.version_tree > div.version > div.model {
     display: grid;
-    grid-column: 3;
+    grid-column: 4;
     grid-row: 1;
     align-self: stretch;
-    width: 7.5rem;
+    width: 6.25rem;
+    min-height: 4.1rem;
     background-color: rgb(224, 228, 234);
     overflow: hidden;
 }
@@ -280,24 +188,41 @@ div.widget.version_tree > div.version > div.model > * > img.image {
 }
 
 @media screen and (max-width: 1023px) {
-    div.widget.version_tree > div.version > div.text > div.actions > .version-action-btn {
-        min-height: 44px;
-        padding: 0.35rem 0.7rem;
-    }
-
     div.widget.version_tree > div.version > div.model {
-        width: 5.5rem;
+        width: 5.25rem;
     }
 }
 
 @media screen and (max-width: 639px) {
     div.widget.version_tree > div.version > div.text {
-        padding: 0.6rem 0.55rem 0.6rem 0.2rem;
+        padding: 0.52rem 0.35rem 0.52rem 0.2rem;
+    }
+
+    div.widget.version_tree > div.version > div.text > div.version-card-header {
+        gap: 0.15rem 0.3rem;
+    }
+
+    div.widget.version_tree > div.version > div.text > div.version-card-header > span.version-number {
+        flex: 0 0 100%;
+    }
+
+    main.view.product-version div.widget.version_tree .version-timestamp {
+        font-size: 0.68rem;
+    }
+
+    main.view.product-version div.widget.version_tree .version-maker {
+        font-size: 0.7rem;
+        gap: 0.2rem;
+    }
+
+    div.widget.version_tree > div.version > span.version-card-chevron {
+        padding: 0 0.25rem;
     }
 
     div.widget.version_tree > div.version > div.model {
         display: grid;
-        width: 4.25rem;
+        width: 3.75rem;
+        min-height: 3.5rem;
     }
 }
 
@@ -305,11 +230,5 @@ div.widget.version_tree > div.version > div.model > * > img.image {
     div.widget.version_tree > div.version > div.model {
         display: grid;
         width: 3.75rem;
-    }
-
-    div.widget.version_tree > div.version > div.text > div.actions > .version-action-btn {
-        min-height: 36px;
-        padding: 0.2rem 0.5rem;
-        font-size: 0.72rem;
     }
 }

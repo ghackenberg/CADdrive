@@ -4,7 +4,6 @@ import { NavLink } from 'react-router-dom'
 
 import { VersionRead } from 'productboard-common'
 
-import { humanizeUvrIdentifier } from '../../functions/plainLabels'
 import { useVersions } from '../../hooks/list'
 import { isLDrawVersionType, useProductUvrSummaries } from '../../hooks/useProductUvrSummaries'
 import { VariantsIcon } from '../icons/EditorIcons'
@@ -14,38 +13,6 @@ export const ProductVersionWithUvr: React.FC = () => {
     const { productId } = useParams<{ productId: string }>()
     const versions = useVersions(productId)
     const summaries = useProductUvrSummaries(versions)
-
-    const renderVersionBadges = React.useCallback((version: VersionRead) => {
-        const summary = summaries[version.versionId]
-        if (!summary || !summary.isUvr) {
-            return null
-        }
-
-        if (summary.is150Percent) {
-            const variantLabel = summary.variantNames.length > 0
-                ? `Configured designs: ${summary.variantNames.map(humanizeUvrIdentifier).join(', ')}`
-                : 'Configured product designs'
-            return (
-                <>
-                    <span className='badge blue' title='Configurable product family with mix-and-match options'>Product Family</span>
-                    {summary.variantCount > 0 && (
-                        <span className='badge' title={variantLabel}>
-                            {summary.variantCount} Variant{summary.variantCount === 1 ? '' : 's'}
-                        </span>
-                    )}
-                    {summary.invalidVariantCount > 0 && (
-                        <span className='badge red' title='One or more configured designs need a rule fix'>
-                            {summary.invalidVariantCount} Needs Fix
-                        </span>
-                    )}
-                </>
-            )
-        }
-
-        return (
-            <span className='badge green' title='Ready-to-build finished design'>Ready Design</span>
-        )
-    }, [summaries])
 
     const versionExtraActions = React.useCallback((version: VersionRead) => {
         if (!isLDrawVersionType(version.modelType)) {
@@ -71,8 +38,6 @@ export const ProductVersionWithUvr: React.FC = () => {
 
     return (
         <ProductVersionView
-            uvrSummaries={summaries}
-            renderVersionBadges={renderVersionBadges}
             versionExtraActions={versionExtraActions}
         />
     )

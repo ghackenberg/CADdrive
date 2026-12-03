@@ -20,7 +20,7 @@ interface Part {
     objectName: string
 }
 
-export const ProductView3D = (props: { productId: string, issueId?: string, mouse: boolean, compareVersion?: VersionRead, splitRatio?: number, highlighted?: Part[], marked?: Part[], selected?: Part[], preserveOriginalOnMarked?: boolean, over?: (version: VersionRead, object: Object3D) => void, out?: (version: VersionRead, object: Object3D) => void, click?: (version: VersionRead, object: Object3D) => void }) => {
+export const ProductView3D = (props: { productId: string, issueId?: string, mouse: boolean, hideVersionSelect?: boolean, compareVersion?: VersionRead, splitRatio?: number, highlighted?: Part[], marked?: Part[], selected?: Part[], preserveOriginalOnMarked?: boolean, over?: (version: VersionRead, object: Object3D) => void, out?: (version: VersionRead, object: Object3D) => void, click?: (version: VersionRead, object: Object3D) => void }) => {
     // CONSTANTS
     
     const productId = props.productId
@@ -57,7 +57,7 @@ export const ProductView3D = (props: { productId: string, issueId?: string, mous
         if (!versions) {
             return undefined
         }
-        return [...versions].sort((a, b) => (
+        return versions.filter(v => !v.deleted).sort((a, b) => (
             a.major - b.major || a.minor - b.minor || a.patch - b.patch || a.created - b.created
         ))
     }, [versions])
@@ -106,13 +106,15 @@ export const ProductView3D = (props: { productId: string, issueId?: string, mous
             ) : (
                 props.productId != 'new' && sortedVersions.length > 0 && activeVersion ? (
                     <>
-                        <select value={activeVersion.versionId} onChange={onChange} className='button fill lightgray'>
-                            {sortedVersions.map(v => v).reverse().map(version => (
-                                <option key={version.versionId} value={version.versionId}>
-                                    {version.major}.{version.minor}.{version.patch}: {version.description}
-                                </option>
-                            ))}
-                        </select>
+                        {!props.hideVersionSelect && (
+                            <select value={activeVersion.versionId} onChange={onChange} className='button fill lightgray'>
+                                {sortedVersions.map(v => v).reverse().map(version => (
+                                    <option key={version.versionId} value={version.versionId}>
+                                        {version.major}.{version.minor}.{version.patch}: {version.description}
+                                    </option>
+                                ))}
+                            </select>
+                        )}
                         <VersionView3D version={activeVersion} compareVersion={props.compareVersion} splitRatio={props.splitRatio} mouse={props.mouse} highlighted={highlighted} marked={marked} selected={selected} preserveOriginalOnMarked={props.preserveOriginalOnMarked} over={props.over && (object => props.over(activeVersion, object))} out={props.out && (object => props.out(activeVersion, object))} click={props.click && (object => object && props.click(activeVersion, object))}/>
                     </>
                 ) : (

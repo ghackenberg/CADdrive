@@ -167,6 +167,13 @@ header.view > div.tabs > span > a.active {
     margin-bottom: -1px;
 }
 
+body:has(main.view.product-version-editor) header.page,
+body:has(main.view.product-version-editor) header.view,
+body:has(main.view.product-version-merge) header.page,
+body:has(main.view.product-version-merge) header.view {
+    display: none;
+}
+
 @media screen and (max-width: 639px) {
     header.page > div {
         padding: max(var(--space-sm), env(safe-area-inset-top)) var(--space-lg) var(--space-sm) var(--space-lg);

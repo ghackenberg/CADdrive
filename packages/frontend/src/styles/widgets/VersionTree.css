@@ -1,7 +1,7 @@
 div.widget.version_tree {
     width: 100%;
-    margin-top: var(--space-md);
-    margin-bottom: var(--space-md);
+    margin-top: var(--space-sm);
+    margin-bottom: var(--space-sm);
 }
 
 div.widget.version_tree > div.between {
@@ -12,8 +12,8 @@ div.widget.version_tree > div.between {
 
 div.widget.version_tree > div.between > svg {
     display: block;
-    margin-top: calc(-1 * var(--space-xl));
-    margin-bottom: calc(-1 * var(--space-xl));
+    margin-top: calc(-1 * var(--space-lg));
+    margin-bottom: calc(-1 * var(--space-lg));
 }
 div.widget.version_tree > div.between > svg > g > .foreground {
     stroke-width: 3px;
@@ -63,8 +63,8 @@ div.widget.version_tree > div.version > div.tree {
 }
 div.widget.version_tree > div.version > div.tree > div {
     position: absolute;
-    top: calc(var(--space-lg) + var(--space-2xs));
-    bottom: calc(var(--space-lg) + var(--space-2xs));
+    top: var(--space-lg);
+    bottom: var(--space-lg);
     overflow: hidden;
 }
 div.widget.version_tree > div.version > div.tree > div > svg {
@@ -126,15 +126,15 @@ div.widget.version_tree > div.version > div.version-card-trigger > div.text {
     align-self: center;
     display: flex;
     flex-direction: column;
-    gap: var(--space-xs);
-    padding: var(--space-lg) var(--space-md) var(--space-lg) var(--space-xs);
+    gap: var(--space-sm);
+    padding: var(--space-lg) var(--space-sm) var(--space-lg) var(--space-sm);
 }
 
 div.widget.version_tree > div.version > div.version-card-trigger > div.text > div.version-card-header {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-sm) var(--space-md);
+    gap: var(--space-sm) var(--space-sm);
     min-width: 0;
 }
 
@@ -167,7 +167,7 @@ div.widget.version_tree > div.version > div.version-card-trigger > span.version-
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: 0 var(--space-md);
+    padding: 0 var(--space-sm);
     color: #94a3b8;
     transition: color 140ms ease, transform 140ms ease;
 }
@@ -226,7 +226,7 @@ div.widget.version_tree > div.version > div.version-inline-drawer {
     display: flex;
     flex-direction: column;
     gap: var(--space-lg);
-    padding: var(--space-lg) var(--space-lg) var(--space-lg) var(--space-xs);
+    padding: var(--space-lg) var(--space-lg) var(--space-lg) var(--space-sm);
     border-top: 1px solid rgba(15, 23, 42, 0.08);
     cursor: default;
     box-sizing: border-box;
@@ -240,11 +240,11 @@ div.widget.version_tree > div.version > div.version-inline-drawer {
 
 @media screen and (max-width: 639px) {
     div.widget.version_tree > div.version > div.version-card-trigger > div.text {
-        padding: var(--space-md) var(--space-sm) var(--space-md) var(--space-xs);
+        padding: var(--space-sm) var(--space-sm) var(--space-sm) var(--space-sm);
     }
 
     div.widget.version_tree > div.version > div.version-card-trigger > div.text > div.version-card-header {
-        gap: var(--space-2xs) var(--space-sm);
+        gap: var(--space-sm) var(--space-sm);
     }
 
     div.widget.version_tree > div.version > div.version-card-trigger > div.text > div.version-card-header > span.version-number {
@@ -257,11 +257,11 @@ div.widget.version_tree > div.version > div.version-inline-drawer {
 
     main.view.product-version div.widget.version_tree .version-maker {
         font-size: var(--font-size-xs);
-        gap: var(--space-xs);
+        gap: var(--space-sm);
     }
 
     div.widget.version_tree > div.version > div.version-card-trigger > span.version-card-chevron {
-        padding: 0 var(--space-xs);
+        padding: 0 var(--space-sm);
     }
 
     div.widget.version_tree > div.version > div.version-card-trigger > div.model {
@@ -271,8 +271,8 @@ div.widget.version_tree > div.version > div.version-inline-drawer {
     }
 
     div.widget.version_tree > div.version > div.version-inline-drawer {
-        padding: var(--space-md) var(--space-md) var(--space-lg) var(--space-xs);
-        gap: var(--space-md);
+        padding: var(--space-sm) var(--space-sm) var(--space-lg) var(--space-sm);
+        gap: var(--space-sm);
     }
 }
 

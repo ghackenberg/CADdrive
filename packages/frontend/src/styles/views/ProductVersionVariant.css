@@ -13,7 +13,7 @@ main.view.product-version-variant {
 main.view.product-version-variant.variant-guard-view {
     align-items: center;
     justify-content: center;
-    padding: var(--space-2xl);
+    padding: var(--space-lg);
     overflow-y: auto;
 }
 
@@ -22,7 +22,7 @@ main.view.product-version-variant .variant-guard-card {
     background: #ffffff;
     border: 1px solid #d7dce2;
     border-radius: var(--radius-lg);
-    padding: var(--space-2xl);
+    padding: var(--space-lg);
     box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.12);
     display: flex;
     flex-direction: column;
@@ -53,7 +53,7 @@ main.view.product-version-variant .variant-guard-actions {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: var(--space-md);
+    gap: var(--space-sm);
 }
 
 main.view.product-version-variant > div.variantData {
@@ -106,7 +106,6 @@ main.view.product-version-variant .editor-icon-btn {
     gap: var(--space-sm);
     min-width: 2.25rem;
     min-height: 2.25rem;
-    padding: var(--space-sm) var(--space-lg);
     cursor: pointer;
     flex: 0 0 auto;
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
@@ -136,8 +135,8 @@ main.view.product-version-variant .variant-toolbar {
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-md);
-    padding: var(--space-md) var(--space-lg);
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-lg);
     background: rgba(255, 255, 255, 0.98);
     border-bottom: 1px solid #d7dce2;
 }
@@ -152,7 +151,7 @@ main.view.product-version-variant .variant-toolbar-actions {
 }
 
 main.view.product-version-variant .variant-version-pill {
-    padding: var(--space-xs) var(--space-md);
+    padding: var(--space-sm) var(--space-sm);
     border-radius: var(--radius-pill);
     background: #eef2ff;
     color: #3730a3;
@@ -163,12 +162,15 @@ main.view.product-version-variant .variant-version-pill {
 
 main.view.product-version-variant .variant-mode-switch {
     display: inline-flex;
+    flex-wrap: wrap;
+    max-width: 100%;
+    box-sizing: border-box;
     align-items: center;
     border: 1px solid #d1d5db;
     border-radius: var(--radius-sm);
     background: #f3f4f6;
-    padding: var(--space-2xs);
-    gap: var(--space-2xs);
+    padding: var(--space-sm);
+    gap: var(--space-sm);
 }
 
 main.view.product-version-variant .variant-mode-btn {
@@ -177,7 +179,7 @@ main.view.product-version-variant .variant-mode-btn {
     color: #4b5563;
     font-size: var(--font-size-sm);
     font-weight: 600;
-    padding: var(--space-sm) var(--space-md);
+    padding: var(--space-sm) var(--space-lg);
     border-radius: var(--radius-sm);
     cursor: pointer;
     white-space: nowrap;
@@ -197,7 +199,7 @@ main.view.product-version-variant .variant-scroll {
     min-height: 0;
     overflow-y: auto;
     padding-top: var(--space-lg);
-    padding-bottom: var(--space-xl);
+    padding-bottom: var(--space-lg);
     display: flex;
     flex-direction: column;
     gap: var(--space-lg);
@@ -206,8 +208,8 @@ main.view.product-version-variant .variant-scroll {
 main.view.product-version-variant .variant-starter-note {
     display: flex;
     align-items: center;
-    gap: var(--space-md);
-    padding: var(--space-md) var(--space-lg);
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-lg);
     border-radius: var(--radius-md);
     border: 1px solid #bfdbfe;
     background: #eff6ff;
@@ -225,7 +227,7 @@ main.view.product-version-variant .variant-starter-note.success {
 main.view.product-version-variant .variant-compare-box {
     display: flex;
     flex-direction: column;
-    gap: var(--space-md);
+    gap: var(--space-sm);
     padding: var(--space-lg) var(--space-lg);
     border-radius: var(--radius-md);
     border: 1px solid #bfdbfe;
@@ -242,7 +244,7 @@ main.view.product-version-variant .variant-compare-head {
 }
 
 main.view.product-version-variant .variant-compare-head select {
-    padding: var(--space-xs) var(--space-md);
+    padding: var(--space-sm) var(--space-sm);
     border: 1px solid #cbd5e1;
     border-radius: var(--radius-sm);
     background: #ffffff;
@@ -253,7 +255,7 @@ main.view.product-version-variant .variant-compare-head select {
 main.view.product-version-variant .variant-compare-slider-row {
     display: flex;
     flex-direction: column;
-    gap: var(--space-xs);
+    gap: var(--space-sm);
     font-size: var(--font-size-sm);
     font-weight: 600;
     color: #334155;
@@ -267,14 +269,14 @@ main.view.product-version-variant .variant-compare-slider-row input[type='range'
 main.view.product-version-variant .variant-compare-delta {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-xs);
+    gap: var(--space-sm);
     font-size: var(--font-size-xs);
 }
 
 main.view.product-version-variant .variant-section {
     display: flex;
     flex-direction: column;
-    gap: var(--space-md);
+    gap: var(--space-sm);
     min-width: 0;
 }
 
@@ -283,7 +285,7 @@ main.view.product-version-variant .variant-section-title {
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: var(--space-md);
+    gap: var(--space-sm);
     font-size: var(--font-size-md);
     font-weight: 700;
     color: #1e293b;
@@ -296,7 +298,7 @@ main.view.product-version-variant .variant-rules-toggle {
     color: #334155;
     font-size: var(--font-size-xs);
     font-weight: 600;
-    padding: var(--space-xs) var(--space-md);
+    padding: var(--space-sm) var(--space-lg);
     cursor: pointer;
 }
 
@@ -307,7 +309,7 @@ main.view.product-version-variant .variant-rules-list {
 }
 
 main.view.product-version-variant .variant-rule-chip {
-    padding: var(--space-xs) var(--space-md);
+    padding: var(--space-sm) var(--space-sm);
     border-radius: var(--radius-sm);
     background: #f1f5f9;
     border: 1px solid #cbd5e1;
@@ -323,7 +325,6 @@ main.view.product-version-variant .variant-muted-hint {
 }
 
 main.view.product-version-variant .variant-inline-save-btn {
-    padding: var(--space-xs) var(--space-md);
     font-size: var(--font-size-sm);
     cursor: pointer;
 }
@@ -332,7 +333,7 @@ main.view.product-version-variant .variant-preset-form {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-sm);
-    padding: var(--space-md);
+    padding: var(--space-sm);
     border: 1px solid #d1d5db;
     border-radius: var(--radius-sm);
     background: #f9fafb;
@@ -341,7 +342,7 @@ main.view.product-version-variant .variant-preset-form {
 main.view.product-version-variant .variant-preset-form input {
     flex: 1 1 9rem;
     min-width: 0;
-    padding: var(--space-sm) var(--space-md);
+    padding: var(--space-sm) var(--space-sm);
     border: 1px solid #d1d5db;
     border-radius: var(--radius-sm);
     font-size: var(--font-size-sm);
@@ -393,7 +394,7 @@ main.view.product-version-variant .variant-preset-pill.selected {
 main.view.product-version-variant .variant-custom-tag {
     font-size: var(--font-size-xs);
     font-weight: 600;
-    padding: var(--space-xs) var(--space-md);
+    padding: var(--space-sm) var(--space-sm);
     border-radius: var(--radius-pill);
     background: #fef3c7;
     color: #92400e;
@@ -407,7 +408,7 @@ main.view.product-version-variant .variant-validation-banner {
     border: 1px solid transparent;
     display: flex;
     flex-direction: column;
-    gap: var(--space-md);
+    gap: var(--space-sm);
 }
 
 main.view.product-version-variant .variant-validation-banner.valid {
@@ -426,7 +427,7 @@ main.view.product-version-variant .variant-validation-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-md);
+    gap: var(--space-sm);
     flex-wrap: wrap;
 }
 
@@ -467,7 +468,7 @@ main.view.product-version-variant .variant-violation-item {
     align-items: center;
     justify-content: space-between;
     gap: var(--space-sm) var(--space-lg);
-    padding: var(--space-md) var(--space-md);
+    padding: var(--space-sm) var(--space-sm);
     border-radius: var(--radius-sm);
     background: rgba(255, 255, 255, 0.85);
     border: 1px solid #fecaca;
@@ -476,7 +477,7 @@ main.view.product-version-variant .variant-violation-item {
 main.view.product-version-variant .variant-violation-copy {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2xs);
+    gap: var(--space-sm);
     font-size: var(--font-size-sm);
     min-width: 0;
     flex: 1 1 12rem;
@@ -503,14 +504,14 @@ main.view.product-version-variant .variant-autofix-btn:hover {
 main.view.product-version-variant .variant-group-grid {
     display: flex;
     flex-direction: column;
-    gap: var(--space-md);
+    gap: var(--space-sm);
 }
 
 main.view.product-version-variant .variant-group-card {
     border: 1px solid #e5e7eb;
     border-radius: var(--radius-md);
     background: #f8fafc;
-    padding: var(--space-md) var(--space-lg);
+    padding: var(--space-sm) var(--space-lg);
     display: flex;
     flex-direction: column;
     gap: var(--space-sm);
@@ -529,7 +530,7 @@ main.view.product-version-variant .variant-group-head {
 main.view.product-version-variant .variant-logic-badge {
     font-size: var(--font-size-xs);
     font-weight: 700;
-    padding: var(--space-2xs) var(--space-md);
+    padding: var(--space-sm) var(--space-sm);
     border-radius: var(--radius-pill);
     white-space: nowrap;
 }
@@ -558,8 +559,8 @@ main.view.product-version-variant .variant-option-list {
 main.view.product-version-variant .variant-option-item {
     display: flex;
     align-items: center;
-    gap: var(--space-md);
-    padding: var(--space-sm) var(--space-md);
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-sm);
     border-radius: var(--radius-sm);
     border: 1px solid #e5e7eb;
     background: #ffffff;
@@ -606,7 +607,7 @@ main.view.product-version-variant .variant-bom-toggle {
     display: flex;
     align-items: center;
     gap: var(--space-sm);
-    padding: var(--space-md) var(--space-lg);
+    padding: var(--space-sm) var(--space-lg);
     border: 1px solid #d7dce2;
     border-radius: var(--radius-sm);
     background: #f8fafc;
@@ -632,8 +633,8 @@ main.view.product-version-variant .variant-bom-list {
 main.view.product-version-variant .variant-bom-row {
     display: flex;
     align-items: center;
-    gap: var(--space-md);
-    padding: var(--space-md) var(--space-lg);
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-lg);
     border-bottom: 1px solid #f3f4f6;
     font-size: var(--font-size-sm);
 }
@@ -715,7 +716,17 @@ main.view.product-version-variant .variant-hud-badge {
 
 @media screen and (max-width: 639px) {
     main.view.product-version-variant .variant-toolbar {
-        padding: var(--space-md) var(--space-md);
+        padding: var(--space-sm) var(--space-sm);
+    }
+
+    main.view.product-version-variant .variant-mode-switch {
+        width: 100%;
+    }
+
+    main.view.product-version-variant .variant-mode-btn {
+        flex: 1 1 auto;
+        padding: var(--space-sm) var(--space-sm);
+        text-align: center;
     }
 
     main.view.product-version-variant .variant-option-parts {
@@ -723,8 +734,8 @@ main.view.product-version-variant .variant-hud-badge {
     }
 
     main.view.product-version-variant .variant-preview-hud {
-        top: var(--space-md);
-        right: var(--space-md);
+        top: var(--space-sm);
+        right: var(--space-sm);
         max-width: calc(100% - 0.9rem);
     }
 }
@@ -736,8 +747,8 @@ main.view.product-version-variant .variant-hud-badge {
     }
 
     main.view.product-version-variant.variant-guard-view .variant-guard-card {
-        padding: var(--space-xl) var(--space-xl);
-        gap: var(--space-md);
+        padding: var(--space-lg) var(--space-lg);
+        gap: var(--space-sm);
     }
 
     main.view.product-version-variant > div.variantData {
@@ -745,8 +756,19 @@ main.view.product-version-variant .variant-hud-badge {
     }
 
     main.view.product-version-variant .variant-toolbar {
-        padding: var(--space-sm) var(--space-md);
+        padding: var(--space-sm) var(--space-sm);
         gap: var(--space-sm);
+    }
+
+    main.view.product-version-variant .variant-mode-switch {
+        width: 100%;
+    }
+
+    main.view.product-version-variant .variant-mode-btn {
+        flex: 1 1 auto;
+        padding: var(--space-sm) var(--space-sm);
+        font-size: var(--font-size-xs);
+        text-align: center;
     }
 
     main.view.product-version-variant .variant-mode-btn,

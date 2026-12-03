@@ -1,5 +1,5 @@
 main.view.product div.header > p.product-intro {
-    margin: var(--space-sm) 0 var(--space-xs);
+    margin: var(--space-sm) 0 var(--space-sm);
     color: #475569;
     font-size: var(--font-size-md);
     line-height: 1.4;

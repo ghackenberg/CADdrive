@@ -5,8 +5,8 @@ h1 {
     
     margin: 0;
     
-    padding-top: var(--space-xs);
-    padding-bottom: var(--space-xs);
+    padding-top: var(--space-sm);
+    padding-bottom: var(--space-sm);
 }
 
 h2 {
@@ -27,8 +27,8 @@ h3 {
     
     margin: 0;
     
-    padding-top: var(--space-md);
-    padding-bottom: var(--space-md);
+    padding-top: var(--space-sm);
+    padding-bottom: var(--space-sm);
 }
 
 h4 {
@@ -38,8 +38,8 @@ h4 {
     
     margin: 0;
     
-    padding-top: var(--space-md);
-    padding-bottom: var(--space-md);
+    padding-top: var(--space-sm);
+    padding-bottom: var(--space-sm);
 }
 
 h5 {
@@ -49,8 +49,8 @@ h5 {
     
     margin: 0;
     
-    padding-top: var(--space-md);
-    padding-bottom: var(--space-md);
+    padding-top: var(--space-sm);
+    padding-bottom: var(--space-sm);
 }
 
 h1 > a::after {

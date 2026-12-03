@@ -1,8 +1,8 @@
 /* List */
 
 .widget.product_list {
-    padding-top: var(--space-md);
-    padding-bottom: var(--space-md);
+    padding-top: var(--space-sm);
+    padding-bottom: var(--space-sm);
 
     display: flex;
 
@@ -10,7 +10,7 @@
 
     align-items: stretch;
 
-    gap: var(--space-xl);
+    gap: var(--space-lg);
 }
 
 /* Item */
@@ -61,7 +61,7 @@
 .widget.product_list > a > div.product {
     flex: 1 1 auto;
 
-    padding: var(--space-md) var(--space-xl) var(--space-lg);
+    padding: var(--space-sm) var(--space-lg) var(--space-lg);
 }
 
 /* Item count */
@@ -69,7 +69,7 @@
 .widget.product_list > a > div.count {
     position: relative;
 
-    margin: 0 var(--space-xl) var(--space-sm);
+    margin: 0 var(--space-lg) var(--space-sm);
 
     white-space: nowrap;
 
@@ -101,7 +101,7 @@
 .widget.product_list > a > div.user {
     position: relative;
 
-    margin: 0 var(--space-xl) var(--space-xl);
+    margin: 0 var(--space-lg) var(--space-lg);
 
     font-style: italic;
 
@@ -128,5 +128,5 @@
 }
 
 .widget.product_list > a > div.user > img {
-    margin-right: var(--space-md);
+    margin-right: var(--space-sm);
 }

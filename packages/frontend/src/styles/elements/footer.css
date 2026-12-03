@@ -24,7 +24,7 @@ footer.page > div > span > a {
     gap: var(--space-sm);
     min-height: 44px;
     box-sizing: border-box;
-    padding: 0 var(--space-xl);
+    padding: 0 var(--space-lg);
 
     color: black;
 }

@@ -44,9 +44,9 @@ div.widget.file_view_3d > div.widget.model_view_3d {
 div.widget.file_view_3d > div.progress_bar {
     position: absolute;
     
-    left: var(--space-xl);
-    right: calc(20em + var(--space-xl));
-    bottom: var(--space-xl);
+    left: var(--space-lg);
+    right: calc(20em + var(--space-lg));
+    bottom: var(--space-lg);
 
     border-radius: var(--radius-sm);
 
@@ -82,8 +82,8 @@ div.widget.file_view_3d > a {
 
     z-index: 2;
 
-    top: var(--space-xl);
-    right: var(--space-xl);
+    top: var(--space-lg);
+    right: var(--space-lg);
 
     width: 2em;
     height: 2em;
@@ -109,7 +109,7 @@ div.widget.file_view_3d.toggle > a > span {
 
 div.widget.file_view_3d > div.file_view_error {
     text-align: center;
-    padding: var(--space-xl);
+    padding: var(--space-lg);
     max-width: 24em;
 }
 
@@ -118,7 +118,7 @@ div.widget.file_view_3d > div.file_view_error {
         right: 0;
     }
     div.widget.file_view_3d > div.progress_bar {
-        right: var(--space-xl);
+        right: var(--space-lg);
     }
     div.widget.file_view_3d > a {
         display: block;
@@ -130,7 +130,7 @@ div.widget.file_view_3d > div.file_view_error {
         right: 20em;
     }
     div.widget.file_view_3d > div.progress_bar {
-        right: calc(20em + var(--space-xl));
+        right: calc(20em + var(--space-lg));
     }
     div.widget.file_view_3d > a {
         display: none;
@@ -142,7 +142,7 @@ div.widget.file_view_3d > div.file_view_error {
         right: 0;
     }
     div.widget.file_view_3d > div.progress_bar {
-        right: var(--space-xl);
+        right: var(--space-lg);
     }
     div.widget.file_view_3d > a {
         display: block;

@@ -25,26 +25,26 @@ main.view > div:nth-child(1) {
 main.view > div:nth-child(1) > div {
     box-sizing: border-box;
 
-    padding-left: var(--space-xl);
-    padding-right: var(--space-xl);
+    padding-left: var(--space-lg);
+    padding-right: var(--space-lg);
 }
 
 main.view > div:nth-child(1) > div:first-child {
-    padding-top: var(--space-md);
+    padding-top: var(--space-sm);
 }
 main.view > div:nth-child(1) > div:last-child {    
-    padding-bottom: var(--space-md);
+    padding-bottom: var(--space-sm);
 }
 
 main.view > div:nth-child(1) > div.header > a.button {
-    margin-top: var(--space-md);
-    margin-right: var(--space-xl);
-    margin-bottom: var(--space-md);
+    margin-top: var(--space-sm);
+    margin-right: var(--space-lg);
+    margin-bottom: var(--space-sm);
 }
 main.view > div:nth-child(1) > div.header > a.button.right {
     float: right;
 
-    margin-left: var(--space-xl);
+    margin-left: var(--space-lg);
     margin-right: 0;
 }
 
@@ -75,7 +75,7 @@ main.view > div:nth-child(1) > div.main.center > div {
 main.view > div:nth-child(1) > div.main.center > div > img {
     display: block;
 
-    margin: var(--space-xl);
+    margin: var(--space-lg);
 
     width: 5em;
     height: 5em;
@@ -91,7 +91,7 @@ main.view > div:nth-child(1) > div.footer {
     color: rgb(128,128,128);
 }
 main.view > div:nth-child(1) > div.footer > a {
-    margin-left: var(--space-md);
+    margin-left: var(--space-sm);
 
     color: rgb(192,192,192);
 }
@@ -161,13 +161,13 @@ main.view > div:nth-child(2) {
 
     main.view.sidebar.persistent-split > nav.workbench-landscape-rail {
         order: 0;
-        flex: 0 0 60px;
+        flex: 0 0 4.75rem;
         display: flex;
         flex-direction: column;
         align-items: stretch;
         justify-content: flex-start;
         gap: var(--space-sm);
-        padding: var(--space-md) max(var(--space-xs), env(safe-area-inset-left)) var(--space-md) max(var(--space-xs), env(safe-area-inset-left));
+        padding: var(--space-sm) max(var(--space-sm), env(safe-area-inset-left)) var(--space-sm) max(var(--space-sm), env(safe-area-inset-left));
         background: #0f172a;
         color: #f8fafc;
         overflow-y: auto;
@@ -179,9 +179,9 @@ main.view > div:nth-child(2) {
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: var(--space-2xs);
+        gap: var(--space-sm);
         min-height: 44px;
-        padding: var(--space-sm) var(--space-xs);
+        padding: var(--space-sm) 0;
         border: 1px solid transparent;
         border-radius: var(--radius-sm);
         background: rgba(255, 255, 255, 0.08);

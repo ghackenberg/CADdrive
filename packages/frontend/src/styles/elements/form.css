@@ -15,7 +15,7 @@ form {
     border-style: solid;
     border-color: rgb(215,215,215);
     border-radius: var(--radius-lg);
-    border-spacing: 1.5em;
+    border-spacing: var(--space-lg);
     border-collapse: separate;
 
     background-color: rgb(245,245,245);
@@ -91,14 +91,14 @@ form > div > div > table {
     form {
         display: block;
 
-        padding-bottom: var(--space-xl);
+        padding-bottom: var(--space-lg);
     }
     form > div {
         display: block;
 
         padding-top: 0;
-        padding-left: var(--space-xl);
-        padding-right: var(--space-xl);
+        padding-left: var(--space-lg);
+        padding-right: var(--space-lg);
         padding-bottom: 0;
     }
     form > div > div {

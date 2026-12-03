@@ -14,7 +14,7 @@ header.page {
     color: white;
 }
 header.page > div {
-    padding: max(var(--space-lg), env(safe-area-inset-top)) var(--space-xl) var(--space-lg) var(--space-xl);
+    padding: max(var(--space-lg), env(safe-area-inset-top)) var(--space-lg) var(--space-lg) var(--space-lg);
 
     height: 2em;
     
@@ -28,13 +28,13 @@ header.page > div:first-child {
     flex: 1 1 auto;
     min-width: 0;
     width: auto;
-    padding-left: max(var(--space-xl), env(safe-area-inset-left));
+    padding-left: max(var(--space-lg), env(safe-area-inset-left));
 
     overflow: hidden;
 }
 header.page > div:last-child {
     flex: 0 0 auto;
-    padding-right: max(var(--space-xl), env(safe-area-inset-right));
+    padding-right: max(var(--space-lg), env(safe-area-inset-right));
 }
 header.page > div:first-child::after {
     content: "";
@@ -59,12 +59,12 @@ header.page > div > span > a {
 header.page > div > span > a > img {
     filter: invert();
     
-    padding: var(--space-xs);
+    padding: var(--space-sm);
     
     margin-right: 0;
 }
 header.page > div:first-child > span > a > img.icon.small {
-    margin-right: var(--space-md);
+    margin-right: var(--space-sm);
 
     padding: 0;
 
@@ -82,7 +82,7 @@ header.page > div:first-child > span > a > span:nth-child(3) {
     font-family: 'Arial Black';
 }
 header.page > div:first-child > span > a > span:nth-child(4) {
-    margin-left: var(--space-md);
+    margin-left: var(--space-sm);
 
     color: rgb(128,128,128);
 }
@@ -112,7 +112,7 @@ header.view > div {
 header.view > div.entity {
     position: relative;
 
-    padding: var(--space-xl);
+    padding: var(--space-lg);
 
     font-size: var(--font-size-2xl);
 
@@ -146,14 +146,14 @@ header.view > div.entity > span.badge {
 header.view > div.tabs > span > a {
     display: inline-block;
     
-    padding-left: var(--space-xl);
-    padding-right: var(--space-xl);
-    padding-bottom: var(--space-lg);
+    padding-left: var(--space-lg);
+    padding-right: var(--space-lg);
+    padding-bottom: var(--space-sm);
 
     color: black;
 }
 header.view > div.tabs:first-child > span > a {
-    padding-top: var(--space-xl);
+    padding-top: var(--space-lg);
 }
 header.view > div.tabs > span > a.active {
     font-weight: bold;
@@ -162,14 +162,14 @@ header.view > div.tabs > span > a.active {
     border-bottom-style: solid;
     border-bottom-color: orange;
 
-    padding-bottom: calc(var(--space-lg) - 2px);
+    padding-bottom: calc(var(--space-sm) - 2px);
 
     margin-bottom: -1px;
 }
 
 @media screen and (max-width: 639px) {
     header.page > div {
-        padding: max(var(--space-md), env(safe-area-inset-top)) var(--space-lg) var(--space-md) var(--space-lg);
+        padding: max(var(--space-sm), env(safe-area-inset-top)) var(--space-lg) var(--space-sm) var(--space-lg);
         height: 1.75rem;
         line-height: 1.75rem;
     }
@@ -185,14 +185,14 @@ header.view > div.tabs > span > a.active {
     }
 
     header.view > div.entity > span.badge {
-        margin-top: var(--space-xs);
-        margin-bottom: var(--space-xs);
+        margin-top: var(--space-sm);
+        margin-bottom: var(--space-sm);
     }
 
     header.view > div.tabs {
         display: flex;
         flex-wrap: nowrap;
-        gap: var(--space-2xs);
+        gap: var(--space-sm);
         white-space: nowrap;
         overflow-x: auto;
         scrollbar-width: none;
@@ -203,7 +203,7 @@ header.view > div.tabs > span > a.active {
     }
 
     header.view > div.tabs > span > a {
-        padding: var(--space-md) var(--space-lg);
+        padding: var(--space-sm) var(--space-lg);
         min-height: 44px;
         box-sizing: border-box;
         display: inline-flex;
@@ -212,17 +212,17 @@ header.view > div.tabs > span > a.active {
     }
 
     header.view > div.tabs:first-child > span > a {
-        padding-top: var(--space-md);
+        padding-top: var(--space-sm);
     }
 }
 
 @media screen and (min-width: 640px) and (max-width: 1023px) {
     header.page > div {
-        padding: max(var(--space-md), env(safe-area-inset-top)) var(--space-lg) var(--space-md) var(--space-lg);
+        padding: max(var(--space-sm), env(safe-area-inset-top)) var(--space-lg) var(--space-sm) var(--space-lg);
     }
 
     header.view > div.entity {
-        padding: var(--space-md) var(--space-lg);
+        padding: var(--space-sm) var(--space-lg);
         font-size: var(--font-size-xl);
     }
 }

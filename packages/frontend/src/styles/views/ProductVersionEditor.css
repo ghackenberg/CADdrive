@@ -34,16 +34,14 @@ main.view.product-version-editor .editor-toolbar {
     z-index: 18;
     flex: 0 0 auto;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-md);
+    gap: var(--space-sm);
     min-height: 3rem;
     padding: var(--space-sm) var(--space-lg);
     box-sizing: border-box;
     background: rgba(255, 255, 255, 0.96);
     border-bottom: 1px solid #d7dce2;
-    overflow-x: auto;
-    overflow-y: hidden;
-    white-space: nowrap;
 }
 
 main.view.product-version-editor .editor-toolbar-group {
@@ -62,7 +60,7 @@ main.view.product-version-editor .editor-toolbar-divider {
 
 main.view.product-version-editor .editor-toolbar-spacer {
     flex: 1 1 auto;
-    min-width: 0.25rem;
+    min-width: 0;
 }
 
 main.view.product-version-editor .editor-icon-btn {
@@ -72,10 +70,13 @@ main.view.product-version-editor .editor-icon-btn {
     gap: var(--space-sm);
     min-width: 2.25rem;
     min-height: 2.25rem;
-    padding: var(--space-sm) var(--space-md);
     cursor: pointer;
     flex: 0 0 auto;
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+main.view.product-version-editor .editor-toolbar .editor-icon-btn:not(:has(.editor-btn-label)):not(.red) {
+    padding: var(--space-sm);
 }
 
 main.view.product-version-editor .editor-icon-btn:disabled {
@@ -113,7 +114,7 @@ main.view.product-version-editor .editor-grid-readout {
     display: inline-flex;
     align-items: center;
     gap: var(--space-sm);
-    padding: 0 var(--space-md);
+    padding: 0 var(--space-sm);
     font-size: var(--font-size-sm);
     color: #374151;
 }
@@ -122,7 +123,7 @@ main.view.product-version-editor .editor-placement-pill {
     display: inline-flex;
     align-items: center;
     gap: var(--space-sm);
-    padding: var(--space-xs) var(--space-md) var(--space-xs) var(--space-lg);
+    padding: var(--space-sm) var(--space-sm) var(--space-sm) var(--space-lg);
     border-radius: var(--radius-pill);
     background: #dbeafe;
     color: #1e40af;
@@ -152,7 +153,7 @@ main.view.product-version-editor .editor-pill-close {
 main.view.product-version-editor .editor-autosave-pill {
     display: inline-flex;
     align-items: center;
-    padding: var(--space-xs) var(--space-md);
+    padding: var(--space-sm) var(--space-sm);
     border-radius: var(--radius-pill);
     font-size: var(--font-size-xs);
     font-weight: 700;
@@ -177,7 +178,7 @@ main.view.product-version-editor .editor-autosave-pill.status-restored {
 main.view.product-version-editor .editor-mode-switcher {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-xs);
+    gap: var(--space-sm);
     flex: 0 0 auto;
 }
 
@@ -199,7 +200,7 @@ main.view.product-version-editor .editor-draft-banner {
     justify-content: space-between;
     flex-wrap: wrap;
     gap: var(--space-sm) var(--space-lg);
-    padding: var(--space-md) var(--space-lg);
+    padding: var(--space-sm) var(--space-lg);
     background: #fefce8;
     border-bottom: 1px solid #fde047;
     color: #713f12;
@@ -215,7 +216,6 @@ main.view.product-version-editor .editor-draft-actions {
 }
 
 main.view.product-version-editor .editor-draft-btn {
-    padding: var(--space-xs) var(--space-lg);
     font-size: var(--font-size-sm);
     min-height: 2rem;
     cursor: pointer;
@@ -231,7 +231,7 @@ main.view.product-version-editor .editor-stage-status-pill {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    padding: var(--space-xs) var(--space-lg);
+    padding: var(--space-sm) var(--space-lg);
     border-radius: var(--radius-pill);
     background: rgba(255, 255, 255, 0.92);
     backdrop-filter: blur(8px);
@@ -260,9 +260,9 @@ main.view.product-version-editor .editor-stage > div.widget.model_view_3d {
 
 main.view.product-version-editor .editor-stage div.progress {
     position: absolute;
-    left: var(--space-xl);
-    right: var(--space-xl);
-    bottom: var(--space-xl);
+    left: var(--space-lg);
+    right: var(--space-lg);
+    bottom: var(--space-lg);
     border-radius: var(--radius-sm);
     overflow: hidden;
     background-color: white;
@@ -288,15 +288,15 @@ main.view.product-version-editor .editor-stage div.progress div.text {
 
 main.view.product-version-editor .editor-load-error {
     position: absolute;
-    top: var(--space-xl);
+    top: var(--space-lg);
     left: 50%;
     transform: translateX(-50%);
     z-index: 20;
     display: inline-flex;
     align-items: center;
-    gap: var(--space-md);
+    gap: var(--space-sm);
     max-width: min(34rem, calc(100% - 2rem));
-    padding: var(--space-lg) var(--space-xl);
+    padding: var(--space-lg) var(--space-lg);
     border-radius: var(--radius-md);
     background: #fef2f2;
     border: 1px solid #fecaca;
@@ -308,8 +308,8 @@ main.view.product-version-editor .editor-load-error-dismiss {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    margin-left: var(--space-xs);
-    padding: var(--space-2xs);
+    margin-left: var(--space-sm);
+    padding: 0;
     border: 0;
     border-radius: var(--radius-sm);
     background: transparent;
@@ -327,8 +327,8 @@ main.view.product-version-editor .editor-auth-banner {
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: var(--space-md) var(--space-lg);
-    padding: var(--space-md) var(--space-lg);
+    gap: var(--space-sm) var(--space-lg);
+    padding: var(--space-sm) var(--space-lg);
     background: #eff6ff;
     border-bottom: 1px solid #bfdbfe;
     color: #1e3a8a;
@@ -338,7 +338,6 @@ main.view.product-version-editor .editor-auth-banner {
 }
 
 main.view.product-version-editor .editor-auth-banner .editor-auth-cta {
-    padding: var(--space-sm) var(--space-lg);
     font-size: var(--font-size-sm);
     text-decoration: none;
     white-space: nowrap;
@@ -354,7 +353,7 @@ main.view.product-version-editor .editor-contextual-bar {
     z-index: 15;
     display: flex;
     align-items: center;
-    gap: var(--space-md);
+    gap: var(--space-sm);
     padding: var(--space-sm) var(--space-lg);
     max-width: calc(100% - 1.5rem);
     border-radius: var(--radius-pill);
@@ -365,7 +364,7 @@ main.view.product-version-editor .editor-contextual-bar {
 }
 
 main.view.product-version-editor .editor-selection-badge {
-    padding: 0 var(--space-md);
+    padding: 0 var(--space-sm);
     font-size: var(--font-size-sm);
     font-weight: 700;
     color: #1f2937;
@@ -406,15 +405,15 @@ main.view.product-version-editor .editor-swatch-popover {
     padding: var(--space-lg);
     display: flex;
     flex-direction: column;
-    gap: var(--space-md);
+    gap: var(--space-sm);
 }
 
 main.view.product-version-editor .editor-swatch-popover.placement-top {
-    bottom: calc(100% + var(--space-md));
+    bottom: calc(100% + var(--space-sm));
 }
 
 main.view.product-version-editor .editor-swatch-popover.placement-bottom {
-    top: calc(100% + var(--space-md));
+    top: calc(100% + var(--space-sm));
 }
 
 main.view.product-version-editor .editor-swatch-popover.align-center {
@@ -434,7 +433,7 @@ main.view.product-version-editor .editor-swatch-popover-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-md);
+    gap: var(--space-sm);
 }
 
 main.view.product-version-editor .editor-swatch-popover-title {
@@ -471,7 +470,7 @@ main.view.product-version-editor .editor-drawer-close:hover {
 main.view.product-version-editor .editor-swatch-search input {
     width: 100%;
     box-sizing: border-box;
-    padding: var(--space-sm) var(--space-md);
+    padding: var(--space-sm) var(--space-sm);
     border: 1px solid #d1d5db;
     border-radius: var(--radius-sm);
     font-size: var(--font-size-md);
@@ -483,7 +482,7 @@ main.view.product-version-editor .editor-swatch-grid {
     gap: var(--space-sm);
     max-height: 12rem;
     overflow-y: auto;
-    padding: var(--space-2xs);
+    padding: var(--space-sm);
 }
 
 main.view.product-version-editor .editor-swatch-cell {
@@ -532,7 +531,7 @@ main.view.product-version-editor .editor-drawer {
 
 main.view.product-version-editor .editor-history-drawer {
     left: var(--space-lg);
-    width: clamp(25.5rem, 28.5vw, 28rem);
+    width: clamp(27.5rem, 30.5vw, 31.5rem);
 }
 
 main.view.product-version-editor .editor-palette-drawer {
@@ -540,7 +539,7 @@ main.view.product-version-editor .editor-palette-drawer {
 }
 
 main.view.product-version-editor .editor-palette-drawer:not(.embedded) .editor-swatch-popover.align-right {
-    right: calc(-1 * (var(--space-2xl) + var(--space-lg)));
+    right: calc(-1 * var(--space-lg));
 }
 
 main.view.product-version-editor .editor-drawer.embedded {
@@ -565,7 +564,7 @@ main.view.product-version-editor .editor-drawer-header {
     align-items: center;
     justify-content: space-between;
     gap: var(--space-sm);
-    padding: var(--space-sm) var(--space-md);
+    padding: var(--space-sm) var(--space-sm);
     border-bottom: 1px solid #e5e7eb;
     border-top-left-radius: var(--radius-md);
     border-top-right-radius: var(--radius-md);
@@ -579,7 +578,7 @@ main.view.product-version-editor .editor-drawer.embedded .editor-drawer-header {
 main.view.product-version-editor .editor-drawer-title {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-md);
+    gap: var(--space-sm);
     font-weight: 700;
     color: #111827;
 }
@@ -598,11 +597,10 @@ main.view.product-version-editor .editor-drawer-header-actions {
 main.view.product-version-editor .editor-drawer-tabs {
     flex: 1 1 auto;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-xs);
-    overflow-x: auto;
+    gap: var(--space-sm);
     min-width: 0;
-    scrollbar-width: none;
 }
 
 main.view.product-version-editor .editor-drawer-tabs::-webkit-scrollbar {
@@ -613,8 +611,8 @@ main.view.product-version-editor .editor-drawer-tab {
     flex: 0 0 auto;
     display: inline-flex;
     align-items: center;
-    gap: var(--space-xs);
-    padding: var(--space-sm) var(--space-sm);
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-lg);
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
     background: transparent;
@@ -653,8 +651,8 @@ main.view.product-version-editor .editor-palette-controls {
     flex: 0 0 auto;
     display: flex;
     flex-direction: column;
-    gap: var(--space-md);
-    padding: var(--space-md) var(--space-lg);
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-lg);
     border-bottom: 1px solid #e5e7eb;
 }
 
@@ -690,7 +688,7 @@ main.view.product-version-editor .editor-search-field {
     display: flex;
     align-items: center;
     gap: var(--space-sm);
-    padding: var(--space-sm) var(--space-md);
+    padding: var(--space-sm) var(--space-sm);
     border: 1px solid #d1d5db;
     border-radius: var(--radius-sm);
     background: #ffffff;
@@ -720,7 +718,7 @@ main.view.product-version-editor .editor-search-clear {
     background: transparent;
     color: #6b7280;
     cursor: pointer;
-    padding: var(--space-2xs);
+    padding: var(--space-sm);
 }
 
 main.view.product-version-editor .editor-search-clear svg.editor-icon {
@@ -740,7 +738,7 @@ main.view.product-version-editor .editor-chip {
     border-radius: var(--radius-pill);
     background: #ffffff;
     color: #374151;
-    padding: var(--space-xs) var(--space-lg);
+    padding: var(--space-sm) var(--space-lg);
     font-size: var(--font-size-sm);
     font-weight: 600;
     text-transform: capitalize;
@@ -779,8 +777,8 @@ main.view.product-version-editor .editor-touch-drag-ghost {
     display: inline-flex;
     flex-direction: column;
     align-items: center;
-    gap: var(--space-xs);
-    padding: var(--space-sm) var(--space-md);
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-sm);
     border-radius: var(--radius-md);
     background: rgba(255, 255, 255, 0.96);
     border: 2px solid #2563eb;
@@ -820,7 +818,7 @@ main.view.product-version-editor .editor-part-tile {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: var(--space-xs);
+    gap: var(--space-sm);
     padding: var(--space-sm);
     border: 1px solid #e5e7eb;
     border-radius: var(--radius-sm);
@@ -876,8 +874,8 @@ main.view.product-version-editor .editor-part-code {
 
 main.view.product-version-editor .editor-part-place-badge {
     position: absolute;
-    top: var(--space-xs);
-    right: var(--space-xs);
+    top: var(--space-sm);
+    right: var(--space-sm);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -924,7 +922,7 @@ main.view.product-version-editor .editor-branch-list {
     display: flex;
     flex-direction: column;
     gap: var(--space-sm);
-    padding: var(--space-md) var(--space-lg);
+    padding: var(--space-sm) var(--space-lg);
     background: #f5f3ff;
     border-bottom: 1px solid #ddd6fe;
 }
@@ -934,7 +932,7 @@ main.view.product-version-editor .editor-branch-banner {
     align-items: center;
     justify-content: space-between;
     gap: var(--space-sm);
-    padding: var(--space-sm) var(--space-md);
+    padding: var(--space-sm) var(--space-sm);
     border-radius: var(--radius-sm);
     background: #ffffff;
     border: 1px solid #c4b5fd;
@@ -943,7 +941,7 @@ main.view.product-version-editor .editor-branch-banner {
 main.view.product-version-editor .editor-branch-info {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2xs);
+    gap: var(--space-sm);
     min-width: 0;
 }
 
@@ -963,12 +961,12 @@ main.view.product-version-editor .editor-branch-info span {
 main.view.product-version-editor .editor-branch-actions {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-xs);
+    gap: var(--space-sm);
     flex: 0 0 auto;
 }
 
 main.view.product-version-editor .editor-branch-restore-btn {
-    padding: var(--space-xs) var(--space-md);
+    padding: var(--space-sm) var(--space-lg);
     font-size: var(--font-size-xs);
     font-weight: 700;
     cursor: pointer;
@@ -994,7 +992,7 @@ main.view.product-version-editor ul.OperationList {
     list-style-type: none;
     overflow-y: auto;
     overflow-x: hidden;
-    padding: var(--space-md);
+    padding: var(--space-sm);
     margin: 0;
     gap: var(--space-sm);
 }
@@ -1006,7 +1004,7 @@ main.view.product-version-editor ul.OperationList li.editor-op-item {
 main.view.product-version-editor ul.OperationList li.Version.Element {
     display: inline-block;
     align-self: stretch;
-    padding: var(--space-xs) var(--space-md);
+    padding: var(--space-sm) var(--space-sm);
     border-radius: var(--radius-sm);
     color: white;
     font-size: var(--font-size-sm);
@@ -1056,8 +1054,8 @@ main.view.product-version-editor ul.OperationList li.editor-op-item .editor-op-p
 
 main.view.product-version-editor ul.OperationList li.editor-op-item span.operation.icon {
     position: absolute;
-    left: var(--space-md);
-    top: var(--space-md);
+    left: var(--space-sm);
+    top: var(--space-sm);
     width: 1.75rem;
     height: 1.75rem;
     border-radius: 50%;
@@ -1076,8 +1074,8 @@ main.view.product-version-editor ul.OperationList li.editor-op-item span.operati
 
 main.view.product-version-editor ul.OperationList li.editor-op-item img.user.picture {
     position: absolute;
-    right: var(--space-md);
-    top: var(--space-md);
+    right: var(--space-sm);
+    top: var(--space-sm);
     width: 1.75rem;
     height: 1.75rem;
     border-radius: 50%;
@@ -1094,7 +1092,7 @@ main.view.product-version-editor .editor-tree-panel div.widget.model_graph a {
 
 main.view.product-version-editor .editor-empty-state,
 main.view.product-version-editor .editor-empty-hint {
-    padding: var(--space-xl);
+    padding: var(--space-lg);
     text-align: center;
     font-size: var(--font-size-md);
     color: #6b7280;
@@ -1111,13 +1109,13 @@ main.view div.save.editor-save-backdrop {
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: var(--space-xl);
+    padding: var(--space-lg);
 }
 
 main.view div.save div.form,
 main.view div.save form.editor-save-form {
     background-color: white;
-    padding: var(--space-xl);
+    padding: var(--space-lg);
     width: 28rem;
     max-width: calc(100% - 1rem);
     max-height: calc(100dvh - 24px);
@@ -1133,7 +1131,7 @@ main.view div.save form.editor-save-form {
 main.view .editor-save-advanced {
     border: 1px solid #e5e7eb;
     border-radius: var(--radius-sm);
-    padding: var(--space-md) var(--space-lg);
+    padding: var(--space-sm) var(--space-lg);
     background: #f9fafb;
 }
 
@@ -1146,7 +1144,7 @@ main.view .editor-save-advanced > summary {
 }
 
 main.view .editor-save-advanced[open] > summary {
-    margin-bottom: var(--space-md);
+    margin-bottom: var(--space-sm);
     color: #111827;
 }
 
@@ -1154,7 +1152,7 @@ main.view .editor-save-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-md);
+    gap: var(--space-sm);
 }
 
 main.view .editor-save-header h2 {
@@ -1163,7 +1161,7 @@ main.view .editor-save-header h2 {
 }
 
 main.view .editor-version-preview {
-    padding: var(--space-xs) var(--space-lg);
+    padding: var(--space-sm) var(--space-lg);
     border-radius: var(--radius-pill);
     background: #dbeafe;
     color: #1d4ed8;
@@ -1174,7 +1172,7 @@ main.view .editor-version-preview {
 main.view .editor-save-meta {
     display: flex;
     justify-content: space-between;
-    gap: var(--space-md);
+    gap: var(--space-sm);
     font-size: var(--font-size-sm);
     color: #4b5563;
 }
@@ -1199,7 +1197,7 @@ main.view div.save form.editor-save-form div.text input {
 main.view .editor-bump-group {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--space-md);
+    gap: var(--space-sm);
 }
 
 main.view .editor-bump-option {
@@ -1208,7 +1206,7 @@ main.view .editor-bump-option {
     justify-content: center;
     gap: var(--space-sm);
     min-height: 2.5rem;
-    padding: var(--space-sm) var(--space-md);
+    padding: var(--space-sm) var(--space-lg);
     border: 1px solid #d1d5db;
     border-radius: var(--radius-sm);
     cursor: pointer;
@@ -1225,8 +1223,8 @@ main.view .editor-bump-option.selected {
 main.view .editor-save-error {
     display: flex;
     align-items: center;
-    gap: var(--space-md);
-    padding: var(--space-md) var(--space-lg);
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-lg);
     border-radius: var(--radius-sm);
     background: #fef2f2;
     color: #b91c1c;
@@ -1267,7 +1265,7 @@ main.view div.save form.editor-save-form div.action {
     }
 
     main.view.product-version-editor .editor-toolbar {
-        padding: var(--space-sm) var(--space-md);
+        padding: var(--space-sm) var(--space-sm);
         gap: var(--space-sm);
         flex-wrap: wrap;
         white-space: normal;
@@ -1314,19 +1312,19 @@ main.view div.save form.editor-save-form div.action {
     }
 
     main.view.product-version-editor .editor-drawer.embedded .editor-drawer-header {
-        padding: var(--space-2xs) var(--space-md);
+        padding: var(--space-sm) var(--space-sm);
     }
 
     main.view.product-version-editor .editor-drawer.embedded .editor-palette-controls {
-        padding: var(--space-xs) var(--space-md);
-        gap: var(--space-xs);
+        padding: var(--space-sm) var(--space-sm);
+        gap: var(--space-sm);
     }
 
     main.view.product-version-editor .editor-drawer.embedded .editor-quick-colors {
         flex-wrap: nowrap;
         overflow-x: auto;
         scrollbar-width: none;
-        padding: var(--space-xs) var(--space-2xs);
+        padding: var(--space-sm) var(--space-sm);
     }
 
     main.view.product-version-editor .editor-drawer.embedded .editor-quick-colors::-webkit-scrollbar {
@@ -1338,7 +1336,7 @@ main.view div.save form.editor-save-form div.action {
     }
 
     main.view.product-version-editor .editor-drawer.embedded .editor-parts-scroll {
-        padding: var(--space-xs) var(--space-md);
+        padding: var(--space-sm) var(--space-sm);
     }
 
     main.view.product-version-editor .editor-chip-row {
@@ -1378,14 +1376,14 @@ main.view div.save form.editor-save-form div.action {
         align-items: center;
         justify-content: space-between;
         gap: var(--space-sm);
-        padding: 0 var(--space-md) var(--space-xs);
+        padding: 0 var(--space-sm) var(--space-sm);
         border-bottom: 1px solid #e5e7eb;
     }
 
     main.view.product-version-editor .editor-sheet-tabs {
         display: flex;
         align-items: center;
-        gap: var(--space-xs);
+        gap: var(--space-sm);
         overflow-x: auto;
         min-width: 0;
         scrollbar-width: none;
@@ -1399,8 +1397,8 @@ main.view div.save form.editor-save-form div.action {
         flex: 0 0 auto;
         display: inline-flex;
         align-items: center;
-        gap: var(--space-xs);
-        padding: 0 var(--space-md);
+        gap: var(--space-sm);
+        padding: var(--space-sm) var(--space-lg);
         border: 1px solid transparent;
         border-radius: var(--radius-sm);
         background: transparent;
@@ -1444,11 +1442,11 @@ main.view div.save form.editor-save-form div.action {
     }
 
     main.view.product-version-editor .editor-workbench.sheet-peek .editor-contextual-bar {
-        bottom: calc(4rem + var(--space-md));
+        bottom: calc(4rem + var(--space-sm));
     }
 
     main.view.product-version-editor .editor-workbench.sheet-half .editor-contextual-bar {
-        bottom: calc(52% + var(--space-md));
+        bottom: calc(52% + var(--space-sm));
     }
 
     main.view.product-version-editor .editor-workbench.sheet-expanded .editor-contextual-bar {
@@ -1469,8 +1467,8 @@ main.view div.save form.editor-save-form div.action {
 
 @media screen and (max-width: 639px) {
     main.view.product-version-editor .editor-toolbar {
-        padding: var(--space-xs) var(--space-sm);
-        gap: var(--space-xs);
+        padding: var(--space-sm) var(--space-sm);
+        gap: var(--space-sm);
         min-height: 3.1rem;
         flex-wrap: nowrap;
         white-space: nowrap;
@@ -1480,9 +1478,9 @@ main.view div.save form.editor-save-form div.action {
     }
 
     main.view.product-version-editor .editor-stage-status-pill {
-        top: var(--space-md);
+        top: var(--space-sm);
         font-size: var(--font-size-xs);
-        padding: var(--space-xs) var(--space-md);
+        padding: var(--space-sm) var(--space-sm);
         max-width: calc(100% - 1rem);
     }
 
@@ -1491,11 +1489,7 @@ main.view div.save form.editor-save-form div.action {
     }
 
     main.view.product-version-editor .editor-toolbar-group {
-        gap: var(--space-xs);
-    }
-
-    main.view.product-version-editor .editor-icon-btn {
-        padding: var(--space-sm) var(--space-md);
+        gap: var(--space-sm);
     }
 
     main.view.product-version-editor .editor-selection-badge {
@@ -1507,23 +1501,23 @@ main.view div.save form.editor-save-form div.action {
     }
 
     main.view.product-version-editor .editor-workbench.sheet-peek .editor-contextual-bar {
-        bottom: calc(4.55rem + var(--space-md));
+        bottom: calc(4.55rem + var(--space-sm));
     }
 
     main.view.product-version-editor .editor-sheet-tabs {
         flex: 1 1 auto;
         overflow: visible;
-        gap: var(--space-2xs);
+        gap: 0;
     }
 
     main.view.product-version-editor .editor-sheet-tab {
         position: relative;
-        flex: 1 1 0;
-        min-width: 0;
+        flex: 1 1 auto;
+        min-width: 2.75rem;
         flex-direction: column;
         justify-content: center;
-        gap: var(--space-2xs);
-        padding: var(--space-xs) var(--space-2xs);
+        gap: var(--space-sm);
+        padding: var(--space-sm) var(--space-sm);
         font-size: var(--font-size-xs);
         line-height: 1.05;
         min-height: 2.75rem;
@@ -1531,13 +1525,13 @@ main.view div.save form.editor-save-form div.action {
 
     main.view.product-version-editor .editor-sheet-tab .editor-tab-badge {
         position: absolute;
-        top: var(--space-2xs);
-        right: var(--space-xs);
-        min-width: 0.9rem;
-        height: 0.9rem;
-        padding: 0 var(--space-xs);
+        top: 0;
+        right: 0;
+        min-width: 1.05rem;
+        height: 1.05rem;
+        padding: 0;
         font-size: var(--font-size-xs);
-        line-height: 0.9rem;
+        line-height: 1.05rem;
     }
 }
 
@@ -1550,15 +1544,15 @@ main.view div.save form.editor-save-form div.action {
 
     main.view.product-version-editor .editor-landscape-rail {
         order: 0;
-        flex: 0 0 60px;
-        width: 60px;
+        flex: 0 0 4.75rem;
+        width: 4.75rem;
         height: 100%;
         display: flex;
         flex-direction: column;
         align-items: stretch;
         justify-content: flex-start;
         gap: var(--space-sm);
-        padding: var(--space-sm) max(var(--space-xs), env(safe-area-inset-left));
+        padding: var(--space-sm) max(var(--space-sm), env(safe-area-inset-left));
         background: #0f172a;
         color: #f8fafc;
         overflow-y: auto;
@@ -1571,9 +1565,9 @@ main.view div.save form.editor-save-form div.action {
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: var(--space-2xs);
+        gap: var(--space-sm);
         min-height: 44px;
-        padding: var(--space-xs) var(--space-2xs);
+        padding: var(--space-sm) 0;
         border: 1px solid transparent;
         border-radius: var(--radius-sm);
         background: rgba(255, 255, 255, 0.08);
@@ -1630,12 +1624,12 @@ main.view div.save form.editor-save-form div.action {
 
     main.view.product-version-editor .editor-toolbar {
         position: absolute;
-        top: var(--space-md);
-        left: calc(60px + var(--space-md));
-        right: var(--space-md);
+        top: var(--space-sm);
+        left: calc(4.75rem + var(--space-sm));
+        right: var(--space-sm);
         min-height: 2.85rem;
         max-height: none;
-        padding: var(--space-xs) var(--space-md);
+        padding: var(--space-sm) var(--space-sm);
         flex-wrap: nowrap;
         white-space: nowrap;
         overflow-x: auto;
@@ -1653,17 +1647,17 @@ main.view div.save form.editor-save-form div.action {
     }
 
     main.view.product-version-editor .editor-workbench.sheet-half .editor-toolbar {
-        right: calc(min(21rem, 48vw) + var(--space-xl));
+        right: calc(min(21rem, 48vw) + var(--space-lg));
     }
 
     main.view.product-version-editor .editor-stage-status-pill {
         top: 4.05rem;
         font-size: var(--font-size-xs);
-        padding: var(--space-xs) var(--space-md);
+        padding: var(--space-sm) var(--space-sm);
     }
 
     main.view.product-version-editor .editor-workbench.sheet-half .editor-stage-status-pill {
-        left: var(--space-md);
+        left: var(--space-sm);
         transform: none;
         max-width: calc(100% - min(21rem, 48vw) - 1.35rem);
     }
@@ -1675,8 +1669,8 @@ main.view div.save form.editor-save-form div.action {
     main.view.product-version-editor .editor-bottom-sheet {
         position: absolute;
         left: auto;
-        right: var(--space-md);
-        bottom: var(--space-md);
+        right: var(--space-sm);
+        bottom: var(--space-sm);
         border: 1px solid #d1d5db;
         border-radius: var(--radius-md);
         box-shadow: 0 0.35rem 1.25rem rgba(0, 0, 0, 0.18);
@@ -1697,11 +1691,11 @@ main.view div.save form.editor-save-form div.action {
 
     main.view.product-version-editor .editor-bottom-sheet.stage-peek .editor-sheet-bar {
         border-bottom: 0;
-        padding: var(--space-xs) var(--space-sm);
+        padding: var(--space-sm) var(--space-sm);
     }
 
     main.view.product-version-editor .editor-bottom-sheet.stage-half {
-        top: var(--space-md);
+        top: var(--space-sm);
         height: auto;
         min-height: 0;
         width: min(21rem, 48vw);
@@ -1714,15 +1708,15 @@ main.view div.save form.editor-save-form div.action {
     }
 
     main.view.product-version-editor .editor-drawer.embedded .editor-palette-controls {
-        padding: var(--space-xs) var(--space-md);
-        gap: var(--space-xs);
+        padding: var(--space-sm) var(--space-sm);
+        gap: var(--space-sm);
     }
 
     main.view.product-version-editor .editor-drawer.embedded .editor-quick-colors {
         flex-wrap: nowrap;
         overflow-x: auto;
         scrollbar-width: none;
-        padding: var(--space-xs) var(--space-2xs);
+        padding: var(--space-sm) var(--space-sm);
     }
 
     main.view.product-version-editor .editor-drawer.embedded .editor-quick-colors::-webkit-scrollbar {
@@ -1732,8 +1726,8 @@ main.view div.save form.editor-save-form div.action {
     main.view.product-version-editor .editor-workbench.sheet-peek .editor-contextual-bar,
     main.view.product-version-editor .editor-workbench.sheet-half .editor-contextual-bar,
     main.view.product-version-editor .editor-workbench.sheet-expanded .editor-contextual-bar {
-        left: var(--space-md);
-        bottom: var(--space-md);
+        left: var(--space-sm);
+        bottom: var(--space-sm);
         transform: none;
         opacity: 1;
         pointer-events: auto;
@@ -1768,7 +1762,7 @@ main.view.product-version-editor .uvr-toolbar-switch {
     display: inline-flex;
     align-items: center;
     gap: var(--space-sm);
-    padding: var(--space-2xs) var(--space-md);
+    padding: var(--space-sm) var(--space-sm);
     border: 1px solid #d1d5db;
     border-radius: var(--radius-sm);
     background: #f8fafc;
@@ -1792,7 +1786,7 @@ main.view.product-version-editor .uvr-toolbar-switch select {
 }
 
 main.view.product-version-editor .uvr-selection-tier {
-    padding: var(--space-xs) var(--space-md);
+    padding: var(--space-sm) var(--space-sm);
     border-radius: var(--radius-pill);
     background: #eef2ff;
     color: #3730a3;
@@ -1805,7 +1799,6 @@ main.view.product-version-editor .uvr-selection-wrap-btn {
     display: inline-flex;
     align-items: center;
     gap: var(--space-sm);
-    padding: var(--space-sm) var(--space-lg);
     font-size: var(--font-size-sm);
     cursor: pointer;
 }
@@ -1824,7 +1817,7 @@ main.view.product-version-editor .uvr-editor-panel {
 }
 
 main.view.product-version-editor .uvr-onboarding {
-    padding: var(--space-xl) var(--space-lg);
+    padding: var(--space-lg) var(--space-lg);
     gap: var(--space-lg);
     overflow-y: auto;
 }
@@ -1859,7 +1852,7 @@ main.view.product-version-editor .uvr-onboarding-hint {
 main.view.product-version-editor .uvr-onboarding-actions {
     display: flex;
     flex-direction: column;
-    gap: var(--space-md);
+    gap: var(--space-sm);
 }
 
 main.view.product-version-editor .uvr-cta-btn {
@@ -1880,20 +1873,21 @@ main.view.product-version-editor .uvr-cta-btn svg.editor-icon {
 
 main.view.product-version-editor .uvr-tier-bar {
     flex: 0 0 auto;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--space-xs);
-    padding: var(--space-md) var(--space-md);
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-sm);
     border-bottom: 1px solid #e5e7eb;
     background: #f8fafc;
 }
 
 main.view.product-version-editor .uvr-tier-tab {
+    flex: 1 1 auto;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: var(--space-sm);
-    padding: var(--space-sm) var(--space-sm);
+    padding: var(--space-sm) var(--space-lg);
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
     background: transparent;
@@ -1952,7 +1946,7 @@ main.view.product-version-editor .uvr-tier-body {
     padding: var(--space-lg);
     display: flex;
     flex-direction: column;
-    gap: var(--space-md);
+    gap: var(--space-sm);
 }
 
 main.view.product-version-editor .uvr-section-head {
@@ -1967,22 +1961,21 @@ main.view.product-version-editor .uvr-section-head {
 
 main.view.product-version-editor .uvr-subsection {
     margin-top: var(--space-sm);
-    padding-top: var(--space-md);
+    padding-top: var(--space-sm);
     border-top: 1px solid #e5e7eb;
 }
 
 main.view.product-version-editor .uvr-head-actions {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-xs);
+    gap: var(--space-sm);
 }
 
 main.view.product-version-editor .uvr-mini-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: var(--space-xs);
-    padding: var(--space-xs) var(--space-md);
+    gap: var(--space-sm);
     font-size: var(--font-size-xs);
     font-weight: 600;
     cursor: pointer;
@@ -2030,7 +2023,7 @@ main.view.product-version-editor .uvr-inline-form {
     display: flex;
     flex-direction: column;
     gap: var(--space-sm);
-    padding: var(--space-md);
+    padding: var(--space-sm);
     border: 1px solid #d1d5db;
     border-radius: var(--radius-sm);
     background: #f9fafb;
@@ -2039,7 +2032,7 @@ main.view.product-version-editor .uvr-inline-form {
 main.view.product-version-editor .uvr-inline-form input,
 main.view.product-version-editor .uvr-inline-form select,
 main.view.product-version-editor .uvr-detail-controls select {
-    padding: var(--space-sm) var(--space-md);
+    padding: var(--space-sm) var(--space-sm);
     border: 1px solid #d1d5db;
     border-radius: var(--radius-sm);
     font-size: var(--font-size-sm);
@@ -2061,14 +2054,14 @@ main.view.product-version-editor .uvr-form-row > select {
 main.view.product-version-editor .uvr-feature-checklist {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--space-xs);
+    gap: var(--space-sm);
 }
 
 main.view.product-version-editor .uvr-check-chip {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-xs);
-    padding: var(--space-xs) var(--space-md);
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-lg);
     border: 1px solid #d1d5db;
     border-radius: var(--radius-pill);
     background: #ffffff;
@@ -2088,7 +2081,7 @@ main.view.product-version-editor .uvr-inline-validation {
     align-items: center;
     gap: var(--space-sm);
     font-size: var(--font-size-xs);
-    padding: var(--space-sm) var(--space-md);
+    padding: var(--space-sm) var(--space-sm);
     border-radius: var(--radius-sm);
 }
 
@@ -2127,7 +2120,7 @@ main.view.product-version-editor .uvr-global-row {
     border: 1px solid #e5e7eb;
     border-radius: var(--radius-sm);
     background: #ffffff;
-    padding: var(--space-md) var(--space-md);
+    padding: var(--space-sm) var(--space-sm);
     display: flex;
     flex-direction: column;
     gap: var(--space-sm);
@@ -2168,11 +2161,11 @@ main.view.product-version-editor .uvr-card-title svg.editor-icon {
 main.view.product-version-editor .uvr-card-actions {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-xs);
+    gap: var(--space-sm);
 }
 
 main.view.product-version-editor .uvr-valid-pill {
-    padding: var(--space-2xs) var(--space-sm);
+    padding: var(--space-sm) var(--space-sm);
     border-radius: var(--radius-pill);
     font-size: var(--font-size-xs);
     font-weight: 700;
@@ -2212,9 +2205,10 @@ main.view.product-version-editor .uvr-card-error svg.editor-icon {
 
 main.view.product-version-editor .uvr-feature-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-sm);
-    padding: var(--space-sm) var(--space-sm) var(--space-sm) calc(var(--space-md) + var(--uvr-depth, 0) * var(--space-lg));
+    padding: var(--space-sm) var(--space-sm) var(--space-sm) calc(var(--space-sm) + var(--uvr-depth, 0) * var(--space-lg));
     border-radius: var(--radius-sm);
     border: 1px solid #e5e7eb;
     background: #ffffff;
@@ -2233,12 +2227,13 @@ main.view.product-version-editor .uvr-feature-row.selected {
 
 main.view.product-version-editor .uvr-role-tag {
     flex: 0 0 auto;
-    padding: var(--space-2xs) var(--space-sm);
+    padding: var(--space-sm) var(--space-sm);
     border-radius: var(--radius-sm);
     font-size: var(--font-size-xs);
     font-weight: 700;
     background: #e5e7eb;
     color: #374151;
+    white-space: nowrap;
 }
 
 main.view.product-version-editor .uvr-role-tag.role-mandatory-abstract {
@@ -2252,7 +2247,7 @@ main.view.product-version-editor .uvr-role-tag.role-mandatory-concrete {
 }
 
 main.view.product-version-editor .uvr-feature-name {
-    flex: 1 1 auto;
+    flex: 1 1 6.5rem;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -2262,8 +2257,9 @@ main.view.product-version-editor .uvr-feature-name {
 }
 
 main.view.product-version-editor .uvr-mini-chip {
+    flex: 0 1 auto;
     font-size: var(--font-size-xs);
-    padding: var(--space-2xs) var(--space-sm);
+    padding: var(--space-sm) var(--space-sm);
     border-radius: var(--radius-pill);
     background: #f3f4f6;
     color: #4b5563;
@@ -2277,11 +2273,14 @@ main.view.product-version-editor .uvr-cst-chip,
 main.view.product-version-editor .uvr-cst-pill {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-xs);
+    gap: var(--space-sm);
     font-size: var(--font-size-xs);
     font-weight: 700;
-    padding: var(--space-2xs) var(--space-sm);
+    padding: var(--space-sm) var(--space-sm);
     border-radius: var(--radius-pill);
+    white-space: nowrap;
+    flex: 0 0 auto;
+    max-width: 100%;
 }
 
 main.view.product-version-editor .uvr-cst-chip.cst-req,
@@ -2302,12 +2301,12 @@ main.view.product-version-editor .uvr-cst-pill button {
     color: inherit;
     font-weight: 700;
     cursor: pointer;
-    padding: 0 var(--space-2xs);
+    padding: 0 var(--space-sm);
 }
 
 main.view.product-version-editor .uvr-feature-detail {
-    margin: var(--space-xs) 0 var(--space-xs) var(--space-lg);
-    padding: var(--space-md);
+    margin: var(--space-sm) 0 var(--space-sm) var(--space-lg);
+    padding: var(--space-sm);
     border-left: 2px solid #93c5fd;
     background: #f8fafc;
     border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
@@ -2320,14 +2319,14 @@ main.view.product-version-editor .uvr-detail-line {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-xs);
+    gap: var(--space-sm);
     font-size: var(--font-size-xs);
 }
 
 main.view.product-version-editor .uvr-detail-controls {
     display: flex;
     align-items: center;
-    gap: var(--space-xs);
+    gap: var(--space-sm);
 }
 
 main.view.product-version-editor .uvr-detail-controls > select:nth-child(2),
@@ -2344,7 +2343,7 @@ main.view.product-version-editor .uvr-global-row {
 main.view.product-version-editor .uvr-global-info {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2xs);
+    gap: var(--space-sm);
     min-width: 0;
     font-size: var(--font-size-xs);
 }
@@ -2469,7 +2468,6 @@ main.view.product-version-editor .fem-selection-pin-btn {
     align-items: center;
     gap: var(--space-sm);
     min-height: 2.15rem;
-    padding: var(--space-xs) var(--space-lg);
     font-size: var(--font-size-sm);
     font-weight: 600;
 }
@@ -2484,7 +2482,7 @@ main.view.product-version-editor .fem-panel {
     min-height: 0;
     overflow-y: auto;
     overflow-anchor: none;
-    padding: var(--space-md) var(--space-md);
+    padding: var(--space-sm) var(--space-sm);
     display: flex;
     flex-direction: column;
     gap: var(--space-sm);
@@ -2492,7 +2490,7 @@ main.view.product-version-editor .fem-panel {
 }
 
 main.view.product-version-editor .fem-panel-intro {
-    padding: var(--space-sm) var(--space-md);
+    padding: var(--space-sm) var(--space-sm);
     border-radius: var(--radius-md);
     background: linear-gradient(135deg, #eff6ff 0%, #f0fdf4 100%);
     border: 1px solid #dbeafe;
@@ -2523,13 +2521,13 @@ main.view.product-version-editor .fem-empty-card svg.editor-icon {
     height: 1.6rem;
     color: #2563eb;
     flex: 0 0 auto;
-    margin-top: var(--space-2xs);
+    margin-top: var(--space-sm);
 }
 
 main.view.product-version-editor .fem-empty-card strong {
     display: block;
     color: #0f172a;
-    margin-bottom: var(--space-xs);
+    margin-bottom: var(--space-sm);
 }
 
 main.view.product-version-editor .fem-empty-card p {
@@ -2539,8 +2537,8 @@ main.view.product-version-editor .fem-empty-card p {
 main.view.product-version-editor .fem-section {
     display: flex;
     flex-direction: column;
-    gap: var(--space-xs);
-    padding: var(--space-sm) var(--space-md);
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-sm);
     border-radius: var(--radius-md);
     background: #ffffff;
     border: 1px solid #e2e8f0;
@@ -2550,7 +2548,7 @@ main.view.product-version-editor .fem-section-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-md);
+    gap: var(--space-sm);
 }
 
 main.view.product-version-editor .fem-section-title {
@@ -2585,8 +2583,8 @@ main.view.product-version-editor .fem-choice-card {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: var(--space-2xs);
-    padding: var(--space-sm) var(--space-xs);
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-sm);
     border-radius: var(--radius-md);
     border: 2px solid #e2e8f0;
     background: #f8fafc;
@@ -2631,7 +2629,7 @@ main.view.product-version-editor .fem-choice-copy {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: var(--space-2xs);
+    gap: var(--space-sm);
     min-width: 0;
 }
 
@@ -2654,7 +2652,7 @@ main.view.product-version-editor .fem-choice-card.active .fem-choice-sub {
 main.view.product-version-editor .fem-weight-pill {
     display: inline-flex;
     align-items: center;
-    padding: var(--space-2xs) var(--space-sm);
+    padding: var(--space-sm) var(--space-sm);
     border-radius: var(--radius-pill);
     background: rgba(15, 23, 42, 0.08);
     font-size: var(--font-size-xs);
@@ -2674,7 +2672,7 @@ main.view.product-version-editor .fem-link-btn {
     font-size: var(--font-size-xs);
     font-weight: 600;
     cursor: pointer;
-    padding: var(--space-2xs) var(--space-xs);
+    padding: var(--space-sm) var(--space-sm);
 }
 
 main.view.product-version-editor .fem-link-btn:disabled {
@@ -2740,7 +2738,7 @@ main.view.product-version-editor .fem-fixed-chip {
     display: inline-flex;
     align-items: center;
     gap: var(--space-sm);
-    padding: var(--space-xs) var(--space-sm) var(--space-xs) var(--space-md);
+    padding: var(--space-sm) var(--space-sm) var(--space-sm) var(--space-sm);
     border-radius: var(--radius-pill);
     background: #dbeafe;
     border: 1px solid #93c5fd;
@@ -2771,8 +2769,8 @@ main.view.product-version-editor .fem-chip-remove svg.editor-icon {
 main.view.product-version-editor .fem-part-chip {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-xs);
-    padding: var(--space-xs) var(--space-md);
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-sm);
     border-radius: var(--radius-pill);
     border: 1px solid #cbd5e1;
     background: #ffffff;
@@ -2791,7 +2789,7 @@ main.view.product-version-editor .fem-part-chip.fixed {
 main.view.product-version-editor .fem-action-bar {
     display: flex;
     flex-direction: column;
-    gap: var(--space-md);
+    gap: var(--space-sm);
 }
 
 main.view.product-version-editor .fem-run-btn,
@@ -2800,7 +2798,7 @@ main.view.product-version-editor .fem-stop-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: var(--space-md);
+    gap: var(--space-sm);
     min-height: 2.75rem;
     border-radius: var(--radius-md);
     font-size: var(--font-size-md);
@@ -2818,7 +2816,7 @@ main.view.product-version-editor .fem-stop-btn svg.editor-icon {
 main.view.product-version-editor .fem-progress-card {
     display: flex;
     flex-direction: column;
-    gap: var(--space-md);
+    gap: var(--space-sm);
     padding: var(--space-lg);
     border-radius: var(--radius-lg);
     background: #ffffff;
@@ -2829,7 +2827,7 @@ main.view.product-version-editor .fem-progress-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-md);
+    gap: var(--space-sm);
     font-size: var(--font-size-sm);
     font-weight: 600;
     color: #1e3a8a;
@@ -2898,8 +2896,8 @@ main.view.product-version-editor .fem-verdict-top {
 main.view.product-version-editor .fem-ampel {
     display: flex;
     flex-direction: column;
-    gap: var(--space-xs);
-    padding: var(--space-xs);
+    gap: var(--space-sm);
+    padding: var(--space-sm);
     border-radius: var(--radius-md);
     background: #1e293b;
     flex: 0 0 auto;
@@ -2941,7 +2939,7 @@ main.view.product-version-editor .fem-verdict-copy strong {
 
 main.view.product-version-editor .fem-hints-list {
     margin: 0;
-    padding-left: var(--space-xl);
+    padding-left: var(--space-lg);
     display: flex;
     flex-direction: column;
     gap: var(--space-sm);
@@ -2953,8 +2951,8 @@ main.view.product-version-editor .fem-hints-list {
 main.view.product-version-editor .fem-overlay-controls {
     display: flex;
     flex-direction: column;
-    gap: var(--space-md);
-    padding-top: var(--space-md);
+    gap: var(--space-sm);
+    padding-top: var(--space-sm);
     border-top: 1px solid rgba(15, 23, 42, 0.1);
 }
 
@@ -2968,7 +2966,7 @@ main.view.product-version-editor .fem-color-mode-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-md);
+    gap: var(--space-sm);
 }
 
 main.view.product-version-editor .fem-color-mode-title {
@@ -2993,7 +2991,7 @@ main.view.product-version-editor .fem-color-mode-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    padding: var(--space-sm) var(--space-sm);
+    padding: var(--space-sm) var(--space-lg);
     border-radius: var(--radius-sm);
     border: 1px solid #cbd5e1;
     background: #ffffff;
@@ -3018,8 +3016,8 @@ main.view.product-version-editor .fem-color-mode-btn.active {
 main.view.product-version-editor .fem-color-legend {
     display: flex;
     flex-direction: column;
-    gap: var(--space-xs);
-    padding: var(--space-sm) var(--space-md);
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-sm);
     border-radius: var(--radius-sm);
     background: rgba(255, 255, 255, 0.85);
     border: 1px solid #e2e8f0;
@@ -3064,7 +3062,7 @@ main.view.product-version-editor .fem-legend-chips {
 main.view.product-version-editor .fem-legend-chip {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-xs);
+    gap: var(--space-sm);
     font-size: var(--font-size-xs);
     font-weight: 600;
     color: #334155;
@@ -3093,20 +3091,20 @@ main.view.product-version-editor .fem-verdict-footer {
     display: flex;
     flex-direction: column;
     gap: var(--space-sm);
-    margin-top: var(--space-2xs);
+    margin-top: var(--space-sm);
 }
 
 main.view.product-version-editor .fem-warp-control {
     display: flex;
     flex-direction: column;
-    gap: var(--space-xs);
+    gap: var(--space-sm);
 }
 
 main.view.product-version-editor .fem-warp-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-md);
+    gap: var(--space-sm);
 }
 
 main.view.product-version-editor .fem-warp-title {
@@ -3125,7 +3123,7 @@ main.view.product-version-editor .fem-warp-title svg.editor-icon {
 }
 
 main.view.product-version-editor .fem-warp-badge {
-    padding: var(--space-2xs) var(--space-md);
+    padding: var(--space-sm) var(--space-sm);
     border-radius: var(--radius-pill);
     background: #ffffff;
     border: 1px solid #cbd5e1;
@@ -3156,7 +3154,7 @@ main.view.product-version-editor .fem-toggle-btn {
     align-items: center;
     justify-content: center;
     gap: var(--space-sm);
-    padding: var(--space-sm) var(--space-md);
+    padding: var(--space-sm) var(--space-lg);
     border-radius: var(--radius-md);
     font-size: var(--font-size-xs);
     font-weight: 600;
@@ -3178,13 +3176,13 @@ main.view.product-version-editor .fem-reset-link {
     font-weight: 600;
     text-decoration: underline;
     cursor: pointer;
-    padding: var(--space-xs) var(--space-xs);
+    padding: var(--space-sm) var(--space-sm);
 }
 
 main.view.product-version-editor .fem-stale-banner {
     display: flex;
     flex-direction: column;
-    gap: var(--space-md);
+    gap: var(--space-sm);
     padding: var(--space-lg) var(--space-lg);
     border-radius: var(--radius-md);
     background: #eff6ff;
@@ -3212,7 +3210,7 @@ main.view.product-version-editor .fem-wiggle-btn {
 @media screen and (max-width: 1023px) {
     main.view.product-version-editor .fem-panel {
         padding: var(--space-lg);
-        gap: var(--space-md);
+        gap: var(--space-sm);
     }
 
     main.view.product-version-editor .fem-choice-card,
@@ -3232,7 +3230,7 @@ main.view.product-version-editor .fem-wiggle-btn {
     main.view.product-version-editor .fem-reset-link {
         display: inline-flex;
         align-items: center;
-        padding: 0 var(--space-md);
+        padding: 0 var(--space-sm);
     }
 
     main.view.product-version-editor .fem-chip-remove {

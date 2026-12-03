@@ -55,7 +55,8 @@ const SPACING_PROPS_CSS = new Set([
     'gap',
     'row-gap',
     'column-gap',
-    'grid-gap'
+    'grid-gap',
+    'border-spacing'
 ])
 
 const CSS_KEYWORDS = new Set([
@@ -110,6 +111,7 @@ const TS_CHECKED_PROPS = new Set([
     'rowGap',
     'columnGap',
     'gridGap',
+    'borderSpacing',
     'borderRadius',
     'borderTopLeftRadius',
     'borderTopRightRadius',
@@ -124,8 +126,9 @@ const TS_CHECKED_PROPS = new Set([
 
 const DESIGN_TOKEN_PREFIX_RE = /var\(\s*(--(?:font-size|space|radius|safe|layout)-[a-zA-Z0-9_-]*)/g
 
-const MAX_TOTAL_TOKENS = 20
-const MAX_SPACE_TOKENS = 7
+const MAX_TOTAL_TOKENS = 12
+const MIN_SPACE_TOKENS = 2
+const MAX_SPACE_TOKENS = 2
 const MAX_FONT_SIZE_TOKENS = 6
 const MAX_RADIUS_TOKENS = 4
 
@@ -397,10 +400,11 @@ function stripBalancedCalls(expr, fnNames, onArg) {
             const closeIdx = findMatchingParen(expr, openIdx)
             if (closeIdx === -1) return { valid: false, stripped: expr }
             const inner = expr.slice(openIdx + 1, closeIdx)
-            if (onArg && !onArg(matched, inner)) {
+            const replacement = onArg ? onArg(matched, inner) : ' __FN__ '
+            if (!replacement) {
                 return { valid: false, stripped: expr }
             }
-            result += ' __FN__ '
+            result += typeof replacement === 'string' ? replacement : ' __FN__ '
             i = closeIdx + 1
             continue
         }
@@ -470,28 +474,47 @@ function validateCssToken(token, category, prop = '') {
         const inner = token.slice(fnName.length + 1, -1)
 
         let hasTokenOrEnv = false
+        let hasUvrDepth = false
+        let spaceTokenCount = 0
         const { valid, stripped } = stripBalancedCalls(inner, ['var', 'env'], (fn, arg) => {
             if (fn === 'var') {
                 hasTokenOrEnv = true
                 const [name, fallback] = splitFirstTopLevelComma(arg)
                 if (!/^--[a-zA-Z0-9_-]+$/.test(name)) return false
-                if (fallback === null) return true
-                return validateCssValue(fallback, category, prop)
+                if (name === '--uvr-depth') hasUvrDepth = true
+                const isSpace = name.startsWith('--space-')
+                if (isSpace) spaceTokenCount++
+                if (fallback !== null && !validateCssValue(fallback, category, prop)) return false
+                return isSpace ? ' __SPACE__ ' : ' __FN__ '
             }
             if (fn === 'env') {
                 hasTokenOrEnv = true
                 const [name, fallback] = splitFirstTopLevelComma(arg)
                 if (!/^safe-area-inset-(?:top|right|bottom|left)$/i.test(name)) return false
-                if (fallback === null) return true
-                return validateCssValue(fallback, category, prop)
+                if (fallback !== null && !validateCssValue(fallback, category, prop)) return false
+                return ' __FN__ '
             }
             return false
         })
         if (!valid) return false
 
+        if (!hasUvrDepth && spaceTokenCount > 0) {
+            if (spaceTokenCount > 1) return false
+            let mathCheck = stripped.replace(/\s+/g, ' ').trim()
+            mathCheck = mathCheck.replace(
+                /(^|[+\-(,]\s*)(?:-1|\(\s*-1\s*\))\s*\*\s*__SPACE__(?=\s*(?:$|[+\-),]))/g,
+                '$1__SPACE__'
+            )
+            mathCheck = mathCheck.replace(
+                /(^|[+\-(,]\s*)__SPACE__\s*\*\s*(?:-1|\(\s*-1\s*\))(?=\s*(?:$|[+\-),]))/g,
+                '$1__SPACE__'
+            )
+            if (/[*/]/.test(mathCheck)) return false
+        }
+
         // Allow nested calc/min/max/clamp names as pure math wrappers
         let remainder = stripped
-            .replace(/__FN__/g, '')
+            .replace(/__(?:FN|SPACE)__/g, '')
             .replace(/\b(?:calc|min|max|clamp)\b/gi, '')
         if (category === 'position' || category === 'radius') {
             remainder = remainder.replace(/\b(?:50|100)%/g, '')
@@ -1037,6 +1060,16 @@ function lintDesignTokens(options = {}) {
                 })
             }
         }
+        if (spaceTokens < MIN_SPACE_TOKENS) {
+            errors.push({
+                file: 'src/styles/tokens.css',
+                line: 1,
+                rule: 'token-budget-minimum',
+                property: 'space',
+                value: String(spaceTokens),
+                message: `src/styles/tokens.css:1: Expected at least ${MIN_SPACE_TOKENS} --space-* tokens, found ${spaceTokens}`
+            })
+        }
     }
 
     if (!fs.existsSync(rootCssPath)) {
@@ -1131,6 +1164,7 @@ if (require.main === module) {
 module.exports = {
     lintDesignTokens,
     MAX_TOTAL_TOKENS,
+    MIN_SPACE_TOKENS,
     MAX_SPACE_TOKENS,
     MAX_FONT_SIZE_TOKENS,
     MAX_RADIUS_TOKENS

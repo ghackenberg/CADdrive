@@ -6,7 +6,7 @@ main.view.auth > div > div:first-child {
     padding-top: 0;
     padding-left: 0;
     padding-right: 0;
-    padding-bottom: var(--space-md);
+    padding-bottom: var(--space-sm);
 }
 
 main.view.auth > div > div:first-child > div {
@@ -14,7 +14,7 @@ main.view.auth > div > div:first-child > div {
 
     box-shadow: 0.25em 0.25em 0.5em rgba(0,0,0,0.05);
 
-    padding: var(--space-xl);
+    padding: var(--space-lg);
 
     max-width: 30em;
 
@@ -30,8 +30,8 @@ main.view.auth > div > div:first-child > div > h1 > span {
 }
 
 main.view.auth > div > div:first-child > div > div {
-    padding-top: var(--space-xl);
-    padding-bottom: var(--space-xl);
+    padding-top: var(--space-lg);
+    padding-bottom: var(--space-lg);
 }
 
 main.view.auth > div > div:first-child > div > div > input {
@@ -42,8 +42,8 @@ main.view.auth > div > div:first-child > div > div > input {
 }
 
 main.view.auth > div > div:first-child > div > div > button {
-    margin-left: var(--space-xs);
-    margin-right: var(--space-xs);
+    margin-left: var(--space-sm);
+    margin-right: var(--space-sm);
 
     width: 7.5em;
 }

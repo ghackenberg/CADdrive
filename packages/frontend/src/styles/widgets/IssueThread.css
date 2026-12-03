@@ -1,12 +1,12 @@
 div.widget.issue_thread {
     position: relative;
 
-    margin-top: var(--space-md);
+    margin-top: var(--space-sm);
     
     border-top: 1px solid rgb(215,215,215);
     
-    padding-top: var(--space-xl);
-    padding-bottom: var(--space-md);
+    padding-top: var(--space-lg);
+    padding-bottom: var(--space-sm);
 }
 div.widget.issue_thread::before {
     content: "";
@@ -15,9 +15,9 @@ div.widget.issue_thread::before {
     
     position: absolute;
     
-    top: var(--space-xl);
-    left: calc(var(--space-2xl) * 3 + var(--space-xl) - 1px);
-    bottom: var(--space-xl);
+    top: var(--space-lg);
+    left: calc(4.5em + var(--space-lg) - 1px);
+    bottom: var(--space-lg);
     
     border-left: 2px solid rgb(215,215,215);
 }
@@ -29,7 +29,7 @@ div.widget.issue_thread > div {
     width: 100%;
 }
 div.widget.issue_thread > div {
-    margin-top: var(--space-xl);
+    margin-top: var(--space-lg);
 }
 div.widget.issue_thread > div:first-child {
     margin-top: 0;
@@ -47,7 +47,7 @@ div.widget.issue_thread > div > div > div {
 div.widget.issue_thread > div > div > div.icon {
     vertical-align: middle;
 
-    padding-right: var(--space-xl);
+    padding-right: var(--space-lg);
 }
 div.widget.issue_thread > div > div > div.icon > a {
     display: block;
@@ -85,8 +85,8 @@ div.widget.issue_thread > div > div.head > div.text,
 div.widget.issue_thread > div > div.body > div.text {
     width: 100%;
 
-    padding-left: var(--space-xl);
-    padding-right: var(--space-xl);
+    padding-left: var(--space-lg);
+    padding-right: var(--space-lg);
     
     border-left-width: 1px;
     border-right-width: 1px;
@@ -111,8 +111,8 @@ div.widget.issue_thread > div > div.head > div.text::before {
     width: 0.5em;
     height: 0.5em;
     
-    top: var(--space-xl);
-    left: calc(var(--space-2xl) + var(--space-xl) + var(--space-lg));
+    top: var(--space-lg);
+    left: calc(3em + var(--space-sm));
     
     background-color: rgb(245,245,245);
     
@@ -145,19 +145,19 @@ div.widget.issue_thread > div > div.body > div.text > textarea {
 
     font-size: inherit;
 
-    margin-top: var(--space-xl);
-    margin-bottom: var(--space-xl);
+    margin-top: var(--space-lg);
+    margin-bottom: var(--space-lg);
 
     width: 100%;
     height: 10em;
 }
 
 div.widget.issue_thread > div > div.note > div.text {
-    padding-top: var(--space-xl);
-    padding-left: var(--space-xl);
+    padding-top: var(--space-lg);
+    padding-left: var(--space-lg);
 }
 div.widget.issue_thread > div > div.note > div.text > a[href] {
-    margin-right: var(--space-md);
+    margin-right: var(--space-sm);
 }
 div.widget.issue_thread > div > div.note > div.text > a > span {
     display: inline-block;
@@ -169,9 +169,9 @@ div.widget.issue_thread > div > div.note > div.text > a > span {
     width: 2em;
     height: 2em;
 
-    margin-right: var(--space-md);
+    margin-right: var(--space-sm);
 
-    padding: calc(var(--space-md) - 1px);
+    padding: calc(var(--space-sm) - 1px);
 
     background-color: white;
 

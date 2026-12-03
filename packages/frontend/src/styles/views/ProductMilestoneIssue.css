@@ -7,11 +7,11 @@ main.view.product-milestone-issue div.header span.date {
 }
 
 main.view.product-milestone-issue div.header span.milestone-end-label {
-    margin-left: var(--space-md);
+    margin-left: var(--space-sm);
 }
 
 main.view.product-milestone-issue td.assignees img {
-    margin-left: var(--space-xs);
+    margin-left: var(--space-sm);
 }
 main.view.product-milestone-issue td.assignees img:first-child {
     margin-left: 0;

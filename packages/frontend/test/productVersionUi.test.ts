@@ -6,19 +6,13 @@ import * as ReactDOMServer from 'react-dom/server'
 import { StaticRouter } from 'react-router-dom'
 
 import { VersionRead } from 'productboard-common'
-import { CustomLDrawDocument } from 'productboard-ldraw'
-
 import {
-    BomDeltaSummary,
-    computeBomDelta,
     formatVersionTag,
     isVersionLDrawEditable,
     isVersionMergeable,
     orderVersionsNewestFirst,
     ProductVersionPane,
     ProductVersionPaneProps,
-    ProductVersionStagePanels,
-    ProductVersionStagePanelsProps,
     ProductVersionStageToolbar,
     ProductVersionStageToolbarProps
 } from '../src/scripts/components/views/ProductVersionContent'
@@ -89,11 +83,15 @@ function renderStageToolbar(overrides: Partial<ProductVersionStageToolbarProps> 
         activeVersion: versions[0],
         activeHue: 120,
         versionCount: versions.length,
-        comparePanelOpen: false,
-        combinePanelOpen: false,
+        mergeableCount: versions.filter(isVersionMergeable).length,
+        variantsActive: false,
+        compareActive: false,
+        mergeActive: false,
         onFocus3D: () => {},
-        onToggleComparePanel: () => {},
-        onToggleCombinePanel: () => {},
+        onToggleVariants: () => {},
+        onToggleCompare: () => {},
+        onToggleMerge: () => {},
+        onOpenSettings: () => {},
         onDownloadVersion: () => {},
         ...overrides
     }
@@ -107,38 +105,6 @@ function renderStageToolbar(overrides: Partial<ProductVersionStageToolbarProps> 
     )
 }
 
-function renderStagePanels(overrides: Partial<ProductVersionStagePanelsProps> = {}): string {
-    const versions = makeSampleVersions()
-    const props: ProductVersionStagePanelsProps = {
-        productId: 'prod-1',
-        versions,
-        activeVersion: versions[0],
-        compareIds: [],
-        compareActive: false,
-        comparePanelOpen: false,
-        combinePanelOpen: false,
-        splitRatio: 0.5,
-        bomDelta: null,
-        mergeIds: [],
-        onSetCompareIds: () => {},
-        onSetCompareActive: () => {},
-        onCloseComparePanel: () => {},
-        onSwapCompare: () => {},
-        onSplitRatioChange: () => {},
-        onSetMergeIds: () => {},
-        onCloseCombinePanel: () => {},
-        ...overrides
-    }
-
-    return ReactDOMServer.renderToStaticMarkup(
-        React.createElement(
-            StaticRouter,
-            { location: '/products/prod-1/versions' },
-            React.createElement(ProductVersionStagePanels, props)
-        )
-    )
-}
-
 function assertNoLegalFooter(html: string): void {
     assert.equal(html.includes('class="footer"'), false)
     assert.equal(html.includes('© 2023 FHOOE'), false)
@@ -146,7 +112,7 @@ function assertNoLegalFooter(html: string): void {
     assert.equal(/\b(About|Terms|Privacy|Imprint)\b/.test(html), false)
 }
 
-test('ProductVersion helpers: sorts newest-first, formats tags, detects mergeable & BOM delta', () => {
+test('ProductVersion helpers: sorts newest-first, formats tags & detects mergeable/editable types', () => {
     const v1 = makeVersion('v1', 0, 1, 0, 1000, [], 'First')
     const v2 = makeVersion('v2', 0, 2, 0, 3000, ['v1'], 'Third')
     const v3 = makeVersion('v3', 0, 1, 5, 2000, ['v1'], 'Second')
@@ -159,32 +125,6 @@ test('ProductVersion helpers: sorts newest-first, formats tags, detects mergeabl
     assert.equal(isVersionMergeable(vStep), false)
     assert.equal(isVersionLDrawEditable(v1), true)
     assert.equal(isVersionLDrawEditable(vStep), false)
-
-    const docA: CustomLDrawDocument = {
-        version: 2,
-        rootName: 'A',
-        parts: [
-            { id: 'p1', name: '3001.dat', color: '4', position: { x: 0, y: 0, z: 0 }, orientation: [1, 0, 0, 0, 1, 0, 0, 0, 1] },
-            { id: 'p2', name: '3005.dat', color: '1', position: { x: 20, y: 0, z: 0 }, orientation: [1, 0, 0, 0, 1, 0, 0, 0, 1] }
-        ],
-        submodels: []
-    }
-    const docB: CustomLDrawDocument = {
-        version: 2,
-        rootName: 'B',
-        parts: [
-            { id: 'p1', name: '3001.dat', color: '14', position: { x: 0, y: 0, z: 0 }, orientation: [1, 0, 0, 0, 1, 0, 0, 0, 1] },
-            { id: 'p3', name: '3068b.dat', color: '15', position: { x: 40, y: 0, z: 0 }, orientation: [1, 0, 0, 0, 1, 0, 0, 0, 1] }
-        ],
-        submodels: []
-    }
-
-    const delta = computeBomDelta(docA, docB)
-    assert.equal(delta.addedCount, 1)
-    assert.equal(delta.removedCount, 1)
-    assert.equal(delta.changedCount, 1)
-    assert.ok(delta.items.includes('+1 2×2 Flat Tile'))
-    assert.ok(delta.items.includes('-1 1×1 Brick'))
 })
 
 test('Calm Version Tree: renders branch-colored badges, aligned SVG nodes, selection state, and zero drawers', () => {
@@ -250,29 +190,64 @@ test('Calm Version Tree: renders branch-colored badges, aligned SVG nodes, selec
     assertNoLegalFooter(emptyHtml)
 })
 
-test('ProductVersionStageToolbar & Panels: renders Edit (not Open), Variants, Compare, Combine, Settings, Download & Panels', () => {
-    const bomDelta: BomDeltaSummary = {
-        loading: false,
-        isLDraw: true,
-        addedCount: 2,
-        removedCount: 1,
-        changedCount: 1,
-        items: ['+2 2×2 Flat Tile', '-1 1×1 Brick'],
-        moreCount: 3
-    }
+test('ProductVersionPane Compare & Merge selection modes: renders banners, A/B & 1/2 badges, and disabled state', () => {
+    const compareOneHtml = renderPane({
+        selectionMode: 'compare',
+        compareIds: ['ver-3'],
+        onCancelMode: () => {}
+    })
+    assert.ok(compareOneHtml.includes('class="version-mode-banner mode-compare"'))
+    assert.ok(compareOneHtml.includes('Model A (v0.3.0) selected'))
+    assert.ok(compareOneHtml.includes('class="version selected compare-a"'))
+    assert.ok(compareOneHtml.includes('class="badge version-pick-badge pick-a">A</span>'))
+    assert.ok(compareOneHtml.includes('version-mode-cancel-btn">Cancel</button>'))
+    assert.equal(compareOneHtml.includes('version-mode-start-btn'), false)
 
+    const compareTwoHtml = renderPane({
+        selectionMode: 'compare',
+        compareIds: ['ver-3', 'ver-2'],
+        onCancelMode: () => {}
+    })
+    assert.ok(compareTwoHtml.includes('Comparing A (v0.3.0) ↔ B (v0.2.0)'))
+    assert.ok(compareTwoHtml.includes('class="version selected compare-a"'))
+    assert.ok(compareTwoHtml.includes('class="version selected compare-b"'))
+    assert.ok(compareTwoHtml.includes('class="badge version-pick-badge pick-a">A</span>'))
+    assert.ok(compareTwoHtml.includes('class="badge version-pick-badge pick-b">B</span>'))
+    assert.ok(compareTwoHtml.includes('version-mode-cancel-btn">Done</button>'))
+    assertNoLegalFooter(compareTwoHtml)
+
+    const versionsWithStep = [
+        ...makeSampleVersions(),
+        makeVersion('ver-step', 1, 0, 0, 1700010800000, [], 'STEP enclosure', 'stp', null)
+    ]
+    const mergeHtml = renderPane({
+        versions: versionsWithStep,
+        selectionMode: 'merge',
+        mergeIds: ['ver-3', 'ver-2'],
+        onCancelMode: () => {},
+        onStartMerge: () => {}
+    })
+    assert.ok(mergeHtml.includes('class="version-mode-banner mode-merge"'))
+    assert.ok(mergeHtml.includes('Ready to combine v0.3.0 + v0.2.0.'))
+    assert.ok(mergeHtml.includes('version-mode-start-btn">Start Merge (v0.3.0 + v0.2.0) →</button>'))
+    assert.ok(mergeHtml.includes('class="version selected merge-picked"'))
+    assert.ok(mergeHtml.includes('class="badge version-pick-badge pick-1">1</span>'))
+    assert.ok(mergeHtml.includes('class="badge version-pick-badge pick-2">2</span>'))
+    assert.ok(mergeHtml.includes('class="version merge-disabled"'))
+    assert.ok(mergeHtml.includes('aria-disabled="true"'))
+    assert.ok(mergeHtml.includes('class="version-merge-unavailable">Not mergeable</span>'))
+    assert.equal(/\bbuild(s)?\b/i.test(mergeHtml), false)
+    assertNoLegalFooter(mergeHtml)
+})
+
+test('ProductVersionStageToolbar (LDraw): renders Edit, Variants button, Compare, Merge, Settings modal button & Download', () => {
     const toolbarHtml = renderStageToolbar({
         activeHue: 180,
-        comparePanelOpen: true,
-        combinePanelOpen: true,
-        versionExtraActions: v => React.createElement(
-            'a',
-            { className: 'version-action-btn', href: `/products/prod-1/versions/${v.versionId}/variants` },
-            React.createElement('span', null, 'Variants')
-        )
+        variantsActive: true,
+        compareActive: true,
+        mergeActive: false
     })
 
-    // Toolbar badge & all 6 actions with Edit instead of Open
     assert.ok(toolbarHtml.includes('class="version-stage-toolbar"'))
     assert.ok(toolbarHtml.includes('class="badge version-stage-badge"'))
     assert.ok(toolbarHtml.includes('background-color:hsl(180, 50%, 50%)'))
@@ -280,50 +255,34 @@ test('ProductVersionStageToolbar & Panels: renders Edit (not Open), Variants, Co
     assert.ok(toolbarHtml.includes('href="/products/prod-1/versions/ver-2/editor"'))
     assert.ok(toolbarHtml.includes('>Edit<'))
     assert.equal(toolbarHtml.includes('>Open<'), false)
-    assert.ok(toolbarHtml.includes('href="/products/prod-1/versions/ver-2/variants"'))
+
+    assert.ok(toolbarHtml.includes('<button type="button" class="version-action-btn selected" title="Mix &amp; match variants in 3D" aria-label="Mix &amp; match variants in 3D" aria-pressed="true"'))
     assert.ok(toolbarHtml.includes('>Variants<'))
+    assert.equal(toolbarHtml.includes('/variants"'), false)
+
+    assert.ok(toolbarHtml.includes('class="version-action-btn selected-compare"'))
     assert.ok(toolbarHtml.includes('>Compare<'))
-    assert.ok(toolbarHtml.includes('>Combine<'))
-    assert.ok(toolbarHtml.includes('href="/products/prod-1/versions/ver-2/settings"'))
+
+    assert.ok(toolbarHtml.includes('>Merge<'))
+    assert.equal(toolbarHtml.includes('>Combine<'), false)
+
+    assert.ok(toolbarHtml.includes('<button type="button" class="version-action-btn subtle" title="Model settings" aria-label="Model settings">'))
     assert.ok(toolbarHtml.includes('>Settings<'))
+    assert.equal(toolbarHtml.includes('/settings"'), false)
+
     assert.ok(toolbarHtml.includes('href="#ver-2.ldraw-model"'))
     assert.ok(toolbarHtml.includes('>Download<'))
     assert.equal(/\bbuild(s)?\b/i.test(toolbarHtml), false)
 
-    const panelsHtml = renderStagePanels({
-        comparePanelOpen: true,
-        combinePanelOpen: true,
-        compareIds: ['ver-2', 'ver-1'],
-        compareActive: true,
-        bomDelta,
-        mergeIds: ['ver-2', 'ver-1']
-    })
-
-    assert.ok(panelsHtml.includes('class="version-stage-panels"'))
-    assert.equal(panelsHtml.includes('version-bottom-bar'), false)
-    assert.equal(/\bbuild(s)?\b/i.test(panelsHtml), false)
-    assert.ok(panelsHtml.includes('A: v0.2.0'))
-    assert.ok(panelsHtml.includes('Swap A ⇄ B'))
-    assert.ok(panelsHtml.includes('3D Split (50% A / 50% B)'))
-    assert.ok(panelsHtml.includes('Parts Delta (A → B):'))
-    assert.ok(panelsHtml.includes('+2 added, -1 removed, ~1 color changed'))
-    assert.ok(panelsHtml.includes('badge added'))
-    assert.ok(panelsHtml.includes('badge removed'))
-    assert.ok(panelsHtml.includes('+3 more'))
-
-    assert.ok(panelsHtml.includes('href="/products/prod-1/versions/ver-2+ver-1/merge"'))
-    assert.ok(panelsHtml.includes('class="button blue fill"'))
-    assert.ok(panelsHtml.includes('Open Combine Workspace (2)'))
-
     assertNoLegalFooter(toolbarHtml)
-    assertNoLegalFooter(panelsHtml)
 })
 
-test('ProductVersionStageToolbar (non-LDraw) & closed Panels: uses View 3D button and omits Combine button', () => {
+test('ProductVersionStageToolbar (non-LDraw): uses View 3D button, omits Variants & Merge, and keeps Settings button', () => {
     const stepVersion = makeVersion('ver-step', 1, 0, 0, 1700010000000, [], 'STEP enclosure', 'stp', null)
     const toolbarHtml = renderStageToolbar({
         activeVersion: stepVersion,
-        versionCount: 1
+        versionCount: 1,
+        mergeableCount: 0
     })
 
     assert.equal(/\bbuild(s)?\b/i.test(toolbarHtml), false)
@@ -331,15 +290,13 @@ test('ProductVersionStageToolbar (non-LDraw) & closed Panels: uses View 3D butto
     assert.ok(toolbarHtml.includes('>View 3D<'))
     assert.equal(toolbarHtml.includes('>Edit<'), false)
     assert.equal(toolbarHtml.includes('>Open<'), false)
+    assert.equal(toolbarHtml.includes('>Variants<'), false)
+    assert.equal(toolbarHtml.includes('>Merge<'), false)
     assert.equal(toolbarHtml.includes('>Combine<'), false)
-    assert.ok(toolbarHtml.includes('href="/products/prod-1/versions/ver-step/settings"'))
+    assert.ok(toolbarHtml.includes('disabled=""'))
+    assert.ok(toolbarHtml.includes('<button type="button" class="version-action-btn subtle" title="Model settings" aria-label="Model settings">'))
+    assert.equal(toolbarHtml.includes('/settings"'), false)
     assert.ok(toolbarHtml.includes('href="#ver-step.stp"'))
 
-    const closedPanelsHtml = renderStagePanels({
-        activeVersion: stepVersion,
-        comparePanelOpen: false,
-        combinePanelOpen: false
-    })
-    assert.equal(closedPanelsHtml, '')
     assertNoLegalFooter(toolbarHtml)
 })

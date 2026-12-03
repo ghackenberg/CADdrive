@@ -46,6 +46,34 @@ div.widget.version_tree > div.version.selected,
 div.widget.version_tree > div.version:hover {
     background-color: rgb(232, 238, 248);
 }
+div.widget.version_tree > div.version.compare-a {
+    background-color: #eff6ff;
+    box-shadow: inset 3px 0 0 #2563eb;
+}
+div.widget.version_tree > div.version.compare-a:hover {
+    background-color: #dbeafe;
+}
+div.widget.version_tree > div.version.compare-b {
+    background-color: #ecfdf5;
+    box-shadow: inset 3px 0 0 #16a34a;
+}
+div.widget.version_tree > div.version.compare-b:hover {
+    background-color: #d1fae5;
+}
+div.widget.version_tree > div.version.merge-picked {
+    background-color: #eef2ff;
+    box-shadow: inset 3px 0 0 #4f46e5;
+}
+div.widget.version_tree > div.version.merge-picked:hover {
+    background-color: #e0e7ff;
+}
+div.widget.version_tree > div.version.merge-disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+div.widget.version_tree > div.version.merge-disabled:hover {
+    background-color: rgb(245, 245, 245);
+}
 div.widget.version_tree > div.version:first-child {
     border-top-left-radius: var(--radius-lg);
     border-top-right-radius: var(--radius-lg);
@@ -121,7 +149,9 @@ div.widget.version_tree > div.version > div.text > div.version-card-header {
 
 div.widget.version_tree > div.version > div.text > div.version-card-header > span.version-number {
     display: inline-flex;
+    flex-wrap: wrap;
     align-items: center;
+    gap: var(--space-sm);
     min-height: 1.5rem;
     white-space: nowrap;
 }
@@ -139,6 +169,48 @@ div.widget.version_tree > div.version > div.text > div.version-card-header > spa
     font-weight: 700;
     color: #ffffff;
     text-shadow: 0 1px 1px rgba(15, 23, 42, 0.28);
+}
+
+div.widget.version_tree > div.version > div.text > div.version-card-header > span.version-number > span.badge.version-pick-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.5rem;
+    height: 1.5rem;
+    line-height: 1;
+    margin: 0;
+    padding: 0 var(--space-sm);
+    border-radius: var(--radius-pill);
+    font-size: var(--font-size-xs);
+    font-weight: 800;
+    color: #ffffff;
+    box-sizing: border-box;
+}
+
+div.widget.version_tree > div.version > div.text > div.version-card-header > span.version-number > span.badge.version-pick-badge.pick-a {
+    background-color: #2563eb;
+}
+
+div.widget.version_tree > div.version > div.text > div.version-card-header > span.version-number > span.badge.version-pick-badge.pick-b {
+    background-color: #16a34a;
+}
+
+div.widget.version_tree > div.version > div.text > div.version-card-header > span.version-number > span.badge.version-pick-badge.pick-1,
+div.widget.version_tree > div.version > div.text > div.version-card-header > span.version-number > span.badge.version-pick-badge.pick-2 {
+    background-color: #4f46e5;
+}
+
+div.widget.version_tree > div.version > div.text > div.version-card-header > span.version-number > span.version-merge-unavailable {
+    display: inline-flex;
+    align-items: center;
+    height: 1.5rem;
+    line-height: 1;
+    padding: 0 var(--space-sm);
+    border-radius: var(--radius-sm);
+    background-color: #e2e8f0;
+    color: #475569;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
 }
 
 div.widget.version_tree > div.version > div.text > div.version-card-body {

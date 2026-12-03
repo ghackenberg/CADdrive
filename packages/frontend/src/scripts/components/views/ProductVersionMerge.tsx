@@ -208,9 +208,10 @@ const LazyObservedBlock: React.FC<LazyObservedCardProps> = ({
 }
 
 export const ProductVersionMergeView: React.FC = () => {
-    const { hash, search } = useLocation()
+    const { hash, pathname, search } = useLocation()
     const { productId, versionId } = useParams<{ productId: string; versionId: string }>()
     const { goBack, push } = useAsyncHistory()
+    const mergeListUrl = `${pathname}${search}`
 
     const initialGuided = React.useMemo(
         () => new URLSearchParams(search).get('guided') !== '0',
@@ -1846,7 +1847,7 @@ export const ProductVersionMergeView: React.FC = () => {
                             setGuidedMode(false)
                             setActiveTab('conflicts')
                             if (hash === '#model') {
-                                void push('')
+                                void push(mergeListUrl)
                             }
                         }}
                     >
@@ -1864,7 +1865,7 @@ export const ProductVersionMergeView: React.FC = () => {
                                 setActiveTab('steps')
                             }
                             if (hash === '#model') {
-                                void push('')
+                                void push(mergeListUrl)
                             }
                         }}
                     >

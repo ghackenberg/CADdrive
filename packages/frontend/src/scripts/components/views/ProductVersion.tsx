@@ -122,8 +122,9 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
     const { push } = useAsyncHistory()
     const { contextUser } = useContext(UserContext)
     const { contextVersion, setContextVersion } = useContext(VersionContext)
-    const { hash } = useLocation()
+    const { pathname, search, hash } = useLocation()
     const { productId } = useParams<{ productId: string }>()
+    const modelListUrl = `${pathname}${search}`
 
     const product = useProduct(productId)
     const members = useMembers(productId)
@@ -362,7 +363,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
         setContextVersion(target)
         setStageMode({ kind: 'compare', ids: [target.versionId] })
         if (hash === '#model' && isMobilePortraitViewport()) {
-            void push('')
+            void push(modelListUrl)
         }
     }
 
@@ -379,7 +380,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
             : (activeVersion && isVersionMergeable(activeVersion) ? activeVersion : undefined)
         setStageMode({ kind: 'merge-pick', ids: candidate ? [candidate.versionId] : [] })
         if (hash === '#model' && isMobilePortraitViewport()) {
-            void push('')
+            void push(modelListUrl)
         }
     }
 
@@ -577,7 +578,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                                 title='Browse model history'
                                 onClick={() => {
                                     if (hash) {
-                                        void push('')
+                                        void push(modelListUrl)
                                     }
                                 }}
                             >

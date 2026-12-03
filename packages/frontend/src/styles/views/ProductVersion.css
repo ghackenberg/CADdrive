@@ -109,7 +109,7 @@ main.view.product-version .version-stage-toolbar {
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-sm);
-    padding: var(--space-sm) var(--space-lg);
+    padding: var(--space-sm);
     background: rgba(255, 255, 255, 0.96);
     border-bottom: 1px solid #cbd5e1;
     min-width: 0;
@@ -139,7 +139,7 @@ main.view.product-version .version-stage-actions {
     align-items: center;
     gap: var(--space-sm);
     min-width: 0;
-    flex: 1 1 auto;
+    flex: 1 1 0%;
 }
 
 main.view.product-version .version-action-btn {
@@ -148,12 +148,12 @@ main.view.product-version .version-action-btn {
     justify-content: center;
     gap: var(--space-sm);
     min-height: 2.25rem;
-    padding: var(--space-sm) var(--space-lg);
+    padding: var(--space-sm);
     border: 1px solid #cbd5e1;
     border-radius: var(--radius-md);
     background-color: #ffffff;
     color: #1e293b;
-    font-size: var(--font-size-md);
+    font-size: var(--font-size-sm);
     font-weight: 600;
     text-decoration: none;
     cursor: pointer;
@@ -225,8 +225,8 @@ main.view.product-version .version-action-btn.selected:hover:not(:disabled) {
 
 main.view.product-version .version-action-btn > svg.editor-icon,
 main.view.product-version .version-action-btn > img {
-    width: 1rem;
-    height: 1rem;
+    width: 0.9rem;
+    height: 0.9rem;
     flex: 0 0 auto;
     padding: 0;
 }
@@ -497,7 +497,7 @@ main.view.product-version .variant-overlay-drawer {
     top: var(--space-lg);
     left: var(--space-lg);
     bottom: var(--space-lg);
-    width: clamp(16.5rem, 30vw, 21rem);
+    width: clamp(15rem, 25vw, 19rem);
     max-width: calc(100% - 2rem);
     z-index: 7;
     display: flex;
@@ -1109,18 +1109,29 @@ main.view.product-version .version-settings-file-name {
     overflow-wrap: anywhere;
 }
 
+main.view.product-version form.version-settings-modal > div > div {
+    width: auto;
+    white-space: normal;
+    box-sizing: border-box;
+}
+
 main.view.product-version .version-settings-danger {
     padding-top: var(--space-lg);
     border-top: 1px solid #fecaca;
     display: flex;
     flex-direction: column;
     gap: var(--space-sm);
+    width: 100%;
+    box-sizing: border-box;
 }
 
 main.view.product-version .version-settings-danger-confirm {
     display: flex;
     flex-direction: column;
     gap: var(--space-sm);
+    width: 100%;
+    box-sizing: border-box;
+    white-space: normal;
     padding: var(--space-lg);
     border: 1px solid #fca5a5;
     border-radius: var(--radius-sm);
@@ -1187,9 +1198,14 @@ main.view.product-version-setting .version-dependent-alert {
     }
 
     main.view.product-version.sidebar.persistent-split:not(.visible) > div.version-stage-pane {
-        flex: 0 0 29dvh;
-        min-height: 185px;
-        max-height: 260px;
+        flex: 0 0 34dvh;
+        min-height: 220px;
+        max-height: 290px;
+    }
+
+    main.view.product-version:not(.visible) .version-split-divider {
+        align-items: flex-start;
+        padding-top: var(--space-lg);
     }
 
     main.view.product-version > div.version-list-pane > div.header > a.button,
@@ -1266,7 +1282,7 @@ main.view.product-version-setting .version-dependent-alert {
         bottom: var(--space-sm);
         width: auto;
         max-width: none;
-        max-height: 56%;
+        max-height: 62%;
     }
 }
 
@@ -1281,26 +1297,23 @@ main.view.product-version-setting .version-dependent-alert {
         text-align: center;
     }
 
-    main.view.product-version:not(.visible) .version-stage-toolbar {
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        scrollbar-width: none;
-        padding: var(--space-sm);
-    }
-
-    main.view.product-version:not(.visible) .version-stage-actions {
-        flex-wrap: nowrap;
-        flex: 0 0 auto;
-    }
-
+    main.view.product-version .version-stage-toolbar,
+    main.view.product-version:not(.visible) .version-stage-toolbar,
     main.view.product-version.visible .version-stage-toolbar {
         flex-wrap: wrap;
         overflow-x: visible;
         padding: var(--space-sm);
     }
 
+    main.view.product-version .version-stage-actions,
+    main.view.product-version:not(.visible) .version-stage-actions,
     main.view.product-version.visible .version-stage-actions {
         flex-wrap: wrap;
+        flex: 1 1 0%;
+    }
+
+    main.view.product-version .variant-preset-pill {
+        padding: var(--space-sm);
     }
 
     main.view.product-version .version-mode-banner {
@@ -1331,16 +1344,24 @@ main.view.product-version-setting .version-dependent-alert {
         gap: var(--space-sm);
     }
 
-    main.view.product-version .version-stage-toolbar {
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        scrollbar-width: none;
+    main.view.product-version .version-stage-toolbar,
+    main.view.product-version:not(.visible) .version-stage-toolbar,
+    main.view.product-version.visible .version-stage-toolbar {
+        flex-wrap: wrap;
+        overflow-x: visible;
         padding: var(--space-sm);
     }
 
-    main.view.product-version .version-stage-actions {
-        flex-wrap: nowrap;
-        flex: 0 0 auto;
+    main.view.product-version .version-stage-actions,
+    main.view.product-version:not(.visible) .version-stage-actions,
+    main.view.product-version.visible .version-stage-actions {
+        flex-wrap: wrap;
+        flex: 1 1 0%;
+    }
+
+    main.view.product-version:not(.visible) .version-split-divider {
+        align-items: center;
+        padding-top: 0;
     }
 
     main.view.product-version .version-action-btn,

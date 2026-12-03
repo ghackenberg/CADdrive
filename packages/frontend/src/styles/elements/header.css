@@ -187,19 +187,53 @@ body:has(main.view.product-version-merge) header.view {
 
     header.view > div.entity {
         padding: var(--space-sm) var(--space-lg);
-        font-size: var(--font-size-xl);
+        font-size: var(--font-size-lg);
         line-height: 1.3;
     }
 
+    header.view.product > div.entity {
+        display: flex;
+        align-items: center;
+        gap: var(--space-sm);
+    }
+
+    header.view.product > div.entity::after {
+        display: none;
+    }
+
+    header.view.product > div.entity > span:first-child {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    header.view.product > div.entity > span:first-child > a {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-sm);
+        max-width: 100%;
+        min-width: 0;
+    }
+
+    header.view.product > div.entity > span:first-child > a > img {
+        flex: 0 0 auto;
+    }
+
+    header.view.product > div.entity > span:first-child > a > span {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
     header.view > div.entity > span.badge {
-        margin-top: var(--space-sm);
-        margin-bottom: var(--space-sm);
+        flex: 0 0 auto;
+        margin: 0;
     }
 
     header.view > div.tabs {
         display: flex;
         flex-wrap: nowrap;
-        gap: var(--space-sm);
+        gap: 0;
+        padding: 0 var(--space-sm);
         white-space: nowrap;
         overflow-x: auto;
         scrollbar-width: none;
@@ -210,8 +244,9 @@ body:has(main.view.product-version-merge) header.view {
     }
 
     header.view > div.tabs > span > a {
-        padding: var(--space-sm) var(--space-lg);
+        padding: var(--space-sm);
         min-height: 44px;
+        font-size: var(--font-size-sm);
         box-sizing: border-box;
         display: inline-flex;
         align-items: center;

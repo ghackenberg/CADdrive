@@ -10,10 +10,12 @@ main.view.product-milestone-issue div.header span.milestone-end-label {
     margin-left: var(--space-sm);
 }
 
-main.view.product-milestone-issue td.assignees img {
+main.view.product-milestone-issue td.assignees img,
+main.view.product-milestone-issue td.assignees .user-avatar {
     margin-left: var(--space-sm);
 }
-main.view.product-milestone-issue td.assignees img:first-child {
+main.view.product-milestone-issue td.assignees img:first-child,
+main.view.product-milestone-issue td.assignees .user-avatar:first-child {
     margin-left: 0;
 }
 

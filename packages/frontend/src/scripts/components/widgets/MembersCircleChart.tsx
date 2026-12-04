@@ -13,8 +13,6 @@ import { useAuthorizedFileUrls, useUsersMap } from '../../hooks/map'
 import { MembersIcon } from '../icons/EditorIcons'
 import { ToolbarButton, ToolbarDropdownItem, ToolbarGroup, ToolbarSelect, ToolbarSeparator } from '../toolbar/Toolbar'
 
-import UserIcon from '/src/images/user.png'
-
 export interface MembersCircleChartProps {
     productId: string
     members: MemberRead[]
@@ -253,7 +251,8 @@ export const MembersCircleChart: React.FC<MembersCircleChartProps> = ({
                             {model.nodes.map(node => {
                                 const avatarRadius = Math.max(8, node.radius - 4)
                                 const clipId = `member-avatar-clip-${sanitizeClipId(productId)}-${sanitizeClipId(node.memberId)}`
-                                const avatarHref = avatarUrls[node.userId] || UserIcon
+                                const avatarHref = avatarUrls[node.userId]
+                                const iconSize = Number((avatarRadius * 1.25).toFixed(1))
                                 const badgeX = Number((node.x + node.radius * 0.72).toFixed(1))
                                 const badgeY = Number((node.y - node.radius * 0.72).toFixed(1))
                                 const isFocused = activeNode?.userId === node.userId
@@ -306,15 +305,42 @@ export const MembersCircleChart: React.FC<MembersCircleChartProps> = ({
                                             strokeDasharray={node.roleVisual.dashArray}
                                         />
 
-                                        <image
-                                            href={avatarHref}
-                                            x={node.x - avatarRadius}
-                                            y={node.y - avatarRadius}
-                                            width={avatarRadius * 2}
-                                            height={avatarRadius * 2}
-                                            preserveAspectRatio='xMidYMid slice'
-                                            clipPath={`url(#${clipId})`}
-                                        />
+                                        {avatarHref ? (
+                                            <image
+                                                href={avatarHref}
+                                                x={node.x - avatarRadius}
+                                                y={node.y - avatarRadius}
+                                                width={avatarRadius * 2}
+                                                height={avatarRadius * 2}
+                                                preserveAspectRatio='xMidYMid slice'
+                                                clipPath={`url(#${clipId})`}
+                                            />
+                                        ) : (
+                                            <g className='member-avatar-placeholder' clipPath={`url(#${clipId})`}>
+                                                <circle
+                                                    cx={node.x}
+                                                    cy={node.y}
+                                                    r={avatarRadius}
+                                                    fill='var(--header-ink, #1f2328)'
+                                                />
+                                                <svg
+                                                    x={Number((node.x - iconSize / 2).toFixed(1))}
+                                                    y={Number((node.y - iconSize / 2).toFixed(1))}
+                                                    width={iconSize}
+                                                    height={iconSize}
+                                                    viewBox='0 0 24 24'
+                                                    fill='none'
+                                                    stroke='#ffffff'
+                                                    strokeWidth={2}
+                                                    strokeLinecap='round'
+                                                    strokeLinejoin='round'
+                                                    aria-hidden='true'
+                                                >
+                                                    <path d='M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2'/>
+                                                    <circle cx='12' cy='7' r='4'/>
+                                                </svg>
+                                            </g>
+                                        )}
 
                                         <circle
                                             cx={badgeX}

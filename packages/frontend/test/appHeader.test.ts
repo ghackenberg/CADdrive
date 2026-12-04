@@ -14,6 +14,7 @@ import { AppHeaderContent } from '../src/scripts/components/layout/AppHeaderCont
 import { AppNavDrawer } from '../src/scripts/components/layout/AppNavDrawer'
 import { ProductNavTabsContent } from '../src/scripts/components/layout/ProductNavTabsContent'
 import { ProfileMenu } from '../src/scripts/components/layout/ProfileMenu'
+import { UserPictureWidget } from '../src/scripts/components/widgets/UserPicture'
 import { buildBreadcrumbs } from '../src/scripts/functions/breadcrumbs'
 
 function makeUser(admin = false): UserRead {
@@ -336,4 +337,36 @@ test('AppNavDrawer marks only the current trail crumb active and keeps product v
     const variantsTrail = (variantsDrawerHtml.match(/<ul class="app-nav-drawer-list app-nav-drawer-trail">([\s\S]*?)<\/ul>/) || [])[1] || ''
     assert.equal((variantsTrail.match(/aria-current="page"/g) || []).length, 1)
     assert.ok(variantsTrail.includes('class="app-nav-drawer-item active is-current-static" aria-current="page"'))
+})
+
+test('AppHeader renders high-contrast UserPictureWidget avatar without gray background or user.png', () => {
+    const user = makeUser(true)
+    const html = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(StaticRouter, { location: '/products' },
+            React.createElement(AppHeaderContent, {
+                pathname: '/products',
+                crumbs: buildBreadcrumbs('/products'),
+                user,
+                renderAvatar: currentUser => React.createElement(UserPictureWidget, {
+                    userId: currentUser.userId,
+                    user: currentUser,
+                    class: 'icon small round'
+                })
+            })
+        )
+    )
+
+    assert.ok(html.includes('class="app-header-avatar"'))
+    assert.ok(html.includes('user-avatar user-avatar-placeholder icon small round'))
+    assert.ok(html.includes('aria-label="Alice Builder"'))
+    assert.ok(html.includes('user-avatar-icon'))
+    assert.equal(html.includes('background-color:gray'), false)
+    assert.equal(html.includes('/src/images/user.png'), false)
+
+    const appHeaderSrc = resolveFrontendSrcFile('scripts', 'components', 'layout', 'AppHeader.tsx')
+    assert.ok(appHeaderSrc.includes('<UserPictureWidget userId={user.userId} user={user} class=\'icon small round\'/>'))
+    assert.equal(appHeaderSrc.includes("background='gray'"), false)
+
+    const appHeaderCss = resolveFrontendSrcFile('styles', 'layout', 'app-header.css')
+    assert.ok(appHeaderCss.includes('.app-header-avatar > .user-avatar.icon'))
 })

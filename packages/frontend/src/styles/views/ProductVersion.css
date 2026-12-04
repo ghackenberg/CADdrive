@@ -65,7 +65,8 @@ main.view.product-version .version-maker > span.user {
     text-overflow: ellipsis;
 }
 
-main.view.product-version .version-maker > img.icon {
+main.view.product-version .version-maker > img.icon,
+main.view.product-version .version-maker > .user-avatar.icon {
     width: 1.2rem;
     height: 1.2rem;
     flex: 0 0 auto;

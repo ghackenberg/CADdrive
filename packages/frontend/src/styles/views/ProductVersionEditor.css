@@ -1058,7 +1058,7 @@ main.view.product-version-editor ul.OperationList li.editor-op-item span.operati
     height: 1.05rem;
 }
 
-main.view.product-version-editor ul.OperationList li.editor-op-item img.user.picture {
+main.view.product-version-editor ul.OperationList li.editor-op-item .user.picture {
     position: absolute;
     right: var(--space-sm);
     top: var(--space-sm);

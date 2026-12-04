@@ -127,6 +127,7 @@
     background-image: linear-gradient(to right, rgba(230, 230, 230, 0), rgba(230, 230, 230, 1));
 }
 
-.widget.product_list > a > div.user > img {
+.widget.product_list > a > div.user > img,
+.widget.product_list > a > div.user > .user-avatar {
     margin-right: var(--space-sm);
 }

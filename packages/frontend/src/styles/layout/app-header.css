@@ -305,11 +305,16 @@ span.app-header-logo-slot:hover {
     flex: 0 0 auto;
 }
 
-.app-header-avatar img {
+.app-header-avatar > img,
+.app-header-avatar > .user-avatar.icon {
     width: 100%;
     height: 100%;
     object-fit: cover;
     display: block;
+}
+
+.app-header-avatar > .user-avatar.user-avatar-placeholder.icon {
+    display: inline-flex;
 }
 
 .app-header-avatar-fallback {

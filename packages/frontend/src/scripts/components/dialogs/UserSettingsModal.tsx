@@ -79,12 +79,14 @@ export const UserSettingsModalContent: React.FC<UserSettingsModalContentProps> =
                     <FormModalReadOnlyNotice reason={!form.canSave ? form.saveDisabledReason : undefined}/>
                     <UserForm
                         userId={userId}
+                        user={user}
                         email={form.email}
                         name={form.name}
                         onNameChange={form.setName}
                         emailNotification={form.emailNotification}
                         onEmailNotificationChange={form.setEmailNotification}
                         picture={form.picture}
+                        previewUrl={form.previewUrl}
                         onPictureChange={form.setPicture}
                         token={form.token}
                         isSelf={form.isSelf}

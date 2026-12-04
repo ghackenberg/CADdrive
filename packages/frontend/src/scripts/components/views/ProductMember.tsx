@@ -24,7 +24,6 @@ import { Column, Table } from '../widgets/Table'
 
 import RightIcon from '/src/images/chart.png'
 import LeftIcon from '/src/images/list.png'
-import MemberIcon from '/src/images/user.png'
 
 export const ProductMemberView = () => {
 
@@ -187,7 +186,7 @@ export const ProductMemberView = () => {
                             { members.length == 0 ? (
                                 <div className='main center'>
                                     <div>
-                                        <img src={MemberIcon}/>
+                                        <MembersIcon className='user-empty-icon' aria-hidden='true'/>
                                         <p>No members found.</p>
                                     </div>
                                 </div>

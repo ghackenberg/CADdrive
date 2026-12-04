@@ -20,7 +20,8 @@ function valid(ids: string[]) {
 // REST entities
 
 function useRestEntites<T extends Entity>(ids: string[], load: () => Promise<T[]>, predicate: Predicate<T> = (() => true), compare: Compare<T> = ((a, b) => a.created - b.created)) {
-    const { contextUser } = React.useContext(UserContext)
+    const userContext = React.useContext(UserContext)
+    const contextUser = userContext?.contextUser
 
     const [value, setValue] = React.useState<T[]>()
 
@@ -42,7 +43,8 @@ function useRestEntites<T extends Entity>(ids: string[], load: () => Promise<T[]
 // MQTT entities
 
 function useMqttEntities<T extends Entity>(ids: string[], initialValue: T[], subscribe: Subscribe<T[]>, predicate: Predicate<T> = (() => true), compare: Compare<T> = ((a, b) => a.created - b.created)) {
-    const { contextUser } = React.useContext(UserContext)
+    const userContext = React.useContext(UserContext)
+    const contextUser = userContext?.contextUser
     
     const [value, setValue] = React.useState(initialValue && initialValue.filter(predicate).sort(compare))
 

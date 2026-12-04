@@ -598,11 +598,13 @@ test('UserForm & UserSettingsModalContent render profile fields, API token, sign
     const formHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(UserForm, {
             userId: 'user-1',
+            user: user1,
             email: user1.email,
             name: user1.name,
             onNameChange: () => {},
             emailNotification: true,
             onEmailNotificationChange: () => {},
+            previewUrl: 'blob:avatar-preview-1',
             onPictureChange: () => {},
             token: 'jwt-secret',
             isSelf: true,
@@ -610,6 +612,9 @@ test('UserForm & UserSettingsModalContent render profile fields, API token, sign
             onSignOut: () => {}
         })
     )
+    assert.ok(formHtml.includes('class="app-modal-avatar-editor"'))
+    assert.ok(formHtml.includes('class="app-modal-avatar-preview"'))
+    assert.ok(formHtml.includes('<img src="blob:avatar-preview-1"'))
     assert.ok(formHtml.includes('API token'))
     assert.ok(formHtml.includes('jwt-secret'))
     assert.ok(formHtml.includes('Sign out'))
@@ -640,8 +645,25 @@ test('UserForm & UserSettingsModalContent render profile fields, API token, sign
         })
     )
     assert.ok(selfModalHtml.includes('User Settings'))
+    assert.ok(selfModalHtml.includes('class="app-modal-avatar-preview"'))
+    assert.ok(selfModalHtml.includes('user-avatar user-avatar-placeholder icon large round'))
     assert.ok(selfModalHtml.includes('>Save<'))
     assert.ok(selfModalHtml.includes('Sign out'))
+    assert.equal(selfModalHtml.includes('/src/images/user.png'), false)
+
+    const userFormSrc = fs.readFileSync(
+        path.join(resolveFrontendRoot(), 'src', 'scripts', 'components', 'forms', 'UserForm.tsx'),
+        'utf8'
+    )
+    assert.ok(userFormSrc.includes('setPicture(undefined)'))
+    assert.ok(userFormSrc.includes('createImagePreviewUrl(picture)'))
+
+    const userModalSrc = fs.readFileSync(
+        path.join(resolveFrontendRoot(), 'src', 'scripts', 'components', 'dialogs', 'UserSettingsModal.tsx'),
+        'utf8'
+    )
+    assert.ok(userModalSrc.includes('user={user}'))
+    assert.ok(userModalSrc.includes('previewUrl={form.previewUrl}'))
 
     const otherModalHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(UserSettingsModalContent, {

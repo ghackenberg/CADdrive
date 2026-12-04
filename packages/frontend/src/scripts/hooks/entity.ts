@@ -18,15 +18,18 @@ function valid(ids: string[]) {
 // Entity
 
 export function useEntity<T extends Entity>(ids: string[], initialValue: T, subscribe: Subscribe<T>) {
-    const { contextUser } = React.useContext(UserContext)
+    const userContext = React.useContext(UserContext)
+    const contextUser = userContext?.contextUser
 
     const [value, setValue] = React.useState(initialValue)
 
     React.useEffect(() => {
         if (valid(ids)) {
+            setValue(initialValue)
             return subscribe(setValue)
         } else {
-            return setValue(undefined)
+            setValue(undefined)
+            return undefined
         }
     }, [contextUser, ...ids])
 

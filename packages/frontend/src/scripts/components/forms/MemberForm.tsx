@@ -232,7 +232,7 @@ export const MemberForm: React.FC<MemberFormProps> = ({
                             {selectedUser ? (
                                 renderUserAvatar
                                     ? renderUserAvatar(selectedUser)
-                                    : <UserPictureWidget userId={selectedUser.userId} class='icon medium round'/>
+                                    : <UserPictureWidget userId={selectedUser.userId} user={selectedUser} class='icon medium round'/>
                             ) : (
                                 <UserPictureWidget userId={memberUserId || ''} class='icon medium round'/>
                             )}
@@ -307,7 +307,7 @@ export const MemberForm: React.FC<MemberFormProps> = ({
                                     >
                                         {renderUserAvatar
                                             ? renderUserAvatar(candidate)
-                                            : <UserPictureWidget userId={candidate.userId} class='icon medium round'/>}
+                                            : <UserPictureWidget userId={candidate.userId} user={candidate} class='icon medium round'/>}
                                         <span className='app-modal-user-option-name'>{candidate.name || candidate.email}</span>
                                     </button>
                                 ))}

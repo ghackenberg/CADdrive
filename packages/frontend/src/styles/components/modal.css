@@ -471,7 +471,8 @@
     min-width: 0;
 }
 
-.app-modal-meta-author img.icon {
+.app-modal-meta-author img.icon,
+.app-modal-meta-author .user-avatar.icon {
     width: 1.25rem;
     height: 1.25rem;
 }
@@ -539,6 +540,26 @@
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--space-sm);
+}
+
+.app-modal-avatar-editor {
+    display: flex;
+    align-items: center;
+    gap: var(--space-lg);
+    flex-wrap: wrap;
+}
+
+.app-modal-avatar-preview {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    border-radius: 50%;
+}
+
+.app-modal-avatar-editor > .app-modal-file-picker {
+    flex: 1 1 12rem;
+    min-width: 0;
 }
 
 .app-modal-file-picker {

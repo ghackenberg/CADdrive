@@ -67,13 +67,18 @@ div.widget.issue_thread > div > div > div.icon > a {
 div.widget.issue_thread > div.self > div > div.icon > a {
     background-color: rgb(225,235,245);
 }
-div.widget.issue_thread > div > div > div.icon > a > img {
+div.widget.issue_thread > div > div > div.icon > a > img,
+div.widget.issue_thread > div > div > div.icon > a > .user-avatar {
     display: block;
 
     width: calc(2.5em - 2px);
     height: calc(2.5em - 2px);
 
     border-radius: 50%;
+}
+div.widget.issue_thread > div > div > div.icon > a > .user-avatar.user-avatar-placeholder,
+div.widget.issue_thread > div > div > div.icon > a > .user-avatar.is-non-member {
+    display: inline-flex;
 }
 div.widget.issue_thread > div > div > div.icon > a > img.pad {
     width: 1em;

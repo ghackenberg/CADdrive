@@ -4,6 +4,7 @@ import { AuthSession, TokenClient, UserClient } from 'productboard-client'
 import { UserRead } from 'productboard-common'
 
 import { ConflictIcon, SignOutIcon } from '../icons/EditorIcons'
+import { UserPictureWidget } from '../widgets/UserPicture'
 
 export interface UseUserFormOptions {
     userId: string
@@ -12,6 +13,19 @@ export interface UseUserFormOptions {
     setContextUser: (user: UserRead | null | undefined) => void
     onSaved: (updatedUser: UserRead) => void
     onSignedOut: () => void
+}
+
+export function createImagePreviewUrl(file?: File): string | undefined {
+    if (!file || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+        return undefined
+    }
+    return URL.createObjectURL(file)
+}
+
+export function revokeImagePreviewUrl(url?: string): void {
+    if (url && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+        URL.revokeObjectURL(url)
+    }
 }
 
 export function useUserForm({
@@ -26,10 +40,28 @@ export function useUserForm({
     const [name, setName] = React.useState(user?.name || '')
     const [emailNotification, setEmailNotification] = React.useState<boolean>(user ? user.emailNotification : true)
     const [picture, setPicture] = React.useState<File>()
+    const [previewUrl, setPreviewUrl] = React.useState<string>()
     const [token, setToken] = React.useState('')
     const [isSaving, setIsSaving] = React.useState(false)
     const [isSigningOut, setIsSigningOut] = React.useState(false)
     const [errorMessage, setErrorMessage] = React.useState<string>()
+
+    const mountedRef = React.useRef(true)
+    React.useEffect(() => () => {
+        mountedRef.current = false
+    }, [])
+
+    React.useEffect(() => {
+        setPicture(undefined)
+    }, [userId])
+
+    React.useEffect(() => {
+        const nextUrl = createImagePreviewUrl(picture)
+        setPreviewUrl(nextUrl)
+        return () => {
+            revokeImagePreviewUrl(nextUrl)
+        }
+    }, [picture])
 
     React.useEffect(() => {
         if (!user) {
@@ -84,10 +116,16 @@ export function useUserForm({
             if (isSelf && contextUser) {
                 setContextUser({ ...contextUser, ...newUser })
             }
+            if (mountedRef.current) {
+                setPicture(undefined)
+                setIsSaving(false)
+            }
             onSaved(newUser)
         } catch (err) {
-            setErrorMessage(err instanceof Error ? err.message : 'Could not save user profile.')
-            setIsSaving(false)
+            if (mountedRef.current) {
+                setErrorMessage(err instanceof Error ? err.message : 'Could not save user profile.')
+                setIsSaving(false)
+            }
         }
     }, [canSave, busy, user, name, userId, emailNotification, picture, isSelf, contextUser, setContextUser, onSaved])
 
@@ -102,8 +140,10 @@ export function useUserForm({
             setContextUser(null)
             onSignedOut()
         } catch (err) {
-            setErrorMessage(err instanceof Error ? err.message : 'Could not sign out.')
-            setIsSigningOut(false)
+            if (mountedRef.current) {
+                setErrorMessage(err instanceof Error ? err.message : 'Could not sign out.')
+                setIsSigningOut(false)
+            }
         }
     }, [isSelf, busy, setContextUser, onSignedOut])
 
@@ -115,6 +155,7 @@ export function useUserForm({
         setEmailNotification,
         picture,
         setPicture,
+        previewUrl,
         token,
         isSelf,
         canSave,
@@ -130,12 +171,14 @@ export function useUserForm({
 
 export interface UserFormProps {
     userId?: string
+    user?: UserRead
     email: string
     name: string
     onNameChange: (value: string) => void
     emailNotification: boolean
     onEmailNotificationChange: (value: boolean) => void
     picture?: File
+    previewUrl?: string
     onPictureChange: (file: File | undefined) => void
     token?: string
     isSelf: boolean
@@ -147,12 +190,15 @@ export interface UserFormProps {
 }
 
 export const UserForm: React.FC<UserFormProps> = ({
+    userId,
+    user,
     email,
     name,
     onNameChange,
     emailNotification,
     onEmailNotificationChange,
     picture,
+    previewUrl,
     onPictureChange,
     token,
     isSelf,
@@ -163,6 +209,28 @@ export const UserForm: React.FC<UserFormProps> = ({
     onSignOut
 }) => {
     const disabled = !canSave || busy
+    const fileInputRef = React.useRef<HTMLInputElement>(null)
+    const [fallbackPreviewUrl, setFallbackPreviewUrl] = React.useState<string>()
+
+    React.useEffect(() => {
+        if (!picture && fileInputRef.current) {
+            fileInputRef.current.value = ''
+        }
+    }, [picture])
+
+    React.useEffect(() => {
+        if (previewUrl !== undefined) {
+            setFallbackPreviewUrl(undefined)
+            return undefined
+        }
+        const nextUrl = createImagePreviewUrl(picture)
+        setFallbackPreviewUrl(nextUrl)
+        return () => {
+            revokeImagePreviewUrl(nextUrl)
+        }
+    }, [picture, previewUrl])
+
+    const effectivePreviewUrl = previewUrl !== undefined ? previewUrl : fallbackPreviewUrl
 
     return (
         <div className='app-modal-fields'>
@@ -196,23 +264,43 @@ export const UserForm: React.FC<UserFormProps> = ({
 
             <div className='app-modal-field'>
                 <label htmlFor='modal-user-picture'>Profile picture</label>
-                <label className={`app-modal-file-picker${disabled ? ' is-disabled' : ''}`}>
-                    <input
-                        id='modal-user-picture'
-                        type='file'
-                        className='app-modal-file-input'
-                        accept='image/jpeg, image/png, image/bmp, image/tiff, image/gif'
-                        disabled={disabled}
-                        onChange={event => {
-                            const file = event.currentTarget.files && event.currentTarget.files[0]
-                            onPictureChange(file || undefined)
-                        }}
-                    />
-                    <span className='app-modal-file-action'>
-                        {picture ? 'Change image...' : 'Choose profile picture...'}
-                    </span>
-                    {picture && <span className='app-modal-file-name'>{picture.name}</span>}
-                </label>
+                <div className='app-modal-avatar-editor'>
+                    <div className='app-modal-avatar-preview'>
+                        <UserPictureWidget
+                            userId={userId || ''}
+                            user={user}
+                            previewUrl={effectivePreviewUrl}
+                            class='icon large round'
+                        />
+                    </div>
+                    <label className={`app-modal-file-picker${disabled ? ' is-disabled' : ''}`}>
+                        <input
+                            ref={fileInputRef}
+                            id='modal-user-picture'
+                            type='file'
+                            className='app-modal-file-input'
+                            accept='image/jpeg, image/png, image/bmp, image/tiff, image/gif'
+                            disabled={disabled}
+                            onChange={event => {
+                                const file = event.currentTarget.files && event.currentTarget.files[0]
+                                onPictureChange(file || undefined)
+                            }}
+                        />
+                        <span className='app-modal-file-action'>
+                            {picture ? 'Change image...' : 'Choose profile picture...'}
+                        </span>
+                        {picture && <span className='app-modal-file-name'>{picture.name}</span>}
+                    </label>
+                    {picture && !disabled && (
+                        <button
+                            type='button'
+                            className='button stroke gray'
+                            onClick={() => onPictureChange(undefined)}
+                        >
+                            Clear
+                        </button>
+                    )}
+                </div>
             </div>
 
             <label className='app-modal-checkbox-row'>

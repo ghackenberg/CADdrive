@@ -72,13 +72,16 @@ main.view > div:nth-child(1) > div.main.center > div {
 
     text-align: center;
 }
-main.view > div:nth-child(1) > div.main.center > div > img {
+main.view > div:nth-child(1) > div.main.center > div > img,
+main.view > div:nth-child(1) > div.main.center > div > svg.user-empty-icon {
     display: block;
 
     margin: var(--space-lg);
 
     width: 5em;
     height: 5em;
+
+    color: var(--ink-muted);
 }
 
 main.view > div:nth-child(1) > div.footer {

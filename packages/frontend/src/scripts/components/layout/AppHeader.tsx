@@ -38,7 +38,7 @@ export const AppHeader: React.FC = () => {
                 setContextUser(null)
             }}
             renderAvatar={user => (
-                <UserPictureWidget userId={user.userId} background='gray' class='icon small round'/>
+                <UserPictureWidget userId={user.userId} user={user} class='icon small round'/>
             )}
         />
     )

@@ -6,9 +6,11 @@ a {
     cursor: pointer;
 }
 
-a > img.icon:first-child {
+a > img.icon:first-child,
+a > .icon:first-child {
     margin-right: var(--space-sm);
 }
-a > img.icon:last-child {
+a > img.icon:last-child,
+a > .icon:last-child {
     margin-right: 0;
 }

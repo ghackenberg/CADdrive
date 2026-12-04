@@ -498,6 +498,13 @@ test('VersionTree collage CSS & stage toolbar CSS: enforces 1:1 square preview t
     assert.ok(/img\.version-variant-collage-img\s*\{[^}]*aspect-ratio:\s*1\s*\/\s*1;/s.test(treeCss))
     assert.ok(/\.version-variant-collage-tile::after\s*\{[^}]*position:\s*absolute;\s*inset:\s*0;/s.test(treeCss))
 
+    // Incomplete grid rows never stretch/span a tile across multiple columns; empty grid cells stay blank
+    assert.equal(/\.version-variant-collage[^{}]*>\s*\.version-variant-collage-tile[^{}]*\{[^}]*grid-column\s*:/s.test(treeCss), false)
+    assert.ok(/\.version-variant-collage\.collage-3\s*>\s*\.version-variant-collage-tile:nth-child\(odd\)::after\b/.test(treeCss))
+    assert.ok(/\.version-variant-collage\.collage-3\s*>\s*\.version-variant-collage-tile:nth-child\(-n\+2\)::after\b/.test(treeCss))
+    assert.ok(/\.version-variant-collage\.collage-many\s*>\s*\.version-variant-collage-tile:nth-child\(3n\+1\):nth-last-child\(-n\+3\)::after\b/.test(treeCss))
+    assert.ok(/\.version-variant-collage-tile\s*>\s*\.version-variant-collage-fallback\s+svg\s*\{[^}]*width:\s*1rem;\s*height:\s*1rem;/s.test(treeCss))
+
     // All collage counts (2, 3, 4, 5+) emit expected grid classes without truncation
     for (const [count, expectedClass] of [[2, 'collage-2'], [3, 'collage-3'], [4, 'collage-4'], [5, 'collage-many']] as const) {
         const names = Array.from({ length: count }, (_, idx) => `variant-${idx + 1}`)

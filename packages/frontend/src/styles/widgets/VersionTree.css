@@ -294,10 +294,6 @@ div.widget.version_tree > div.version > div.model > div.version-variant-collage.
     grid-auto-rows: auto;
 }
 
-div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-3 > .version-variant-collage-tile:last-child {
-    grid-column: 1 / -1;
-}
-
 div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-many {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     grid-auto-rows: auto;
@@ -330,19 +326,12 @@ div.widget.version_tree > div.version > div.model > div.version-variant-collage.
     border-right: 1px solid rgba(15, 23, 42, 0.14);
 }
 
-div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-3 > .version-variant-collage-tile:nth-child(1)::after {
-    border-right: 1px solid rgba(15, 23, 42, 0.14);
-    border-bottom: 1px solid rgba(15, 23, 42, 0.14);
-}
-
-div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-3 > .version-variant-collage-tile:nth-child(2)::after {
-    border-bottom: 1px solid rgba(15, 23, 42, 0.14);
-}
-
+div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-3 > .version-variant-collage-tile:nth-child(odd)::after,
 div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-4 > .version-variant-collage-tile:nth-child(odd)::after {
     border-right: 1px solid rgba(15, 23, 42, 0.14);
 }
 
+div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-3 > .version-variant-collage-tile:nth-child(-n+2)::after,
 div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-4 > .version-variant-collage-tile:nth-child(-n+2)::after {
     border-bottom: 1px solid rgba(15, 23, 42, 0.14);
 }
@@ -354,6 +343,12 @@ div.widget.version_tree > div.version > div.model > div.version-variant-collage.
 
 div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-many > .version-variant-collage-tile:nth-child(3n)::after {
     border-right: none;
+}
+
+div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-many > .version-variant-collage-tile:nth-child(3n+1):nth-last-child(-n+3)::after,
+div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-many > .version-variant-collage-tile:nth-child(3n+2):nth-last-child(-n+2)::after,
+div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-many > .version-variant-collage-tile:nth-child(3n):nth-last-child(1)::after {
+    border-bottom: none;
 }
 
 div.widget.version_tree > div.version > div.model > div.version-variant-collage > .version-variant-collage-tile > img.version-variant-collage-img {
@@ -368,6 +363,11 @@ div.widget.version_tree > div.version > div.model > div.version-variant-collage 
 }
 
 div.widget.version_tree > div.version > div.model > div.version-variant-collage > .version-variant-collage-tile > img.icon {
+    width: 1rem;
+    height: 1rem;
+}
+
+div.widget.version_tree > div.version > div.model > div.version-variant-collage > .version-variant-collage-tile > .version-variant-collage-fallback svg {
     width: 1rem;
     height: 1rem;
 }
@@ -430,6 +430,11 @@ div.widget.version_tree > div.version > div.model > div.version-variant-collage 
         width: 0.85rem;
         height: 0.85rem;
     }
+
+    div.widget.version_tree > div.version > div.model > div.version-variant-collage > .version-variant-collage-tile > .version-variant-collage-fallback svg {
+        width: 0.85rem;
+        height: 0.85rem;
+    }
 }
 
 @media screen and (max-height: 500px) and (orientation: landscape) {
@@ -440,5 +445,15 @@ div.widget.version_tree > div.version > div.model > div.version-variant-collage 
 
     div.widget.version_tree > div.version > div.model.has-variant-collage {
         min-height: 4.5rem;
+    }
+
+    div.widget.version_tree > div.version > div.model > div.version-variant-collage > .version-variant-collage-tile > img.icon {
+        width: 0.85rem;
+        height: 0.85rem;
+    }
+
+    div.widget.version_tree > div.version > div.model > div.version-variant-collage > .version-variant-collage-tile > .version-variant-collage-fallback svg {
+        width: 0.85rem;
+        height: 0.85rem;
     }
 }

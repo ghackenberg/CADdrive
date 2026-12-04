@@ -1,4 +1,11 @@
-import { useHistory } from "react-router"
+import { useHistory } from 'react-router'
+
+export type HistoryTarget = string | {
+    pathname: string
+    search?: string
+    hash?: string
+    state?: unknown
+}
 
 export function useAsyncHistory() {
     const history = useHistory()
@@ -23,23 +30,31 @@ export function useAsyncHistory() {
         })
     }
 
-    async function replace(path: string) {
+    async function replace(target: HistoryTarget) {
         return new Promise<void>(resolve => {
             const unregister = history.listen(() => {
                 unregister()
                 resolve()
             })
-            history.replace(path)
+            if (typeof target === 'string') {
+                history.replace(target)
+            } else {
+                history.replace(target)
+            }
         })
     }
 
-    async function push(path: string) {
+    async function push(target: HistoryTarget) {
         return new Promise<void>(resolve => {
             const unregister = history.listen(() => {
                 unregister()
                 resolve()
             })
-            history.push(path)
+            if (typeof target === 'string') {
+                history.push(target)
+            } else {
+                history.push(target)
+            }
         })
     }
 

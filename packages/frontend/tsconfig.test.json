@@ -9,6 +9,7 @@
         "outDir": "bin-test"
     },
     "include": [
+        "src/scripts/index.d.ts",
         "src/scripts/functions/femOverlay.ts",
         "src/scripts/functions/mergeHelpers.ts",
         "src/scripts/functions/modelFraming.ts",

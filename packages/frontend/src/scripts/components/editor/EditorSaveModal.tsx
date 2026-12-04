@@ -1,7 +1,8 @@
 import * as React from 'react'
 
-import { formatSemVer, SemVer, SemVerBump } from '../../hooks/useEditorOperations'
+import { formatSemVer, SemVer, SemVerBump } from '../../functions/semver'
 import { AbortIcon, ConflictIcon, SaveIcon } from '../icons/EditorIcons'
+import { Modal } from '../modal/Modal'
 
 export interface EditorSaveModalProps {
     isOpen: boolean
@@ -40,30 +41,7 @@ export const EditorSaveModal: React.FC<EditorSaveModalProps> = ({
 }) => {
     const inputRef = React.useRef<HTMLInputElement>(null)
 
-    React.useEffect(() => {
-        if (isOpen) {
-            inputRef.current?.focus()
-        }
-    }, [isOpen])
-
-    React.useEffect(() => {
-        if (!isOpen) {
-            return undefined
-        }
-        const handleKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape' && !isSaving) {
-                onCancel()
-            }
-        }
-        window.addEventListener('keydown', handleKeyDown)
-        return () => window.removeEventListener('keydown', handleKeyDown)
-    }, [isOpen, isSaving, onCancel])
-
-    if (!isOpen) {
-        return null
-    }
-
-    const handleSubmit = (event: React.FormEvent) => {
+    const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault()
         if (!isSaving) {
             void onConfirmSave()
@@ -71,38 +49,49 @@ export const EditorSaveModal: React.FC<EditorSaveModalProps> = ({
     }
 
     return (
-        <div
-            className='save editor-save-backdrop'
-            role='dialog'
-            aria-modal='true'
-            aria-labelledby='editor-save-modal-title'
-            onClick={() => {
-                if (!isSaving) {
-                    onCancel()
-                }
-            }}
+        <Modal
+            open={isOpen}
+            onClose={onCancel}
+            as='form'
+            onSubmit={handleSubmit}
+            variant='dialog'
+            size='md'
+            busy={isSaving}
+            className='editor-save-form'
+            title='Save Snapshot'
+            titleAdornment={<span className='editor-version-preview'>v{formatSemVer(nextSemVer)}</span>}
+            closeLabel='Cancel save snapshot'
+            initialFocusRef={inputRef}
+            footer={
+                <>
+                    <button
+                        type='button'
+                        className='button stroke green editor-icon-btn'
+                        disabled={isSaving}
+                        onClick={onCancel}
+                    >
+                        <AbortIcon/>
+                        <span>Cancel</span>
+                    </button>
+                    <button type='submit' className='button fill green editor-icon-btn' disabled={isSaving}>
+                        <SaveIcon/>
+                        <span>{isSaving ? 'Saving...' : 'Save Snapshot'}</span>
+                    </button>
+                </>
+            }
         >
-            <form
-                className='form editor-save-form'
-                onClick={event => event.stopPropagation()}
-                onSubmit={handleSubmit}
-            >
-                <div className='editor-save-header'>
-                    <h2 id='editor-save-modal-title'>Save Snapshot</h2>
-                    <span className='editor-version-preview'>v{formatSemVer(nextSemVer)}</span>
-                </div>
-
+            <div className='app-modal-fields'>
                 <div className='editor-save-meta'>
                     <span>{baseVersionLabel ? `Based on v${baseVersionLabel}` : 'New idea branch'}</span>
                     <span>{pendingOperationsCount} new change{pendingOperationsCount === 1 ? '' : 's'}</span>
                 </div>
 
-                <div className='text'>
+                <div className='app-modal-field'>
                     <label htmlFor='editor-version-description'>Snapshot name (optional)</label>
                     <input
                         id='editor-version-description'
                         ref={inputRef}
-                        className='button fill lightgray'
+                        className='app-modal-input'
                         placeholder='Describe what you built (e.g. Added wings)...'
                         disabled={isSaving}
                         value={description}
@@ -138,23 +127,7 @@ export const EditorSaveModal: React.FC<EditorSaveModalProps> = ({
                         <span>{errorMessage}</span>
                     </div>
                 )}
-
-                <div className='action'>
-                    <button type='submit' className='button fill green editor-icon-btn' disabled={isSaving}>
-                        <SaveIcon/>
-                        <span>{isSaving ? 'Saving...' : 'Save Snapshot'}</span>
-                    </button>
-                    <button
-                        type='button'
-                        className='button stroke green editor-icon-btn'
-                        disabled={isSaving}
-                        onClick={onCancel}
-                    >
-                        <AbortIcon/>
-                        <span>Cancel</span>
-                    </button>
-                </div>
-            </form>
-        </div>
+            </div>
+        </Modal>
     )
 }

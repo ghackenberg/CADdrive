@@ -1111,8 +1111,7 @@ main.view.product-version-merge .merge-bottom-stepper-label {
     main.view.product-version-merge .merge-chip,
     main.view.product-version-merge .merge-base-toggle,
     main.view.product-version-merge .merge-wizard-pill,
-    main.view.product-version-merge .merge-uvr-details-toggle,
-    main.view.product-version-merge .editor-bump-option {
+    main.view.product-version-merge .merge-uvr-details-toggle {
         min-width: 44px;
         min-height: 44px;
     }

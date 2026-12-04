@@ -1,7 +1,8 @@
 import * as React from 'react'
-import { useLocation, useParams } from 'react-router'
+import { useParams } from 'react-router'
 
 import { ProductNavTabsContent } from './ProductNavTabsContent'
+import { useDisplayLocation } from '../../contexts/DisplayLocation'
 import { useProduct } from '../../hooks/entity'
 import { useNavigationStack } from '../../hooks/navigation'
 
@@ -9,7 +10,7 @@ export { ProductNavTabsContent } from './ProductNavTabsContent'
 export type { ProductNavTabsContentProps } from './ProductNavTabsContent'
 
 export const ProductNavTabs: React.FC = () => {
-    const { pathname } = useLocation()
+    const { pathname } = useDisplayLocation()
     const { productId } = useParams<{ productId: string }>()
     const { navigate } = useNavigationStack()
     const product = useProduct(productId)

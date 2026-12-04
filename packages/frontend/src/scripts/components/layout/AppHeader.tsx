@@ -1,9 +1,9 @@
 import * as React from 'react'
-import { useLocation } from 'react-router'
 
 import { AuthSession } from 'productboard-client'
 
 import { AppHeaderContent } from './AppHeaderContent'
+import { useDisplayLocation } from '../../contexts/DisplayLocation'
 import { UserContext } from '../../contexts/User'
 import { useAsyncHistory } from '../../hooks/history'
 import { useNavigationStack } from '../../hooks/navigation'
@@ -16,7 +16,7 @@ export { AppHeaderContent } from './AppHeaderContent'
 export type { AppHeaderContentProps } from './AppHeaderContent'
 
 export const AppHeader: React.FC = () => {
-    const { pathname } = useLocation()
+    const { pathname } = useDisplayLocation()
     const { contextUser, setContextUser } = React.useContext(UserContext)
     const { crumbs, product } = useBreadcrumbs(pathname)
     const { navigate } = useNavigationStack()

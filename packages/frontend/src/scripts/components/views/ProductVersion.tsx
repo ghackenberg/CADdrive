@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { Redirect, useLocation, useParams } from 'react-router'
+import { Redirect, useParams } from 'react-router'
 import { NavLink } from 'react-router-dom'
 
 import { CacheAPI, FileClient, UvrVersionSummary } from 'productboard-client'
@@ -19,6 +19,7 @@ import {
 } from './ProductVersionContent'
 import { VariantOverlayPanel } from './VariantOverlayPanel'
 import { VersionSettingsModal } from './VersionSettingsModal'
+import { useDisplayLocation } from '../../contexts/DisplayLocation'
 import { UserContext } from '../../contexts/User'
 import { VersionContext } from '../../contexts/Version'
 import { humanizeUvrIdentifier } from '../../functions/plainLabels'
@@ -126,7 +127,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
     const { push } = useAsyncHistory()
     const { contextUser } = useContext(UserContext)
     const { contextVersion, setContextVersion } = useContext(VersionContext)
-    const { pathname, search, hash } = useLocation()
+    const { pathname, search, hash } = useDisplayLocation()
     const { productId } = useParams<{ productId: string }>()
     const modelListUrl = `${pathname}${search}`
 

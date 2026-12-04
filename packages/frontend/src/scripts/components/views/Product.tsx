@@ -1,11 +1,13 @@
 import * as React from 'react'
 import { useEffect, useContext } from 'react'
-import { NavLink, useLocation } from 'react-router-dom'
+import { NavLink } from 'react-router-dom'
 
 import { LoadingView } from './Loading'
+import { useDisplayLocation } from '../../contexts/DisplayLocation'
 import { UserContext } from '../../contexts/User'
 import { VersionContext } from '../../contexts/Version'
 import { useProducts } from '../../hooks/list'
+import { useModalRoute } from '../../hooks/useModalRoute'
 import { LegalFooter } from '../snippets/LegalFooter'
 import { ProductUserName } from '../values/ProductUserName'
 import { ProductUserPicture } from '../values/ProductUserPicture'
@@ -22,7 +24,8 @@ export const ProductView = () => {
 
     // LOCATION
 
-    const { search } = useLocation()
+    const { search } = useDisplayLocation()
+    const { modalLink } = useModalRoute()
 
     // QUERY
 
@@ -43,7 +46,7 @@ export const ProductView = () => {
             <div>
                 <div className='header'>
                     {contextUser ? (
-                        <NavLink to={`/products/new/settings?public=${_public}`} className='button fill green block-when-responsive'>
+                        <NavLink to={modalLink(`/products/new/settings?public=${_public}`)} className='button fill green block-when-responsive'>
                             <strong>New</strong> product
                         </NavLink>
                     ) : (

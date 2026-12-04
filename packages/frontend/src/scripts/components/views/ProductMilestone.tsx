@@ -1,17 +1,21 @@
-import  * as React from 'react'
-import { useContext } from 'react'
-import { Redirect, useLocation, useParams } from 'react-router'
+import * as React from 'react'
+import { useContext, useState } from 'react'
+import { Redirect, useParams } from 'react-router'
 import { NavLink } from 'react-router-dom'
 
 import { MilestoneClient } from 'productboard-client'
 import { MilestoneRead } from 'productboard-common'
 
 import { LoadingView } from './Loading'
+import { useDisplayLocation } from '../../contexts/DisplayLocation'
 import { UserContext } from '../../contexts/User'
 import { formatDateHourMinute } from '../../functions/time'
 import { useProduct } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
 import { useMilestones, useMembers } from '../../hooks/list'
+import { useModalRoute } from '../../hooks/useModalRoute'
+import { DeleteIcon, EditIcon } from '../icons/EditorIcons'
+import { ConfirmDialog } from '../modal/ConfirmDialog'
 import { LegalFooter } from '../snippets/LegalFooter'
 import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
 import { ProductUserPicture } from '../values/ProductUserPicture'
@@ -19,9 +23,8 @@ import { MilestoneProgressWidget } from '../widgets/MilestoneProgress'
 import { ProductView3D } from '../widgets/ProductView3D'
 import { Column, Table } from '../widgets/Table'
 
-import MilestoneIcon from '/src/images/milestone.png'
-import DeleteIcon from '/src/images/delete.png'
 import LeftIcon from '/src/images/list.png'
+import MilestoneIcon from '/src/images/milestone.png'
 import RightIcon from '/src/images/part.png'
 
 export const ProductMilestoneView = () => {
@@ -36,7 +39,8 @@ export const ProductMilestoneView = () => {
 
     // LOCATION
 
-    const { hash } = useLocation()
+    const { hash } = useDisplayLocation()
+    const { modalLink, openModal } = useModalRoute()
 
     // PARAMS
 
@@ -47,14 +51,45 @@ export const ProductMilestoneView = () => {
     const product = useProduct(productId)
     const members = useMembers(productId)
     const milestones = useMilestones(productId)
+
+    // STATES
+
+    const [deleteTarget, setDeleteTarget] = useState<MilestoneRead>()
+    const [deleting, setDeleting] = useState(false)
+    const [deleteError, setDeleteError] = useState<string>()
+
+    const mountedRef = React.useRef(true)
+    React.useEffect(() => () => {
+        mountedRef.current = false
+    }, [])
+
+    const canManage = Boolean(
+        contextUser && members && (
+            contextUser.admin || members.some(member => member.userId === contextUser.userId && member.role === 'manager')
+        )
+    )
    
     // FUNCTIONS
 
-    async function deleteMilestone(event: React.UIEvent, milestone: MilestoneRead) {
-        // TODO handle unmount!
-        event.stopPropagation()
-        if (confirm('Do you really want to delete this milestone?')) {
-            await MilestoneClient.deleteMilestone(productId, milestone.milestoneId) 
+    async function handleConfirmDelete() {
+        if (!deleteTarget || deleting) {
+            return
+        }
+        setDeleting(true)
+        setDeleteError(undefined)
+        try {
+            await MilestoneClient.deleteMilestone(productId, deleteTarget.milestoneId)
+            if (mountedRef.current) {
+                setDeleteTarget(undefined)
+            }
+        } catch (error) {
+            if (mountedRef.current) {
+                setDeleteError(error instanceof Error ? error.message : 'Failed to delete milestone.')
+            }
+        } finally {
+            if (mountedRef.current) {
+                setDeleting(false)
+            }
         }
     }
 
@@ -91,9 +126,35 @@ export const ProductMilestoneView = () => {
             <MilestoneProgressWidget milestone={milestone}/>
         ) },
         { label: '🛠️', class: 'center', content: milestone => (
-            <a onClick={event => deleteMilestone(event, milestone)}>
-                <img src={DeleteIcon} className='icon medium pad'/>
-            </a>
+            canManage ? (
+                <div className='table-row-actions'>
+                    <button
+                        type='button'
+                        className='table-row-action-btn'
+                        title='Edit milestone'
+                        aria-label={`Edit milestone ${milestone.label}`}
+                        onClick={event => {
+                            event.stopPropagation()
+                            openModal(`/products/${productId}/milestones/${milestone.milestoneId}/settings`)
+                        }}
+                    >
+                        <EditIcon size={16}/>
+                    </button>
+                    <button
+                        type='button'
+                        className='table-row-action-btn is-danger'
+                        title='Delete milestone'
+                        aria-label={`Delete milestone ${milestone.label}`}
+                        onClick={event => {
+                            event.stopPropagation()
+                            setDeleteError(undefined)
+                            setDeleteTarget(milestone)
+                        }}
+                    >
+                        <DeleteIcon size={16}/>
+                    </button>
+                </div>
+            ) : null
         ) }
     ]
 
@@ -114,8 +175,8 @@ export const ProductMilestoneView = () => {
                         <div>
                             <div className='header'>
                                 {contextUser ? (
-                                    contextUser.admin || members.filter(member => member.userId == contextUser.userId && member.role == 'manager').length == 1 ? (
-                                        <NavLink to={`/products/${productId}/milestones/new/settings`} className='button fill green'>
+                                    canManage ? (
+                                        <NavLink to={modalLink(`/products/${productId}/milestones/new/settings`)} className='button fill green'>
                                             <strong>New</strong> milestone
                                         </NavLink>
                                     ) : (
@@ -148,6 +209,23 @@ export const ProductMilestoneView = () => {
                         </div>
                     </main>
                     <ProductFooter items={items}/>
+                    <ConfirmDialog
+                        open={Boolean(deleteTarget)}
+                        onClose={() => {
+                            if (!deleting) {
+                                setDeleteTarget(undefined)
+                                setDeleteError(undefined)
+                            }
+                        }}
+                        onConfirm={handleConfirmDelete}
+                        title='Delete milestone?'
+                        subtitle={deleteTarget?.label}
+                        message='This milestone will be deleted. This action cannot be undone.'
+                        confirmLabel={deleting ? 'Deleting...' : 'Delete'}
+                        tone='danger'
+                        busy={deleting}
+                        errorMessage={deleteError}
+                    />
                 </>
             )
         ) : (

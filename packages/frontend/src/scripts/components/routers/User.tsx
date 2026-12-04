@@ -1,13 +1,39 @@
 import * as React from 'react'
 import { Redirect, Route, Switch } from 'react-router'
 
-import { UserSettingView } from '../views/UserSetting'
+import { useDisplayLocation } from '../../contexts/DisplayLocation'
+import {
+    buildModalLinkState,
+    getModalBackgroundPath,
+    parseRouteTarget
+} from '../../functions/routes'
+
+const RedirectToModal: React.FC<{ to: string }> = ({ to }) => {
+    const target = parseRouteTarget(to)
+    return (
+        <Redirect
+            to={{
+                pathname: target.pathname,
+                search: target.search,
+                hash: target.hash,
+                state: buildModalLinkState({ pathname: getModalBackgroundPath(target.pathname) })
+            }}
+            push={false}
+        />
+    )
+}
 
 const UserRouter = () => {
+    const displayLocation = useDisplayLocation()
+
     return (
-        <Switch>
-            <Route path="/users/:userId/settings" component={UserSettingView}/>
-            <Redirect path="/users/:userId" to="/users/:userId/settings" push={false}/>
+        <Switch location={displayLocation}>
+            <Route
+                path="/users/:userId"
+                render={({ match }) => (
+                    <RedirectToModal to={`/users/${match.params['userId']}/settings`}/>
+                )}
+            />
         </Switch>
     )
 }

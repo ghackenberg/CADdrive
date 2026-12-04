@@ -1,10 +1,11 @@
 import * as React from 'react'
-import { useLocation } from 'react-router'
 import { NavLink } from 'react-router-dom'
 
 import { ProductRead, UserRead } from 'productboard-common'
 
+import { useDisplayLocation } from '../../contexts/DisplayLocation'
 import { Crumb } from '../../functions/breadcrumbs'
+import { useModalRoute } from '../../hooks/useModalRoute'
 import {
     IssueIcon,
     MembersIcon,
@@ -36,7 +37,8 @@ export const AppNavDrawer: React.FC<AppNavDrawerProps> = ({
     onSignOut,
     onNavigate
 }) => {
-    const { pathname } = useLocation()
+    const { pathname } = useDisplayLocation()
+    const { modalLink } = useModalRoute()
     const [signingOut, setSigningOut] = React.useState(false)
     const prevPathnameRef = React.useRef(pathname)
 
@@ -202,10 +204,10 @@ export const AppNavDrawer: React.FC<AppNavDrawerProps> = ({
                             </li>
                             <li>
                                 <NavLink
-                                    to={`/products/${product.productId}/settings`}
+                                    to={modalLink(`/products/${product.productId}/settings`)}
                                     className='app-nav-drawer-item'
                                     activeClassName='active'
-                                    onClick={handleLinkClick}
+                                    onClick={onClose}
                                 >
                                     <SettingsIcon size={16} className='app-nav-drawer-icon'/>
                                     <span>Settings</span>
@@ -222,7 +224,7 @@ export const AppNavDrawer: React.FC<AppNavDrawerProps> = ({
                             <>
                                 <li>
                                     <NavLink
-                                        to={`/users/${user.userId}/settings`}
+                                        to={modalLink(`/users/${user.userId}/settings`)}
                                         className='app-nav-drawer-item'
                                         activeClassName='active'
                                         onClick={onClose}

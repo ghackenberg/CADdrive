@@ -28,6 +28,7 @@ export interface UseModalBehaviorOptions {
     open: boolean
     onClose: () => void
     busy?: boolean
+    dismissOnBackdrop?: boolean
     dialogRef: React.RefObject<HTMLElement>
     portalRootRef?: React.RefObject<HTMLElement>
     initialFocusRef?: React.RefObject<HTMLElement>
@@ -37,6 +38,7 @@ export function useModalBehavior({
     open,
     onClose,
     busy = false,
+    dismissOnBackdrop = true,
     dialogRef,
     portalRootRef,
     initialFocusRef
@@ -52,6 +54,9 @@ export function useModalBehavior({
 
     const busyRef = React.useRef(busy)
     busyRef.current = busy
+
+    const dismissOnBackdropRef = React.useRef(dismissOnBackdrop)
+    dismissOnBackdropRef.current = dismissOnBackdrop
 
     const pointerDownOnBackdropRef = React.useRef(false)
 
@@ -182,7 +187,12 @@ export function useModalBehavior({
     }, [])
 
     const handleBackdropPointerUp = React.useCallback((event: React.PointerEvent<HTMLElement>) => {
-        if (pointerDownOnBackdropRef.current && event.target === event.currentTarget && !busyRef.current) {
+        if (
+            dismissOnBackdropRef.current &&
+            pointerDownOnBackdropRef.current &&
+            event.target === event.currentTarget &&
+            !busyRef.current
+        ) {
             onCloseRef.current()
         }
         pointerDownOnBackdropRef.current = false

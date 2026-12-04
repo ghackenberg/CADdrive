@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { useState, useContext, useRef } from 'react'
-import { Redirect, useLocation, useParams } from 'react-router'
+import { Redirect, useParams } from 'react-router'
 import { NavLink } from 'react-router-dom'
 
 import { Object3D } from 'three'
@@ -9,6 +9,7 @@ import { CommentRead, VersionRead } from 'productboard-common'
 
 import { LoadingView } from './Loading'
 import { CommentContext } from '../../contexts/Comment'
+import { useDisplayLocation } from '../../contexts/DisplayLocation'
 import { UserContext } from '../../contexts/User'
 import { VersionContext } from '../../contexts/Version'
 import { Part, collectParts } from '../../functions/markdown'
@@ -17,6 +18,7 @@ import { formatDateHourMinute } from '../../functions/time'
 import { useIssue, useProduct } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
 import { useComments, useMembers, useVersions } from '../../hooks/list'
+import { useModalRoute } from '../../hooks/useModalRoute'
 import { LegalFooter } from '../snippets/LegalFooter'
 import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
 import { MilestoneName } from '../values/MilestoneName'
@@ -45,7 +47,8 @@ export const ProductIssueCommentView = () => {
 
     // LOCATION
 
-    const { hash } = useLocation()
+    const { hash } = useDisplayLocation()
+    const { modalLink } = useModalRoute()
 
     // PARAMS
 
@@ -188,7 +191,7 @@ export const ProductIssueCommentView = () => {
                             <div className='header'>
                                 {contextUser ? (
                                     contextUser.admin || members.filter(member => member.userId == contextUser.userId).length == 1 ? (
-                                        <NavLink to={`/products/${productId}/issues/${issueId}/settings`} className='button fill gray right'>
+                                        <NavLink to={modalLink(`/products/${productId}/issues/${issueId}/settings`)} className='button fill gray right'>
                                             <strong>Edit</strong> issue
                                         </NavLink>
                                     ) : (

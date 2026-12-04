@@ -1,10 +1,11 @@
 import * as React from 'react'
-import { useLocation } from 'react-router'
 import { NavLink } from 'react-router-dom'
 
 import { UserRead } from 'productboard-common'
 
+import { useDisplayLocation } from '../../contexts/DisplayLocation'
 import { MOBILE_MEDIA_QUERY, useMediaQuery } from '../../hooks/useMediaQuery'
+import { useModalRoute } from '../../hooks/useModalRoute'
 import { ChevronDownIcon, MembersIcon, SignOutIcon, UserIcon } from '../icons/EditorIcons'
 import { Modal } from '../modal/Modal'
 
@@ -21,7 +22,8 @@ export const ProfileMenu: React.FC<ProfileMenuProps> = ({
     renderAvatar,
     onBeforeNavigate
 }) => {
-    const { pathname } = useLocation()
+    const { pathname } = useDisplayLocation()
+    const { modalLink } = useModalRoute()
     const isMobile = useMediaQuery(MOBILE_MEDIA_QUERY)
     const [open, setOpen] = React.useState(false)
     const [signingOut, setSigningOut] = React.useState(false)
@@ -106,7 +108,7 @@ export const ProfileMenu: React.FC<ProfileMenuProps> = ({
                 </>
             )}
             <NavLink
-                to={`/users/${user.userId}/settings`}
+                to={modalLink(`/users/${user.userId}/settings`)}
                 role='menuitem'
                 className='app-profile-menu-item'
                 onClick={handleNavigate}

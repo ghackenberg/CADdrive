@@ -6,6 +6,7 @@ import { VersionRead } from 'productboard-common'
 
 import { formatDateHourMinute } from '../../functions/time'
 import { computeColor, computeTree } from '../../functions/tree'
+import { useModalRoute } from '../../hooks/useModalRoute'
 import {
     DownloadIcon,
     EditIcon,
@@ -254,6 +255,7 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
     onCancelMode,
     onStartMerge
 }) => {
+    const { modalLink } = useModalRoute()
     const chronologicalVersions = useMemo(
         () => orderVersionsChronological(versions),
         [versions]
@@ -305,7 +307,7 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
                             <NavLink to={`/products/${productId}/versions/new/editor`} className='button green fill'>
                                 <strong>New</strong> model
                             </NavLink>
-                            <NavLink to={`/products/${productId}/versions/new/settings`} className='button green stroke'>
+                            <NavLink to={modalLink(`/products/${productId}/versions/new/settings`)} className='button green stroke'>
                                 <strong>Upload</strong> model
                             </NavLink>
                         </>

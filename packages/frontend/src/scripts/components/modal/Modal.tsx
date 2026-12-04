@@ -11,10 +11,14 @@ export interface ModalProps {
     open: boolean
     onClose: () => void
     title: React.ReactNode
+    titleAdornment?: React.ReactNode
     subtitle?: React.ReactNode
     variant?: ModalVariant
     size?: ModalSize
+    as?: 'div' | 'form'
+    onSubmit?: React.FormEventHandler<HTMLFormElement>
     busy?: boolean
+    dismissOnBackdrop?: boolean
     portal?: boolean
     className?: string
     closeLabel?: string
@@ -30,10 +34,14 @@ export const Modal: React.FC<ModalProps> = ({
     open,
     onClose,
     title,
+    titleAdornment,
     subtitle,
     variant = 'dialog',
     size = 'md',
+    as = 'div',
+    onSubmit,
     busy = false,
+    dismissOnBackdrop = true,
     portal = true,
     className,
     closeLabel = 'Close',
@@ -43,12 +51,14 @@ export const Modal: React.FC<ModalProps> = ({
     children
 }) => {
     const titleIdRef = React.useRef<string>('')
+    const subtitleIdRef = React.useRef<string>('')
     if (!titleIdRef.current) {
         modalHeadingCounter += 1
         titleIdRef.current = `app-modal-title-${modalHeadingCounter}`
+        subtitleIdRef.current = `app-modal-subtitle-${modalHeadingCounter}`
     }
 
-    const dialogRef = React.useRef<HTMLDivElement>(null)
+    const dialogRef = React.useRef<HTMLElement>(null)
     const portalRootRef = React.useRef<HTMLDivElement | null>(null)
 
     const portalNode = React.useMemo(() => {
@@ -78,6 +88,7 @@ export const Modal: React.FC<ModalProps> = ({
         open,
         onClose,
         busy,
+        dismissOnBackdrop,
         dialogRef,
         portalRootRef,
         initialFocusRef
@@ -94,47 +105,78 @@ export const Modal: React.FC<ModalProps> = ({
         className || ''
     ].filter(Boolean).join(' ')
 
+    const describedBy = !hideHeader && subtitle ? subtitleIdRef.current : undefined
+
+    const innerContent = (
+        <>
+            {hideHeader ? (
+                <h2 id={titleIdRef.current} className='app-modal-sr-only'>{title}</h2>
+            ) : (
+                <div className='app-modal-header'>
+                    <div className='app-modal-heading'>
+                        <div className='app-modal-title-row'>
+                            <h2 id={titleIdRef.current} className='app-modal-title'>{title}</h2>
+                            {titleAdornment}
+                        </div>
+                        {subtitle ? (
+                            <p id={subtitleIdRef.current} className='app-modal-subtitle'>{subtitle}</p>
+                        ) : null}
+                    </div>
+                    <button
+                        type='button'
+                        className='app-modal-close'
+                        aria-label={closeLabel}
+                        title={closeLabel}
+                        disabled={busy}
+                        onClick={() => {
+                            if (!busy) {
+                                onClose()
+                            }
+                        }}
+                    >
+                        <CloseIcon size={18}/>
+                    </button>
+                </div>
+            )}
+            <div className='app-modal-body'>{children}</div>
+            {footer ? <div className='app-modal-footer'>{footer}</div> : null}
+        </>
+    )
+
+    const dialogElement = as === 'form' ? (
+        <form
+            ref={dialogRef as React.RefObject<HTMLFormElement>}
+            role='dialog'
+            aria-modal='true'
+            aria-labelledby={titleIdRef.current}
+            aria-describedby={describedBy}
+            tabIndex={-1}
+            className={modalClasses}
+            onSubmit={onSubmit}
+        >
+            {innerContent}
+        </form>
+    ) : (
+        <div
+            ref={dialogRef as React.RefObject<HTMLDivElement>}
+            role='dialog'
+            aria-modal='true'
+            aria-labelledby={titleIdRef.current}
+            aria-describedby={describedBy}
+            tabIndex={-1}
+            className={modalClasses}
+        >
+            {innerContent}
+        </div>
+    )
+
     const content = (
         <div
             className={`app-modal-backdrop app-modal-backdrop--${variant}`}
             onPointerDown={handleBackdropPointerDown}
             onPointerUp={handleBackdropPointerUp}
         >
-            <div
-                ref={dialogRef}
-                role='dialog'
-                aria-modal='true'
-                aria-labelledby={titleIdRef.current}
-                tabIndex={-1}
-                className={modalClasses}
-            >
-                {hideHeader ? (
-                    <h2 id={titleIdRef.current} className='app-modal-sr-only'>{title}</h2>
-                ) : (
-                    <div className='app-modal-header'>
-                        <div className='app-modal-heading'>
-                            <h2 id={titleIdRef.current} className='app-modal-title'>{title}</h2>
-                            {subtitle ? <p className='app-modal-subtitle'>{subtitle}</p> : null}
-                        </div>
-                        <button
-                            type='button'
-                            className='app-modal-close'
-                            aria-label={closeLabel}
-                            title={closeLabel}
-                            disabled={busy}
-                            onClick={() => {
-                                if (!busy) {
-                                    onClose()
-                                }
-                            }}
-                        >
-                            <CloseIcon size={18}/>
-                        </button>
-                    </div>
-                )}
-                <div className='app-modal-body'>{children}</div>
-                {footer ? <div className='app-modal-footer'>{footer}</div> : null}
-            </div>
+            {dialogElement}
         </div>
     )
 
@@ -144,3 +186,6 @@ export const Modal: React.FC<ModalProps> = ({
 
     return content
 }
+
+export const BaseModal = Modal
+export type BaseModalProps = ModalProps

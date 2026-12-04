@@ -1,11 +1,10 @@
-import { useLocation } from "react-router"
-
 import { useAsyncHistory } from "./history"
+import { useDisplayLocation } from "../contexts/DisplayLocation"
 import { PRODUCTS_4, PRODUCTS_6 } from "../pattern"
 
 export function useNavigationStack() {
 
-    const { pathname, hash } = useLocation()
+    const { pathname, hash } = useDisplayLocation()
     const { go, replace } = useAsyncHistory()
 
     async function navigate(event: React.MouseEvent<HTMLAnchorElement>) {

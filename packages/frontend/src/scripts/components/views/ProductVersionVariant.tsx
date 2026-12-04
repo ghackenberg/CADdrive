@@ -1,9 +1,10 @@
 import * as React from 'react'
-import { useLocation, useParams } from 'react-router'
+import { useParams } from 'react-router'
 
 import { exportUvrToUvl } from 'productboard-ldraw'
 
 import { LoadingView } from './Loading'
+import { useDisplayLocation } from '../../contexts/DisplayLocation'
 import {
     getPlainPartLabel,
     humanizeGlobalConstraintExpr,
@@ -47,7 +48,7 @@ function triggerTextDownload(filename: string, content: string, mimeType: string
 }
 
 export const ProductVersionVariantView: React.FC = () => {
-    const { hash, search } = useLocation()
+    const { hash, search } = useDisplayLocation()
     const { productId, versionId } = useParams<{ productId: string; versionId: string }>()
     const { goBack, push } = useAsyncHistory()
 

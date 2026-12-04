@@ -3,6 +3,7 @@ import { NavLink } from 'react-router-dom'
 
 import { ProductRead } from 'productboard-common'
 
+import { useModalRoute } from '../../hooks/useModalRoute'
 import { IssueIcon, MembersIcon, MilestoneIcon, SettingsIcon, TreeIcon } from '../icons/EditorIcons'
 
 export interface ProductNavTabsContentProps {
@@ -15,8 +16,11 @@ export interface ProductNavTabsContentProps {
 export const ProductNavTabsContent: React.FC<ProductNavTabsContentProps> = ({
     productId,
     product,
+    pathname,
     onNavigate
 }) => {
+    const { modalLink } = useModalRoute()
+
     if (!productId) {
         return null
     }
@@ -76,10 +80,10 @@ export const ProductNavTabsContent: React.FC<ProductNavTabsContentProps> = ({
                     </span>
                 ) : (
                     <NavLink
-                        to={`/products/${productId}/settings`}
-                        onClick={onNavigate}
+                        to={modalLink(`/products/${productId}/settings`)}
                         className='product-nav-tab'
                         activeClassName='active'
+                        isActive={(_, loc) => (pathname || loc.pathname) === `/products/${productId}/settings`}
                     >
                         <SettingsIcon size={16} className='product-nav-tab-icon'/>
                         <span className='product-nav-tab-label'>Settings</span>

@@ -6,16 +6,25 @@ import { CommentRead, IssueRead, MemberRead, MilestoneRead, ProductRead, UserRea
 
 import { AppHeader } from './layout/AppHeader'
 import { isFullscreenWorkbenchPath } from './layout/BorderLayout'
+import { ModalRouter } from './routers/ModalRouter'
 import { LoadingView } from './views/Loading'
 import { MissingView } from './views/Missing'
 import { AuthContext } from '../contexts/Auth'
 import { CommentContext } from '../contexts/Comment'
+import { DisplayLocationContext } from '../contexts/DisplayLocation'
 import { IssueContext } from '../contexts/Issue'
 import { MemberContext } from '../contexts/Member'
 import { MilestoneContext } from '../contexts/Milestone'
 import { ProductContext } from '../contexts/Product'
 import { UserContext } from '../contexts/User'
 import { VersionContext } from '../contexts/Version'
+import {
+    buildModalLinkState,
+    getModalBackgroundPath,
+    isModalRoute,
+    ModalLocationState,
+    resolveModalBackground
+} from '../functions/routes'
 import { useAsyncHistory } from '../hooks/history'
 import { AUTH_0, AUTH_1, PRODUCTS_1, PRODUCTS_2, PRODUCTS_3, PRODUCTS_4, PRODUCTS_5, PRODUCTS_6, USERS_0, USERS_1, USERS_2 } from '../pattern'
 
@@ -24,9 +33,18 @@ const ProductsRouter = React.lazy(() => import('./routers/Products'))
 const UsersRouter = React.lazy(() => import('./routers/Users'))
 
 const Root = () => {
-    
-    const { pathname, search, hash } = useLocation()
+
+    const location = useLocation<ModalLocationState | undefined>()
     const { replace, push } = useAsyncHistory()
+    const modalOpen = isModalRoute(location.pathname)
+    const contentLocation = modalOpen ? resolveModalBackground(location) : location
+    const displayLocation = React.useMemo(() => ({
+        pathname: contentLocation.pathname,
+        search: contentLocation.search || '',
+        hash: contentLocation.hash || '',
+        state: contentLocation.state
+    }), [contentLocation])
+    const pathname = displayLocation.pathname
 
     // STATES
 
@@ -44,10 +62,10 @@ const Root = () => {
     // EFFECTS
 
     React.useEffect(() => {
-        if (initialized && pathname && !pathname.startsWith('/auth') && pathname !== '/') {
-            sessionStorage.setItem('authReturnTo', `${pathname}${search}${hash}`)
+        if (initialized && location.pathname && !location.pathname.startsWith('/auth') && location.pathname !== '/') {
+            sessionStorage.setItem('authReturnTo', `${location.pathname}${location.search}${location.hash}`)
         }
-    }, [initialized, pathname, search, hash])
+    }, [initialized, location.pathname, location.search, location.hash])
 
     React.useEffect(() => {
         return AuthSession.onSessionChanged(user => {
@@ -64,15 +82,17 @@ const Root = () => {
         if (contextUser === undefined) return
         if (initialized) return
 
-        const path = pathname
-        
+        const path = location.pathname
+        const search = location.search
+        const hash = location.hash
+
         const auth1 = AUTH_1.exec(path)
         const auth0 = AUTH_0.exec(path)
-        
+
         const users2 = USERS_2.exec(path)
         const users1 = USERS_1.exec(path)
         const users0 = USERS_0.exec(path)
-        
+
         const products6 = PRODUCTS_6.exec(path)
         const products5 = PRODUCTS_5.exec(path)
         const products4 = PRODUCTS_4.exec(path)
@@ -89,9 +109,22 @@ const Root = () => {
                 then(() => push('/auth')).
                 then(() => setInitialized(true))
         } else if (users2) {
-            replace('/products').
-                then(() => push(`/users/${users2[1]}/${users2[2]}`)).
-                then(() => setInitialized(true))
+            if (users2[2] === 'settings') {
+                const modalPath = `/users/${users2[1]}/settings`
+                const bgPath = getModalBackgroundPath(modalPath)
+                replace(bgPath).
+                    then(() => push({
+                        pathname: modalPath,
+                        search,
+                        hash,
+                        state: buildModalLinkState({ pathname: bgPath })
+                    })).
+                    then(() => setInitialized(true))
+            } else {
+                replace('/products').
+                    then(() => push(`/users/${users2[1]}/${users2[2]}`)).
+                    then(() => setInitialized(true))
+            }
         } else if (users1) {
             replace('/products').
                 then(() => push(`/users/${users1[1]}`)).
@@ -101,13 +134,32 @@ const Root = () => {
                 then(() => push('/users')).
                 then(() => setInitialized(true))
         } else if (products6) {
-            if (products6[4] == 'issues' && products6[5] != 'new' && products6[6] == 'settings') {
-                replace('/products').
-                    then(() => push(`/products/${products6[1]}/${products6[2]}`)).
-                    then(() => push(`/products/${products6[1]}/${products6[2]}/${products6[3]}/${products6[4]}`)).
-                    then(() => push(`/products/${products6[1]}/${products6[2]}/${products6[3]}/${products6[4]}/${products6[5]}/comments`)).
-                    then(() => push(`/products/${products6[1]}/${products6[2]}/${products6[3]}/${products6[4]}/${products6[5]}/${products6[6]}${search}${hash}`)).
-                    then(() => setInitialized(true))
+            if (products6[4] == 'issues' && products6[6] == 'settings') {
+                const bgPath = getModalBackgroundPath(path)
+                if (products6[5] != 'new') {
+                    replace('/products').
+                        then(() => push(`/products/${products6[1]}/${products6[2]}`)).
+                        then(() => push(`/products/${products6[1]}/${products6[2]}/${products6[3]}/${products6[4]}`)).
+                        then(() => push(bgPath)).
+                        then(() => push({
+                            pathname: path,
+                            search,
+                            hash,
+                            state: buildModalLinkState({ pathname: bgPath })
+                        })).
+                        then(() => setInitialized(true))
+                } else {
+                    replace('/products').
+                        then(() => push(`/products/${products6[1]}/${products6[2]}`)).
+                        then(() => push(bgPath)).
+                        then(() => push({
+                            pathname: path,
+                            search,
+                            hash,
+                            state: buildModalLinkState({ pathname: bgPath })
+                        })).
+                        then(() => setInitialized(true))
+                }
             } else {
                 replace('/products').
                     then(() => push(`/products/${products6[1]}/${products6[2]}`)).
@@ -122,12 +174,31 @@ const Root = () => {
                 then(() => push(`/products/${products5[1]}/${products5[2]}/${products5[3]}/${products5[4]}/${products5[5]}${search}${hash}`)).
                 then(() => setInitialized(true))
         } else if (products4) {
-            if (products4[2] == 'issues' && products4[3] != 'new' && products4[4] == 'settings') {
-                replace('/products').
-                    then(() => push(`/products/${products4[1]}/${products4[2]}`)).
-                    then(() => push(`/products/${products4[1]}/${products4[2]}/${products4[3]}/comments`)).
-                    then(() => push(`/products/${products4[1]}/${products4[2]}/${products4[3]}/${products4[4]}${search}${hash}`)).
-                    then(() => setInitialized(true))
+            if (isModalRoute(path)) {
+                const bgPath = getModalBackgroundPath(path)
+                const tabPath = `/products/${products4[1]}/${products4[2]}`
+                if (bgPath !== tabPath) {
+                    replace('/products').
+                        then(() => push(tabPath)).
+                        then(() => push(bgPath)).
+                        then(() => push({
+                            pathname: path,
+                            search,
+                            hash,
+                            state: buildModalLinkState({ pathname: bgPath })
+                        })).
+                        then(() => setInitialized(true))
+                } else {
+                    replace('/products').
+                        then(() => push(bgPath)).
+                        then(() => push({
+                            pathname: path,
+                            search,
+                            hash,
+                            state: buildModalLinkState({ pathname: bgPath })
+                        })).
+                        then(() => setInitialized(true))
+                }
             } else {
                 replace('/products').
                     then(() => push(`/products/${products4[1]}/${products4[2]}`)).
@@ -140,9 +211,33 @@ const Root = () => {
                 then(() => push(`/products/${products3[1]}/${products3[2]}/${products3[3]}${search}${hash}`)).
                 then(() => setInitialized(true))
         } else if (products2) {
-            replace('/products').
-                then(() => push(`/products/${products2[1]}/${products2[2]}${search}${hash}`)).
-                then(() => setInitialized(true))
+            if (isModalRoute(path)) {
+                const bgPath = getModalBackgroundPath(path)
+                if (products2[1] === 'new') {
+                    replace(bgPath).
+                        then(() => push({
+                            pathname: path,
+                            search,
+                            hash,
+                            state: buildModalLinkState({ pathname: bgPath })
+                        })).
+                        then(() => setInitialized(true))
+                } else {
+                    replace('/products').
+                        then(() => push(bgPath)).
+                        then(() => push({
+                            pathname: path,
+                            search,
+                            hash,
+                            state: buildModalLinkState({ pathname: bgPath })
+                        })).
+                        then(() => setInitialized(true))
+                }
+            } else {
+                replace('/products').
+                    then(() => push(`/products/${products2[1]}/${products2[2]}${search}${hash}`)).
+                    then(() => setInitialized(true))
+            }
         } else if (products1) {
             replace('/products').
                 then(() => push(`/products/${products1[1]}${search}${hash}`)).
@@ -154,7 +249,7 @@ const Root = () => {
     }, [contextUser])
 
     // FUNCTIONS
-    
+
     function intercept(newContextUser: UserRead) {
         if (contextUser && newContextUser) {
             if (contextUser.userId != newContextUser.userId) {
@@ -185,20 +280,23 @@ const Root = () => {
                             <IssueContext.Provider value={{ contextIssue, setContextIssue }}>
                                 <CommentContext.Provider value={{ contextComment, setContextComment }}>
                                     <MilestoneContext.Provider value={{ contextMilestone, setContextMilestone }}>
-                                        {!isFullscreenWorkbenchPath(pathname) && <AppHeader/>}
-                                        {initialized ? (
-                                            <React.Suspense fallback={<LoadingView/>}>
-                                                <Switch>
-                                                    <Route path="/auth" component={AuthRouter}/>
-                                                    <Route path="/users" component={UsersRouter}/>
-                                                    <Route path="/products" component={ProductsRouter}/>
-                                                    <Redirect path="/" exact to="/products" push={false}/>
-                                                    <Route component={MissingView}/>
-                                                </Switch>
-                                            </React.Suspense>
-                                        ) : (
-                                            <LoadingView/>
-                                        )}
+                                        <DisplayLocationContext.Provider value={displayLocation}>
+                                            {!isFullscreenWorkbenchPath(pathname) && <AppHeader/>}
+                                            {initialized ? (
+                                                <React.Suspense fallback={<LoadingView/>}>
+                                                    <Switch location={displayLocation}>
+                                                        <Route path="/auth" component={AuthRouter}/>
+                                                        <Route path="/users" component={UsersRouter}/>
+                                                        <Route path="/products" component={ProductsRouter}/>
+                                                        <Redirect path="/" exact to="/products" push={false}/>
+                                                        <Route component={MissingView}/>
+                                                    </Switch>
+                                                </React.Suspense>
+                                            ) : (
+                                                <LoadingView/>
+                                            )}
+                                            {initialized && modalOpen && <ModalRouter/>}
+                                        </DisplayLocationContext.Provider>
                                     </MilestoneContext.Provider>
                                 </CommentContext.Provider>
                             </IssueContext.Provider>

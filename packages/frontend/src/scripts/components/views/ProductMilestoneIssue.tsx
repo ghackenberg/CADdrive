@@ -1,12 +1,13 @@
-import  * as React from 'react'
+import * as React from 'react'
 import { useState, useEffect, useContext } from 'react'
-import { Redirect, useLocation, useParams } from 'react-router'
+import { Redirect, useParams } from 'react-router'
 import { NavLink } from 'react-router-dom'
 
 import { CommentClient } from 'productboard-client'
 import { IssueRead } from 'productboard-common'
 
 import { LoadingView } from './Loading'
+import { useDisplayLocation } from '../../contexts/DisplayLocation'
 import { UserContext } from '../../contexts/User'
 import { calculateActual } from '../../functions/burndown'
 import { formatDateHourMinute } from '../../functions/time'
@@ -14,7 +15,10 @@ import { useMilestone, useProduct } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
 import { useMembers, useIssues } from '../../hooks/list'
 import { useIssuesComments } from '../../hooks/map'
+import { useModalRoute } from '../../hooks/useModalRoute'
 import { PartCount } from '../counts/Parts'
+import { CheckIcon, EditIcon, RotateIcon } from '../icons/EditorIcons'
+import { ConfirmDialog } from '../modal/ConfirmDialog'
 import { LegalFooter } from '../snippets/LegalFooter'
 import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
 import { ProductUserName } from '../values/ProductUserName'
@@ -22,11 +26,9 @@ import { ProductUserPicture } from '../values/ProductUserPicture'
 import { BurndownChartWidget } from '../widgets/BurndownChart'
 import { Column, Table } from '../widgets/Table'
 
-import IssueIcon from '/src/images/issue.png'
-import CloseIcon from '/src/images/close.png'
-import LeftIcon from '/src/images/list.png'
-import ReopenIcon from '/src/images/reopen.png'
 import RightIcon from '/src/images/chart.png'
+import IssueIcon from '/src/images/issue.png'
+import LeftIcon from '/src/images/list.png'
 
 export const ProductMilestoneIssueView = () => {
 
@@ -40,7 +42,8 @@ export const ProductMilestoneIssueView = () => {
 
     // LOCATION
 
-    const { hash, search } = useLocation()
+    const { hash, search } = useDisplayLocation()
+    const { modalLink, openModal } = useModalRoute()
 
     // PARAMS
 
@@ -68,6 +71,25 @@ export const ProductMilestoneIssueView = () => {
     // - Computations
     const [total, setTotalIssueCount] = useState(initialTotal)
     const [actual, setActualBurndown] = useState(initialActual)
+    const [toggleTarget, setToggleTarget] = useState<{ issue: IssueRead; action: 'close' | 'reopen' }>()
+    const [toggling, setToggling] = useState(false)
+    const [toggleError, setToggleError] = useState<string>()
+
+    const mountedRef = React.useRef(true)
+    React.useEffect(() => () => {
+        mountedRef.current = false
+    }, [])
+
+    const canManage = Boolean(
+        contextUser && members && (
+            contextUser.admin || members.some(member => member.userId === contextUser.userId && member.role === 'manager')
+        )
+    )
+    const canEditIssue = Boolean(
+        contextUser && members && (
+            contextUser.admin || members.some(member => member.userId === contextUser.userId)
+        )
+    )
 
     // EFFECTS
 
@@ -104,17 +126,28 @@ export const ProductMilestoneIssueView = () => {
 
     // FUNCTIONS
 
-    async function closeIssue(event: React.MouseEvent<HTMLAnchorElement>, issue: IssueRead) {
-        event.stopPropagation()
-        if (confirm('Do you really want to close this issue without comment?')) {
-            await CommentClient.addComment(productId, issue.issueId, { action: 'close', text: '' })
+    async function handleConfirmToggle() {
+        if (!toggleTarget || toggling) {
+            return
         }
-    }
-
-    async function reopenIssue(event: React.MouseEvent<HTMLAnchorElement>, issue: IssueRead) {
-        event.stopPropagation()
-        if (confirm('Do you really want to re-open this issue without comment?')) {
-            await CommentClient.addComment(productId, issue.issueId, { action: 'reopen', text: '' })
+        setToggling(true)
+        setToggleError(undefined)
+        try {
+            await CommentClient.addComment(productId, toggleTarget.issue.issueId, {
+                action: toggleTarget.action,
+                text: ''
+            })
+            if (mountedRef.current) {
+                setToggleTarget(undefined)
+            }
+        } catch (error) {
+            if (mountedRef.current) {
+                setToggleError(error instanceof Error ? error.message : 'Failed to update issue status.')
+            }
+        } finally {
+            if (mountedRef.current) {
+                setToggling(false)
+            }
         }
     }
 
@@ -154,15 +187,51 @@ export const ProductMilestoneIssueView = () => {
             </span>
         ) },
         { label: '🛠️', class: 'center', content: issue => (
-            issue.state == 'open' ? (
-                <a onClick={event => closeIssue(event, issue)} title='Close issue'>
-                    <img src={CloseIcon} className='icon medium pad'/>
-                </a>
-            ) : (
-                <a onClick={event => reopenIssue(event, issue)} title='Re-open issue'>
-                    <img src={ReopenIcon} className='icon medium pad'/>
-                </a>
-            )
+            canEditIssue ? (
+                <div className='table-row-actions'>
+                    <button
+                        type='button'
+                        className='table-row-action-btn'
+                        title='Edit issue'
+                        aria-label={`Edit issue #${issue.number}`}
+                        onClick={event => {
+                            event.stopPropagation()
+                            openModal(`/products/${productId}/milestones/${milestoneId}/issues/${issue.issueId}/settings`)
+                        }}
+                    >
+                        <EditIcon size={16}/>
+                    </button>
+                    {issue.state == 'open' ? (
+                        <button
+                            type='button'
+                            className='table-row-action-btn'
+                            title='Close issue'
+                            aria-label={`Close issue #${issue.number}`}
+                            onClick={event => {
+                                event.stopPropagation()
+                                setToggleError(undefined)
+                                setToggleTarget({ issue, action: 'close' })
+                            }}
+                        >
+                            <CheckIcon size={16}/>
+                        </button>
+                    ) : (
+                        <button
+                            type='button'
+                            className='table-row-action-btn'
+                            title='Re-open issue'
+                            aria-label={`Re-open issue #${issue.number}`}
+                            onClick={event => {
+                                event.stopPropagation()
+                                setToggleError(undefined)
+                                setToggleTarget({ issue, action: 'reopen' })
+                            }}
+                        >
+                            <RotateIcon size={16}/>
+                        </button>
+                    )}
+                </div>
+            ) : null
         ) }
     ]
 
@@ -183,8 +252,8 @@ export const ProductMilestoneIssueView = () => {
                         <div>
                             <div className='header'>
                                 {contextUser ? (
-                                    contextUser.admin || members.filter(member => member.userId == contextUser.userId && member.role == 'manager').length == 1 ? (
-                                        <NavLink to={`/products/${productId}/milestones/${milestoneId}/settings`} className='button fill gray right'>
+                                    canManage ? (
+                                        <NavLink to={modalLink(`/products/${productId}/milestones/${milestoneId}/settings`)} className='button fill gray right'>
                                             <strong>Edit</strong> milestone
                                         </NavLink>
                                     ) : (
@@ -218,8 +287,8 @@ export const ProductMilestoneIssueView = () => {
                                     </span>
                                 </p>
                                 {contextUser ? (
-                                    contextUser.admin || members.filter(member => member.userId == contextUser.userId).length == 1 ? (
-                                        <NavLink to={`/products/${productId}/milestones/${milestoneId}/issues/new/settings`} className='button fill green block-when-responsive'>
+                                    canEditIssue ? (
+                                        <NavLink to={modalLink(`/products/${productId}/milestones/${milestoneId}/issues/new/settings`)} className='button fill green block-when-responsive'>
                                             <strong>New</strong> issue
                                         </NavLink>
                                     ) : (
@@ -258,6 +327,27 @@ export const ProductMilestoneIssueView = () => {
                         </div>
                     </main>                            
                     <ProductFooter items={items}/>
+                    <ConfirmDialog
+                        open={Boolean(toggleTarget)}
+                        onClose={() => {
+                            if (!toggling) {
+                                setToggleTarget(undefined)
+                                setToggleError(undefined)
+                            }
+                        }}
+                        onConfirm={handleConfirmToggle}
+                        title={toggleTarget?.action === 'close' ? 'Close issue?' : 'Re-open issue?'}
+                        subtitle={toggleTarget ? `#${toggleTarget.issue.number} · ${toggleTarget.issue.label}` : undefined}
+                        message={toggleTarget?.action === 'close'
+                            ? 'Close this issue without adding a comment?'
+                            : 'Re-open this issue without adding a comment?'}
+                        confirmLabel={toggling
+                            ? 'Updating...'
+                            : (toggleTarget?.action === 'close' ? 'Close issue' : 'Re-open issue')}
+                        tone='primary'
+                        busy={toggling}
+                        errorMessage={toggleError}
+                    />
                 </>
             )
         ) : (

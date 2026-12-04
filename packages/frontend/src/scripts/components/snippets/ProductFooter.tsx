@@ -1,6 +1,6 @@
 import * as React from 'react'
-import { useLocation } from 'react-router'
 
+import { useDisplayLocation } from '../../contexts/DisplayLocation'
 import { useAsyncHistory } from '../../hooks/history'
 
 export type ProductFooterItem = {
@@ -17,7 +17,7 @@ export const ProductFooter = (props: { items: ProductFooterItem[] }) => {
 
     // LOCATION
 
-    const { hash } = useLocation()
+    const { hash } = useDisplayLocation()
 
     // CONSTANTS
 

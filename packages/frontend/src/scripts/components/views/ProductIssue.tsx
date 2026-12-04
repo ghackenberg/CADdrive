@@ -1,17 +1,21 @@
-import  * as React from 'react'
+import * as React from 'react'
 import { useState, useContext } from 'react'
-import { Redirect, useLocation, useParams } from 'react-router'
+import { Redirect, useParams } from 'react-router'
 import { NavLink } from 'react-router-dom'
 
 import { IssueClient } from 'productboard-client'
 import { IssueRead } from 'productboard-common'
 
 import { LoadingView } from './Loading'
+import { useDisplayLocation } from '../../contexts/DisplayLocation'
 import { UserContext } from '../../contexts/User'
 import { useProduct } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
 import { useIssues, useMembers } from '../../hooks/list'
+import { useModalRoute } from '../../hooks/useModalRoute'
 import { PartCount } from '../counts/Parts'
+import { DeleteIcon, EditIcon } from '../icons/EditorIcons'
+import { ConfirmDialog } from '../modal/ConfirmDialog'
 import { LegalFooter } from '../snippets/LegalFooter'
 import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
 import { MilestoneName } from '../values/MilestoneName'
@@ -20,7 +24,6 @@ import { ProductView3D } from '../widgets/ProductView3D'
 import { Column, Table } from '../widgets/Table'
 
 import IssueIcon from '/src/images/issue.png'
-import DeleteIcon from '/src/images/delete.png'
 import LeftIcon from '/src/images/list.png'
 import RightIcon from '/src/images/part.png'
 
@@ -36,7 +39,8 @@ export const ProductIssueView = () => {
 
     // LOCATION
 
-    const { hash, search } = useLocation()
+    const { hash, search } = useDisplayLocation()
+    const { modalLink, openModal } = useModalRoute()
 
     // PARAMS
 
@@ -56,6 +60,20 @@ export const ProductIssueView = () => {
     
     // - Interactions
     const [hovered, setHovered] = useState<IssueRead>()
+    const [deleteTarget, setDeleteTarget] = useState<IssueRead>()
+    const [deleting, setDeleting] = useState(false)
+    const [deleteError, setDeleteError] = useState<string>()
+
+    const mountedRef = React.useRef(true)
+    React.useEffect(() => () => {
+        mountedRef.current = false
+    }, [])
+
+    const canEdit = Boolean(
+        contextUser && members && (
+            contextUser.admin || members.some(member => member.userId === contextUser.userId)
+        )
+    )
 
     // FUNCTIONS
 
@@ -77,11 +95,25 @@ export const ProductIssueView = () => {
         }, 0)
     }
 
-    async function deleteIssue(event: React.UIEvent, issue: IssueRead) {
-        // TODO handle unmount!
-        event.stopPropagation()
-        if (confirm('Do you really want to delete this issue?')) {
-            await IssueClient.deleteIssue(productId, issue.issueId)    
+    async function handleConfirmDelete() {
+        if (!deleteTarget || deleting) {
+            return
+        }
+        setDeleting(true)
+        setDeleteError(undefined)
+        try {
+            await IssueClient.deleteIssue(productId, deleteTarget.issueId)
+            if (mountedRef.current) {
+                setDeleteTarget(undefined)
+            }
+        } catch (error) {
+            if (mountedRef.current) {
+                setDeleteError(error instanceof Error ? error.message : 'Failed to delete issue.')
+            }
+        } finally {
+            if (mountedRef.current) {
+                setDeleting(false)
+            }
         }
     }
 
@@ -126,9 +158,35 @@ export const ProductIssueView = () => {
             </span>
         ) },
         { label: '🛠️', class: 'center', content: issue => (
-            <a onClick={event => deleteIssue(event, issue)}>
-                <img src={DeleteIcon} className='icon medium pad'/>
-            </a>
+            canEdit ? (
+                <div className='table-row-actions'>
+                    <button
+                        type='button'
+                        className='table-row-action-btn'
+                        title='Edit issue'
+                        aria-label={`Edit issue #${issue.number}`}
+                        onClick={event => {
+                            event.stopPropagation()
+                            openModal(`/products/${productId}/issues/${issue.issueId}/settings`)
+                        }}
+                    >
+                        <EditIcon size={16}/>
+                    </button>
+                    <button
+                        type='button'
+                        className='table-row-action-btn is-danger'
+                        title='Delete issue'
+                        aria-label={`Delete issue #${issue.number}`}
+                        onClick={event => {
+                            event.stopPropagation()
+                            setDeleteError(undefined)
+                            setDeleteTarget(issue)
+                        }}
+                    >
+                        <DeleteIcon size={16}/>
+                    </button>
+                </div>
+            ) : null
         ) }
     ]
 
@@ -149,8 +207,8 @@ export const ProductIssueView = () => {
                         <div>
                             <div className='header'>
                                 {contextUser ? (
-                                    contextUser.admin || members.filter(member => member.userId == contextUser.userId).length == 1 ? (
-                                        <NavLink to={`/products/${productId}/issues/new/settings`} className='button fill green button block-when-responsive'>
+                                    canEdit ? (
+                                        <NavLink to={modalLink(`/products/${productId}/issues/new/settings`)} className='button fill green button block-when-responsive'>
                                             <strong>New</strong> issue
                                         </NavLink>
                                     ) : (
@@ -189,6 +247,23 @@ export const ProductIssueView = () => {
                         </div>
                     </main>
                     <ProductFooter items={items}/>
+                    <ConfirmDialog
+                        open={Boolean(deleteTarget)}
+                        onClose={() => {
+                            if (!deleting) {
+                                setDeleteTarget(undefined)
+                                setDeleteError(undefined)
+                            }
+                        }}
+                        onConfirm={handleConfirmDelete}
+                        title='Delete issue?'
+                        subtitle={deleteTarget ? `#${deleteTarget.number} · ${deleteTarget.label}` : undefined}
+                        message='This issue and its comments will be deleted. This action cannot be undone.'
+                        confirmLabel={deleting ? 'Deleting...' : 'Delete'}
+                        tone='danger'
+                        busy={deleting}
+                        errorMessage={deleteError}
+                    />
                 </>
             )
         ) : (

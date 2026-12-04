@@ -1,16 +1,19 @@
-import  * as React from 'react'
-import { useContext } from 'react'
-import { Redirect, useLocation, useParams } from 'react-router'
+import * as React from 'react'
+import { useContext, useState } from 'react'
+import { Redirect, useParams } from 'react-router'
 import { NavLink } from 'react-router-dom'
 
 import { MemberClient } from 'productboard-client'
 import { MemberRead } from 'productboard-common'
 
 import { LoadingView } from './Loading'
+import { useDisplayLocation } from '../../contexts/DisplayLocation'
 import { UserContext } from '../../contexts/User'
 import { useProduct } from '../../hooks/entity'
-import { useAsyncHistory } from '../../hooks/history'
 import { useMembers } from '../../hooks/list'
+import { useModalRoute } from '../../hooks/useModalRoute'
+import { DeleteIcon } from '../icons/EditorIcons'
+import { ConfirmDialog } from '../modal/ConfirmDialog'
 import { LegalFooter } from '../snippets/LegalFooter'
 import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
 import { ProductUserName } from '../values/ProductUserName'
@@ -18,16 +21,11 @@ import { ProductUserPicture } from '../values/ProductUserPicture'
 import { ProductView3D } from '../widgets/ProductView3D'
 import { Column, Table } from '../widgets/Table'
 
-import MemberIcon from '/src/images/user.png'
-import DeleteIcon from '/src/images/delete.png'
 import LeftIcon from '/src/images/list.png'
 import RightIcon from '/src/images/part.png'
+import MemberIcon from '/src/images/user.png'
 
 export const ProductMemberView = () => {
-
-    // HISTORY
-
-    const { push } = useAsyncHistory()
 
     // CONTEXTS
 
@@ -35,7 +33,8 @@ export const ProductMemberView = () => {
 
     // LOCATION
 
-    const { hash } = useLocation()
+    const { hash } = useDisplayLocation()
+    const { modalLink, openModal } = useModalRoute()
 
     // PARAMS
 
@@ -46,13 +45,44 @@ export const ProductMemberView = () => {
     const product = useProduct(productId)
     const members = useMembers(productId)
 
+    // STATES
+
+    const [deleteTarget, setDeleteTarget] = useState<MemberRead>()
+    const [deleting, setDeleting] = useState(false)
+    const [deleteError, setDeleteError] = useState<string>()
+
+    const mountedRef = React.useRef(true)
+    React.useEffect(() => () => {
+        mountedRef.current = false
+    }, [])
+
+    const canManage = Boolean(
+        contextUser && members && (
+            contextUser.admin || members.some(member => member.userId === contextUser.userId && member.role === 'manager')
+        )
+    )
+
     // FUNCTIONS
 
-    async function deleteMember(event: React.UIEvent, member: MemberRead) {
-        // TODO handle unmount!
-        event.stopPropagation()
-        if (confirm('Do you really want to delete this member?')) {
-            await MemberClient.deleteMember(productId, member.memberId)
+    async function handleConfirmDelete() {
+        if (!deleteTarget || deleting) {
+            return
+        }
+        setDeleting(true)
+        setDeleteError(undefined)
+        try {
+            await MemberClient.deleteMember(productId, deleteTarget.memberId)
+            if (mountedRef.current) {
+                setDeleteTarget(undefined)
+            }
+        } catch (error) {
+            if (mountedRef.current) {
+                setDeleteError(error instanceof Error ? error.message : 'Failed to remove member.')
+            }
+        } finally {
+            if (mountedRef.current) {
+                setDeleting(false)
+            }
         }
     }
 
@@ -69,9 +99,23 @@ export const ProductMemberView = () => {
             <span className={`badge role ${member.role}`}>{member.role}</span>
         ) },
         { label: '🛠️', class: 'center', content: member => (
-            <a onClick={event => deleteMember(event, member)}>
-                <img src={DeleteIcon} className='icon medium pad'/>
-            </a>
+            canManage ? (
+                <div className='table-row-actions'>
+                    <button
+                        type='button'
+                        className='table-row-action-btn is-danger'
+                        title='Remove member'
+                        aria-label='Remove member'
+                        onClick={event => {
+                            event.stopPropagation()
+                            setDeleteError(undefined)
+                            setDeleteTarget(member)
+                        }}
+                    >
+                        <DeleteIcon size={16}/>
+                    </button>
+                </div>
+            ) : null
         ) }
     ]
 
@@ -92,8 +136,8 @@ export const ProductMemberView = () => {
                         <div>
                             <div className='header'>
                                 {contextUser ? (
-                                    contextUser.admin || members.filter(member => member.userId == contextUser.userId && member.role == 'manager').length == 1 ? (
-                                        <NavLink to={`/products/${productId}/members/new/settings`} className='button fill green'>
+                                    canManage ? (
+                                        <NavLink to={modalLink(`/products/${productId}/members/new/settings`)} className='button fill green'>
                                             <strong>New</strong> member
                                         </NavLink>
                                     ) : (
@@ -116,7 +160,7 @@ export const ProductMemberView = () => {
                                 </div>
                             ) : (
                                 <div className='main'>
-                                    <Table columns={columns} items={members} onClick={member => push(`/products/${productId}/members/${member.memberId}/settings`)}/>
+                                    <Table columns={columns} items={members} onClick={member => openModal(`/products/${productId}/members/${member.memberId}/settings`)}/>
                                 </div>
                             ) }
                             <LegalFooter/>
@@ -126,6 +170,25 @@ export const ProductMemberView = () => {
                         </div>
                     </main>
                     <ProductFooter items={items}/>
+                    <ConfirmDialog
+                        open={Boolean(deleteTarget)}
+                        onClose={() => {
+                            if (!deleting) {
+                                setDeleteTarget(undefined)
+                                setDeleteError(undefined)
+                            }
+                        }}
+                        onConfirm={handleConfirmDelete}
+                        title='Remove member?'
+                        subtitle={deleteTarget ? (
+                            <ProductUserName userId={deleteTarget.userId} productId={productId}/>
+                        ) : undefined}
+                        message='This member will lose access to this product. This action cannot be undone.'
+                        confirmLabel={deleting ? 'Removing...' : 'Remove'}
+                        tone='danger'
+                        busy={deleting}
+                        errorMessage={deleteError}
+                    />
                 </>
             )
         ) : (

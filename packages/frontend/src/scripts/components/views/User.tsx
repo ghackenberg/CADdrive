@@ -5,6 +5,7 @@ import { UserRead } from 'productboard-common'
 
 import { LoadingView } from './Loading'
 import { useUsers } from '../../hooks/list'
+import { useModalRoute } from '../../hooks/useModalRoute'
 import { LegalFooter } from '../snippets/LegalFooter'
 import { Column, Table } from '../widgets/Table'
 import { UserPictureWidget } from '../widgets/UserPicture'
@@ -12,6 +13,10 @@ import { UserPictureWidget } from '../widgets/UserPicture'
 import UserIcon from '/src/images/user.png'
 
 export const UserView = () => {
+
+    // ROUTING
+
+    const { modalLink } = useModalRoute()
 
     // ENTITIES
 
@@ -21,12 +26,12 @@ export const UserView = () => {
 
     const columns: Column<UserRead>[] = [
         { label: '👤', content: user => (
-            <Link to={`/users/${user.userId}/settings`}>
+            <Link to={modalLink(`/users/${user.userId}/settings`)}>
                 <UserPictureWidget userId={user.userId} class='icon medium round'/>
             </Link>
         ) },
         { label: 'Name', class: 'left nowrap fill', content: user => (
-            <Link to={`/users/${user.userId}/settings`}>
+            <Link to={modalLink(`/users/${user.userId}/settings`)}>
                 {user.name}
             </Link>
         ) }

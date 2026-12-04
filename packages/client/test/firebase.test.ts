@@ -10,13 +10,27 @@ import {
     resolveFirebaseConfig
 } from '../src/firebase'
 
+interface MockStorage {
+    getItem?(key: string): string | null
+    setItem?(key: string, value: string): void
+}
+
 interface MockWindow {
     location?: {
         hostname?: string
         search?: string
     }
-    localStorage?: {
-        getItem(key: string): string | null
+    sessionStorage?: MockStorage
+    localStorage?: MockStorage
+}
+
+function createMemoryStorage(initial: Record<string, string> = {}): MockStorage {
+    const map = new Map<string, string>(Object.entries(initial))
+    return {
+        getItem: key => (map.has(key) ? map.get(key) ?? null : null),
+        setItem: (key, value) => {
+            map.set(key, value)
+        }
     }
 }
 
@@ -146,11 +160,12 @@ test('isEmulatorsEnabled supports Node/SSR and __CADDRIVE_USE_EMULATORS__ fallba
     })
 })
 
-test('isEmulatorsEnabled enforces precedence: query > localStorage > global > hostname', async () => {
+test('isEmulatorsEnabled enforces precedence: query > sessionStorage > localStorage > global > hostname', async () => {
     for (const search of ['?useEmulators=0', '?useEmulators=false', '?useEmulators=FALSE', '?useEmulators=%20false%20']) {
         await withMockEnv({
             window: {
                 location: { hostname: 'localhost', search },
+                sessionStorage: createMemoryStorage({ caddrive_use_emulators: '1' }),
                 localStorage: { getItem: () => '1' }
             },
             useEmulatorsGlobal: true
@@ -163,6 +178,7 @@ test('isEmulatorsEnabled enforces precedence: query > localStorage > global > ho
         await withMockEnv({
             window: {
                 location: { hostname: 'caddrive-dev.web.app', search },
+                sessionStorage: createMemoryStorage({ caddrive_use_emulators: '0' }),
                 localStorage: { getItem: () => '0' }
             },
             useEmulatorsGlobal: false
@@ -170,6 +186,55 @@ test('isEmulatorsEnabled enforces precedence: query > localStorage > global > ho
             assert.equal(isEmulatorsEnabled(), true, `Expected query override true for ${search}`)
         })
     }
+
+    // Query parameter persists in sessionStorage across navigations that drop the query string,
+    // and can later be overridden by a new explicit query parameter in the same tab.
+    const tabSessionStorage = createMemoryStorage()
+    await withMockEnv({
+        window: {
+            location: { hostname: 'localhost', search: '?useEmulators=0' },
+            sessionStorage: tabSessionStorage,
+            localStorage: { getItem: () => '1' }
+        },
+        useEmulatorsGlobal: true
+    }, () => {
+        assert.equal(isEmulatorsEnabled(), false)
+        assert.equal(tabSessionStorage.getItem?.('caddrive_use_emulators'), '0')
+    })
+
+    await withMockEnv({
+        window: {
+            location: { hostname: 'localhost', search: '' },
+            sessionStorage: tabSessionStorage,
+            localStorage: { getItem: () => '1' }
+        },
+        useEmulatorsGlobal: true
+    }, () => {
+        assert.equal(isEmulatorsEnabled(), false)
+    })
+
+    await withMockEnv({
+        window: {
+            location: { hostname: 'localhost', search: '?useEmulators=1' },
+            sessionStorage: tabSessionStorage,
+            localStorage: { getItem: () => '0' }
+        },
+        useEmulatorsGlobal: false
+    }, () => {
+        assert.equal(isEmulatorsEnabled(), true)
+        assert.equal(tabSessionStorage.getItem?.('caddrive_use_emulators'), '1')
+    })
+
+    await withMockEnv({
+        window: {
+            location: { hostname: 'localhost', search: '?useEmulators=invalid' },
+            sessionStorage: createMemoryStorage({ caddrive_use_emulators: '0' }),
+            localStorage: { getItem: () => '1' }
+        },
+        useEmulatorsGlobal: true
+    }, () => {
+        assert.equal(isEmulatorsEnabled(), false)
+    })
 
     await withMockEnv({
         window: {
@@ -192,37 +257,57 @@ test('isEmulatorsEnabled enforces precedence: query > localStorage > global > ho
     })
 })
 
-test('isEmulatorsEnabled handles throwing or missing localStorage safely', async () => {
+test('isEmulatorsEnabled handles throwing or missing sessionStorage and localStorage safely', async () => {
     await withMockEnv({
         window: {
             location: { hostname: 'localhost', search: '' },
+            sessionStorage: {
+                getItem: () => {
+                    throw new Error('SecurityError: sessionStorage disabled')
+                },
+                setItem: () => {
+                    throw new Error('SecurityError: sessionStorage disabled')
+                }
+            },
             localStorage: {
                 getItem: () => {
-                    throw new Error('SecurityError: storage disabled')
+                    throw new Error('SecurityError: localStorage disabled')
                 }
             }
         }
     }, () => {
         assert.equal(isEmulatorsEnabled(), true)
     })
+
+    await withMockEnv({
+        window: {
+            location: { hostname: 'localhost', search: '?useEmulators=0' },
+            sessionStorage: {
+                getItem: () => {
+                    throw new Error('SecurityError: sessionStorage disabled')
+                },
+                setItem: () => {
+                    throw new Error('SecurityError: sessionStorage disabled')
+                }
+            }
+        }
+    }, () => {
+        assert.equal(isEmulatorsEnabled(), false)
+    })
 })
 
 test('resolveEmulatorHost, buildStorageMediaUrl, and getFunctionsEndpoint normalize host and endpoints', async () => {
-    await withMockEnv({ window: { location: { hostname: 'LOCALHOST', search: '' } } }, () => {
-        assert.equal(resolveEmulatorHost(), 'localhost')
-        assert.equal(
-            buildStorageMediaUrl('ldraw-library/assets/ldconfig.ldr', makeRuntime(true)),
-            'http://localhost:9199/v0/b/caddrive-dev.firebasestorage.app/o/ldraw-library%2Fassets%2Fldconfig.ldr?alt=media'
-        )
-        assert.equal(
-            getFunctionsEndpoint('requestEmailOtp', makeRuntime(true)),
-            'http://localhost:5001/caddrive-dev/europe-west3/requestEmailOtp'
-        )
-    })
-
-    for (const hostname of ['127.0.0.1', '[::1]', '::1']) {
+    for (const hostname of ['localhost', 'LOCALHOST', '127.0.0.1', '[::1]', '::1']) {
         await withMockEnv({ window: { location: { hostname, search: '' } } }, () => {
             assert.equal(resolveEmulatorHost(), '127.0.0.1')
+            assert.equal(
+                buildStorageMediaUrl('ldraw-library/assets/ldconfig.ldr', makeRuntime(true)),
+                'http://127.0.0.1:9199/v0/b/caddrive-dev.firebasestorage.app/o/ldraw-library%2Fassets%2Fldconfig.ldr?alt=media'
+            )
+            assert.equal(
+                getFunctionsEndpoint('requestEmailOtp', makeRuntime(true)),
+                'http://127.0.0.1:5001/caddrive-dev/europe-west3/requestEmailOtp'
+            )
             assert.equal(
                 buildStorageMediaUrl('uploads/a.png', makeRuntime(true)),
                 'http://127.0.0.1:9199/v0/b/caddrive-dev.firebasestorage.app/o/uploads%2Fa.png?alt=media'

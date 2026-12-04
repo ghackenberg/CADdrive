@@ -73,19 +73,30 @@ function isLoopbackHostname(hostname: string | null | undefined): boolean {
     return normalized === 'localhost' || normalized === '127.0.0.1' || normalized === '[::1]' || normalized === '::1'
 }
 
+function readStoredEmulatorFlag(storage: { getItem?(key: string): string | null } | undefined): boolean | null {
+    try {
+        return parseEmulatorFlag(storage?.getItem?.(EMULATOR_FLAG_STORAGE_KEY))
+    } catch {
+        // Ignore unavailable or restricted storage in sandboxed environments
+        return null
+    }
+}
+
+function writeSessionEmulatorFlag(enabled: boolean): void {
+    try {
+        window.sessionStorage?.setItem?.(EMULATOR_FLAG_STORAGE_KEY, enabled ? '1' : '0')
+    } catch {
+        // Ignore unavailable or restricted sessionStorage in sandboxed environments
+    }
+}
+
 /**
  * Resolves the hostname to use when connecting to local Firebase Emulators.
- * Keeps `localhost` when served from `localhost`, and maps `127.0.0.1`,
- * IPv6 loopback (`[::1]` / `::1`), and Node/SSR to `127.0.0.1` because
- * Firebase emulators bind IPv4 loopback on local dev hosts.
+ * Always returns `'127.0.0.1'` (including when served from `localhost`,
+ * IPv6 loopback `[::1]` / `::1`, or Node/SSR) because Firebase emulators
+ * bind IPv4 loopback (`127.0.0.1`) and `localhost` can resolve to `::1`.
  */
-export function resolveEmulatorHost(): 'localhost' | '127.0.0.1' {
-    if (typeof window !== 'undefined') {
-        const hostname = window.location?.hostname?.trim().toLowerCase()
-        if (hostname === 'localhost') {
-            return 'localhost'
-        }
-    }
+export function resolveEmulatorHost(): '127.0.0.1' {
     return '127.0.0.1'
 }
 
@@ -93,12 +104,13 @@ export function resolveEmulatorHost(): 'localhost' | '127.0.0.1' {
  * Determines whether CADdrive connects to the local Firebase Emulator Suite.
  *
  * Precedence in browser environments:
- * 1. Query parameter `?useEmulators=1|true|0|false` (case-insensitive)
- * 2. `window.localStorage.getItem('caddrive_use_emulators')` (`1|true|0|false`)
- * 3. `globalThis.__CADDRIVE_USE_EMULATORS__` (`boolean`)
- * 4. Automatic loopback default (`localhost`, `127.0.0.1`, `[::1]`, `::1` -> `true`)
+ * 1. Query parameter `?useEmulators=1|true|0|false` (case-insensitive; also persisted in `sessionStorage` for the tab)
+ * 2. `window.sessionStorage.getItem('caddrive_use_emulators')` (`1|true|0|false`)
+ * 3. `window.localStorage.getItem('caddrive_use_emulators')` (`1|true|0|false`)
+ * 4. `globalThis.__CADDRIVE_USE_EMULATORS__` (`boolean`)
+ * 5. Automatic loopback default (`localhost`, `127.0.0.1`, `[::1]`, `::1` -> `true`)
  *
- * In local dev (`npm run dev` on `:3002`), start `npm run emulators` in parallel
+ * In local dev (`npm run dev` / `npm run dev:local` on `:3002`), start `npm run emulators`
  * unless explicitly overriding against cloud `caddrive-dev` via `?useEmulators=0`.
  */
 export function isEmulatorsEnabled(): boolean {
@@ -109,16 +121,17 @@ export function isEmulatorsEnabled(): boolean {
     if (search) {
         const queryFlag = parseEmulatorFlag(new URLSearchParams(search).get('useEmulators'))
         if (queryFlag !== null) {
+            writeSessionEmulatorFlag(queryFlag)
             return queryFlag
         }
     }
-    try {
-        const stored = parseEmulatorFlag(window.localStorage?.getItem(EMULATOR_FLAG_STORAGE_KEY))
-        if (stored !== null) {
-            return stored
-        }
-    } catch {
-        // Ignore unavailable or restricted localStorage in sandboxed environments
+    const sessionStored = readStoredEmulatorFlag(window.sessionStorage)
+    if (sessionStored !== null) {
+        return sessionStored
+    }
+    const localStored = readStoredEmulatorFlag(window.localStorage)
+    if (localStored !== null) {
+        return localStored
     }
     const scope = globalThis as { __CADDRIVE_USE_EMULATORS__?: boolean }
     if (typeof scope.__CADDRIVE_USE_EMULATORS__ === 'boolean') {

@@ -26,7 +26,7 @@ If you wish to run **CADdrive** on your computer, read this:
 - [**Depdendencies**](./documents/Dependencies.md) - install dependencies for building and starting **CADdrive**
 - [**Executables**](./documents/Executables.md) - start the executables of **CADdrive** on your own computer (including Firebase Emulator Suite setup for `localhost` development)
 
-> **Local development note:** Opening CADdrive on `localhost` / `127.0.0.1` automatically connects to the local Firebase Emulator Suite (`npm run emulators` alongside `npm run dev` for `:3002`, or `:5000` after `npm run build:firebase`). Append `?useEmulators=0` to connect `localhost` to cloud `caddrive-dev` instead — see [Executables](./documents/Executables.md) for details.
+> **Local development note:** Run `npm run dev:local` (or `npm run emulators` alongside `npm run dev` for `:3002`, or `:5000` after `npm run build:firebase`) to start the auto-seeded local Firebase Emulator Suite on `127.0.0.1` (Auth, Firestore, Storage with LDraw assets, Functions). Append `?useEmulators=0` to connect `localhost` to cloud `caddrive-dev` instead (persisted per tab via `sessionStorage`) — see [Executables](./documents/Executables.md) for details.
 
 And here are some final documents do go through:
 

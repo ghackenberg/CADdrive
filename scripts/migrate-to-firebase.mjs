@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 /* eslint-env node */
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -106,17 +107,87 @@ function shouldRunStep(opts, step) {
     return !opts.only || opts.only.has(step)
 }
 
+function buildLdrawTestCjs() {
+    const ldrawDir = resolve(ROOT_DIR, 'packages', 'ldraw')
+    const binTestDir = resolve(ldrawDir, 'bin-test')
+    const binTestPkg = join(binTestDir, 'package.json')
+    const tscBin = require.resolve('typescript/bin/tsc', { paths: [ROOT_DIR] })
+    console.log('[migrate] Building productboard-ldraw CommonJS bundle (bin-test)...')
+    execFileSync(process.execPath, [tscBin, '-p', 'tsconfig.test.json'], {
+        cwd: ldrawDir,
+        stdio: 'inherit'
+    })
+    mkdirSync(binTestDir, { recursive: true })
+    writeFileSync(binTestPkg, JSON.stringify({ type: 'commonjs' }), 'utf8')
+}
+
 function loadLdrawLib() {
-    const candidates = [
-        resolve(ROOT_DIR, 'packages', 'ldraw', 'bin-test', 'src', 'main.js'),
-        resolve(ROOT_DIR, 'packages', 'ldraw', 'bin', 'main.js')
-    ]
-    for (const candidate of candidates) {
-        if (existsSync(candidate)) {
-            return require(candidate)
+    const binTestEntry = resolve(ROOT_DIR, 'packages', 'ldraw', 'bin-test', 'src', 'main.js')
+    const binTestPkg = resolve(ROOT_DIR, 'packages', 'ldraw', 'bin-test', 'package.json')
+    if (!existsSync(binTestEntry) || !existsSync(binTestPkg)) {
+        buildLdrawTestCjs()
+    }
+    try {
+        return require(binTestEntry)
+    } catch (firstErr) {
+        console.warn(`[migrate] Reloading productboard-ldraw after rebuild (${firstErr instanceof Error ? firstErr.message : String(firstErr)})`)
+        buildLdrawTestCjs()
+        return require(binTestEntry)
+    }
+}
+
+function createFallbackEmulatorSeed() {
+    const now = Date.now()
+    const userId = 'demo-user'
+    const productId = 'demo-product'
+    return {
+        kind: 'fallback-demo',
+        users: [
+            {
+                userId,
+                email: 'demo@caddrive.com',
+                name: 'Demo User',
+                pictureId: null,
+                consent: 1,
+                emailNotification: 1,
+                admin: 1,
+                created: now,
+                updated: now,
+                deleted: null
+            }
+        ],
+        products: [
+            {
+                productId,
+                userId,
+                name: 'CADdrive Demo Model',
+                description: 'Sample public CADdrive product seeded automatically for local emulator development.',
+                public: 1,
+                created: now,
+                updated: now,
+                deleted: null
+            }
+        ],
+        members: [
+            {
+                memberId: 'demo-member',
+                productId,
+                userId,
+                role: 'owner',
+                created: now,
+                updated: now,
+                deleted: null
+            }
+        ],
+        versions: [],
+        milestones: [],
+        issues: [],
+        comments: [],
+        attachments: [],
+        async close() {
+            return Promise.resolve()
         }
     }
-    throw new Error('productboard-ldraw build not found. Run `npm --workspace=productboard-ldraw test` first.')
 }
 
 function openSqlite(filePath) {
@@ -154,6 +225,10 @@ async function openSourceDb(opts) {
                 await client.end()
             }
         }
+    }
+    if (opts.env === 'emulator' && !existsSync(opts.sourceSqlite)) {
+        console.warn(`[migrate] SQLite database not found at ${opts.sourceSqlite}; using minimal emulator demo seed (demo@caddrive.com).`)
+        return createFallbackEmulatorSeed()
     }
     const db = openSqlite(opts.sourceSqlite)
     return { kind: 'sqlite', ...db }
@@ -683,7 +758,27 @@ async function main() {
         let allComments = []
         let allAttachments = []
 
-        if (source) {
+        if (source && source.kind === 'fallback-demo') {
+            allUsers = source.users
+            allProducts = source.products
+            allMembers = source.members
+            allVersions = source.versions
+            allMilestones = source.milestones
+            allIssues = source.issues
+            allComments = source.comments
+            allAttachments = source.attachments
+
+            report.counts.source = {
+                users: allUsers.length,
+                products: allProducts.length,
+                members: allMembers.length,
+                versions: allVersions.length,
+                milestones: allMilestones.length,
+                issues: allIssues.length,
+                comments: allComments.length,
+                attachments: allAttachments.length
+            }
+        } else if (source) {
             allUsers = await source.all(`SELECT * FROM user_entity ${whereActive}`)
             allProducts = await source.all(`SELECT * FROM product_entity ${whereActive}`)
             const activeProductIds = new Set(allProducts.map(p => String(p.productId)))
@@ -786,10 +881,15 @@ async function main() {
                 const samplePart = opts.renderParts.length > 0 && opts.ldrawMode === 'minimal'
                     ? opts.renderParts[0]
                     : '3005'
-                const ldrawVerify = await verifyLdrawStorageAssets(bucket, samplePart)
-                if (!ldrawVerify.ok) {
+                if (uploadEntries.length > 0) {
+                    const ldrawVerify = await verifyLdrawStorageAssets(bucket, samplePart)
+                    if (!ldrawVerify.ok) {
+                        report.verification.ok = false
+                        report.verification.diffs.push(`ldraw storage check failed (missing: ${ldrawVerify.missing.join(', ')})`)
+                    }
+                } else if (opts.env !== 'emulator') {
                     report.verification.ok = false
-                    report.verification.diffs.push(`ldraw storage check failed (missing: ${ldrawVerify.missing.join(', ')})`)
+                    report.verification.diffs.push(`no local LDraw assets found in ${opts.ldrawDir}`)
                 }
             }
         }
@@ -1239,7 +1339,7 @@ async function main() {
                         report.verification.diffs.push(`users_public: firestore=${fsCounts.users_public} < source=${report.counts.source.users}`)
                     }
                 }
-                if (!opts.skipLdraw) {
+                if (!opts.skipLdraw && existsSync(opts.ldrawDir)) {
                     const samplePart = opts.renderParts.length > 0 && opts.ldrawMode === 'minimal'
                         ? opts.renderParts[0]
                         : '3005'

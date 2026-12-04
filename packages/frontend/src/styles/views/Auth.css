@@ -1,5 +1,5 @@
 main.view.auth > div {
-    background-color: rgb(245,245,245);
+    background-color: var(--surface-subtle);
 }
 
 main.view.auth > div > div:first-child {
@@ -10,7 +10,10 @@ main.view.auth > div > div:first-child {
 }
 
 main.view.auth > div > div:first-child > div {
-    background-color: white;
+    background-color: var(--surface-card);
+
+    border: 1px solid var(--border-default);
+    border-top: 3px solid var(--ink-primary);
 
     box-shadow: 0.25em 0.25em 0.5em rgba(0,0,0,0.05);
 
@@ -22,26 +25,29 @@ main.view.auth > div > div:first-child > div {
 }
 
 main.view.auth > div > div:first-child > div > h5 {
-    color: gray;
+    color: var(--ink-muted);
 }
 
 main.view.auth > div > div:first-child > div > h1 > span {
     white-space: nowrap;
 }
 
-main.view.auth > div > div:first-child > div > div {
+main.view.auth > div > div:first-child > div > div,
+main.view.auth > div > div:first-child > div > form {
     padding-top: var(--space-lg);
     padding-bottom: var(--space-lg);
 }
 
-main.view.auth > div > div:first-child > div > div > input {
+main.view.auth > div > div:first-child > div > div > input,
+main.view.auth > div > div:first-child > div > form > input {
     border-top-right-radius: 0;
     border-bottom-right-radius: 0;
 
     max-width: calc(100vw - 10em);
 }
 
-main.view.auth > div > div:first-child > div > div > button {
+main.view.auth > div > div:first-child > div > div > button,
+main.view.auth > div > div:first-child > div > form > button {
     margin-left: var(--space-sm);
     margin-right: var(--space-sm);
 
@@ -49,10 +55,29 @@ main.view.auth > div > div:first-child > div > div > button {
 }
 
 main.view.auth > div > div:first-child > div > div > input[type = 'email'] + button,
-main.view.auth > div > div:first-child > div > div > input[type = 'text'] + button {
+main.view.auth > div > div:first-child > div > div > input[type = 'text'] + button,
+main.view.auth > div > div:first-child > div > form > input[type = 'email'] + button,
+main.view.auth > div > div:first-child > div > form > input[type = 'text'] + button {
     border-top-left-radius: 0;
     border-bottom-left-radius: 0;
 
     margin-left: 0;
     margin-right: 0;
+}
+
+main.view.auth button:focus-visible,
+main.view.auth input:focus-visible {
+    outline: 2px solid var(--accent-focus);
+    outline-offset: 2px;
+}
+
+.auth-error {
+    margin: 0;
+    color: var(--accent-danger);
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+}
+
+.auth-hidden-file {
+    display: none;
 }

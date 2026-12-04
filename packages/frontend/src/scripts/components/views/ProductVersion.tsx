@@ -18,7 +18,6 @@ import {
     VersionTreeSelectionMode
 } from './ProductVersionContent'
 import { VariantOverlayPanel } from './VariantOverlayPanel'
-import { VersionSettingsModal } from './VersionSettingsModal'
 import { useDisplayLocation } from '../../contexts/DisplayLocation'
 import { UserContext } from '../../contexts/User'
 import { VersionContext } from '../../contexts/Version'
@@ -28,6 +27,7 @@ import { buildVersionVariantCollagePreview } from '../../functions/variantCollag
 import { useProduct } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
 import { useMembers, useVersions } from '../../hooks/list'
+import { useModalRoute } from '../../hooks/useModalRoute'
 import { isLDrawVersionType, useProductUvrSummaries } from '../../hooks/useProductUvrSummaries'
 import {
     BackIcon,
@@ -125,6 +125,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
     uvrSummaries
 }) => {
     const { push } = useAsyncHistory()
+    const { openModal } = useModalRoute()
     const { contextUser } = useContext(UserContext)
     const { contextVersion, setContextVersion } = useContext(VersionContext)
     const { pathname, search, hash } = useDisplayLocation()
@@ -138,7 +139,6 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
     const splitStageRef = useRef<HTMLDivElement>(null)
 
     const [stageMode, setStageMode] = useState<VersionStageMode>({ kind: 'view' })
-    const [settingsOpen, setSettingsOpen] = useState(false)
     const [splitRatio, setSplitRatio] = useState(0.5)
     const [isDraggingSplit, setIsDraggingSplit] = useState(false)
     const [variantCollagePreviews, setVariantCollagePreviews] = useState<Record<string, string>>({})
@@ -146,7 +146,6 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
 
     useEffect(() => {
         setStageMode({ kind: 'view' })
-        setSettingsOpen(false)
         setSplitRatio(0.5)
         setIsDraggingSplit(false)
         setVariantCollagePreviews({})
@@ -244,10 +243,10 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
     }, [stageMode.kind, compareVersionA, contextVersion, setContextVersion])
 
     useEffect(() => {
-        if (stageMode.kind === 'variants' && activeVersion && !isLDrawVersionType(activeVersion.modelType)) {
+        if (visibleVersions && stageMode.kind === 'variants' && (!activeVersion || !isLDrawVersionType(activeVersion.modelType))) {
             setStageMode({ kind: 'view' })
         }
-    }, [stageMode.kind, activeVersion])
+    }, [visibleVersions, stageMode.kind, activeVersion])
 
     useEffect(() => {
         if (!visibleVersions) {
@@ -457,7 +456,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
 
     function handleOpenSettings(version: VersionRead) {
         setContextVersion(version)
-        setSettingsOpen(true)
+        openModal(`/products/${productId}/versions/${version.versionId}/settings`)
     }
 
     function handleFocus3D(version: VersionRead) {
@@ -704,29 +703,6 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                                 <span>New model</span>
                             </NavLink>
                         </nav>
-                        <VersionSettingsModal
-                            isOpen={settingsOpen}
-                            productId={productId}
-                            version={activeVersion}
-                            versions={visibleVersions}
-                            activeHue={activeHue}
-                            canAuthor={canAuthor}
-                            onClose={() => setSettingsOpen(false)}
-                            onUpdated={nextVersion => {
-                                if (nextVersion) {
-                                    setContextVersion(nextVersion)
-                                }
-                            }}
-                            onDeleted={deletedVersionId => {
-                                const remaining = orderedVersions.filter(v => v.versionId !== deletedVersionId)
-                                if (remaining[0]) {
-                                    setContextVersion(remaining[0])
-                                }
-                                if (stageMode.kind === 'variants') {
-                                    setStageMode({ kind: 'view' })
-                                }
-                            }}
-                        />
                     </main>
                     <ProductFooter items={items}/>
                 </>

@@ -1,7 +1,7 @@
 import * as React from 'react'
 
 import { IssueClient } from 'productboard-client'
-import { IssueRead, MemberRead, MilestoneRead, ProductRead, UserRead } from 'productboard-common'
+import { IssueRead, MemberRead, MilestoneRead, UserRead } from 'productboard-common'
 
 import { ConflictIcon } from '../icons/EditorIcons'
 import { ProductUserName } from '../values/ProductUserName'
@@ -121,7 +121,6 @@ export interface IssueFormProps {
     productId: string
     issueId: string
     issue?: IssueRead
-    product?: ProductRead
     members?: MemberRead[]
     milestones?: MilestoneRead[]
     label: string
@@ -166,7 +165,9 @@ export const IssueForm: React.FC<IssueFormProps> = ({
             {issue && issueId !== 'new' && (
                 <div className='app-modal-meta'>
                     <span>Issue #{issue.number}</span>
-                    <span className={`badge ${issue.state === 'open' ? 'red' : 'green'}`}>{issue.state}</span>
+                    <span className={`app-modal-pill app-modal-pill--${issue.state === 'open' ? 'open' : 'closed'}`}>
+                        {issue.state}
+                    </span>
                 </div>
             )}
 

@@ -34,10 +34,13 @@ export const AuthEmailView = () => {
 
     // EVENTS
 
-    async function handleSubmit(event: React.UIEvent) {
+    async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+        event.preventDefault()
+        if (load) {
+            return
+        }
         // TODO handle unmount!
         try {
-            event.preventDefault()
             setLoad(true)
             setError(undefined)
             const token = await TokenClient.createToken({ email })
@@ -62,13 +65,13 @@ export const AuthEmailView = () => {
                             Please enter your <strong>email address</strong> and press <strong>next</strong>.
                             Then we will send you a <strong>verification code</strong> to sign up/in.
                         </p>
-                        <div>
-                            <input ref={inputRef} className='button fill lightgray' type="email" placeholder='Your email address' value={email} onKeyUp={event => event.key == 'Enter' && handleSubmit(event)} onChange={event => setEmail(event.currentTarget.value)}/>
-                            <button className='button fill red' onClick={handleSubmit} >
+                        <form onSubmit={handleSubmit}>
+                            <input ref={inputRef} className='button fill lightgray' type="email" placeholder='Your email address' disabled={load} value={email} onChange={event => setEmail(event.currentTarget.value)}/>
+                            <button type='submit' className='button fill red' disabled={load}>
                                 {load ? 'Loading ...' : 'Next'}
                             </button>
-                        </div>
-                        {error && <p style={{color: 'var(--red)'}}>{error}</p>}
+                        </form>
+                        {error && <p className='auth-error' role='alert'>{error}</p>}
                     </div>
                 </div>
                 <LegalFooter/>

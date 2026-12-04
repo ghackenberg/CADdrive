@@ -32,6 +32,11 @@ export function useProductForm({
     const [isDeleting, setIsDeleting] = React.useState(false)
     const [confirmingDelete, setConfirmingDelete] = React.useState(false)
     const [errorMessage, setErrorMessage] = React.useState<string>()
+    const [deleteErrorMessage, setDeleteErrorMessage] = React.useState<string>()
+
+    const clearDeleteError = React.useCallback(() => {
+        setDeleteErrorMessage(undefined)
+    }, [])
 
     React.useEffect(() => {
         if (product) {
@@ -45,6 +50,7 @@ export function useProductForm({
         }
         setConfirmingDelete(false)
         setErrorMessage(undefined)
+        setDeleteErrorMessage(undefined)
     }, [product, isNew, initialPublic])
 
     const isManager = Boolean(
@@ -103,13 +109,13 @@ export function useProductForm({
             return
         }
         setIsDeleting(true)
-        setErrorMessage(undefined)
+        setDeleteErrorMessage(undefined)
         try {
             await ProductClient.deleteProduct(productId)
             setConfirmingDelete(false)
             onDeleted(productId)
         } catch (err) {
-            setErrorMessage(err instanceof Error ? err.message : 'Could not delete product.')
+            setDeleteErrorMessage(err instanceof Error ? err.message : 'Could not delete product.')
             setIsDeleting(false)
         }
     }, [canDelete, busy, productId, onDeleted])
@@ -128,6 +134,8 @@ export function useProductForm({
         confirmingDelete,
         setConfirmingDelete,
         errorMessage,
+        deleteErrorMessage,
+        clearDeleteError,
         canSave,
         canDelete,
         saveDisabledReason,
@@ -220,12 +228,12 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                 </div>
             )}
 
-            {!isNew && (
+            {!isNew && (onRequestDelete || !canDelete) && (
                 <div className='app-modal-danger'>
                     <button
                         type='button'
                         className='button stroke red editor-icon-btn'
-                        disabled={!canDelete || busy}
+                        disabled={!canDelete || !onRequestDelete || busy}
                         onClick={onRequestDelete}
                     >
                         <DeleteIcon/>

@@ -8,7 +8,7 @@ import { useIssue, useProduct } from '../../hooks/entity'
 import { useMembers, useMilestones } from '../../hooks/list'
 import { useModalRoute } from '../../hooks/useModalRoute'
 import { IssueForm, useIssueForm } from '../forms/IssueForm'
-import { SaveIcon } from '../icons/EditorIcons'
+import { FormModalFooter, FormModalReadOnlyNotice } from '../modal/FormModalFooter'
 import { Modal } from '../modal/Modal'
 
 export interface IssueEditModalContentProps {
@@ -64,31 +64,6 @@ export const IssueEditModalContent: React.FC<IssueEditModalContentProps> = ({
         ? (product?.name ? `#${issue.number} · ${product.name}` : `#${issue.number}`)
         : product?.name
 
-    const footerContent = (!isLoading && form.canSave) ? (
-        <>
-            <button
-                type='button'
-                className='button stroke gray editor-icon-btn'
-                disabled={form.isSaving}
-                onClick={onClose}
-            >
-                <span>Cancel</span>
-            </button>
-            <button type='submit' className='button fill green editor-icon-btn' disabled={form.isSaving}>
-                <SaveIcon/>
-                <span>
-                    {form.isNew
-                        ? (form.isSaving ? 'Creating...' : 'Create Issue')
-                        : (form.isSaving ? 'Saving...' : 'Save')}
-                </span>
-            </button>
-        </>
-    ) : (
-        <button type='button' className='button stroke gray editor-icon-btn' disabled={form.isSaving} onClick={onClose}>
-            <span>Close</span>
-        </button>
-    )
-
     return (
         <Modal
             open={open}
@@ -103,22 +78,26 @@ export const IssueEditModalContent: React.FC<IssueEditModalContentProps> = ({
             subtitle={subtitle}
             closeLabel='Close issue dialog'
             initialFocusRef={!isLoading && form.canSave ? labelInputRef : undefined}
-            footer={footerContent}
+            footer={
+                <FormModalFooter
+                    isLoading={isLoading}
+                    canSave={form.canSave}
+                    busy={form.isSaving}
+                    submitLabel={form.isNew ? 'Create Issue' : 'Save'}
+                    busyLabel={form.isNew ? 'Creating...' : 'Saving...'}
+                    onClose={onClose}
+                />
+            }
         >
             {isLoading ? (
                 <p className='app-modal-hint'>Loading issue details...</p>
             ) : (
                 <>
-                    {!form.canSave && form.saveDisabledReason && (
-                        <p className='app-modal-hint'>
-                            Read-only ({form.saveDisabledReason}).
-                        </p>
-                    )}
+                    <FormModalReadOnlyNotice reason={!form.canSave ? form.saveDisabledReason : undefined}/>
                     <IssueForm
                         productId={productId}
                         issueId={issueId}
                         issue={issue}
-                        product={product}
                         members={members}
                         milestones={milestones}
                         label={form.label}

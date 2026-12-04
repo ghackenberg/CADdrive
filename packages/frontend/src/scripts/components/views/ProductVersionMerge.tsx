@@ -86,6 +86,7 @@ import {
     UndoIcon
 } from '../icons/EditorIcons'
 import { BorderLayout, useCompactLayout } from '../layout/BorderLayout'
+import { ConfirmDialog } from '../modal/ConfirmDialog'
 import { ModelView3D } from '../widgets/ModelView3D'
 import { UserPictureWidget } from '../widgets/UserPicture'
 
@@ -284,6 +285,7 @@ export const ProductVersionMergeView: React.FC = () => {
     const [requestedThumbVersion, setRequestedThumbVersion] = React.useState<number>(0)
 
     const [saveOpen, setSaveOpen] = React.useState<boolean>(false)
+    const [confirmLeaveOpen, setConfirmLeaveOpen] = React.useState<boolean>(false)
     const [bump, setBump] = React.useState<SemVerBump>('minor')
     const [description, setDescription] = React.useState<string>('')
     const [isSaving, setIsSaving] = React.useState<boolean>(false)
@@ -767,7 +769,7 @@ export const ProductVersionMergeView: React.FC = () => {
     // Keyboard Undo / Redo (Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z)
     React.useEffect(() => {
         const handleKeyDown = (event: KeyboardEvent) => {
-            if (saveOpen || isSaving) {
+            if (saveOpen || confirmLeaveOpen || isSaving) {
                 return
             }
             const target = event.target as HTMLElement | null
@@ -792,7 +794,7 @@ export const ProductVersionMergeView: React.FC = () => {
         }
         window.addEventListener('keydown', handleKeyDown)
         return () => window.removeEventListener('keydown', handleKeyDown)
-    }, [saveOpen, isSaving, handleUndo, handleRedo])
+    }, [saveOpen, confirmLeaveOpen, isSaving, handleUndo, handleRedo])
 
     // Unsaved decision guard on browser unload
     React.useEffect(() => {
@@ -807,18 +809,25 @@ export const ProductVersionMergeView: React.FC = () => {
         return () => window.removeEventListener('beforeunload', onBeforeUnload)
     }, [hasUnsavedChanges, isSaving])
 
-    function handleLeave() {
-        if (hasUnsavedChanges && typeof window !== 'undefined' && typeof window.confirm === 'function') {
-            const confirmed = window.confirm('You have unsaved choices. Go back without saving?')
-            if (!confirmed) {
-                return
-            }
-        }
+    function navigateAway() {
         if (typeof window !== 'undefined' && window.history.length <= 1) {
             void push(`/products/${productId}/versions`)
             return
         }
         void goBack()
+    }
+
+    function handleLeave() {
+        if (hasUnsavedChanges) {
+            setConfirmLeaveOpen(true)
+            return
+        }
+        navigateAway()
+    }
+
+    function handleConfirmLeave() {
+        setConfirmLeaveOpen(false)
+        navigateAway()
     }
 
     function handleInspectConflict(conflict: MergeConflict) {
@@ -2146,20 +2155,32 @@ export const ProductVersionMergeView: React.FC = () => {
     )
 
     const overlay = (
-        <EditorSaveModal
-            isOpen={saveOpen}
-            description={description}
-            bump={bump}
-            nextSemVer={nextSemVer}
-            baseVersionLabel={baseVersionLabel}
-            pendingOperationsCount={activeBranchCount}
-            isSaving={isSaving}
-            errorMessage={saveError}
-            onDescriptionChange={setDescription}
-            onBumpChange={setBump}
-            onConfirmSave={handleConfirmSave}
-            onCancel={() => setSaveOpen(false)}
-        />
+        <>
+            <EditorSaveModal
+                isOpen={saveOpen}
+                description={description}
+                bump={bump}
+                nextSemVer={nextSemVer}
+                baseVersionLabel={baseVersionLabel}
+                pendingOperationsCount={activeBranchCount}
+                isSaving={isSaving}
+                errorMessage={saveError}
+                onDescriptionChange={setDescription}
+                onBumpChange={setBump}
+                onConfirmSave={handleConfirmSave}
+                onCancel={() => setSaveOpen(false)}
+            />
+            <ConfirmDialog
+                open={confirmLeaveOpen}
+                onClose={() => setConfirmLeaveOpen(false)}
+                onConfirm={handleConfirmLeave}
+                tone='danger'
+                title='Leave merge view?'
+                message='You have unsaved choices. Go back without saving?'
+                confirmLabel='Leave anyway'
+                cancelLabel='Stay'
+            />
+        </>
     )
 
     return (

@@ -418,3 +418,26 @@ export function humanizeGlobalConstraintExpr(
         .replace(/\s+/g, ' ')
         .trim()
 }
+
+export function getPlainModelTypeLabel(modelType: string | null | undefined): string {
+    const normalized = (modelType || '').toLowerCase()
+    if (normalized === 'ldraw-model' || normalized === 'ldr' || normalized === 'mpd') {
+        return 'Brick Model'
+    }
+    if (normalized === 'stp' || normalized === 'step') {
+        return 'STEP Model'
+    }
+    if (normalized === 'stl') {
+        return 'STL Model'
+    }
+    if (normalized === 'glb' || normalized === 'gltf') {
+        return 'GLB Model'
+    }
+    if (normalized === 'fcstd') {
+        return 'FreeCAD Model'
+    }
+    if (normalized === 'fbx' || normalized === 'dae' || normalized === 'ply') {
+        return `${normalized.toUpperCase()} Model`
+    }
+    return '3D Model'
+}

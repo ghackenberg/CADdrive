@@ -30,8 +30,11 @@ export const AuthPictureView = () => {
     // FUNCTIONS
 
     async function handleChange(event: React.ChangeEvent<HTMLInputElement>) {
+        if (load) {
+            return
+        }
         // TODO handle unmount!
-        if (fileInput.current.files.length > 0) {
+        if (fileInput.current?.files && fileInput.current.files.length > 0) {
             try {
                 event.preventDefault()
                 setLoad(true)
@@ -49,11 +52,17 @@ export const AuthPictureView = () => {
 
     function handleUpload(event: React.UIEvent) {
         event.preventDefault()
-        fileInput.current.click()
+        if (load) {
+            return
+        }
+        fileInput.current?.click()
     }
 
     async function handleSkip(event: React.UIEvent) {
         event.preventDefault()
+        if (load) {
+            return
+        }
         await push(DESKTOP ? '/auth/download' : '/auth/welcome')
     }
 
@@ -71,13 +80,13 @@ export const AuthPictureView = () => {
                                 Profile pictures make collaboration more personal and more fun!
                             </p>
                             <div>
-                                <input ref={fileInput} type="file" accept='image/jpeg, image/png, image/bmp, image/tiff, image/gif' style={{display: 'none'}} onChange={handleChange}/>
-                                <button className='button fill lightgray' onClick={handleSkip}>Skip</button>
-                                <button className='button fill red' onClick={handleUpload}>
+                                <input ref={fileInput} type="file" accept='image/jpeg, image/png, image/bmp, image/tiff, image/gif' className='auth-hidden-file' disabled={load} onChange={handleChange}/>
+                                <button type='button' className='button fill lightgray' disabled={load} onClick={handleSkip}>Skip</button>
+                                <button type='button' className='button fill red' disabled={load} onClick={handleUpload}>
                                     {load ? 'Loading ...' : 'Upload'}
                                 </button>
                             </div>
-                            {error && <p style={{color: 'var(--red)'}}>{error}</p>}
+                            {error && <p className='auth-error' role='alert'>{error}</p>}
                         </div>
                     </div>
                     <LegalFooter/>

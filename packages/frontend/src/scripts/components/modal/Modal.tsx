@@ -6,21 +6,27 @@ import { CloseIcon } from '../icons/EditorIcons'
 
 export type ModalVariant = 'dialog' | 'sheet' | 'drawer-left'
 export type ModalSize = 'sm' | 'md' | 'lg'
+export type ModalSurface = 'default' | 'form' | 'confirm' | 'notice'
+export type ModalTone = 'neutral' | 'primary' | 'danger' | 'info' | 'warning' | 'error'
 
 export interface ModalProps {
     open: boolean
     onClose: () => void
     title: React.ReactNode
+    titleIcon?: React.ReactNode
     titleAdornment?: React.ReactNode
     subtitle?: React.ReactNode
     variant?: ModalVariant
     size?: ModalSize
+    surface?: ModalSurface
+    tone?: ModalTone
     as?: 'div' | 'form'
     onSubmit?: React.FormEventHandler<HTMLFormElement>
     busy?: boolean
     dismissOnBackdrop?: boolean
     portal?: boolean
     className?: string
+    backdropClassName?: string
     closeLabel?: string
     hideHeader?: boolean
     footer?: React.ReactNode
@@ -34,16 +40,20 @@ export const Modal: React.FC<ModalProps> = ({
     open,
     onClose,
     title,
+    titleIcon,
     titleAdornment,
     subtitle,
     variant = 'dialog',
     size = 'md',
+    surface,
+    tone,
     as = 'div',
     onSubmit,
     busy = false,
     dismissOnBackdrop = true,
     portal = true,
     className,
+    backdropClassName,
     closeLabel = 'Close',
     hideHeader = false,
     footer,
@@ -98,11 +108,21 @@ export const Modal: React.FC<ModalProps> = ({
         return null
     }
 
+    const resolvedSurface: ModalSurface = surface ?? (as === 'form' ? 'form' : 'default')
+
     const modalClasses = [
         'app-modal',
         `app-modal--${variant}`,
         variant === 'dialog' ? `app-modal--${size}` : '',
-        className || ''
+        className || '',
+        resolvedSurface !== 'default' ? `app-modal--${resolvedSurface}` : '',
+        tone && tone !== 'neutral' ? `app-modal--tone-${tone}` : ''
+    ].filter(Boolean).join(' ')
+
+    const backdropClasses = [
+        'app-modal-backdrop',
+        `app-modal-backdrop--${variant}`,
+        backdropClassName || ''
     ].filter(Boolean).join(' ')
 
     const describedBy = !hideHeader && subtitle ? subtitleIdRef.current : undefined
@@ -115,6 +135,7 @@ export const Modal: React.FC<ModalProps> = ({
                 <div className='app-modal-header'>
                     <div className='app-modal-heading'>
                         <div className='app-modal-title-row'>
+                            {titleIcon}
                             <h2 id={titleIdRef.current} className='app-modal-title'>{title}</h2>
                             {titleAdornment}
                         </div>
@@ -172,7 +193,7 @@ export const Modal: React.FC<ModalProps> = ({
 
     const content = (
         <div
-            className={`app-modal-backdrop app-modal-backdrop--${variant}`}
+            className={backdropClasses}
             onPointerDown={handleBackdropPointerDown}
             onPointerUp={handleBackdropPointerUp}
         >

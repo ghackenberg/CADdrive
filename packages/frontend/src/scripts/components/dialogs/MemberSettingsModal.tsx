@@ -8,8 +8,8 @@ import { useMember, useProduct } from '../../hooks/entity'
 import { useMembers } from '../../hooks/list'
 import { useModalRoute } from '../../hooks/useModalRoute'
 import { MemberForm, useMemberForm } from '../forms/MemberForm'
-import { SaveIcon } from '../icons/EditorIcons'
 import { ConfirmDialog } from '../modal/ConfirmDialog'
+import { FormModalFooter, FormModalReadOnlyNotice } from '../modal/FormModalFooter'
 import { Modal } from '../modal/Modal'
 
 export interface MemberSettingsModalContentProps {
@@ -55,32 +55,7 @@ export const MemberSettingsModalContent: React.FC<MemberSettingsModalContentProp
         onDeleted
     })
 
-    const saveDisabled = form.busy || (form.isNew && !form.selectedUser)
-
-    const footerContent = (!isLoading && form.canSave) ? (
-        <>
-            <button
-                type='button'
-                className='button stroke gray editor-icon-btn'
-                disabled={form.busy}
-                onClick={onClose}
-            >
-                <span>Cancel</span>
-            </button>
-            <button type='submit' className='button fill green editor-icon-btn' disabled={saveDisabled}>
-                <SaveIcon/>
-                <span>
-                    {form.isNew
-                        ? (form.isSaving ? 'Adding...' : 'Add Member')
-                        : (form.isSaving ? 'Saving...' : 'Save')}
-                </span>
-            </button>
-        </>
-    ) : (
-        <button type='button' className='button stroke gray editor-icon-btn' disabled={form.busy} onClick={onClose}>
-            <span>Close</span>
-        </button>
-    )
+    const canSubmit = !(form.isNew && !form.selectedUser)
 
     const subtitle = !form.isNew && form.selectedUser
         ? (form.selectedUser.name || form.selectedUser.email || product?.name)
@@ -100,21 +75,29 @@ export const MemberSettingsModalContent: React.FC<MemberSettingsModalContentProp
                 title={form.isNew ? 'Add Member' : 'Member Settings'}
                 subtitle={subtitle}
                 closeLabel='Close member dialog'
-                initialFocusRef={!isLoading && form.canSave ? (form.selectedUser ? roleSelectRef : searchInputRef) : undefined}
-                footer={footerContent}
+                initialFocusRef={!isLoading && form.canSave ? (form.selectedUser || !form.isNew ? roleSelectRef : searchInputRef) : undefined}
+                footer={
+                    <FormModalFooter
+                        isLoading={isLoading}
+                        canSave={form.canSave}
+                        busy={form.busy}
+                        canSubmit={canSubmit}
+                        submitLabel={form.isNew ? 'Add Member' : 'Save'}
+                        busyLabel={form.isNew ? 'Adding...' : 'Saving...'}
+                        onClose={onClose}
+                    />
+                }
             >
                 {isLoading ? (
                     <p className='app-modal-hint'>Loading member details...</p>
                 ) : (
                     <>
-                        {!form.canSave && form.saveDisabledReason && (
-                            <p className='app-modal-hint'>
-                                Read-only ({form.saveDisabledReason}).
-                            </p>
-                        )}
+                        <FormModalReadOnlyNotice reason={!form.canSave ? form.saveDisabledReason : undefined}/>
                         <MemberForm
                             isNew={form.isNew}
                             selectedUser={form.selectedUser}
+                            memberUserId={member?.userId}
+                            userLoadError={form.userLoadError}
                             onSelectUser={form.setSelectedUser}
                             users={form.users}
                             query={form.query}
@@ -126,7 +109,10 @@ export const MemberSettingsModalContent: React.FC<MemberSettingsModalContentProp
                             errorMessage={form.errorMessage}
                             searchInputRef={searchInputRef}
                             roleSelectRef={roleSelectRef}
-                            onRequestDelete={() => form.setConfirmingDelete(true)}
+                            onRequestDelete={() => {
+                                form.clearDeleteError()
+                                form.setConfirmingDelete(true)
+                            }}
                             renderUserAvatar={renderUserAvatar}
                         />
                     </>
@@ -141,6 +127,7 @@ export const MemberSettingsModalContent: React.FC<MemberSettingsModalContentProp
                         form.setConfirmingDelete(false)
                     }
                 }}
+                onClearError={form.clearDeleteError}
                 onConfirm={form.handleConfirmDelete}
                 title='Remove member?'
                 subtitle={form.selectedUser?.name || form.selectedUser?.email}
@@ -148,7 +135,7 @@ export const MemberSettingsModalContent: React.FC<MemberSettingsModalContentProp
                 busy={form.isDeleting}
                 confirmLabel={form.isDeleting ? 'Removing...' : 'Remove Member'}
                 cancelLabel='Cancel'
-                errorMessage={form.errorMessage}
+                errorMessage={form.deleteErrorMessage}
                 message='This user will be removed from the product and will lose their member permissions.'
             />
         </>

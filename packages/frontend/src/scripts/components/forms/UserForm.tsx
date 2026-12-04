@@ -129,7 +129,7 @@ export function useUserForm({
 }
 
 export interface UserFormProps {
-    userId: string
+    userId?: string
     email: string
     name: string
     onNameChange: (value: string) => void
@@ -147,7 +147,6 @@ export interface UserFormProps {
 }
 
 export const UserForm: React.FC<UserFormProps> = ({
-    userId,
     email,
     name,
     onNameChange,
@@ -197,18 +196,23 @@ export const UserForm: React.FC<UserFormProps> = ({
 
             <div className='app-modal-field'>
                 <label htmlFor='modal-user-picture'>Profile picture</label>
-                <input
-                    id='modal-user-picture'
-                    type='file'
-                    accept='image/jpeg, image/png, image/bmp, image/tiff, image/gif'
-                    required={userId === 'new'}
-                    disabled={disabled}
-                    onChange={event => {
-                        const file = event.currentTarget.files && event.currentTarget.files[0]
-                        onPictureChange(file || undefined)
-                    }}
-                />
-                {picture && <span className='app-modal-hint'>Selected: {picture.name}</span>}
+                <label className={`app-modal-file-picker${disabled ? ' is-disabled' : ''}`}>
+                    <input
+                        id='modal-user-picture'
+                        type='file'
+                        className='app-modal-file-input'
+                        accept='image/jpeg, image/png, image/bmp, image/tiff, image/gif'
+                        disabled={disabled}
+                        onChange={event => {
+                            const file = event.currentTarget.files && event.currentTarget.files[0]
+                            onPictureChange(file || undefined)
+                        }}
+                    />
+                    <span className='app-modal-file-action'>
+                        {picture ? 'Change image...' : 'Choose profile picture...'}
+                    </span>
+                    {picture && <span className='app-modal-file-name'>{picture.name}</span>}
+                </label>
             </div>
 
             <label className='app-modal-checkbox-row'>
@@ -224,15 +228,17 @@ export const UserForm: React.FC<UserFormProps> = ({
             {isSelf && (
                 <details className='app-modal-advanced'>
                     <summary>API token</summary>
-                    <div className='app-modal-field'>
-                        <label htmlFor='modal-user-token'>Session JWT</label>
-                        <input
-                            id='modal-user-token'
-                            type='text'
-                            className='app-modal-input'
-                            readOnly={true}
-                            value={token || ''}
-                        />
+                    <div className='app-modal-advanced-body'>
+                        <div className='app-modal-field'>
+                            <label htmlFor='modal-user-token'>Session JWT</label>
+                            <input
+                                id='modal-user-token'
+                                type='text'
+                                className='app-modal-input'
+                                readOnly={true}
+                                value={token || ''}
+                            />
+                        </div>
                     </div>
                 </details>
             )}

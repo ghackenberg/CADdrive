@@ -10,7 +10,7 @@ import { useIssues, useMembers } from '../../hooks/list'
 import { useIssuesComments } from '../../hooks/map'
 import { useModalRoute } from '../../hooks/useModalRoute'
 import { MilestoneForm, useMilestoneForm } from '../forms/MilestoneForm'
-import { SaveIcon } from '../icons/EditorIcons'
+import { FormModalFooter, FormModalReadOnlyNotice } from '../modal/FormModalFooter'
 import { Modal } from '../modal/Modal'
 const LazyBurndownChartWidget = React.lazy(() =>
     import('../widgets/BurndownChart').then(module => ({ default: module.BurndownChartWidget }))
@@ -63,35 +63,6 @@ export const MilestoneEditModalContent: React.FC<MilestoneEditModalContentProps>
             : undefined
     )
 
-    const footerContent = (!isLoading && form.canSave) ? (
-        <>
-            <button
-                type='button'
-                className='button stroke gray editor-icon-btn'
-                disabled={form.isSaving}
-                onClick={onClose}
-            >
-                <span>Cancel</span>
-            </button>
-            <button
-                type='submit'
-                className='button fill green editor-icon-btn'
-                disabled={form.isSaving || Boolean(form.dateRangeError)}
-            >
-                <SaveIcon/>
-                <span>
-                    {form.isNew
-                        ? (form.isSaving ? 'Creating...' : 'Create Milestone')
-                        : (form.isSaving ? 'Saving...' : 'Save')}
-                </span>
-            </button>
-        </>
-    ) : (
-        <button type='button' className='button stroke gray editor-icon-btn' disabled={form.isSaving} onClick={onClose}>
-            <span>Close</span>
-        </button>
-    )
-
     return (
         <Modal
             open={open}
@@ -106,17 +77,23 @@ export const MilestoneEditModalContent: React.FC<MilestoneEditModalContentProps>
             subtitle={!form.isNew && milestone ? milestone.label : product?.name}
             closeLabel='Close milestone dialog'
             initialFocusRef={!isLoading && form.canSave ? labelInputRef : undefined}
-            footer={footerContent}
+            footer={
+                <FormModalFooter
+                    isLoading={isLoading}
+                    canSave={form.canSave}
+                    busy={form.isSaving}
+                    canSubmit={!form.dateRangeError}
+                    submitLabel={form.isNew ? 'Create Milestone' : 'Save'}
+                    busyLabel={form.isNew ? 'Creating...' : 'Saving...'}
+                    onClose={onClose}
+                />
+            }
         >
             {isLoading ? (
                 <p className='app-modal-hint'>Loading milestone details...</p>
             ) : (
                 <>
-                    {!form.canSave && form.saveDisabledReason && (
-                        <p className='app-modal-hint'>
-                            Read-only ({form.saveDisabledReason}).
-                        </p>
-                    )}
+                    <FormModalReadOnlyNotice reason={!form.canSave ? form.saveDisabledReason : undefined}/>
                     <MilestoneForm
                         label={form.label}
                         onLabelChange={form.setLabel}

@@ -175,40 +175,42 @@ export const MilestoneForm: React.FC<MilestoneFormProps> = ({
                 />
             </div>
 
-            <div className='app-modal-field'>
-                <label htmlFor='modal-milestone-start'>Start</label>
-                <input
-                    id='modal-milestone-start'
-                    type='datetime-local'
-                    className='app-modal-input'
-                    required={true}
-                    disabled={disabled}
-                    value={formatDatetimeLocalValue(start)}
-                    onChange={event => {
-                        const parsed = parseDatetimeLocalValue(event.currentTarget.value)
-                        if (parsed) {
-                            onStartChange(parsed)
-                        }
-                    }}
-                />
-            </div>
+            <div className='app-modal-grid-2'>
+                <div className='app-modal-field'>
+                    <label htmlFor='modal-milestone-start'>Start</label>
+                    <input
+                        id='modal-milestone-start'
+                        type='datetime-local'
+                        className='app-modal-input'
+                        required={true}
+                        disabled={disabled}
+                        value={formatDatetimeLocalValue(start)}
+                        onChange={event => {
+                            const parsed = parseDatetimeLocalValue(event.currentTarget.value)
+                            if (parsed) {
+                                onStartChange(parsed)
+                            }
+                        }}
+                    />
+                </div>
 
-            <div className='app-modal-field'>
-                <label htmlFor='modal-milestone-end'>End</label>
-                <input
-                    id='modal-milestone-end'
-                    type='datetime-local'
-                    className='app-modal-input'
-                    required={true}
-                    disabled={disabled}
-                    value={formatDatetimeLocalValue(end)}
-                    onChange={event => {
-                        const parsed = parseDatetimeLocalValue(event.currentTarget.value)
-                        if (parsed) {
-                            onEndChange(parsed)
-                        }
-                    }}
-                />
+                <div className='app-modal-field'>
+                    <label htmlFor='modal-milestone-end'>End</label>
+                    <input
+                        id='modal-milestone-end'
+                        type='datetime-local'
+                        className='app-modal-input'
+                        required={true}
+                        disabled={disabled}
+                        value={formatDatetimeLocalValue(end)}
+                        onChange={event => {
+                            const parsed = parseDatetimeLocalValue(event.currentTarget.value)
+                            if (parsed) {
+                                onEndChange(parsed)
+                            }
+                        }}
+                    />
+                </div>
             </div>
 
             {burndownPreview && (

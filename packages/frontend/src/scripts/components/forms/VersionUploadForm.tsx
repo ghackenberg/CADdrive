@@ -3,8 +3,13 @@ import * as React from 'react'
 import { CacheAPI, VersionClient } from 'productboard-client'
 import { MemberRead, UserRead, VersionRead } from 'productboard-common'
 
+import { getPlainModelTypeLabel } from '../../functions/plainLabels'
+import { formatDateHourMinute } from '../../functions/time'
 import { useAuthorizedFileUrl } from '../../hooks/useAuthorizedFileUrl'
 import { ConflictIcon, DeleteIcon, PartIcon } from '../icons/EditorIcons'
+import { ProductUserName } from '../values/ProductUserName'
+import { ProductUserPicture } from '../values/ProductUserPicture'
+import { UserPictureWidget } from '../widgets/UserPicture'
 
 export type RenderVersionFilePreviewFn = (file: File) => Promise<{ blob: Blob | null; dataUrl: string | null }>
 
@@ -82,9 +87,14 @@ export function useVersionUploadForm({
     const [isDeleting, setIsDeleting] = React.useState(false)
     const [confirmingDelete, setConfirmingDelete] = React.useState(false)
     const [errorMessage, setErrorMessage] = React.useState<string>()
+    const [deleteErrorMessage, setDeleteErrorMessage] = React.useState<string>()
 
     const hasEditedSemVerRef = React.useRef(false)
     const previewRequestRef = React.useRef(0)
+
+    const clearDeleteError = React.useCallback(() => {
+        setDeleteErrorMessage(undefined)
+    }, [])
 
     React.useEffect(() => {
         hasEditedSemVerRef.current = false
@@ -94,6 +104,7 @@ export function useVersionUploadForm({
         setIsRenderingPreview(false)
         setConfirmingDelete(false)
         setErrorMessage(undefined)
+        setDeleteErrorMessage(undefined)
         setIsSaving(false)
         setIsDeleting(false)
         if (!version && isNew) {
@@ -114,6 +125,7 @@ export function useVersionUploadForm({
             setBaseVersionIds(version.baseVersionIds || [])
             setDescription(version.description || '')
             setErrorMessage(undefined)
+            setDeleteErrorMessage(undefined)
         } else if (isNew && !hasEditedSemVerRef.current) {
             const defaults = getDefaultSemVer(versions)
             setMajorState(defaults.major)
@@ -278,13 +290,13 @@ export function useVersionUploadForm({
             return
         }
         setIsDeleting(true)
-        setErrorMessage(undefined)
+        setDeleteErrorMessage(undefined)
         try {
             await VersionClient.deleteVersion(productId, version.versionId)
             setConfirmingDelete(false)
             onDeleted(version.versionId)
         } catch (err) {
-            setErrorMessage(err instanceof Error ? err.message : 'Could not delete model.')
+            setDeleteErrorMessage(err instanceof Error ? err.message : 'Could not delete model.')
             setIsDeleting(false)
         }
     }, [canAuthor, isNew, version, busy, onDeleted, productId])
@@ -316,6 +328,8 @@ export function useVersionUploadForm({
         confirmingDelete,
         setConfirmingDelete,
         errorMessage,
+        deleteErrorMessage,
+        clearDeleteError,
         handleSubmit,
         handleConfirmDelete
     }
@@ -323,6 +337,8 @@ export function useVersionUploadForm({
 
 export interface VersionUploadFormProps {
     isNew: boolean
+    version?: VersionRead
+    productId?: string
     major: number
     onMajorChange: (value: number) => void
     minor: number
@@ -346,10 +362,14 @@ export interface VersionUploadFormProps {
     descriptionRef?: React.RefObject<HTMLTextAreaElement>
     onRequestDelete?: () => void
     renderBaseThumb?: (version: VersionRead) => React.ReactNode
+    renderAuthorAvatar?: (userId: string) => React.ReactNode
+    renderAuthorName?: (userId: string) => React.ReactNode
 }
 
 export const VersionUploadForm: React.FC<VersionUploadFormProps> = ({
     isNew,
+    version,
+    productId,
     major,
     onMajorChange,
     minor,
@@ -372,31 +392,60 @@ export const VersionUploadForm: React.FC<VersionUploadFormProps> = ({
     fileInputRef,
     descriptionRef,
     onRequestDelete,
-    renderBaseThumb
+    renderBaseThumb,
+    renderAuthorAvatar,
+    renderAuthorName
 }) => {
     const disabled = !canAuthor || busy
 
     return (
         <div className='app-modal-fields'>
+            {!isNew && version && (
+                <div className='app-modal-meta'>
+                    <span>{formatDateHourMinute(new Date(version.created))}</span>
+                    <span className='app-modal-meta-author'>
+                        {renderAuthorAvatar ? (
+                            renderAuthorAvatar(version.userId)
+                        ) : productId ? (
+                            <ProductUserPicture userId={version.userId} productId={productId} class='icon small round middle'/>
+                        ) : (
+                            <UserPictureWidget userId={version.userId} class='icon small round middle'/>
+                        )}
+                        {renderAuthorName ? (
+                            renderAuthorName(version.userId)
+                        ) : productId ? (
+                            <ProductUserName userId={version.userId} productId={productId}/>
+                        ) : (
+                            <span>{version.userId}</span>
+                        )}
+                    </span>
+                    <span className='app-modal-meta-tag'>{getPlainModelTypeLabel(version.modelType)}</span>
+                </div>
+            )}
+
             <div className='app-modal-field'>
                 <label htmlFor='modal-version-file'>
                     {isNew ? '3D model file' : 'Replace 3D file (optional)'}
                 </label>
-                <input
-                    id='modal-version-file'
-                    ref={fileInputRef}
-                    type='file'
-                    accept='.dae,.fbx,.stl,.ply,.glb,.ldr,.mpd,.FCStd,.stp,.step'
-                    required={isNew}
-                    disabled={disabled}
-                    onChange={event => {
-                        const picked = event.currentTarget.files && event.currentTarget.files[0]
-                        onFileChange(picked || undefined)
-                    }}
-                />
-                {file && (
-                    <span className='version-settings-file-name'>Selected: {file.name}</span>
-                )}
+                <label className={`app-modal-file-picker${disabled ? ' is-disabled' : ''}`}>
+                    <input
+                        id='modal-version-file'
+                        ref={fileInputRef}
+                        type='file'
+                        className='app-modal-file-input'
+                        accept='.dae,.fbx,.stl,.ply,.glb,.ldr,.mpd,.FCStd,.stp,.step'
+                        required={isNew}
+                        disabled={disabled}
+                        onChange={event => {
+                            const picked = event.currentTarget.files && event.currentTarget.files[0]
+                            onFileChange(picked || undefined)
+                        }}
+                    />
+                    <span className='app-modal-file-action'>
+                        {file ? 'Change 3D file...' : (isNew ? 'Choose 3D file...' : 'Select replacement file...')}
+                    </span>
+                    {file && <span className='app-modal-file-name'>{file.name}</span>}
+                </label>
             </div>
 
             {(file || previewDataUrl) && (
@@ -435,38 +484,44 @@ export const VersionUploadForm: React.FC<VersionUploadFormProps> = ({
                     Version v{major}.{minor}.{patch}
                     {candidateBaseVersions.length > 0 ? ' & parent models' : ''}
                 </summary>
-                <div className='version-settings-advanced-body'>
-                    <div className='version-settings-numbers'>
-                        <label>
-                            <span>Major</span>
+                <div className='app-modal-advanced-body'>
+                    <div className='app-modal-grid-3'>
+                        <div className='app-modal-field'>
+                            <label htmlFor='modal-version-major'>Major</label>
                             <input
+                                id='modal-version-major'
                                 type='number'
                                 min={0}
+                                className='app-modal-input'
                                 value={major}
                                 disabled={disabled}
                                 onChange={event => onMajorChange(Number(event.currentTarget.value) || 0)}
                             />
-                        </label>
-                        <label>
-                            <span>Minor</span>
+                        </div>
+                        <div className='app-modal-field'>
+                            <label htmlFor='modal-version-minor'>Minor</label>
                             <input
+                                id='modal-version-minor'
                                 type='number'
                                 min={0}
+                                className='app-modal-input'
                                 value={minor}
                                 disabled={disabled}
                                 onChange={event => onMinorChange(Number(event.currentTarget.value) || 0)}
                             />
-                        </label>
-                        <label>
-                            <span>Patch</span>
+                        </div>
+                        <div className='app-modal-field'>
+                            <label htmlFor='modal-version-patch'>Patch</label>
                             <input
+                                id='modal-version-patch'
                                 type='number'
                                 min={0}
+                                className='app-modal-input'
                                 value={patch}
                                 disabled={disabled}
                                 onChange={event => onPatchChange(Number(event.currentTarget.value) || 0)}
                             />
-                        </label>
+                        </div>
                     </div>
 
                     {candidateBaseVersions.length > 0 && (

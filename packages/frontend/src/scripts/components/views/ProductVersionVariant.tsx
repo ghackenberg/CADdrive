@@ -731,7 +731,7 @@ export const ProductVersionVariantView: React.FC = () => {
                 description={description}
                 bump={bump}
                 nextSemVer={nextSemVer}
-                baseVersionLabel={`v${version.major}.${version.minor}.${version.patch}`}
+                baseVersionLabel={`${version.major}.${version.minor}.${version.patch}`}
                 pendingOperationsCount={selectedFeatureIds.length}
                 isSaving={isSaving}
                 errorMessage={saveError}

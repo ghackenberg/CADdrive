@@ -83,6 +83,7 @@ import {
     ResetCameraIcon
 } from '../icons/EditorIcons'
 import { BorderLayout, useCompactLayout } from '../layout/BorderLayout'
+import { ConfirmDialog } from '../modal/ConfirmDialog'
 import { ModelView3D } from '../widgets/ModelView3D'
 
 import LoadIcon from '/src/images/load.png'
@@ -423,6 +424,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
 
     // Save Modal State
     const [saveOpen, setSaveOpen] = React.useState<boolean>(false)
+    const [confirmLeaveOpen, setConfirmLeaveOpen] = React.useState<boolean>(false)
     const [description, setDescription] = React.useState<string>('')
     const [bump, setBump] = React.useState<SemVerBump>('patch')
     const [isSaving, setIsSaving] = React.useState<boolean>(false)
@@ -2266,6 +2268,9 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
 
     // Keyboard shortcuts
     function onKeyDown(event: React.KeyboardEvent) {
+        if (saveOpen || confirmLeaveOpen) {
+            return
+        }
         const target = event.target as HTMLElement | null
         if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
             return
@@ -2701,18 +2706,26 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         }
     }, [draftKey])
 
-    const handleAbort = React.useCallback(() => {
-        if (!isReadOnly && totalPendingCount > 0) {
-            if (!window.confirm('You have unsaved changes. Leave the 3D editor anyway?')) {
-                return
-            }
-        }
+    const navigateAway = React.useCallback(() => {
         if (typeof window !== 'undefined' && window.history.length <= 1) {
             void push(`/products/${productId}/versions`)
             return
         }
         void goBack()
-    }, [goBack, isReadOnly, productId, push, totalPendingCount])
+    }, [goBack, productId, push])
+
+    const handleAbort = React.useCallback(() => {
+        if (!isReadOnly && totalPendingCount > 0) {
+            setConfirmLeaveOpen(true)
+            return
+        }
+        navigateAway()
+    }, [isReadOnly, navigateAway, totalPendingCount])
+
+    const handleConfirmLeave = React.useCallback(() => {
+        setConfirmLeaveOpen(false)
+        navigateAway()
+    }, [navigateAway])
 
     if (!isAllowedModel) {
         return <LoadingView/>
@@ -2894,20 +2907,32 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     )
 
     const overlay = (
-        <EditorSaveModal
-            isOpen={saveOpen}
-            description={description}
-            bump={bump}
-            nextSemVer={nextSemVer}
-            baseVersionLabel={baseVersionLabel}
-            pendingOperationsCount={totalPendingCount}
-            isSaving={isSaving}
-            errorMessage={saveError}
-            onDescriptionChange={setDescription}
-            onBumpChange={setBump}
-            onConfirmSave={handleConfirmSave}
-            onCancel={() => setSaveOpen(false)}
-        />
+        <>
+            <EditorSaveModal
+                isOpen={saveOpen}
+                description={description}
+                bump={bump}
+                nextSemVer={nextSemVer}
+                baseVersionLabel={baseVersionLabel}
+                pendingOperationsCount={totalPendingCount}
+                isSaving={isSaving}
+                errorMessage={saveError}
+                onDescriptionChange={setDescription}
+                onBumpChange={setBump}
+                onConfirmSave={handleConfirmSave}
+                onCancel={() => setSaveOpen(false)}
+            />
+            <ConfirmDialog
+                open={confirmLeaveOpen}
+                onClose={() => setConfirmLeaveOpen(false)}
+                onConfirm={handleConfirmLeave}
+                tone='danger'
+                title='Leave 3D editor?'
+                message='You have unsaved changes. Leave the 3D editor anyway?'
+                confirmLabel='Leave anyway'
+                cancelLabel='Stay'
+            />
+        </>
     )
 
     return (

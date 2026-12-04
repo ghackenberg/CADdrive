@@ -32,36 +32,47 @@ export function useMemberForm({
     const [selectedUser, setSelectedUser] = React.useState<UserRead | undefined>(
         () => (member ? CacheAPI.getUser(member.userId) : undefined)
     )
+    const [userLoadError, setUserLoadError] = React.useState<string>()
     const [role, setRole] = React.useState<MemberRole>(member?.role || 'customer')
     const [query, setQuery] = React.useState('')
     const [isSaving, setIsSaving] = React.useState(false)
     const [isDeleting, setIsDeleting] = React.useState(false)
     const [confirmingDelete, setConfirmingDelete] = React.useState(false)
     const [errorMessage, setErrorMessage] = React.useState<string>()
+    const [deleteErrorMessage, setDeleteErrorMessage] = React.useState<string>()
+
+    const clearDeleteError = React.useCallback(() => {
+        setDeleteErrorMessage(undefined)
+    }, [])
 
     React.useEffect(() => {
         if (!isNew) {
             return undefined
         }
         let active = true
-        UserClient.findUsers(productId, query)
-            .then(found => {
-                if (active) {
-                    setUsers(found)
-                }
-            })
-            .catch(() => {
-                if (active) {
-                    setUsers([])
-                }
-            })
+        const timer = setTimeout(() => {
+            UserClient.findUsers(productId, query)
+                .then(found => {
+                    if (active) {
+                        setUsers(found)
+                    }
+                })
+                .catch(() => {
+                    if (active) {
+                        setUsers([])
+                    }
+                })
+        }, 200)
         return () => {
             active = false
+            clearTimeout(timer)
         }
     }, [isNew, productId, query])
 
     React.useEffect(() => {
+        setDeleteErrorMessage(undefined)
         if (!member) {
+            setUserLoadError(undefined)
             if (isNew) {
                 setSelectedUser(undefined)
                 setRole('customer')
@@ -69,16 +80,19 @@ export function useMemberForm({
             return undefined
         }
         setRole(member.role)
+        setUserLoadError(undefined)
         let active = true
         UserClient.getUser(member.userId)
             .then(loaded => {
                 if (active) {
                     setSelectedUser(loaded)
+                    setUserLoadError(undefined)
                 }
             })
             .catch(() => {
                 if (active) {
                     setSelectedUser(undefined)
+                    setUserLoadError('Could not load full user profile.')
                 }
             })
         return () => {
@@ -129,13 +143,13 @@ export function useMemberForm({
             return
         }
         setIsDeleting(true)
-        setErrorMessage(undefined)
+        setDeleteErrorMessage(undefined)
         try {
             await MemberClient.deleteMember(productId, memberId)
             setConfirmingDelete(false)
             onDeleted(memberId)
         } catch (err) {
-            setErrorMessage(err instanceof Error ? err.message : 'Could not remove member.')
+            setDeleteErrorMessage(err instanceof Error ? err.message : 'Could not remove member.')
             setIsDeleting(false)
         }
     }, [canSave, isNew, busy, onDeleted, productId, memberId])
@@ -145,6 +159,7 @@ export function useMemberForm({
         users,
         selectedUser,
         setSelectedUser,
+        userLoadError,
         role,
         setRole,
         query,
@@ -155,6 +170,8 @@ export function useMemberForm({
         confirmingDelete,
         setConfirmingDelete,
         errorMessage,
+        deleteErrorMessage,
+        clearDeleteError,
         canSave,
         saveDisabledReason,
         handleSubmit,
@@ -165,6 +182,8 @@ export function useMemberForm({
 export interface MemberFormProps {
     isNew: boolean
     selectedUser?: UserRead
+    memberUserId?: string
+    userLoadError?: string
     onSelectUser: (user: UserRead | undefined) => void
     users?: UserRead[]
     query: string
@@ -183,6 +202,8 @@ export interface MemberFormProps {
 export const MemberForm: React.FC<MemberFormProps> = ({
     isNew,
     selectedUser,
+    memberUserId,
+    userLoadError,
     onSelectUser,
     users,
     query,
@@ -198,18 +219,28 @@ export const MemberForm: React.FC<MemberFormProps> = ({
     renderUserAvatar
 }) => {
     const disabled = !canSave || busy
+    const showSelectedBranch = Boolean(selectedUser) || !isNew
+    const fallbackUserId = memberUserId || 'Unknown user'
 
     return (
         <div className='app-modal-fields'>
-            {selectedUser ? (
+            {showSelectedBranch ? (
                 <>
                     <div className='app-modal-field'>
                         <span className='app-modal-label'>User</span>
                         <div className='app-modal-selected-user'>
-                            {renderUserAvatar
-                                ? renderUserAvatar(selectedUser)
-                                : <UserPictureWidget userId={selectedUser.userId} class='icon medium round'/>}
-                            <span className='app-modal-selected-user-name'>{selectedUser.name || selectedUser.email || selectedUser.userId}</span>
+                            {selectedUser ? (
+                                renderUserAvatar
+                                    ? renderUserAvatar(selectedUser)
+                                    : <UserPictureWidget userId={selectedUser.userId} class='icon medium round'/>
+                            ) : (
+                                <UserPictureWidget userId={memberUserId || ''} class='icon medium round'/>
+                            )}
+                            <span className='app-modal-selected-user-name'>
+                                {selectedUser
+                                    ? (selectedUser.name || selectedUser.email || selectedUser.userId)
+                                    : fallbackUserId}
+                            </span>
                             {isNew && (
                                 <button
                                     type='button'
@@ -222,6 +253,9 @@ export const MemberForm: React.FC<MemberFormProps> = ({
                                 </button>
                             )}
                         </div>
+                        {!selectedUser && userLoadError && (
+                            <span className='app-modal-hint'>{userLoadError}</span>
+                        )}
                     </div>
 
                     <div className='app-modal-field'>
@@ -241,20 +275,6 @@ export const MemberForm: React.FC<MemberFormProps> = ({
                             ))}
                         </select>
                     </div>
-
-                    {!isNew && onRequestDelete && canSave && (
-                        <div className='app-modal-danger'>
-                            <button
-                                type='button'
-                                className='button stroke red editor-icon-btn'
-                                disabled={busy}
-                                onClick={onRequestDelete}
-                            >
-                                <DeleteIcon/>
-                                <span>Remove Member</span>
-                            </button>
-                        </div>
-                    )}
                 </>
             ) : (
                 <>
@@ -305,6 +325,20 @@ export const MemberForm: React.FC<MemberFormProps> = ({
                 <div className='app-modal-error' role='alert'>
                     <ConflictIcon/>
                     <span>{errorMessage}</span>
+                </div>
+            )}
+
+            {showSelectedBranch && !isNew && onRequestDelete && canSave && (
+                <div className='app-modal-danger'>
+                    <button
+                        type='button'
+                        className='button stroke red editor-icon-btn'
+                        disabled={busy}
+                        onClick={onRequestDelete}
+                    >
+                        <DeleteIcon/>
+                        <span>Remove Member</span>
+                    </button>
                 </div>
             )}
         </div>

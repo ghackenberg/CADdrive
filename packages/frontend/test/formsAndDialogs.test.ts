@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
+import * as fs from 'node:fs'
+import * as path from 'node:path'
 import test from 'node:test'
 
 import * as React from 'react'
 import * as ReactDOMServer from 'react-dom/server'
+import { StaticRouter } from 'react-router-dom'
 
 import { IssueRead, MemberRead, MilestoneRead, ProductRead, UserRead, VersionRead } from 'productboard-common'
 
@@ -18,6 +21,38 @@ import { formatDatetimeLocalValue, MilestoneForm, parseDatetimeLocalValue } from
 import { ProductForm } from '../src/scripts/components/forms/ProductForm'
 import { UserForm } from '../src/scripts/components/forms/UserForm'
 import { VersionUploadForm } from '../src/scripts/components/forms/VersionUploadForm'
+import { FormModalFooter, FormModalReadOnlyNotice } from '../src/scripts/components/modal/FormModalFooter'
+import { AuthCodeView } from '../src/scripts/components/views/AuthCode'
+import { AuthConsentView } from '../src/scripts/components/views/AuthConsent'
+import { AuthEmailView } from '../src/scripts/components/views/AuthEmail'
+import { AuthNameView } from '../src/scripts/components/views/AuthName'
+import { AuthWelcomeView } from '../src/scripts/components/views/AuthWelcome'
+import { AuthContext } from '../src/scripts/contexts/Auth'
+import { UserContext } from '../src/scripts/contexts/User'
+import { getPlainModelTypeLabel } from '../src/scripts/functions/plainLabels'
+
+function resolveFrontendRoot(): string {
+    const candidates = [
+        path.resolve(__dirname, '..', '..', '..'),
+        path.resolve(__dirname, '..'),
+        process.cwd()
+    ]
+    for (const candidate of candidates) {
+        if (fs.existsSync(path.join(candidate, 'src', 'scripts', 'components', 'views', 'ProductVersion.tsx'))) {
+            return candidate
+        }
+    }
+    throw new Error(`Could not locate packages/frontend root from ${__dirname}`)
+}
+
+function withUserContext(user: UserRead | null, element: React.ReactElement): React.ReactElement {
+    return React.createElement(UserContext.Provider, {
+        value: {
+            contextUser: user as UserRead,
+            setContextUser: () => {}
+        }
+    }, element)
+}
 
 function makeUser(overrides: Partial<UserRead> = {}): UserRead {
     return {
@@ -122,6 +157,70 @@ function makeVersion(overrides: Partial<VersionRead> = {}): VersionRead {
         ...overrides
     }
 }
+
+test('FormModalFooter & FormModalReadOnlyNotice render read-only, loading, busy, and editable footer states', () => {
+    const emptyNoticeHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(FormModalReadOnlyNotice, { reason: undefined })
+    )
+    assert.equal(emptyNoticeHtml, '')
+
+    const noticeHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(FormModalReadOnlyNotice, { reason: 'requires login' })
+    )
+    assert.ok(noticeHtml.includes('class="app-modal-notice"'))
+    assert.ok(noticeHtml.includes('role="status"'))
+    assert.ok(noticeHtml.includes('Read-only (requires login).'))
+
+    const loadingFooterHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(FormModalFooter, {
+            isLoading: true,
+            canSave: true,
+            submitLabel: 'Save',
+            onClose: () => {}
+        })
+    )
+    assert.ok(loadingFooterHtml.includes('button stroke gray editor-icon-btn'))
+    assert.ok(loadingFooterHtml.includes('>Close<'))
+    assert.equal(loadingFooterHtml.includes('type="submit"'), false)
+
+    const readOnlyFooterHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(FormModalFooter, {
+            isLoading: false,
+            canSave: false,
+            submitLabel: 'Save',
+            closeLabel: 'Dismiss',
+            onClose: () => {}
+        })
+    )
+    assert.ok(readOnlyFooterHtml.includes('>Dismiss<'))
+    assert.equal(readOnlyFooterHtml.includes('type="submit"'), false)
+
+    const editableDisabledHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(FormModalFooter, {
+            isLoading: false,
+            canSave: true,
+            canSubmit: false,
+            submitLabel: 'Create Product',
+            onClose: () => {}
+        })
+    )
+    assert.ok(editableDisabledHtml.includes('>Cancel<'))
+    assert.ok(editableDisabledHtml.includes('type="submit" class="button fill green editor-icon-btn" disabled=""'))
+    assert.ok(editableDisabledHtml.includes('>Create Product<'))
+
+    const busyFooterHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(FormModalFooter, {
+            isLoading: false,
+            canSave: true,
+            busy: true,
+            submitLabel: 'Save',
+            busyLabel: 'Saving...',
+            onClose: () => {}
+        })
+    )
+    assert.ok(busyFooterHtml.includes('>Saving...<'))
+    assert.ok(busyFooterHtml.includes('disabled=""'))
+})
 
 test('ProductForm & ProductSettingsModalContent render create, edit, loading, and read-only states', () => {
     const formHtml = ReactDOMServer.renderToStaticMarkup(
@@ -245,6 +344,27 @@ test('MemberForm & MemberSettingsModalContent render search, selected member, lo
     assert.ok(editFormHtml.includes('Bob Engineer'))
     assert.ok(editFormHtml.includes('Remove Member'))
 
+    const fallbackEditHtml = ReactDOMServer.renderToStaticMarkup(
+        withUserContext(user1, React.createElement(MemberForm, {
+            isNew: false,
+            selectedUser: undefined,
+            memberUserId: 'user-fallback-42',
+            userLoadError: 'Could not load full user profile.',
+            onSelectUser: () => {},
+            query: '',
+            onQueryChange: () => {},
+            role: 'engineer',
+            onRoleChange: () => {},
+            canSave: true,
+            onRequestDelete: () => {}
+        }))
+    )
+    assert.equal(fallbackEditHtml.includes('Search user'), false)
+    assert.ok(fallbackEditHtml.includes('user-fallback-42'))
+    assert.ok(fallbackEditHtml.includes('Could not load full user profile.'))
+    assert.ok(fallbackEditHtml.includes('id="modal-member-role"'))
+    assert.ok(fallbackEditHtml.includes('Remove Member'))
+
     const loadingHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(MemberSettingsModalContent, {
             open: true,
@@ -275,7 +395,7 @@ test('MemberForm & MemberSettingsModalContent render search, selected member, lo
     assert.ok(addModalHtml.includes('disabled=""'))
 
     const readOnlyHtml = ReactDOMServer.renderToStaticMarkup(
-        React.createElement(MemberSettingsModalContent, {
+        withUserContext(user2, React.createElement(MemberSettingsModalContent, {
             open: true,
             portal: false,
             productId: 'prod-1',
@@ -286,8 +406,10 @@ test('MemberForm & MemberSettingsModalContent render search, selected member, lo
             contextUser: user2,
             onClose: () => {},
             onSaved: () => {}
-        })
+        }))
     )
+    assert.equal(readOnlyHtml.includes('Search user'), false)
+    assert.ok(readOnlyHtml.includes('user-2'))
     assert.ok(readOnlyHtml.includes('Read-only (requires role).'))
     assert.ok(readOnlyHtml.includes('>Close<'))
 })
@@ -416,6 +538,7 @@ test('MilestoneForm & MilestoneEditModalContent render date helpers, burndown sl
             burndownPreview: React.createElement('div', { className: 'burndown-stub' }, 'Chart')
         })
     )
+    assert.ok(formHtml.includes('app-modal-grid-2'))
     assert.ok(formHtml.includes('Burndown preview'))
     assert.ok(formHtml.includes('Chart'))
     assert.ok(formHtml.includes('Start date must be before end date.'))
@@ -542,6 +665,8 @@ test('VersionUploadForm & VersionUploadModalContent render upload, dependent war
     const formHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(VersionUploadForm, {
             isNew: false,
+            version: v1,
+            productId: 'prod-1',
             major: 0,
             onMajorChange: () => {},
             minor: 1,
@@ -557,9 +682,18 @@ test('VersionUploadForm & VersionUploadModalContent render upload, dependent war
             onFileChange: () => {},
             canAuthor: true,
             onRequestDelete: () => {},
-            renderBaseThumb: v => React.createElement('span', { className: 'thumb-stub' }, v.versionId)
+            renderBaseThumb: v => React.createElement('span', { className: 'thumb-stub' }, v.versionId),
+            renderAuthorAvatar: uid => React.createElement('span', { className: 'author-avatar-stub' }, uid),
+            renderAuthorName: () => React.createElement('span', { className: 'author-name-stub' }, 'Alice Maker')
         })
     )
+    assert.ok(formHtml.includes('class="app-modal-meta"'))
+    assert.ok(formHtml.includes('author-avatar-stub'))
+    assert.ok(formHtml.includes('Alice Maker'))
+    assert.ok(formHtml.includes('Brick Model'))
+    assert.ok(formHtml.includes('app-modal-file-picker'))
+    assert.ok(formHtml.includes('app-modal-file-input'))
+    assert.ok(formHtml.includes('app-modal-grid-3'))
     assert.ok(formHtml.includes('1 dependent model builds on this one:'))
     assert.ok(formHtml.includes('v0.2.0'))
     assert.ok(formHtml.includes('Delete Model'))
@@ -597,7 +731,7 @@ test('VersionUploadForm & VersionUploadModalContent render upload, dependent war
     assert.ok(uploadHtml.includes('disabled=""'))
 
     const editHtml = ReactDOMServer.renderToStaticMarkup(
-        React.createElement(VersionUploadModalContent, {
+        withUserContext(makeUser(), React.createElement(VersionUploadModalContent, {
             open: true,
             portal: false,
             productId: 'prod-1',
@@ -607,16 +741,20 @@ test('VersionUploadForm & VersionUploadModalContent render upload, dependent war
             product: makeProduct(),
             members: [makeMember({ role: 'engineer' })],
             contextUser: makeUser(),
+            renderAuthorAvatar: uid => React.createElement('span', { className: 'author-avatar-stub' }, uid),
+            renderAuthorName: () => React.createElement('span', { className: 'author-name-stub' }, 'Alice Maker'),
             onClose: () => {},
             onSaved: () => {}
-        })
+        }))
     )
+    assert.ok(editHtml.includes('app-modal--form'))
     assert.ok(editHtml.includes('Model Settings'))
-    assert.ok(editHtml.includes('v0.1.0'))
+    assert.ok(editHtml.includes('class="app-modal-pill">v0.1.0</span>'))
+    assert.ok(editHtml.includes('Alice Maker'))
     assert.ok(editHtml.includes('Delete Model'))
 
     const customerHtml = ReactDOMServer.renderToStaticMarkup(
-        React.createElement(VersionUploadModalContent, {
+        withUserContext(makeUser(), React.createElement(VersionUploadModalContent, {
             open: true,
             portal: false,
             productId: 'prod-1',
@@ -628,7 +766,77 @@ test('VersionUploadForm & VersionUploadModalContent render upload, dependent war
             contextUser: makeUser(),
             onClose: () => {},
             onSaved: () => {}
-        })
+        }))
     )
     assert.ok(customerHtml.includes('Read-only (requires role).'))
+    assert.ok(customerHtml.includes('Brick Model'))
+})
+
+test('getPlainModelTypeLabel formats known CAD formats and falls back to 3D Model', () => {
+    assert.equal(getPlainModelTypeLabel('ldraw-model'), 'Brick Model')
+    assert.equal(getPlainModelTypeLabel('ldr'), 'Brick Model')
+    assert.equal(getPlainModelTypeLabel('MPD'), 'Brick Model')
+    assert.equal(getPlainModelTypeLabel('stp'), 'STEP Model')
+    assert.equal(getPlainModelTypeLabel('STEP'), 'STEP Model')
+    assert.equal(getPlainModelTypeLabel('stl'), 'STL Model')
+    assert.equal(getPlainModelTypeLabel('glb'), 'GLB Model')
+    assert.equal(getPlainModelTypeLabel('gltf'), 'GLB Model')
+    assert.equal(getPlainModelTypeLabel('fcstd'), 'FreeCAD Model')
+    assert.equal(getPlainModelTypeLabel('fbx'), 'FBX Model')
+    assert.equal(getPlainModelTypeLabel('dae'), 'DAE Model')
+    assert.equal(getPlainModelTypeLabel('ply'), 'PLY Model')
+    assert.equal(getPlainModelTypeLabel('unknown'), '3D Model')
+    assert.equal(getPlainModelTypeLabel(''), '3D Model')
+    assert.equal(getPlainModelTypeLabel(undefined), '3D Model')
+    assert.equal(getPlainModelTypeLabel(null), '3D Model')
+})
+
+test('ProductVersion delegates settings without VersionSettingsModal and Auth views use semantic form controls', () => {
+    const frontendRoot = resolveFrontendRoot()
+    const productVersionPath = path.join(frontendRoot, 'src', 'scripts', 'components', 'views', 'ProductVersion.tsx')
+    const productVersionSrc = fs.readFileSync(productVersionPath, 'utf8')
+    assert.equal(productVersionSrc.includes('VersionSettingsModal'), false)
+    assert.equal(productVersionSrc.includes('settingsOpen'), false)
+    assert.ok(productVersionSrc.includes('openModal(`/products/${productId}/versions/${version.versionId}/settings`)'))
+
+    const authCssPath = path.join(frontendRoot, 'src', 'styles', 'views', 'Auth.css')
+    const authCss = fs.readFileSync(authCssPath, 'utf8')
+    assert.ok(authCss.includes('> form'))
+    assert.ok(authCss.includes('.auth-error'))
+    assert.ok(authCss.includes('.auth-hidden-file'))
+
+    const user = makeUser()
+    const authProvider = (element: React.ReactElement, location: string) => (
+        React.createElement(StaticRouter, { location },
+            React.createElement(UserContext.Provider, {
+                value: { contextUser: user, setContextUser: () => {} }
+            }, React.createElement(AuthContext.Provider, {
+                value: {
+                    authContextToken: 'tok-1',
+                    authContextUser: user,
+                    setAuthContextToken: () => {},
+                    setAuthContextUser: () => {}
+                }
+            }, element))
+        )
+    )
+
+    const emailHtml = ReactDOMServer.renderToStaticMarkup(authProvider(React.createElement(AuthEmailView), '/auth/email'))
+    assert.ok(emailHtml.includes('<form><input'))
+    assert.ok(emailHtml.includes('type="submit"'))
+
+    const codeHtml = ReactDOMServer.renderToStaticMarkup(authProvider(React.createElement(AuthCodeView), '/auth/code'))
+    assert.ok(codeHtml.includes('<form><input'))
+    assert.ok(codeHtml.includes('type="submit"'))
+
+    const nameHtml = ReactDOMServer.renderToStaticMarkup(authProvider(React.createElement(AuthNameView), '/auth/name'))
+    assert.ok(nameHtml.includes('<form><input'))
+    assert.ok(nameHtml.includes('type="submit"'))
+
+    const consentHtml = ReactDOMServer.renderToStaticMarkup(authProvider(React.createElement(AuthConsentView), '/auth/consent'))
+    assert.ok(consentHtml.includes('<button type="button" class="button fill lightgray">Cancel</button>'))
+    assert.ok(consentHtml.includes('<button type="button" class="button fill red">Agree</button>'))
+
+    const welcomeHtml = ReactDOMServer.renderToStaticMarkup(authProvider(React.createElement(AuthWelcomeView), '/auth/welcome'))
+    assert.ok(welcomeHtml.includes('<button type="button" class="button fill red">Start</button>'))
 })

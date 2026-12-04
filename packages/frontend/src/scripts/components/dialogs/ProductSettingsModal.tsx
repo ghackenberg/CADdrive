@@ -8,8 +8,8 @@ import { useProduct } from '../../hooks/entity'
 import { useMembers } from '../../hooks/list'
 import { useModalRoute } from '../../hooks/useModalRoute'
 import { ProductForm, useProductForm } from '../forms/ProductForm'
-import { SaveIcon } from '../icons/EditorIcons'
 import { ConfirmDialog } from '../modal/ConfirmDialog'
+import { FormModalFooter, FormModalReadOnlyNotice } from '../modal/FormModalFooter'
 import { Modal } from '../modal/Modal'
 
 export interface ProductSettingsModalContentProps {
@@ -50,31 +50,6 @@ export const ProductSettingsModalContent: React.FC<ProductSettingsModalContentPr
         onDeleted
     })
 
-    const footerContent = (!isLoading && form.canSave) ? (
-        <>
-            <button
-                type='button'
-                className='button stroke gray editor-icon-btn'
-                disabled={form.busy}
-                onClick={onClose}
-            >
-                <span>Cancel</span>
-            </button>
-            <button type='submit' className='button fill green editor-icon-btn' disabled={form.busy}>
-                <SaveIcon/>
-                <span>
-                    {form.isNew
-                        ? (form.isSaving ? 'Creating...' : 'Create Product')
-                        : (form.isSaving ? 'Saving...' : 'Save')}
-                </span>
-            </button>
-        </>
-    ) : (
-        <button type='button' className='button stroke gray editor-icon-btn' disabled={form.busy} onClick={onClose}>
-            <span>Close</span>
-        </button>
-    )
-
     return (
         <>
             <Modal
@@ -90,17 +65,22 @@ export const ProductSettingsModalContent: React.FC<ProductSettingsModalContentPr
                 subtitle={!form.isNew && product ? product.name : undefined}
                 closeLabel='Close product settings'
                 initialFocusRef={!isLoading && form.canSave ? nameInputRef : undefined}
-                footer={footerContent}
+                footer={
+                    <FormModalFooter
+                        isLoading={isLoading}
+                        canSave={form.canSave}
+                        busy={form.busy}
+                        submitLabel={form.isNew ? 'Create Product' : 'Save'}
+                        busyLabel={form.isNew ? 'Creating...' : 'Saving...'}
+                        onClose={onClose}
+                    />
+                }
             >
                 {isLoading ? (
                     <p className='app-modal-hint'>Loading product settings...</p>
                 ) : (
                     <>
-                        {!form.canSave && form.saveDisabledReason && (
-                            <p className='app-modal-hint'>
-                                Read-only ({form.saveDisabledReason}).
-                            </p>
-                        )}
+                        <FormModalReadOnlyNotice reason={!form.canSave ? form.saveDisabledReason : undefined}/>
                         <ProductForm
                             isNew={form.isNew}
                             name={form.name}
@@ -115,7 +95,10 @@ export const ProductSettingsModalContent: React.FC<ProductSettingsModalContentPr
                             busy={form.busy}
                             errorMessage={form.errorMessage}
                             nameInputRef={nameInputRef}
-                            onRequestDelete={() => form.setConfirmingDelete(true)}
+                            onRequestDelete={() => {
+                                form.clearDeleteError()
+                                form.setConfirmingDelete(true)
+                            }}
                         />
                     </>
                 )}
@@ -129,6 +112,7 @@ export const ProductSettingsModalContent: React.FC<ProductSettingsModalContentPr
                         form.setConfirmingDelete(false)
                     }
                 }}
+                onClearError={form.clearDeleteError}
                 onConfirm={form.handleConfirmDelete}
                 title='Delete product permanently?'
                 subtitle={product?.name}
@@ -136,7 +120,7 @@ export const ProductSettingsModalContent: React.FC<ProductSettingsModalContentPr
                 busy={form.isDeleting}
                 confirmLabel={form.isDeleting ? 'Deleting...' : 'Delete Product'}
                 cancelLabel='Cancel'
-                errorMessage={form.errorMessage}
+                errorMessage={form.deleteErrorMessage}
                 message='This will permanently delete the product and all of its models, issues, milestones, and members. This action cannot be undone.'
             />
         </>

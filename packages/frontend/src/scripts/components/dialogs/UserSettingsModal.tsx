@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { useHistory, useParams } from 'react-router'
+import { Redirect, useHistory, useParams } from 'react-router'
 
 import { UserRead } from 'productboard-common'
 
@@ -7,7 +7,7 @@ import { UserContext } from '../../contexts/User'
 import { useUser } from '../../hooks/entity'
 import { useModalRoute } from '../../hooks/useModalRoute'
 import { UserForm, useUserForm } from '../forms/UserForm'
-import { SaveIcon } from '../icons/EditorIcons'
+import { FormModalFooter, FormModalReadOnlyNotice } from '../modal/FormModalFooter'
 import { Modal } from '../modal/Modal'
 
 export interface UserSettingsModalContentProps {
@@ -47,27 +47,6 @@ export const UserSettingsModalContent: React.FC<UserSettingsModalContentProps> =
         onSignedOut
     })
 
-    const footerContent = (!isLoading && form.canSave) ? (
-        <>
-            <button
-                type='button'
-                className='button stroke gray editor-icon-btn'
-                disabled={form.busy}
-                onClick={onClose}
-            >
-                <span>Cancel</span>
-            </button>
-            <button type='submit' className='button fill green editor-icon-btn' disabled={form.busy}>
-                <SaveIcon/>
-                <span>{form.isSaving ? 'Saving...' : 'Save'}</span>
-            </button>
-        </>
-    ) : (
-        <button type='button' className='button stroke gray editor-icon-btn' disabled={form.busy} onClick={onClose}>
-            <span>Close</span>
-        </button>
-    )
-
     return (
         <Modal
             open={open}
@@ -78,21 +57,26 @@ export const UserSettingsModalContent: React.FC<UserSettingsModalContentProps> =
             size='md'
             busy={form.busy}
             portal={portal}
-            title={userId === 'new' ? 'New User' : 'User Settings'}
+            title='User Settings'
             subtitle={user ? (user.name || user.email) : undefined}
             closeLabel='Close user settings'
             initialFocusRef={!isLoading && form.canSave ? nameInputRef : undefined}
-            footer={footerContent}
+            footer={
+                <FormModalFooter
+                    isLoading={isLoading}
+                    canSave={form.canSave}
+                    busy={form.busy}
+                    submitLabel='Save'
+                    busyLabel='Saving...'
+                    onClose={onClose}
+                />
+            }
         >
             {isLoading ? (
                 <p className='app-modal-hint'>Loading user settings...</p>
             ) : (
                 <>
-                    {!form.canSave && form.saveDisabledReason && (
-                        <p className='app-modal-hint'>
-                            Read-only ({form.saveDisabledReason}).
-                        </p>
-                    )}
+                    <FormModalReadOnlyNotice reason={!form.canSave ? form.saveDisabledReason : undefined}/>
                     <UserForm
                         userId={userId}
                         email={form.email}
@@ -123,7 +107,7 @@ export const UserSettingsModal: React.FC = () => {
     const { contextUser, setContextUser } = React.useContext(UserContext)
 
     const isNew = userId === 'new'
-    const user = useUser(userId)
+    const user = useUser(isNew ? '' : userId)
     const isLoading = !isNew && !user
     const isDeleted = Boolean(user?.deleted)
 
@@ -132,6 +116,10 @@ export const UserSettingsModal: React.FC = () => {
             history.replace('/products')
         }
     }, [isDeleted, history])
+
+    if (isNew) {
+        return <Redirect to='/products'/>
+    }
 
     if (isDeleted) {
         return null

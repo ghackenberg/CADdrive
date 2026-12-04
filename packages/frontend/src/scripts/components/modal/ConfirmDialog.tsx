@@ -1,7 +1,7 @@
 import * as React from 'react'
 
 import { Modal } from './Modal'
-import { ConflictIcon, DeleteIcon } from '../icons/EditorIcons'
+import { CheckIcon, ConflictIcon, DeleteIcon } from '../icons/EditorIcons'
 
 export interface ConfirmDialogProps {
     open: boolean
@@ -16,6 +16,7 @@ export interface ConfirmDialogProps {
     busy?: boolean
     dismissOnBackdrop?: boolean
     errorMessage?: string
+    onClearError?: () => void
     portal?: boolean
     children?: React.ReactNode
 }
@@ -33,19 +34,37 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
     busy = false,
     dismissOnBackdrop = true,
     errorMessage,
+    onClearError,
     portal = true,
     children
 }) => {
     const cancelButtonRef = React.useRef<HTMLButtonElement>(null)
     const confirmColor = tone === 'danger' ? 'red' : 'green'
 
+    const handleClose = React.useCallback(() => {
+        if (busy) {
+            return
+        }
+        onClearError?.()
+        onClose()
+    }, [busy, onClearError, onClose])
+
+    const titleIcon = (
+        <span className={`app-confirm-header-icon app-confirm-header-icon--${tone}`} aria-hidden='true'>
+            {tone === 'danger' ? <ConflictIcon size={16}/> : <CheckIcon size={16}/>}
+        </span>
+    )
+
     return (
         <Modal
             open={open}
-            onClose={onClose}
+            onClose={handleClose}
             variant='dialog'
             size='sm'
+            surface='confirm'
+            tone={tone}
             title={title}
+            titleIcon={titleIcon}
             subtitle={subtitle}
             busy={busy}
             dismissOnBackdrop={dismissOnBackdrop}
@@ -59,7 +78,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
                         type='button'
                         className='button stroke gray editor-icon-btn'
                         disabled={busy}
-                        onClick={onClose}
+                        onClick={handleClose}
                     >
                         <span>{cancelLabel}</span>
                     </button>

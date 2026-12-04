@@ -13,6 +13,7 @@ import { computePath } from '../../functions/path'
 import { formatDateHourMinute } from '../../functions/time'
 import { useComment, useIssue } from '../../hooks/entity'
 import { useMembers, useVersions } from '../../hooks/list'
+import { NoticeDialog } from '../modal/NoticeDialog'
 import { ProductUserName } from '../values/ProductUserName'
 import { ProductUserPicture } from '../values/ProductUserPicture'
 
@@ -95,6 +96,11 @@ export const CommentView = (props: { productId: string, issueId: string, comment
 
     const [mode, setMode] = React.useState(initialMode)
     const [upload, setUpload] = React.useState(false)
+    const [noticeDialog, setNoticeDialog] = React.useState<{
+        title: string
+        message: string
+        tone: 'info' | 'error'
+    } | undefined>(undefined)
 
     // EFFECTS
 
@@ -179,7 +185,11 @@ export const CommentView = (props: { productId: string, issueId: string, comment
                         }, 0)
                     } catch (e) {
                         console.error(e)
-                        alert('Could not upload attachment!')
+                        setNoticeDialog({
+                            title: 'Upload failed',
+                            message: 'Could not upload attachment!',
+                            tone: 'error'
+                        })
                     }
 
                     setUpload(false)
@@ -212,7 +222,11 @@ export const CommentView = (props: { productId: string, issueId: string, comment
             setHtmlEdit(vfile.result)
             setMode(Mode.PREVIEW)
         } else {
-            alert('Please enter some text!')
+            setNoticeDialog({
+                title: 'Comment required',
+                message: 'Please enter some text!',
+                tone: 'info'
+            })
         }
     }
 
@@ -226,7 +240,11 @@ export const CommentView = (props: { productId: string, issueId: string, comment
                 setContextComment(undefined)
             }
         } else {
-            alert('Please enter some text!')
+            setNoticeDialog({
+                title: 'Comment required',
+                message: 'Please enter some text!',
+                tone: 'info'
+            })
         }
     }
     async function handleAdd() {
@@ -238,7 +256,11 @@ export const CommentView = (props: { productId: string, issueId: string, comment
                 setContextComment(undefined)
             }
         } else {
-            alert('Please enter some text!')
+            setNoticeDialog({
+                title: 'Comment required',
+                message: 'Please enter some text!',
+                tone: 'info'
+            })
         }
     }
     async function handleClose() {
@@ -250,7 +272,11 @@ export const CommentView = (props: { productId: string, issueId: string, comment
                 setContextComment(undefined)
             }
         } else {
-            alert('Please enter some text!')
+            setNoticeDialog({
+                title: 'Comment required',
+                message: 'Please enter some text!',
+                tone: 'info'
+            })
         }
     }
     async function handleOpen() {
@@ -262,7 +288,11 @@ export const CommentView = (props: { productId: string, issueId: string, comment
                 setContextComment(undefined)
             }
         } else {
-            alert('Please enter some text!')
+            setNoticeDialog({
+                title: 'Comment required',
+                message: 'Please enter some text!',
+                tone: 'info'
+            })
         }
     }
 
@@ -356,6 +386,14 @@ export const CommentView = (props: { productId: string, issueId: string, comment
                     </div>
                 </div>
             )}
+            <NoticeDialog
+                open={Boolean(noticeDialog)}
+                onClose={() => setNoticeDialog(undefined)}
+                tone={noticeDialog?.tone ?? 'info'}
+                title={noticeDialog?.title ?? ''}
+                message={noticeDialog?.message}
+                buttonLabel='OK'
+            />
         </div>
     )
     

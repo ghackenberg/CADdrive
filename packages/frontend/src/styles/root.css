@@ -29,6 +29,44 @@
 
     --layer-dropdown: 1000;
     --layer-modal: 1100;
+
+    --surface-card: #ffffff;
+    --surface-subtle: #f6f8fa;
+    --surface-muted: #f8fafc;
+    --surface-hover: #f1f5f9;
+
+    --border-subtle: #e2e8f0;
+    --border-default: #d0d7de;
+    --border-control: #cbd5e1;
+    --border-control-hover: #94a3b8;
+
+    --ink-primary: #1f2328;
+    --ink-strong: #0f172a;
+    --ink-label: #334155;
+    --ink-secondary: #475569;
+    --ink-muted: #656d76;
+
+    --accent-primary: #16a34a;
+    --accent-primary-hover: #15803d;
+    --accent-primary-tint: #f0fdf4;
+
+    --accent-focus: #2563eb;
+    --accent-focus-ring: rgba(37, 99, 235, 0.16);
+
+    --accent-info-bg: #eff6ff;
+    --accent-info-border: #bfdbfe;
+    --accent-info-ink: #1d4ed8;
+
+    --accent-warning: #d97706;
+    --accent-warning-bg: #fffbeb;
+    --accent-warning-border: #fde68a;
+    --accent-warning-ink: #92400e;
+
+    --accent-danger: #dc2626;
+    --accent-danger-hover: #b91c1c;
+    --accent-danger-bg: #fef2f2;
+    --accent-danger-border: #fecaca;
+    --accent-danger-ink: #991b1b;
 }
 
 * {
@@ -80,8 +118,6 @@
 
 /* View specific styles */
 
-@import url(./views/Loading.css);
-@import url(./views/Missing.css);
 @import url(./views/Legal.css);
 @import url(./views/Auth.css);
 @import url(./views/User.css);

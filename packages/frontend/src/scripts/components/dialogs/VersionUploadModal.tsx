@@ -13,8 +13,8 @@ import {
     useVersionUploadForm,
     VersionUploadForm
 } from '../forms/VersionUploadForm'
-import { SaveIcon } from '../icons/EditorIcons'
 import { ConfirmDialog } from '../modal/ConfirmDialog'
+import { FormModalFooter, FormModalReadOnlyNotice } from '../modal/FormModalFooter'
 import { Modal } from '../modal/Modal'
 
 export interface VersionUploadModalContentProps {
@@ -31,6 +31,8 @@ export interface VersionUploadModalContentProps {
     renderFilePreview?: RenderVersionFilePreviewFn
     onClearCachedModel?: (fileId: string) => void
     renderBaseThumb?: (version: VersionRead) => React.ReactNode
+    renderAuthorAvatar?: (userId: string) => React.ReactNode
+    renderAuthorName?: (userId: string) => React.ReactNode
     onClose: () => void
     onSaved: (savedVersion: VersionRead, isNew: boolean) => void
     onDeleted?: (deletedVersionId: string) => void
@@ -50,6 +52,8 @@ export const VersionUploadModalContent: React.FC<VersionUploadModalContentProps>
     renderFilePreview,
     onClearCachedModel,
     renderBaseThumb,
+    renderAuthorAvatar,
+    renderAuthorName,
     onClose,
     onSaved,
     onDeleted
@@ -70,40 +74,17 @@ export const VersionUploadModalContent: React.FC<VersionUploadModalContentProps>
         onDeleted
     })
 
-    const footerContent = (!isLoading && form.canAuthor) ? (
-        <>
-            <button
-                type='button'
-                className='button stroke gray editor-icon-btn'
-                disabled={form.busy}
-                onClick={onClose}
-            >
-                <span>Cancel</span>
-            </button>
-            <button
-                type='submit'
-                className='button fill green editor-icon-btn'
-                disabled={form.busy || !form.canSubmit}
-            >
-                <SaveIcon/>
-                <span>
-                    {form.isNew
-                        ? (form.isSaving
-                            ? 'Uploading...'
-                            : (form.isRenderingPreview ? 'Rendering preview...' : 'Upload Model'))
-                        : (form.isSaving ? 'Saving...' : 'Save')}
-                </span>
-            </button>
-        </>
-    ) : (
-        <button type='button' className='button stroke gray editor-icon-btn' disabled={form.busy} onClick={onClose}>
-            <span>Close</span>
-        </button>
-    )
+    const submitLabel = form.isNew
+        ? (form.isSaving
+            ? 'Uploading...'
+            : (form.isRenderingPreview ? 'Rendering preview...' : 'Upload Model'))
+        : (form.isSaving ? 'Saving...' : 'Save')
 
-    const subtitle = !form.isNew && version
-        ? `v${version.major}.${version.minor}.${version.patch}`
-        : product?.name
+    const titleAdornment = !form.isNew && version ? (
+        <span className='app-modal-pill'>
+            v{version.major}.{version.minor}.{version.patch}
+        </span>
+    ) : undefined
 
     return (
         <>
@@ -117,22 +98,30 @@ export const VersionUploadModalContent: React.FC<VersionUploadModalContentProps>
                 busy={form.busy}
                 portal={portal}
                 title={form.isNew ? 'Upload 3D Model' : 'Model Settings'}
-                subtitle={subtitle}
+                titleAdornment={titleAdornment}
+                subtitle={product?.name}
                 closeLabel='Close model dialog'
                 initialFocusRef={!isLoading && form.canAuthor ? (form.isNew ? fileInputRef : descriptionRef) : undefined}
-                footer={footerContent}
+                footer={
+                    <FormModalFooter
+                        isLoading={isLoading}
+                        canSave={form.canAuthor}
+                        busy={form.busy}
+                        canSubmit={form.canSubmit}
+                        submitLabel={submitLabel}
+                        onClose={onClose}
+                    />
+                }
             >
                 {isLoading ? (
                     <p className='app-modal-hint'>Loading model settings...</p>
                 ) : (
                     <>
-                        {!form.canAuthor && form.saveDisabledReason && (
-                            <p className='app-modal-hint'>
-                                Read-only ({form.saveDisabledReason}).
-                            </p>
-                        )}
+                        <FormModalReadOnlyNotice reason={!form.canAuthor ? form.saveDisabledReason : undefined}/>
                         <VersionUploadForm
                             isNew={form.isNew}
+                            version={version}
+                            productId={productId}
                             major={form.major}
                             onMajorChange={form.setMajor}
                             minor={form.minor}
@@ -154,8 +143,13 @@ export const VersionUploadModalContent: React.FC<VersionUploadModalContentProps>
                             errorMessage={form.errorMessage}
                             fileInputRef={fileInputRef}
                             descriptionRef={descriptionRef}
-                            onRequestDelete={() => form.setConfirmingDelete(true)}
+                            onRequestDelete={() => {
+                                form.clearDeleteError()
+                                form.setConfirmingDelete(true)
+                            }}
                             renderBaseThumb={renderBaseThumb}
+                            renderAuthorAvatar={renderAuthorAvatar}
+                            renderAuthorName={renderAuthorName}
                         />
                     </>
                 )}
@@ -169,6 +163,7 @@ export const VersionUploadModalContent: React.FC<VersionUploadModalContentProps>
                         form.setConfirmingDelete(false)
                     }
                 }}
+                onClearError={form.clearDeleteError}
                 onConfirm={form.handleConfirmDelete}
                 title='Delete model permanently?'
                 subtitle={version ? `v${version.major}.${version.minor}.${version.patch}` : undefined}
@@ -176,7 +171,7 @@ export const VersionUploadModalContent: React.FC<VersionUploadModalContentProps>
                 busy={form.isDeleting}
                 confirmLabel={form.isDeleting ? 'Deleting...' : 'Delete Model'}
                 cancelLabel='Cancel'
-                errorMessage={form.errorMessage}
+                errorMessage={form.deleteErrorMessage}
                 message={
                     form.dependentVersions.length > 0 ? (
                         <span>

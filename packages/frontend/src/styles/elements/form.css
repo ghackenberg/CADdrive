@@ -1,124 +1,16 @@
 form {
-    display: table;
-    
-    box-sizing: border-box;
-    
     margin: 0;
-    margin-top: var(--space-lg);
-    margin-bottom: var(--space-lg);
-    
-    width: 100%;
-    
-    padding: 0;
-    
-    border-width: 1px;
-    border-style: solid;
-    border-color: rgb(215,215,215);
-    border-radius: var(--radius-lg);
-    border-spacing: var(--space-lg);
-    border-collapse: separate;
-
-    background-color: rgb(245,245,245);
+    box-sizing: border-box;
 }
 
-form input[type="file"] {
-    display: none;
+form input,
+form select,
+form textarea,
+form button {
+    box-sizing: border-box;
+    font-family: inherit;
 }
+
 form audio {
     vertical-align: middle;
-}
-
-form > div {
-    display: table-row;
-}
-form > div > div {
-    display: table-cell;
-    vertical-align: middle;
-}
-form > div > div:first-child {
-    width: 0;
-    white-space: nowrap;
-}
-form > div > div:last-child {
-    width: 100%;
-}
-
-form > div > div > label::after {
-    content: ":";
-}
-
-form > div > div > input,
-form > div > div > select,
-form > div > div > textarea {
-    box-sizing: border-box;
-    max-width: 100%;
-}
-
-form > div > div > input[type="text"],
-form > div > div > input[type="email"],
-form > div > div > input[type="password"] {
-    min-width: 25em;
-}
-form > div > div > input[type="number"] {
-    min-width: 5em;
-}
-form > div > div > input[type="date"] {
-    min-width: 10em;
-}
-form > div > div > select,
-form > div > div > input[type="submit"],
-form > div > div > input[type="file"],
-form > div > div > input[type="button"] {
-    min-width: 10em;
-    
-}
-
-form > div > div > select {
-    width: 100%; 
-}
-
-form > div > div > textarea {
-    width: 100%;
-    height: 10em;
-}
-
-form > div > div > table {
-    margin-top: 0;
-    margin-bottom: 0;
-}
-
-@media screen and (max-width: 45em){
-    form {
-        display: block;
-
-        padding-bottom: var(--space-lg);
-    }
-    form > div {
-        display: block;
-
-        padding-top: 0;
-        padding-left: var(--space-lg);
-        padding-right: var(--space-lg);
-        padding-bottom: 0;
-    }
-    form > div > div {
-        display: block;
-    }
-
-    form > div > div.empty {
-        height: 1em;
-    }
-    form > div > div > label {
-        display: block;
-
-        padding-top: var(--space-lg);
-        padding-bottom: var(--space-lg);
-    }
-
-    form > div > div > input[type="text"],
-    form > div > div > input[type="email"],
-    form > div > div > input[type="password"] {
-        min-width: 10em;
-        width: 100%;
-    }
 }

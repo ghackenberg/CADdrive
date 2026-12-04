@@ -25,9 +25,12 @@ export const AuthConsentView = () => {
     // FUNCTIONS
 
     async function handleAgree(event: React.UIEvent) {
+        event.preventDefault()
+        if (load) {
+            return
+        }
         // TODO handle unmount!
         try {
-            event.preventDefault()
             setLoad(true)
             setError(undefined)
             const user = await UserClient.updateUser(authContextUser.userId, { consent: true, name: authContextUser.name, emailNotification: true })
@@ -42,6 +45,9 @@ export const AuthConsentView = () => {
     
     async function handleCancel(event: React.UIEvent) {
         event.preventDefault()
+        if (load) {
+            return
+        }
         await push('/')
     }
 
@@ -59,14 +65,14 @@ export const AuthConsentView = () => {
                                 Then <strong>agree</strong> or <strong>cancel</strong> the authentication process.
                             </p>
                             <div>
-                                <button className='button fill lightgray' onClick={handleCancel}>
+                                <button type='button' className='button fill lightgray' disabled={load} onClick={handleCancel}>
                                     Cancel
                                 </button>
-                                <button className='button fill red' onClick={handleAgree}>
+                                <button type='button' className='button fill red' disabled={load} onClick={handleAgree}>
                                     {load ? 'Loading ...' : 'Agree'}
                                 </button>
                             </div>
-                            {error && <p style={{color: 'var(--red)'}}>{error}</p>}
+                            {error && <p className='auth-error' role='alert'>{error}</p>}
                         </div>
                     </div>
                     <LegalFooter/>

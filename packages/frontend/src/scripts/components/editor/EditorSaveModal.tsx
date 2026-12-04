@@ -40,6 +40,7 @@ export const EditorSaveModal: React.FC<EditorSaveModalProps> = ({
     onCancel
 }) => {
     const inputRef = React.useRef<HTMLInputElement>(null)
+    const normalizedBaseVersion = baseVersionLabel ? baseVersionLabel.replace(/^v+/i, '').trim() : ''
 
     const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault()
@@ -58,15 +59,16 @@ export const EditorSaveModal: React.FC<EditorSaveModalProps> = ({
             size='md'
             busy={isSaving}
             className='editor-save-form'
+            backdropClassName='editor-save-backdrop'
             title='Save Snapshot'
-            titleAdornment={<span className='editor-version-preview'>v{formatSemVer(nextSemVer)}</span>}
+            titleAdornment={<span className='app-modal-pill'>v{formatSemVer(nextSemVer)}</span>}
             closeLabel='Cancel save snapshot'
             initialFocusRef={inputRef}
             footer={
                 <>
                     <button
                         type='button'
-                        className='button stroke green editor-icon-btn'
+                        className='button stroke gray editor-icon-btn'
                         disabled={isSaving}
                         onClick={onCancel}
                     >
@@ -81,8 +83,8 @@ export const EditorSaveModal: React.FC<EditorSaveModalProps> = ({
             }
         >
             <div className='app-modal-fields'>
-                <div className='editor-save-meta'>
-                    <span>{baseVersionLabel ? `Based on v${baseVersionLabel}` : 'New idea branch'}</span>
+                <div className='app-modal-meta'>
+                    <span>{normalizedBaseVersion ? `Based on v${normalizedBaseVersion}` : 'New idea branch'}</span>
                     <span>{pendingOperationsCount} new change{pendingOperationsCount === 1 ? '' : 's'}</span>
                 </div>
 
@@ -91,6 +93,7 @@ export const EditorSaveModal: React.FC<EditorSaveModalProps> = ({
                     <input
                         id='editor-version-description'
                         ref={inputRef}
+                        type='text'
                         className='app-modal-input'
                         placeholder='Describe what you built (e.g. Added wings)...'
                         disabled={isSaving}
@@ -99,30 +102,32 @@ export const EditorSaveModal: React.FC<EditorSaveModalProps> = ({
                     />
                 </div>
 
-                <details className='editor-save-advanced'>
+                <details className='app-modal-advanced'>
                     <summary>Advanced (Version number v{formatSemVer(nextSemVer)})</summary>
-                    <div className='number editor-bump-group' role='radiogroup' aria-label='Version increment'>
-                        {BUMP_OPTIONS.map(option => (
-                            <label
-                                key={option.value}
-                                className={`editor-bump-option ${bump === option.value ? 'selected' : ''}`}
-                            >
-                                <input
-                                    type='radio'
-                                    name='number'
-                                    value={option.value}
-                                    checked={bump === option.value}
-                                    disabled={isSaving}
-                                    onChange={() => onBumpChange(option.value)}
-                                />
-                                <span>{option.label}</span>
-                            </label>
-                        ))}
+                    <div className='app-modal-advanced-body'>
+                        <div className='number editor-bump-group' role='radiogroup' aria-label='Version increment'>
+                            {BUMP_OPTIONS.map(option => (
+                                <label
+                                    key={option.value}
+                                    className={`editor-bump-option ${bump === option.value ? 'selected' : ''}`}
+                                >
+                                    <input
+                                        type='radio'
+                                        name='number'
+                                        value={option.value}
+                                        checked={bump === option.value}
+                                        disabled={isSaving}
+                                        onChange={() => onBumpChange(option.value)}
+                                    />
+                                    <span>{option.label}</span>
+                                </label>
+                            ))}
+                        </div>
                     </div>
                 </details>
 
                 {errorMessage && (
-                    <div className='editor-save-error' role='alert'>
+                    <div className='app-modal-error' role='alert'>
                         <ConflictIcon/>
                         <span>{errorMessage}</span>
                     </div>

@@ -11,10 +11,6 @@
     line-height: inherit;
 }
 
-form *.button {
-    display: block;
-}
-
 *.button.fill {
     padding-top: var(--space-sm);
     padding-left: var(--space-lg);

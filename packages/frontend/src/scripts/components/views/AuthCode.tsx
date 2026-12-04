@@ -38,10 +38,13 @@ export const AuthCodeView = () => {
 
     // EVENTS
 
-    async function handleSubmit(event: React.UIEvent) {
+    async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+        event.preventDefault()
+        if (load) {
+            return
+        }
         // TODO handle unmount!
         try {
-            event.preventDefault()
             setLoad(true)
             setError(undefined)
             const token = await TokenClient.activateToken(authContextToken, { code })
@@ -80,13 +83,13 @@ export const AuthCodeView = () => {
                                 You should find your <strong>verification code</strong> there.
                                 Then enter your code below and press <strong>next</strong>.
                             </p>
-                            <div>
-                                <input ref={inputRef} className='button fill lightgray' type="text" placeholder='Your verification code' minLength={6} maxLength={6} value={code} onKeyUp={event => event.key == 'Enter' && handleSubmit(event)} onChange={event => setCode(event.currentTarget.value)}/>
-                                <button className='button fill red' onClick={handleSubmit}>
+                            <form onSubmit={handleSubmit}>
+                                <input ref={inputRef} className='button fill lightgray' type="text" placeholder='Your verification code' minLength={6} maxLength={6} disabled={load} value={code} onChange={event => setCode(event.currentTarget.value)}/>
+                                <button type='submit' className='button fill red' disabled={load}>
                                     {load ? 'Loading ...' : 'Next'}
                                 </button>
-                            </div>
-                            {error && <p style={{color: 'var(--red)'}}>{error}</p>}
+                            </form>
+                            {error && <p className='auth-error' role='alert'>{error}</p>}
                         </div>
                     </div>
                     <LegalFooter/>

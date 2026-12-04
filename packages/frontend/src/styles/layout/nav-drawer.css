@@ -1,0 +1,139 @@
+/* Left Slide-Over Navigation Drawer */
+
+.app-nav-drawer-content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-lg);
+}
+
+.app-nav-drawer-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+}
+
+.app-nav-drawer-product-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+}
+
+.app-nav-drawer-product-header .app-nav-drawer-heading {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.app-nav-drawer-product-header .badge,
+.app-nav-drawer-trail .badge {
+    margin: 0;
+    flex: 0 0 auto;
+    white-space: nowrap;
+    hyphens: none;
+    border-radius: var(--radius-pill);
+    background-color: transparent;
+    border: 1px solid var(--header-border);
+    color: var(--header-ink-muted);
+}
+
+.app-nav-drawer-heading {
+    margin: 0;
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--header-ink-muted);
+}
+
+.app-nav-drawer-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.app-nav-drawer-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    width: 100%;
+    min-height: 44px;
+    padding: var(--space-sm);
+    border: 0;
+    border-radius: var(--radius-sm);
+    background-color: transparent;
+    color: var(--header-ink);
+    font-family: inherit;
+    font-size: var(--font-size-md);
+    font-weight: 500;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+    box-sizing: border-box;
+}
+
+.app-nav-drawer-item:hover {
+    background-color: var(--header-bg);
+}
+
+.app-nav-drawer-item.active {
+    background-color: var(--header-bg);
+    font-weight: 600;
+}
+
+.app-nav-drawer-item.is-current-static {
+    cursor: default;
+}
+
+.app-nav-drawer-item.is-static {
+    cursor: default;
+    color: var(--header-ink-muted);
+}
+
+.app-nav-drawer-item.is-static:hover {
+    background-color: transparent;
+}
+
+.app-nav-drawer-item.is-danger {
+    color: var(--red);
+}
+
+.app-nav-drawer-icon {
+    flex: 0 0 auto;
+    color: var(--header-ink-muted);
+}
+
+.app-nav-drawer-item.active .app-nav-drawer-icon {
+    color: var(--header-ink);
+}
+
+.app-nav-drawer-item.is-danger .app-nav-drawer-icon {
+    color: var(--red);
+}
+
+.app-nav-drawer-count {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.25rem;
+    height: 1.25rem;
+    padding: 0 var(--space-sm);
+    border-radius: var(--radius-pill);
+    background-color: rgba(175, 184, 193, 0.28);
+    color: var(--header-ink);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    box-sizing: border-box;
+}
+
+.app-nav-drawer-trail .app-nav-drawer-item {
+    justify-content: space-between;
+}
+
+.app-nav-drawer-trail-label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}

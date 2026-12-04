@@ -1,13 +1,12 @@
 import * as React from 'react'
 
+import { isFullscreenRoute } from '../../functions/routes'
 import { CloseIcon } from '../icons/EditorIcons'
 
 export const COMPACT_MEDIA_QUERY = '(max-width: 1023px), (max-height: 500px) and (orientation: landscape)'
 
-const FULLSCREEN_WORKBENCH_ROUTE_PATTERN = /^\/products\/[^/]+\/versions\/[^/]+\/(?:editor|compare|merge)(?:\/|$)/
-
 export function isFullscreenWorkbenchPath(pathname: string | undefined | null): boolean {
-    return Boolean(pathname && FULLSCREEN_WORKBENCH_ROUTE_PATTERN.test(pathname))
+    return isFullscreenRoute(pathname)
 }
 
 export function isCompactViewport(): boolean {

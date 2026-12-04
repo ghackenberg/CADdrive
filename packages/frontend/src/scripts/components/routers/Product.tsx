@@ -2,7 +2,7 @@ import * as React from 'react'
 import { Redirect, Route, Switch, useLocation } from 'react-router'
 
 import { isFullscreenWorkbenchPath } from '../layout/BorderLayout'
-import { ProductHeader } from '../snippets/ProductHeader'
+import { ProductNavTabs } from '../layout/ProductNavTabs'
 import { ProductVersionEditorWithUvr } from '../uvr/ProductVersionEditorWithUvr'
 import { ProductVersionWithUvr } from '../uvr/UvrVersionSlots'
 import { ProductIssueView } from '../views/ProductIssue'
@@ -26,7 +26,7 @@ const ProductRouter = () => {
     // TODO Include version 3D visualization and milestone chart visualization here. Switch based on context.
     return (
         <>
-            {!isFullscreenWorkbenchPath(pathname) && <ProductHeader/>}
+            {!isFullscreenWorkbenchPath(pathname) && <ProductNavTabs/>}
             <Switch>
                 <Route path="/products/:productId/settings" component={ProductSettingView}/>
 

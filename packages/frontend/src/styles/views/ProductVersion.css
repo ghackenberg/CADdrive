@@ -975,7 +975,7 @@ main.view.product-version .variant-overlay-save-btn svg.editor-icon {
 main.view.product-version div.save.editor-save-backdrop {
     position: fixed;
     inset: 0;
-    z-index: 60;
+    z-index: var(--layer-modal);
 }
 
 main.view.product-version div.save form.editor-save-form .editor-icon-btn {

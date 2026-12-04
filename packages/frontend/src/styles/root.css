@@ -19,6 +19,16 @@
 
     --blue: rgb(var(--blue-r), var(--blue-g), var(--blue-b));
     --blue-alpha-50: rgba(var(--blue-r), var(--blue-g), var(--blue-b), 0.5);
+
+    --header-bg: #f6f8fa;
+    --header-border: #d0d7de;
+    --header-ink: #1f2328;
+    --header-ink-muted: #656d76;
+    --header-hover-bg: rgba(208, 215, 222, 0.35);
+    --header-active-underline: #fd8c73;
+
+    --layer-dropdown: 1000;
+    --layer-modal: 1100;
 }
 
 * {
@@ -35,11 +45,16 @@
 @import url(./elements/body.css);
 @import url(./elements/form.css);
 @import url(./elements/footer.css);
-@import url(./elements/header.css);
 @import url(./elements/heading.css);
 @import url(./elements/main.css);
 @import url(./elements/paragraph.css);
 @import url(./elements/table.css);
+
+/* Layout & Component styles */
+
+@import url(./layout/app-header.css);
+@import url(./layout/nav-drawer.css);
+@import url(./components/modal.css);
 
 /* Class specific styles */
 

@@ -5,7 +5,7 @@ import * as ReactDOM from 'react-dom'
 import { Helmet } from 'react-helmet'
 import { BrowserRouter } from 'react-router-dom'
 
-import { PageHeaderBoot } from './components/snippets/PageHeaderBoot'
+import { AppHeaderBoot } from './components/layout/AppHeaderBoot'
 import { LoadingView } from './components/views/Loading'
 import './plausible'
 import './worker'
@@ -19,7 +19,7 @@ const Root = React.lazy(() => import('./components/Root'))
 const Fallback = () => {
     return (
         <>
-            <PageHeaderBoot/>
+            <AppHeaderBoot logo={<img src={AppIcon} alt='' className='app-header-logo'/>}/>
             <LoadingView/>
         </>
     )

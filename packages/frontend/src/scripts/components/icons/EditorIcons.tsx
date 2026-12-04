@@ -397,6 +397,58 @@ export const PinIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
     </>
 )
 
+export const MenuIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <line x1='3' y1='6' x2='21' y2='6'/>
+        <line x1='3' y1='12' x2='21' y2='12'/>
+        <line x1='3' y1='18' x2='21' y2='18'/>
+    </>
+)
+
+export const IssueIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <circle cx='12' cy='12' r='9'/>
+        <circle cx='12' cy='12' r='2' fill='currentColor' stroke='none'/>
+    </>
+)
+
+export const MilestoneIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <path d='M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z'/>
+        <line x1='4' y1='22' x2='4' y2='15'/>
+    </>
+)
+
+export const MembersIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <path d='M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2'/>
+        <circle cx='9' cy='7' r='4'/>
+        <path d='M23 21v-2a4 4 0 0 0-3-3.87'/>
+        <path d='M16 3.13a4 4 0 0 1 0 7.75'/>
+    </>
+)
+
+export const UserIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <path d='M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2'/>
+        <circle cx='12' cy='7' r='4'/>
+    </>
+)
+
+export const SignOutIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <path d='M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'/>
+        <polyline points='16 17 21 12 16 7'/>
+        <line x1='21' y1='12' x2='9' y2='12'/>
+    </>
+)
+
 export const OPERATION_ICON_COMPONENTS: { [type: string]: React.FC<EditorIconProps> } = {
     insert: PlusIcon,
     delete: MinusIcon,

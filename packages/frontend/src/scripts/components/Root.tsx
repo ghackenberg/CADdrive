@@ -4,8 +4,8 @@ import { Route, Switch, Redirect, useLocation } from 'react-router-dom'
 import { AuthSession, CacheAPI, MqttAPI } from 'productboard-client'
 import { CommentRead, IssueRead, MemberRead, MilestoneRead, ProductRead, UserRead, VersionRead } from 'productboard-common'
 
+import { AppHeader } from './layout/AppHeader'
 import { isFullscreenWorkbenchPath } from './layout/BorderLayout'
-import { PageHeaderRoot } from './snippets/PageHeaderRoot'
 import { LoadingView } from './views/Loading'
 import { MissingView } from './views/Missing'
 import { AuthContext } from '../contexts/Auth'
@@ -185,7 +185,7 @@ const Root = () => {
                             <IssueContext.Provider value={{ contextIssue, setContextIssue }}>
                                 <CommentContext.Provider value={{ contextComment, setContextComment }}>
                                     <MilestoneContext.Provider value={{ contextMilestone, setContextMilestone }}>
-                                        {!isFullscreenWorkbenchPath(pathname) && <PageHeaderRoot/>}
+                                        {!isFullscreenWorkbenchPath(pathname) && <AppHeader/>}
                                         {initialized ? (
                                             <React.Suspense fallback={<LoadingView/>}>
                                                 <Switch>

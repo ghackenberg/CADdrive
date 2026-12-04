@@ -287,8 +287,8 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     const mergeCss = resolveFrontendSrcFile('styles', 'views', 'ProductVersionMerge.css')
 
     // Routing & CSS imports
-    assert.ok(rootTsx.includes('!isFullscreenWorkbenchPath(pathname) && <PageHeaderRoot/>'))
-    assert.ok(productTsx.includes('!isFullscreenWorkbenchPath(pathname) && <ProductHeader/>'))
+    assert.ok(rootTsx.includes('!isFullscreenWorkbenchPath(pathname) && <AppHeader/>'))
+    assert.ok(productTsx.includes('!isFullscreenWorkbenchPath(pathname) && <ProductNavTabs/>'))
     assert.ok(productTsx.includes('/products/:productId/versions/:versionId/compare'))
     assert.ok(rootCss.includes('@import url(./widgets/BorderLayout.css);'))
     assert.ok(rootCss.includes('@import url(./views/ProductVersionCompare.css);'))

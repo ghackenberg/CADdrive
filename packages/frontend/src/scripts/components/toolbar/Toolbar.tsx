@@ -14,6 +14,7 @@ export interface ToolbarProps {
     label: string
     className?: string
     compact?: boolean
+    embedded?: boolean
     children?: React.ReactNode
 }
 
@@ -21,12 +22,18 @@ export const Toolbar: React.FC<ToolbarProps> = ({
     label,
     className,
     compact = false,
+    embedded = false,
     children
 }) => (
     <div
-        className={['app-toolbar', compact ? 'is-compact' : '', className || ''].filter(Boolean).join(' ')}
-        role='toolbar'
-        aria-label={label}
+        className={[
+            'app-toolbar',
+            compact ? 'is-compact' : '',
+            embedded ? 'is-embedded' : '',
+            className || ''
+        ].filter(Boolean).join(' ')}
+        role={embedded ? undefined : 'toolbar'}
+        aria-label={embedded ? undefined : label}
     >
         {children}
     </div>
@@ -71,10 +78,11 @@ export interface ToolbarButtonProps {
     label?: React.ReactNode
     children?: React.ReactNode
     icon?: React.ReactNode
-    variant?: 'default' | 'primary' | 'subtle'
+    variant?: 'default' | 'primary' | 'success' | 'subtle'
     active?: boolean
     activeTone?: 'default' | 'compare' | 'accent'
     pressed?: boolean
+    expanded?: boolean
     disabled?: boolean
     to?: ToolbarRouteTarget
     href?: string
@@ -95,6 +103,7 @@ export const ToolbarButton: React.FC<ToolbarButtonProps> = ({
     active = false,
     activeTone = 'default',
     pressed,
+    expanded,
     disabled = false,
     to,
     href,
@@ -169,6 +178,7 @@ export const ToolbarButton: React.FC<ToolbarButtonProps> = ({
             title={title}
             aria-label={ariaLabel}
             aria-pressed={pressed}
+            aria-expanded={expanded}
             onClick={onClick as React.MouseEventHandler<HTMLButtonElement>}
         >
             {content}

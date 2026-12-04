@@ -66,22 +66,11 @@ import { useFemSimulation } from '../../hooks/useFemSimulation'
 import { getMaterials, getObjectMaterialCode, LDRAW_LOADER, loadMaterials, parseLDrawModel, pauseLoadLDrawPath } from '../../loaders/ldraw'
 import { ContextualSelectionBar } from '../editor/ContextualSelectionBar'
 import { EditorSaveModal } from '../editor/EditorSaveModal'
-import { EditorAutoSaveStatus, EditorToolbar } from '../editor/EditorToolbar'
+import { EditorAutoSaveStatus, EditorBottomToolbar, EditorToolbar } from '../editor/EditorToolbar'
 import { EditorDrawerTab, HistoryTreeDrawer } from '../editor/HistoryTreeDrawer'
 import { PartPaletteDrawer } from '../editor/PartPaletteDrawer'
 import { buildFemEditorSlotBundle } from '../editor/SimulationPanel'
-import {
-    CloseIcon,
-    ConflictIcon,
-    GridDownIcon,
-    GridUpIcon,
-    HistoryIcon,
-    JumpDownIcon,
-    JumpUpIcon,
-    PartIcon,
-    PlacementIcon,
-    ResetCameraIcon
-} from '../icons/EditorIcons'
+import { CloseIcon, ConflictIcon } from '../icons/EditorIcons'
 import { BorderLayout, useCompactLayout } from '../layout/BorderLayout'
 import { ConfirmDialog } from '../modal/ConfirmDialog'
 import { ModelView3D } from '../widgets/ModelView3D'
@@ -2737,6 +2726,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
 
     const topBar = (
         <EditorToolbar
+            embedded={true}
             canUndo={canUndo}
             canRedo={canRedo}
             canSave={!isReadOnly}
@@ -2805,105 +2795,22 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     )
 
     const bottomBar = (
-        <>
-            <div className='border-layout-bottom-group'>
-                <button
-                    type='button'
-                    className={`border-layout-toggle-btn${isHistoryOpen ? ' active' : ''}`}
-                    title='Toggle Steps & Model Parts drawer'
-                    aria-label='Toggle Steps & Model Parts drawer'
-                    aria-expanded={isHistoryOpen}
-                    onClick={handleToggleHistory}
-                >
-                    <HistoryIcon/>
-                    <span>Steps</span>
-                    {visibleOpsCount > 0 && (
-                        <span className='editor-tab-badge'>{visibleOpsCount}</span>
-                    )}
-                </button>
-            </div>
-
-            <div className='border-layout-bottom-group editor-grid-group'>
-                <span className='editor-grid-readout' title={`Insertion grid level: ${displayLevel}`}>
-                    <span className='editor-grid-label'>Level</span>
-                    <strong>{displayLevel}</strong>
-                </span>
-                <button
-                    type='button'
-                    className='button fill white editor-icon-btn'
-                    title='Move insertion grid upwards'
-                    aria-label='Move insertion grid upwards'
-                    onClick={() => setGridHeight(prev => prev + 1)}
-                >
-                    <GridUpIcon/>
-                </button>
-                <button
-                    type='button'
-                    className='button fill white editor-icon-btn'
-                    title='Move insertion grid downwards'
-                    aria-label='Move insertion grid downwards'
-                    onClick={() => setGridHeight(prev => prev - 1)}
-                >
-                    <GridDownIcon/>
-                </button>
-                <button
-                    type='button'
-                    className='button fill white editor-icon-btn'
-                    title='Snap grid to highest part'
-                    aria-label='Snap grid to highest part'
-                    onClick={() => jumpGrid(true)}
-                >
-                    <JumpUpIcon/>
-                </button>
-                <button
-                    type='button'
-                    className='button fill white editor-icon-btn'
-                    title='Snap grid to lowest part'
-                    aria-label='Snap grid to lowest part'
-                    onClick={() => jumpGrid(false)}
-                >
-                    <JumpDownIcon/>
-                </button>
-                <button
-                    type='button'
-                    className='button fill white editor-icon-btn'
-                    title='Fit model to view'
-                    aria-label='Reset camera'
-                    onClick={() => viewRef.current?.resetCamera()}
-                >
-                    <ResetCameraIcon/>
-                </button>
-                {activePlacementBlock && (
-                    <div className='editor-placement-pill'>
-                        <PlacementIcon/>
-                        <span>Place {getPlainPartLabel(activePlacementBlock)}</span>
-                        <button
-                            type='button'
-                            className='editor-pill-close'
-                            title='Cancel placement mode (Esc)'
-                            aria-label='Cancel placement mode'
-                            onClick={() => setActivePlacementBlock(undefined)}
-                        >
-                            <CloseIcon/>
-                        </button>
-                    </div>
-                )}
-            </div>
-
-            <div className='border-layout-bottom-group'>
-                <button
-                    type='button'
-                    className={`border-layout-toggle-btn${isPaletteOpen ? ' active' : ''}`}
-                    title='Toggle Bricks & Parts drawer'
-                    aria-label='Toggle Bricks & Parts drawer'
-                    aria-expanded={isPaletteOpen}
-                    onClick={handleTogglePalette}
-                >
-                    <PartIcon/>
-                    <span>Bricks</span>
-                </button>
-            </div>
-        </>
+        <EditorBottomToolbar
+            embedded={true}
+            isHistoryOpen={isHistoryOpen}
+            isPaletteOpen={isPaletteOpen}
+            visibleOpsCount={visibleOpsCount}
+            displayLevel={displayLevel}
+            activePlacementBlock={activePlacementBlock}
+            onToggleHistory={handleToggleHistory}
+            onTogglePalette={handleTogglePalette}
+            onGridUp={() => setGridHeight(prev => prev + 1)}
+            onGridDown={() => setGridHeight(prev => prev - 1)}
+            onJumpGridUp={() => jumpGrid(true)}
+            onJumpGridDown={() => jumpGrid(false)}
+            onResetCamera={() => viewRef.current?.resetCamera()}
+            onCancelPlacement={() => setActivePlacementBlock(undefined)}
+        />
     )
 
     const overlay = (

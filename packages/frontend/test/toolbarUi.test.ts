@@ -142,6 +142,21 @@ test('Toolbar primitives & ToolbarDropdown: renders semantic toolbar, button ton
     assert.ok(openHtml.includes('role="menuitem" disabled="" class="app-toolbar-menu-item"'))
     assert.ok(openHtml.includes('class="app-toolbar-menu-separator" role="separator"'))
     assert.ok(openHtml.includes('role="menuitem" class="app-toolbar-menu-item is-danger"'))
+
+    const embeddedHtml = renderWithRouter(
+        React.createElement(
+            Toolbar,
+            { label: 'Embedded bar', embedded: true },
+            React.createElement(ToolbarButton, {
+                label: 'Save Snapshot',
+                variant: 'success',
+                expanded: true
+            })
+        )
+    )
+    assert.ok(embeddedHtml.startsWith('<div class="app-toolbar is-embedded">'))
+    assert.equal(embeddedHtml.includes('role="toolbar"'), false)
+    assert.ok(embeddedHtml.includes('class="app-toolbar-btn success" aria-expanded="true"'))
 })
 
 test('LiveModelStage helpers & container: handles SSR viewport detection, labels, LDraw editability, download & canvas slots', async () => {

@@ -24,6 +24,14 @@
     padding-left: var(--space-sm);
 }
 
+.app-toolbar.is-embedded {
+    flex: 1 1 auto;
+    width: 100%;
+    padding: 0;
+    background-color: transparent;
+    border-bottom: 0;
+}
+
 .app-toolbar-group {
     display: inline-flex;
     flex-wrap: wrap;
@@ -50,6 +58,7 @@
     align-items: center;
     justify-content: center;
     gap: var(--space-sm);
+    min-width: 2.25rem;
     min-height: 2.25rem;
     padding-top: calc(var(--space-sm) - 1px);
     padding-right: var(--space-sm);
@@ -89,6 +98,17 @@
 .app-toolbar-btn.primary:hover:not(:disabled) {
     background-color: #1e293b;
     border-color: #1e293b;
+}
+
+.app-toolbar-btn.success {
+    border-color: var(--accent-primary-hover);
+    background-color: var(--accent-primary);
+    color: #ffffff;
+}
+
+.app-toolbar-btn.success:hover:not(:disabled) {
+    background-color: var(--accent-primary-hover);
+    border-color: var(--accent-primary-hover);
 }
 
 .app-toolbar-btn.subtle {
@@ -146,6 +166,7 @@
 }
 
 .app-toolbar-btn.primary > svg.editor-icon,
+.app-toolbar-btn.success > svg.editor-icon,
 .app-toolbar-btn.selected-compare > svg.editor-icon,
 .app-toolbar-btn.selected > svg.editor-icon {
     color: #ffffff;
@@ -298,12 +319,21 @@
     .app-toolbar-menu-item {
         min-height: 44px;
     }
+
+    .app-toolbar-btn {
+        min-width: 44px;
+    }
 }
 
 @media screen and (max-width: 639px) {
     .app-toolbar {
         padding-right: var(--space-sm);
         padding-left: var(--space-sm);
+    }
+
+    .app-toolbar.is-embedded {
+        padding-right: 0;
+        padding-left: 0;
     }
 }
 
@@ -313,9 +343,18 @@
         padding-left: var(--space-sm);
     }
 
+    .app-toolbar.is-embedded {
+        padding-right: 0;
+        padding-left: 0;
+    }
+
     .app-toolbar-btn,
     .app-toolbar-select,
     .app-toolbar-menu-item {
         min-height: 44px;
+    }
+
+    .app-toolbar-btn {
+        min-width: 44px;
     }
 }

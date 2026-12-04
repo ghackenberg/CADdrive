@@ -11,25 +11,6 @@ main.view.product-version-editor .editor-toolbar {
     border-bottom: 1px solid #d7dce2;
 }
 
-main.view.product-version-editor .editor-toolbar-group {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-sm);
-    flex: 0 0 auto;
-}
-
-main.view.product-version-editor .editor-toolbar-divider {
-    width: 1px;
-    height: 1.5rem;
-    background: #d7dce2;
-    flex: 0 0 auto;
-}
-
-main.view.product-version-editor .editor-toolbar-spacer {
-    flex: 1 1 auto;
-    min-width: 0;
-}
-
 main.view.product-version-editor .editor-icon-btn {
     display: inline-flex;
     align-items: center;
@@ -40,11 +21,6 @@ main.view.product-version-editor .editor-icon-btn {
     cursor: pointer;
     flex: 0 0 auto;
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
-}
-
-main.view.product-version-editor .editor-toolbar .editor-icon-btn:not(:has(.editor-btn-label)):not(.red),
-main.view.product-version-editor .editor-bottom-bar .editor-icon-btn:not(:has(.editor-btn-label)) {
-    padding: var(--space-sm);
 }
 
 main.view.product-version-editor .editor-icon-btn:disabled {
@@ -85,6 +61,7 @@ main.view.product-version-editor .editor-grid-readout {
     padding: 0 var(--space-sm);
     font-size: var(--font-size-sm);
     color: #374151;
+    white-space: nowrap;
 }
 
 main.view.product-version-editor .editor-placement-pill {
@@ -143,11 +120,9 @@ main.view.product-version-editor .editor-autosave-pill.status-restored {
     color: #3730a3;
 }
 
-main.view.product-version-editor .editor-mode-switcher {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-sm);
-    flex: 0 0 auto;
+main.view.product-version-editor .editor-bottom-toolbar .app-toolbar-group,
+main.view.product-version-editor .editor-top-toolbar .app-toolbar-group {
+    max-width: 100%;
 }
 
 /* Stage Area (>= 85% 3D viewport on desktop) */
@@ -1108,15 +1083,8 @@ main.view.product-version-editor .editor-empty-hint {
         max-height: 9rem;
     }
 
-    main.view.product-version-editor .editor-toolbar-divider,
-    main.view.product-version-editor .editor-toolbar-spacer,
     main.view.product-version-editor .editor-grid-label {
         display: none;
-    }
-
-    main.view.product-version-editor .editor-toolbar-group {
-        flex-wrap: wrap;
-        max-width: 100%;
     }
 
     main.view.product-version-editor .editor-drawer.docked .editor-palette-controls {
@@ -1157,7 +1125,8 @@ main.view.product-version-editor .editor-empty-hint {
 }
 
 @media screen and (max-width: 639px) {
-    main.view.product-version-editor .editor-btn-label {
+    main.view.product-version-editor .editor-btn-label,
+    main.view.product-version-editor .editor-toolbar .app-toolbar-btn:has(> svg.editor-icon) .app-toolbar-btn-label {
         display: none;
     }
 
@@ -1204,31 +1173,15 @@ main.view.product-version-editor .editor-extra-tab-panel {
     overflow: hidden;
 }
 
-main.view.product-version-editor .uvr-toolbar-switch {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-sm);
-    padding: var(--space-sm) var(--space-sm);
-    border: 1px solid #d1d5db;
-    border-radius: var(--radius-sm);
-    background: #f8fafc;
-}
-
-main.view.product-version-editor .uvr-toolbar-switch svg.editor-icon {
+main.view.product-version-editor .uvr-toolbar-switch > svg.editor-icon {
     width: 1rem;
     height: 1rem;
-    color: #1d4ed8;
+    color: var(--accent-info-ink);
     flex: 0 0 auto;
 }
 
-main.view.product-version-editor .uvr-toolbar-switch select {
-    border: 0;
-    background: transparent;
-    font-size: var(--font-size-sm);
-    font-weight: 600;
-    color: #1f2937;
-    cursor: pointer;
-    max-width: 10.5rem;
+main.view.product-version-editor .uvr-toolbar-switch > .app-toolbar-select {
+    max-width: 12rem;
 }
 
 main.view.product-version-editor .uvr-selection-tier {
@@ -1819,7 +1772,6 @@ main.view.product-version-editor .fem-toolbar-btn {
     position: relative;
 }
 
-main.view.product-version-editor .fem-toolbar-btn.button.fill.blue,
 main.view.product-version-editor .fem-selection-pin-btn.button.fill.blue,
 main.view.product-version-editor .fem-panel .button.fill.blue {
     background-color: #2563eb;
@@ -1828,14 +1780,12 @@ main.view.product-version-editor .fem-panel .button.fill.blue {
     color: #ffffff;
 }
 
-main.view.product-version-editor .fem-toolbar-btn.button.fill.blue:hover:not(:disabled),
 main.view.product-version-editor .fem-selection-pin-btn.button.fill.blue:hover:not(:disabled),
 main.view.product-version-editor .fem-panel .button.fill.blue:hover:not(:disabled) {
     background-color: #1d4ed8;
     background-image: none;
 }
 
-main.view.product-version-editor .fem-toolbar-btn.button.stroke.blue,
 main.view.product-version-editor .fem-selection-pin-btn.button.stroke.blue,
 main.view.product-version-editor .fem-panel .button.stroke.blue {
     background-color: #ffffff;
@@ -1844,7 +1794,6 @@ main.view.product-version-editor .fem-panel .button.stroke.blue {
     color: #1d4ed8;
 }
 
-main.view.product-version-editor .fem-toolbar-btn.button.stroke.blue:hover:not(:disabled),
 main.view.product-version-editor .fem-selection-pin-btn.button.stroke.blue:hover:not(:disabled),
 main.view.product-version-editor .fem-panel .button.stroke.blue:hover:not(:disabled) {
     background-color: #eff6ff;

@@ -9,7 +9,7 @@ import { BoxGeometry, Group, Mesh, MeshBasicMaterial } from 'three'
 
 import { VersionRead } from 'productboard-common'
 
-import { EditorToolbar } from '../src/scripts/components/editor/EditorToolbar'
+import { EditorBottomToolbar, EditorToolbar } from '../src/scripts/components/editor/EditorToolbar'
 import {
     BorderLayout,
     isFullscreenWorkbenchPath
@@ -245,8 +245,8 @@ test('ProductVersionCompareContent: helpers & SSR markup for desktop, compact, a
     assert.equal(compactHtml.includes('border-layout-backdrop'), false)
 })
 
-test('EditorToolbar: renders Fragment top-level groups, Save status, Undo/Redo, extraActions, and no abort button', () => {
-    const html = ReactDOMServer.renderToStaticMarkup(
+test('EditorToolbar: renders shared Toolbar, Save status, Undo/Redo, extraActions, embedded mode, and no abort button', () => {
+    const standaloneHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(EditorToolbar, {
             canUndo: true,
             canRedo: false,
@@ -260,16 +260,115 @@ test('EditorToolbar: renders Fragment top-level groups, Save status, Undo/Redo, 
         })
     )
 
-    assert.ok(html.startsWith('<div class="editor-toolbar-group">'), 'EditorToolbar must return Fragment without outer wrapper div')
-    assert.equal(html.includes('class="editor-toolbar"'), false)
-    assert.ok(html.includes('aria-label="Save Snapshot"'))
-    assert.ok(html.includes('class="editor-count-badge" title="3 unsaved change(s)">3</span>'))
-    assert.ok(html.includes('status-saved'))
-    assert.ok(html.includes('✓ Auto-saved'))
-    assert.ok(html.includes('aria-label="Undo"'))
-    assert.ok(html.includes('aria-label="Redo" disabled=""'))
-    assert.ok(html.includes('class="extra-sim-btn">Simulate</button>'))
-    assert.equal(html.includes('Leave editor'), false)
+    assert.ok(standaloneHtml.startsWith('<div class="app-toolbar editor-top-toolbar" role="toolbar" aria-label="Model editor toolbar">'))
+    assert.ok(standaloneHtml.includes('class="app-toolbar-group" role="group"'))
+    assert.ok(standaloneHtml.includes('class="app-toolbar-separator" role="separator" aria-orientation="vertical"'))
+    assert.ok(standaloneHtml.includes('class="app-toolbar-spacer" aria-hidden="true"'))
+    assert.ok(standaloneHtml.includes('class="app-toolbar-btn success editor-save-btn"'))
+    assert.ok(standaloneHtml.includes('aria-label="Save Snapshot"'))
+    assert.ok(standaloneHtml.includes('class="editor-count-badge" title="3 unsaved change(s)">3</span>'))
+    assert.ok(standaloneHtml.includes('status-saved'))
+    assert.ok(standaloneHtml.includes('✓ Auto-saved'))
+    assert.ok(standaloneHtml.includes('aria-label="Undo"'))
+    assert.ok(standaloneHtml.includes('disabled="" class="app-toolbar-btn" title="Redo next operation (Ctrl+Y)" aria-label="Redo"'))
+    assert.ok(standaloneHtml.includes('class="app-toolbar-group editor-extra-actions"'))
+    assert.ok(standaloneHtml.includes('class="extra-sim-btn">Simulate</button>'))
+    assert.equal(standaloneHtml.includes('Leave editor'), false)
+
+    const embeddedHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(EditorToolbar, {
+            embedded: true,
+            canUndo: false,
+            canRedo: true,
+            pendingCount: 0,
+            onSave: () => {},
+            onUndo: () => {},
+            onRedo: () => {}
+        })
+    )
+    assert.ok(embeddedHtml.startsWith('<div class="app-toolbar is-embedded editor-top-toolbar">'))
+    assert.equal(embeddedHtml.includes('role="toolbar"'), false)
+    assert.equal(embeddedHtml.includes('editor-autosave-pill'), false)
+    assert.equal(embeddedHtml.includes('editor-count-badge'), false)
+})
+
+test('EditorBottomToolbar: renders shared Toolbar with Steps, Grid/Camera controls, Placement pill, Bricks & BorderLayout embedding', () => {
+    const standaloneHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(EditorBottomToolbar, {
+            isHistoryOpen: true,
+            isPaletteOpen: false,
+            visibleOpsCount: 4,
+            displayLevel: 2,
+            activePlacementBlock: '3001.dat',
+            onToggleHistory: () => {},
+            onTogglePalette: () => {},
+            onGridUp: () => {},
+            onGridDown: () => {},
+            onJumpGridUp: () => {},
+            onJumpGridDown: () => {},
+            onResetCamera: () => {},
+            onCancelPlacement: () => {}
+        })
+    )
+
+    assert.ok(standaloneHtml.startsWith('<div class="app-toolbar editor-bottom-toolbar" role="toolbar" aria-label="Model editor bottom toolbar">'))
+    assert.ok(standaloneHtml.includes('class="app-toolbar-btn selected-compare" title="Toggle Steps &amp; Model Parts drawer" aria-label="Toggle Steps &amp; Model Parts drawer" aria-expanded="true"'))
+    assert.ok(standaloneHtml.includes('>Steps<'))
+    assert.ok(standaloneHtml.includes('class="editor-tab-badge">4</span>'))
+    assert.ok(standaloneHtml.includes('class="app-toolbar-group editor-grid-group" role="group" aria-label="Grid and camera controls"'))
+    assert.ok(standaloneHtml.includes('title="Insertion grid level: 2"'))
+    assert.ok(standaloneHtml.includes('<strong>2</strong>'))
+    assert.ok(standaloneHtml.includes('aria-label="Move insertion grid upwards"'))
+    assert.ok(standaloneHtml.includes('aria-label="Move insertion grid downwards"'))
+    assert.ok(standaloneHtml.includes('aria-label="Snap grid to highest part"'))
+    assert.ok(standaloneHtml.includes('aria-label="Snap grid to lowest part"'))
+    assert.ok(standaloneHtml.includes('class="app-toolbar-separator" role="separator" aria-orientation="vertical"'))
+    assert.ok(standaloneHtml.includes('aria-label="Reset camera"'))
+    assert.ok(standaloneHtml.includes('class="editor-placement-pill"'))
+    assert.ok(standaloneHtml.includes('Place 2×4 Brick'))
+    assert.ok(standaloneHtml.includes('aria-label="Cancel placement mode"'))
+    assert.ok(standaloneHtml.includes('class="app-toolbar-btn" title="Toggle Bricks &amp; Parts drawer" aria-label="Toggle Bricks &amp; Parts drawer" aria-expanded="false"'))
+    assert.ok(standaloneHtml.includes('>Bricks<'))
+
+    const shellHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(BorderLayout, {
+            className: 'product-version-editor',
+            topClassName: 'editor-toolbar',
+            bottomClassName: 'editor-bottom-bar',
+            topAriaLabel: 'Model editor toolbar',
+            bottomAriaLabel: 'Model editor bottom toolbar',
+            onClose: () => {},
+            topBar: React.createElement(EditorToolbar, {
+                embedded: true,
+                canUndo: true,
+                canRedo: false,
+                pendingCount: 0,
+                onSave: () => {},
+                onUndo: () => {},
+                onRedo: () => {}
+            }),
+            bottomBar: React.createElement(EditorBottomToolbar, {
+                embedded: true,
+                isHistoryOpen: false,
+                isPaletteOpen: true,
+                visibleOpsCount: 0,
+                displayLevel: 0,
+                onToggleHistory: () => {},
+                onTogglePalette: () => {},
+                onGridUp: () => {},
+                onGridDown: () => {},
+                onJumpGridUp: () => {},
+                onJumpGridDown: () => {},
+                onResetCamera: () => {},
+                onCancelPlacement: () => {}
+            }),
+            children: React.createElement('div', null, 'Viewport')
+        })
+    )
+
+    assert.equal(shellHtml.match(/role="toolbar"/g)?.length, 2, 'BorderLayout + embedded top/bottom toolbars must not nest role="toolbar"')
+    assert.ok(shellHtml.includes('<header class="border-layout-top editor-toolbar" role="toolbar" aria-label="Model editor toolbar"><div class="border-layout-top-content"><div class="app-toolbar is-embedded editor-top-toolbar">'))
+    assert.ok(shellHtml.includes('<footer class="border-layout-bottom editor-bottom-bar" role="toolbar" aria-label="Model editor bottom toolbar"><div class="app-toolbar is-embedded editor-bottom-toolbar">'))
 })
 
 test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hold across Editor, Compare, and Merge', () => {

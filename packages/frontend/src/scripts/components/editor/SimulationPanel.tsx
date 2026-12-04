@@ -22,6 +22,7 @@ import {
     StabilityTestIcon,
     StopIcon
 } from '../icons/EditorIcons'
+import { ToolbarButton } from '../toolbar/Toolbar'
 import type { EditorSlotBridge, EditorSlotBundle } from '../views/ProductVersionEditor'
 
 export const FEM_SIMULATION_TAB_ID = 'simulation'
@@ -620,20 +621,21 @@ export function buildFemEditorSlotBundle(
             }
         ],
         extraToolbarActions: (
-            <button
-                type='button'
-                className={`button ${isOpen ? 'fill blue' : 'fill white'} editor-icon-btn fem-toolbar-btn`}
+            <ToolbarButton
+                label='Will it hold?'
+                icon={<StabilityTestIcon/>}
+                active={isOpen}
+                activeTone='compare'
+                pressed={isOpen}
+                className='fem-toolbar-btn'
                 title='Will it hold? Run strength test'
-                aria-label='Will it hold?'
-                aria-pressed={isOpen}
+                ariaLabel='Will it hold?'
                 onClick={() => bridge.toggleInspectorTab(FEM_SIMULATION_TAB_ID)}
             >
-                <StabilityTestIcon/>
-                <span className='editor-btn-label'>Will it hold?</span>
                 {statusLevel && (
                     <span className={`fem-toolbar-dot level-${statusLevel}`} aria-hidden='true'/>
                 )}
-            </button>
+            </ToolbarButton>
         ),
         extraSelectionActions: selectedIds.length > 0 ? (
             <button

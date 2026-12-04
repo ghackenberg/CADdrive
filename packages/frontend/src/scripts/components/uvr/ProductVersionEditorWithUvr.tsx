@@ -17,6 +17,7 @@ import { humanizeUvrIdentifier } from '../../functions/plainLabels'
 import { useFemSimulation } from '../../hooks/useFemSimulation'
 import { buildFemEditorSlotBundle } from '../editor/SimulationPanel'
 import { PartIcon, VariantsIcon } from '../icons/EditorIcons'
+import { ToolbarButton, ToolbarGroup, ToolbarSelect, ToolbarSeparator } from '../toolbar/Toolbar'
 import { EditorSlotBridge, EditorSlotBundle, ProductVersionEditorView } from '../views/ProductVersionEditor'
 
 const EMPTY_DOC: CustomLDrawDocument = { version: 2, parts: [], submodels: [] }
@@ -195,54 +196,55 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
 
         const extraToolbarActions = (
             <>
-                <div className='editor-mode-switcher' role='group' aria-label='Workspace modes'>
-                    <button
-                        type='button'
-                        className={`button ${isBuildMode ? 'fill blue' : 'fill white'} editor-icon-btn`}
+                <ToolbarGroup label='Workspace modes' className='editor-mode-switcher'>
+                    <ToolbarButton
+                        label='Build'
+                        icon={<PartIcon/>}
+                        active={isBuildMode}
+                        activeTone='compare'
+                        pressed={isBuildMode}
                         title='Build bricks in 3D'
-                        aria-pressed={isBuildMode}
+                        ariaLabel='Build'
                         onClick={() => bridge.closeInspector()}
-                    >
-                        <PartIcon/>
-                        <span className='editor-btn-label'>Build</span>
-                    </button>
-                    <button
-                        type='button'
-                        className={`button ${isVariantsOpen ? 'fill blue' : 'fill white'} editor-icon-btn`}
+                    />
+                    <ToolbarButton
+                        label='Variants'
+                        icon={<VariantsIcon/>}
+                        active={isVariantsOpen}
+                        activeTone='compare'
+                        pressed={isVariantsOpen}
                         title='Mix & Match Variants'
-                        aria-pressed={isVariantsOpen}
+                        ariaLabel='Variants'
                         onClick={() => bridge.toggleInspectorTab('variants')}
-                    >
-                        <VariantsIcon/>
-                        <span className='editor-btn-label'>Variants</span>
-                    </button>
+                    />
                     {femBundle.extraToolbarActions}
-                </div>
+                </ToolbarGroup>
                 {uvrModel.isUvrModel && (
-                    <div className='uvr-toolbar-switch'>
-                        <VariantsIcon/>
-                        <select
-                            aria-label='Design variant preview'
-                            value={previewConfigId || ''}
-                            onChange={event => handlePreviewChange(event.currentTarget.value || null)}
-                        >
-                            <option value=''>Full Kit (All Parts)</option>
-                            {uvrModel.configurations.map(cfg => (
-                                <option key={cfg.id} value={cfg.id}>
-                                    {humanizeUvrIdentifier(cfg.name)}
-                                </option>
-                            ))}
-                        </select>
-                        {previewConfigId && (
-                            <button
-                                type='button'
-                                className='button stroke blue uvr-mini-btn'
-                                onClick={() => handlePreviewChange(null)}
+                    <>
+                        <ToolbarSeparator/>
+                        <ToolbarGroup label='Design variant preview' className='uvr-toolbar-switch'>
+                            <VariantsIcon/>
+                            <ToolbarSelect
+                                ariaLabel='Design variant preview'
+                                value={previewConfigId || ''}
+                                onChange={event => handlePreviewChange(event.currentTarget.value || null)}
                             >
-                                Show All
-                            </button>
-                        )}
-                    </div>
+                                <option value=''>Full Kit (All Parts)</option>
+                                {uvrModel.configurations.map(cfg => (
+                                    <option key={cfg.id} value={cfg.id}>
+                                        {humanizeUvrIdentifier(cfg.name)}
+                                    </option>
+                                ))}
+                            </ToolbarSelect>
+                            {previewConfigId && (
+                                <ToolbarButton
+                                    label='Show All'
+                                    variant='subtle'
+                                    onClick={() => handlePreviewChange(null)}
+                                />
+                            )}
+                        </ToolbarGroup>
+                    </>
                 )}
             </>
         )

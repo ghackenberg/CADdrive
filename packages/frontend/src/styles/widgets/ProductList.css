@@ -4,9 +4,9 @@
     padding-top: var(--space-sm);
     padding-bottom: var(--space-sm);
 
-    display: flex;
+    display: grid;
 
-    flex-wrap: wrap;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 20em), 1fr));
 
     align-items: stretch;
 
@@ -21,15 +21,11 @@
 
     position: relative;
 
+    min-width: 0;
+
     background-color: rgb(245, 245, 245);
 
     color: black;
-
-    max-width: 42em;
-
-    flex-basis: 20em;
-    flex-shrink: 1;
-    flex-grow: 1;
 
     border-radius: var(--radius-sm);
  
@@ -45,6 +41,7 @@
 
 .widget.product_list > a > div.model {
     flex: 0 0 auto;
+    width: 100%;
 
     background-color: rgb(215, 215, 215);
     background-size: cover;
@@ -60,8 +57,11 @@
 
 .widget.product_list > a > div.product {
     flex: 1 1 auto;
+    min-width: 0;
 
     padding: var(--space-sm) var(--space-lg) var(--space-lg);
+
+    overflow-wrap: break-word;
 }
 
 /* Item count */

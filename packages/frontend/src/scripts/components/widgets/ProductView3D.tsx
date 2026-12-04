@@ -20,7 +20,7 @@ interface Part {
     objectName: string
 }
 
-export const ProductView3D = (props: { productId: string, issueId?: string, mouse: boolean, hideVersionSelect?: boolean, compareVersion?: VersionRead, splitRatio?: number, highlighted?: Part[], marked?: Part[], selected?: Part[], preserveOriginalOnMarked?: boolean, over?: (version: VersionRead, object: Object3D) => void, out?: (version: VersionRead, object: Object3D) => void, click?: (version: VersionRead, object: Object3D) => void }) => {
+export const ProductView3D = (props: { productId: string, issueId?: string, mouse: boolean, hideVersionSelect?: boolean, variantCollage?: boolean, compareVersion?: VersionRead, splitRatio?: number, highlighted?: Part[], marked?: Part[], selected?: Part[], preserveOriginalOnMarked?: boolean, over?: (version: VersionRead, object: Object3D) => void, out?: (version: VersionRead, object: Object3D) => void, click?: (version: VersionRead, object: Object3D) => void }) => {
     // CONSTANTS
     
     const productId = props.productId
@@ -115,7 +115,7 @@ export const ProductView3D = (props: { productId: string, issueId?: string, mous
                                 ))}
                             </select>
                         )}
-                        <VersionView3D version={activeVersion} compareVersion={props.compareVersion} splitRatio={props.splitRatio} mouse={props.mouse} highlighted={highlighted} marked={marked} selected={selected} preserveOriginalOnMarked={props.preserveOriginalOnMarked} over={props.over && (object => props.over(activeVersion, object))} out={props.out && (object => props.out(activeVersion, object))} click={props.click && (object => object && props.click(activeVersion, object))}/>
+                        <VersionView3D version={activeVersion} compareVersion={props.compareVersion} splitRatio={props.splitRatio} variantCollage={props.variantCollage} mouse={props.mouse} highlighted={highlighted} marked={marked} selected={selected} preserveOriginalOnMarked={props.preserveOriginalOnMarked} over={props.over && (object => props.over(activeVersion, object))} out={props.out && (object => props.out(activeVersion, object))} click={props.click && (object => object && props.click(activeVersion, object))}/>
                     </>
                 ) : (
                     <img src={EmptyIcon} className='icon medium position center'/>

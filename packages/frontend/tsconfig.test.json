@@ -14,6 +14,7 @@
         "src/scripts/functions/partClone.ts",
         "src/scripts/functions/plainLabels.ts",
         "src/scripts/functions/timeTravel.ts",
+        "src/scripts/functions/variantCollageLayout.ts",
         "src/scripts/hooks/useFemSimulation.ts",
         "src/scripts/femWorker.ts",
         "test/**/*.ts",

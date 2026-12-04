@@ -108,8 +108,11 @@ main.view.product-version .version-stage-toolbar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-sm);
-    padding: var(--space-sm);
+    gap: var(--space-sm) var(--space-lg);
+    padding-top: var(--space-lg);
+    padding-right: var(--space-lg);
+    padding-bottom: var(--space-sm);
+    padding-left: var(--space-lg);
     background: rgba(255, 255, 255, 0.96);
     border-bottom: 1px solid #cbd5e1;
     min-width: 0;
@@ -137,24 +140,30 @@ main.view.product-version .version-stage-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-sm);
+    gap: var(--space-sm) var(--space-lg);
     min-width: 0;
     flex: 1 1 0%;
 }
 
 main.view.product-version .version-action-btn {
+    margin: 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: var(--space-sm);
-    min-height: 2.25rem;
-    padding: var(--space-sm);
+    min-height: 2.5rem;
+    padding-top: calc(var(--space-sm) - 1px);
+    padding-right: calc(var(--space-lg) - 1px);
+    padding-bottom: calc(var(--space-sm) - 1px);
+    padding-left: calc(var(--space-lg) - 1px);
     border: 1px solid #cbd5e1;
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-sm);
     background-color: #ffffff;
     color: #1e293b;
-    font-size: var(--font-size-sm);
-    font-weight: 600;
+    font-family: inherit;
+    font-size: inherit;
+    font-weight: inherit;
+    line-height: inherit;
     text-decoration: none;
     cursor: pointer;
     box-sizing: border-box;
@@ -173,14 +182,17 @@ main.view.product-version .version-action-btn:disabled {
 }
 
 main.view.product-version .version-action-btn.primary {
+    border: 0;
+    padding-top: var(--space-sm);
+    padding-right: var(--space-lg);
+    padding-bottom: var(--space-sm);
+    padding-left: var(--space-lg);
     background-color: #0f172a;
-    border-color: #0f172a;
     color: #ffffff;
 }
 
 main.view.product-version .version-action-btn.primary:hover:not(:disabled) {
     background-color: #1e293b;
-    border-color: #1e293b;
 }
 
 main.view.product-version .version-action-btn.subtle {
@@ -225,8 +237,8 @@ main.view.product-version .version-action-btn.selected:hover:not(:disabled) {
 
 main.view.product-version .version-action-btn > svg.editor-icon,
 main.view.product-version .version-action-btn > img {
-    width: 0.9rem;
-    height: 0.9rem;
+    width: 1rem;
+    height: 1rem;
     flex: 0 0 auto;
     padding: 0;
 }
@@ -1302,7 +1314,11 @@ main.view.product-version-setting .version-dependent-alert {
     main.view.product-version.visible .version-stage-toolbar {
         flex-wrap: wrap;
         overflow-x: visible;
-        padding: var(--space-sm);
+        gap: var(--space-sm);
+        padding-top: var(--space-lg);
+        padding-right: var(--space-lg);
+        padding-bottom: var(--space-sm);
+        padding-left: var(--space-lg);
     }
 
     main.view.product-version .version-stage-actions,
@@ -1310,6 +1326,7 @@ main.view.product-version-setting .version-dependent-alert {
     main.view.product-version.visible .version-stage-actions {
         flex-wrap: wrap;
         flex: 1 1 0%;
+        gap: var(--space-sm);
     }
 
     main.view.product-version .variant-preset-pill {
@@ -1349,7 +1366,11 @@ main.view.product-version-setting .version-dependent-alert {
     main.view.product-version.visible .version-stage-toolbar {
         flex-wrap: wrap;
         overflow-x: visible;
-        padding: var(--space-sm);
+        padding-top: var(--space-sm);
+        padding-right: var(--space-lg);
+        padding-bottom: var(--space-sm);
+        padding-left: var(--space-lg);
+        gap: var(--space-sm);
     }
 
     main.view.product-version .version-stage-actions,
@@ -1357,6 +1378,7 @@ main.view.product-version-setting .version-dependent-alert {
     main.view.product-version.visible .version-stage-actions {
         flex-wrap: wrap;
         flex: 1 1 0%;
+        gap: var(--space-sm);
     }
 
     main.view.product-version:not(.visible) .version-split-divider {

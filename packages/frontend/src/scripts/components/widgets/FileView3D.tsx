@@ -9,7 +9,9 @@ import { parseCustomLDrawModel } from 'productboard-ldraw'
 
 import { ModelGraph } from './ModelGraph'
 import { ModelView3D } from './ModelView3D'
+import { disposeReplayGroup } from '../../functions/editor'
 import { computePath } from '../../functions/path'
+import { buildVariantCollageFromPath, isLDrawCollagePath, isVariantCollageGroup } from '../../functions/variantCollage'
 import { loadColladaModel } from '../../loaders/collada'
 import { loadFBXModel } from '../../loaders/fbx'
 import { loadFreeCADModel } from '../../loaders/freecad'
@@ -38,6 +40,9 @@ const LDRAW_TOTAL_CACHE: {[path: string]: number} = {}
 const LDRAW_UPDATE_CACHE: {[path: string]: Callback[]} = {}
 
 const CUSTOM_LDRAW_MODEL_CACHE: {[path: string]: Group} = {}
+const COLLAGE_MODEL_CACHE: {[path: string]: Group} = {}
+const COLLAGE_NON_UVR_CACHE: {[path: string]: true} = {}
+const COLLAGE_INFLIGHT: {[path: string]: Promise<Group | null>} = {}
 
 const GROUP_MODEL_CACHES: {[path: string]: Group}[] = [
     STL_MODEL_CACHE,
@@ -120,9 +125,12 @@ function disposeGLTFResources(gltf: GLTF | undefined, sharedMaterials: Set<Mater
     }
 }
 
-function getCachedGroup(path: string): Group | undefined {
+function getCachedGroup(path: string, variantCollage?: boolean): Group | undefined {
     if (!path) {
         return undefined
+    }
+    if (variantCollage && isLDrawCollagePath(path) && !(path in COLLAGE_NON_UVR_CACHE)) {
+        return COLLAGE_MODEL_CACHE[path]
     }
     const lower = path.toLowerCase()
     if (lower.endsWith('.stl')) {
@@ -268,6 +276,28 @@ async function loadModelByPath(path: string): Promise<Group> {
     throw new Error(`Unsupported 3D model format: ${path}`)
 }
 
+async function loadModelWithCollageOption(path: string, variantCollage?: boolean): Promise<Group> {
+    if (variantCollage && isLDrawCollagePath(path) && !(path in COLLAGE_NON_UVR_CACHE)) {
+        if (path in COLLAGE_MODEL_CACHE) {
+            return COLLAGE_MODEL_CACHE[path]
+        }
+        if (!(path in COLLAGE_INFLIGHT)) {
+            COLLAGE_INFLIGHT[path] = buildVariantCollageFromPath(path)
+        }
+        try {
+            const collage = await COLLAGE_INFLIGHT[path]
+            if (collage) {
+                COLLAGE_MODEL_CACHE[path] = collage
+                return collage
+            }
+            COLLAGE_NON_UVR_CACHE[path] = true
+        } finally {
+            delete COLLAGE_INFLIGHT[path]
+        }
+    }
+    return loadModelByPath(path)
+}
+
 export function clearModel(path: string) {
     if (!path) {
         return
@@ -280,6 +310,13 @@ export function clearModel(path: string) {
             delete cache[path]
         }
     }
+
+    if (path in COLLAGE_MODEL_CACHE) {
+        disposeReplayGroup(COLLAGE_MODEL_CACHE[path], LDRAW_LOADER.materials || [])
+        delete COLLAGE_MODEL_CACHE[path]
+    }
+    delete COLLAGE_NON_UVR_CACHE[path]
+    delete COLLAGE_INFLIGHT[path]
 
     if (path in GLTF_MODEL_CACHE) {
         disposeGLTFResources(GLTF_MODEL_CACHE[path], sharedMaterials)
@@ -294,7 +331,7 @@ export function clearModel(path: string) {
     }
 }
 
-export const FileView3D = (props: { path: string, comparePath?: string, splitRatio?: number, mouse: boolean, highlighted?: string[], marked?: string[], selected?: string[], preserveOriginalOnMarked?: boolean, over?: (object: Object3D) => void, out?: (object: Object3D) => void, click?: (object: Object3D) => void }) => {
+export const FileView3D = (props: { path: string, comparePath?: string, splitRatio?: number, variantCollage?: boolean, mouse: boolean, highlighted?: string[], marked?: string[], selected?: string[], preserveOriginalOnMarked?: boolean, over?: (object: Object3D) => void, out?: (object: Object3D) => void, click?: (object: Object3D) => void }) => {
 
     // CONSTANTS
 
@@ -307,7 +344,7 @@ export const FileView3D = (props: { path: string, comparePath?: string, splitRat
 
     // INITIAL STATES
 
-    const initialGroup = getCachedGroup(props.path)
+    const initialGroup = getCachedGroup(props.path, props.variantCollage)
     const isLDrawStream = Boolean(props.path && (props.path.toLowerCase().endsWith('.ldr') || props.path.toLowerCase().endsWith('.mpd')))
     const initialLoaded = isLDrawStream ? LDRAW_LOADED_CACHE[props.path] : undefined
     const initialTotal = isLDrawStream ? LDRAW_TOTAL_CACHE[props.path] : undefined
@@ -317,7 +354,7 @@ export const FileView3D = (props: { path: string, comparePath?: string, splitRat
 
     // Entities
     const [group, setGroup] = useState<Group>(initialGroup)
-    const [compareGroup, setCompareGroup] = useState<Group>(props.comparePath ? getCachedGroup(props.comparePath) : undefined)
+    const [compareGroup, setCompareGroup] = useState<Group>(props.comparePath ? getCachedGroup(props.comparePath, props.variantCollage) : undefined)
     const [error, setError] = useState<string>()
     const [loaded, setLoaded] = useState<number>(initialLoaded)
     const [total, setTotal] = useState<number>(initialTotal)
@@ -327,11 +364,14 @@ export const FileView3D = (props: { path: string, comparePath?: string, splitRat
     const [toggle, setToggle] = useState(false)
     const [selected, setSelected] = useState<string[]>(props.selected)
 
+    const isCollageActive = Boolean(props.variantCollage && isVariantCollageGroup(group))
+    const isStreamLoading = !isCollageActive && isLDrawStream && loaded != total
+
     // EFFECTS
 
     useEffect(() => {
         const stream = Boolean(props.path && (props.path.toLowerCase().endsWith('.ldr') || props.path.toLowerCase().endsWith('.mpd')))
-        if (stream) {
+        if (stream && !isCollageActive) {
             setLoaded(LDRAW_LOADED_CACHE[props.path])
             setTotal(LDRAW_TOTAL_CACHE[props.path])
             setUpdate(Date.now())
@@ -346,14 +386,14 @@ export const FileView3D = (props: { path: string, comparePath?: string, splitRat
             setUpdate(Date.now())
             return () => {/**/}
         }
-    }, [props.path])
+    }, [props.path, isCollageActive])
 
     useEffect(() => {
         let exec = true
         setError(undefined)
         if (props.path) {
-            setGroup(getCachedGroup(props.path))
-            loadModelByPath(props.path)
+            setGroup(getCachedGroup(props.path, props.variantCollage))
+            loadModelWithCollageOption(props.path, props.variantCollage)
                 .then(loadedGroup => {
                     if (exec) {
                         setGroup(loadedGroup)
@@ -370,13 +410,13 @@ export const FileView3D = (props: { path: string, comparePath?: string, splitRat
             setGroup(undefined)
         }
         return () => { exec = false }
-    }, [props.path])
+    }, [props.path, props.variantCollage])
 
     useEffect(() => {
         let exec = true
         if (props.comparePath) {
-            setCompareGroup(getCachedGroup(props.comparePath))
-            loadModelByPath(props.comparePath)
+            setCompareGroup(getCachedGroup(props.comparePath, props.variantCollage))
+            loadModelWithCollageOption(props.comparePath, props.variantCollage)
                 .then(loadedGroup => {
                     if (exec) {
                         setCompareGroup(loadedGroup)
@@ -392,7 +432,7 @@ export const FileView3D = (props: { path: string, comparePath?: string, splitRat
             setCompareGroup(undefined)
         }
         return () => { exec = false }
-    }, [props.comparePath])
+    }, [props.comparePath, props.variantCollage])
 
     useEffect(() => { setSelected(props.selected) }, [props.selected])
 
@@ -404,7 +444,7 @@ export const FileView3D = (props: { path: string, comparePath?: string, splitRat
         <div className={`widget file_view_3d ${toggle ? 'toggle' : ''}`}>
             {group ? (
                 <>
-                    {loaded != total ? (
+                    {isStreamLoading ? (
                         <div className='widget model_graph'>
                             Loading ...
                         </div>
@@ -412,13 +452,13 @@ export const FileView3D = (props: { path: string, comparePath?: string, splitRat
                         <ModelGraph model={group} highlighted={props.highlighted} marked={props.marked} selected={selected} over={over} out={out} click={props.click}/>
                     )}
 
-                    {loaded != total ? (
+                    {isStreamLoading ? (
                         <ModelView3D model={group} compareModel={compareGroup} splitRatio={props.splitRatio} update={update}/>
                     ) : (
                         <ModelView3D model={group} compareModel={compareGroup} splitRatio={props.splitRatio} update={update} highlighted={props.highlighted} marked={props.marked} selected={selected} preserveOriginalOnMarked={props.preserveOriginalOnMarked} onMouseOver={over} onMouseOut={out} onClick={props.click}/>
                     )}
 
-                    {loaded != total && (
+                    {isStreamLoading && (
                         <div className='progress_bar'>
                             <div className='indicator' style={{width: `${progressPercent}%`}}></div>
                             <div className='text'>{progressPercent}%</div>

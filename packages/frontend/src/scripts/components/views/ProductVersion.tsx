@@ -3,7 +3,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'r
 import { Redirect, useLocation, useParams } from 'react-router'
 import { NavLink } from 'react-router-dom'
 
-import { CacheAPI, FileClient } from 'productboard-client'
+import { CacheAPI, FileClient, UvrVersionSummary } from 'productboard-client'
 import { VersionRead } from 'productboard-common'
 
 import { LoadingView } from './Loading'
@@ -21,11 +21,17 @@ import { VariantOverlayPanel } from './VariantOverlayPanel'
 import { VersionSettingsModal } from './VersionSettingsModal'
 import { UserContext } from '../../contexts/User'
 import { VersionContext } from '../../contexts/Version'
+import { humanizeUvrIdentifier } from '../../functions/plainLabels'
 import { computeColor } from '../../functions/tree'
+import {
+    buildVersionVariantCollageTiles,
+    getCachedVariantCollageTile,
+    VariantCollageTile
+} from '../../functions/variantCollage'
 import { useProduct } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
 import { useMembers, useVersions } from '../../hooks/list'
-import { isLDrawVersionType } from '../../hooks/useProductUvrSummaries'
+import { isLDrawVersionType, useProductUvrSummaries } from '../../hooks/useProductUvrSummaries'
 import {
     BackIcon,
     MergeIcon,
@@ -102,6 +108,7 @@ export type VersionStageMode =
 
 export interface ProductVersionProps {
     versionExtraActions?: (version: VersionRead, context?: VersionExtraActionContext) => React.ReactNode
+    uvrSummaries?: Record<string, UvrVersionSummary>
 }
 
 function clampSplitRatio(ratio: number): number {
@@ -117,7 +124,8 @@ function isMobilePortraitViewport(): boolean {
 }
 
 export const ProductVersionView: React.FC<ProductVersionProps> = ({
-    versionExtraActions
+    versionExtraActions,
+    uvrSummaries
 }) => {
     const { push } = useAsyncHistory()
     const { contextUser } = useContext(UserContext)
@@ -136,12 +144,16 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
     const [settingsOpen, setSettingsOpen] = useState(false)
     const [splitRatio, setSplitRatio] = useState(0.5)
     const [isDraggingSplit, setIsDraggingSplit] = useState(false)
+    const [variantCollageTiles, setVariantCollageTiles] = useState<Record<string, VariantCollageTile[]>>({})
+    const [settledCollageBatches, setSettledCollageBatches] = useState<Record<string, boolean>>({})
 
     useEffect(() => {
         setStageMode({ kind: 'view' })
         setSettingsOpen(false)
         setSplitRatio(0.5)
         setIsDraggingSplit(false)
+        setVariantCollageTiles({})
+        setSettledCollageBatches({})
     }, [productId])
 
     const canAuthor = Boolean(
@@ -163,6 +175,19 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
         () => (visibleVersions ? orderVersionsNewestFirst(visibleVersions) : []),
         [visibleVersions]
     )
+    const fallbackUvrSummaries = useProductUvrSummaries(uvrSummaries ? undefined : visibleVersions)
+    const resolvedUvrSummaries = uvrSummaries ?? fallbackUvrSummaries
+    const collageTargets = useMemo(() => (
+        orderedVersions
+            .map(version => {
+                const summary = resolvedUvrSummaries[version.versionId]
+                if (!summary?.isUvr || summary.variantNames.length < 2 || !isLDrawVersionType(version.modelType)) {
+                    return null
+                }
+                return { version, summary }
+            })
+            .filter((item): item is { version: VersionRead; summary: UvrVersionSummary } => Boolean(item))
+    ), [orderedVersions, resolvedUvrSummaries])
     const mergeableCount = useMemo(
         () => orderedVersions.filter(isVersionMergeable).length,
         [orderedVersions]
@@ -255,6 +280,50 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
             }
         }
     }, [visibleVersions, orderedVersions, mergeableCount, stageMode])
+
+    useEffect(() => {
+        if (collageTargets.length === 0) {
+            return undefined
+        }
+        let cancelled = false
+
+        for (const { version, summary } of collageTargets) {
+            const tileBatchKey = `${version.versionId}:${version.updated}`
+            void buildVersionVariantCollageTiles(version, summary, progressTiles => {
+                if (cancelled) {
+                    return
+                }
+                setVariantCollageTiles(prev => ({
+                    ...prev,
+                    [tileBatchKey]: progressTiles
+                }))
+            }).then(finalTiles => {
+                if (cancelled) {
+                    return
+                }
+                setVariantCollageTiles(prev => ({
+                    ...prev,
+                    [tileBatchKey]: finalTiles
+                }))
+                setSettledCollageBatches(prev => ({
+                    ...prev,
+                    [tileBatchKey]: true
+                }))
+            }).catch(() => {
+                if (cancelled) {
+                    return
+                }
+                setSettledCollageBatches(prev => ({
+                    ...prev,
+                    [tileBatchKey]: true
+                }))
+            })
+        }
+
+        return () => {
+            cancelled = true
+        }
+    }, [collageTargets])
 
     const updateSplitFromClientX = useCallback((clientX: number) => {
         const stageEl = splitStageRef.current
@@ -447,6 +516,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                             selectionMode={selectionMode}
                             compareIds={compareIds}
                             mergeIds={mergeIds}
+                            uvrSummaries={resolvedUvrSummaries}
                             emptyStateIcon={<img src={VersionIcon} alt='No models'/>}
                             renderAuthor={version => (
                                 <>
@@ -469,6 +539,37 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                                     </span>
                                 )
                             )}
+                            renderVariantPreview={(version, variantName) => {
+                                const tileBatchKey = `${version.versionId}:${version.updated}`
+                                const tiles = variantCollageTiles[tileBatchKey]
+                                const tile = getCachedVariantCollageTile(tiles, variantName)
+                                const label = humanizeUvrIdentifier(variantName) || variantName
+                                if (tile?.dataUrl) {
+                                    return (
+                                        <img
+                                            src={tile.dataUrl}
+                                            className='image version-variant-collage-img'
+                                            data-variant-rendered='true'
+                                            alt={label}
+                                            title={label}
+                                        />
+                                    )
+                                }
+                                if (settledCollageBatches[tileBatchKey]) {
+                                    return (
+                                        <span className='version-preview-fallback version-variant-collage-fallback' aria-label={`${label} preview unavailable`}>
+                                            <PartIcon/>
+                                        </span>
+                                    )
+                                }
+                                return (
+                                    <img
+                                        src={LoadIcon}
+                                        className='icon small animation spin'
+                                        alt={`Loading ${label} preview`}
+                                    />
+                                )
+                            }}
                             onSelectVersion={handleSelectVersion}
                             onCancelMode={handleCancelMode}
                             onStartMerge={handleStartMerge}
@@ -498,6 +599,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                                     productId={productId}
                                     mouse={true}
                                     hideVersionSelect={true}
+                                    variantCollage={true}
                                     compareVersion={compareSplitReady ? compareVersionB : undefined}
                                     splitRatio={compareSplitReady ? splitRatio : undefined}
                                 />

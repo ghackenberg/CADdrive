@@ -4,6 +4,7 @@ import { NavLink } from 'react-router-dom'
 
 import { VersionRead } from 'productboard-common'
 
+import { humanizeUvrIdentifier } from '../../functions/plainLabels'
 import { formatDateHourMinute } from '../../functions/time'
 import { computeColor, computeTree } from '../../functions/tree'
 import {
@@ -51,6 +52,11 @@ export function orderVersionsNewestFirst(versions: VersionRead[]): VersionRead[]
     return orderVersionsChronological(versions).reverse()
 }
 
+export interface VersionUvrSummaryLike {
+    isUvr: boolean
+    variantNames: string[]
+}
+
 export interface ProductVersionPaneProps {
     productId: string
     versions: VersionRead[]
@@ -60,9 +66,11 @@ export interface ProductVersionPaneProps {
     selectionMode?: VersionTreeSelectionMode
     compareIds?: string[]
     mergeIds?: string[]
+    uvrSummaries?: Record<string, VersionUvrSummaryLike>
     emptyStateIcon?: React.ReactNode
     renderAuthor: (version: VersionRead) => React.ReactNode
     renderPreview: (version: VersionRead) => React.ReactNode
+    renderVariantPreview?: (version: VersionRead, variantName: string, index: number, total: number) => React.ReactNode
     onSelectVersion: (version: VersionRead) => void
     onCancelMode?: () => void
     onStartMerge?: () => void
@@ -89,7 +97,6 @@ export interface ProductVersionStageToolbarProps {
 export const ProductVersionStageToolbar: React.FC<ProductVersionStageToolbarProps> = ({
     productId,
     activeVersion,
-    activeHue = 240,
     versionCount,
     mergeableCount,
     variantsActive = false,
@@ -112,14 +119,6 @@ export const ProductVersionStageToolbar: React.FC<ProductVersionStageToolbarProp
 
     return (
         <header className='version-stage-toolbar' role='toolbar' aria-label='Model actions toolbar'>
-            <span
-                className='badge version-stage-badge'
-                style={{ backgroundColor: hsl(activeHue) }}
-                title={`Selected model ${formatVersionTag(activeVersion)}`}
-            >
-                {formatVersionTag(activeVersion)}
-            </span>
-
             <div className='version-stage-actions' role='group' aria-label='Model version actions'>
                 {isLDrawEditable ? (
                     <NavLink
@@ -216,9 +215,11 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
     selectionMode = 'single',
     compareIds = [],
     mergeIds = [],
+    uvrSummaries,
     emptyStateIcon,
     renderAuthor,
     renderPreview,
+    renderVariantPreview,
     onSelectVersion,
     onCancelMode,
     onStartMerge
@@ -367,6 +368,12 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
                                             : isMergeDisabled
                                                 ? ' (Not mergeable)'
                                                 : ''
+
+                            const summary = uvrSummaries?.[curVers.versionId]
+                            const variantNames = summary?.isUvr
+                                ? summary.variantNames.map(name => name.trim()).filter(Boolean)
+                                : []
+                            const showVariantCollage = variantNames.length >= 2
 
                             return (
                                 <Fragment key={curVers.versionId}>
@@ -536,8 +543,38 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
                                                 </span>
                                             </div>
                                         </div>
-                                        <div className='model'>
-                                            {renderPreview(curVers)}
+                                        <div className={`model ${showVariantCollage ? 'has-variant-collage' : ''}`.trim()}>
+                                            {showVariantCollage ? (
+                                                <div
+                                                    className={`version-variant-collage ${
+                                                        variantNames.length === 2
+                                                            ? 'collage-2'
+                                                            : variantNames.length === 3
+                                                                ? 'collage-3'
+                                                                : variantNames.length === 4
+                                                                    ? 'collage-4'
+                                                                    : 'collage-many'
+                                                    }`}
+                                                    data-variant-count={variantNames.length}
+                                                    aria-label={`${variantNames.length} model variants`}
+                                                >
+                                                    {variantNames.map((variantName, variantIdx) => {
+                                                        const label = humanizeUvrIdentifier(variantName) || variantName
+                                                        return (
+                                                            <span
+                                                                key={`${curVers.versionId}:${variantName}:${variantIdx}`}
+                                                                className='version-variant-collage-tile'
+                                                                data-variant-name={variantName}
+                                                                title={label}
+                                                            >
+                                                                {renderVariantPreview
+                                                                    ? renderVariantPreview(curVers, variantName, variantIdx, variantNames.length)
+                                                                    : <span className='version-variant-collage-label'>{label}</span>}
+                                                            </span>
+                                                        )
+                                                    })}
+                                                </div>
+                                            ) : renderPreview(curVers)}
                                         </div>
                                     </div>
                                 </Fragment>

@@ -49,6 +49,7 @@ export const ProductVersionWithUvr: React.FC = () => {
     return (
         <ProductVersionView
             versionExtraActions={versionExtraActions}
+            uvrSummaries={summaries}
         />
     )
 }

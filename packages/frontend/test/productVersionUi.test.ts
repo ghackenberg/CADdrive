@@ -4,8 +4,11 @@ import test from 'node:test'
 import * as React from 'react'
 import * as ReactDOMServer from 'react-dom/server'
 import { StaticRouter } from 'react-router-dom'
+import { BoxGeometry, Group, Mesh, MeshBasicMaterial } from 'three'
 
 import { VersionRead } from 'productboard-common'
+import { createFpvDroneUvrDocument } from 'productboard-ldraw'
+
 import {
     formatVersionTag,
     isVersionLDrawEditable,
@@ -17,6 +20,10 @@ import {
     ProductVersionStageToolbarProps
 } from '../src/scripts/components/views/ProductVersionContent'
 import { formatDateHourMinute } from '../src/scripts/functions/time'
+import {
+    arrangeVariantCollageGroups,
+    deriveAllUvrVariantEntries
+} from '../src/scripts/functions/variantCollageLayout'
 
 function makeVersion(
     versionId: string,
@@ -249,9 +256,8 @@ test('ProductVersionStageToolbar (LDraw): renders Edit, Variants button, Compare
     })
 
     assert.ok(toolbarHtml.includes('class="version-stage-toolbar"'))
-    assert.ok(toolbarHtml.includes('class="badge version-stage-badge"'))
-    assert.ok(toolbarHtml.includes('background-color:hsl(180, 50%, 50%)'))
-    assert.ok(toolbarHtml.includes('>v0.2.0<'))
+    assert.equal(toolbarHtml.includes('version-stage-badge'), false)
+    assert.equal(toolbarHtml.includes('>v0.2.0<'), false)
     assert.ok(toolbarHtml.includes('href="/products/prod-1/versions/ver-2/editor"'))
     assert.ok(toolbarHtml.includes('>Edit<'))
     assert.equal(toolbarHtml.includes('>Open<'), false)
@@ -286,6 +292,7 @@ test('ProductVersionStageToolbar (non-LDraw): uses View 3D button, omits Variant
     })
 
     assert.equal(/\bbuild(s)?\b/i.test(toolbarHtml), false)
+    assert.equal(toolbarHtml.includes('version-stage-badge'), false)
     assert.ok(toolbarHtml.includes('<button type="button" class="version-action-btn primary"'))
     assert.ok(toolbarHtml.includes('>View 3D<'))
     assert.equal(toolbarHtml.includes('>Edit<'), false)
@@ -299,4 +306,128 @@ test('ProductVersionStageToolbar (non-LDraw): uses View 3D button, omits Variant
     assert.ok(toolbarHtml.includes('href="#ver-step.stp"'))
 
     assertNoLegalFooter(toolbarHtml)
+})
+
+test('ProductVersionPane Tree-Collage: renders all 3 named FPV drone variants without +N truncation or forbidden terms', () => {
+    const uvrSummaries = {
+        'ver-3': {
+            isUvr: true,
+            variantNames: ['ultralight', 'freestyle', 'long-range']
+        },
+        'ver-2': {
+            isUvr: true,
+            variantNames: ['single-only']
+        }
+    }
+
+    const fallbackHtml = renderPane({ uvrSummaries })
+    assert.ok(fallbackHtml.includes('class="model has-variant-collage"'))
+    assert.ok(fallbackHtml.includes('class="version-variant-collage collage-3"'))
+    assert.ok(fallbackHtml.includes('data-variant-count="3"'))
+    assert.ok(fallbackHtml.includes('data-variant-name="ultralight"'))
+    assert.ok(fallbackHtml.includes('data-variant-name="freestyle"'))
+    assert.ok(fallbackHtml.includes('data-variant-name="long-range"'))
+    assert.ok(fallbackHtml.includes('>Ultralight<'))
+    assert.ok(fallbackHtml.includes('>Freestyle<'))
+    assert.ok(fallbackHtml.includes('>Long Range<'))
+    assert.equal(/\+\d+/.test(fallbackHtml), false)
+    assert.equal(/\bbuild(s)?\b/i.test(fallbackHtml), false)
+    assert.equal(fallbackHtml.includes('Product Families'), false)
+    assert.equal(fallbackHtml.includes('Ready Designs'), false)
+    assert.equal(fallbackHtml.includes('Main Line'), false)
+    assert.equal(fallbackHtml.includes('Combined Idea'), false)
+    assert.equal(fallbackHtml.includes('version-action-btn'), false)
+
+    // Non-collaged version (< 2 variants) keeps standard preview
+    assert.ok(fallbackHtml.includes('/thumb/ver-2.png'))
+    assert.ok(fallbackHtml.includes('/thumb/ver-1.png'))
+
+    const renderedHtml = renderPane({
+        uvrSummaries,
+        renderVariantPreview: (version, variantName) =>
+            React.createElement('img', {
+                className: 'image version-variant-collage-img',
+                'data-variant-rendered': 'true',
+                src: `data:image/png;base64,${version.versionId}-${variantName}`,
+                alt: variantName
+            })
+    })
+    assert.equal((renderedHtml.match(/data-variant-rendered="true"/g) || []).length, 3)
+    assert.ok(renderedHtml.includes('src="data:image/png;base64,ver-3-ultralight"'))
+    assert.ok(renderedHtml.includes('src="data:image/png;base64,ver-3-freestyle"'))
+    assert.ok(renderedHtml.includes('src="data:image/png;base64,ver-3-long-range"'))
+})
+
+test('variantCollageLayout: derives FPV drone variants and arranges non-overlapping grounded centered bounds', () => {
+    const fpvDoc = createFpvDroneUvrDocument()
+    const entries = deriveAllUvrVariantEntries(fpvDoc)
+
+    assert.equal(entries.length, 3)
+    assert.deepEqual(
+        entries.map(entry => entry.name),
+        ['ultralight', 'freestyle', 'long-range']
+    )
+    assert.deepEqual(
+        entries.map(entry => entry.displayName),
+        ['Ultralight', 'Freestyle', 'Long Range']
+    )
+    for (const entry of entries) {
+        assert.ok(entry.derivedDocument.parts.length > 0 || entry.derivedDocument.submodels.length > 0)
+    }
+
+    const sizes: Array<[number, number, number]> = [
+        [80, 30, 80],
+        [100, 40, 100],
+        [140, 50, 120]
+    ]
+    const layoutInputs = entries.map((entry, idx) => {
+        const [w, h, d] = sizes[idx]
+        const group = new Group()
+        const mesh = new Mesh(new BoxGeometry(w, h, d), new MeshBasicMaterial())
+        // Deliberately offset initial position so arrangement proves grounding & centering
+        mesh.position.set(25 * (idx + 1), -15 - idx * 5, -18 * (idx + 1))
+        group.add(mesh)
+        return {
+            id: entry.id,
+            name: entry.name,
+            displayName: entry.displayName,
+            group
+        }
+    })
+
+    const result = arrangeVariantCollageGroups(layoutInputs)
+    assert.equal(result.cols, 2)
+    assert.equal(result.rows, 2)
+    assert.ok(result.gap >= 32)
+    assert.equal(result.placed.length, 3)
+
+    // All placed groups grounded at minY === 0
+    for (const placed of result.placed) {
+        assert.ok(Math.abs(placed.minY) < 1e-6, `Expected minY=0 for ${placed.name}, got ${placed.minY}`)
+    }
+    assert.ok(Math.abs(result.totalBounds.minY) < 1e-6)
+
+    // Overall collage centered at XZ (0, 0)
+    const centerX = (result.totalBounds.minX + result.totalBounds.maxX) / 2
+    const centerZ = (result.totalBounds.minZ + result.totalBounds.maxZ) / 2
+    assert.ok(Math.abs(centerX) < 1e-6, `Expected centered X=0, got ${centerX}`)
+    assert.ok(Math.abs(centerZ) < 1e-6, `Expected centered Z=0, got ${centerZ}`)
+
+    // Strictly non-overlapping in XZ plane
+    for (let i = 0; i < result.placed.length; i++) {
+        for (let j = i + 1; j < result.placed.length; j++) {
+            const a = result.placed[i]
+            const b = result.placed[j]
+            const overlapX = a.minX < b.maxX && a.maxX > b.minX
+            const overlapZ = a.minZ < b.maxZ && a.maxZ > b.minZ
+            assert.equal(
+                overlapX && overlapZ,
+                false,
+                `Expected zero XZ overlap between ${a.name} and ${b.name}`
+            )
+        }
+    }
+
+    // Non-UVR single-variant model returns []
+    assert.deepEqual(deriveAllUvrVariantEntries('0 Name: plain.ldr\n1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat\n'), [])
 })

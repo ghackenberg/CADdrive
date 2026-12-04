@@ -6,6 +6,15 @@ import { FirebaseStorage, connectStorageEmulator, getStorage } from 'firebase/st
 
 export const FIREBASE_FUNCTIONS_REGION = 'europe-west3'
 
+const EMULATOR_FLAG_STORAGE_KEY = 'caddrive_use_emulators'
+
+const EMULATOR_PORTS = {
+    auth: 9099,
+    firestore: 8080,
+    storage: 9199,
+    functions: 5001
+} as const
+
 const DEV_FIREBASE_CONFIG: FirebaseOptions = {
     apiKey: 'AIzaSyB7sc1lSdThqghCHcblndnb1fRZODgt8PM',
     projectId: 'caddrive-dev',
@@ -42,33 +51,83 @@ function getGlobalConfig(): FirebaseOptions | undefined {
     return scope.__CADDRIVE_FIREBASE_CONFIG__
 }
 
+function parseEmulatorFlag(value: string | null | undefined): boolean | null {
+    if (typeof value !== 'string') {
+        return null
+    }
+    const normalized = value.trim().toLowerCase()
+    if (normalized === '1' || normalized === 'true') {
+        return true
+    }
+    if (normalized === '0' || normalized === 'false') {
+        return false
+    }
+    return null
+}
+
+function isLoopbackHostname(hostname: string | null | undefined): boolean {
+    if (!hostname) {
+        return false
+    }
+    const normalized = hostname.trim().toLowerCase()
+    return normalized === 'localhost' || normalized === '127.0.0.1' || normalized === '[::1]' || normalized === '::1'
+}
+
+/**
+ * Resolves the hostname to use when connecting to local Firebase Emulators.
+ * Keeps `localhost` when served from `localhost`, and maps `127.0.0.1`,
+ * IPv6 loopback (`[::1]` / `::1`), and Node/SSR to `127.0.0.1` because
+ * Firebase emulators bind IPv4 loopback on local dev hosts.
+ */
+export function resolveEmulatorHost(): 'localhost' | '127.0.0.1' {
+    if (typeof window !== 'undefined') {
+        const hostname = window.location?.hostname?.trim().toLowerCase()
+        if (hostname === 'localhost') {
+            return 'localhost'
+        }
+    }
+    return '127.0.0.1'
+}
+
+/**
+ * Determines whether CADdrive connects to the local Firebase Emulator Suite.
+ *
+ * Precedence in browser environments:
+ * 1. Query parameter `?useEmulators=1|true|0|false` (case-insensitive)
+ * 2. `window.localStorage.getItem('caddrive_use_emulators')` (`1|true|0|false`)
+ * 3. `globalThis.__CADDRIVE_USE_EMULATORS__` (`boolean`)
+ * 4. Automatic loopback default (`localhost`, `127.0.0.1`, `[::1]`, `::1` -> `true`)
+ *
+ * In local dev (`npm run dev` on `:3002`), start `npm run emulators` in parallel
+ * unless explicitly overriding against cloud `caddrive-dev` via `?useEmulators=0`.
+ */
 export function isEmulatorsEnabled(): boolean {
     if (typeof window === 'undefined') {
         return Boolean((globalThis as { __CADDRIVE_USE_EMULATORS__?: boolean }).__CADDRIVE_USE_EMULATORS__)
     }
-    const params = new URLSearchParams(window.location.search)
-    const queryFlag = params.get('useEmulators')
-    if (queryFlag === '1' || queryFlag === 'true') {
-        return true
+    const search = window.location?.search
+    if (search) {
+        const queryFlag = parseEmulatorFlag(new URLSearchParams(search).get('useEmulators'))
+        if (queryFlag !== null) {
+            return queryFlag
+        }
     }
-    if (queryFlag === '0' || queryFlag === 'false') {
-        return false
-    }
-    const stored = window.localStorage.getItem('caddrive_use_emulators')
-    if (stored === '1') {
-        return true
-    }
-    if (stored === '0') {
-        return false
+    try {
+        const stored = parseEmulatorFlag(window.localStorage?.getItem(EMULATOR_FLAG_STORAGE_KEY))
+        if (stored !== null) {
+            return stored
+        }
+    } catch {
+        // Ignore unavailable or restricted localStorage in sandboxed environments
     }
     const scope = globalThis as { __CADDRIVE_USE_EMULATORS__?: boolean }
     if (typeof scope.__CADDRIVE_USE_EMULATORS__ === 'boolean') {
         return scope.__CADDRIVE_USE_EMULATORS__
     }
-    return window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+    return isLoopbackHostname(window.location?.hostname)
 }
 
-async function resolveFirebaseConfig(): Promise<FirebaseOptions> {
+export async function resolveFirebaseConfig(): Promise<FirebaseOptions> {
     const explicit = getGlobalConfig()
     if (explicit && explicit.projectId) {
         return explicit
@@ -76,7 +135,9 @@ async function resolveFirebaseConfig(): Promise<FirebaseOptions> {
     if (typeof window !== 'undefined' && typeof fetch === 'function') {
         try {
             const response = await fetch('/__/firebase/init.json', { cache: 'no-store' })
-            if (response.ok) {
+            const contentType = response.headers?.get?.('content-type') || ''
+            // webpack-dev-server historyApiFallback returns text/html for /__/firebase/init.json
+            if (response.ok && (!contentType || contentType.toLowerCase().includes('json'))) {
                 const json = (await response.json()) as FirebaseOptions
                 if (json && json.projectId && json.apiKey) {
                     return json
@@ -85,7 +146,7 @@ async function resolveFirebaseConfig(): Promise<FirebaseOptions> {
         } catch {
             // Fall back to static project configuration below
         }
-        const host = window.location.hostname.toLowerCase()
+        const host = (window.location?.hostname || '').trim().toLowerCase()
         if (host === 'caddrive-prod.web.app' || host === 'caddrive-prod.firebaseapp.com') {
             return PROD_FIREBASE_CONFIG
         }
@@ -107,11 +168,11 @@ export async function ensureFirebase(): Promise<FirebaseRuntime> {
             const functions = getFunctions(app, FIREBASE_FUNCTIONS_REGION)
             const useEmulators = isEmulatorsEnabled()
             if (useEmulators) {
-                const host = typeof window !== 'undefined' && window.location.hostname === 'localhost' ? 'localhost' : '127.0.0.1'
-                connectAuthEmulator(auth, `http://${host}:9099`, { disableWarnings: true })
-                connectFirestoreEmulator(db, host, 8080)
-                connectStorageEmulator(storage, host, 9199)
-                connectFunctionsEmulator(functions, host, 5001)
+                const host = resolveEmulatorHost()
+                connectAuthEmulator(auth, `http://${host}:${EMULATOR_PORTS.auth}`, { disableWarnings: true })
+                connectFirestoreEmulator(db, host, EMULATOR_PORTS.firestore)
+                connectStorageEmulator(storage, host, EMULATOR_PORTS.storage)
+                connectFunctionsEmulator(functions, host, EMULATOR_PORTS.functions)
             }
             runtimeInstance = { app, auth, db, storage, functions, config, useEmulators }
             return runtimeInstance
@@ -136,8 +197,8 @@ export function buildStorageMediaUrl(storagePath: string, runtime: FirebaseRunti
     const bucket = runtime.config.storageBucket || `${runtime.config.projectId}.firebasestorage.app`
     const encoded = encodeURIComponent(storagePath)
     if (runtime.useEmulators) {
-        const host = typeof window !== 'undefined' && window.location.hostname === 'localhost' ? 'localhost' : '127.0.0.1'
-        return `http://${host}:9199/v0/b/${bucket}/o/${encoded}?alt=media`
+        const host = resolveEmulatorHost()
+        return `http://${host}:${EMULATOR_PORTS.storage}/v0/b/${bucket}/o/${encoded}?alt=media`
     }
     return `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encoded}?alt=media`
 }
@@ -145,8 +206,8 @@ export function buildStorageMediaUrl(storagePath: string, runtime: FirebaseRunti
 export function getFunctionsEndpoint(functionName: string, runtime: FirebaseRuntime): string {
     const projectId = runtime.config.projectId || 'caddrive-dev'
     if (runtime.useEmulators) {
-        const host = typeof window !== 'undefined' && window.location.hostname === 'localhost' ? 'localhost' : '127.0.0.1'
-        return `http://${host}:5001/${projectId}/${FIREBASE_FUNCTIONS_REGION}/${functionName}`
+        const host = resolveEmulatorHost()
+        return `http://${host}:${EMULATOR_PORTS.functions}/${projectId}/${FIREBASE_FUNCTIONS_REGION}/${functionName}`
     }
     return `https://${FIREBASE_FUNCTIONS_REGION}-${projectId}.cloudfunctions.net/${functionName}`
 }

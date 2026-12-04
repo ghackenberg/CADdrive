@@ -145,10 +145,10 @@ const Root = () => {
                 then(() => setInitialized(true))
         } else if (products1) {
             replace('/products').
-                then(() => push(`/products/${products1[1]}`)).
+                then(() => push(`/products/${products1[1]}${search}${hash}`)).
                 then(() => setInitialized(true))
         } else {
-            replace('/products').
+            replace(path === '/' || path === '/products' ? `/products${search}${hash}` : '/products').
                 then(() => setInitialized(true))
         }
     }, [contextUser])

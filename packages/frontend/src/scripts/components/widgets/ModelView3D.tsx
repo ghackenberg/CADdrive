@@ -6,8 +6,9 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls'
 import { getOriginalMaterial, isConditionalLineSegments, isEditableModelObject, isSharedLDrawMaterial, setOriginalMaterial } from 'productboard-ldraw'
 
 import { FEM_OVERLAY_GROUP_NAME, getGhostBaseMaterial, isGhostMaterial, resolveNonGhostMaterial } from '../../functions/femOverlay'
+import { applyCameraResetToBox, computeModelContentBox, stabilizeModelGridHelpers } from '../../functions/modelFraming'
 import { comparePath } from '../../functions/path'
-import { initializeCamera, initializeOrbit, initializeRenderer, initializeScene, reset } from '../../functions/render'
+import { initializeCamera, initializeOrbit, initializeRenderer, initializeScene } from '../../functions/render'
 import {
     buildVariantCollageOverlay,
     computeCollageCameraPlacement,
@@ -96,6 +97,8 @@ export class ModelView3D extends React.Component<Props> {
     private hasUserInteractedWithCamera = false
     private lastCanvasWidth = 0
     private lastCanvasHeight = 0
+    private lastPixelRatio = 0
+    private lastSplitRatio: number | undefined
 
     private handleOrbitStart = () => {
         this.hasUserInteractedWithCamera = true
@@ -173,6 +176,7 @@ export class ModelView3D extends React.Component<Props> {
         this.orbit.addEventListener('start', this.handleOrbitStart)
         this.lastCanvasWidth = width > 0 ? width : 0
         this.lastCanvasHeight = height > 0 ? height : 0
+        this.lastPixelRatio = typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1
         // Raycaster
         this.raycaster = new Raycaster()
         // Append
@@ -188,7 +192,10 @@ export class ModelView3D extends React.Component<Props> {
             this.resizeObserver.observe(container)
         }
         // Reload
-        this.reload()
+        const didPaint = this.reload()
+        if (!didPaint) {
+            this.paint()
+        }
     }
 
     override componentDidUpdate() {
@@ -330,7 +337,7 @@ export class ModelView3D extends React.Component<Props> {
         if (!this.props.model || !this.camera || !this.orbit) {
             return
         }
-        const box = new Box3().setFromObject(this.props.model)
+        const box = computeModelContentBox(this.props.model)
         if (this.modelVariantOverlay) {
             const overlayBox = new Box3().setFromObject(this.modelVariantOverlay)
             if (!overlayBox.isEmpty()) {
@@ -338,7 +345,7 @@ export class ModelView3D extends React.Component<Props> {
             }
         }
         if (this.props.compareModel) {
-            const compareBox = new Box3().setFromObject(this.props.compareModel)
+            const compareBox = computeModelContentBox(this.props.compareModel)
             if (!compareBox.isEmpty()) {
                 box.union(compareBox)
             }
@@ -350,12 +357,7 @@ export class ModelView3D extends React.Component<Props> {
             }
         }
         if (box.isEmpty()) {
-            this.camera.near = 1
-            this.camera.far = 10000
-            this.camera.updateProjectionMatrix()
-            this.orbit.target0.set(0, 0, 0)
-            this.orbit.position0.set(-230, 100, 200)
-            this.orbit.reset()
+            applyCameraResetToBox(box, this.camera, this.orbit)
             return
         }
         if (isVariantCollageGroup(this.props.model) || isVariantCollageGroup(this.props.compareModel)) {
@@ -404,14 +406,15 @@ export class ModelView3D extends React.Component<Props> {
             this.compareAnchor.visible = prevVis
             return
         }
-        reset(this.props.model, this.camera, this.orbit)
-        this.camera.updateProjectionMatrix()
+        applyCameraResetToBox(box, this.camera, this.orbit)
     }
 
     // Core
 
-    private reload() {
+    private reload(): boolean {
         const prevModel = this.mountedModel
+        const hadSelect = Boolean(this.select_cache && prevModel)
+        const hadHighlight = Boolean(this.highlight_cache && prevModel)
         // Reverting highlight and select
         if (this.select_cache && prevModel) {
             this.revertSelect(prevModel)
@@ -424,7 +427,8 @@ export class ModelView3D extends React.Component<Props> {
         // Updating scene
         const hasModelChanged = this.mountedModel !== this.props.model
         const hasCompareChanged = this.mountedCompareModel !== this.props.compareModel
-        if (hasModelChanged || hasCompareChanged || this.update != this.props.update) {
+        const sceneChanged = hasModelChanged || hasCompareChanged || this.update !== this.props.update
+        if (sceneChanged) {
             // Update
             this.update = this.props.update
             // Scene
@@ -478,6 +482,8 @@ export class ModelView3D extends React.Component<Props> {
                     }
                 }
             }
+            stabilizeModelGridHelpers(this.mountedModel)
+            stabilizeModelGridHelpers(this.mountedCompareModel)
             // Orbit
             this.hasUserInteractedWithCamera = false
             this.resetCamera()
@@ -491,33 +497,58 @@ export class ModelView3D extends React.Component<Props> {
             this.select_cache = {}
             this.setSelect(this.props.model)
         }
+        const hasHighlight = Boolean(this.highlight_cache)
+        const hasSelect = Boolean(this.select_cache)
+        const hasSplitChanged = this.props.splitRatio !== this.lastSplitRatio
+        this.lastSplitRatio = this.props.splitRatio
         // Resize
-        this.resize()
+        const resized = this.resize()
+        if (!resized && (sceneChanged || hadHighlight || hasHighlight || hadSelect || hasSelect || hasSplitChanged)) {
+            this.paint()
+            return true
+        }
+        return resized
     }
 
-    private resize() {
-        if (this.div.current && this.camera && this.renderer) {
-            // Size
-            const width = this.div.current.offsetWidth
-            const height = this.div.current.offsetHeight
-            if (width > 0 && height > 0) {
-                const sizeChanged = width !== this.lastCanvasWidth || height !== this.lastCanvasHeight
-                this.lastCanvasWidth = width
-                this.lastCanvasHeight = height
-                // Camera
-                this.camera.aspect = width / height
-                this.camera.updateProjectionMatrix()
-                // Renderer
-                this.renderer.setSize(width, height)
-                if (
-                    sizeChanged &&
-                    !this.hasUserInteractedWithCamera &&
-                    (isVariantCollageGroup(this.props.model) || isVariantCollageGroup(this.props.compareModel))
-                ) {
-                    this.resetCamera()
-                }
-            }
+    private resize(): boolean {
+        if (!this.div.current || !this.camera || !this.renderer) {
+            return false
         }
+        // Size
+        const width = this.div.current.offsetWidth
+        const height = this.div.current.offsetHeight
+        if (width <= 0 || height <= 0) {
+            return false
+        }
+        const dpr = typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1
+        const styleChanged = width !== this.lastCanvasWidth || height !== this.lastCanvasHeight || dpr !== this.lastPixelRatio
+        const canvas = this.renderer.domElement
+        const expectedBufferWidth = Math.max(1, Math.floor(width * dpr))
+        const expectedBufferHeight = Math.max(1, Math.floor(height * dpr))
+        const bufferChanged = canvas.width !== expectedBufferWidth || canvas.height !== expectedBufferHeight
+
+        if (!styleChanged && !bufferChanged) {
+            return false
+        }
+
+        this.lastCanvasWidth = width
+        this.lastCanvasHeight = height
+        this.lastPixelRatio = dpr
+        // Camera
+        this.camera.aspect = width / height
+        this.camera.updateProjectionMatrix()
+        // Renderer
+        this.renderer.setPixelRatio(dpr)
+        this.renderer.setSize(width, height)
+        if (
+            styleChanged &&
+            !this.hasUserInteractedWithCamera &&
+            (isVariantCollageGroup(this.props.model) || isVariantCollageGroup(this.props.compareModel))
+        ) {
+            this.resetCamera()
+        }
+        this.paint()
+        return true
     }
 
     private paint() {

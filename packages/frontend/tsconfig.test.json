@@ -11,6 +11,7 @@
     "include": [
         "src/scripts/functions/femOverlay.ts",
         "src/scripts/functions/mergeHelpers.ts",
+        "src/scripts/functions/modelFraming.ts",
         "src/scripts/functions/partClone.ts",
         "src/scripts/functions/plainLabels.ts",
         "src/scripts/functions/timeTravel.ts",

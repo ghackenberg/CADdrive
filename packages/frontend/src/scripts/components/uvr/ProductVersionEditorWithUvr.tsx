@@ -172,7 +172,8 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             ? uvrModel.configurations.find(c => c.id === previewConfigId)
             : undefined
 
-        const stageStatusPill = (
+        const isFemStateSynced = Boolean(bridge.model && editorState.model === bridge.model)
+        const stageStatusPill = (bridge.model && (uvrModel.isUvrModel || isFemStateSynced)) ? (
             <div className='editor-stage-status-pill' role='status'>
                 {activePreviewCfg ? (
                     <span>Viewing Design: {humanizeUvrIdentifier(activePreviewCfg.name)}</span>
@@ -190,7 +191,7 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
                     </span>
                 )}
             </div>
-        )
+        ) : undefined
 
         const extraToolbarActions = (
             <>

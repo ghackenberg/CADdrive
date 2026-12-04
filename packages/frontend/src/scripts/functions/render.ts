@@ -1,10 +1,11 @@
-import { ACESFilmicToneMapping, AmbientLight, Box3, DirectionalLight, Group, LineSegments, Material, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, Scene, Vector3, WebGLRenderer, sRGBEncoding } from 'three'
+import { ACESFilmicToneMapping, AmbientLight, Box3, DirectionalLight, Group, LineSegments, Material, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, Scene, WebGLRenderer, sRGBEncoding } from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls'
 
 import { getOriginalMaterial, isEditableModelObject, isSharedLDrawMaterial } from 'productboard-ldraw'
 
 import { disposeTransientMaterials } from './editor'
 import { FEM_OVERLAY_GROUP_NAME, getGhostBaseMaterial, isGhostMaterial } from './femOverlay'
+import { applyCameraResetToBox, computeModelContentBox } from './modelFraming'
 import {
     buildVariantCollageOverlay,
     computeCollageCameraPlacement,
@@ -80,23 +81,11 @@ export function initializeOrbit(camera: PerspectiveCamera, renderer: WebGLRender
     return orbit
 }
 
+export { applyCameraResetToBox, computeModelContentBox }
+
 export function reset(model: Group, camera: PerspectiveCamera, orbit: OrbitControls) {
-    // Analyze
-    const box = new Box3().setFromObject(model)
-    const center = box.isEmpty() ? new Vector3(0, 0, 0) : box.getCenter(new Vector3())
-    const size = box.isEmpty() ? new Vector3(1, 1, 1) : box.getSize(new Vector3())
-    const rawRadius = Math.max(size.x, Math.max(size.y, size.z)) * 0.75
-    const radius = Number.isFinite(rawRadius) && rawRadius > 0 ? rawRadius : 1
-
-    // Camera
-    camera.near = radius * 0.01
-    camera.far = radius * 100
-    camera.updateProjectionMatrix()
-
-    // Orbit
-    orbit.target0.copy(center)
-    orbit.position0.set(-2.3, 1, 2).multiplyScalar(radius).add(center)
-    orbit.reset()
+    const box = computeModelContentBox(model)
+    applyCameraResetToBox(box, camera, orbit)
 }
 
 export function render(model: Group, width: number, height: number): Promise<{ blob: Blob, dataUrl: string }> {

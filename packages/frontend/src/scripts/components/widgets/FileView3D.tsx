@@ -349,7 +349,6 @@ export const FileView3D = (props: { path: string, comparePath?: string, splitRat
     const isLDrawStream = Boolean(props.path && (props.path.toLowerCase().endsWith('.ldr') || props.path.toLowerCase().endsWith('.mpd')))
     const initialLoaded = isLDrawStream ? LDRAW_LOADED_CACHE[props.path] : undefined
     const initialTotal = isLDrawStream ? LDRAW_TOTAL_CACHE[props.path] : undefined
-    const initialUpdate = Date.now()
 
     // STATES
 
@@ -359,14 +358,14 @@ export const FileView3D = (props: { path: string, comparePath?: string, splitRat
     const [error, setError] = useState<string>()
     const [loaded, setLoaded] = useState<number>(initialLoaded)
     const [total, setTotal] = useState<number>(initialTotal)
-    const [update, setUpdate] = useState<number>(initialUpdate)
+    const [update] = useState<number>(0)
 
     // Interactions
     const [toggle, setToggle] = useState(false)
     const [selected, setSelected] = useState<string[]>(props.selected)
 
     const isCollageActive = Boolean(props.variantCollage && isVariantCollageGroup(group))
-    const isStreamLoading = !isCollageActive && isLDrawStream && loaded != total
+    const isStreamLoading = !isCollageActive && isLDrawStream && loaded !== total
 
     // EFFECTS
 
@@ -375,16 +374,13 @@ export const FileView3D = (props: { path: string, comparePath?: string, splitRat
         if (stream && !isCollageActive) {
             setLoaded(LDRAW_LOADED_CACHE[props.path])
             setTotal(LDRAW_TOTAL_CACHE[props.path])
-            setUpdate(Date.now())
             return trackLDrawModel(props.path, (_part, loadedCount, totalCount) => {
                 setLoaded(loadedCount)
                 setTotal(totalCount)
-                setUpdate(Date.now())
             })
         } else {
             setLoaded(undefined)
             setTotal(undefined)
-            setUpdate(Date.now())
             return () => {/**/}
         }
     }, [props.path, isCollageActive])
@@ -460,7 +456,7 @@ export const FileView3D = (props: { path: string, comparePath?: string, splitRat
                     )}
 
                     {isStreamLoading ? (
-                        <ModelView3D model={group} compareModel={compareGroup} splitRatio={props.splitRatio} update={update}/>
+                        <img src={LoadIcon} className='icon medium position center animation spin'/>
                     ) : (
                         <ModelView3D model={group} compareModel={compareGroup} splitRatio={props.splitRatio} update={update} highlighted={props.highlighted} marked={props.marked} selected={selected} preserveOriginalOnMarked={props.preserveOriginalOnMarked} onMouseOver={over} onMouseOut={out} onClick={props.click}/>
                     )}

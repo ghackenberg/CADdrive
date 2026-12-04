@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { useContext } from 'react'
+import { unstable_batchedUpdates } from 'react-dom'
 import { useLocation, useParams } from 'react-router'
 import { NavLink } from 'react-router-dom'
 
@@ -37,7 +38,6 @@ import {
     selectbyId,
     setOriginalMaterial,
     updateBox,
-    updateGrid,
     updateHelper
 } from 'productboard-ldraw'
 
@@ -46,6 +46,7 @@ import { UserContext } from '../../contexts/User'
 import { VersionContext } from '../../contexts/Version'
 import { COLOR_S, COLOR_X, COLOR_Y, COLOR_Z, createScene, disposeReplayGroup, serializeCustomLDrawGroup } from '../../functions/editor'
 import { getGhostBaseMaterial, isGhostMaterial, markGhostMaterial, removeExistingFemOverlays, resolveNonGhostMaterial } from '../../functions/femOverlay'
+import { computeExpectedEditorGridSpec, stabilizeEditorGridHelper } from '../../functions/modelFraming'
 import {
     cloneCleanEditableObject,
     collectMaterialsIntoSet,
@@ -62,7 +63,7 @@ import { useAsyncHistory } from '../../hooks/history'
 import { useMembers, useVersions } from '../../hooks/list'
 import { computeNextSemVer, EditorSelection, SemVerBump, useEditorOperations } from '../../hooks/useEditorOperations'
 import { useFemSimulation } from '../../hooks/useFemSimulation'
-import { getMaterials, getObjectMaterialCode, LDRAW_LOADER, loadMaterials, parseLDrawModel } from '../../loaders/ldraw'
+import { getMaterials, getObjectMaterialCode, LDRAW_LOADER, loadMaterials, parseLDrawModel, pauseLoadLDrawPath } from '../../loaders/ldraw'
 import { ContextualSelectionBar } from '../editor/ContextualSelectionBar'
 import { EditorSaveModal } from '../editor/EditorSaveModal'
 import { EditorAutoSaveStatus, EditorToolbar } from '../editor/EditorToolbar'
@@ -83,6 +84,8 @@ import {
 } from '../icons/EditorIcons'
 import { BorderLayout, useCompactLayout } from '../layout/BorderLayout'
 import { ModelView3D } from '../widgets/ModelView3D'
+
+import LoadIcon from '/src/images/load.png'
 
 export interface EditorSlotBridge {
     productId: string
@@ -403,6 +406,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
 
     const [loaded, setLoaded] = React.useState<number>()
     const [total, setTotal] = React.useState<number>()
+    const [isModelReady, setIsModelReady] = React.useState<boolean>(false)
     const [cameraResetKey, setCameraResetKey] = React.useState<number>(0)
     const [loadError, setLoadError] = React.useState<string>()
 
@@ -490,7 +494,33 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         if (!updatingModel) {
             return
         }
-        updateGrid(updatingModel)
+        const { size, divisions } = computeExpectedEditorGridSpec(updatingModel)
+        const existingGrids = updatingModel.children.filter((child): child is GridHelper => child instanceof GridHelper)
+        if (existingGrids.length === 1) {
+            const existing = existingGrids[0]
+            if (
+                existing.userData['gridSize'] === size &&
+                existing.userData['gridDivisions'] === divisions
+            ) {
+                stabilizeEditorGridHelper(existing)
+                updateGridHeight(updatingModel)
+                return
+            }
+        }
+        for (const oldGrid of existingGrids) {
+            updatingModel.remove(oldGrid)
+            oldGrid.geometry?.dispose()
+            if (Array.isArray(oldGrid.material)) {
+                oldGrid.material.forEach(mat => mat?.dispose())
+            } else {
+                oldGrid.material?.dispose()
+            }
+        }
+        const nextGrid = new GridHelper(size, divisions, '#000', '#333')
+        nextGrid.userData['gridSize'] = size
+        nextGrid.userData['gridDivisions'] = divisions
+        stabilizeEditorGridHelper(nextGrid)
+        updatingModel.add(nextGrid)
         updateGridHeight(updatingModel)
     }, [updateGridHeight])
 
@@ -595,8 +625,8 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         } else {
             offsetRef.current.set(0, 0, 0)
         }
-        updateGridHeight(activeModel)
-    }, [updateGridHeight, updateOffsetFromSelection, updateSelectionState])
+        updateEditorGrid(activeModel)
+    }, [updateEditorGrid, updateOffsetFromSelection, updateSelectionState])
 
     const {
         operations,
@@ -661,31 +691,24 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         }
     }, [version, goBack])
 
+    const updateEditorGridRef = React.useRef(updateEditorGrid)
+    updateEditorGridRef.current = updateEditorGrid
+
+    const versionLoadKey = versionId === 'new'
+        ? 'new'
+        : version
+            ? `${version.versionId}:${version.updated}:${version.modelType}`
+            : ''
+    const latestVersionRef = React.useRef<VersionRead | undefined>(version)
+    latestVersionRef.current = version
+
     // Initialize 3D scene and load model / delta operations
     React.useEffect(() => {
-        let exec = true
+        const activeVersion = latestVersionRef.current
         partErrorRef.current = false
-        setLoadError(undefined)
-        setExternalEditCount(0)
+        dragCreateTokenRef.current += 1
 
-        if (versionId === 'new' || (version && (version.modelType === 'ldr' || version.modelType === 'mpd' || version.modelType === 'ldraw-model'))) {
-            const sceneObjects = createScene()
-            const nextModel = sceneObjects.model
-            const nextManipulator = sceneObjects.manipulator
-
-            setModel(nextModel)
-            setManipulator(nextManipulator)
-            setArrowX(sceneObjects.arrowX)
-            setArrowY(sceneObjects.arrowY)
-            setArrowZ(sceneObjects.arrowZ)
-            setArrowRotY(sceneObjects.arrowRotY)
-            setBox(sceneObjects.box)
-
-            modelRef.current = nextModel
-            manipulatorRef.current = nextManipulator
-            boxRef.current = sceneObjects.box
-
-            updateSelectionState(undefined, [])
+        const clearTransientEditorRefs = () => {
             for (const prevCopied of copiedPartsRef.current) {
                 disposeObjectResources(prevCopied, collectProtectedEditorMaterials(availableMaterialsRef.current))
             }
@@ -694,29 +717,126 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             offsetRef.current.set(0, 0, 0)
             rotationStartRef.current = undefined
             rotationAngleRef.current = 0
-            setActivePlacementBlock(undefined)
-            setSaveOpen(false)
-            setSaveError(undefined)
-            setDescription('')
-            setBump('patch')
+        }
 
-            if (!version) {
+        if (versionId !== 'new' && (!activeVersion || !['ldr', 'mpd', 'ldraw-model'].includes(activeVersion.modelType))) {
+            modelRef.current = undefined
+            manipulatorRef.current = undefined
+            boxRef.current = undefined
+            clearTransientEditorRefs()
+            unstable_batchedUpdates(() => {
+                setLoadError(undefined)
+                setExternalEditCount(0)
+                setIsModelReady(false)
+                setModel(undefined)
+                setManipulator(undefined)
+                setArrowX(undefined)
+                setArrowY(undefined)
+                setArrowZ(undefined)
+                setArrowRotY(undefined)
+                setBox(undefined)
+                setLoaded(undefined)
+                setTotal(undefined)
+                updateSelectionState(undefined, [])
+                setActivePlacementBlock(undefined)
+                setSaveOpen(false)
+                setSaveError(undefined)
+                setDescription('')
+                setBump('patch')
+            })
+            return undefined
+        }
+
+        let exec = true
+        let committed = false
+        let activeStreamPath: string | undefined
+        let activeStreamGroup: Group | undefined
+        let streamFinalized = false
+
+        const sceneObjects = createScene()
+        const nextModel = sceneObjects.model
+        const nextManipulator = sceneObjects.manipulator
+
+        const ensureEditableIds = (node: Object3D) => {
+            for (const child of node.children) {
+                if (!isEditableModelObject(child)) {
+                    continue
+                }
+                if (!child.userData['id']) {
+                    child.userData['id'] = shortid()
+                }
+                if (child.userData['isSubmodel']) {
+                    ensureEditableIds(child)
+                }
+            }
+        }
+
+        if (!activeVersion) {
+            updateEditorGridRef.current(nextModel)
+            modelRef.current = nextModel
+            manipulatorRef.current = nextManipulator
+            boxRef.current = sceneObjects.box
+            clearTransientEditorRefs()
+            committed = true
+            unstable_batchedUpdates(() => {
+                setLoadError(undefined)
+                setExternalEditCount(0)
+                setModel(nextModel)
+                setManipulator(nextManipulator)
+                setArrowX(sceneObjects.arrowX)
+                setArrowY(sceneObjects.arrowY)
+                setArrowZ(sceneObjects.arrowZ)
+                setArrowRotY(sceneObjects.arrowRotY)
+                setBox(sceneObjects.box)
                 setLoaded(1)
                 setTotal(1)
+                updateSelectionState(undefined, [])
+                setActivePlacementBlock(undefined)
+                setSaveOpen(false)
+                setSaveError(undefined)
+                setDescription('')
+                setBump('patch')
+                setIsModelReady(true)
                 setCameraResetKey(prev => prev + 1)
                 initializeOperations([], -1)
-            } else if (version.modelType === 'ldr' || version.modelType === 'mpd') {
+            })
+        } else {
+            modelRef.current = undefined
+            manipulatorRef.current = undefined
+            boxRef.current = undefined
+            clearTransientEditorRefs()
+            unstable_batchedUpdates(() => {
+                setLoadError(undefined)
+                setExternalEditCount(0)
+                setIsModelReady(false)
+                setModel(undefined)
+                setManipulator(undefined)
+                setArrowX(undefined)
+                setArrowY(undefined)
+                setArrowZ(undefined)
+                setArrowRotY(undefined)
+                setBox(undefined)
                 setLoaded(0)
                 setTotal(1)
+                updateSelectionState(undefined, [])
+                setActivePlacementBlock(undefined)
+                setSaveOpen(false)
+                setSaveError(undefined)
+                setDescription('')
+                setBump('patch')
                 initializeOperations([], -1)
-                ;(async () => {
+            })
+
+            if (activeVersion.modelType === 'ldr' || activeVersion.modelType === 'mpd') {
+                void (async () => {
                     try {
-                        const raw = await CacheAPI.loadFile(`${version.versionId}.${version.modelType}`)
+                        const filePath = `${activeVersion.versionId}.${activeVersion.modelType}`
+                        const raw = await CacheAPI.loadFile(filePath)
                         if (!exec) {
                             return
                         }
                         const text = new TextDecoder().decode(raw)
-                        const parsed = new Parser().parse(text, `${version.versionId}.${version.modelType}`)
+                        const parsed = new Parser().parse(text, filePath)
                         if (parsed.files.length > 0) {
                             const doc = ldrawModelToCustomDocument(parsed)
                             const group = await parseCustomLDrawModel(LDRAW_LOADER, loadMaterials(), JSON.stringify(doc))
@@ -724,60 +844,121 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                                 disposeReplayGroup(group, availableMaterialsRef.current || [])
                                 return
                             }
-                            setLoaded(1)
+                            ensureEditableIds(group)
                             for (const child of [...group.children]) {
-                                if (!child.userData['id']) {
-                                    child.userData['id'] = shortid()
-                                }
                                 nextModel.add(child)
                             }
                             disposeReplayGroup(group, availableMaterialsRef.current || [])
                             nextModel.updateMatrixWorld(true)
-                            updateEditorGrid(nextModel)
-                            setBaseSnapshot(nextModel)
-                            setCameraResetKey(prev => prev + 1)
-                            bumpRevision()
+                            updateEditorGridRef.current(nextModel)
+                            modelRef.current = nextModel
+                            manipulatorRef.current = nextManipulator
+                            boxRef.current = sceneObjects.box
+                            committed = true
+                            unstable_batchedUpdates(() => {
+                                setModel(nextModel)
+                                setManipulator(nextManipulator)
+                                setArrowX(sceneObjects.arrowX)
+                                setArrowY(sceneObjects.arrowY)
+                                setArrowZ(sceneObjects.arrowZ)
+                                setArrowRotY(sceneObjects.arrowRotY)
+                                setBox(sceneObjects.box)
+                                setLoaded(1)
+                                setTotal(1)
+                                setBaseSnapshot(nextModel)
+                                setIsModelReady(true)
+                                setCameraResetKey(prev => prev + 1)
+                                bumpRevision()
+                            })
                             return
                         }
 
-                        let baseCaptured = false
+                        activeStreamPath = filePath
+                        let pendingCompletion: { loaded: number; total: number } | undefined
                         const groupRef: { current?: Group } = {}
-                        groupRef.current = await parseLDrawModel(`${version.versionId}.${version.modelType}`, text, (_part, nextLoaded, nextTotal) => {
-                            const activeGroup = groupRef.current
-                            if (!exec || !activeGroup) {
+
+                        const finalizeStreamingGroup = (activeGroup: Group, finalLoaded: number, finalTotal: number) => {
+                            if (!exec || streamFinalized) {
                                 return
                             }
-                            setLoaded(nextLoaded)
-                            setTotal(nextTotal)
-                            if (nextLoaded > 0) {
-                                for (const child of [...activeGroup.children]) {
-                                    if (!child.userData['id']) {
-                                        child.userData['id'] = shortid()
-                                    }
-                                    nextModel.add(child)
-                                }
-                                nextModel.updateMatrixWorld(true)
-                                updateEditorGrid(nextModel)
-                                bumpRevision()
-                                if (!baseCaptured && nextTotal > 0 && nextLoaded >= nextTotal) {
-                                    baseCaptured = true
-                                    setBaseSnapshot(nextModel)
-                                    setCameraResetKey(prev => prev + 1)
-                                }
+                            streamFinalized = true
+                            ensureEditableIds(activeGroup)
+                            for (const child of [...activeGroup.children]) {
+                                nextModel.add(child)
                             }
+                            disposeReplayGroup(activeGroup, availableMaterialsRef.current || [])
+                            activeGroup.clear()
+                            activeStreamGroup = undefined
+                            nextModel.updateMatrixWorld(true)
+                            updateEditorGridRef.current(nextModel)
+                            modelRef.current = nextModel
+                            manipulatorRef.current = nextManipulator
+                            boxRef.current = sceneObjects.box
+                            committed = true
+                            unstable_batchedUpdates(() => {
+                                setModel(nextModel)
+                                setManipulator(nextManipulator)
+                                setArrowX(sceneObjects.arrowX)
+                                setArrowY(sceneObjects.arrowY)
+                                setArrowZ(sceneObjects.arrowZ)
+                                setArrowRotY(sceneObjects.arrowRotY)
+                                setBox(sceneObjects.box)
+                                setLoaded(finalLoaded)
+                                setTotal(finalTotal)
+                                setBaseSnapshot(nextModel)
+                                setIsModelReady(true)
+                                setCameraResetKey(prev => prev + 1)
+                                bumpRevision()
+                            })
+                        }
+
+                        const parsedGroup = await parseLDrawModel(filePath, text, (_part, nextLoaded, nextTotal) => {
+                            if (!exec || streamFinalized) {
+                                return
+                            }
+                            const activeGroup = groupRef.current
+                            if (nextTotal > 0 && nextLoaded >= nextTotal) {
+                                if (activeGroup) {
+                                    finalizeStreamingGroup(activeGroup, nextLoaded, nextTotal)
+                                } else {
+                                    pendingCompletion = { loaded: nextLoaded, total: nextTotal }
+                                    unstable_batchedUpdates(() => {
+                                        setLoaded(nextLoaded)
+                                        setTotal(nextTotal)
+                                    })
+                                }
+                                return
+                            }
+                            unstable_batchedUpdates(() => {
+                                setLoaded(nextLoaded)
+                                setTotal(nextTotal)
+                            })
                         })
+
+                        groupRef.current = parsedGroup
+                        activeStreamGroup = parsedGroup
+                        if (!exec) {
+                            pauseLoadLDrawPath(filePath)
+                            if (!streamFinalized) {
+                                disposeReplayGroup(parsedGroup, availableMaterialsRef.current || [])
+                                parsedGroup.clear()
+                                activeStreamGroup = undefined
+                            }
+                            return
+                        }
+                        if (pendingCompletion && !streamFinalized) {
+                            finalizeStreamingGroup(parsedGroup, pendingCompletion.loaded, pendingCompletion.total)
+                        }
                     } catch (err) {
                         if (exec) {
                             setLoadError(err instanceof Error ? err.message : 'Failed to load LDraw model')
                         }
                     }
                 })()
-            } else if (version.modelType === 'ldraw-model') {
-                setLoaded(0)
-                setTotal(1)
-                ;(async () => {
+            } else if (activeVersion.modelType === 'ldraw-model') {
+                void (async () => {
                     try {
-                        const data = await CacheAPI.loadFile(`${version.versionId}.ldraw-model`)
+                        const data = await CacheAPI.loadFile(`${activeVersion.versionId}.ldraw-model`)
                         if (!exec) {
                             return
                         }
@@ -787,15 +968,14 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                             disposeReplayGroup(group, availableMaterialsRef.current || [])
                             return
                         }
-                        setLoaded(1)
                         for (const child of [...group.children]) {
                             nextModel.add(child)
                         }
                         disposeReplayGroup(group, availableMaterialsRef.current || [])
                         nextModel.updateMatrixWorld(true)
-                        updateEditorGrid(nextModel)
+                        updateEditorGridRef.current(nextModel)
 
-                        const deltadata = await CacheAPI.loadFile(`${version.versionId}.ldraw-delta`)
+                        const deltadata = await CacheAPI.loadFile(`${activeVersion.versionId}.ldraw-delta`)
                         if (!exec) {
                             return
                         }
@@ -804,8 +984,6 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                         if (!exec) {
                             return
                         }
-
-                        initializeOperations(ops, ops.length - 1)
 
                         let selectionPart: Object3D | undefined
                         const selectionParts: Object3D[] = []
@@ -836,7 +1014,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                                     : undefined
                                 const firstTargetPos = firstTarget ? getObjectPositionInModel(nextModel, firstTarget) : undefined
                                 updateHelper(nextModel, insertOp.id, firstTargetPos)
-                                updateGridHeight(nextModel)
+                                updateEditorGridRef.current(nextModel)
                                 if (insertOp.id.length > 0) {
                                     for (const id of insertOp.id) {
                                         const found = findEditableObjectById(nextModel, id)
@@ -853,16 +1031,35 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                             }
                         }
 
-                        updateSelectionState(selectionPart, selectionParts)
+                        let nextSelectedMaterial: Material | undefined
                         if (selectionPart || selectionParts[0]) {
-                            const mat = resolveBaseMaterial(selectionPart || selectionParts[0])
-                            if (mat) {
-                                setSelectedMaterial(mat)
-                            }
+                            nextSelectedMaterial = resolveBaseMaterial(selectionPart || selectionParts[0])
                         }
-                        updateOffsetFromSelection({ part: selectionPart, parts: selectionParts })
-                        setCameraResetKey(prev => prev + 1)
-                        bumpRevision()
+
+                        modelRef.current = nextModel
+                        manipulatorRef.current = nextManipulator
+                        boxRef.current = sceneObjects.box
+                        committed = true
+                        unstable_batchedUpdates(() => {
+                            initializeOperations(ops, ops.length - 1)
+                            setModel(nextModel)
+                            setManipulator(nextManipulator)
+                            setArrowX(sceneObjects.arrowX)
+                            setArrowY(sceneObjects.arrowY)
+                            setArrowZ(sceneObjects.arrowZ)
+                            setArrowRotY(sceneObjects.arrowRotY)
+                            setBox(sceneObjects.box)
+                            setLoaded(1)
+                            setTotal(1)
+                            updateSelectionState(selectionPart, selectionParts)
+                            if (nextSelectedMaterial) {
+                                setSelectedMaterial(nextSelectedMaterial)
+                            }
+                            updateOffsetFromSelection({ part: selectionPart, parts: selectionParts })
+                            setIsModelReady(true)
+                            setCameraResetKey(prev => prev + 1)
+                            bumpRevision()
+                        })
                     } catch (err) {
                         if (exec) {
                             setLoadError(err instanceof Error ? err.message : 'Failed to load model version')
@@ -874,6 +1071,20 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
 
         return () => {
             exec = false
+            if (activeStreamPath && !streamFinalized) {
+                pauseLoadLDrawPath(activeStreamPath)
+            }
+            if (!committed) {
+                const mats = availableMaterialsRef.current || []
+                if (activeStreamGroup) {
+                    disposeReplayGroup(activeStreamGroup, mats)
+                    activeStreamGroup.clear()
+                    activeStreamGroup = undefined
+                }
+                removeExistingFemOverlays(nextModel)
+                disposeReplayGroup(nextModel, mats)
+                nextModel.clear()
+            }
             dragCreateTokenRef.current += 1
             const pending = pendingNewDragRef.current
             pendingNewDragRef.current = null
@@ -883,12 +1094,9 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             isPartCreateRef.current = false
             isPartInsertedRef.current = false
             partDragActiveRef.current = false
-            for (const prevCopied of copiedPartsRef.current) {
-                disposeObjectResources(prevCopied, collectProtectedEditorMaterials(availableMaterialsRef.current))
-            }
-            copiedPartsRef.current = []
+            clearTransientEditorRefs()
         }
-    }, [versionId, version])
+    }, [versionId, versionLoadKey])
 
     React.useEffect(() => {
         const active = model
@@ -2775,8 +2983,8 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                     </div>
                 )}
                 <div className='model editor-stage'>
-                    {slotBundle?.stageStatusPill}
-                    {model && (
+                    {model && isModelReady && slotBundle?.stageStatusPill}
+                    {model && isModelReady ? (
                         <ModelView3D
                             ref={viewRef}
                             model={model}
@@ -2801,7 +3009,12 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                             onNewPartDragEnter={onNewPartDragEnter}
                             onNewPartDragLeave={onPartDragLeave}
                         />
-                    )}
+                    ) : !loadError ? (
+                        <div className='editor-stage-loading' role='status' aria-live='polite'>
+                            <img src={LoadIcon} className='icon medium animation spin' alt=''/>
+                            <span>Loading 3D workspace...</span>
+                        </div>
+                    ) : null}
 
                     {loaded !== undefined && total !== undefined && loaded !== total && (
                         <div className='progress'>

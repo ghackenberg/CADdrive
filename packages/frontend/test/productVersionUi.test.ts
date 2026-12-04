@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import * as fs from 'node:fs'
+import * as path from 'node:path'
 import test from 'node:test'
 
 import * as React from 'react'
@@ -466,4 +468,56 @@ test('VersionTree SVG continuity: emits seamless viewBox, bleed lead-ins, finite
     // Branch color transitions use userSpaceOnUse gradients spanning the 2..34 curve zone
     assert.ok(html.includes('gradientUnits="userSpaceOnUse"'))
     assert.ok(html.includes('y1="2" x2="0" y2="34"'))
+})
+
+test('VersionTree collage CSS & stage toolbar CSS: enforces 1:1 square preview tiles across all collage layouts and balanced toolbar padding', () => {
+    const resolveStyle = (rel: string): string => {
+        const candidates = [
+            path.resolve(__dirname, '..', '..', '..', 'src', 'styles', rel),
+            path.resolve(__dirname, '..', 'src', 'styles', rel)
+        ]
+        for (const candidate of candidates) {
+            if (fs.existsSync(candidate)) {
+                return fs.readFileSync(candidate, 'utf8')
+            }
+        }
+        throw new Error(`Could not locate CSS file ${rel} from ${__dirname}`)
+    }
+
+    const treeCss = resolveStyle(path.join('widgets', 'VersionTree.css'))
+    const productVersionCss = resolveStyle(path.join('views', 'ProductVersion.css'))
+
+    // Variant collage containers never stretch vertically to card height
+    assert.equal(/\.version-variant-collage\s*\{[^}]*height:\s*100%/.test(treeCss), false)
+    assert.equal(/\.version-variant-collage\.(?:collage-2|collage-3|collage-4|collage-many)[^}]*grid-(?:template|auto)-rows:\s*(?:repeat\([^)]*minmax\(0,\s*1fr\)|minmax\(0,\s*1fr\))/.test(treeCss), false)
+    assert.ok(/\.model\.has-variant-collage\s*\{[^}]*align-items:\s*center;/.test(treeCss))
+    assert.ok(/\.version-variant-collage\s*\{[^}]*align-self:\s*center;[^}]*height:\s*auto;/s.test(treeCss))
+
+    // Every collage tile & image enforces 1:1 square aspect ratio and overlay dividers don't shrink image boxes
+    assert.ok(/\.version-variant-collage-tile\s*\{[^}]*aspect-ratio:\s*1\s*\/\s*1;/s.test(treeCss))
+    assert.ok(/img\.version-variant-collage-img\s*\{[^}]*aspect-ratio:\s*1\s*\/\s*1;/s.test(treeCss))
+    assert.ok(/\.version-variant-collage-tile::after\s*\{[^}]*position:\s*absolute;\s*inset:\s*0;/s.test(treeCss))
+
+    // All collage counts (2, 3, 4, 5+) emit expected grid classes without truncation
+    for (const [count, expectedClass] of [[2, 'collage-2'], [3, 'collage-3'], [4, 'collage-4'], [5, 'collage-many']] as const) {
+        const names = Array.from({ length: count }, (_, idx) => `variant-${idx + 1}`)
+        const html = renderPane({
+            uvrSummaries: {
+                'ver-3': { isUvr: true, variantNames: names }
+            }
+        })
+        assert.ok(html.includes(`class="version-variant-collage ${expectedClass}"`), `Missing ${expectedClass} for ${count} variants`)
+        assert.ok(html.includes(`data-variant-count="${count}"`))
+    }
+
+    // .version-stage-toolbar uses uniform var(--space-lg) padding on top/right/bottom/left across all breakpoints
+    const toolbarMatches = [...productVersionCss.matchAll(/\.version-stage-toolbar\s*\{([^}]*)\}/g)]
+    assert.equal(toolbarMatches.length, 3)
+    for (const match of toolbarMatches) {
+        const block = match[1]
+        assert.ok(block.includes('padding-top: var(--space-lg);'), `Expected --space-lg padding-top in:\n${block}`)
+        assert.ok(block.includes('padding-right: var(--space-lg);'), `Expected --space-lg padding-right in:\n${block}`)
+        assert.ok(block.includes('padding-bottom: var(--space-lg);'), `Expected --space-lg padding-bottom in:\n${block}`)
+        assert.ok(block.includes('padding-left: var(--space-lg);'), `Expected --space-lg padding-left in:\n${block}`)
+    }
 })

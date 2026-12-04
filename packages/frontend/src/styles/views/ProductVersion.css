@@ -111,7 +111,7 @@ main.view.product-version .version-stage-toolbar {
     gap: var(--space-sm) var(--space-lg);
     padding-top: var(--space-lg);
     padding-right: var(--space-lg);
-    padding-bottom: var(--space-sm);
+    padding-bottom: var(--space-lg);
     padding-left: var(--space-lg);
     background: rgba(255, 255, 255, 0.96);
     border-bottom: 1px solid #cbd5e1;
@@ -1317,7 +1317,7 @@ main.view.product-version-setting .version-dependent-alert {
         gap: var(--space-sm);
         padding-top: var(--space-lg);
         padding-right: var(--space-lg);
-        padding-bottom: var(--space-sm);
+        padding-bottom: var(--space-lg);
         padding-left: var(--space-lg);
     }
 
@@ -1366,9 +1366,9 @@ main.view.product-version-setting .version-dependent-alert {
     main.view.product-version.visible .version-stage-toolbar {
         flex-wrap: wrap;
         overflow-x: visible;
-        padding-top: var(--space-sm);
+        padding-top: var(--space-lg);
         padding-right: var(--space-lg);
-        padding-bottom: var(--space-sm);
+        padding-bottom: var(--space-lg);
         padding-left: var(--space-lg);
         gap: var(--space-sm);
     }

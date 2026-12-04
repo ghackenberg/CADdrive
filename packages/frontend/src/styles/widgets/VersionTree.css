@@ -269,14 +269,15 @@ div.widget.version_tree > div.version > div.model > * > img.image {
 }
 
 div.widget.version_tree > div.version > div.model.has-variant-collage {
-    align-items: stretch;
+    align-items: center;
 }
 
 div.widget.version_tree > div.version > div.model > div.version-variant-collage {
-    align-self: stretch;
+    align-self: center;
+    align-items: start;
     display: grid;
     width: 100%;
-    height: 100%;
+    height: auto;
     min-height: 0;
     gap: 0;
     overflow: hidden;
@@ -284,13 +285,13 @@ div.widget.version_tree > div.version > div.model > div.version-variant-collage 
 
 div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-2 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: minmax(0, 1fr);
+    grid-auto-rows: auto;
 }
 
 div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-3,
 div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-4 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: auto;
 }
 
 div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-3 > .version-variant-collage-tile:last-child {
@@ -299,13 +300,17 @@ div.widget.version_tree > div.version > div.model > div.version-variant-collage.
 
 div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-many {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-auto-rows: minmax(0, 1fr);
+    grid-auto-rows: auto;
 }
 
 div.widget.version_tree > div.version > div.model > div.version-variant-collage > .version-variant-collage-tile {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1 / 1;
     min-width: 0;
     min-height: 0;
     overflow: hidden;
@@ -313,33 +318,41 @@ div.widget.version_tree > div.version > div.model > div.version-variant-collage 
     background-color: rgb(224, 228, 234);
 }
 
-div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-2 > .version-variant-collage-tile:first-child {
+div.widget.version_tree > div.version > div.model > div.version-variant-collage > .version-variant-collage-tile::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    box-sizing: border-box;
+}
+
+div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-2 > .version-variant-collage-tile:first-child::after {
     border-right: 1px solid rgba(15, 23, 42, 0.14);
 }
 
-div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-3 > .version-variant-collage-tile:nth-child(1) {
-    border-right: 1px solid rgba(15, 23, 42, 0.14);
-    border-bottom: 1px solid rgba(15, 23, 42, 0.14);
-}
-
-div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-3 > .version-variant-collage-tile:nth-child(2) {
-    border-bottom: 1px solid rgba(15, 23, 42, 0.14);
-}
-
-div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-4 > .version-variant-collage-tile:nth-child(odd) {
-    border-right: 1px solid rgba(15, 23, 42, 0.14);
-}
-
-div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-4 > .version-variant-collage-tile:nth-child(-n+2) {
-    border-bottom: 1px solid rgba(15, 23, 42, 0.14);
-}
-
-div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-many > .version-variant-collage-tile {
+div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-3 > .version-variant-collage-tile:nth-child(1)::after {
     border-right: 1px solid rgba(15, 23, 42, 0.14);
     border-bottom: 1px solid rgba(15, 23, 42, 0.14);
 }
 
-div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-many > .version-variant-collage-tile:nth-child(3n) {
+div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-3 > .version-variant-collage-tile:nth-child(2)::after {
+    border-bottom: 1px solid rgba(15, 23, 42, 0.14);
+}
+
+div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-4 > .version-variant-collage-tile:nth-child(odd)::after {
+    border-right: 1px solid rgba(15, 23, 42, 0.14);
+}
+
+div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-4 > .version-variant-collage-tile:nth-child(-n+2)::after {
+    border-bottom: 1px solid rgba(15, 23, 42, 0.14);
+}
+
+div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-many > .version-variant-collage-tile::after {
+    border-right: 1px solid rgba(15, 23, 42, 0.14);
+    border-bottom: 1px solid rgba(15, 23, 42, 0.14);
+}
+
+div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-many > .version-variant-collage-tile:nth-child(3n)::after {
     border-right: none;
 }
 
@@ -347,6 +360,9 @@ div.widget.version_tree > div.version > div.model > div.version-variant-collage 
     display: block;
     width: 100%;
     height: 100%;
+    min-width: 0;
+    min-height: 0;
+    aspect-ratio: 1 / 1;
     object-fit: contain;
     margin: 0;
 }

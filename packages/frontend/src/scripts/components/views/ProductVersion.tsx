@@ -23,11 +23,7 @@ import { UserContext } from '../../contexts/User'
 import { VersionContext } from '../../contexts/Version'
 import { humanizeUvrIdentifier } from '../../functions/plainLabels'
 import { computeColor } from '../../functions/tree'
-import {
-    buildVersionVariantCollageTiles,
-    getCachedVariantCollageTile,
-    VariantCollageTile
-} from '../../functions/variantCollage'
+import { buildVersionVariantCollagePreview } from '../../functions/variantCollage'
 import { useProduct } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
 import { useMembers, useVersions } from '../../hooks/list'
@@ -144,16 +140,16 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
     const [settingsOpen, setSettingsOpen] = useState(false)
     const [splitRatio, setSplitRatio] = useState(0.5)
     const [isDraggingSplit, setIsDraggingSplit] = useState(false)
-    const [variantCollageTiles, setVariantCollageTiles] = useState<Record<string, VariantCollageTile[]>>({})
-    const [settledCollageBatches, setSettledCollageBatches] = useState<Record<string, boolean>>({})
+    const [variantCollagePreviews, setVariantCollagePreviews] = useState<Record<string, string>>({})
+    const [settledCollagePreviews, setSettledCollagePreviews] = useState<Record<string, boolean>>({})
 
     useEffect(() => {
         setStageMode({ kind: 'view' })
         setSettingsOpen(false)
         setSplitRatio(0.5)
         setIsDraggingSplit(false)
-        setVariantCollageTiles({})
-        setSettledCollageBatches({})
+        setVariantCollagePreviews({})
+        setSettledCollagePreviews({})
     }, [productId])
 
     const canAuthor = Boolean(
@@ -288,34 +284,28 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
         let cancelled = false
 
         for (const { version, summary } of collageTargets) {
-            const tileBatchKey = `${version.versionId}:${version.updated}`
-            void buildVersionVariantCollageTiles(version, summary, progressTiles => {
+            const batchKey = `${version.versionId}:${version.updated}`
+            void buildVersionVariantCollagePreview(version, summary).then(dataUrl => {
                 if (cancelled) {
                     return
                 }
-                setVariantCollageTiles(prev => ({
-                    ...prev,
-                    [tileBatchKey]: progressTiles
-                }))
-            }).then(finalTiles => {
-                if (cancelled) {
-                    return
+                if (dataUrl) {
+                    setVariantCollagePreviews(prev => ({
+                        ...prev,
+                        [batchKey]: dataUrl
+                    }))
                 }
-                setVariantCollageTiles(prev => ({
+                setSettledCollagePreviews(prev => ({
                     ...prev,
-                    [tileBatchKey]: finalTiles
-                }))
-                setSettledCollageBatches(prev => ({
-                    ...prev,
-                    [tileBatchKey]: true
+                    [batchKey]: true
                 }))
             }).catch(() => {
                 if (cancelled) {
                     return
                 }
-                setSettledCollageBatches(prev => ({
+                setSettledCollagePreviews(prev => ({
                     ...prev,
-                    [tileBatchKey]: true
+                    [batchKey]: true
                 }))
             })
         }
@@ -488,6 +478,18 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
         document.body.removeChild(anchor)
     }
 
+    const renderSingleVersionPreview = (version: VersionRead) => (
+        version.imageType ? (
+            <em>
+                <AuthorizedVersionImage fileId={`${version.versionId}.${version.imageType}`}/>
+            </em>
+        ) : (
+            <span className='version-preview-fallback' aria-label='Preview unavailable'>
+                <PartIcon/>
+            </span>
+        )
+    )
+
     const selectionMode: VersionTreeSelectionMode =
         stageMode.kind === 'compare'
             ? 'compare'
@@ -528,46 +530,31 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                                     </span>
                                 </>
                             )}
-                            renderPreview={version => (
-                                version.imageType ? (
-                                    <em>
-                                        <AuthorizedVersionImage fileId={`${version.versionId}.${version.imageType}`}/>
-                                    </em>
-                                ) : (
-                                    <span className='version-preview-fallback' aria-label='Preview unavailable'>
-                                        <PartIcon/>
-                                    </span>
-                                )
-                            )}
-                            renderVariantPreview={(version, variantName) => {
-                                const tileBatchKey = `${version.versionId}:${version.updated}`
-                                const tiles = variantCollageTiles[tileBatchKey]
-                                const tile = getCachedVariantCollageTile(tiles, variantName)
-                                const label = humanizeUvrIdentifier(variantName) || variantName
-                                if (tile?.dataUrl) {
+                            renderPreview={renderSingleVersionPreview}
+                            renderVariantCollagePreview={(version, variantNames) => {
+                                const batchKey = `${version.versionId}:${version.updated}`
+                                const dataUrl = variantCollagePreviews[batchKey]
+                                const labelsText = variantNames.map(name => humanizeUvrIdentifier(name) || name).join(', ')
+                                if (dataUrl) {
                                     return (
-                                        <img
-                                            src={tile.dataUrl}
-                                            className='image version-variant-collage-img'
-                                            data-variant-rendered='true'
-                                            alt={label}
-                                            title={label}
-                                        />
+                                        <em>
+                                            <img
+                                                src={dataUrl}
+                                                className='image'
+                                                data-variant-collage-preview='true'
+                                                alt={`${formatVersionTag(version)} variants: ${labelsText}`}
+                                                title={labelsText}
+                                            />
+                                        </em>
                                     )
                                 }
-                                if (settledCollageBatches[tileBatchKey]) {
-                                    return (
-                                        <span className='version-preview-fallback version-variant-collage-fallback' aria-label={`${label} preview unavailable`}>
-                                            <PartIcon/>
-                                        </span>
-                                    )
+                                if (settledCollagePreviews[batchKey]) {
+                                    return renderSingleVersionPreview(version)
                                 }
                                 return (
-                                    <img
-                                        src={LoadIcon}
-                                        className='icon small animation spin'
-                                        alt={`Loading ${label} preview`}
-                                    />
+                                    <em>
+                                        <img src={LoadIcon} className='icon small animation spin' alt='Loading variants preview'/>
+                                    </em>
                                 )
                             }}
                             onSelectVersion={handleSelectVersion}

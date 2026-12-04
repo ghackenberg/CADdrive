@@ -4,7 +4,6 @@ import { NavLink } from 'react-router-dom'
 
 import { VersionRead } from 'productboard-common'
 
-import { humanizeUvrIdentifier } from '../../functions/plainLabels'
 import { formatDateHourMinute } from '../../functions/time'
 import { computeColor, computeTree } from '../../functions/tree'
 import {
@@ -101,7 +100,7 @@ export interface ProductVersionPaneProps {
     emptyStateIcon?: React.ReactNode
     renderAuthor: (version: VersionRead) => React.ReactNode
     renderPreview: (version: VersionRead) => React.ReactNode
-    renderVariantPreview?: (version: VersionRead, variantName: string, index: number, total: number) => React.ReactNode
+    renderVariantCollagePreview?: (version: VersionRead, variantNames: string[]) => React.ReactNode
     onSelectVersion: (version: VersionRead) => void
     onCancelMode?: () => void
     onStartMerge?: () => void
@@ -250,7 +249,7 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
     emptyStateIcon,
     renderAuthor,
     renderPreview,
-    renderVariantPreview,
+    renderVariantCollagePreview,
     onSelectVersion,
     onCancelMode,
     onStartMerge
@@ -404,7 +403,7 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
                             const variantNames = summary?.isUvr
                                 ? summary.variantNames.map(name => name.trim()).filter(Boolean)
                                 : []
-                            const showVariantCollage = variantNames.length >= 2
+                            const isMultiVariant = variantNames.length >= 2
 
                             const prevTree = curVersIdx > 0 ? tree[curVersIdx - 1] : undefined
                             const curTree = tree[curVersIdx]
@@ -556,40 +555,13 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
                                                 </span>
                                             </div>
                                         </div>
-                                        <div className={`model ${showVariantCollage ? 'has-variant-collage' : ''}`.trim()}>
-                                            {showVariantCollage ? (
-                                                <div
-                                                    className={`version-variant-collage ${
-                                                        variantNames.length === 2
-                                                            ? 'collage-2'
-                                                            : variantNames.length === 3
-                                                                ? 'collage-3'
-                                                                : variantNames.length === 4
-                                                                    ? 'collage-4'
-                                                                    : 'collage-many'
-                                                    }`}
-                                                    data-variant-count={variantNames.length}
-                                                    aria-label={`${variantNames.length} model variants`}
-                                                >
-                                                    {variantNames.map((variantName, variantIdx) => {
-                                                        const label = humanizeUvrIdentifier(variantName) || variantName
-                                                        const previewContent = renderVariantPreview
-                                                            ? renderVariantPreview(curVers, variantName, variantIdx, variantNames.length)
-                                                            : null
-                                                        return (
-                                                            <span
-                                                                key={`${curVers.versionId}:${variantName}:${variantIdx}`}
-                                                                className={`version-variant-collage-tile${previewContent ? ' has-preview' : ''}`}
-                                                                data-variant-name={variantName}
-                                                                title={label}
-                                                            >
-                                                                {previewContent}
-                                                                <span className='version-variant-collage-label'>{label}</span>
-                                                            </span>
-                                                        )
-                                                    })}
-                                                </div>
-                                            ) : renderPreview(curVers)}
+                                        <div
+                                            className='model'
+                                            data-variant-count={isMultiVariant ? variantNames.length : undefined}
+                                        >
+                                            {isMultiVariant && renderVariantCollagePreview
+                                                ? renderVariantCollagePreview(curVers, variantNames)
+                                                : renderPreview(curVers)}
                                         </div>
                                     </div>
                                 </Fragment>

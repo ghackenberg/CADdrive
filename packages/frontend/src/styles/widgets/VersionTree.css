@@ -241,203 +241,56 @@ div.widget.version_tree > div.version > div.model {
     display: grid;
     grid-column: 3;
     grid-row: 1;
-    align-self: stretch;
-    width: 6.25rem;
-    min-height: 4.1rem;
+    align-self: center;
+    align-items: center;
+    justify-items: center;
+    width: 7.5rem;
+    height: 7.5rem;
+    min-width: 7.5rem;
+    min-height: 7.5rem;
+    max-width: 7.5rem;
+    max-height: 7.5rem;
     background-color: rgb(224, 228, 234);
     overflow: hidden;
-}
-div.widget.version_tree > div.version:first-child > div.model {
-    border-top-right-radius: var(--radius-lg);
-}
-div.widget.version_tree > div.version:last-child > div.model {
-    border-bottom-right-radius: var(--radius-lg);
+    box-sizing: border-box;
 }
 
 div.widget.version_tree > div.version > div.model > * {
     align-self: center;
+}
+div.widget.version_tree > div.version > div.model > em {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
 }
 div.widget.version_tree > div.version > div.model > * > img {
     display: block;
     margin-left: auto;
     margin-right: auto;
 }
-div.widget.version_tree > div.version > div.model > * > img.image {
-    width: 100%;
-    height: auto;
-    object-fit: cover;
-}
-
-div.widget.version_tree > div.version > div.model.has-variant-collage {
-    align-items: center;
-    width: 11.5rem;
-}
-
-div.widget.version_tree > div.version > div.model.has-variant-collage:has(> div.version-variant-collage.collage-many) {
-    width: 15.5rem;
-}
-
-div.widget.version_tree > div.version > div.model > div.version-variant-collage {
-    align-self: center;
-    align-items: start;
-    display: grid;
-    width: 100%;
-    height: auto;
-    min-height: 0;
-    gap: 0;
-    overflow: hidden;
-}
-
-div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-2 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-auto-rows: auto;
-}
-
-div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-3,
-div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-4 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-auto-rows: auto;
-}
-
-div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-many {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-auto-rows: auto;
-}
-
-div.widget.version_tree > div.version > div.model > div.version-variant-collage > .version-variant-collage-tile {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-    height: auto;
-    aspect-ratio: 1 / 1;
-    min-width: 0;
-    min-height: 0;
-    overflow: hidden;
-    box-sizing: border-box;
-    background-color: rgb(224, 228, 234);
-}
-
-div.widget.version_tree > div.version > div.model > div.version-variant-collage > .version-variant-collage-tile::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    box-sizing: border-box;
-}
-
-div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-2 > .version-variant-collage-tile:first-child::after {
-    border-right: 1px solid rgba(15, 23, 42, 0.14);
-}
-
-div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-3 > .version-variant-collage-tile:nth-child(odd)::after,
-div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-4 > .version-variant-collage-tile:nth-child(odd)::after {
-    border-right: 1px solid rgba(15, 23, 42, 0.14);
-}
-
-div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-3 > .version-variant-collage-tile:nth-child(-n+2)::after,
-div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-4 > .version-variant-collage-tile:nth-child(-n+2)::after {
-    border-bottom: 1px solid rgba(15, 23, 42, 0.14);
-}
-
-div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-many > .version-variant-collage-tile::after {
-    border-right: 1px solid rgba(15, 23, 42, 0.14);
-    border-bottom: 1px solid rgba(15, 23, 42, 0.14);
-}
-
-div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-many > .version-variant-collage-tile:nth-child(3n)::after {
-    border-right: none;
-}
-
-div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-many > .version-variant-collage-tile:nth-child(3n+1):nth-last-child(-n+3)::after,
-div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-many > .version-variant-collage-tile:nth-child(3n+2):nth-last-child(-n+2)::after,
-div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-many > .version-variant-collage-tile:nth-child(3n):nth-last-child(1)::after {
-    border-bottom: none;
-}
-
-div.widget.version_tree > div.version > div.model > div.version-variant-collage > .version-variant-collage-tile > img.version-variant-collage-img {
+div.widget.version_tree > div.version > div.model > img.image,
+div.widget.version_tree > div.version > div.model > em > img.image {
     display: block;
     width: 100%;
     height: 100%;
     min-width: 0;
     min-height: 0;
-    aspect-ratio: 1 / 1;
     object-fit: contain;
-    margin: 0;
-    box-sizing: border-box;
-    padding-bottom: var(--space-lg);
-}
-
-div.widget.version_tree > div.version > div.model > div.version-variant-collage > .version-variant-collage-tile.has-preview > img.icon,
-div.widget.version_tree > div.version > div.model > div.version-variant-collage > .version-variant-collage-tile.has-preview > .version-variant-collage-fallback {
-    margin-bottom: var(--space-lg);
-}
-
-div.widget.version_tree > div.version > div.model > div.version-variant-collage > .version-variant-collage-tile > img.icon {
-    width: 1rem;
-    height: 1rem;
-}
-
-div.widget.version_tree > div.version > div.model > div.version-variant-collage > .version-variant-collage-tile > .version-variant-collage-fallback svg {
-    width: 1rem;
-    height: 1rem;
-}
-
-div.widget.version_tree > div.version > div.model > div.version-variant-collage > .version-variant-collage-tile > .version-variant-collage-label {
-    font-size: var(--font-size-xs);
-    line-height: 1.1;
-    font-weight: 600;
-    color: #334155;
-    text-align: center;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    max-width: 100%;
-    padding: 0 var(--space-sm);
-    box-sizing: border-box;
-}
-
-div.widget.version_tree > div.version > div.model > div.version-variant-collage > .version-variant-collage-tile.has-preview > .version-variant-collage-label {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 1;
-    width: 100%;
-    line-height: 1.35;
-    padding: 0 var(--space-sm);
-    background: rgba(248, 250, 252, 0.9);
-    border-top: 1px solid rgba(15, 23, 42, 0.08);
-    color: #0f172a;
-}
-
-div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-many > .version-variant-collage-tile > .version-variant-collage-label {
-    padding: 0;
-    white-space: normal;
-    hyphens: none;
-    overflow-wrap: normal;
-}
-
-div.widget.version_tree > div.version > div.model > div.version-variant-collage.collage-many > .version-variant-collage-tile.has-preview > .version-variant-collage-label {
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    line-height: 1.15;
 }
 
 @media screen and (max-width: 1023px) {
     div.widget.version_tree > div.version > div.model {
-        width: 5.25rem;
-    }
-
-    div.widget.version_tree > div.version > div.model.has-variant-collage {
-        width: 10rem;
-        min-height: 4.5rem;
-    }
-
-    div.widget.version_tree > div.version > div.model.has-variant-collage:has(> div.version-variant-collage.collage-many) {
-        width: 12.5rem;
+        width: 6.5rem;
+        height: 6.5rem;
+        min-width: 6.5rem;
+        min-height: 6.5rem;
+        max-width: 6.5rem;
+        max-height: 6.5rem;
     }
 }
 
@@ -465,62 +318,49 @@ div.widget.version_tree > div.version > div.model > div.version-variant-collage.
 
     div.widget.version_tree > div.version > div.model {
         display: grid;
-        width: 3.75rem;
-        min-height: 3.5rem;
-    }
-
-    div.widget.version_tree > div.version > div.model.has-variant-collage {
-        width: 10rem;
-        min-height: 4.5rem;
-    }
-
-    div.widget.version_tree > div.version > div.model.has-variant-collage:has(> div.version-variant-collage.collage-many) {
-        width: 10.75rem;
-    }
-
-    div.widget.version_tree > div.version > div.model > div.version-variant-collage > .version-variant-collage-tile > .version-variant-collage-label,
-    div.widget.version_tree > div.version > div.model > div.version-variant-collage > .version-variant-collage-tile.has-preview > .version-variant-collage-label {
-        padding: 0;
-    }
-
-    div.widget.version_tree > div.version > div.model > div.version-variant-collage > .version-variant-collage-tile > img.icon {
-        width: 0.85rem;
-        height: 0.85rem;
-    }
-
-    div.widget.version_tree > div.version > div.model > div.version-variant-collage > .version-variant-collage-tile > .version-variant-collage-fallback svg {
-        width: 0.85rem;
-        height: 0.85rem;
+        width: 5.5rem;
+        height: 5.5rem;
+        min-width: 5.5rem;
+        min-height: 5.5rem;
+        max-width: 5.5rem;
+        max-height: 5.5rem;
     }
 }
 
 @media screen and (max-height: 500px) and (orientation: landscape) {
+    div.widget.version_tree > div.version {
+        grid-template-columns: min-content minmax(0, 1fr);
+        grid-template-rows: auto auto;
+    }
+
+    div.widget.version_tree > div.version > div.tree {
+        grid-column: 1;
+        grid-row: 1 / -1;
+    }
+
+    div.widget.version_tree > div.version > div.text {
+        grid-column: 2;
+        grid-row: 1;
+        padding: var(--space-lg) var(--space-sm) var(--space-sm) var(--space-sm);
+    }
+
+    div.widget.version_tree > div.version > div.text > div.version-card-header > span.version-number {
+        flex: 0 0 100%;
+    }
+
     div.widget.version_tree > div.version > div.model {
         display: grid;
-        width: 3.75rem;
-    }
-
-    div.widget.version_tree > div.version > div.model.has-variant-collage {
-        width: 10rem;
-        min-height: 4.5rem;
-    }
-
-    div.widget.version_tree > div.version > div.model.has-variant-collage:has(> div.version-variant-collage.collage-many) {
-        width: 10.75rem;
-    }
-
-    div.widget.version_tree > div.version > div.model > div.version-variant-collage > .version-variant-collage-tile > .version-variant-collage-label,
-    div.widget.version_tree > div.version > div.model > div.version-variant-collage > .version-variant-collage-tile.has-preview > .version-variant-collage-label {
-        padding: 0;
-    }
-
-    div.widget.version_tree > div.version > div.model > div.version-variant-collage > .version-variant-collage-tile > img.icon {
-        width: 0.85rem;
-        height: 0.85rem;
-    }
-
-    div.widget.version_tree > div.version > div.model > div.version-variant-collage > .version-variant-collage-tile > .version-variant-collage-fallback svg {
-        width: 0.85rem;
-        height: 0.85rem;
+        grid-column: 2;
+        grid-row: 2;
+        justify-self: start;
+        align-self: start;
+        width: 5rem;
+        height: 5rem;
+        min-width: 5rem;
+        min-height: 5rem;
+        max-width: 5rem;
+        max-height: 5rem;
+        margin: 0 var(--space-sm) var(--space-sm) var(--space-sm);
+        border-radius: var(--radius-sm);
     }
 }

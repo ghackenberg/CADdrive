@@ -1,4 +1,4 @@
-import { Box3, BoxGeometry, EdgesGeometry, Group, LineBasicMaterial, LineSegments, Material, Mesh, Object3D, Vector3 } from 'three'
+import { Box3, BoxGeometry, EdgesGeometry, Group, LineBasicMaterial, LineSegments, Material, Matrix4, Mesh, Object3D, PerspectiveCamera, Vector3 } from 'three'
 
 import {
     CustomLDrawDocument,
@@ -688,4 +688,140 @@ export function resolveVariantLabelPositions(
             bottom: node.cy + node.h * 0.5
         }))
         .sort((a, b) => a.index - b.index)
+}
+
+export interface ProjectedVariantBoxAnchor {
+    index: number
+    bounds: VariantCollageBoxBounds
+    anchorX: number
+    anchorY: number
+}
+
+export interface CompactVariantLabelMetrics {
+    fontSize: number
+    pillHeight: number
+    maxPillWidth: number
+    paddingX: number
+    gapAboveAnchor: number
+    gapX: number
+    gapY: number
+    edgePadding: number
+}
+
+export function projectVariantBoxAnchors(
+    boundsList: VariantCollageBoxBounds[],
+    matrixWorld: Matrix4,
+    camera: PerspectiveCamera,
+    width: number,
+    height: number
+): ProjectedVariantBoxAnchor[] {
+    if (boundsList.length === 0 || width <= 0 || height <= 0) {
+        return []
+    }
+
+    const vec = new Vector3()
+    const projected: ProjectedVariantBoxAnchor[] = []
+
+    for (let i = 0; i < boundsList.length; i++) {
+        const b = boundsList[i]
+        const xs = [b.padMinX, b.padMaxX]
+        const ys = [b.padMinY, b.padMaxY]
+        const zs = [b.padMinZ, b.padMaxZ]
+
+        let minNdcX = Infinity
+        let maxNdcX = -Infinity
+        let minNdcY = Infinity
+        let maxNdcY = -Infinity
+        let anyInFront = false
+
+        for (const x of xs) {
+            for (const y of ys) {
+                for (const z of zs) {
+                    vec.set(x, y, z).applyMatrix4(matrixWorld).project(camera)
+                    if (Number.isFinite(vec.x) && Number.isFinite(vec.y) && Number.isFinite(vec.z)) {
+                        if (vec.z >= -1 && vec.z <= 1) {
+                            anyInFront = true
+                        }
+                        if (vec.x < minNdcX) minNdcX = vec.x
+                        if (vec.x > maxNdcX) maxNdcX = vec.x
+                        if (vec.y < minNdcY) minNdcY = vec.y
+                        if (vec.y > maxNdcY) maxNdcY = vec.y
+                    }
+                }
+            }
+        }
+
+        const inViewport =
+            anyInFront &&
+            Number.isFinite(minNdcX) &&
+            maxNdcX >= -1.2 &&
+            minNdcX <= 1.2 &&
+            maxNdcY >= -1.2 &&
+            minNdcY <= 1.2
+
+        if (!inViewport) {
+            continue
+        }
+
+        const avgNdcX = (minNdcX + maxNdcX) * 0.5
+        const anchorX = ((avgNdcX + 1) * 0.5) * width
+        const anchorY = ((1 - maxNdcY) * 0.5) * height
+
+        projected.push({
+            index: i,
+            bounds: b,
+            anchorX,
+            anchorY
+        })
+    }
+
+    return projected
+}
+
+export function getCompactVariantLabelMetrics(
+    variantCount: number,
+    canvasWidth = 480
+): CompactVariantLabelMetrics {
+    const scale = Number.isFinite(canvasWidth) && canvasWidth > 0 ? canvasWidth / 480 : 1
+    let baseFontSize = 34
+    let basePillHeight = 46
+    let baseMaxPillWidth = 220
+
+    if (variantCount === 3) {
+        baseFontSize = 30
+        basePillHeight = 42
+        baseMaxPillWidth = 204
+    } else if (variantCount === 4) {
+        baseFontSize = 28
+        basePillHeight = 40
+        baseMaxPillWidth = 196
+    } else if (variantCount >= 5 && variantCount <= 6) {
+        baseFontSize = 25
+        basePillHeight = 36
+        baseMaxPillWidth = 152
+    } else if (variantCount >= 7 && variantCount <= 9) {
+        baseFontSize = 22
+        basePillHeight = 32
+        baseMaxPillWidth = 144
+    } else if (variantCount > 9) {
+        baseFontSize = 18
+        basePillHeight = 28
+        baseMaxPillWidth = 112
+    }
+
+    const fontSize = Math.max(10, Math.round(baseFontSize * scale))
+    const pillHeight = Math.max(14, Math.round(basePillHeight * scale))
+    const maxPillWidth = Math.max(pillHeight, Math.round(baseMaxPillWidth * scale))
+    const paddingX = Math.max(6, Math.round(fontSize * 0.44))
+
+    return {
+        fontSize,
+        pillHeight,
+        maxPillWidth,
+        paddingX,
+        gapAboveAnchor: Math.max(3, Math.round(8 * scale)),
+        gapX: Math.max(2, Math.round(6 * scale)),
+        gapY: Math.max(2, Math.round(6 * scale)),
+        edgePadding: Math.max(3, Math.round(6 * scale))
+    }
 }

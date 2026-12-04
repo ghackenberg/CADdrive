@@ -1,4 +1,4 @@
-import { Group } from 'three'
+import { Box3, Group } from 'three'
 
 import {
     CacheAPI,
@@ -11,7 +11,6 @@ import {
 import { VersionRead } from 'productboard-common'
 import {
     applyOrientationToObject,
-    canonicalizeUvrId,
     CustomLDrawDocument,
     CustomLDrawModel,
     CustomLDrawModelPart,
@@ -23,8 +22,8 @@ import {
     Parser
 } from 'productboard-ldraw'
 
-import { disposeReplayGroup, yieldToMainThread } from './editor'
-import { render } from './render'
+import { disposeReplayGroup } from './editor'
+import { renderVariantCollagePreview } from './render'
 import {
     arrangeVariantCollageGroups,
     CollageGroupInput,
@@ -36,20 +35,13 @@ import { LDRAW_LOADER, loadMaterials } from '../loaders/ldraw'
 
 export * from './variantCollageLayout'
 
-const VARIANT_THUMB_CACHE_NAME = 'caddrive-variant-collage-v1'
-const VARIANT_THUMB_CACHE_ORIGIN = 'https://caddrive.local/variant-collage/'
-const VARIANT_THUMB_WIDTH = 160
-const VARIANT_THUMB_HEIGHT = 160
+const VARIANT_PREVIEW_CACHE_NAME = 'caddrive-variant-collage-single-v1'
+const VARIANT_PREVIEW_CACHE_ORIGIN = 'https://caddrive.local/variant-collage-single/'
+const VARIANT_PREVIEW_WIDTH = 480
+const VARIANT_PREVIEW_HEIGHT = 480
 
-export interface VariantCollageTile {
-    id: string
-    name: string
-    displayName: string
-    dataUrl?: string
-}
-
-const VARIANT_THUMB_DATA_CACHE = new Map<string, string>()
-const VARIANT_TILES_INFLIGHT = new Map<string, Promise<VariantCollageTile[]>>()
+const VARIANT_PREVIEW_DATA_CACHE = new Map<string, string>()
+const VARIANT_PREVIEW_INFLIGHT = new Map<string, Promise<string | null>>()
 
 export function isLDrawCollagePath(path: string | undefined): boolean {
     if (!path) {
@@ -116,8 +108,12 @@ async function loadLeafPrototypesForEntries(entries: VariantCollageEntry[]): Pro
     await Promise.all(
         Array.from(leafKeys.entries()).map(async ([key, spec]) => {
             const snippet = `1 ${spec.color} 0 0 0 1 0 0 0 1 0 0 0 1 ${spec.name}`
-            const loaded = await parseLDrawSnippet(LDRAW_LOADER, snippet)
-            prototypes.set(key, loaded)
+            try {
+                const loaded = await parseLDrawSnippet(LDRAW_LOADER, snippet)
+                prototypes.set(key, loaded)
+            } catch {
+                // Skip individual missing/unparseable parts so remaining geometry still renders
+            }
         })
     )
     return prototypes
@@ -229,12 +225,12 @@ export async function buildVariantCollageFromPath(path: string): Promise<Group |
     return buildVariantCollageGroupFromDocument(doc)
 }
 
-function makeVariantThumbCacheKey(version: VersionRead, cfgId: string): string {
-    return `${version.versionId}:${version.updated}:${cfgId}`
+function makeVariantPreviewCacheKey(version: VersionRead): string {
+    return `${version.versionId}:${version.updated}`
 }
 
-async function readCachedVariantThumbDataUrl(cacheKey: string): Promise<string | undefined> {
-    const memHit = VARIANT_THUMB_DATA_CACHE.get(cacheKey)
+async function readCachedVariantPreviewDataUrl(cacheKey: string): Promise<string | undefined> {
+    const memHit = VARIANT_PREVIEW_DATA_CACHE.get(cacheKey)
     if (memHit) {
         return memHit
     }
@@ -242,14 +238,14 @@ async function readCachedVariantThumbDataUrl(cacheKey: string): Promise<string |
         return undefined
     }
     try {
-        const cache = await caches.open(VARIANT_THUMB_CACHE_NAME)
-        const match = await cache.match(VARIANT_THUMB_CACHE_ORIGIN + encodeURIComponent(cacheKey))
+        const cache = await caches.open(VARIANT_PREVIEW_CACHE_NAME)
+        const match = await cache.match(VARIANT_PREVIEW_CACHE_ORIGIN + encodeURIComponent(cacheKey))
         if (!match) {
             return undefined
         }
         const text = await match.text()
         if (text.startsWith('data:image/')) {
-            VARIANT_THUMB_DATA_CACHE.set(cacheKey, text)
+            VARIANT_PREVIEW_DATA_CACHE.set(cacheKey, text)
             return text
         }
     } catch {
@@ -258,15 +254,15 @@ async function readCachedVariantThumbDataUrl(cacheKey: string): Promise<string |
     return undefined
 }
 
-async function writeCachedVariantThumbDataUrl(cacheKey: string, dataUrl: string): Promise<void> {
-    VARIANT_THUMB_DATA_CACHE.set(cacheKey, dataUrl)
+async function writeCachedVariantPreviewDataUrl(cacheKey: string, dataUrl: string): Promise<void> {
+    VARIANT_PREVIEW_DATA_CACHE.set(cacheKey, dataUrl)
     if (typeof caches === 'undefined') {
         return
     }
     try {
-        const cache = await caches.open(VARIANT_THUMB_CACHE_NAME)
+        const cache = await caches.open(VARIANT_PREVIEW_CACHE_NAME)
         await cache.put(
-            VARIANT_THUMB_CACHE_ORIGIN + encodeURIComponent(cacheKey),
+            VARIANT_PREVIEW_CACHE_ORIGIN + encodeURIComponent(cacheKey),
             new Response(dataUrl, {
                 headers: { 'Content-Type': 'text/plain; charset=utf-8' }
             })
@@ -276,121 +272,66 @@ async function writeCachedVariantThumbDataUrl(cacheKey: string, dataUrl: string)
     }
 }
 
-export function getCachedVariantCollageTile(
-    tiles: VariantCollageTile[] | undefined,
-    variantName: string
-): VariantCollageTile | undefined {
-    if (!tiles || tiles.length === 0) {
-        return undefined
-    }
-    const exact = tiles.find(tile => tile.name === variantName)
-    if (exact) {
-        return exact
-    }
-    const target = canonicalizeUvrId(variantName)
-    return tiles.find(tile => canonicalizeUvrId(tile.name) === target || canonicalizeUvrId(tile.id) === target)
-}
-
-export async function buildVersionVariantCollageTiles(
+export async function buildVersionVariantCollagePreview(
     version: VersionRead,
-    summary?: UvrVersionSummary,
-    onProgress?: (tiles: VariantCollageTile[]) => void
-): Promise<VariantCollageTile[]> {
+    summary?: UvrVersionSummary
+): Promise<string | null> {
     if (summary && (!summary.isUvr || summary.variantNames.length < 2)) {
-        return []
+        return null
     }
     if (!version.modelType || !isLDrawCollagePath(`${version.versionId}.${version.modelType}`)) {
-        return []
+        return null
     }
 
-    const versionBatchKey = `${version.versionId}:${version.updated}`
-    const existingInflight = VARIANT_TILES_INFLIGHT.get(versionBatchKey)
+    const cacheKey = makeVariantPreviewCacheKey(version)
+    const existingInflight = VARIANT_PREVIEW_INFLIGHT.get(cacheKey)
     if (existingInflight) {
-        const result = await existingInflight
-        onProgress?.(result)
-        return result
+        return existingInflight
     }
 
-    const job = (async (): Promise<VariantCollageTile[]> => {
+    const job = (async (): Promise<string | null> => {
+        const cached = await readCachedVariantPreviewDataUrl(cacheKey)
+        if (cached) {
+            return cached
+        }
+
         const path = `${version.versionId}.${version.modelType}`
         const raw = await CacheAPI.loadFile(path)
         const doc = decodeDocumentFromPath(path, raw)
         if (!doc) {
-            return []
-        }
-        const entries = deriveAllUvrVariantEntries(doc)
-        if (entries.length < 2) {
-            return []
+            return null
         }
 
-        const tiles: VariantCollageTile[] = await Promise.all(
-            entries.map(async entry => {
-                const cacheKey = makeVariantThumbCacheKey(version, entry.id)
-                const dataUrl = await readCachedVariantThumbDataUrl(cacheKey)
-                return {
-                    id: entry.id,
-                    name: entry.name,
-                    displayName: entry.displayName,
-                    dataUrl
-                }
-            })
-        )
-
-        const uncachedIndexes: number[] = []
-        tiles.forEach((tile, idx) => {
-            if (!tile.dataUrl) {
-                uncachedIndexes.push(idx)
-            }
-        })
-
-        if (uncachedIndexes.length === 0) {
-            onProgress?.(tiles.map(t => ({ ...t })))
-            return tiles
+        const collageGroup = await buildVariantCollageGroupFromDocument(doc)
+        if (!collageGroup) {
+            return null
         }
-
-        if (tiles.some(tile => Boolean(tile.dataUrl))) {
-            onProgress?.(tiles.map(t => ({ ...t })))
-        }
-
-        const uncachedEntries = uncachedIndexes.map(idx => entries[idx])
-        const prototypes = await loadLeafPrototypesForEntries(uncachedEntries)
 
         try {
-            for (let i = 0; i < uncachedIndexes.length; i++) {
-                const targetIndex = uncachedIndexes[i]
-                const entry = entries[targetIndex]
-                const cacheKey = makeVariantThumbCacheKey(version, entry.id)
-                const tempGroup = buildVariantGroupFromEntry(entry, prototypes)
-                try {
-                    const rendered = await render(tempGroup, VARIANT_THUMB_WIDTH, VARIANT_THUMB_HEIGHT)
-                    tiles[targetIndex] = {
-                        ...tiles[targetIndex],
-                        dataUrl: rendered.dataUrl
-                    }
-                    await writeCachedVariantThumbDataUrl(cacheKey, rendered.dataUrl)
-                    onProgress?.(tiles.map(t => ({ ...t })))
-                } finally {
-                    if (tempGroup.parent) {
-                        tempGroup.parent.remove(tempGroup)
-                    }
-                    disposeReplayGroup(tempGroup, LDRAW_LOADER.materials || [])
-                    tempGroup.clear()
-                }
-                if (i + 1 < uncachedIndexes.length) {
-                    await yieldToMainThread()
-                }
+            const contentBox = new Box3().setFromObject(collageGroup)
+            if (contentBox.isEmpty()) {
+                return null
             }
+            const rendered = await renderVariantCollagePreview(
+                collageGroup,
+                VARIANT_PREVIEW_WIDTH,
+                VARIANT_PREVIEW_HEIGHT
+            )
+            await writeCachedVariantPreviewDataUrl(cacheKey, rendered.dataUrl)
+            return rendered.dataUrl
         } finally {
-            prototypes.clear()
+            if (collageGroup.parent) {
+                collageGroup.parent.remove(collageGroup)
+            }
+            disposeReplayGroup(collageGroup, LDRAW_LOADER.materials || [])
+            collageGroup.clear()
         }
-
-        return tiles
     })()
 
-    VARIANT_TILES_INFLIGHT.set(versionBatchKey, job)
+    VARIANT_PREVIEW_INFLIGHT.set(cacheKey, job)
     try {
         return await job
     } finally {
-        VARIANT_TILES_INFLIGHT.delete(versionBatchKey)
+        VARIANT_PREVIEW_INFLIGHT.delete(cacheKey)
     }
 }

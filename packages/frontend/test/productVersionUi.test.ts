@@ -29,10 +29,12 @@ import {
     computeVariantBoxBounds,
     deriveAllUvrVariantEntries,
     disposeVariantCollageOverlay,
+    getCompactVariantLabelMetrics,
     getVariantCollageBoxBounds,
     getVariantCollageLayout,
     isVariantCollageGroup,
     isVariantCollageOverlay,
+    projectVariantBoxAnchors,
     resolveVariantLabelPositions,
     VARIANT_COLLAGE_BOX_COMPARE_COLOR,
     VARIANT_COLLAGE_BOX_PRIMARY_COLOR,
@@ -322,7 +324,7 @@ test('ProductVersionStageToolbar (non-LDraw): uses View 3D button, omits Variant
     assertNoLegalFooter(toolbarHtml)
 })
 
-test('ProductVersionPane Tree-Collage: renders all 3 named FPV drone variants without +N truncation or forbidden terms', () => {
+test('ProductVersionPane single variant collage preview: uses uniform div.model for single and multi-variant versions without multi-tile collage markup', () => {
     const uvrSummaries = {
         'ver-3': {
             isUvr: true,
@@ -335,46 +337,64 @@ test('ProductVersionPane Tree-Collage: renders all 3 named FPV drone variants wi
     }
 
     const fallbackHtml = renderPane({ uvrSummaries })
-    assert.ok(fallbackHtml.includes('class="model has-variant-collage"'))
-    assert.ok(fallbackHtml.includes('class="version-variant-collage collage-3"'))
-    assert.ok(fallbackHtml.includes('data-variant-count="3"'))
-    assert.ok(fallbackHtml.includes('data-variant-name="ultralight"'))
-    assert.ok(fallbackHtml.includes('data-variant-name="freestyle"'))
-    assert.ok(fallbackHtml.includes('data-variant-name="long-range"'))
-    assert.ok(fallbackHtml.includes('>Ultralight<'))
-    assert.ok(fallbackHtml.includes('>Freestyle<'))
-    assert.ok(fallbackHtml.includes('>Long Range<'))
-    assert.equal(/\+\d+/.test(fallbackHtml), false)
-    assert.equal(/\bbuild(s)?\b/i.test(fallbackHtml), false)
-    assert.equal(fallbackHtml.includes('Product Families'), false)
-    assert.equal(fallbackHtml.includes('Ready Designs'), false)
-    assert.equal(fallbackHtml.includes('Main Line'), false)
-    assert.equal(fallbackHtml.includes('Combined Idea'), false)
-    assert.equal(fallbackHtml.includes('version-action-btn'), false)
-
-    // Non-collaged version (< 2 variants) keeps standard preview
+    assert.ok(fallbackHtml.includes('class="model" data-variant-count="3"'))
+    assert.equal(fallbackHtml.includes('has-variant-collage'), false)
+    assert.equal(fallbackHtml.includes('version-variant-collage'), false)
+    assert.equal(fallbackHtml.includes('version-variant-collage-tile'), false)
+    assert.equal(fallbackHtml.includes('version-variant-collage-label'), false)
+    assert.ok(fallbackHtml.includes('/thumb/ver-3.png'))
     assert.ok(fallbackHtml.includes('/thumb/ver-2.png'))
     assert.ok(fallbackHtml.includes('/thumb/ver-1.png'))
 
+    const collageInvocations: Array<{ versionId: string; variants: string[] }> = []
+    const previewInvocations: string[] = []
     const renderedHtml = renderPane({
         uvrSummaries,
-        renderVariantPreview: (version, variantName) =>
-            React.createElement('img', {
-                className: 'image version-variant-collage-img',
-                'data-variant-rendered': 'true',
-                src: `data:image/png;base64,${version.versionId}-${variantName}`,
-                alt: variantName
-            })
+        renderPreview: v => {
+            previewInvocations.push(v.versionId)
+            return React.createElement('img', { className: 'image', src: `/thumb/${v.versionId}.png`, alt: v.versionId })
+        },
+        renderVariantCollagePreview: (version, variantNames) => {
+            collageInvocations.push({ versionId: version.versionId, variants: variantNames })
+            return React.createElement('em', null, React.createElement('img', {
+                className: 'image',
+                'data-variant-collage-preview': 'true',
+                src: `data:image/png;base64,${version.versionId}-collage`,
+                alt: variantNames.join(', ')
+            }))
+        }
     })
-    assert.equal((renderedHtml.match(/data-variant-rendered="true"/g) || []).length, 3)
-    assert.equal((renderedHtml.match(/version-variant-collage-tile has-preview/g) || []).length, 3)
-    assert.equal((renderedHtml.match(/class="version-variant-collage-label"/g) || []).length, 3)
-    assert.ok(renderedHtml.includes('<span class="version-variant-collage-label">Ultralight</span>'))
-    assert.ok(renderedHtml.includes('<span class="version-variant-collage-label">Freestyle</span>'))
-    assert.ok(renderedHtml.includes('<span class="version-variant-collage-label">Long Range</span>'))
-    assert.ok(renderedHtml.includes('src="data:image/png;base64,ver-3-ultralight"'))
-    assert.ok(renderedHtml.includes('src="data:image/png;base64,ver-3-freestyle"'))
-    assert.ok(renderedHtml.includes('src="data:image/png;base64,ver-3-long-range"'))
+
+    assert.deepEqual(collageInvocations, [
+        { versionId: 'ver-3', variants: ['ultralight', 'freestyle', 'long-range'] }
+    ])
+    assert.deepEqual(previewInvocations, ['ver-2', 'ver-1'])
+    assert.equal((renderedHtml.match(/data-variant-collage-preview="true"/g) || []).length, 1)
+    assert.ok(renderedHtml.includes('src="data:image/png;base64,ver-3-collage"'))
+    assert.equal(renderedHtml.includes('has-variant-collage'), false)
+    assert.equal(renderedHtml.includes('version-variant-collage-tile'), false)
+
+    for (const count of [2, 3, 6, 12]) {
+        const names = Array.from({ length: count }, (_, idx) => `variant-${idx + 1}`)
+        const multiHtml = renderPane({
+            uvrSummaries: {
+                'ver-3': { isUvr: true, variantNames: names }
+            },
+            renderVariantCollagePreview: (version, variantNames) =>
+                React.createElement('em', null, React.createElement('img', {
+                    className: 'image',
+                    'data-variant-collage-preview': 'true',
+                    src: `data:image/png;base64,${version.versionId}-${variantNames.length}`,
+                    alt: `${variantNames.length} variants`
+                }))
+        })
+        assert.ok(multiHtml.includes(`class="model" data-variant-count="${count}"`))
+        assert.equal(multiHtml.includes('version-variant-collage'), false)
+        assert.equal(multiHtml.includes('has-variant-collage'), false)
+        assert.equal((multiHtml.match(/data-variant-collage-preview="true"/g) || []).length, 1)
+    }
+
+    assert.equal(/\bbuild(s)?\b/i.test(renderedHtml), false)
 })
 
 test('variantCollageLayout: derives FPV drone variants and arranges non-overlapping grounded centered bounds', () => {
@@ -657,6 +677,88 @@ test('variantCollageLayout framing & label solver: frames 3x2 collages across as
     assertNoPairwiseOverlap(resolvedFocus, 390, 550)
 })
 
+test('variantCollageLayout compact preview projection & metrics: projects 3 and 6 variant boxes into non-overlapping 480x480 pills', () => {
+    const m2 = getCompactVariantLabelMetrics(2, 480)
+    const m3 = getCompactVariantLabelMetrics(3, 480)
+    const m4 = getCompactVariantLabelMetrics(4, 480)
+    const m6 = getCompactVariantLabelMetrics(6, 480)
+    const m8 = getCompactVariantLabelMetrics(8, 480)
+    const m12 = getCompactVariantLabelMetrics(12, 480)
+    assert.equal(m2.fontSize, 34)
+    assert.equal(m3.fontSize, 30)
+    assert.equal(m4.fontSize, 28)
+    assert.equal(m6.fontSize, 25)
+    assert.equal(m8.fontSize, 22)
+    assert.equal(m12.fontSize, 18)
+    assert.ok(m2.pillHeight > m3.pillHeight && m3.pillHeight > m4.pillHeight && m4.pillHeight > m6.pillHeight && m6.pillHeight > m8.pillHeight && m8.pillHeight > m12.pillHeight)
+
+    for (const count of [3, 6]) {
+        const collageGroup = new Group()
+        const inputs = Array.from({ length: count }, (_, idx) => {
+            const g = new Group()
+            g.add(new Mesh(new BoxGeometry(90 + idx * 8, 35 + idx * 4, 85 + idx * 6), new MeshBasicMaterial()))
+            collageGroup.add(g)
+            return {
+                id: `var-${idx + 1}`,
+                name: `variant-${idx + 1}`,
+                displayName: `Variant ${idx + 1}`,
+                group: g
+            }
+        })
+        const layout = arrangeVariantCollageGroups(inputs)
+        collageGroup.userData[VARIANT_COLLAGE_GROUP_FLAG] = true
+        collageGroup.userData['variantLayout'] = layout.placed
+        collageGroup.updateMatrixWorld(true)
+
+        const boundsList = getVariantCollageBoxBounds(collageGroup)
+        const placement = computeCollageCameraPlacement(layout.totalBounds, 1, 45)
+        const cam = new PerspectiveCamera(45, 1, placement.near, placement.far)
+        cam.position.set(...placement.position)
+        cam.lookAt(...placement.target)
+        cam.updateMatrixWorld(true)
+
+        const projected = projectVariantBoxAnchors(boundsList, collageGroup.matrixWorld, cam, 480, 480)
+        assert.equal(projected.length, count)
+        for (const item of projected) {
+            assert.ok(item.anchorX > 0 && item.anchorX < 480)
+            assert.ok(item.anchorY > 0 && item.anchorY < 480)
+        }
+
+        const metrics = getCompactVariantLabelMetrics(count, 480)
+        const resolved = resolveVariantLabelPositions(
+            projected.map(item => ({
+                index: item.index,
+                anchorX: item.anchorX,
+                anchorY: item.anchorY,
+                width: metrics.maxPillWidth,
+                height: metrics.pillHeight
+            })),
+            480,
+            480,
+            {
+                gapAboveAnchor: metrics.gapAboveAnchor,
+                gapX: metrics.gapX,
+                gapY: metrics.gapY,
+                edgePadding: metrics.edgePadding
+            }
+        )
+        assert.equal(resolved.length, count)
+        for (const r of resolved) {
+            assert.ok(r.left >= 0 && r.right <= 480)
+            assert.ok(r.top >= 0 && r.bottom <= 480)
+        }
+        for (let i = 0; i < resolved.length; i++) {
+            for (let j = i + 1; j < resolved.length; j++) {
+                const a = resolved[i]
+                const b = resolved[j]
+                const overlapX = a.left < b.right && a.right > b.left
+                const overlapY = a.top < b.bottom && a.bottom > b.top
+                assert.equal(overlapX && overlapY, false)
+            }
+        }
+    }
+})
+
 test('VersionTree SVG continuity: emits seamless viewBox, bleed lead-ins, finite tree SVG height, and multi-branch/merge connectors', () => {
     const base = makeVersion('v-base', 0, 1, 0, 1700000000000, [], 'Base')
     const branchA = makeVersion('v-a', 0, 2, 0, 1700001000000, ['v-base'], 'Branch A')
@@ -693,7 +795,7 @@ test('VersionTree SVG continuity: emits seamless viewBox, bleed lead-ins, finite
     assert.ok(html.includes('y1="2" x2="0" y2="34"'))
 })
 
-test('VersionTree collage CSS & stage toolbar CSS: enforces 1:1 square preview tiles across all collage layouts and balanced toolbar padding', () => {
+test('VersionTree uniform preview CSS & stage toolbar CSS: enforces fixed compact square preview dimensions across all breakpoints and balanced toolbar padding', () => {
     const resolveStyle = (rel: string): string => {
         const candidates = [
             path.resolve(__dirname, '..', '..', '..', 'src', 'styles', rel),
@@ -711,35 +813,9 @@ test('VersionTree collage CSS & stage toolbar CSS: enforces 1:1 square preview t
     const productVersionCss = resolveStyle(path.join('views', 'ProductVersion.css'))
     const modelViewCss = resolveStyle(path.join('widgets', 'ModelView3D.css'))
 
-    // Variant collage containers never stretch vertically to card height
-    assert.equal(/\.version-variant-collage\s*\{[^}]*height:\s*100%/.test(treeCss), false)
-    assert.equal(/\.version-variant-collage\.(?:collage-2|collage-3|collage-4|collage-many)[^}]*grid-(?:template|auto)-rows:\s*(?:repeat\([^)]*minmax\(0,\s*1fr\)|minmax\(0,\s*1fr\))/.test(treeCss), false)
-    assert.ok(/\.model\.has-variant-collage\s*\{[^}]*align-items:\s*center;/.test(treeCss))
-    assert.ok(/\.version-variant-collage\s*\{[^}]*align-self:\s*center;[^}]*height:\s*auto;/s.test(treeCss))
-
-    // Every collage tile & image enforces 1:1 square aspect ratio and overlay dividers don't shrink image boxes
-    assert.ok(/\.version-variant-collage-tile\s*\{[^}]*aspect-ratio:\s*1\s*\/\s*1;/s.test(treeCss))
-    assert.ok(/img\.version-variant-collage-img\s*\{[^}]*aspect-ratio:\s*1\s*\/\s*1;/s.test(treeCss))
-    assert.ok(/\.version-variant-collage-tile::after\s*\{[^}]*position:\s*absolute;\s*inset:\s*0;/s.test(treeCss))
-
-    // Incomplete grid rows never stretch/span a tile across multiple columns; empty grid cells stay blank
-    assert.equal(/\.version-variant-collage[^{}]*>\s*\.version-variant-collage-tile[^{}]*\{[^}]*grid-column\s*:/s.test(treeCss), false)
-    assert.ok(/\.version-variant-collage\.collage-3\s*>\s*\.version-variant-collage-tile:nth-child\(odd\)::after\b/.test(treeCss))
-    assert.ok(/\.version-variant-collage\.collage-3\s*>\s*\.version-variant-collage-tile:nth-child\(-n\+2\)::after\b/.test(treeCss))
-    assert.ok(/\.version-variant-collage\.collage-many\s*>\s*\.version-variant-collage-tile:nth-child\(3n\+1\):nth-last-child\(-n\+3\)::after\b/.test(treeCss))
-    assert.ok(/\.version-variant-collage-tile\s*>\s*\.version-variant-collage-fallback\s+svg\s*\{[^}]*width:\s*1rem;\s*height:\s*1rem;/s.test(treeCss))
-
-    // All collage counts (2, 3, 4, 5+) emit expected grid classes without truncation
-    for (const [count, expectedClass] of [[2, 'collage-2'], [3, 'collage-3'], [4, 'collage-4'], [5, 'collage-many']] as const) {
-        const names = Array.from({ length: count }, (_, idx) => `variant-${idx + 1}`)
-        const html = renderPane({
-            uvrSummaries: {
-                'ver-3': { isUvr: true, variantNames: names }
-            }
-        })
-        assert.ok(html.includes(`class="version-variant-collage ${expectedClass}"`), `Missing ${expectedClass} for ${count} variants`)
-        assert.ok(html.includes(`data-variant-count="${count}"`))
-    }
+    // Multi-tile collage CSS rules are completely removed
+    assert.equal(treeCss.includes('version-variant-collage'), false)
+    assert.equal(treeCss.includes('has-variant-collage'), false)
 
     // .version-stage-toolbar uses uniform var(--space-lg) padding on top/right/bottom/left across all breakpoints
     const toolbarMatches = [...productVersionCss.matchAll(/\.version-stage-toolbar\s*\{([^}]*)\}/g)]
@@ -752,17 +828,17 @@ test('VersionTree collage CSS & stage toolbar CSS: enforces 1:1 square preview t
         assert.ok(block.includes('padding-left: var(--space-lg);'), `Expected --space-lg padding-left in:\n${block}`)
     }
 
-    // Collage bottom caption strip + responsive widths + 3D variant label pills
-    assert.ok(/img\.version-variant-collage-img\s*\{[^}]*padding-bottom:\s*var\(--space-lg\);/s.test(treeCss))
-    assert.ok(/\.version-variant-collage-tile\.has-preview\s*>\s*\.version-variant-collage-label\s*\{[^}]*position:\s*absolute;[^}]*bottom:\s*0;[^}]*background:/s.test(treeCss))
-    assert.ok(/\.model\.has-variant-collage:has\(>\s*div\.version-variant-collage\.collage-many\)\s*\{\s*width:\s*15\.5rem;\s*\}/.test(treeCss))
-    assert.ok(/max-width:\s*639px[^@]*\.model\.has-variant-collage\s*\{\s*width:\s*10rem;/s.test(treeCss))
-    assert.ok(/max-width:\s*639px[^@]*\.model\.has-variant-collage:has\(>\s*div\.version-variant-collage\.collage-many\)\s*\{\s*width:\s*10\.75rem;/s.test(treeCss))
+    // Uniform fixed compact square preview box across all 4 breakpoints + object-fit: contain
+    assert.ok(/div\.widget\.version_tree\s*>\s*div\.version\s*>\s*div\.model\s*\{[^}]*width:\s*7\.5rem;\s*height:\s*7\.5rem;\s*min-width:\s*7\.5rem;\s*min-height:\s*7\.5rem;\s*max-width:\s*7\.5rem;\s*max-height:\s*7\.5rem;/s.test(treeCss))
+    assert.ok(/div\.widget\.version_tree\s*>\s*div\.version\s*>\s*div\.model\s*>\s*em\s*\{[^}]*display:\s*flex;[^}]*width:\s*100%;\s*height:\s*100%;/s.test(treeCss))
+    assert.ok(/div\.widget\.version_tree\s*>\s*div\.version\s*>\s*div\.model\s*>\s*em\s*>\s*img\.image\s*\{[^}]*width:\s*100%;\s*height:\s*100%;[^}]*object-fit:\s*contain;/s.test(treeCss))
+    assert.ok(/max-width:\s*1023px[^@]*div\.widget\.version_tree\s*>\s*div\.version\s*>\s*div\.model\s*\{[^}]*width:\s*6\.5rem;\s*height:\s*6\.5rem;\s*min-width:\s*6\.5rem;\s*min-height:\s*6\.5rem;\s*max-width:\s*6\.5rem;\s*max-height:\s*6\.5rem;/s.test(treeCss))
+    assert.ok(/max-width:\s*639px[^@]*div\.widget\.version_tree\s*>\s*div\.version\s*>\s*div\.model\s*\{[^}]*width:\s*5\.5rem;\s*height:\s*5\.5rem;\s*min-width:\s*5\.5rem;\s*min-height:\s*5\.5rem;\s*max-width:\s*5\.5rem;\s*max-height:\s*5\.5rem;/s.test(treeCss))
+    assert.ok(/max-height:\s*500px\)\s*and\s*\(orientation:\s*landscape\)[^@]*div\.widget\.version_tree\s*>\s*div\.version\s*>\s*div\.model\s*\{[^}]*grid-column:\s*2;\s*grid-row:\s*2;[^}]*width:\s*5rem;\s*height:\s*5rem;\s*min-width:\s*5rem;\s*min-height:\s*5rem;\s*max-width:\s*5rem;\s*max-height:\s*5rem;/s.test(treeCss))
 
     assert.ok(/div\.widget\.model_view_3d\s*\{[^}]*position:\s*relative;/s.test(modelViewCss))
     assert.ok(/\.model-variant-labels\s*\{[^}]*position:\s*absolute;[^}]*inset:\s*0;[^}]*pointer-events:\s*none;/s.test(modelViewCss))
     assert.ok(/\.model-variant-label\s*\{[^}]*position:\s*absolute;[^}]*border-radius:\s*var\(--radius-pill\);[^}]*visibility:\s*hidden;[^}]*pointer-events:\s*none;/s.test(modelViewCss))
     assert.ok(/\.model-variant-labels\.compact\s*>\s*span\.model-variant-label\s*\{[^}]*line-height:\s*1\.25;/s.test(modelViewCss))
     assert.ok(/\.model-variant-labels\.compare-b\s*>\s*span\.model-variant-label\s*\{[^}]*color:\s*#14532d;/s.test(modelViewCss))
-    assert.ok(/\.version-variant-collage\.collage-many\s*>\s*\.version-variant-collage-tile\.has-preview\s*>\s*\.version-variant-collage-label\s*\{[^}]*-webkit-line-clamp:\s*2;/s.test(treeCss))
 })

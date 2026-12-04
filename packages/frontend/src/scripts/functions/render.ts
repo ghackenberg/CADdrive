@@ -5,6 +5,18 @@ import { getOriginalMaterial, isEditableModelObject, isSharedLDrawMaterial } fro
 
 import { disposeTransientMaterials } from './editor'
 import { FEM_OVERLAY_GROUP_NAME, getGhostBaseMaterial, isGhostMaterial } from './femOverlay'
+import {
+    buildVariantCollageOverlay,
+    computeCollageCameraPlacement,
+    disposeVariantCollageOverlay,
+    getCompactVariantLabelMetrics,
+    getVariantCollageBoxBounds,
+    ProjectedVariantLabelInput,
+    projectVariantBoxAnchors,
+    ResolvedVariantLabelPosition,
+    resolveVariantLabelPositions,
+    VARIANT_COLLAGE_BOX_PRIMARY_COLOR
+} from './variantCollageLayout'
 
 let offscreenContext: {
     scene: Scene
@@ -255,4 +267,190 @@ export async function renderCleanPreviewBlob(sourceGroup: Group, width = 1000, h
         }
         previewGroup.clear()
     }
+}
+
+function truncateLabelText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
+    const trimmed = text.trim()
+    if (!trimmed || ctx.measureText(trimmed).width <= maxWidth) {
+        return trimmed
+    }
+    const ellipsis = '…'
+    let lo = 0
+    let hi = trimmed.length
+    while (lo < hi) {
+        const mid = Math.ceil((lo + hi) / 2)
+        const candidate = trimmed.slice(0, mid).trimEnd() + ellipsis
+        if (ctx.measureText(candidate).width <= maxWidth) {
+            lo = mid
+        } else {
+            hi = mid - 1
+        }
+    }
+    return lo > 0 ? trimmed.slice(0, lo).trimEnd() + ellipsis : ellipsis
+}
+
+function traceRoundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, height: number, radius: number): void {
+    const r = Math.min(radius, width * 0.5, height * 0.5)
+    ctx.beginPath()
+    ctx.moveTo(x + r, y)
+    ctx.lineTo(x + width - r, y)
+    ctx.arcTo(x + width, y, x + width, y + r, r)
+    ctx.lineTo(x + width, y + height - r)
+    ctx.arcTo(x + width, y + height, x + width - r, y + height, r)
+    ctx.lineTo(x + r, y + height)
+    ctx.arcTo(x, y + height, x, y + height - r, r)
+    ctx.lineTo(x, y + r)
+    ctx.arcTo(x, y, x + r, y, r)
+    ctx.closePath()
+}
+
+function drawVariantLabelPill(
+    ctx: CanvasRenderingContext2D,
+    text: string,
+    pos: ResolvedVariantLabelPosition
+): void {
+    const width = pos.right - pos.left
+    const height = pos.bottom - pos.top
+
+    ctx.save()
+    ctx.shadowColor = 'rgba(15, 23, 42, 0.18)'
+    ctx.shadowBlur = 6
+    ctx.shadowOffsetX = 0
+    ctx.shadowOffsetY = 2
+    traceRoundedRect(ctx, pos.left, pos.top, width, height, height * 0.5)
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.94)'
+    ctx.fill()
+
+    ctx.shadowColor = 'transparent'
+    ctx.shadowBlur = 0
+    ctx.shadowOffsetY = 0
+    ctx.lineWidth = 2.5
+    ctx.strokeStyle = 'rgba(37, 99, 235, 0.78)'
+    ctx.stroke()
+
+    ctx.fillStyle = '#1e3a8a'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(text, pos.centerX, pos.centerY + 0.5)
+    ctx.restore()
+}
+
+export function renderVariantCollagePreview(collageGroup: Group, width = 480, height = 480): Promise<{ dataUrl: string }> {
+    const task = renderQueue.then(() => new Promise<{ dataUrl: string }>((resolve, reject) => {
+        const { scene, camera, renderer, orbit } = getOffscreenContext()
+        const prevPixelRatio = renderer.getPixelRatio()
+        const wrapperGroup = new Group()
+        const overlay = buildVariantCollageOverlay(collageGroup, {
+            color: VARIANT_COLLAGE_BOX_PRIMARY_COLOR,
+            opacity: 0.92
+        })
+
+        try {
+            wrapperGroup.add(collageGroup)
+            if (overlay) {
+                wrapperGroup.add(overlay)
+            }
+
+            scene.remove(scene.children[scene.children.length - 1])
+            scene.add(wrapperGroup)
+            wrapperGroup.updateMatrixWorld(true)
+
+            const box = new Box3().setFromObject(wrapperGroup)
+            const placement = computeCollageCameraPlacement(
+                box.isEmpty()
+                    ? { minX: -40, maxX: 40, minY: 0, maxY: 40, minZ: -40, maxZ: 40 }
+                    : {
+                        minX: box.min.x,
+                        maxX: box.max.x,
+                        minY: box.min.y,
+                        maxY: box.max.y,
+                        minZ: box.min.z,
+                        maxZ: box.max.z
+                    },
+                width / height,
+                camera.fov
+            )
+
+            camera.near = placement.near
+            camera.far = placement.far
+            camera.aspect = width / height
+            camera.updateProjectionMatrix()
+
+            orbit.target0.set(...placement.target)
+            orbit.position0.set(...placement.position)
+            orbit.reset()
+            camera.position.set(...placement.position)
+            camera.lookAt(...placement.target)
+            camera.updateMatrixWorld(true)
+
+            const webglWidth = Math.max(120, Math.round(width * 0.56))
+            const webglHeight = Math.max(120, Math.round(height * 0.56))
+            renderer.setPixelRatio(1)
+            renderer.setSize(webglWidth, webglHeight)
+            renderer.render(scene, camera)
+
+            const canvas = document.createElement('canvas')
+            canvas.width = width
+            canvas.height = height
+            const ctx = canvas.getContext('2d')
+            if (!ctx) {
+                throw new Error('Failed to acquire 2D context for variant collage preview')
+            }
+            ctx.clearRect(0, 0, width, height)
+            ctx.drawImage(renderer.domElement, 0, 0, width, height)
+
+            const boxBounds = getVariantCollageBoxBounds(collageGroup)
+            const projected = projectVariantBoxAnchors(boxBounds, collageGroup.matrixWorld, camera, width, height)
+            if (projected.length > 0) {
+                const metrics = getCompactVariantLabelMetrics(boxBounds.length, width)
+                ctx.font = `700 ${metrics.fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`
+                const maxTextWidth = Math.max(24, metrics.maxPillWidth - metrics.paddingX * 2)
+
+                const truncatedLabels = projected.map(entry => truncateLabelText(ctx, entry.bounds.displayName, maxTextWidth))
+                const labelInputs: ProjectedVariantLabelInput[] = projected.map((entry, idx) => {
+                    const textWidth = Math.ceil(ctx.measureText(truncatedLabels[idx]).width)
+                    const pillWidth = Math.min(metrics.maxPillWidth, Math.max(metrics.pillHeight, textWidth + metrics.paddingX * 2))
+                    return {
+                        index: entry.index,
+                        anchorX: entry.anchorX,
+                        anchorY: entry.anchorY,
+                        width: pillWidth,
+                        height: metrics.pillHeight
+                    }
+                })
+
+                const resolved = resolveVariantLabelPositions(labelInputs, width, height, {
+                    gapAboveAnchor: metrics.gapAboveAnchor,
+                    gapX: metrics.gapX,
+                    gapY: metrics.gapY,
+                    edgePadding: metrics.edgePadding
+                })
+                const resolvedByIndex = new Map(resolved.map(pos => [pos.index, pos]))
+
+                projected.forEach((entry, idx) => {
+                    const pos = resolvedByIndex.get(entry.index)
+                    if (pos) {
+                        drawVariantLabelPill(ctx, truncatedLabels[idx], pos)
+                    }
+                })
+            }
+
+            resolve({ dataUrl: canvas.toDataURL('image/png') })
+        } catch (error) {
+            reject(error)
+        } finally {
+            renderer.setPixelRatio(prevPixelRatio)
+            if (scene.children.includes(wrapperGroup)) {
+                scene.remove(wrapperGroup)
+                scene.add(new Object3D())
+            }
+            if (collageGroup.parent === wrapperGroup) {
+                wrapperGroup.remove(collageGroup)
+            }
+            disposeVariantCollageOverlay(overlay)
+            wrapperGroup.clear()
+        }
+    }))
+    renderQueue = task.catch(() => undefined)
+    return task
 }

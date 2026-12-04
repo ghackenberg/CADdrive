@@ -1,4 +1,4 @@
-import { Group, Object3D } from 'three'
+import { Group } from 'three'
 
 import {
     CacheAPI,
@@ -29,13 +29,13 @@ import {
     arrangeVariantCollageGroups,
     CollageGroupInput,
     deriveAllUvrVariantEntries,
+    VARIANT_COLLAGE_GROUP_FLAG,
     VariantCollageEntry
 } from './variantCollageLayout'
 import { LDRAW_LOADER, loadMaterials } from '../loaders/ldraw'
 
 export * from './variantCollageLayout'
 
-export const VARIANT_COLLAGE_GROUP_FLAG = 'isVariantCollage'
 const VARIANT_THUMB_CACHE_NAME = 'caddrive-variant-collage-v1'
 const VARIANT_THUMB_CACHE_ORIGIN = 'https://caddrive.local/variant-collage/'
 const VARIANT_THUMB_WIDTH = 160
@@ -50,10 +50,6 @@ export interface VariantCollageTile {
 
 const VARIANT_THUMB_DATA_CACHE = new Map<string, string>()
 const VARIANT_TILES_INFLIGHT = new Map<string, Promise<VariantCollageTile[]>>()
-
-export function isVariantCollageGroup(object: Object3D | null | undefined): boolean {
-    return Boolean(object?.userData?.[VARIANT_COLLAGE_GROUP_FLAG])
-}
 
 export function isLDrawCollagePath(path: string | undefined): boolean {
     if (!path) {

@@ -573,16 +573,18 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
                                                 >
                                                     {variantNames.map((variantName, variantIdx) => {
                                                         const label = humanizeUvrIdentifier(variantName) || variantName
+                                                        const previewContent = renderVariantPreview
+                                                            ? renderVariantPreview(curVers, variantName, variantIdx, variantNames.length)
+                                                            : null
                                                         return (
                                                             <span
                                                                 key={`${curVers.versionId}:${variantName}:${variantIdx}`}
-                                                                className='version-variant-collage-tile'
+                                                                className={`version-variant-collage-tile${previewContent ? ' has-preview' : ''}`}
                                                                 data-variant-name={variantName}
                                                                 title={label}
                                                             >
-                                                                {renderVariantPreview
-                                                                    ? renderVariantPreview(curVers, variantName, variantIdx, variantNames.length)
-                                                                    : <span className='version-variant-collage-label'>{label}</span>}
+                                                                {previewContent}
+                                                                <span className='version-variant-collage-label'>{label}</span>
                                                             </span>
                                                         )
                                                     })}

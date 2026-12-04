@@ -1,4 +1,4 @@
-import { Box3, Group, Vector3 } from 'three'
+import { Box3, BoxGeometry, EdgesGeometry, Group, LineBasicMaterial, LineSegments, Material, Mesh, Object3D, Vector3 } from 'three'
 
 import {
     CustomLDrawDocument,
@@ -8,6 +8,63 @@ import {
 } from 'productboard-ldraw'
 
 import { humanizeUvrIdentifier } from './plainLabels'
+
+export const VARIANT_COLLAGE_GROUP_FLAG = 'isVariantCollage'
+export const VARIANT_COLLAGE_OVERLAY_FLAG = 'isVariantCollageOverlay'
+export const VARIANT_COLLAGE_OVERLAY_NAME = '__variant_collage_overlay__'
+export const VARIANT_COLLAGE_BOX_PRIMARY_COLOR = 0x2563eb
+export const VARIANT_COLLAGE_BOX_COMPARE_COLOR = 0x16a34a
+
+export interface VariantCollageBoxBounds extends PlacedVariantBounds {
+    padMinX: number
+    padMaxX: number
+    padMinY: number
+    padMaxY: number
+    padMinZ: number
+    padMaxZ: number
+}
+
+export interface CollageBoxBounds3D {
+    minX: number
+    maxX: number
+    minY: number
+    maxY: number
+    minZ: number
+    maxZ: number
+}
+
+export interface CollageCameraPlacement {
+    target: [number, number, number]
+    position: [number, number, number]
+    near: number
+    far: number
+}
+
+export interface ProjectedVariantLabelInput {
+    index: number
+    anchorX: number
+    anchorY: number
+    width: number
+    height: number
+}
+
+export interface ResolvedVariantLabelPosition {
+    index: number
+    centerX: number
+    centerY: number
+    left: number
+    top: number
+    right: number
+    bottom: number
+}
+
+export interface ResolveVariantLabelOptions {
+    gapAboveAnchor?: number
+    gapX?: number
+    gapY?: number
+    edgePadding?: number
+    iterations?: number
+}
 
 export interface VariantCollageEntry {
     id: string
@@ -286,4 +343,349 @@ export function arrangeVariantCollageGroups(items: CollageGroupInput[]): Collage
             maxZ: totalMaxZ
         }
     }
+}
+
+export function isVariantCollageGroup(object: Object3D | null | undefined): boolean {
+    return Boolean(object?.userData?.[VARIANT_COLLAGE_GROUP_FLAG])
+}
+
+export function isVariantCollageOverlay(object: Object3D | null | undefined): boolean {
+    return Boolean(object && (object.name === VARIANT_COLLAGE_OVERLAY_NAME || object.userData?.[VARIANT_COLLAGE_OVERLAY_FLAG]))
+}
+
+export function computeVariantBoxBounds(bounds: PlacedVariantBounds): VariantCollageBoxBounds {
+    const minSpan = Math.min(Math.max(bounds.width, 1), Math.max(bounds.depth, 1))
+    const padXZ = Math.max(4, Math.min(10, minSpan * 0.08))
+    const padTop = Math.max(4, Math.min(10, Math.max(bounds.height, 1) * 0.12))
+    const padBottom = 1
+    return {
+        ...bounds,
+        padMinX: bounds.minX - padXZ,
+        padMaxX: bounds.maxX + padXZ,
+        padMinY: bounds.minY - padBottom,
+        padMaxY: bounds.maxY + padTop,
+        padMinZ: bounds.minZ - padXZ,
+        padMaxZ: bounds.maxZ + padXZ
+    }
+}
+
+export function getVariantCollageLayout(object: Object3D | null | undefined): PlacedVariantBounds[] {
+    if (!isVariantCollageGroup(object)) {
+        return []
+    }
+    const raw = object?.userData?.['variantLayout']
+    return Array.isArray(raw) ? (raw as PlacedVariantBounds[]) : []
+}
+
+export function getVariantCollageBoxBounds(object: Object3D | null | undefined): VariantCollageBoxBounds[] {
+    return getVariantCollageLayout(object).map(computeVariantBoxBounds)
+}
+
+const noopOverlayRaycast = () => {
+    // Non-interactive variant collage bounding-box overlay
+}
+
+export function buildVariantCollageOverlay(
+    model: Object3D | null | undefined,
+    options?: { color?: number; opacity?: number }
+): Group | null {
+    const boxes = getVariantCollageBoxBounds(model)
+    if (boxes.length === 0) {
+        return null
+    }
+
+    const color = options?.color ?? VARIANT_COLLAGE_BOX_PRIMARY_COLOR
+    const opacity = options?.opacity ?? 0.68
+
+    const overlayGroup = new Group()
+    overlayGroup.name = VARIANT_COLLAGE_OVERLAY_NAME
+    overlayGroup.userData[VARIANT_COLLAGE_OVERLAY_FLAG] = true
+    overlayGroup.raycast = noopOverlayRaycast
+
+    const sharedLineMaterial = new LineBasicMaterial({
+        color,
+        transparent: true,
+        opacity,
+        depthWrite: false
+    })
+    overlayGroup.userData['sharedOverlayMaterial'] = sharedLineMaterial
+
+    for (const bounds of boxes) {
+        const width = Math.max(bounds.padMaxX - bounds.padMinX, 1)
+        const height = Math.max(bounds.padMaxY - bounds.padMinY, 1)
+        const depth = Math.max(bounds.padMaxZ - bounds.padMinZ, 1)
+        const boxGeo = new BoxGeometry(width, height, depth)
+        const edgesGeo = new EdgesGeometry(boxGeo)
+        boxGeo.dispose()
+
+        const wireframe = new LineSegments(edgesGeo, sharedLineMaterial)
+        wireframe.name = ''
+        wireframe.position.set(
+            (bounds.padMinX + bounds.padMaxX) * 0.5,
+            (bounds.padMinY + bounds.padMaxY) * 0.5,
+            (bounds.padMinZ + bounds.padMaxZ) * 0.5
+        )
+        wireframe.userData[VARIANT_COLLAGE_OVERLAY_FLAG] = true
+        wireframe.userData['variantId'] = bounds.id
+        wireframe.userData['variantName'] = bounds.name
+        wireframe.userData['variantDisplayName'] = bounds.displayName
+        wireframe.raycast = noopOverlayRaycast
+        overlayGroup.add(wireframe)
+    }
+
+    if (model) {
+        model.updateMatrixWorld(true)
+        overlayGroup.position.copy(model.position)
+        overlayGroup.rotation.copy(model.rotation)
+        overlayGroup.scale.copy(model.scale)
+    }
+    overlayGroup.updateMatrixWorld(true)
+    return overlayGroup
+}
+
+export function disposeVariantCollageOverlay(overlay: Object3D | null | undefined): void {
+    if (!overlay) {
+        return
+    }
+    const materials = new Set<Material>()
+    const sharedMat = overlay.userData?.['sharedOverlayMaterial']
+    if (sharedMat instanceof Material) {
+        materials.add(sharedMat)
+    }
+    overlay.traverse(node => {
+        if (node instanceof LineSegments || node instanceof Mesh) {
+            node.geometry?.dispose()
+            const mat = node.material
+            if (Array.isArray(mat)) {
+                for (const item of mat) {
+                    if (item instanceof Material) {
+                        materials.add(item)
+                    }
+                }
+            } else if (mat instanceof Material) {
+                materials.add(mat)
+            }
+        }
+    })
+    for (const mat of materials) {
+        mat.dispose()
+    }
+    if (overlay.parent) {
+        overlay.parent.remove(overlay)
+    }
+    overlay.clear()
+}
+
+function clampValue(value: number, min: number, max: number): number {
+    return value < min ? min : (value > max ? max : value)
+}
+
+export function computeCollageCameraPlacement(
+    bounds: CollageBoxBounds3D,
+    aspect: number,
+    fovDeg = 45
+): CollageCameraPlacement {
+    const cx = (bounds.minX + bounds.maxX) * 0.5
+    const cy = (bounds.minY + bounds.maxY) * 0.5
+    const cz = (bounds.minZ + bounds.maxZ) * 0.5
+
+    // Steeper 3/4 view separates multi-row collage bounds cleanly on screen while preserving 3D depth.
+    const dir = new Vector3(-0.65, 1.25, 1.55).normalize()
+    const forward = dir.clone().negate()
+    const right = new Vector3().crossVectors(forward, new Vector3(0, 1, 0)).normalize()
+    const camUp = new Vector3().crossVectors(right, forward).normalize()
+
+    const safeAspect = Number.isFinite(aspect) && aspect > 0.05 ? aspect : 1
+    const safeFov = Number.isFinite(fovDeg) && fovDeg > 1 && fovDeg < 179 ? fovDeg : 45
+    const tanHalfV = Math.tan((safeFov * Math.PI) / 360)
+    const tanHalfH = tanHalfV * safeAspect
+
+    const fillX = 0.78
+    const fillY = 0.64
+
+    const xs = [bounds.minX, bounds.maxX]
+    const ys = [bounds.minY, bounds.maxY]
+    const zs = [bounds.minZ, bounds.maxZ]
+
+    let dist = 80
+    for (const x of xs) {
+        for (const y of ys) {
+            for (const z of zs) {
+                const rx = x - cx
+                const ry = y - cy
+                const rz = z - cz
+                const px = rx * right.x + ry * right.y + rz * right.z
+                const py = rx * camUp.x + ry * camUp.y + rz * camUp.z
+                const pz = rx * dir.x + ry * dir.y + rz * dir.z
+                const needX = pz + Math.abs(px) / (fillX * tanHalfH)
+                const needY = pz + Math.abs(py) / (fillY * tanHalfV)
+                if (Number.isFinite(needX) && needX > dist) {
+                    dist = needX
+                }
+                if (Number.isFinite(needY) && needY > dist) {
+                    dist = needY
+                }
+            }
+        }
+    }
+
+    const finalDist = Number.isFinite(dist) && dist > 10 ? dist : 120
+    const near = Math.max(0.5, finalDist * 0.01)
+    const far = Math.max(10000, finalDist * 20)
+
+    return {
+        target: [cx, cy, cz],
+        position: [cx + dir.x * finalDist, cy + dir.y * finalDist, cz + dir.z * finalDist],
+        near,
+        far
+    }
+}
+
+interface LabelSolveNode {
+    index: number
+    w: number
+    h: number
+    idealCx: number
+    idealCy: number
+    minCx: number
+    maxCx: number
+    minCy: number
+    maxCy: number
+    cx: number
+    cy: number
+}
+
+function pushNodesAlongAxis(
+    a: LabelSolveNode,
+    b: LabelSolveNode,
+    axis: 'x' | 'y',
+    dir: number,
+    push: number
+): void {
+    const half = push * 0.5
+    if (axis === 'y') {
+        const nextA = clampValue(a.cy - dir * half, a.minCy, a.maxCy)
+        const nextB = clampValue(b.cy + dir * half, b.minCy, b.maxCy)
+        const shortfallA = half - Math.abs(nextA - a.cy)
+        const shortfallB = half - Math.abs(nextB - b.cy)
+        a.cy = clampValue(nextA - dir * shortfallB, a.minCy, a.maxCy)
+        b.cy = clampValue(nextB + dir * shortfallA, b.minCy, b.maxCy)
+    } else {
+        const nextA = clampValue(a.cx - dir * half, a.minCx, a.maxCx)
+        const nextB = clampValue(b.cx + dir * half, b.minCx, b.maxCx)
+        const shortfallA = half - Math.abs(nextA - a.cx)
+        const shortfallB = half - Math.abs(nextB - b.cx)
+        a.cx = clampValue(nextA - dir * shortfallB, a.minCx, a.maxCx)
+        b.cx = clampValue(nextB + dir * shortfallA, b.minCx, b.maxCx)
+    }
+}
+
+export function resolveVariantLabelPositions(
+    items: ProjectedVariantLabelInput[],
+    containerWidth: number,
+    containerHeight: number,
+    options?: ResolveVariantLabelOptions
+): ResolvedVariantLabelPosition[] {
+    if (items.length === 0 || containerWidth <= 0 || containerHeight <= 0) {
+        return []
+    }
+
+    const gapAboveAnchor = options?.gapAboveAnchor ?? 8
+    const gapX = options?.gapX ?? 6
+    const gapY = options?.gapY ?? 4
+    const edgePadding = options?.edgePadding ?? 6
+    const iterations = options?.iterations ?? 32
+
+    const nodes: LabelSolveNode[] = items.map(item => {
+        const w = Math.max(1, item.width)
+        const h = Math.max(1, item.height)
+        const minCx = Math.min(containerWidth * 0.5, edgePadding + w * 0.5)
+        const maxCx = Math.max(minCx, containerWidth - edgePadding - w * 0.5)
+        const minCy = Math.min(containerHeight * 0.5, edgePadding + h * 0.5)
+        const maxCy = Math.max(minCy, containerHeight - edgePadding - h * 0.5)
+        const idealCx = clampValue(item.anchorX, minCx, maxCx)
+        const idealCy = clampValue(item.anchorY - gapAboveAnchor - h * 0.5, minCy, maxCy)
+        return {
+            index: item.index,
+            w,
+            h,
+            idealCx,
+            idealCy,
+            minCx,
+            maxCx,
+            minCy,
+            maxCy,
+            cx: idealCx,
+            cy: idealCy
+        }
+    })
+
+    nodes.sort((a, b) => (a.idealCy - b.idealCy) || (a.idealCx - b.idealCx) || (a.index - b.index))
+
+    for (let iter = 0; iter < iterations; iter++) {
+        if (iter > 0 && iter < 8) {
+            const spring = 0.14
+            for (const node of nodes) {
+                node.cx = clampValue(node.cx + (node.idealCx - node.cx) * spring, node.minCx, node.maxCx)
+                node.cy = clampValue(node.cy + (node.idealCy - node.cy) * spring, node.minCy, node.maxCy)
+            }
+        }
+
+        for (let i = 0; i < nodes.length; i++) {
+            const a = nodes[i]
+            for (let j = i + 1; j < nodes.length; j++) {
+                const b = nodes[j]
+                const reqDx = (a.w + b.w) * 0.5 + gapX
+                const reqDy = (a.h + b.h) * 0.5 + gapY
+                const dx = b.cx - a.cx
+                const dy = b.cy - a.cy
+                const overlapX = reqDx - Math.abs(dx)
+                const overlapY = reqDy - Math.abs(dy)
+                if (overlapX <= 0 || overlapY <= 0) {
+                    continue
+                }
+
+                const dirY = dy > 0.01
+                    ? 1
+                    : dy < -0.01
+                        ? -1
+                        : (b.idealCy > a.idealCy + 0.01 ? 1 : (b.idealCy < a.idealCy - 0.01 ? -1 : (b.index >= a.index ? 1 : -1)))
+                const dirX = dx > 0.01
+                    ? 1
+                    : dx < -0.01
+                        ? -1
+                        : (b.idealCx > a.idealCx + 0.01 ? 1 : (b.idealCx < a.idealCx - 0.01 ? -1 : (b.index >= a.index ? 1 : -1)))
+
+                if (overlapY <= overlapX) {
+                    pushNodesAlongAxis(a, b, 'y', dirY, overlapY + 0.5)
+                    if (Math.abs(b.cy - a.cy) < reqDy - 0.1) {
+                        const remX = reqDx - Math.abs(b.cx - a.cx)
+                        if (remX > 0) {
+                            pushNodesAlongAxis(a, b, 'x', dirX, remX + 0.5)
+                        }
+                    }
+                } else {
+                    pushNodesAlongAxis(a, b, 'x', dirX, overlapX + 0.5)
+                    if (Math.abs(b.cx - a.cx) < reqDx - 0.1) {
+                        const remY = reqDy - Math.abs(b.cy - a.cy)
+                        if (remY > 0) {
+                            pushNodesAlongAxis(a, b, 'y', dirY, remY + 0.5)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    return nodes
+        .map(node => ({
+            index: node.index,
+            centerX: node.cx,
+            centerY: node.cy,
+            left: node.cx - node.w * 0.5,
+            top: node.cy - node.h * 0.5,
+            right: node.cx + node.w * 0.5,
+            bottom: node.cy + node.h * 0.5
+        }))
+        .sort((a, b) => a.index - b.index)
 }

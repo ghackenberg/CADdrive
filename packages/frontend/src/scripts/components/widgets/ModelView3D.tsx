@@ -8,6 +8,19 @@ import { getOriginalMaterial, isConditionalLineSegments, isEditableModelObject, 
 import { FEM_OVERLAY_GROUP_NAME, getGhostBaseMaterial, isGhostMaterial, resolveNonGhostMaterial } from '../../functions/femOverlay'
 import { comparePath } from '../../functions/path'
 import { initializeCamera, initializeOrbit, initializeRenderer, initializeScene, reset } from '../../functions/render'
+import {
+    buildVariantCollageOverlay,
+    computeCollageCameraPlacement,
+    disposeVariantCollageOverlay,
+    getVariantCollageBoxBounds,
+    isVariantCollageGroup,
+    isVariantCollageOverlay,
+    ProjectedVariantLabelInput,
+    resolveVariantLabelPositions,
+    VARIANT_COLLAGE_BOX_COMPARE_COLOR,
+    VARIANT_COLLAGE_BOX_PRIMARY_COLOR,
+    VariantCollageBoxBounds
+} from '../../functions/variantCollage'
 
 const THRESHOLD = 3
 
@@ -67,9 +80,26 @@ export class ModelView3D extends React.Component<Props> {
     private resizeObserver?: ResizeObserver
     private modelAnchor?: Group
     private mountedModel?: Group
+    private modelVariantOverlay?: Group
     private compareAnchor?: Group
     private mountedCompareModel?: Group
+    private compareVariantOverlay?: Group
     private ownedMaterials = new WeakSet<Material>()
+
+    private modelLabelsLayerRef = React.createRef<HTMLDivElement>()
+    private compareLabelsLayerRef = React.createRef<HTMLDivElement>()
+    private modelLabelEls: Array<HTMLSpanElement | null> = []
+    private compareLabelEls: Array<HTMLSpanElement | null> = []
+    private modelVariantBounds: VariantCollageBoxBounds[] = []
+    private compareVariantBounds: VariantCollageBoxBounds[] = []
+    private labelProjectionVec = new Vector3()
+    private hasUserInteractedWithCamera = false
+    private lastCanvasWidth = 0
+    private lastCanvasHeight = 0
+
+    private handleOrbitStart = () => {
+        this.hasUserInteractedWithCamera = true
+    }
 
     private position_start: ClientPoint
     private position_end: ClientPoint
@@ -140,6 +170,9 @@ export class ModelView3D extends React.Component<Props> {
         this.renderer = initializeRenderer(width > 0 ? width : 1, height > 0 ? height : 1, this.paint)
         // Orbit
         this.orbit = initializeOrbit(this.camera, this.renderer)
+        this.orbit.addEventListener('start', this.handleOrbitStart)
+        this.lastCanvasWidth = width > 0 ? width : 0
+        this.lastCanvasHeight = height > 0 ? height : 0
         // Raycaster
         this.raycaster = new Raycaster()
         // Append
@@ -174,10 +207,18 @@ export class ModelView3D extends React.Component<Props> {
             this.revertHighlight(activeModel)
             this.highlight_cache = undefined
         }
+        if (this.modelVariantOverlay) {
+            disposeVariantCollageOverlay(this.modelVariantOverlay)
+            this.modelVariantOverlay = undefined
+        }
         if (this.mountedModel && this.modelAnchor) {
             this.modelAnchor.remove(this.mountedModel)
         }
         this.mountedModel = undefined
+        if (this.compareVariantOverlay) {
+            disposeVariantCollageOverlay(this.compareVariantOverlay)
+            this.compareVariantOverlay = undefined
+        }
         if (this.mountedCompareModel && this.compareAnchor) {
             this.compareAnchor.remove(this.mountedCompareModel)
         }
@@ -201,6 +242,7 @@ export class ModelView3D extends React.Component<Props> {
 
         // Orbit & Renderer
         if (this.orbit) {
+            this.orbit.removeEventListener('start', this.handleOrbitStart)
             this.orbit.dispose()
         }
         if (this.renderer) {
@@ -218,7 +260,52 @@ export class ModelView3D extends React.Component<Props> {
     }
 
     override render() {
-        return <div className="widget model_view_3d" tabIndex={0} onKeyDown={this.handleKeyDown} onPointerMove={this.handlePointerMove} onPointerLeave={this.handlePointerLeave} onTouchEnd={this.handleTouchEndPrevent} onDragEnter={this.handleDragEnter} onDragOver={this.handleDragOver} onDragLeave={this.handleDragLeave} onDrop={this.handleDrop} ref={this.div}/>
+        this.modelVariantBounds = getVariantCollageBoxBounds(this.props.model)
+        this.compareVariantBounds = getVariantCollageBoxBounds(this.props.compareModel)
+        this.modelLabelEls.length = this.modelVariantBounds.length
+        this.compareLabelEls.length = this.compareVariantBounds.length
+        const isCompareActive = Boolean(this.props.compareModel)
+
+        return (
+            <div className="widget model_view_3d" tabIndex={0} onKeyDown={this.handleKeyDown} onPointerMove={this.handlePointerMove} onPointerLeave={this.handlePointerLeave} onTouchEnd={this.handleTouchEndPrevent} onDragEnter={this.handleDragEnter} onDragOver={this.handleDragOver} onDragLeave={this.handleDragLeave} onDrop={this.handleDrop} ref={this.div}>
+                {this.modelVariantBounds.length > 0 && (
+                    <div
+                        className={`model-variant-labels${isCompareActive ? ' compare-a' : ''}`}
+                        ref={this.modelLabelsLayerRef}
+                        aria-hidden="true"
+                    >
+                        {this.modelVariantBounds.map((bounds, idx) => (
+                            <span
+                                key={`${bounds.id}:${bounds.name}:${idx}`}
+                                className="model-variant-label"
+                                data-variant-name={bounds.name}
+                                ref={el => { this.modelLabelEls[idx] = el }}
+                            >
+                                {bounds.displayName}
+                            </span>
+                        ))}
+                    </div>
+                )}
+                {this.compareVariantBounds.length > 0 && (
+                    <div
+                        className="model-variant-labels compare-b"
+                        ref={this.compareLabelsLayerRef}
+                        aria-hidden="true"
+                    >
+                        {this.compareVariantBounds.map((bounds, idx) => (
+                            <span
+                                key={`${bounds.id}:${bounds.name}:${idx}`}
+                                className="model-variant-label"
+                                data-variant-name={bounds.name}
+                                ref={el => { this.compareLabelEls[idx] = el }}
+                            >
+                                {bounds.displayName}
+                            </span>
+                        ))}
+                    </div>
+                )}
+            </div>
+        )
     }
 
     // Public
@@ -244,10 +331,22 @@ export class ModelView3D extends React.Component<Props> {
             return
         }
         const box = new Box3().setFromObject(this.props.model)
+        if (this.modelVariantOverlay) {
+            const overlayBox = new Box3().setFromObject(this.modelVariantOverlay)
+            if (!overlayBox.isEmpty()) {
+                box.union(overlayBox)
+            }
+        }
         if (this.props.compareModel) {
             const compareBox = new Box3().setFromObject(this.props.compareModel)
             if (!compareBox.isEmpty()) {
                 box.union(compareBox)
+            }
+            if (this.compareVariantOverlay) {
+                const compareOverlayBox = new Box3().setFromObject(this.compareVariantOverlay)
+                if (!compareOverlayBox.isEmpty()) {
+                    box.union(compareOverlayBox)
+                }
             }
         }
         if (box.isEmpty()) {
@@ -259,11 +358,38 @@ export class ModelView3D extends React.Component<Props> {
             this.orbit.reset()
             return
         }
+        if (isVariantCollageGroup(this.props.model) || isVariantCollageGroup(this.props.compareModel)) {
+            const prevVis = this.compareAnchor?.visible
+            if (this.props.compareModel && this.compareAnchor) {
+                this.compareAnchor.visible = true
+            }
+            const aspect = this.camera.aspect > 0 ? this.camera.aspect : 1
+            const placement = computeCollageCameraPlacement(
+                {
+                    minX: box.min.x,
+                    maxX: box.max.x,
+                    minY: box.min.y,
+                    maxY: box.max.y,
+                    minZ: box.min.z,
+                    maxZ: box.max.z
+                },
+                aspect,
+                this.camera.fov
+            )
+            this.camera.near = placement.near
+            this.camera.far = placement.far
+            this.camera.updateProjectionMatrix()
+            this.orbit.target0.set(...placement.target)
+            this.orbit.position0.set(...placement.position)
+            this.orbit.reset()
+            if (this.props.compareModel && this.compareAnchor && prevVis !== undefined) {
+                this.compareAnchor.visible = prevVis
+            }
+            return
+        }
         if (this.props.compareModel && this.compareAnchor) {
             const prevVis = this.compareAnchor.visible
             this.compareAnchor.visible = true
-            const combined = new Group()
-            // Compute camera framing using union box via temporary wrapper without reparenting.
             const center = box.getCenter(new Vector3())
             const size = box.getSize(new Vector3())
             const maxDim = Math.max(size.x, size.y, size.z, 1)
@@ -276,7 +402,6 @@ export class ModelView3D extends React.Component<Props> {
             this.orbit.position0.set(center.x - dist * 0.72, center.y + dist * 0.45, center.z + dist * 0.72)
             this.orbit.reset()
             this.compareAnchor.visible = prevVis
-            void combined
             return
         }
         reset(this.props.model, this.camera, this.orbit)
@@ -304,6 +429,10 @@ export class ModelView3D extends React.Component<Props> {
             this.update = this.props.update
             // Scene
             if (hasModelChanged) {
+                if (this.modelVariantOverlay) {
+                    disposeVariantCollageOverlay(this.modelVariantOverlay)
+                    this.modelVariantOverlay = undefined
+                }
                 if (this.mountedModel) {
                     this.modelAnchor?.remove(this.mountedModel)
                     this.mountedModel = undefined
@@ -315,9 +444,24 @@ export class ModelView3D extends React.Component<Props> {
                         this.scene.add(this.props.model)
                     }
                     this.mountedModel = this.props.model
+                    const overlay = buildVariantCollageOverlay(this.props.model, {
+                        color: VARIANT_COLLAGE_BOX_PRIMARY_COLOR
+                    })
+                    if (overlay) {
+                        if (this.modelAnchor) {
+                            this.modelAnchor.add(overlay)
+                        } else {
+                            this.scene.add(overlay)
+                        }
+                        this.modelVariantOverlay = overlay
+                    }
                 }
             }
             if (hasCompareChanged) {
+                if (this.compareVariantOverlay) {
+                    disposeVariantCollageOverlay(this.compareVariantOverlay)
+                    this.compareVariantOverlay = undefined
+                }
                 if (this.mountedCompareModel) {
                     this.compareAnchor?.remove(this.mountedCompareModel)
                     this.mountedCompareModel = undefined
@@ -325,9 +469,17 @@ export class ModelView3D extends React.Component<Props> {
                 if (this.props.compareModel && this.compareAnchor) {
                     this.compareAnchor.add(this.props.compareModel)
                     this.mountedCompareModel = this.props.compareModel
+                    const compareOverlay = buildVariantCollageOverlay(this.props.compareModel, {
+                        color: VARIANT_COLLAGE_BOX_COMPARE_COLOR
+                    })
+                    if (compareOverlay) {
+                        this.compareAnchor.add(compareOverlay)
+                        this.compareVariantOverlay = compareOverlay
+                    }
                 }
             }
             // Orbit
+            this.hasUserInteractedWithCamera = false
             this.resetCamera()
         }
         // Setting highlight and select
@@ -349,11 +501,21 @@ export class ModelView3D extends React.Component<Props> {
             const width = this.div.current.offsetWidth
             const height = this.div.current.offsetHeight
             if (width > 0 && height > 0) {
+                const sizeChanged = width !== this.lastCanvasWidth || height !== this.lastCanvasHeight
+                this.lastCanvasWidth = width
+                this.lastCanvasHeight = height
                 // Camera
                 this.camera.aspect = width / height
                 this.camera.updateProjectionMatrix()
                 // Renderer
                 this.renderer.setSize(width, height)
+                if (
+                    sizeChanged &&
+                    !this.hasUserInteractedWithCamera &&
+                    (isVariantCollageGroup(this.props.model) || isVariantCollageGroup(this.props.compareModel))
+                ) {
+                    this.resetCamera()
+                }
             }
         }
     }
@@ -385,6 +547,7 @@ export class ModelView3D extends React.Component<Props> {
             this.modelAnchor.visible = true
             this.compareAnchor.visible = false
             this.renderer.setScissorTest(false)
+            this.updateVariantLabels(true, width, height, splitX)
             return
         }
         if (this.modelAnchor) {
@@ -398,6 +561,139 @@ export class ModelView3D extends React.Component<Props> {
             this.renderer.setViewport(0, 0, container.offsetWidth, container.offsetHeight)
         }
         this.renderer.render(this.scene, this.camera)
+        this.updateVariantLabels(false, container?.offsetWidth || 0, container?.offsetHeight || 0, 0)
+    }
+
+    private updateVariantLabelSet(
+        model: Group | undefined,
+        boundsList: VariantCollageBoxBounds[],
+        elements: Array<HTMLSpanElement | null>,
+        width: number,
+        height: number,
+        isCompact: boolean
+    ) {
+        if (!model || boundsList.length === 0 || !this.camera || width <= 0 || height <= 0) {
+            for (const el of elements) {
+                if (el) {
+                    el.style.visibility = 'hidden'
+                }
+            }
+            return
+        }
+        const vec = this.labelProjectionVec
+        const matrixWorld = model.matrixWorld
+        const visibleInputs: ProjectedVariantLabelInput[] = []
+
+        for (let i = 0; i < boundsList.length; i++) {
+            const el = elements[i]
+            if (!el) {
+                continue
+            }
+            const b = boundsList[i]
+            const xs = [b.padMinX, b.padMaxX]
+            const ys = [b.padMinY, b.padMaxY]
+            const zs = [b.padMinZ, b.padMaxZ]
+
+            let minNdcX = Infinity
+            let maxNdcX = -Infinity
+            let minNdcY = Infinity
+            let maxNdcY = -Infinity
+            let anyInFront = false
+
+            for (const x of xs) {
+                for (const y of ys) {
+                    for (const z of zs) {
+                        vec.set(x, y, z).applyMatrix4(matrixWorld).project(this.camera)
+                        if (Number.isFinite(vec.x) && Number.isFinite(vec.y) && Number.isFinite(vec.z)) {
+                            if (vec.z >= -1 && vec.z <= 1) {
+                                anyInFront = true
+                            }
+                            if (vec.x < minNdcX) minNdcX = vec.x
+                            if (vec.x > maxNdcX) maxNdcX = vec.x
+                            if (vec.y < minNdcY) minNdcY = vec.y
+                            if (vec.y > maxNdcY) maxNdcY = vec.y
+                        }
+                    }
+                }
+            }
+
+            const inViewport =
+                anyInFront &&
+                Number.isFinite(minNdcX) &&
+                maxNdcX >= -1.2 &&
+                minNdcX <= 1.2 &&
+                maxNdcY >= -1.2 &&
+                minNdcY <= 1.2
+
+            if (!inViewport) {
+                continue
+            }
+
+            const avgNdcX = (minNdcX + maxNdcX) * 0.5
+            const anchorX = ((avgNdcX + 1) * 0.5) * width
+            const anchorY = ((1 - maxNdcY) * 0.5) * height
+
+            visibleInputs.push({
+                index: i,
+                anchorX,
+                anchorY,
+                width: el.offsetWidth || 80,
+                height: el.offsetHeight || 20
+            })
+        }
+
+        const resolved = resolveVariantLabelPositions(visibleInputs, width, height, {
+            gapAboveAnchor: isCompact ? 4 : 8,
+            gapX: isCompact ? 4 : 6,
+            gapY: isCompact ? 3 : 4,
+            edgePadding: isCompact ? 4 : 6
+        })
+        const resolvedByIndex = new Map(resolved.map(pos => [pos.index, pos]))
+
+        for (let i = 0; i < boundsList.length; i++) {
+            const el = elements[i]
+            if (!el) {
+                continue
+            }
+            const pos = resolvedByIndex.get(i)
+            if (!pos) {
+                el.style.visibility = 'hidden'
+                continue
+            }
+            el.style.visibility = 'visible'
+            el.style.left = `${((pos.centerX / width) * 100).toFixed(2)}%`
+            el.style.top = `${((pos.centerY / height) * 100).toFixed(2)}%`
+        }
+    }
+
+    private updateVariantLabels(isComparing: boolean, width: number, height: number, splitX: number) {
+        const modelLayer = this.modelLabelsLayerRef.current
+        const compareLayer = this.compareLabelsLayerRef.current
+        const isCompact = height > 0 && height < 180
+
+        if (modelLayer) {
+            modelLayer.classList.toggle('compact', isCompact)
+            if (isComparing && width > 0 && height > 0) {
+                const rightInset = Math.max(0, width - splitX)
+                modelLayer.style.clipPath = `inset(0 ${rightInset}px 0 0)`
+            } else {
+                modelLayer.style.clipPath = ''
+            }
+        }
+        if (compareLayer) {
+            compareLayer.classList.toggle('compact', isCompact)
+            if (isComparing && width > 0 && height > 0) {
+                const leftInset = Math.max(0, splitX)
+                compareLayer.style.clipPath = `inset(0 0 0 ${leftInset}px)`
+            } else {
+                compareLayer.style.clipPath = ''
+            }
+        }
+
+        this.updateVariantLabelSet(this.mountedModel, this.modelVariantBounds, this.modelLabelEls, width, height, isCompact)
+        if (isComparing) {
+            this.updateVariantLabelSet(this.mountedCompareModel, this.compareVariantBounds, this.compareLabelEls, width, height, isCompact)
+        }
     }
 
     // Highlight
@@ -406,6 +702,10 @@ export class ModelView3D extends React.Component<Props> {
 
     private isFemOverlayObject(object: Object3D | null | undefined): boolean {
         return Boolean(object && (object.name === FEM_OVERLAY_GROUP_NAME || object.userData?.['isFemOverlay']))
+    }
+
+    private isProtectedOverlayObject(object: Object3D | null | undefined): boolean {
+        return this.isFemOverlayObject(object) || isVariantCollageOverlay(object)
     }
 
     private trackOwnedMaterial(material: Material | Material[] | undefined) {
@@ -457,7 +757,7 @@ export class ModelView3D extends React.Component<Props> {
     }
 
     private setHighlight(object: Object3D, path = '0') {
-        if (this.isFemOverlayObject(object) || object instanceof GridHelper || object instanceof BoxHelper) {
+        if (this.isProtectedOverlayObject(object) || object instanceof GridHelper || object instanceof BoxHelper) {
             return
         }
         // Process object
@@ -513,7 +813,7 @@ export class ModelView3D extends React.Component<Props> {
     }
 
     private revertHighlight(object: Object3D) {
-        if (!object || !this.highlight_cache || this.isFemOverlayObject(object) || object instanceof GridHelper || object instanceof BoxHelper) {
+        if (!object || !this.highlight_cache || this.isProtectedOverlayObject(object) || object instanceof GridHelper || object instanceof BoxHelper) {
             return
         }
         // Process object
@@ -546,7 +846,7 @@ export class ModelView3D extends React.Component<Props> {
     private select_cache: {[uuid: string]: Material | Material[]}
 
     private setSelect(object: Object3D, path = '0') {
-        if (this.isFemOverlayObject(object) || object instanceof GridHelper || object instanceof BoxHelper) {
+        if (this.isProtectedOverlayObject(object) || object instanceof GridHelper || object instanceof BoxHelper) {
             return
         }
         if (object instanceof Mesh) {
@@ -583,7 +883,7 @@ export class ModelView3D extends React.Component<Props> {
     }
 
     private revertSelect(object: Object3D) {
-        if (!object || !this.select_cache || this.isFemOverlayObject(object) || object instanceof GridHelper || object instanceof BoxHelper) {
+        if (!object || !this.select_cache || this.isProtectedOverlayObject(object) || object instanceof GridHelper || object instanceof BoxHelper) {
             return
         }
         if (object instanceof Mesh) {
@@ -970,7 +1270,7 @@ export class ModelView3D extends React.Component<Props> {
             let isVisible = true
             let isOverlay = false
             while (visCheck) {
-                if (this.isFemOverlayObject(visCheck)) {
+                if (this.isProtectedOverlayObject(visCheck)) {
                     isOverlay = true
                     break
                 }
@@ -986,13 +1286,15 @@ export class ModelView3D extends React.Component<Props> {
 
             const hitObject = intersection.object
             const isSelectableGeometry =
-                hitObject instanceof Mesh ||
-                (
-                    hitObject instanceof LineSegments &&
-                    !(hitObject instanceof GridHelper) &&
-                    !(hitObject instanceof BoxHelper) &&
-                    hitObject.name !== 'box' &&
-                    !isConditionalLineSegments(hitObject)
+                !isVariantCollageOverlay(hitObject) && (
+                    hitObject instanceof Mesh ||
+                    (
+                        hitObject instanceof LineSegments &&
+                        !(hitObject instanceof GridHelper) &&
+                        !(hitObject instanceof BoxHelper) &&
+                        hitObject.name !== 'box' &&
+                        !isConditionalLineSegments(hitObject)
+                    )
                 )
             if (!isSelectableGeometry) {
                 continue

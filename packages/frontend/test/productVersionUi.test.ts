@@ -6,7 +6,7 @@ import test from 'node:test'
 import * as React from 'react'
 import * as ReactDOMServer from 'react-dom/server'
 import { StaticRouter } from 'react-router-dom'
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial } from 'three'
+import { BoxGeometry, Group, Intersection, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, Raycaster, Vector3 } from 'three'
 
 import { VersionRead } from 'productboard-common'
 import { createFpvDroneUvrDocument } from 'productboard-ldraw'
@@ -24,7 +24,19 @@ import {
 import { formatDateHourMinute } from '../src/scripts/functions/time'
 import {
     arrangeVariantCollageGroups,
-    deriveAllUvrVariantEntries
+    buildVariantCollageOverlay,
+    computeCollageCameraPlacement,
+    computeVariantBoxBounds,
+    deriveAllUvrVariantEntries,
+    disposeVariantCollageOverlay,
+    getVariantCollageBoxBounds,
+    getVariantCollageLayout,
+    isVariantCollageGroup,
+    isVariantCollageOverlay,
+    resolveVariantLabelPositions,
+    VARIANT_COLLAGE_BOX_COMPARE_COLOR,
+    VARIANT_COLLAGE_BOX_PRIMARY_COLOR,
+    VARIANT_COLLAGE_GROUP_FLAG
 } from '../src/scripts/functions/variantCollageLayout'
 
 function makeVersion(
@@ -355,6 +367,11 @@ test('ProductVersionPane Tree-Collage: renders all 3 named FPV drone variants wi
             })
     })
     assert.equal((renderedHtml.match(/data-variant-rendered="true"/g) || []).length, 3)
+    assert.equal((renderedHtml.match(/version-variant-collage-tile has-preview/g) || []).length, 3)
+    assert.equal((renderedHtml.match(/class="version-variant-collage-label"/g) || []).length, 3)
+    assert.ok(renderedHtml.includes('<span class="version-variant-collage-label">Ultralight</span>'))
+    assert.ok(renderedHtml.includes('<span class="version-variant-collage-label">Freestyle</span>'))
+    assert.ok(renderedHtml.includes('<span class="version-variant-collage-label">Long Range</span>'))
     assert.ok(renderedHtml.includes('src="data:image/png;base64,ver-3-ultralight"'))
     assert.ok(renderedHtml.includes('src="data:image/png;base64,ver-3-freestyle"'))
     assert.ok(renderedHtml.includes('src="data:image/png;base64,ver-3-long-range"'))
@@ -434,6 +451,212 @@ test('variantCollageLayout: derives FPV drone variants and arranges non-overlapp
     assert.deepEqual(deriveAllUvrVariantEntries('0 Name: plain.ldr\n1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat\n'), [])
 })
 
+test('variantCollageLayout overlays: builds non-overlapping padded bounding boxes, blocks raycasts, and disposes cleanly', () => {
+    const plainGroup = new Group()
+    assert.equal(isVariantCollageGroup(plainGroup), false)
+    assert.deepEqual(getVariantCollageLayout(plainGroup), [])
+    assert.deepEqual(getVariantCollageBoxBounds(plainGroup), [])
+    assert.equal(buildVariantCollageOverlay(plainGroup), null)
+
+    const fpvDoc = createFpvDroneUvrDocument()
+    const entries = deriveAllUvrVariantEntries(fpvDoc)
+    const sizes: Array<[number, number, number]> = [
+        [80, 30, 80],
+        [100, 40, 100],
+        [140, 50, 120]
+    ]
+    const collageGroup = new Group()
+    const layoutInputs = entries.map((entry, idx) => {
+        const [w, h, d] = sizes[idx]
+        const group = new Group()
+        group.add(new Mesh(new BoxGeometry(w, h, d), new MeshBasicMaterial()))
+        collageGroup.add(group)
+        return {
+            id: entry.id,
+            name: entry.name,
+            displayName: entry.displayName,
+            group
+        }
+    })
+    const layout = arrangeVariantCollageGroups(layoutInputs)
+    collageGroup.userData[VARIANT_COLLAGE_GROUP_FLAG] = true
+    collageGroup.userData['variantLayout'] = layout.placed
+    collageGroup.position.set(12, 4, -8)
+
+    assert.equal(isVariantCollageGroup(collageGroup), true)
+    assert.equal(getVariantCollageLayout(collageGroup).length, 3)
+
+    const directBox = computeVariantBoxBounds(layout.placed[0])
+    assert.ok(directBox.padMinX < directBox.minX && directBox.padMaxX > directBox.maxX)
+    assert.ok(directBox.padMinY < directBox.minY && directBox.padMaxY > directBox.maxY)
+    assert.ok(directBox.padMinZ < directBox.minZ && directBox.padMaxZ > directBox.maxZ)
+
+    const boxBounds = getVariantCollageBoxBounds(collageGroup)
+    assert.equal(boxBounds.length, 3)
+    for (let i = 0; i < boxBounds.length; i++) {
+        for (let j = i + 1; j < boxBounds.length; j++) {
+            const a = boxBounds[i]
+            const b = boxBounds[j]
+            const overlapX = a.padMinX < b.padMaxX && a.padMaxX > b.padMinX
+            const overlapZ = a.padMinZ < b.padMaxZ && a.padMaxZ > b.padMinZ
+            assert.equal(
+                overlapX && overlapZ,
+                false,
+                `Expected padded bounding boxes not to overlap (${a.name} vs ${b.name})`
+            )
+        }
+    }
+
+    const parentGroup = new Group()
+    const primaryOverlay = buildVariantCollageOverlay(collageGroup)
+    assert.ok(primaryOverlay)
+    parentGroup.add(primaryOverlay)
+
+    assert.equal(isVariantCollageOverlay(primaryOverlay), true)
+    assert.equal(isVariantCollageOverlay(plainGroup), false)
+    assert.deepEqual(primaryOverlay.position.toArray(), [12, 4, -8])
+    assert.equal(primaryOverlay.children.length, 3)
+
+    const sharedMat = primaryOverlay.userData['sharedOverlayMaterial'] as LineBasicMaterial
+    assert.ok(sharedMat instanceof LineBasicMaterial)
+    assert.equal(sharedMat.color.getHex(), VARIANT_COLLAGE_BOX_PRIMARY_COLOR)
+
+    const raycaster = new Raycaster(new Vector3(0, 50, 500), new Vector3(0, 0, -1))
+    const hits: Intersection<Object3D>[] = []
+    primaryOverlay.raycast(raycaster, hits)
+    assert.equal(hits.length, 0)
+
+    primaryOverlay.children.forEach((child, idx) => {
+        assert.ok(child instanceof LineSegments)
+        assert.equal(isVariantCollageOverlay(child), true)
+        assert.equal(child.userData['variantName'], entries[idx].name)
+        assert.equal(child.userData['variantDisplayName'], entries[idx].displayName)
+        const childHits: Intersection<Object3D>[] = []
+        child.raycast(raycaster, childHits)
+        assert.equal(childHits.length, 0)
+    })
+
+    let disposedGeometries = 0
+    let disposedMaterials = 0
+    for (const child of primaryOverlay.children) {
+        if (child instanceof LineSegments) {
+            const origGeoDispose = child.geometry.dispose.bind(child.geometry)
+            child.geometry.dispose = () => {
+                disposedGeometries++
+                origGeoDispose()
+            }
+        }
+    }
+    const origMatDispose = sharedMat.dispose.bind(sharedMat)
+    sharedMat.dispose = () => {
+        disposedMaterials++
+        origMatDispose()
+    }
+
+    disposeVariantCollageOverlay(primaryOverlay)
+    assert.equal(primaryOverlay.parent, null)
+    assert.equal(primaryOverlay.children.length, 0)
+    assert.equal(disposedGeometries, 3)
+    assert.equal(disposedMaterials, 1)
+
+    const compareOverlay = buildVariantCollageOverlay(collageGroup, {
+        color: VARIANT_COLLAGE_BOX_COMPARE_COLOR,
+        opacity: 0.5
+    })
+    assert.ok(compareOverlay)
+    const compareMat = compareOverlay.userData['sharedOverlayMaterial'] as LineBasicMaterial
+    assert.equal(compareMat.color.getHex(), VARIANT_COLLAGE_BOX_COMPARE_COLOR)
+    assert.equal(compareMat.opacity, 0.5)
+    disposeVariantCollageOverlay(compareOverlay)
+})
+
+test('variantCollageLayout framing & label solver: frames 3x2 collages across aspect ratios and eliminates 2D label overlaps', () => {
+    const wideBounds = { minX: -240, maxX: 240, minY: 0, maxY: 60, minZ: -120, maxZ: 120 }
+    for (const aspect of [0.6, 1.0, 1.35]) {
+        const placement = computeCollageCameraPlacement(wideBounds, aspect, 45)
+        assert.ok(placement.near > 0 && placement.far > placement.near)
+        assert.ok(placement.position[1] > placement.target[1], 'Expected elevated camera above collage center')
+
+        const cam = new PerspectiveCamera(45, aspect, placement.near, placement.far)
+        cam.position.set(...placement.position)
+        cam.lookAt(...placement.target)
+        cam.updateMatrixWorld(true)
+
+        for (const x of [wideBounds.minX, wideBounds.maxX]) {
+            for (const y of [wideBounds.minY, wideBounds.maxY]) {
+                for (const z of [wideBounds.minZ, wideBounds.maxZ]) {
+                    const ndc = new Vector3(x, y, z).project(cam)
+                    assert.ok(Math.abs(ndc.x) <= 0.84, `Expected corner X in frame for aspect=${aspect}, got ${ndc.x}`)
+                    assert.ok(Math.abs(ndc.y) <= 0.72, `Expected corner Y in frame with top headroom for aspect=${aspect}, got ${ndc.y}`)
+                }
+            }
+        }
+    }
+
+    const assertNoPairwiseOverlap = (
+        resolved: ReturnType<typeof resolveVariantLabelPositions>,
+        width: number,
+        height: number
+    ) => {
+        for (const r of resolved) {
+            assert.ok(r.left >= 0 && r.right <= width, `Label ${r.index} out of X bounds [0, ${width}]: ${r.left}..${r.right}`)
+            assert.ok(r.top >= 0 && r.bottom <= height, `Label ${r.index} out of Y bounds [0, ${height}]: ${r.top}..${r.bottom}`)
+        }
+        for (let i = 0; i < resolved.length; i++) {
+            for (let j = i + 1; j < resolved.length; j++) {
+                const a = resolved[i]
+                const b = resolved[j]
+                const overlapX = a.left < b.right && a.right > b.left
+                const overlapY = a.top < b.bottom && a.bottom > b.top
+                assert.equal(overlapX && overlapY, false, `Expected zero overlap between label ${a.index} and ${b.index}`)
+            }
+        }
+    }
+
+    // 6-variant tight desktop cluster (like VpJ0vrew99)
+    const clusteredDesktop = [
+        { index: 0, anchorX: 350, anchorY: 220, width: 140, height: 22 },
+        { index: 1, anchorX: 400, anchorY: 205, width: 145, height: 22 },
+        { index: 2, anchorX: 445, anchorY: 195, width: 149, height: 22 },
+        { index: 3, anchorX: 365, anchorY: 235, width: 136, height: 22 },
+        { index: 4, anchorX: 415, anchorY: 220, width: 138, height: 22 },
+        { index: 5, anchorX: 460, anchorY: 205, width: 142, height: 22 }
+    ]
+    const resolvedDesk = resolveVariantLabelPositions(clusteredDesktop, 900, 770)
+    assert.equal(resolvedDesk.length, 6)
+    assertNoPairwiseOverlap(resolvedDesk, 900, 770)
+
+    // 6-variant compact mobile strip (390x158) & mobile 3D focus (390x550)
+    const compactMobile = [
+        { index: 0, anchorX: 110, anchorY: 50, width: 114, height: 17 },
+        { index: 1, anchorX: 195, anchorY: 42, width: 114, height: 17 },
+        { index: 2, anchorX: 280, anchorY: 36, width: 114, height: 17 },
+        { index: 3, anchorX: 120, anchorY: 75, width: 114, height: 17 },
+        { index: 4, anchorX: 200, anchorY: 66, width: 114, height: 17 },
+        { index: 5, anchorX: 285, anchorY: 58, width: 114, height: 17 }
+    ]
+    const resolvedCompact = resolveVariantLabelPositions(compactMobile, 390, 158, {
+        gapAboveAnchor: 4,
+        gapX: 4,
+        gapY: 3,
+        edgePadding: 4
+    })
+    assert.equal(resolvedCompact.length, 6)
+    assertNoPairwiseOverlap(resolvedCompact, 390, 158)
+
+    const focusMobile = [
+        { index: 0, anchorX: 90, anchorY: 210, width: 145, height: 22 },
+        { index: 1, anchorX: 195, anchorY: 190, width: 148, height: 22 },
+        { index: 2, anchorX: 300, anchorY: 170, width: 150, height: 22 },
+        { index: 3, anchorX: 110, anchorY: 270, width: 140, height: 22 },
+        { index: 4, anchorX: 210, anchorY: 250, width: 140, height: 22 },
+        { index: 5, anchorX: 310, anchorY: 230, width: 144, height: 22 }
+    ]
+    const resolvedFocus = resolveVariantLabelPositions(focusMobile, 390, 550)
+    assert.equal(resolvedFocus.length, 6)
+    assertNoPairwiseOverlap(resolvedFocus, 390, 550)
+})
+
 test('VersionTree SVG continuity: emits seamless viewBox, bleed lead-ins, finite tree SVG height, and multi-branch/merge connectors', () => {
     const base = makeVersion('v-base', 0, 1, 0, 1700000000000, [], 'Base')
     const branchA = makeVersion('v-a', 0, 2, 0, 1700001000000, ['v-base'], 'Branch A')
@@ -486,6 +709,7 @@ test('VersionTree collage CSS & stage toolbar CSS: enforces 1:1 square preview t
 
     const treeCss = resolveStyle(path.join('widgets', 'VersionTree.css'))
     const productVersionCss = resolveStyle(path.join('views', 'ProductVersion.css'))
+    const modelViewCss = resolveStyle(path.join('widgets', 'ModelView3D.css'))
 
     // Variant collage containers never stretch vertically to card height
     assert.equal(/\.version-variant-collage\s*\{[^}]*height:\s*100%/.test(treeCss), false)
@@ -527,4 +751,18 @@ test('VersionTree collage CSS & stage toolbar CSS: enforces 1:1 square preview t
         assert.ok(block.includes('padding-bottom: var(--space-lg);'), `Expected --space-lg padding-bottom in:\n${block}`)
         assert.ok(block.includes('padding-left: var(--space-lg);'), `Expected --space-lg padding-left in:\n${block}`)
     }
+
+    // Collage bottom caption strip + responsive widths + 3D variant label pills
+    assert.ok(/img\.version-variant-collage-img\s*\{[^}]*padding-bottom:\s*var\(--space-lg\);/s.test(treeCss))
+    assert.ok(/\.version-variant-collage-tile\.has-preview\s*>\s*\.version-variant-collage-label\s*\{[^}]*position:\s*absolute;[^}]*bottom:\s*0;[^}]*background:/s.test(treeCss))
+    assert.ok(/\.model\.has-variant-collage:has\(>\s*div\.version-variant-collage\.collage-many\)\s*\{\s*width:\s*15\.5rem;\s*\}/.test(treeCss))
+    assert.ok(/max-width:\s*639px[^@]*\.model\.has-variant-collage\s*\{\s*width:\s*10rem;/s.test(treeCss))
+    assert.ok(/max-width:\s*639px[^@]*\.model\.has-variant-collage:has\(>\s*div\.version-variant-collage\.collage-many\)\s*\{\s*width:\s*10\.75rem;/s.test(treeCss))
+
+    assert.ok(/div\.widget\.model_view_3d\s*\{[^}]*position:\s*relative;/s.test(modelViewCss))
+    assert.ok(/\.model-variant-labels\s*\{[^}]*position:\s*absolute;[^}]*inset:\s*0;[^}]*pointer-events:\s*none;/s.test(modelViewCss))
+    assert.ok(/\.model-variant-label\s*\{[^}]*position:\s*absolute;[^}]*border-radius:\s*var\(--radius-pill\);[^}]*visibility:\s*hidden;[^}]*pointer-events:\s*none;/s.test(modelViewCss))
+    assert.ok(/\.model-variant-labels\.compact\s*>\s*span\.model-variant-label\s*\{[^}]*line-height:\s*1\.25;/s.test(modelViewCss))
+    assert.ok(/\.model-variant-labels\.compare-b\s*>\s*span\.model-variant-label\s*\{[^}]*color:\s*#14532d;/s.test(modelViewCss))
+    assert.ok(/\.version-variant-collage\.collage-many\s*>\s*\.version-variant-collage-tile\.has-preview\s*>\s*\.version-variant-collage-label\s*\{[^}]*-webkit-line-clamp:\s*2;/s.test(treeCss))
 })

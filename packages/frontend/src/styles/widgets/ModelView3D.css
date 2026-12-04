@@ -1,4 +1,5 @@
 div.widget.model_view_3d {
+    position: relative;
     width: 100%;
     height: 100%;
     
@@ -14,4 +15,52 @@ div.widget.model_view_3d > canvas {
 
     outline: none;
     touch-action: none;
+}
+
+div.widget.model_view_3d > div.model-variant-labels {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+    z-index: 1;
+}
+
+div.widget.model_view_3d > div.model-variant-labels > span.model-variant-label {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    display: inline-flex;
+    align-items: center;
+    max-width: 11rem;
+    padding: 0 var(--space-sm);
+    line-height: 1.45;
+    border-radius: var(--radius-pill);
+    border: 1px solid rgba(37, 99, 235, 0.45);
+    background: rgba(255, 255, 255, 0.92);
+    color: #1e3a8a;
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);
+    visibility: hidden;
+    pointer-events: none;
+}
+
+div.widget.model_view_3d > div.model-variant-labels.compact > span.model-variant-label {
+    max-width: 9.75rem;
+    line-height: 1.25;
+}
+
+div.widget.model_view_3d > div.model-variant-labels.compare-b > span.model-variant-label {
+    border-color: rgba(22, 163, 74, 0.5);
+    color: #14532d;
+}
+
+@media screen and (max-width: 639px) {
+    div.widget.model_view_3d > div.model-variant-labels > span.model-variant-label {
+        max-width: 9.75rem;
+    }
 }

@@ -68,20 +68,20 @@ import { EditorSaveModal } from '../editor/EditorSaveModal'
 import { EditorAutoSaveStatus, EditorToolbar } from '../editor/EditorToolbar'
 import { EditorDrawerTab, HistoryTreeDrawer } from '../editor/HistoryTreeDrawer'
 import { PartPaletteDrawer } from '../editor/PartPaletteDrawer'
-import { buildFemEditorSlotBundle, FEM_SIMULATION_TAB_ID } from '../editor/SimulationPanel'
+import { buildFemEditorSlotBundle } from '../editor/SimulationPanel'
 import {
-    BackIcon,
-    ChevronDownIcon,
-    ChevronUpIcon,
     CloseIcon,
     ConflictIcon,
+    GridDownIcon,
+    GridUpIcon,
     HistoryIcon,
+    JumpDownIcon,
+    JumpUpIcon,
     PartIcon,
-    SaveIcon,
-    StabilityTestIcon,
-    TreeIcon,
-    VariantsIcon
+    PlacementIcon,
+    ResetCameraIcon
 } from '../icons/EditorIcons'
+import { BorderLayout, useCompactLayout } from '../layout/BorderLayout'
 import { ModelView3D } from '../widgets/ModelView3D'
 
 export interface EditorSlotBridge {
@@ -126,11 +126,7 @@ export interface ProductVersionEditorProps {
     onModelStateChange?: (state: { model: Group | undefined; revision: number; modelRevision: number }) => void
 }
 
-type BottomSheetStage = 'peek' | 'half' | 'expanded'
-type CompactSheetTab = string
-
 const GRIDLOCK = new Vector3(20, 8, 20)
-const COMPACT_MEDIA_QUERY = '(max-width: 1023px), (max-height: 500px) and (orientation: landscape)'
 
 interface EditorDraftRecord {
     savedAt: number
@@ -370,7 +366,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     slotProvider,
     onModelStateChange
 }) => {
-    const { goBack } = useAsyncHistory()
+    const { goBack, push } = useAsyncHistory()
     const location = useLocation()
     const { productId, versionId } = useParams<{ productId: string; versionId: string }>()
     const { setContextVersion } = useContext(VersionContext)
@@ -415,18 +411,11 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     const [activePlacementBlock, setActivePlacementBlock] = React.useState<string>()
     const [isDraggingNewPart, setIsDraggingNewPart] = React.useState<boolean>(false)
 
-    // Progressive Drawers (Desktop) & 3-Stage Bottom-Sheet (Tablet/Mobile)
-    const [isCompactLayout, setIsCompactLayout] = React.useState<boolean>(() => {
-        if (typeof window === 'undefined' || !window.matchMedia) {
-            return false
-        }
-        return window.matchMedia(COMPACT_MEDIA_QUERY).matches
-    })
-    const [isPaletteOpen, setIsPaletteOpen] = React.useState<boolean>(false)
-    const [isHistoryOpen, setIsHistoryOpen] = React.useState<boolean>(false)
+    // Collapsible Sidebars (Desktop open by default, Compact/Mobile closed by default)
+    const isCompactLayout = useCompactLayout()
+    const [isPaletteOpen, setIsPaletteOpen] = React.useState<boolean>(() => !isCompactLayout)
+    const [isHistoryOpen, setIsHistoryOpen] = React.useState<boolean>(() => !isCompactLayout)
     const [historyTab, setHistoryTab] = React.useState<string>('history')
-    const [sheetStage, setSheetStage] = React.useState<BottomSheetStage>('peek')
-    const [sheetTab, setSheetTab] = React.useState<CompactSheetTab>('parts')
 
     // Save Modal State
     const [saveOpen, setSaveOpen] = React.useState<boolean>(false)
@@ -465,8 +454,6 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     const partErrorRef = React.useRef<boolean>(false)
     const partDragActiveRef = React.useRef<boolean>(false)
     const slotBundleRef = React.useRef<EditorSlotBundle | undefined>(undefined)
-    const sheetDragStartYRef = React.useRef<number | null>(null)
-    const sheetMovedRef = React.useRef<boolean>(false)
 
     modelRef.current = model
     availableMaterialsRef.current = availableMaterials
@@ -639,29 +626,17 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         onSyncSelectionFromModel: syncSelectionFromModel
     })
 
-    // Track responsive breakpoint for Desktop Progressive Drawers vs Tablet/Mobile Bottom-Sheet
+    // Sync default sidebar openness when crossing desktop/compact breakpoint
     React.useEffect(() => {
-        if (typeof window === 'undefined' || !window.matchMedia) {
-            return undefined
-        }
-        const mql = window.matchMedia(COMPACT_MEDIA_QUERY)
-        const handleChange = () => setIsCompactLayout(mql.matches)
-        handleChange()
-        if (mql.addEventListener) {
-            mql.addEventListener('change', handleChange)
-            return () => mql.removeEventListener('change', handleChange)
-        }
-        mql.addListener(handleChange)
-        return () => mql.removeListener(handleChange)
-    }, [])
+        setIsHistoryOpen(!isCompactLayout)
+        setIsPaletteOpen(!isCompactLayout)
+    }, [isCompactLayout])
 
     // Activate lazy thumbnails only while History tab is actually visible
     React.useEffect(() => {
-        const historyVisible = isCompactLayout
-            ? sheetStage !== 'peek' && sheetTab === 'history'
-            : isHistoryOpen && historyTab === 'history'
+        const historyVisible = isHistoryOpen && historyTab === 'history'
         setThumbnailsActive(historyVisible)
-    }, [isCompactLayout, isHistoryOpen, historyTab, sheetStage, sheetTab, setThumbnailsActive])
+    }, [isHistoryOpen, historyTab, setThumbnailsActive])
 
     // Load available materials and set default color
     React.useEffect(() => {
@@ -2172,42 +2147,28 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     }, [bumpRevision, disposeOverlaySync, initializeOperations, updateEditorGrid])
 
     const openInspectorTab = React.useCallback((tabId: string) => {
+        setHistoryTab(tabId)
+        setIsHistoryOpen(true)
         if (isCompactLayout) {
-            setSheetTab(tabId)
-            setSheetStage(prev => (prev === 'peek' ? 'half' : prev))
-        } else {
-            setHistoryTab(tabId)
-            setIsHistoryOpen(true)
+            setIsPaletteOpen(false)
         }
     }, [isCompactLayout])
 
     const closeInspector = React.useCallback(() => {
-        if (isCompactLayout) {
-            setSheetStage('peek')
-        } else {
-            setIsHistoryOpen(false)
-        }
-    }, [isCompactLayout])
+        setIsHistoryOpen(false)
+    }, [])
 
     const toggleInspectorTab = React.useCallback((tabId: string) => {
-        if (isCompactLayout) {
-            if (sheetStage !== 'peek' && sheetTab === tabId) {
-                setSheetStage('peek')
-            } else {
-                setSheetTab(tabId)
-                if (sheetStage === 'peek') {
-                    setSheetStage('half')
-                }
-            }
+        if (isHistoryOpen && historyTab === tabId) {
+            setIsHistoryOpen(false)
         } else {
-            if (isHistoryOpen && historyTab === tabId) {
-                setIsHistoryOpen(false)
-            } else {
-                setHistoryTab(tabId)
-                setIsHistoryOpen(true)
+            setHistoryTab(tabId)
+            setIsHistoryOpen(true)
+            if (isCompactLayout) {
+                setIsPaletteOpen(false)
             }
         }
-    }, [historyTab, isCompactLayout, isHistoryOpen, sheetStage, sheetTab])
+    }, [historyTab, isCompactLayout, isHistoryOpen])
 
     const selectPartByIdRef = React.useRef<(partId: string) => void>(() => undefined)
     selectPartByIdRef.current = (partId: string) => {
@@ -2279,8 +2240,8 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         onModelStateChange?.({ model, revision, modelRevision })
     }, [model, modelRevision, onModelStateChange, revision])
 
-    const isInspectorOpen = isCompactLayout ? sheetStage !== 'peek' && sheetTab !== 'parts' : isHistoryOpen
-    const activeInspectorTab = isInspectorOpen ? (isCompactLayout ? sheetTab : historyTab) : null
+    const isInspectorOpen = isHistoryOpen
+    const activeInspectorTab = isInspectorOpen ? historyTab : null
 
     const slotBridge = React.useMemo<EditorSlotBridge>(() => ({
         productId,
@@ -2410,94 +2371,38 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         return paths
     }, [graphModel, selection])
 
-    // Drawer / Sheet toggles
+    // Collapsible Sidebar Toggles
     function handleTogglePalette() {
-        if (isCompactLayout) {
-            if (sheetStage !== 'peek' && sheetTab === 'parts') {
-                setSheetStage('peek')
-            } else {
-                setSheetTab('parts')
-                if (sheetStage === 'peek') {
-                    setSheetStage('half')
-                }
+        setIsPaletteOpen(prev => {
+            const next = !prev
+            if (isCompactLayout && next) {
+                setIsHistoryOpen(false)
             }
-        } else {
-            setIsPaletteOpen(prev => !prev)
-        }
+            return next
+        })
     }
 
     function handleToggleHistory() {
-        if (isCompactLayout) {
-            if (sheetStage !== 'peek' && (sheetTab === 'history' || sheetTab === 'tree')) {
-                setSheetStage('peek')
-            } else {
-                setSheetTab('history')
-                if (sheetStage === 'peek') {
-                    setSheetStage('half')
-                }
+        setIsHistoryOpen(prev => {
+            const next = !prev
+            if (isCompactLayout && next) {
+                setIsPaletteOpen(false)
             }
-        } else {
-            setIsHistoryOpen(prev => !prev)
-        }
+            return next
+        })
     }
 
     function handleTogglePlacement(block: string) {
         if (isReadOnly) {
             return
         }
-        setActivePlacementBlock(prev => (prev === block ? undefined : block))
-        if (isCompactLayout && sheetStage === 'expanded') {
-            setSheetStage('half')
-        }
-    }
-
-    function cycleSheetStage() {
-        setSheetStage(prev => (prev === 'peek' ? 'half' : prev === 'half' ? 'expanded' : 'peek'))
-    }
-
-    function handleSheetHandlePointerDown(event: React.PointerEvent) {
-        sheetDragStartYRef.current = event.clientY
-        sheetMovedRef.current = false
-        event.currentTarget.setPointerCapture?.(event.pointerId)
-    }
-
-    function handleSheetHandlePointerMove(event: React.PointerEvent) {
-        if (sheetDragStartYRef.current === null) {
-            return
-        }
-        if (Math.abs(event.clientY - sheetDragStartYRef.current) > 8) {
-            sheetMovedRef.current = true
-        }
-    }
-
-    function handleSheetHandlePointerUp(event: React.PointerEvent) {
-        if (sheetDragStartYRef.current === null) {
-            return
-        }
-        const dy = event.clientY - sheetDragStartYRef.current
-        sheetDragStartYRef.current = null
-        if (dy < -32) {
-            setSheetStage(prev => (prev === 'peek' ? 'half' : 'expanded'))
-        } else if (dy > 32) {
-            setSheetStage(prev => (prev === 'expanded' ? 'half' : 'peek'))
-        } else if (!sheetMovedRef.current) {
-            cycleSheetStage()
-        }
-    }
-
-    function handleSheetTabClick(tabId: CompactSheetTab) {
-        if (sheetTab === tabId) {
-            if (sheetStage === 'peek') {
-                setSheetStage('half')
-            } else {
-                setSheetStage('peek')
+        setActivePlacementBlock(prev => {
+            const next = prev === block ? undefined : block
+            if (isCompactLayout && next) {
+                setIsPaletteOpen(false)
             }
-        } else {
-            setSheetTab(tabId)
-            if (sheetStage === 'peek') {
-                setSheetStage('half')
-            }
-        }
+            return next
+        })
     }
 
     const isAllowedModel = versionId === 'new' || (version && (version.modelType === 'ldr' || version.modelType === 'mpd' || version.modelType === 'ldraw-model'))
@@ -2594,8 +2499,12 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                 return
             }
         }
+        if (typeof window !== 'undefined' && window.history.length <= 1) {
+            void push(`/products/${productId}/versions`)
+            return
+        }
         void goBack()
-    }, [goBack, isReadOnly, totalPendingCount])
+    }, [goBack, isReadOnly, productId, push, totalPendingCount])
 
     if (!isAllowedModel) {
         return <LoadingView/>
@@ -2603,428 +2512,338 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
 
     const baseVersionLabel = version ? `${version.major}.${version.minor}.${version.patch}` : undefined
     const selectedLabel = selection.part?.name ? getPlainPartLabel(selection.part.name) : undefined
+    const displayLevel = Math.abs(gridHeight) < 1e-6 ? 0 : Math.round(gridHeight * 100) / 100
 
-    const activePaletteState = isCompactLayout ? sheetStage !== 'peek' && sheetTab === 'parts' : isPaletteOpen
-    const activeHistoryState = isCompactLayout
-        ? sheetStage !== 'peek' && (sheetTab === 'history' || sheetTab === 'tree')
-        : isHistoryOpen && (historyTab === 'history' || historyTab === 'tree')
-    const hasVariantsTab = resolvedHistoryTabs.some(tab => tab.id === 'variants')
-    const hasSimulationTab = resolvedHistoryTabs.some(tab => tab.id === FEM_SIMULATION_TAB_ID)
+    const topBar = (
+        <EditorToolbar
+            canUndo={canUndo}
+            canRedo={canRedo}
+            canSave={!isReadOnly}
+            pendingCount={totalPendingCount}
+            autoSaveStatus={autoSaveStatus}
+            onSave={() => {
+                setSaveError(undefined)
+                setSaveOpen(true)
+            }}
+            onUndo={() => {
+                void handleUndo()
+            }}
+            onRedo={() => {
+                void handleRedo()
+            }}
+            extraActions={resolvedToolbarActions}
+        />
+    )
+
+    const leftSidebar = (
+        <HistoryTreeDrawer
+            isOpen={isHistoryOpen}
+            docked={true}
+            activeTab={historyTab}
+            onTabChange={setHistoryTab}
+            onClose={() => setIsHistoryOpen(false)}
+            operations={operations}
+            effectiveOperationIndex={effectiveOperationIndex}
+            thumbnails={thumbnails}
+            thumbnailsGenerating={thumbnailsGenerating}
+            versions={versions}
+            versionColors={versionColors}
+            onSelectOperation={index => {
+                void handleJumpToOperation(index)
+            }}
+            graphModel={graphModel}
+            selectedGraphPaths={selectedGraphPaths}
+            onSelectGraphObject={onSelectGraphObject}
+            extraTabs={resolvedHistoryTabs}
+            branchedTimelines={branchedTimelines}
+            onRestoreBranch={id => {
+                void restoreBranchedTimeline(id)
+            }}
+            onDismissBranch={dismissBranchedTimeline}
+        />
+    )
+
+    const rightSidebar = (
+        <PartPaletteDrawer
+            isOpen={true}
+            docked={true}
+            readOnly={isReadOnly}
+            selectedPartName={selection.part?.name}
+            activePlacementBlock={activePlacementBlock}
+            availableMaterials={availableMaterials}
+            selectedMaterial={selectedMaterial}
+            onSelectColor={onColorChanged}
+            onNewPartDragStart={onNewPartDragStart}
+            onNewPartDragEnd={onNewPartDragEnd}
+            onTouchPartDragStart={onTouchPartDragStart}
+            onTouchPartDragMove={onTouchPartDragMove}
+            onTouchPartDragEnd={onTouchPartDragEnd}
+            onTogglePlacement={handleTogglePlacement}
+            onClose={() => setIsPaletteOpen(false)}
+        />
+    )
+
+    const bottomBar = (
+        <>
+            <div className='border-layout-bottom-group'>
+                <button
+                    type='button'
+                    className={`border-layout-toggle-btn${isHistoryOpen ? ' active' : ''}`}
+                    title='Toggle Steps & Model Parts drawer'
+                    aria-label='Toggle Steps & Model Parts drawer'
+                    aria-expanded={isHistoryOpen}
+                    onClick={handleToggleHistory}
+                >
+                    <HistoryIcon/>
+                    <span>Steps</span>
+                    {visibleOpsCount > 0 && (
+                        <span className='editor-tab-badge'>{visibleOpsCount}</span>
+                    )}
+                </button>
+            </div>
+
+            <div className='border-layout-bottom-group editor-grid-group'>
+                <span className='editor-grid-readout' title={`Insertion grid level: ${displayLevel}`}>
+                    <span className='editor-grid-label'>Level</span>
+                    <strong>{displayLevel}</strong>
+                </span>
+                <button
+                    type='button'
+                    className='button fill white editor-icon-btn'
+                    title='Move insertion grid upwards'
+                    aria-label='Move insertion grid upwards'
+                    onClick={() => setGridHeight(prev => prev + 1)}
+                >
+                    <GridUpIcon/>
+                </button>
+                <button
+                    type='button'
+                    className='button fill white editor-icon-btn'
+                    title='Move insertion grid downwards'
+                    aria-label='Move insertion grid downwards'
+                    onClick={() => setGridHeight(prev => prev - 1)}
+                >
+                    <GridDownIcon/>
+                </button>
+                <button
+                    type='button'
+                    className='button fill white editor-icon-btn'
+                    title='Snap grid to highest part'
+                    aria-label='Snap grid to highest part'
+                    onClick={() => jumpGrid(true)}
+                >
+                    <JumpUpIcon/>
+                </button>
+                <button
+                    type='button'
+                    className='button fill white editor-icon-btn'
+                    title='Snap grid to lowest part'
+                    aria-label='Snap grid to lowest part'
+                    onClick={() => jumpGrid(false)}
+                >
+                    <JumpDownIcon/>
+                </button>
+                <button
+                    type='button'
+                    className='button fill white editor-icon-btn'
+                    title='Fit model to view'
+                    aria-label='Reset camera'
+                    onClick={() => viewRef.current?.resetCamera()}
+                >
+                    <ResetCameraIcon/>
+                </button>
+                {activePlacementBlock && (
+                    <div className='editor-placement-pill'>
+                        <PlacementIcon/>
+                        <span>Place {getPlainPartLabel(activePlacementBlock)}</span>
+                        <button
+                            type='button'
+                            className='editor-pill-close'
+                            title='Cancel placement mode (Esc)'
+                            aria-label='Cancel placement mode'
+                            onClick={() => setActivePlacementBlock(undefined)}
+                        >
+                            <CloseIcon/>
+                        </button>
+                    </div>
+                )}
+            </div>
+
+            <div className='border-layout-bottom-group'>
+                <button
+                    type='button'
+                    className={`border-layout-toggle-btn${isPaletteOpen ? ' active' : ''}`}
+                    title='Toggle Bricks & Parts drawer'
+                    aria-label='Toggle Bricks & Parts drawer'
+                    aria-expanded={isPaletteOpen}
+                    onClick={handleTogglePalette}
+                >
+                    <PartIcon/>
+                    <span>Bricks</span>
+                </button>
+            </div>
+        </>
+    )
+
+    const overlay = (
+        <EditorSaveModal
+            isOpen={saveOpen}
+            description={description}
+            bump={bump}
+            nextSemVer={nextSemVer}
+            baseVersionLabel={baseVersionLabel}
+            pendingOperationsCount={totalPendingCount}
+            isSaving={isSaving}
+            errorMessage={saveError}
+            onDescriptionChange={setDescription}
+            onBumpChange={setBump}
+            onConfirmSave={handleConfirmSave}
+            onCancel={() => setSaveOpen(false)}
+        />
+    )
 
     return (
-        <main className='view product-version-editor' onKeyDown={onKeyDown}>
-            <div className={`editor-workbench ${isCompactLayout ? `compact sheet-${sheetStage}` : 'desktop'}`}>
-                <nav className='editor-landscape-rail' aria-label='Quick editor tools'>
-                    <button
-                        type='button'
-                        className='editor-rail-btn'
-                        title='Leave editor'
-                        onClick={handleAbort}
-                    >
-                        <BackIcon/>
-                        <span>Back</span>
-                    </button>
-                    <button
-                        type='button'
-                        className={`editor-rail-btn ${activePaletteState ? 'active' : ''}`}
-                        title='Toggle bricks palette'
-                        aria-pressed={activePaletteState}
-                        onClick={handleTogglePalette}
-                    >
-                        <PartIcon/>
-                        <span>Bricks</span>
-                    </button>
-                    <button
-                        type='button'
-                        className={`editor-rail-btn ${activeHistoryState ? 'active' : ''}`}
-                        title='Toggle steps & parts'
-                        aria-pressed={activeHistoryState}
-                        onClick={handleToggleHistory}
-                    >
-                        <HistoryIcon/>
-                        <span>Steps</span>
-                    </button>
-                    {hasVariantsTab && (
-                        <button
-                            type='button'
-                            className={`editor-rail-btn ${activeInspectorTab === 'variants' ? 'active' : ''}`}
-                            title='Mix & Match Variants'
-                            aria-pressed={activeInspectorTab === 'variants'}
-                            onClick={() => toggleInspectorTab('variants')}
-                        >
-                            <VariantsIcon/>
-                            <span>Variants</span>
-                        </button>
-                    )}
-                    {hasSimulationTab && (
-                        <button
-                            type='button'
-                            className={`editor-rail-btn ${activeInspectorTab === FEM_SIMULATION_TAB_ID ? 'active' : ''}`}
-                            title='Will it hold? Strength test'
-                            aria-pressed={activeInspectorTab === FEM_SIMULATION_TAB_ID}
-                            onClick={() => toggleInspectorTab(FEM_SIMULATION_TAB_ID)}
-                        >
-                            <StabilityTestIcon/>
-                            <span>Test</span>
-                        </button>
-                    )}
-                    <button
-                        type='button'
-                        className='editor-rail-btn rail-save'
-                        title={isReadOnly ? 'Sign in with edit permission to save' : 'Save build snapshot'}
-                        disabled={isReadOnly}
-                        onClick={() => {
-                            setSaveError(undefined)
-                            setSaveOpen(true)
-                        }}
-                    >
-                        <SaveIcon/>
-                        <span>Save</span>
-                    </button>
-                </nav>
-
-                <EditorToolbar
-                    canUndo={canUndo}
-                    canRedo={canRedo}
-                    canSave={!isReadOnly}
-                    gridHeight={gridHeight}
-                    pendingCount={totalPendingCount}
-                    autoSaveStatus={autoSaveStatus}
-                    activePlacementBlock={activePlacementBlock}
-                    isPaletteOpen={activePaletteState}
-                    isHistoryOpen={activeHistoryState}
-                    onSave={() => {
-                        setSaveError(undefined)
-                        setSaveOpen(true)
-                    }}
-                    onAbort={handleAbort}
-                    onUndo={() => {
-                        void handleUndo()
-                    }}
-                    onRedo={() => {
-                        void handleRedo()
-                    }}
-                    onGridStepUp={() => setGridHeight(prev => prev + 1)}
-                    onGridStepDown={() => setGridHeight(prev => prev - 1)}
-                    onJumpGridUp={() => jumpGrid(true)}
-                    onJumpGridDown={() => jumpGrid(false)}
-                    onResetCamera={() => viewRef.current?.resetCamera()}
-                    onTogglePalette={handleTogglePalette}
-                    onToggleHistory={handleToggleHistory}
-                    onCancelPlacement={() => setActivePlacementBlock(undefined)}
-                    extraActions={resolvedToolbarActions}
-                />
-
-                <div className='editor-stage-area'>
-                    {isReadOnly && (
-                        <div className='editor-auth-banner' role='status'>
-                            {!contextUser ? (
-                                <>
-                                    <span>Read-only preview — Sign in to edit parts, colors, and save changes.</span>
-                                    <NavLink
-                                        to='/auth/email'
-                                        className='button fill green editor-auth-cta'
-                                        onClick={() => sessionStorage.setItem('authReturnTo', `${location.pathname}${location.search}`)}
-                                    >
-                                        Sign in to edit
-                                    </NavLink>
-                                </>
-                            ) : (
-                                <span>Read-only preview — Manager or engineer membership is required to edit this product.</span>
-                            )}
-                        </div>
-                    )}
-                    {!isReadOnly && draftRecord && (
-                        <div className='editor-draft-banner' role='status'>
-                            <span>
-                                Unsaved local draft found ({draftRecord.pendingCount} change{draftRecord.pendingCount === 1 ? '' : 's'}).
-                            </span>
-                            <div className='editor-draft-actions'>
-                                <button
-                                    type='button'
-                                    className='button fill blue editor-draft-btn'
-                                    onClick={() => {
-                                        void handleRestoreDraft()
-                                    }}
-                                >
-                                    Restore Draft
-                                </button>
-                                <button
-                                    type='button'
-                                    className='button stroke gray editor-draft-btn'
-                                    onClick={handleDismissDraft}
-                                >
-                                    Dismiss
-                                </button>
-                            </div>
-                        </div>
-                    )}
-                    <div className='model editor-stage'>
-                        {slotBundle?.stageStatusPill}
-                        {model && (
-                            <ModelView3D
-                                ref={viewRef}
-                                model={model}
-                                update={cameraResetKey}
-                                highlighted={slotBundle?.highlightedPaths}
-                                marked={slotBundle?.markedPaths}
-                                placementActive={Boolean(activePlacementBlock)}
-                                onPlacementTap={onPlacementTap}
-                                onMouseOver={onMouseOver}
-                                onMouseOut={onMouseOut}
-                                onClick={onClick}
-                                onKeyDown={onKeyDown}
-                                onPartDragStart={onPartDragStart}
-                                onPartDrag={onPartDrag}
-                                onPartDrop={onPartDrop}
-                                onPartDropLeave={onPartDragLeave}
-                                onAxisDragStart={onAxisDragStart}
-                                onAxisDrag={onAxisDrag}
-                                onAxisDrop={onAxisDrop}
-                                onNewPartDrop={onNewPartDrop}
-                                onNewPartDrag={onNewPartDrag}
-                                onNewPartDragEnter={onNewPartDragEnter}
-                                onNewPartDragLeave={onPartDragLeave}
-                            />
-                        )}
-
-                        {loaded !== undefined && total !== undefined && loaded !== total && (
-                            <div className='progress'>
-                                <div className='bar' style={{ width: `${Math.floor((loaded / Math.max(total, 1)) * 100)}%` }}/>
-                                <div className='text'>{loaded} / {total}</div>
-                            </div>
-                        )}
-
-                        {loadError && (
-                            <div className='editor-load-error' role='alert'>
-                                <ConflictIcon/>
-                                <span>{loadError}</span>
-                                <button
-                                    type='button'
-                                    className='editor-load-error-dismiss'
-                                    aria-label='Dismiss error'
-                                    onClick={() => {
-                                        partErrorRef.current = false
-                                        setLoadError(undefined)
-                                    }}
-                                >
-                                    <CloseIcon/>
-                                </button>
-                            </div>
-                        )}
-
-                        {!isDraggingNewPart && (
-                            <ContextualSelectionBar
-                                selectedCount={selection.parts.length}
-                                selectedPartLabel={selectedLabel}
-                                availableMaterials={availableMaterials}
-                                selectedMaterial={selectedMaterial}
-                                onSelectColor={onColorChanged}
-                                onDuplicate={duplicateSelection}
-                                onDelete={deleteParts}
-                                onClearSelection={unselect}
-                                extraActions={resolvedSelectionActions}
-                            />
-                        )}
-
-                        {!isCompactLayout && (
+        <BorderLayout
+            className='product-version-editor'
+            topClassName='editor-toolbar'
+            bottomClassName='editor-bottom-bar'
+            topAriaLabel='Model editor toolbar'
+            bottomAriaLabel='Model editor bottom toolbar'
+            leftAriaLabel='Steps and model parts sidebar'
+            rightAriaLabel='Bricks palette sidebar'
+            centerAriaLabel='3D model editor viewport'
+            closeTitle='Leave editor'
+            closeAriaLabel='Leave editor'
+            isCompact={isCompactLayout}
+            leftOpen={isHistoryOpen}
+            rightOpen={isPaletteOpen}
+            rightPassthrough={isDraggingNewPart}
+            onBackdropClick={() => {
+                setIsHistoryOpen(false)
+                setIsPaletteOpen(false)
+            }}
+            onClose={handleAbort}
+            onKeyDown={onKeyDown}
+            topBar={topBar}
+            leftSidebar={leftSidebar}
+            rightSidebar={rightSidebar}
+            bottomBar={bottomBar}
+            overlay={overlay}
+        >
+            <div className='editor-stage-area'>
+                {isReadOnly && (
+                    <div className='editor-auth-banner' role='status'>
+                        {!contextUser ? (
                             <>
-                                <HistoryTreeDrawer
-                                    isOpen={isHistoryOpen}
-                                    activeTab={historyTab}
-                                    onTabChange={setHistoryTab}
-                                    onClose={() => setIsHistoryOpen(false)}
-                                    operations={operations}
-                                    effectiveOperationIndex={effectiveOperationIndex}
-                                    thumbnails={thumbnails}
-                                    thumbnailsGenerating={thumbnailsGenerating}
-                                    versions={versions}
-                                    versionColors={versionColors}
-                                    onSelectOperation={index => {
-                                        void handleJumpToOperation(index)
-                                    }}
-                                    graphModel={graphModel}
-                                    selectedGraphPaths={selectedGraphPaths}
-                                    onSelectGraphObject={onSelectGraphObject}
-                                    extraTabs={resolvedHistoryTabs}
-                                    branchedTimelines={branchedTimelines}
-                                    onRestoreBranch={id => {
-                                        void restoreBranchedTimeline(id)
-                                    }}
-                                    onDismissBranch={dismissBranchedTimeline}
-                                />
-
-                                <PartPaletteDrawer
-                                    isOpen={isPaletteOpen}
-                                    readOnly={isReadOnly}
-                                    selectedPartName={selection.part?.name}
-                                    activePlacementBlock={activePlacementBlock}
-                                    availableMaterials={availableMaterials}
-                                    selectedMaterial={selectedMaterial}
-                                    onSelectColor={onColorChanged}
-                                    onNewPartDragStart={onNewPartDragStart}
-                                    onNewPartDragEnd={onNewPartDragEnd}
-                                    onTouchPartDragStart={onTouchPartDragStart}
-                                    onTouchPartDragMove={onTouchPartDragMove}
-                                    onTouchPartDragEnd={onTouchPartDragEnd}
-                                    onTogglePlacement={handleTogglePlacement}
-                                    onClose={() => setIsPaletteOpen(false)}
-                                />
-                            </>
-                        )}
-
-                        {isCompactLayout && (
-                            <section className={`editor-bottom-sheet stage-${sheetStage}`} aria-label='Editor workspace panels'>
-                                <div
-                                    className='editor-sheet-handle'
-                                    role='button'
-                                    tabIndex={0}
-                                    aria-label={`Resize panel (current: ${sheetStage})`}
-                                    onPointerDown={handleSheetHandlePointerDown}
-                                    onPointerMove={handleSheetHandlePointerMove}
-                                    onPointerUp={handleSheetHandlePointerUp}
-                                    onKeyDown={event => {
-                                        if (event.key === 'Enter' || event.key === ' ') {
-                                            event.preventDefault()
-                                            cycleSheetStage()
-                                        }
-                                    }}
+                                <span>Read-only preview — Sign in to edit parts, colors, and save changes.</span>
+                                <NavLink
+                                    to='/auth/email'
+                                    className='button fill green editor-auth-cta'
+                                    onClick={() => sessionStorage.setItem('authReturnTo', `${location.pathname}${location.search}`)}
                                 >
-                                    <span className='editor-sheet-pill' aria-hidden='true'/>
-                                </div>
-
-                                <div className='editor-sheet-bar'>
-                                    <div className='editor-sheet-tabs' role='tablist' aria-label='Mobile workbench tabs'>
-                                        <button
-                                            type='button'
-                                            role='tab'
-                                            aria-selected={sheetStage !== 'peek' && sheetTab === 'parts'}
-                                            className={`editor-sheet-tab ${sheetStage !== 'peek' && sheetTab === 'parts' ? 'active' : ''}`}
-                                            onClick={() => handleSheetTabClick('parts')}
-                                        >
-                                            <PartIcon/>
-                                            <span>Parts</span>
-                                        </button>
-                                        <button
-                                            type='button'
-                                            role='tab'
-                                            aria-selected={sheetStage !== 'peek' && sheetTab === 'history'}
-                                            className={`editor-sheet-tab ${sheetStage !== 'peek' && sheetTab === 'history' ? 'active' : ''}`}
-                                            onClick={() => handleSheetTabClick('history')}
-                                        >
-                                            <HistoryIcon/>
-                                            <span>History</span>
-                                            {visibleOpsCount > 0 && (
-                                                <span className='editor-tab-badge'>{visibleOpsCount}</span>
-                                            )}
-                                        </button>
-                                        <button
-                                            type='button'
-                                            role='tab'
-                                            aria-selected={sheetStage !== 'peek' && sheetTab === 'tree'}
-                                            className={`editor-sheet-tab ${sheetStage !== 'peek' && sheetTab === 'tree' ? 'active' : ''}`}
-                                            onClick={() => handleSheetTabClick('tree')}
-                                        >
-                                            <TreeIcon/>
-                                            <span>Tree</span>
-                                        </button>
-                                        {resolvedHistoryTabs.map(tab => (
-                                            <button
-                                                key={tab.id}
-                                                type='button'
-                                                role='tab'
-                                                aria-selected={sheetStage !== 'peek' && sheetTab === tab.id}
-                                                className={`editor-sheet-tab ${sheetStage !== 'peek' && sheetTab === tab.id ? 'active' : ''}`}
-                                                onClick={() => handleSheetTabClick(tab.id)}
-                                            >
-                                                {tab.icon}
-                                                <span>{tab.label}</span>
-                                                {tab.badge !== undefined && (
-                                                    <span className='editor-tab-badge'>{tab.badge}</span>
-                                                )}
-                                            </button>
-                                        ))}
-                                    </div>
-
-                                    <button
-                                        type='button'
-                                        className='editor-sheet-stage-btn'
-                                        title={sheetStage === 'expanded' ? 'Collapse sheet' : 'Expand sheet'}
-                                        aria-label={sheetStage === 'expanded' ? 'Collapse sheet' : 'Expand sheet'}
-                                        onClick={cycleSheetStage}
-                                    >
-                                        {sheetStage === 'expanded' ? <ChevronDownIcon/> : <ChevronUpIcon/>}
-                                    </button>
-                                </div>
-
-                                {sheetStage !== 'peek' && (
-                                    <div className='editor-sheet-content'>
-                                        {sheetTab === 'parts' ? (
-                                            <PartPaletteDrawer
-                                                isOpen={true}
-                                                readOnly={isReadOnly}
-                                                embeddedInSheet={true}
-                                                selectedPartName={selection.part?.name}
-                                                activePlacementBlock={activePlacementBlock}
-                                                availableMaterials={availableMaterials}
-                                                selectedMaterial={selectedMaterial}
-                                                onSelectColor={onColorChanged}
-                                                onNewPartDragStart={onNewPartDragStart}
-                                                onNewPartDragEnd={onNewPartDragEnd}
-                                                onTouchPartDragStart={onTouchPartDragStart}
-                                                onTouchPartDragMove={onTouchPartDragMove}
-                                                onTouchPartDragEnd={onTouchPartDragEnd}
-                                                onTogglePlacement={handleTogglePlacement}
-                                            />
-                                        ) : (
-                                            <HistoryTreeDrawer
-                                                isOpen={true}
-                                                embeddedInSheet={true}
-                                                activeTab={sheetTab}
-                                                onTabChange={setSheetTab}
-                                                operations={operations}
-                                                effectiveOperationIndex={effectiveOperationIndex}
-                                                thumbnails={thumbnails}
-                                                thumbnailsGenerating={thumbnailsGenerating}
-                                                versions={versions}
-                                                versionColors={versionColors}
-                                                onSelectOperation={index => {
-                                                    void handleJumpToOperation(index)
-                                                }}
-                                                graphModel={graphModel}
-                                                selectedGraphPaths={selectedGraphPaths}
-                                                onSelectGraphObject={onSelectGraphObject}
-                                                extraTabs={resolvedHistoryTabs}
-                                                branchedTimelines={branchedTimelines}
-                                                onRestoreBranch={id => {
-                                                    void restoreBranchedTimeline(id)
-                                                }}
-                                                onDismissBranch={dismissBranchedTimeline}
-                                            />
-                                        )}
-                                    </div>
-                                )}
-                            </section>
+                                    Sign in to edit
+                                </NavLink>
+                            </>
+                        ) : (
+                            <span>Read-only preview — Manager or engineer membership is required to edit this product.</span>
                         )}
                     </div>
-                </div>
+                )}
+                {!isReadOnly && draftRecord && (
+                    <div className='editor-draft-banner' role='status'>
+                        <span>
+                            Unsaved local draft found ({draftRecord.pendingCount} change{draftRecord.pendingCount === 1 ? '' : 's'}).
+                        </span>
+                        <div className='editor-draft-actions'>
+                            <button
+                                type='button'
+                                className='button fill blue editor-draft-btn'
+                                onClick={() => {
+                                    void handleRestoreDraft()
+                                }}
+                            >
+                                Restore Draft
+                            </button>
+                            <button
+                                type='button'
+                                className='button stroke gray editor-draft-btn'
+                                onClick={handleDismissDraft}
+                            >
+                                Dismiss
+                            </button>
+                        </div>
+                    </div>
+                )}
+                <div className='model editor-stage'>
+                    {slotBundle?.stageStatusPill}
+                    {model && (
+                        <ModelView3D
+                            ref={viewRef}
+                            model={model}
+                            update={cameraResetKey}
+                            highlighted={slotBundle?.highlightedPaths}
+                            marked={slotBundle?.markedPaths}
+                            placementActive={Boolean(activePlacementBlock)}
+                            onPlacementTap={onPlacementTap}
+                            onMouseOver={onMouseOver}
+                            onMouseOut={onMouseOut}
+                            onClick={onClick}
+                            onKeyDown={onKeyDown}
+                            onPartDragStart={onPartDragStart}
+                            onPartDrag={onPartDrag}
+                            onPartDrop={onPartDrop}
+                            onPartDropLeave={onPartDragLeave}
+                            onAxisDragStart={onAxisDragStart}
+                            onAxisDrag={onAxisDrag}
+                            onAxisDrop={onAxisDrop}
+                            onNewPartDrop={onNewPartDrop}
+                            onNewPartDrag={onNewPartDrag}
+                            onNewPartDragEnter={onNewPartDragEnter}
+                            onNewPartDragLeave={onPartDragLeave}
+                        />
+                    )}
 
-                <EditorSaveModal
-                    isOpen={saveOpen}
-                    description={description}
-                    bump={bump}
-                    nextSemVer={nextSemVer}
-                    baseVersionLabel={baseVersionLabel}
-                    pendingOperationsCount={totalPendingCount}
-                    isSaving={isSaving}
-                    errorMessage={saveError}
-                    onDescriptionChange={setDescription}
-                    onBumpChange={setBump}
-                    onConfirmSave={handleConfirmSave}
-                    onCancel={() => setSaveOpen(false)}
-                />
+                    {loaded !== undefined && total !== undefined && loaded !== total && (
+                        <div className='progress'>
+                            <div className='bar' style={{ width: `${Math.floor((loaded / Math.max(total, 1)) * 100)}%` }}/>
+                            <div className='text'>{loaded} / {total}</div>
+                        </div>
+                    )}
+
+                    {loadError && (
+                        <div className='editor-load-error' role='alert'>
+                            <ConflictIcon/>
+                            <span>{loadError}</span>
+                            <button
+                                type='button'
+                                className='editor-load-error-dismiss'
+                                aria-label='Dismiss error'
+                                onClick={() => {
+                                    partErrorRef.current = false
+                                    setLoadError(undefined)
+                                }}
+                            >
+                                <CloseIcon/>
+                            </button>
+                        </div>
+                    )}
+
+                    {!isDraggingNewPart && (
+                        <ContextualSelectionBar
+                            selectedCount={selection.parts.length}
+                            selectedPartLabel={selectedLabel}
+                            availableMaterials={availableMaterials}
+                            selectedMaterial={selectedMaterial}
+                            onSelectColor={onColorChanged}
+                            onDuplicate={duplicateSelection}
+                            onDelete={deleteParts}
+                            onClearSelection={unselect}
+                            extraActions={resolvedSelectionActions}
+                        />
+                    )}
+                </div>
             </div>
-        </main>
+        </BorderLayout>
     )
 }
 

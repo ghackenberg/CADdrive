@@ -1,6 +1,7 @@
 import * as React from 'react'
-import { Redirect, Route, Switch } from 'react-router'
+import { Redirect, Route, Switch, useLocation } from 'react-router'
 
+import { isFullscreenWorkbenchPath } from '../layout/BorderLayout'
 import { ProductHeader } from '../snippets/ProductHeader'
 import { ProductVersionEditorWithUvr } from '../uvr/ProductVersionEditorWithUvr'
 import { ProductVersionWithUvr } from '../uvr/UvrVersionSlots'
@@ -15,15 +16,17 @@ import { ProductMilestoneIssueCommentView } from '../views/ProductMilestoneIssue
 import { ProductMilestoneIssueSettingView } from '../views/ProductMilestoneIssueSetting'
 import { ProductMilestoneSettingView } from '../views/ProductMilestoneSetting'
 import { ProductSettingView } from '../views/ProductSetting'
+import { ProductVersionCompareView } from '../views/ProductVersionCompare'
 import { ProductVersionMergeView } from '../views/ProductVersionMerge'
 import { ProductVersionSettingView } from '../views/ProductVersionSetting'
 import { ProductVersionVariantView } from '../views/ProductVersionVariant'
 
 const ProductRouter = () => {
+    const { pathname } = useLocation()
     // TODO Include version 3D visualization and milestone chart visualization here. Switch based on context.
     return (
         <>
-            <ProductHeader/>
+            {!isFullscreenWorkbenchPath(pathname) && <ProductHeader/>}
             <Switch>
                 <Route path="/products/:productId/settings" component={ProductSettingView}/>
 
@@ -44,6 +47,7 @@ const ProductRouter = () => {
                 <Route path="/products/:productId/issues" component={ProductIssueView}/>
 
                 <Route path="/products/:productId/versions/:versionId/merge" component={ProductVersionMergeView}/>
+                <Route path="/products/:productId/versions/:versionId/compare" component={ProductVersionCompareView}/>
                 <Route path="/products/:productId/versions/:versionId/variants" component={ProductVersionVariantView}/>
                 <Route path="/products/:productId/versions/:versionId/editor" component={ProductVersionEditorWithUvr}/>
                 <Route path="/products/:productId/versions/:versionId/settings" component={ProductVersionSettingView}/>

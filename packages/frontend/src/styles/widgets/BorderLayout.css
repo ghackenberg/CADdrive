@@ -1,0 +1,315 @@
+/* Shared Fullscreen 5-Region BorderLayout (Top Toolbar + Close, Left Sidebar, Center Viewport, Right Sidebar, Bottom Toolbar) */
+
+main.view.border-layout {
+    position: relative;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    background: #eef1f5;
+}
+
+main.view.border-layout > div,
+main.view.border-layout > div:nth-child(1),
+main.view.border-layout > div:nth-child(2),
+main.view.border-layout > .border-layout-middle {
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+}
+
+/* Region 1: Top Toolbar with pinned far-right Close button */
+
+main.view.border-layout > header.border-layout-top {
+    position: relative;
+    z-index: 28;
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    width: 100%;
+    min-width: 0;
+    min-height: 3rem;
+    padding: var(--space-sm) var(--space-lg);
+    box-sizing: border-box;
+    background: rgba(255, 255, 255, 0.98);
+    border-bottom: 1px solid #d7dce2;
+}
+
+main.view.border-layout .border-layout-top-content {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+}
+
+main.view.border-layout .border-layout-close-btn {
+    flex: 0 0 auto;
+    margin-left: auto;
+    align-self: center;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+    padding: var(--space-sm);
+    border: 1px solid #cbd5e1;
+    border-radius: var(--radius-sm);
+    background: #ffffff;
+    color: #334155;
+    cursor: pointer;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    box-sizing: border-box;
+}
+
+main.view.border-layout .border-layout-close-btn:hover {
+    background: #fee2e2;
+    border-color: #fca5a5;
+    color: #b91c1c;
+}
+
+main.view.border-layout .border-layout-close-btn svg.editor-icon {
+    width: 1.15rem;
+    height: 1.15rem;
+    flex: 0 0 auto;
+}
+
+/* Region 2-4: Middle Row (Left Sidebar, Center Viewport, Right Sidebar) */
+
+main.view.border-layout > .border-layout-middle {
+    position: relative;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: row;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+}
+
+main.view.border-layout > .border-layout-middle > section.border-layout-center {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+main.view.border-layout > .border-layout-middle > aside.border-layout-sidebar {
+    position: relative;
+    flex: 0 0 clamp(17.5rem, 23vw, 24rem);
+    width: clamp(17.5rem, 23vw, 24rem);
+    max-width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: #ffffff;
+    z-index: 16;
+    box-sizing: border-box;
+}
+
+main.view.border-layout > .border-layout-middle > aside.border-layout-left {
+    border-right: 1px solid #d7dce2;
+}
+
+main.view.border-layout > .border-layout-middle > aside.border-layout-right {
+    border-left: 1px solid #d7dce2;
+}
+
+main.view.border-layout > .border-layout-middle > aside.border-layout-sidebar.open {
+    overflow: visible;
+}
+
+main.view.border-layout > .border-layout-middle > aside.border-layout-sidebar.collapsed {
+    flex: 0 0 0;
+    width: 0;
+    min-width: 0;
+    border-width: 0;
+    overflow: hidden;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+main.view.border-layout .border-layout-sidebar-inner {
+    flex: 1 1 auto;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: visible;
+}
+
+main.view.border-layout .border-layout-backdrop {
+    display: none;
+}
+
+/* Region 5: Bottom Toolbar */
+
+main.view.border-layout > footer.border-layout-bottom {
+    position: relative;
+    z-index: 28;
+    flex: 0 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    width: 100%;
+    min-width: 0;
+    min-height: 2.75rem;
+    padding: var(--space-sm) var(--space-lg);
+    box-sizing: border-box;
+    background: rgba(255, 255, 255, 0.98);
+    border-top: 1px solid #d7dce2;
+}
+
+main.view.border-layout .border-layout-bottom-group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    min-width: 0;
+    max-width: 100%;
+}
+
+main.view.border-layout .border-layout-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-sm);
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+    padding: var(--space-sm) var(--space-lg);
+    border: 1px solid #cbd5e1;
+    border-radius: var(--radius-sm);
+    background: #ffffff;
+    color: #1e293b;
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+    white-space: nowrap;
+    box-sizing: border-box;
+}
+
+main.view.border-layout .border-layout-toggle-btn:hover:not(:disabled) {
+    background: #f1f5f9;
+    border-color: #94a3b8;
+}
+
+main.view.border-layout .border-layout-toggle-btn.active,
+main.view.border-layout .border-layout-toggle-btn.active:focus-visible {
+    background: #2563eb;
+    border-color: #1d4ed8;
+    color: #ffffff;
+}
+
+main.view.border-layout .border-layout-toggle-btn.active:hover:not(:disabled) {
+    background: #1d4ed8;
+    border-color: #1e40af;
+    color: #ffffff;
+}
+
+main.view.border-layout .border-layout-toggle-btn svg.editor-icon {
+    width: 1rem;
+    height: 1rem;
+    flex: 0 0 auto;
+}
+
+/* Tablet / Mobile / Short Landscape: Collapsible Overlay Sidebars & Wrapping Zero-Overflow Toolbars */
+
+@media screen and (max-width: 1023px), screen and (max-height: 500px) and (orientation: landscape) {
+    main.view.border-layout > header.border-layout-top,
+    main.view.border-layout > footer.border-layout-bottom {
+        padding: var(--space-sm);
+        gap: var(--space-sm);
+    }
+
+    main.view.border-layout .border-layout-close-btn,
+    main.view.border-layout .border-layout-toggle-btn {
+        min-width: 44px;
+        min-height: 44px;
+    }
+
+    main.view.border-layout > .border-layout-middle > aside.border-layout-sidebar {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        z-index: 25;
+        flex: none;
+        width: min(22rem, 86vw);
+        max-width: 100%;
+        height: 100%;
+        box-shadow: 0 0.5rem 1.75rem rgba(15, 23, 42, 0.24);
+    }
+
+    main.view.border-layout > .border-layout-middle > aside.border-layout-left {
+        left: 0;
+    }
+
+    main.view.border-layout > .border-layout-middle > aside.border-layout-right {
+        right: 0;
+    }
+
+    main.view.border-layout > .border-layout-middle > aside.border-layout-sidebar.collapsed {
+        width: 0;
+        min-width: 0;
+        border-width: 0;
+        overflow: hidden;
+        visibility: hidden;
+        pointer-events: none;
+        box-shadow: none;
+    }
+
+    main.view.border-layout > .border-layout-middle > aside.border-layout-right.open.passthrough {
+        opacity: 0.1;
+        pointer-events: none;
+    }
+
+    main.view.border-layout .border-layout-backdrop {
+        display: block;
+        position: absolute;
+        inset: 0;
+        z-index: 20;
+        background: rgba(15, 23, 42, 0.35);
+    }
+
+    main.view.border-layout .border-layout-backdrop.passthrough {
+        opacity: 0.1;
+        pointer-events: none;
+    }
+}
+
+@media screen and (max-width: 639px) {
+    main.view.border-layout .border-layout-toggle-btn {
+        padding: var(--space-sm);
+    }
+}
+
+@media screen and (max-height: 500px) and (orientation: landscape) {
+    main.view.border-layout > header.border-layout-top,
+    main.view.border-layout > footer.border-layout-bottom {
+        min-height: 2.5rem;
+    }
+
+    main.view.border-layout > .border-layout-middle > aside.border-layout-sidebar {
+        width: min(20rem, 62vw);
+    }
+
+    main.view.border-layout .border-layout-toggle-btn {
+        padding: var(--space-sm);
+    }
+}

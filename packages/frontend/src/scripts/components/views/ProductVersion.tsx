@@ -421,19 +421,19 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
         if (orderedVersions.length < 2) {
             return
         }
-        if (stageMode.kind === 'compare') {
-            setStageMode({ kind: 'view' })
+        const versionA = version || activeVersion || orderedVersions[0]
+        if (!versionA) {
             return
         }
-        const target = version || activeVersion || orderedVersions[0]
-        if (!target) {
+        const basePartner = (versionA.baseVersionIds || [])
+            .map(id => orderedVersions.find(v => v.versionId === id))
+            .find((v): v is VersionRead => Boolean(v && v.versionId !== versionA.versionId))
+        const versionB = basePartner || orderedVersions.find(v => v.versionId !== versionA.versionId)
+        if (!versionB) {
             return
         }
-        setContextVersion(target)
-        setStageMode({ kind: 'compare', ids: [target.versionId] })
-        if (hash === '#model' && isMobilePortraitViewport()) {
-            void push(modelListUrl)
-        }
+        setContextVersion(versionA)
+        void push(`/products/${productId}/versions/${versionA.versionId}+${versionB.versionId}/compare`)
     }
 
     function handleToggleMerge(version?: VersionRead) {

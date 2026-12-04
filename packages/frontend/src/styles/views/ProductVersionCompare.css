@@ -1,0 +1,421 @@
+/* Fullscreen BorderLayout styles for ProductVersionCompareView */
+
+main.view.product-version-compare .compare-toolbar-meta,
+main.view.product-version-compare .compare-toolbar-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    min-width: 0;
+}
+
+main.view.product-version-compare .compare-toolbar-title {
+    font-size: var(--font-size-md);
+    font-weight: 700;
+    color: #0f172a;
+    white-space: nowrap;
+}
+
+main.view.product-version-compare .compare-toolbar-vs {
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    color: #64748b;
+}
+
+main.view.product-version-compare .compare-toolbar-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-sm);
+    min-height: 2.25rem;
+    padding: var(--space-sm) var(--space-lg);
+    border: 1px solid #cbd5e1;
+    border-radius: var(--radius-sm);
+    background: #ffffff;
+    color: #1e293b;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    box-sizing: border-box;
+}
+
+main.view.product-version-compare .compare-toolbar-btn:hover {
+    background: #f1f5f9;
+    border-color: #94a3b8;
+}
+
+main.view.product-version-compare .compare-toolbar-btn svg.editor-icon {
+    width: 1rem;
+    height: 1rem;
+    flex: 0 0 auto;
+}
+
+/* Viewport + Full-Bleed Split Slider Stage */
+
+main.view.product-version-compare .compare-viewport {
+    position: relative;
+    flex: 1 1 auto;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    background: #ffffff;
+}
+
+main.view.product-version-compare .compare-viewport div.widget.version_view_3d,
+main.view.product-version-compare .compare-viewport div.widget.file_view_3d {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+main.view.product-version-compare .version-split-stage {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 4;
+}
+
+main.view.product-version-compare .version-split-divider {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2.75rem;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: auto;
+    cursor: ew-resize;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+main.view.product-version-compare .version-split-divider::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 2px;
+    background: rgba(37, 99, 235, 0.92);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.8);
+    pointer-events: none;
+}
+
+main.view.product-version-compare .version-split-divider:focus-visible {
+    outline: none;
+}
+
+main.view.product-version-compare .version-split-handle {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    min-width: 44px;
+    min-height: 44px;
+    border-radius: var(--radius-pill);
+    background: #2563eb;
+    border: 2px solid #ffffff;
+    color: #ffffff;
+    font-size: var(--font-size-md);
+    font-weight: 800;
+    line-height: 1;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.28);
+    pointer-events: none;
+}
+
+main.view.product-version-compare .version-split-divider:focus-visible .version-split-handle,
+main.view.product-version-compare .version-split-divider.dragging .version-split-handle {
+    background: #1d4ed8;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.35), 0 4px 12px rgba(15, 23, 42, 0.3);
+}
+
+/* Sidebars (Left: Models, Right: Details + ModelGraph) */
+
+main.view.product-version-compare .compare-sidebar-panel {
+    flex: 1 1 auto;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+main.view.product-version-compare .compare-sidebar-header {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-lg);
+    border-bottom: 1px solid #e2e8f0;
+    background: #f8fafc;
+}
+
+main.view.product-version-compare .compare-sidebar-header h3 {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    font-weight: 700;
+    color: #0f172a;
+}
+
+main.view.product-version-compare .compare-slot-tabs {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-sm);
+}
+
+main.view.product-version-compare .compare-slot-btn {
+    min-height: 2rem;
+    padding: var(--space-sm);
+    border: 1px solid #cbd5e1;
+    border-radius: var(--radius-sm);
+    background: #ffffff;
+    color: #334155;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+main.view.product-version-compare .compare-slot-btn.active.slot-a {
+    background: #2563eb;
+    border-color: #1d4ed8;
+    color: #ffffff;
+}
+
+main.view.product-version-compare .compare-slot-btn.active.slot-b {
+    background: #15803d;
+    border-color: #166534;
+    color: #ffffff;
+}
+
+main.view.product-version-compare .compare-version-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    padding: var(--space-sm);
+}
+
+main.view.product-version-compare .compare-version-item {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-sm);
+    width: 100%;
+    padding: var(--space-sm);
+    border: 1px solid #e2e8f0;
+    border-radius: var(--radius-sm);
+    background: #ffffff;
+    color: #0f172a;
+    text-align: left;
+    cursor: pointer;
+    box-sizing: border-box;
+}
+
+main.view.product-version-compare .compare-version-item:hover {
+    background: #f8fafc;
+    border-color: #94a3b8;
+}
+
+main.view.product-version-compare .compare-version-item.is-a {
+    border-color: #2563eb;
+    background: #eff6ff;
+}
+
+main.view.product-version-compare .compare-version-item.is-b {
+    border-color: #16a34a;
+    background: #f0fdf4;
+}
+
+main.view.product-version-compare .compare-version-dot {
+    width: 0.75rem;
+    height: 0.75rem;
+    flex: 0 0 auto;
+    margin-top: var(--space-sm);
+    border-radius: var(--radius-pill);
+    border: 1px solid rgba(15, 23, 42, 0.25);
+}
+
+main.view.product-version-compare .compare-version-info {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+}
+
+main.view.product-version-compare .compare-version-heading {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+}
+
+main.view.product-version-compare .compare-version-tag {
+    font-size: var(--font-size-sm);
+    font-weight: 700;
+    color: #0f172a;
+}
+
+main.view.product-version-compare .compare-version-desc {
+    font-size: var(--font-size-xs);
+    color: #334155;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+main.view.product-version-compare .compare-version-meta {
+    font-size: var(--font-size-xs);
+    color: #64748b;
+}
+
+/* Right Details Sidebar */
+
+main.view.product-version-compare .compare-details-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-lg);
+    padding: var(--space-lg);
+}
+
+main.view.product-version-compare .compare-detail-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    padding: var(--space-sm);
+    border: 1px solid #e2e8f0;
+    border-radius: var(--radius-md);
+    background: #f8fafc;
+}
+
+main.view.product-version-compare .compare-detail-card-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+}
+
+main.view.product-version-compare .compare-detail-description {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    color: #1e293b;
+}
+
+main.view.product-version-compare .compare-detail-stats {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    font-size: var(--font-size-xs);
+}
+
+main.view.product-version-compare .compare-detail-stats > div {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-sm);
+}
+
+main.view.product-version-compare .compare-detail-stats dt {
+    color: #64748b;
+    font-weight: 600;
+}
+
+main.view.product-version-compare .compare-detail-stats dd {
+    margin: 0;
+    color: #0f172a;
+    font-weight: 600;
+}
+
+main.view.product-version-compare .compare-details-graph-section {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    min-height: 0;
+}
+
+main.view.product-version-compare .compare-details-graph-section h4 {
+    margin: 0;
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #475569;
+}
+
+main.view.product-version-compare .compare-details-graph {
+    border: 1px solid #e2e8f0;
+    border-radius: var(--radius-sm);
+    padding: var(--space-sm);
+    background: #ffffff;
+    overflow-x: auto;
+}
+
+main.view.product-version-compare .compare-details-placeholder {
+    margin: 0;
+    font-size: var(--font-size-xs);
+    color: #64748b;
+}
+
+/* Bottom Split Controls */
+
+main.view.product-version-compare .compare-split-controls input[type='range'] {
+    width: 10rem;
+    max-width: 100%;
+    margin: 0;
+    accent-color: #2563eb;
+    cursor: pointer;
+}
+
+/* Guard / Empty State */
+
+main.view.product-version-compare .compare-empty-state {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-lg);
+}
+
+main.view.product-version-compare .compare-empty-card {
+    max-width: 28rem;
+    padding: var(--space-lg);
+    border: 1px solid #cbd5e1;
+    border-radius: var(--radius-md);
+    background: #ffffff;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    text-align: center;
+}
+
+main.view.product-version-compare .compare-empty-card h2,
+main.view.product-version-compare .compare-empty-card p {
+    margin: 0;
+}
+
+@media screen and (max-width: 1023px), screen and (max-height: 500px) and (orientation: landscape) {
+    main.view.product-version-compare .compare-toolbar-btn {
+        min-height: 44px;
+    }
+
+    main.view.product-version-compare .compare-split-controls input[type='range'] {
+        width: 7rem;
+    }
+}

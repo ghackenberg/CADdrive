@@ -61,6 +61,7 @@
 @import url(./widgets/ProductView3D.css);
 @import url(./widgets/VersionTree.css);
 @import url(./widgets/VersionView3D.css);
+@import url(./widgets/BorderLayout.css);
 
 /* View specific styles */
 
@@ -77,6 +78,7 @@
 @import url(./views/ProductMilestone.css);
 @import url(./views/ProductMilestoneIssue.css);
 @import url(./views/ProductVersion.css);
+@import url(./views/ProductVersionCompare.css);
 @import url(./views/ProductVersionEditor.css);
 @import url(./views/ProductVersionMerge.css);
 @import url(./views/ProductVersionVariant.css);

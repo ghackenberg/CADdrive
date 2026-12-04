@@ -125,6 +125,14 @@ div.widget.file_view_3d > div.file_view_error {
     }
 }
 
+div.widget.file_view_3d.no-graph > div.widget.model_view_3d {
+    right: 0;
+}
+
+div.widget.file_view_3d.no-graph > div.progress_bar {
+    right: var(--space-lg);
+}
+
 @media screen and (max-width: 70em) {
     div.widget.file_view_3d > div.widget.model_view_3d {
         right: 20em;
@@ -147,4 +155,12 @@ div.widget.file_view_3d > div.file_view_error {
     div.widget.file_view_3d > a {
         display: block;
     }
+}
+
+div.widget.file_view_3d.no-graph > div.widget.model_view_3d {
+    right: 0;
+}
+
+div.widget.file_view_3d.no-graph > div.progress_bar {
+    right: var(--space-lg);
 }

@@ -1,0 +1,332 @@
+import assert from 'node:assert/strict'
+import * as fs from 'node:fs'
+import * as path from 'node:path'
+import test from 'node:test'
+
+import * as React from 'react'
+import * as ReactDOMServer from 'react-dom/server'
+import { BoxGeometry, Group, Mesh, MeshBasicMaterial } from 'three'
+
+import { VersionRead } from 'productboard-common'
+
+import { EditorToolbar } from '../src/scripts/components/editor/EditorToolbar'
+import {
+    BorderLayout,
+    isFullscreenWorkbenchPath
+} from '../src/scripts/components/layout/BorderLayout'
+import {
+    clampSplitRatio,
+    countModelParts,
+    parseCompareVersionIds,
+    ProductVersionCompareContent
+} from '../src/scripts/components/views/ProductVersionCompareContent'
+
+function makeVersion(
+    versionId: string,
+    major: number,
+    minor: number,
+    patch: number,
+    created: number,
+    baseVersionIds: string[],
+    description: string,
+    deleted = 0
+): VersionRead {
+    return {
+        userId: 'user-1',
+        productId: 'prod-1',
+        versionId,
+        created,
+        updated: created,
+        deleted,
+        modelType: 'ldraw-model',
+        deltaType: 'ldraw-delta',
+        imageType: 'png',
+        baseVersionIds,
+        major,
+        minor,
+        patch,
+        description
+    }
+}
+
+function makeVersions(): VersionRead[] {
+    return [
+        makeVersion('ver-2', 0, 2, 0, 1700003600000, ['ver-1'], 'Added camera mount'),
+        makeVersion('ver-1', 0, 1, 0, 1700000000000, [], 'Base chassis'),
+        makeVersion('ver-3', 0, 3, 0, 1700007200000, ['ver-2'], 'Battery tray')
+    ]
+}
+
+function resolveFrontendSrcFile(...segments: string[]): string {
+    const candidates = [
+        path.resolve(__dirname, '..', '..', '..', 'src', ...segments),
+        path.resolve(__dirname, '..', 'src', ...segments)
+    ]
+    for (const candidate of candidates) {
+        if (fs.existsSync(candidate)) {
+            return fs.readFileSync(candidate, 'utf8')
+        }
+    }
+    throw new Error(`Could not locate src/${segments.join('/')} from ${__dirname}`)
+}
+
+test('BorderLayout: matches fullscreen workbench routes and renders 5 regions with far-right Close button', () => {
+    assert.equal(isFullscreenWorkbenchPath('/products/p1/versions/v1/editor'), true)
+    assert.equal(isFullscreenWorkbenchPath('/products/p1/versions/v1+v2/compare'), true)
+    assert.equal(isFullscreenWorkbenchPath('/products/p1/versions/v1+v2/merge/'), true)
+    assert.equal(isFullscreenWorkbenchPath('/products/p1/versions'), false)
+    assert.equal(isFullscreenWorkbenchPath('/products/p1/versions/v1/settings'), false)
+    assert.equal(isFullscreenWorkbenchPath('/products/p1/versions/v1/variants'), false)
+    assert.equal(isFullscreenWorkbenchPath(undefined), false)
+    assert.equal(isFullscreenWorkbenchPath(null), false)
+
+    const desktopHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(
+            BorderLayout,
+            {
+                className: 'test-workbench',
+                closeTitle: 'Leave workbench',
+                closeAriaLabel: 'Leave workbench',
+                isCompact: false,
+                leftOpen: true,
+                rightOpen: false,
+                onClose: () => {},
+                topBar: React.createElement('span', { className: 'top-item' }, 'Toolbar'),
+                bottomBar: React.createElement('span', { className: 'bottom-item' }, 'Controls'),
+                leftSidebar: React.createElement('div', null, 'Left'),
+                rightSidebar: React.createElement('div', null, 'Right'),
+                overlay: React.createElement('div', { className: 'test-overlay' }, 'Modal'),
+                children: React.createElement('div', { className: 'viewport-stub' }, '3D')
+            }
+        )
+    )
+
+    assert.ok(desktopHtml.includes('class="view border-layout desktop test-workbench"'))
+    const topContentIdx = desktopHtml.indexOf('class="border-layout-top-content"')
+    const closeBtnIdx = desktopHtml.indexOf('class="border-layout-close-btn"')
+    assert.ok(topContentIdx > -1 && closeBtnIdx > topContentIdx, 'Close button must follow top-content')
+    assert.ok(desktopHtml.includes('aria-label="Leave workbench"'))
+    assert.ok(desktopHtml.includes('class="border-layout-sidebar border-layout-left open" aria-label="Left sidebar" aria-hidden="false"'))
+    assert.ok(desktopHtml.includes('class="border-layout-sidebar border-layout-right collapsed" aria-label="Right sidebar" aria-hidden="true"'))
+    assert.ok(desktopHtml.includes('class="border-layout-bottom"'))
+    assert.ok(desktopHtml.includes('class="test-overlay"'))
+    assert.equal(desktopHtml.includes('border-layout-backdrop'), false)
+
+    const compactOpenHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(
+            BorderLayout,
+            {
+                isCompact: true,
+                leftOpen: false,
+                rightOpen: true,
+                rightPassthrough: true,
+                onClose: () => {},
+                topBar: React.createElement('span', null, 'Top'),
+                leftSidebar: React.createElement('div', null, 'Left'),
+                rightSidebar: React.createElement('div', null, 'Right'),
+                children: React.createElement('div', null, 'Center')
+            }
+        )
+    )
+    assert.ok(compactOpenHtml.includes('class="view border-layout compact"'))
+    assert.ok(compactOpenHtml.includes('border-layout-sidebar border-layout-right open passthrough'))
+    assert.ok(compactOpenHtml.includes('class="border-layout-backdrop passthrough"'))
+
+    const compactClosedHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(
+            BorderLayout,
+            {
+                isCompact: true,
+                leftOpen: false,
+                rightOpen: false,
+                onClose: () => {},
+                topBar: React.createElement('span', null, 'Top'),
+                leftSidebar: React.createElement('div', null, 'Left'),
+                rightSidebar: React.createElement('div', null, 'Right'),
+                children: React.createElement('div', null, 'Center')
+            }
+        )
+    )
+    assert.equal(compactClosedHtml.includes('border-layout-backdrop'), false)
+})
+
+test('ProductVersionCompareContent: helpers & SSR markup for desktop, compact, and <2 versions guard', () => {
+    assert.equal(clampSplitRatio(Number.NaN), 0.5)
+    assert.equal(clampSplitRatio(Number.POSITIVE_INFINITY), 0.5)
+    assert.equal(clampSplitRatio(-0.2), 0.05)
+    assert.equal(clampSplitRatio(1.4), 0.95)
+    assert.equal(clampSplitRatio(0.35), 0.35)
+
+    const ordered = [
+        makeVersion('ver-3', 0, 3, 0, 3000, ['ver-2'], 'Latest'),
+        makeVersion('ver-2', 0, 2, 0, 2000, ['ver-1'], 'Middle'),
+        makeVersion('ver-1', 0, 1, 0, 1000, [], 'Base')
+    ]
+    assert.deepEqual(parseCompareVersionIds(undefined, []), {})
+    const explicitPair = parseCompareVersionIds('ver-1+ver-3', ordered)
+    assert.equal(explicitPair.versionA?.versionId, 'ver-1')
+    assert.equal(explicitPair.versionB?.versionId, 'ver-3')
+
+    const singleWithBase = parseCompareVersionIds('ver-3', ordered)
+    assert.equal(singleWithBase.versionA?.versionId, 'ver-3')
+    assert.equal(singleWithBase.versionB?.versionId, 'ver-2')
+
+    const fallbackPair = parseCompareVersionIds('missing', ordered)
+    assert.equal(fallbackPair.versionA?.versionId, 'ver-3')
+    assert.equal(fallbackPair.versionB?.versionId, 'ver-2')
+
+    const group = new Group()
+    const meshA = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial())
+    meshA.name = 'brick-1'
+    const meshB = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial())
+    meshB.name = 'brick-2'
+    group.add(meshA, meshB)
+    assert.deepEqual(countModelParts(undefined), { meshes: 0, nodes: 0 })
+    assert.deepEqual(countModelParts(group), { meshes: 2, nodes: 2 })
+
+    const guardHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionCompareContent, {
+            productId: 'prod-1',
+            versions: [makeVersion('ver-1', 0, 1, 0, 1000, [], 'Only one')],
+            isCompact: false,
+            onClose: () => {}
+        })
+    )
+    assert.ok(guardHtml.includes('At least two non-deleted versions in product prod-1 are required to compare 3D models.'))
+    assert.ok(guardHtml.includes('Back to Versions'))
+    assert.equal(guardHtml.includes('version-split-divider'), false)
+
+    const desktopHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionCompareContent, {
+            productId: 'prod-1',
+            versionIdParam: 'ver-3+ver-1',
+            versions: makeVersions(),
+            isCompact: false,
+            renderViewport: ({ versionA, versionB, splitRatio }) => (
+                React.createElement('div', { className: 'stub-3d' }, `${versionA.versionId}:${versionB.versionId}:${splitRatio}`)
+            ),
+            onClose: () => {}
+        })
+    )
+    assert.ok(desktopHtml.includes('class="view border-layout desktop product-version-compare"'))
+    assert.ok(desktopHtml.includes('A: v0.3.0'))
+    assert.ok(desktopHtml.includes('B: v0.1.0'))
+    assert.ok(desktopHtml.includes('Swap A ↔ B'))
+    assert.ok(desktopHtml.includes('aria-label="Close comparison"'))
+    assert.ok(desktopHtml.includes('Pick A'))
+    assert.ok(desktopHtml.includes('Pick B'))
+    const idx3 = desktopHtml.indexOf('>v0.3.0<')
+    const idx2 = desktopHtml.indexOf('>v0.2.0<')
+    const idx1 = desktopHtml.indexOf('>v0.1.0<')
+    assert.ok(idx3 > -1 && idx2 > idx3 && idx1 > idx2, 'Compare sidebar lists versions newest-first')
+    assert.ok(desktopHtml.includes('role="slider"'))
+    assert.ok(desktopHtml.includes('aria-valuenow="50"'))
+    assert.ok(desktopHtml.includes('left:50%'))
+    assert.ok(desktopHtml.includes('class="stub-3d">ver-3:ver-1:0.5</div>'))
+    assert.ok(desktopHtml.includes('Model A'))
+    assert.ok(desktopHtml.includes('Model B'))
+    assert.ok(desktopHtml.includes('Model Hierarchy'))
+    assert.ok(desktopHtml.includes('type="range"'))
+    assert.ok(desktopHtml.includes('aria-expanded="true" title="Toggle Models sidebar"'))
+    assert.ok(desktopHtml.includes('aria-expanded="true" title="Toggle Details sidebar"'))
+
+    const compactHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionCompareContent, {
+            productId: 'prod-1',
+            versionIdParam: 'ver-3+ver-2',
+            versions: makeVersions(),
+            isCompact: true,
+            onClose: () => {}
+        })
+    )
+    assert.ok(compactHtml.includes('class="view border-layout compact product-version-compare"'))
+    assert.ok(compactHtml.includes('aria-expanded="false" title="Toggle Models sidebar"'))
+    assert.ok(compactHtml.includes('aria-expanded="false" title="Toggle Details sidebar"'))
+    assert.equal(compactHtml.includes('border-layout-backdrop'), false)
+})
+
+test('EditorToolbar: renders Fragment top-level groups, Save status, Undo/Redo, extraActions, and no abort button', () => {
+    const html = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(EditorToolbar, {
+            canUndo: true,
+            canRedo: false,
+            canSave: true,
+            pendingCount: 3,
+            autoSaveStatus: 'saved',
+            onSave: () => {},
+            onUndo: () => {},
+            onRedo: () => {},
+            extraActions: React.createElement('button', { type: 'button', className: 'extra-sim-btn' }, 'Simulate')
+        })
+    )
+
+    assert.ok(html.startsWith('<div class="editor-toolbar-group">'), 'EditorToolbar must return Fragment without outer wrapper div')
+    assert.equal(html.includes('class="editor-toolbar"'), false)
+    assert.ok(html.includes('aria-label="Save Snapshot"'))
+    assert.ok(html.includes('class="editor-count-badge" title="3 unsaved change(s)">3</span>'))
+    assert.ok(html.includes('status-saved'))
+    assert.ok(html.includes('✓ Auto-saved'))
+    assert.ok(html.includes('aria-label="Undo"'))
+    assert.ok(html.includes('aria-label="Redo" disabled=""'))
+    assert.ok(html.includes('class="extra-sim-btn">Simulate</button>'))
+    assert.equal(html.includes('Leave editor'), false)
+})
+
+test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hold across Editor, Compare, and Merge', () => {
+    const rootTsx = resolveFrontendSrcFile('scripts', 'components', 'Root.tsx')
+    const productTsx = resolveFrontendSrcFile('scripts', 'components', 'routers', 'Product.tsx')
+    const historyDrawerTsx = resolveFrontendSrcFile('scripts', 'components', 'editor', 'HistoryTreeDrawer.tsx')
+    const paletteDrawerTsx = resolveFrontendSrcFile('scripts', 'components', 'editor', 'PartPaletteDrawer.tsx')
+    const editorTsx = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionEditor.tsx')
+    const mergeTsx = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionMerge.tsx')
+
+    const rootCss = resolveFrontendSrcFile('styles', 'root.css')
+    const borderCss = resolveFrontendSrcFile('styles', 'widgets', 'BorderLayout.css')
+    const compareCss = resolveFrontendSrcFile('styles', 'views', 'ProductVersionCompare.css')
+    const editorCss = resolveFrontendSrcFile('styles', 'views', 'ProductVersionEditor.css')
+    const mergeCss = resolveFrontendSrcFile('styles', 'views', 'ProductVersionMerge.css')
+
+    // Routing & CSS imports
+    assert.ok(rootTsx.includes('!isFullscreenWorkbenchPath(pathname) && <PageHeaderRoot/>'))
+    assert.ok(productTsx.includes('!isFullscreenWorkbenchPath(pathname) && <ProductHeader/>'))
+    assert.ok(productTsx.includes('/products/:productId/versions/:versionId/compare'))
+    assert.ok(rootCss.includes('@import url(./widgets/BorderLayout.css);'))
+    assert.ok(rootCss.includes('@import url(./views/ProductVersionCompare.css);'))
+
+    // Docked drawers stay DOM-mounted inside BorderLayout sidebars
+    assert.ok(historyDrawerTsx.includes('docked?: boolean'))
+    assert.ok(historyDrawerTsx.includes('if (!isOpen && !embeddedInSheet && !docked)'))
+    assert.ok(historyDrawerTsx.includes("${docked ? 'docked' : ''}"))
+    assert.ok(paletteDrawerTsx.includes('docked?: boolean'))
+    assert.ok(paletteDrawerTsx.includes('if (!isOpen && !embeddedInSheet && !docked)'))
+    assert.ok(paletteDrawerTsx.includes("${docked ? 'docked' : ''}"))
+
+    // Editor & Merge migrated to BorderLayout and cleaned up legacy HUD/rail/sheet/footer
+    assert.ok(editorTsx.includes('<BorderLayout'))
+    assert.ok(editorTsx.includes('useCompactLayout()'))
+    assert.ok(editorTsx.includes('rightPassthrough={isDraggingNewPart}'))
+    assert.equal(editorTsx.includes('editor-bottom-sheet'), false)
+    assert.equal(editorTsx.includes('editor-landscape-rail'), false)
+
+    assert.ok(mergeTsx.includes('<BorderLayout'))
+    assert.ok(mergeTsx.includes('useCompactLayout()'))
+    assert.ok(mergeTsx.includes('merge-inspector-panel'))
+    assert.equal(mergeTsx.includes('ProductFooter'), false)
+    assert.equal(mergeTsx.includes('workbench-landscape-rail'), false)
+    assert.equal(mergeTsx.includes('merge-preview-hud'), false)
+
+    // CSS contracts: far-right Close button, compact overlays, >=44px touch targets, wrapping toolbars
+    assert.ok(/\.border-layout-close-btn\s*\{[^}]*margin-left:\s*auto;/s.test(borderCss))
+    assert.ok(/\.border-layout-top-content\s*\{[^}]*flex-wrap:\s*wrap;/s.test(borderCss))
+    assert.ok(/\.border-layout-bottom\s*\{[^}]*flex-wrap:\s*wrap;/s.test(borderCss))
+    assert.ok(/\.border-layout-sidebar\.collapsed\s*\{[^}]*width:\s*0;[^}]*visibility:\s*hidden;/s.test(borderCss))
+    assert.ok(/\.border-layout-close-btn,\s*\n\s*main\.view\.border-layout \.border-layout-toggle-btn\s*\{[^}]*min-width:\s*44px;\s*\n\s*min-height:\s*44px;/s.test(borderCss))
+    assert.ok(compareCss.includes('.version-split-divider'))
+    assert.ok(editorCss.includes('.editor-drawer.docked'))
+    assert.equal(editorCss.includes('.editor-bottom-sheet'), false)
+    assert.equal(editorCss.includes('.editor-landscape-rail'), false)
+    assert.ok(mergeCss.includes('.merge-left-panel'))
+    assert.ok(mergeCss.includes('.merge-inspector-panel'))
+    assert.ok(mergeCss.includes('.merge-bottom-stepper'))
+    assert.equal(mergeCss.includes('.merge-preview-hud'), false)
+})

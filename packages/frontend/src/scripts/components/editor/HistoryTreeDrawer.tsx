@@ -25,6 +25,7 @@ export interface HistoryTreeDrawerProps {
     onTabChange: (tabId: string) => void
     onClose?: () => void
     embeddedInSheet?: boolean
+    docked?: boolean
     operations: AbstractOperation[]
     effectiveOperationIndex: number
     thumbnails: OperationThumbnailMap
@@ -47,6 +48,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
     onTabChange,
     onClose,
     embeddedInSheet = false,
+    docked = false,
     operations,
     effectiveOperationIndex,
     thumbnails,
@@ -83,14 +85,14 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
         selectedTab?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
     }, [activeTab, isOpen, embeddedInSheet])
 
-    if (!isOpen && !embeddedInSheet) {
+    if (!isOpen && !embeddedInSheet && !docked) {
         return null
     }
 
     const activeExtraTab = extraTabs.find(tab => tab.id === activeTab)
 
     return (
-        <aside className={`editor-drawer editor-history-drawer ${embeddedInSheet ? 'embedded' : ''}`} aria-label='Steps and model parts'>
+        <aside className={`editor-drawer editor-history-drawer ${embeddedInSheet ? 'embedded' : ''} ${docked ? 'docked' : ''}`.trim()} aria-label='Steps and model parts'>
             {!embeddedInSheet && (
                 <div className='editor-drawer-header'>
                     <div className='editor-drawer-tabs' ref={tabListRef} role='tablist' aria-label='Inspector tabs'>

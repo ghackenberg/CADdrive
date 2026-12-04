@@ -50,6 +50,7 @@ export interface PartPaletteDrawerProps {
     onTogglePlacement: (block: string) => void
     onClose?: () => void
     embeddedInSheet?: boolean
+    docked?: boolean
     extraHeaderSlot?: React.ReactNode
 }
 
@@ -70,6 +71,7 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
     onTogglePlacement,
     onClose,
     embeddedInSheet = false,
+    docked = false,
     extraHeaderSlot
 }) => {
     const [searchQuery, setSearchQuery] = React.useState('')
@@ -372,7 +374,7 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
         return matched.length > 0 ? matched : availableMaterials.slice(0, 8)
     }, [availableMaterials])
 
-    if (!isOpen && !embeddedInSheet) {
+    if (!isOpen && !embeddedInSheet && !docked) {
         return null
     }
 
@@ -400,7 +402,7 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
         .filter(group => group.items.length > 0)
 
     return (
-        <aside className={`editor-drawer editor-palette-drawer ${embeddedInSheet ? 'embedded' : ''}`} aria-label='Bricks palette'>
+        <aside className={`editor-drawer editor-palette-drawer ${embeddedInSheet ? 'embedded' : ''} ${docked ? 'docked' : ''}`.trim()} aria-label='Bricks palette'>
             <div className='editor-drawer-header'>
                 <div className='editor-drawer-title'>
                     <PartIcon/>

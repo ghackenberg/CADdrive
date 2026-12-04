@@ -331,7 +331,8 @@ export function clearModel(path: string) {
     }
 }
 
-export const FileView3D = (props: { path: string, comparePath?: string, splitRatio?: number, variantCollage?: boolean, mouse: boolean, highlighted?: string[], marked?: string[], selected?: string[], preserveOriginalOnMarked?: boolean, over?: (object: Object3D) => void, out?: (object: Object3D) => void, click?: (object: Object3D) => void }) => {
+export const FileView3D = (props: { path: string, comparePath?: string, splitRatio?: number, variantCollage?: boolean, hideGraph?: boolean, mouse: boolean, highlighted?: string[], marked?: string[], selected?: string[], preserveOriginalOnMarked?: boolean, onModelsLoaded?: (models: { model?: Group, compareModel?: Group }) => void, over?: (object: Object3D) => void, out?: (object: Object3D) => void, click?: (object: Object3D) => void }) => {
+    const { hideGraph, onModelsLoaded } = props
 
     // CONSTANTS
 
@@ -436,20 +437,26 @@ export const FileView3D = (props: { path: string, comparePath?: string, splitRat
 
     useEffect(() => { setSelected(props.selected) }, [props.selected])
 
+    useEffect(() => {
+        onModelsLoaded?.({ model: group, compareModel: compareGroup })
+    }, [group, compareGroup, onModelsLoaded])
+
     // RETURN
 
     const progressPercent = total > 0 ? Math.floor(loaded / total * 100) : 0
 
     return (
-        <div className={`widget file_view_3d ${toggle ? 'toggle' : ''}`}>
+        <div className={`widget file_view_3d ${toggle ? 'toggle' : ''} ${hideGraph ? 'no-graph' : ''}`.trim()}>
             {group ? (
                 <>
-                    {isStreamLoading ? (
-                        <div className='widget model_graph'>
-                            Loading ...
-                        </div>
-                    ) : (
-                        <ModelGraph model={group} highlighted={props.highlighted} marked={props.marked} selected={selected} over={over} out={out} click={props.click}/>
+                    {!hideGraph && (
+                        isStreamLoading ? (
+                            <div className='widget model_graph'>
+                                Loading ...
+                            </div>
+                        ) : (
+                            <ModelGraph model={group} highlighted={props.highlighted} marked={props.marked} selected={selected} over={over} out={out} click={props.click}/>
+                        )
                     )}
 
                     {isStreamLoading ? (
@@ -465,9 +472,11 @@ export const FileView3D = (props: { path: string, comparePath?: string, splitRat
                         </div>
                     )}
 
-                    <a onClick={() => setToggle(!toggle)} className='button fill lightgray'>
-                        <span/>
-                    </a>
+                    {!hideGraph && (
+                        <a onClick={() => setToggle(!toggle)} className='button fill lightgray'>
+                            <span/>
+                        </a>
+                    )}
                 </>
             ) : error ? (
                 <div className='position center error file_view_error' role='alert'>

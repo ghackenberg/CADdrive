@@ -46,6 +46,7 @@ export const ProductView3D = (props: {
     mouse: boolean
     hideVersionSelect?: boolean
     variantCollage?: boolean
+    hideGraph?: boolean
     compareVersion?: VersionRead
     splitRatio?: number
     graphOpen?: boolean
@@ -91,7 +92,9 @@ export const ProductView3D = (props: {
     const [internalGraphOpen, setInternalGraphOpen] = useState<boolean>(() => isWideModelGraphViewport())
 
     const isControlledGraph = props.graphOpen !== undefined
-    const resolvedGraphOpen = isControlledGraph ? Boolean(props.graphOpen) : internalGraphOpen
+    const resolvedGraphOpen = props.hideGraph
+        ? false
+        : (isControlledGraph ? Boolean(props.graphOpen) : internalGraphOpen)
 
     // EFFECTS
 
@@ -138,11 +141,14 @@ export const ProductView3D = (props: {
     // FUNCTIONS
 
     const handleGraphOpenChange = React.useCallback((nextOpen: boolean) => {
+        if (props.hideGraph) {
+            return
+        }
         if (!isControlledGraph) {
             setInternalGraphOpen(nextOpen)
         }
         onGraphOpenChange?.(nextOpen)
-    }, [isControlledGraph, onGraphOpenChange])
+    }, [isControlledGraph, onGraphOpenChange, props.hideGraph])
 
     const handleToggleGraph = React.useCallback(() => {
         handleGraphOpenChange(!resolvedGraphOpen)
@@ -191,6 +197,7 @@ export const ProductView3D = (props: {
                 versions={versionOptions}
                 activeVersion={activeVersion}
                 hideVersionSelect={props.hideVersionSelect}
+                hideGraph={props.hideGraph}
                 graphOpen={resolvedGraphOpen}
                 onToggleGraph={handleToggleGraph}
                 onSelectVersion={handleSelectVersion}
@@ -212,8 +219,9 @@ export const ProductView3D = (props: {
                             compareVersion={props.compareVersion}
                             splitRatio={props.splitRatio}
                             variantCollage={props.variantCollage}
+                            hideGraph={props.hideGraph}
                             graphOpen={resolvedGraphOpen}
-                            onGraphOpenChange={handleGraphOpenChange}
+                            onGraphOpenChange={props.hideGraph ? undefined : handleGraphOpenChange}
                             hideInlineGraphToggle={true}
                             mouse={props.mouse}
                             highlighted={highlighted}

@@ -10,19 +10,15 @@ import { LoadingView } from './Loading'
 import {
     formatVersionTag,
     isVersionMergeable,
-    orderVersionsChronological,
     orderVersionsNewestFirst,
     ProductVersionPane,
     ProductVersionStageToolbar,
-    VersionExtraActionContext,
     VersionTreeSelectionMode
 } from './ProductVersionContent'
-import { VariantOverlayPanel } from './VariantOverlayPanel'
 import { useDisplayLocation } from '../../contexts/DisplayLocation'
 import { UserContext } from '../../contexts/User'
 import { VersionContext } from '../../contexts/Version'
 import { humanizeUvrIdentifier } from '../../functions/plainLabels'
-import { computeColor } from '../../functions/tree'
 import { buildVersionVariantCollagePreview } from '../../functions/variantCollage'
 import { useProduct } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
@@ -40,7 +36,7 @@ import {
 import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
 import { ProductUserName } from '../values/ProductUserName'
 import { ProductUserPicture } from '../values/ProductUserPicture'
-import { downloadVersionFile, isWideModelGraphViewport } from '../widgets/LiveModelStage'
+import { downloadVersionFile } from '../widgets/LiveModelStage'
 import { ProductView3D } from '../widgets/ProductView3D'
 
 import LoadIcon from '/src/images/load.png'
@@ -100,12 +96,10 @@ const AuthorizedVersionImage = ({ fileId }: { fileId: string }) => {
 
 export type VersionStageMode =
     | { kind: 'view' }
-    | { kind: 'variants' }
     | { kind: 'compare'; ids: [string] | [string, string] }
     | { kind: 'merge-pick'; ids: string[] }
 
 export interface ProductVersionProps {
-    versionExtraActions?: (version: VersionRead, context?: VersionExtraActionContext) => React.ReactNode
     uvrSummaries?: Record<string, UvrVersionSummary>
 }
 
@@ -122,7 +116,6 @@ function isMobilePortraitViewport(): boolean {
 }
 
 export const ProductVersionView: React.FC<ProductVersionProps> = ({
-    versionExtraActions,
     uvrSummaries
 }) => {
     const { push } = useAsyncHistory()
@@ -142,7 +135,6 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
     const [stageMode, setStageMode] = useState<VersionStageMode>({ kind: 'view' })
     const [splitRatio, setSplitRatio] = useState(0.5)
     const [isDraggingSplit, setIsDraggingSplit] = useState(false)
-    const [graphOpen, setGraphOpen] = useState<boolean>(() => isWideModelGraphViewport())
     const [variantCollagePreviews, setVariantCollagePreviews] = useState<Record<string, string>>({})
     const [settledCollagePreviews, setSettledCollagePreviews] = useState<Record<string, boolean>>({})
 
@@ -150,7 +142,6 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
         setStageMode({ kind: 'view' })
         setSplitRatio(0.5)
         setIsDraggingSplit(false)
-        setGraphOpen(isWideModelGraphViewport())
         setVariantCollagePreviews({})
         setSettledCollagePreviews({})
     }, [productId])
@@ -165,10 +156,6 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
     const visibleVersions = useMemo(
         () => versions?.filter(v => !v.deleted),
         [versions]
-    )
-    const chronologicalVersions = useMemo(
-        () => (visibleVersions ? orderVersionsChronological(visibleVersions) : []),
-        [visibleVersions]
     )
     const orderedVersions = useMemo(
         () => (visibleVersions ? orderVersionsNewestFirst(visibleVersions) : []),
@@ -191,10 +178,6 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
         () => orderedVersions.filter(isVersionMergeable).length,
         [orderedVersions]
     )
-    const versionColors = useMemo(
-        () => computeColor(chronologicalVersions),
-        [chronologicalVersions]
-    )
 
     const activeVersion = useMemo(() => {
         if (orderedVersions.length === 0) {
@@ -208,8 +191,6 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
         }
         return orderedVersions[0]
     }, [orderedVersions, contextVersion])
-
-    const activeHue = activeVersion ? (versionColors[activeVersion.versionId] ?? 240) : 240
 
     const compareIds = useMemo(
         () => (stageMode.kind === 'compare' ? stageMode.ids : []),
@@ -244,12 +225,6 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
             setContextVersion(compareVersionA)
         }
     }, [stageMode.kind, compareVersionA, contextVersion, setContextVersion])
-
-    useEffect(() => {
-        if (visibleVersions && stageMode.kind === 'variants' && (!activeVersion || !isLDrawVersionType(activeVersion.modelType))) {
-            setStageMode({ kind: 'view' })
-        }
-    }, [visibleVersions, stageMode.kind, activeVersion])
 
     useEffect(() => {
         if (!visibleVersions) {
@@ -389,25 +364,6 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
         }
 
         setContextVersion(version)
-        if (stageMode.kind === 'variants' && !isLDrawVersionType(version.modelType)) {
-            setStageMode({ kind: 'view' })
-        }
-    }
-
-    function handleToggleVariants(version?: VersionRead) {
-        const target = version || activeVersion
-        if (!target || !isLDrawVersionType(target.modelType)) {
-            return
-        }
-        if (stageMode.kind === 'variants' && target.versionId === activeVersion?.versionId) {
-            setStageMode({ kind: 'view' })
-            return
-        }
-        setContextVersion(target)
-        setStageMode({ kind: 'variants' })
-        if (!hash && isMobilePortraitViewport()) {
-            void push('#model')
-        }
     }
 
     function handleToggleCompare(version?: VersionRead) {
@@ -501,7 +457,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
         <>
             {compareSplitReady && compareVersionA && compareVersionB && (
                 <>
-                    <div ref={splitStageRef} className={`version-split-stage${graphOpen ? ' graph-open' : ''}`}>
+                    <div ref={splitStageRef} className='version-split-stage'>
                         <div
                             role='slider'
                             tabIndex={0}
@@ -552,16 +508,6 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                         </button>
                     </div>
                 </>
-            )}
-            {stageMode.kind === 'variants' && activeVersion && isLDrawVersionType(activeVersion.modelType) && (
-                <VariantOverlayPanel
-                    productId={productId}
-                    version={activeVersion}
-                    onClose={handleCancelMode}
-                    onSaved={savedVersion => {
-                        setContextVersion(savedVersion)
-                    }}
-                />
             )}
         </>
     )
@@ -631,25 +577,18 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                                 mouse={true}
                                 hideVersionSelect={true}
                                 variantCollage={true}
-                                graphOpen={graphOpen}
-                                onGraphOpenChange={setGraphOpen}
+                                hideGraph={true}
                                 compareVersion={compareSplitReady ? compareVersionB : undefined}
                                 splitRatio={compareSplitReady ? splitRatio : undefined}
-                                renderToolbar={({ graphOpen: stageGraphOpen, toggleGraph }) => (
+                                renderToolbar={() => (
                                     <ProductVersionStageToolbar
                                         productId={productId}
                                         activeVersion={activeVersion}
-                                        activeHue={activeHue}
                                         versionCount={orderedVersions.length}
                                         mergeableCount={mergeableCount}
-                                        variantsActive={stageMode.kind === 'variants'}
                                         compareActive={stageMode.kind === 'compare'}
                                         mergeActive={stageMode.kind === 'merge-pick'}
-                                        graphOpen={stageGraphOpen}
-                                        versionExtraActions={versionExtraActions}
                                         onFocus3D={handleFocus3D}
-                                        onToggleGraph={toggleGraph}
-                                        onToggleVariants={handleToggleVariants}
                                         onToggleCompare={handleToggleCompare}
                                         onToggleMerge={handleToggleMerge}
                                         onOpenSettings={handleOpenSettings}

@@ -80,6 +80,7 @@ export interface LiveModelStageToolbarProps {
     versions?: VersionRead[]
     activeVersion?: VersionRead
     hideVersionSelect?: boolean
+    hideGraph?: boolean
     graphOpen?: boolean
     toolbarLabel?: string
     actionsMenuOpen?: boolean
@@ -95,6 +96,7 @@ export const LiveModelStageToolbar: React.FC<LiveModelStageToolbarProps> = ({
     versions = [],
     activeVersion,
     hideVersionSelect = false,
+    hideGraph = false,
     graphOpen = false,
     toolbarLabel,
     actionsMenuOpen = false,
@@ -169,15 +171,17 @@ export const LiveModelStageToolbar: React.FC<LiveModelStageToolbarProps> = ({
                 </>
             )}
 
-            <ToolbarButton
-                label='Model Tree'
-                icon={<TreeIcon size={16}/>}
-                active={graphOpen}
-                pressed={graphOpen}
-                disabled={!activeVersion}
-                title={graphOpen ? 'Hide model tree' : 'Show model tree'}
-                onClick={onToggleGraph}
-            />
+            {!hideGraph && (
+                <ToolbarButton
+                    label='Model Tree'
+                    icon={<TreeIcon size={16}/>}
+                    active={graphOpen}
+                    pressed={graphOpen}
+                    disabled={!activeVersion}
+                    title={graphOpen ? 'Hide model tree' : 'Show model tree'}
+                    onClick={onToggleGraph}
+                />
+            )}
 
             <ToolbarSpacer/>
 

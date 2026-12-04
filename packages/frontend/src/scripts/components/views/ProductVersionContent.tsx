@@ -13,17 +13,13 @@ import {
     MergeIcon,
     PartIcon,
     SettingsIcon,
-    ShowIcon,
-    TreeIcon,
-    VariantsIcon
+    ShowIcon
 } from '../icons/EditorIcons'
 import {
     Toolbar,
     ToolbarButton,
     ToolbarDropdown,
     ToolbarDropdownItem,
-    ToolbarGroup,
-    ToolbarSeparator,
     ToolbarSpacer
 } from '../toolbar/Toolbar'
 
@@ -63,11 +59,6 @@ function renderBetweenSegment(key: string, x1: number, x3: number, stroke: strin
 }
 
 export type VersionTreeSelectionMode = 'single' | 'compare' | 'merge'
-
-export interface VersionExtraActionContext {
-    variantsActive?: boolean
-    onToggleVariants?: (version: VersionRead) => void
-}
 
 export function hsl(hue: number, saturation = 50, level = 50): string {
     return `hsl(${hue}, ${saturation}%, ${level}%)`
@@ -120,18 +111,12 @@ export interface ProductVersionPaneProps {
 export interface ProductVersionStageToolbarProps {
     productId: string
     activeVersion?: VersionRead
-    activeHue?: number
     versionCount: number
     mergeableCount?: number
-    variantsActive?: boolean
     compareActive?: boolean
     mergeActive?: boolean
-    graphOpen?: boolean
     actionsMenuOpen?: boolean
-    versionExtraActions?: (version: VersionRead, context?: VersionExtraActionContext) => React.ReactNode
     onFocus3D: (version: VersionRead) => void
-    onToggleGraph?: () => void
-    onToggleVariants?: (version: VersionRead) => void
     onToggleCompare: (version: VersionRead) => void
     onToggleMerge: (version: VersionRead) => void
     onOpenSettings: (version: VersionRead) => void
@@ -143,15 +128,10 @@ export const ProductVersionStageToolbar: React.FC<ProductVersionStageToolbarProp
     activeVersion,
     versionCount,
     mergeableCount,
-    variantsActive = false,
     compareActive = false,
     mergeActive = false,
-    graphOpen = false,
     actionsMenuOpen = false,
-    versionExtraActions,
     onFocus3D,
-    onToggleGraph,
-    onToggleVariants,
     onToggleCompare,
     onToggleMerge,
     onOpenSettings,
@@ -214,42 +194,15 @@ export const ProductVersionStageToolbar: React.FC<ProductVersionStageToolbarProp
         }
     )
 
-    const variantsAction = versionExtraActions
-        ? versionExtraActions(activeVersion, { variantsActive, onToggleVariants })
-        : (isLDrawEditable && onToggleVariants ? (
-            <ToolbarButton
-                label='Variants'
-                icon={<VariantsIcon size={16}/>}
-                active={variantsActive}
-                activeTone='accent'
-                pressed={variantsActive}
-                title='Mix & match variants in 3D'
-                ariaLabel='Mix & match variants in 3D'
-                onClick={() => onToggleVariants(activeVersion)}
-            />
-        ) : null)
-
     return (
         <Toolbar label='Model actions toolbar'>
-            <ToolbarGroup label='Model version actions'>
-                <ToolbarDropdown
-                    label='Actions'
-                    align='left'
-                    variant='primary'
-                    defaultOpen={actionsMenuOpen}
-                    items={actionItems}
-                />
-                <ToolbarSeparator/>
-                <ToolbarButton
-                    label='Model Tree'
-                    icon={<TreeIcon size={16}/>}
-                    active={graphOpen}
-                    pressed={graphOpen}
-                    title={graphOpen ? 'Hide model tree' : 'Show model tree'}
-                    onClick={onToggleGraph}
-                />
-                {variantsAction}
-            </ToolbarGroup>
+            <ToolbarDropdown
+                label='Actions'
+                align='left'
+                variant='primary'
+                defaultOpen={actionsMenuOpen}
+                items={actionItems}
+            />
             <ToolbarSpacer/>
             <ToolbarButton
                 label='Settings'

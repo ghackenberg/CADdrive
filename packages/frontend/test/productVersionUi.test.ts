@@ -104,17 +104,12 @@ function renderStageToolbar(overrides: Partial<ProductVersionStageToolbarProps> 
     const props: ProductVersionStageToolbarProps = {
         productId: 'prod-1',
         activeVersion: versions[0],
-        activeHue: 120,
         versionCount: versions.length,
         mergeableCount: versions.filter(isVersionMergeable).length,
-        variantsActive: false,
         compareActive: false,
         mergeActive: false,
-        graphOpen: false,
         actionsMenuOpen: true,
         onFocus3D: () => {},
-        onToggleGraph: () => {},
-        onToggleVariants: () => {},
         onToggleCompare: () => {},
         onToggleMerge: () => {},
         onOpenSettings: () => {},
@@ -266,13 +261,10 @@ test('ProductVersionPane Compare & Merge selection modes: renders banners, A/B &
     assertNoLegalFooter(mergeHtml)
 })
 
-test('ProductVersionStageToolbar (LDraw): renders Actions dropdown (Edit, Compare, Merge, Download), Model Tree toggle, Variants button & Settings modal button', () => {
+test('ProductVersionStageToolbar (LDraw): renders Actions dropdown (Edit, Compare, Merge, Download) and Settings button without Model Tree or Variants', () => {
     const toolbarHtml = renderStageToolbar({
-        activeHue: 180,
-        variantsActive: true,
         compareActive: true,
         mergeActive: false,
-        graphOpen: true,
         actionsMenuOpen: true
     })
 
@@ -297,11 +289,12 @@ test('ProductVersionStageToolbar (LDraw): renders Actions dropdown (Edit, Compar
     assert.ok(toolbarHtml.includes('class="app-toolbar-menu-separator" role="separator"'))
     assert.ok(toolbarHtml.includes('>Download<'))
 
-    assert.ok(toolbarHtml.includes('class="app-toolbar-btn is-active" title="Hide model tree" aria-pressed="true"'))
-    assert.ok(toolbarHtml.includes('>Model Tree<'))
-
-    assert.ok(toolbarHtml.includes('class="app-toolbar-btn selected" title="Mix &amp; match variants in 3D" aria-label="Mix &amp; match variants in 3D" aria-pressed="true"'))
-    assert.ok(toolbarHtml.includes('>Variants<'))
+    assert.equal(toolbarHtml.includes('app-toolbar-group'), false)
+    assert.equal(toolbarHtml.includes('app-toolbar-separator'), false)
+    assert.equal(toolbarHtml.includes('>Model Tree<'), false)
+    assert.equal(toolbarHtml.includes('Hide model tree'), false)
+    assert.equal(toolbarHtml.includes('Show model tree'), false)
+    assert.equal(toolbarHtml.includes('>Variants<'), false)
     assert.equal(toolbarHtml.includes('/variants"'), false)
 
     assert.ok(toolbarHtml.includes('class="app-toolbar-spacer"'))
@@ -313,13 +306,12 @@ test('ProductVersionStageToolbar (LDraw): renders Actions dropdown (Edit, Compar
     assertNoLegalFooter(toolbarHtml)
 })
 
-test('ProductVersionStageToolbar (non-LDraw): uses View 3D in Actions menu, omits Variants & Merge, and keeps Model Tree & Settings button', () => {
+test('ProductVersionStageToolbar (non-LDraw): uses View 3D in Actions menu, omits Merge, Model Tree & Variants, and keeps Download & Settings', () => {
     const stepVersion = makeVersion('ver-step', 1, 0, 0, 1700010000000, [], 'STEP enclosure', 'stp', null)
     const toolbarHtml = renderStageToolbar({
         activeVersion: stepVersion,
         versionCount: 1,
         mergeableCount: 0,
-        graphOpen: false,
         actionsMenuOpen: true
     })
 
@@ -329,14 +321,17 @@ test('ProductVersionStageToolbar (non-LDraw): uses View 3D in Actions menu, omit
     assert.ok(toolbarHtml.includes('>View 3D<'))
     assert.equal(toolbarHtml.includes('>Edit<'), false)
     assert.equal(toolbarHtml.includes('>Open<'), false)
+    assert.equal(toolbarHtml.includes('app-toolbar-group'), false)
+    assert.equal(toolbarHtml.includes('app-toolbar-separator'), false)
+    assert.equal(toolbarHtml.includes('>Model Tree<'), false)
     assert.equal(toolbarHtml.includes('>Variants<'), false)
     assert.equal(toolbarHtml.includes('>Merge<'), false)
     assert.equal(toolbarHtml.includes('>Combine<'), false)
     assert.ok(toolbarHtml.includes('disabled=""'))
+    assert.ok(toolbarHtml.includes('class="app-toolbar-menu-separator" role="separator"'))
     assert.ok(toolbarHtml.includes('>Download<'))
-    assert.ok(toolbarHtml.includes('class="app-toolbar-btn" title="Show model tree" aria-pressed="false"'))
-    assert.ok(toolbarHtml.includes('>Model Tree<'))
     assert.ok(toolbarHtml.includes('class="app-toolbar-btn subtle" title="Model settings" aria-label="Model settings"'))
+    assert.ok(toolbarHtml.includes('>Settings<'))
     assert.equal(toolbarHtml.includes('/settings"'), false)
 
     assertNoLegalFooter(toolbarHtml)
@@ -838,14 +833,17 @@ test('VersionTree uniform preview CSS & modular toolbar/stage CSS: enforces fixe
     assert.equal(treeCss.includes('version-variant-collage'), false)
     assert.equal(treeCss.includes('has-variant-collage'), false)
 
-    // Obsolete stage toolbar rules removed from ProductVersion.css; split-stage only reserves 20em on wide graph-open viewports
+    // Obsolete stage toolbar, variant overlay & graph-open rules removed from ProductVersion.css
     assert.equal(productVersionCss.includes('.version-stage-toolbar'), false)
     assert.equal(productVersionCss.includes('.version-stage-badge'), false)
     assert.equal(productVersionCss.includes('.version-stage-actions'), false)
     assert.equal(productVersionCss.includes('.version-action-btn'), false)
     assert.equal(productVersionCss.includes('.version-stage-canvas'), false)
+    assert.equal(productVersionCss.includes('.version-split-stage.graph-open'), false)
+    assert.equal(productVersionCss.includes('.variant-overlay-'), false)
+    assert.equal(productVersionCss.includes('.variant-preset-pill'), false)
+    assert.equal(productVersionCss.includes('.variant-group-card'), false)
     assert.ok(/main\.view\.product-version\s+\.version-split-stage\s*\{[^}]*right:\s*0;/s.test(productVersionCss))
-    assert.ok(/min-width:\s*100\.0625em[^@]*main\.view\.product-version\s+\.version-split-stage\.graph-open\s*\{[^}]*right:\s*20em;/s.test(productVersionCss))
 
     // Shared toolbar & LiveModelStage & FileView3D controlled graph CSS rules
     assert.ok(/\.app-toolbar\s*\{[^}]*display:\s*flex;[^}]*padding-top:\s*var\(--space-sm\);[^}]*padding-right:\s*var\(--space-lg\);/s.test(toolbarCss))
@@ -874,4 +872,54 @@ test('VersionTree uniform preview CSS & modular toolbar/stage CSS: enforces fixe
     assert.ok(/\.model-variant-label\s*\{[^}]*position:\s*absolute;[^}]*border-radius:\s*var\(--radius-pill\);[^}]*visibility:\s*hidden;[^}]*pointer-events:\s*none;/s.test(modelViewCss))
     assert.ok(/\.model-variant-labels\.compact\s*>\s*span\.model-variant-label\s*\{[^}]*line-height:\s*1\.25;/s.test(modelViewCss))
     assert.ok(/\.model-variant-labels\.compare-b\s*>\s*span\.model-variant-label\s*\{[^}]*color:\s*#14532d;/s.test(modelViewCss))
+})
+
+test('ProductVersion source contracts: disables Model Tree in ProductVersion, removes VariantOverlayPanel & versionExtraActions, and preserves ModelGraph in Compare', () => {
+    const resolveFrontendRoot = (): string => {
+        const candidates = [
+            path.resolve(__dirname, '..', '..', '..'),
+            path.resolve(__dirname, '..')
+        ]
+        for (const candidate of candidates) {
+            if (fs.existsSync(path.join(candidate, 'src', 'scripts', 'components', 'views', 'ProductVersion.tsx'))) {
+                return candidate
+            }
+        }
+        throw new Error(`Could not locate frontend root from ${__dirname}`)
+    }
+
+    const frontendRoot = resolveFrontendRoot()
+    const readScript = (...segments: string[]) => fs.readFileSync(
+        path.join(frontendRoot, 'src', 'scripts', ...segments),
+        'utf8'
+    )
+
+    const productVersionSrc = readScript('components', 'views', 'ProductVersion.tsx')
+    assert.ok(productVersionSrc.includes('hideGraph={true}'))
+    assert.ok(productVersionSrc.includes('variantCollage={true}'))
+    assert.equal(productVersionSrc.includes('VariantOverlayPanel'), false)
+    assert.equal(productVersionSrc.includes('VersionExtraActionContext'), false)
+    assert.equal(productVersionSrc.includes('versionExtraActions'), false)
+    assert.equal(productVersionSrc.includes('graphOpen'), false)
+    assert.equal(productVersionSrc.includes('graph-open'), false)
+    assert.equal(productVersionSrc.includes('onToggleVariants'), false)
+    assert.equal(productVersionSrc.includes('onToggleGraph'), false)
+
+    assert.equal(
+        fs.existsSync(path.join(frontendRoot, 'src', 'scripts', 'components', 'views', 'VariantOverlayPanel.tsx')),
+        false
+    )
+
+    const uvrVersionSlotsSrc = readScript('components', 'uvr', 'UvrVersionSlots.tsx')
+    assert.equal(uvrVersionSlotsSrc.includes('versionExtraActions'), false)
+    assert.equal(uvrVersionSlotsSrc.includes('VariantsIcon'), false)
+    assert.ok(uvrVersionSlotsSrc.includes('uvrSummaries={summaries}'))
+
+    const compareSrc = readScript('components', 'views', 'ProductVersionCompare.tsx')
+    assert.ok(compareSrc.includes('renderModelGraph'))
+
+    const productView3DSrc = readScript('components', 'widgets', 'ProductView3D.tsx')
+    assert.ok(productView3DSrc.includes('hideGraph?: boolean'))
+    assert.ok(productView3DSrc.includes('hideGraph={props.hideGraph}'))
+    assert.ok(productView3DSrc.includes('onGraphOpenChange={props.hideGraph ? undefined : handleGraphOpenChange}'))
 })

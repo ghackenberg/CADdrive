@@ -298,6 +298,25 @@ test('LiveModelStageToolbar: renders Version Select, Model Tree state, Actions m
     assert.ok(nonLdrawHiddenSelectHtml.includes('>Browse Models<'))
     assert.ok(nonLdrawHiddenSelectHtml.includes('>Model Settings<'))
     assert.ok(nonLdrawHiddenSelectHtml.includes('>Download<'))
+
+    const hiddenGraphHtml = renderWithRouter(
+        React.createElement(LiveModelStageToolbar, {
+            productId: 'prod-1',
+            versions: [ldrawVersion],
+            activeVersion: ldrawVersion,
+            hideGraph: true,
+            graphOpen: true,
+            actionsMenuOpen: true
+        })
+    )
+    assert.equal(hiddenGraphHtml.includes('>Model Tree<'), false)
+    assert.equal(hiddenGraphHtml.includes('Hide model tree'), false)
+    assert.equal(hiddenGraphHtml.includes('Show model tree'), false)
+    assert.ok(hiddenGraphHtml.includes('>Actions<'))
+    assert.ok(hiddenGraphHtml.includes('>Open in Editor<'))
+    assert.ok(hiddenGraphHtml.includes('>Browse Models<'))
+    assert.ok(hiddenGraphHtml.includes('>Model Settings<'))
+    assert.ok(hiddenGraphHtml.includes('>Download<'))
 })
 
 test('BurndownChartWidget: hides toolbar by default for modal compactness and renders chart controls + actions when showToolbar=true', () => {

@@ -2,9 +2,17 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import { buildBreadcrumbs, getBackTarget } from '../src/scripts/functions/breadcrumbs'
-import { isAuthOrLegalRoute, isFullscreenRoute, matchProductId } from '../src/scripts/functions/routes'
+import { isAuthOrLegalRoute, isFullscreenRoute, isProductsHome, matchProductId } from '../src/scripts/functions/routes'
 
-test('routes helpers match fullscreen, auth/legal, and product routes accurately', () => {
+test('routes helpers match home, fullscreen, auth/legal, and product routes accurately', () => {
+    assert.equal(isProductsHome('/'), true)
+    assert.equal(isProductsHome('/products'), true)
+    assert.equal(isProductsHome('/products/'), true)
+    assert.equal(isProductsHome('/products/p1/versions'), false)
+    assert.equal(isProductsHome('/auth/email'), false)
+    assert.equal(isProductsHome(''), false)
+    assert.equal(isProductsHome(undefined), false)
+
     assert.equal(isFullscreenRoute('/products/p1/versions/v1/editor'), true)
     assert.equal(isFullscreenRoute('/products/p1/versions/v1+v2/compare'), true)
     assert.equal(isFullscreenRoute('/products/p1/versions/v1+v2/merge/'), true)
@@ -24,36 +32,73 @@ test('routes helpers match fullscreen, auth/legal, and product routes accurately
     assert.equal(matchProductId('/users/u1/settings'), undefined)
 })
 
-test('buildBreadcrumbs & getBackTarget cover home, product tabs, deep entities, users, auth, legal, and unknown', () => {
+test('buildBreadcrumbs & getBackTarget cover home, product detail, fullscreen editors, tabs, deep entities, users, auth, legal, and unknown', () => {
     const home = buildBreadcrumbs('/products')
     assert.equal(home.length, 1)
     assert.equal(home[0]?.label, 'Products')
     assert.equal(home[0]?.mobilePrimary, true)
     assert.equal(getBackTarget(home), undefined)
+    assert.equal(getBackTarget(buildBreadcrumbs('/')), undefined)
 
     const newProd = buildBreadcrumbs('/products/new/settings')
-    assert.deepEqual(newProd.map(c => c.label), ['Products', 'New product'])
+    assert.deepEqual(newProd.map(c => c.label), ['New product'])
     assert.equal(getBackTarget(newProd), '/products')
 
+    // Product detail (/products/:id and /products/:id/versions): product name only, no public/private or Versions badge
+    const productRoot = buildBreadcrumbs('/products/p1', { productName: 'Quadcopter', productPublic: true })
+    assert.deepEqual(productRoot.map(c => c.label), ['Quadcopter'])
+    assert.equal(productRoot[0]?.badge, undefined)
+    assert.equal(productRoot[0]?.mobilePrimary, true)
+    assert.equal(getBackTarget(productRoot), '/products')
+
     const versionsTab = buildBreadcrumbs('/products/p1/versions', { productName: 'Quadcopter', productPublic: true })
-    assert.deepEqual(versionsTab.map(c => c.label), ['Products', 'Quadcopter', 'Versions'])
-    assert.equal(versionsTab[1]?.badge, 'public')
-    assert.equal(versionsTab[1]?.mobilePrimary, true)
+    assert.deepEqual(versionsTab.map(c => c.label), ['Quadcopter'])
+    assert.equal(versionsTab[0]?.badge, undefined)
+    assert.equal(versionsTab[0]?.mobilePrimary, true)
     assert.equal(getBackTarget(versionsTab), '/products')
 
+    // Fullscreen editors: product name only, no public/private or Versions/Editor/Compare/Merge badge, back to versions
+    for (const editorPath of [
+        '/products/p1/versions/v1/editor',
+        '/products/p1/versions/v1+v2/compare',
+        '/products/p1/versions/v1+v2/merge'
+    ]) {
+        const crumbs = buildBreadcrumbs(editorPath, {
+            productName: 'Quadcopter',
+            productPublic: true,
+            versionTag: 'v0.2.0'
+        })
+        assert.deepEqual(crumbs.map(c => c.label), ['Quadcopter'])
+        assert.equal(crumbs[0]?.badge, undefined)
+        assert.equal(crumbs[0]?.mobilePrimary, true)
+        assert.equal(getBackTarget(crumbs), '/products/p1/versions')
+    }
+
+    // Tab subpages keep active page badge and product name parent without public/private badge
     const issuesTab = buildBreadcrumbs('/products/p1/issues', { productName: 'Quadcopter', productPublic: false })
-    assert.deepEqual(issuesTab.map(c => c.label), ['Products', 'Quadcopter', 'Issues'])
-    assert.equal(issuesTab[1]?.badge, 'private')
+    assert.deepEqual(issuesTab.map(c => c.label), ['Quadcopter', 'Issues'])
+    assert.equal(issuesTab[0]?.badge, undefined)
     assert.equal(issuesTab[1]?.mobilePrimary, true)
-    assert.equal(getBackTarget(issuesTab), '/products')
+    assert.equal(getBackTarget(issuesTab), '/products/p1/versions')
+
+    const milestonesTab = buildBreadcrumbs('/products/p1/milestones', { productName: 'Quadcopter', productPublic: true })
+    assert.deepEqual(milestonesTab.map(c => c.label), ['Quadcopter', 'Milestones'])
+    assert.equal(milestonesTab[0]?.badge, undefined)
+    assert.equal(milestonesTab[1]?.mobilePrimary, true)
+    assert.equal(getBackTarget(milestonesTab), '/products/p1/versions')
+
+    const membersTab = buildBreadcrumbs('/products/p1/members', { productName: 'Quadcopter' })
+    assert.deepEqual(membersTab.map(c => c.label), ['Quadcopter', 'Members'])
+    assert.equal(membersTab[1]?.mobilePrimary, true)
+    assert.equal(getBackTarget(membersTab), '/products/p1/versions')
 
     const issueComments = buildBreadcrumbs('/products/p1/issues/i1/comments', {
         productName: 'Quadcopter',
         issueNumber: 12,
         issueLabel: 'Fix wing'
     })
-    assert.deepEqual(issueComments.map(c => c.label), ['Products', 'Quadcopter', 'Issues', '#12 Fix wing'])
-    assert.equal(issueComments[3]?.mobilePrimary, true)
+    assert.deepEqual(issueComments.map(c => c.label), ['Quadcopter', 'Issues', '#12 Fix wing'])
+    assert.equal(issueComments[2]?.mobilePrimary, true)
     assert.equal(getBackTarget(issueComments), '/products/p1/issues')
 
     const issueSettings = buildBreadcrumbs('/products/p1/issues/i1/settings', {
@@ -61,8 +106,8 @@ test('buildBreadcrumbs & getBackTarget cover home, product tabs, deep entities, 
         issueNumber: 12,
         issueLabel: 'Fix wing'
     })
-    assert.deepEqual(issueSettings.map(c => c.label), ['Products', 'Quadcopter', 'Issues', '#12 Fix wing', 'Settings'])
-    assert.equal(issueSettings[4]?.mobilePrimary, true)
+    assert.deepEqual(issueSettings.map(c => c.label), ['Quadcopter', 'Issues', '#12 Fix wing', 'Settings'])
+    assert.equal(issueSettings[3]?.mobilePrimary, true)
     assert.equal(getBackTarget(issueSettings), '/products/p1/issues/i1/comments')
 
     const milestoneIssue = buildBreadcrumbs('/products/p1/milestones/m1/issues/i2/comments', {
@@ -71,19 +116,23 @@ test('buildBreadcrumbs & getBackTarget cover home, product tabs, deep entities, 
         issueNumber: 4,
         issueLabel: 'Add motor'
     })
-    assert.deepEqual(milestoneIssue.map(c => c.label), ['Products', 'Quadcopter', 'Milestones', 'Beta 1', '#4 Add motor'])
+    assert.deepEqual(milestoneIssue.map(c => c.label), ['Quadcopter', 'Milestones', 'Beta 1', '#4 Add motor'])
     assert.equal(getBackTarget(milestoneIssue), '/products/p1/milestones/m1/issues')
 
     const variants = buildBreadcrumbs('/products/p1/versions/v1/variants', {
         productName: 'Quadcopter',
         versionTag: 'v0.2.0'
     })
-    assert.deepEqual(variants.map(c => c.label), ['Products', 'Quadcopter', 'Versions', 'v0.2.0', 'Variants'])
-    assert.equal(variants[4]?.mobilePrimary, true)
-    assert.equal(getBackTarget(variants), '/products/p1/versions/v1/settings')
+    assert.deepEqual(variants.map(c => c.label), ['Quadcopter', 'Versions', 'v0.2.0', 'Variants'])
+    assert.equal(variants[3]?.mobilePrimary, true)
+    assert.equal(getBackTarget(variants), '/products/p1/versions')
+
+    const users = buildBreadcrumbs('/users')
+    assert.deepEqual(users.map(c => c.label), ['Users'])
+    assert.equal(getBackTarget(users), '/products')
 
     const userSettings = buildBreadcrumbs('/users/u1/settings', { userName: 'Alice' })
-    assert.deepEqual(userSettings.map(c => c.label), ['Products', 'Users', 'Alice'])
+    assert.deepEqual(userSettings.map(c => c.label), ['Users', 'Alice'])
     assert.equal(getBackTarget(userSettings), '/users')
 
     const auth = buildBreadcrumbs('/auth/email')
@@ -95,5 +144,6 @@ test('buildBreadcrumbs & getBackTarget cover home, product tabs, deep entities, 
     assert.equal(getBackTarget(legal), undefined)
 
     const unknown = buildBreadcrumbs('/something/unknown')
-    assert.deepEqual(unknown.map(c => c.label), ['Products', 'Not found'])
+    assert.deepEqual(unknown.map(c => c.label), ['Not found'])
+    assert.equal(getBackTarget(unknown), '/products')
 })

@@ -74,6 +74,11 @@ export function isFullscreenRoute(pathname: string | undefined | null): boolean 
     return Boolean(matchPath(normalized, { path: FULLSCREEN_ROUTES, exact: false }))
 }
 
+export function isProductsHome(pathname: string | undefined | null): boolean {
+    const normalized = normalizePathname(pathname)
+    return normalized === '/' || normalized === '/products'
+}
+
 export function isAuthOrLegalRoute(pathname: string | undefined | null): boolean {
     const normalized = normalizePathname(pathname)
     if (!normalized) {

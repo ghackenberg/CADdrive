@@ -5,7 +5,6 @@ import { AuthSession, CacheAPI, MqttAPI } from 'productboard-client'
 import { CommentRead, IssueRead, MemberRead, MilestoneRead, ProductRead, UserRead, VersionRead } from 'productboard-common'
 
 import { AppHeader } from './layout/AppHeader'
-import { isFullscreenWorkbenchPath } from './layout/BorderLayout'
 import { ModalRouter } from './routers/ModalRouter'
 import { LoadingView } from './views/Loading'
 import { MissingView } from './views/Missing'
@@ -44,7 +43,6 @@ const Root = () => {
         hash: contentLocation.hash || '',
         state: contentLocation.state
     }), [contentLocation])
-    const pathname = displayLocation.pathname
 
     // STATES
 
@@ -281,7 +279,7 @@ const Root = () => {
                                 <CommentContext.Provider value={{ contextComment, setContextComment }}>
                                     <MilestoneContext.Provider value={{ contextMilestone, setContextMilestone }}>
                                         <DisplayLocationContext.Provider value={displayLocation}>
-                                            {!isFullscreenWorkbenchPath(pathname) && <AppHeader/>}
+                                            <AppHeader/>
                                             {initialized ? (
                                                 <React.Suspense fallback={<LoadingView/>}>
                                                     <Switch location={displayLocation}>

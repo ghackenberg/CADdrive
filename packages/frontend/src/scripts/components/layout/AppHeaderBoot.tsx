@@ -11,8 +11,12 @@ export const AppHeaderBoot: React.FC<AppHeaderBootProps> = ({ logo }) => {
         <header className='app-header app-header-boot'>
             <div className='app-header-row'>
                 <div className='app-header-left'>
+                    <div className='app-header-leading-slot'>
+                        <span className='app-header-icon-btn app-header-logo-slot'>
+                            {logo || <PartIcon size={20} className='app-header-logo'/>}
+                        </span>
+                    </div>
                     <span className='app-header-brand'>
-                        {logo || <PartIcon size={20} className='app-header-logo'/>}
                         <span className='app-header-brand-text'>CADdrive</span>
                     </span>
                 </div>

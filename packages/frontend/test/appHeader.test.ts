@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import * as fs from 'node:fs'
+import * as path from 'node:path'
 import test from 'node:test'
 
 import * as React from 'react'
@@ -48,31 +50,56 @@ function makeProduct(): ProductRead {
     }
 }
 
-test('AppHeaderBoot renders single gray boot header with CADdrive wordmark', () => {
+function resolveFrontendSrcFile(...segments: string[]): string {
+    const candidates = [
+        path.resolve(__dirname, '..', '..', '..', 'src', ...segments),
+        path.resolve(__dirname, '..', 'src', ...segments)
+    ]
+    for (const candidate of candidates) {
+        if (fs.existsSync(candidate)) {
+            return fs.readFileSync(candidate, 'utf8')
+        }
+    }
+    throw new Error(`Could not locate src/${segments.join('/')} from ${__dirname}`)
+}
+
+test('AppHeaderBoot renders single gray boot header with logo slot and CADdrive wordmark', () => {
     const html = ReactDOMServer.renderToStaticMarkup(React.createElement(AppHeaderBoot))
     assert.ok(html.includes('class="app-header app-header-boot"'))
+    assert.ok(html.includes('class="app-header-leading-slot"'))
+    assert.ok(html.includes('class="app-header-icon-btn app-header-logo-slot"'))
+    assert.ok(html.includes('app-header-logo'))
     assert.ok(html.includes('CADdrive'))
 })
 
-test('AppHeaderContent renders GitHub-style single gray header across routes and hides on fullscreen routes', () => {
+test('AppHeaderContent unifies gray header badges, leading logo/back slot, and fullscreen routes', () => {
     const product = makeProduct()
     const user = makeUser(true)
 
-    const productsHtml = ReactDOMServer.renderToStaticMarkup(
-        React.createElement(StaticRouter, { location: '/products' },
-            React.createElement(AppHeaderContent, {
-                pathname: '/products',
-                crumbs: buildBreadcrumbs('/products'),
-                user: null
-            })
+    // Home (/products and /): cube logo slot with rounded border, CADdrive wordmark, Products page badge, NO back button
+    for (const homePath of ['/', '/products']) {
+        const homeHtml = ReactDOMServer.renderToStaticMarkup(
+            React.createElement(StaticRouter, { location: homePath },
+                React.createElement(AppHeaderContent, {
+                    pathname: homePath,
+                    crumbs: buildBreadcrumbs(homePath),
+                    user: null
+                })
+            )
         )
-    )
-    assert.ok(productsHtml.includes('class="app-header"'))
-    assert.ok(productsHtml.includes('aria-label="Open navigation menu"'))
-    assert.ok(productsHtml.includes('CADdrive'))
-    assert.ok(productsHtml.includes('Sign in'))
-    assert.equal(productsHtml.includes('app-header-back-btn'), false)
+        assert.ok(homeHtml.includes('class="app-header"'))
+        assert.ok(homeHtml.includes('aria-label="Open navigation menu"'))
+        assert.ok(homeHtml.includes('class="app-header-leading-slot"'))
+        assert.ok(homeHtml.includes('app-header-logo-slot'))
+        assert.ok(homeHtml.includes('app-header-logo'))
+        assert.ok(homeHtml.includes('CADdrive'))
+        assert.ok(homeHtml.includes('class="app-breadcrumbs-current app-header-page-badge"'))
+        assert.ok(homeHtml.includes('>Products<'))
+        assert.ok(homeHtml.includes('Sign in'))
+        assert.equal(homeHtml.includes('app-header-back-btn'), false)
+    }
 
+    // Produktdetail (/products/:id/versions): Back slot instead of cube logo, CADdrive wordmark, ONLY product name page badge (no public/Versions)
     const productVersionsHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(StaticRouter, { location: '/products/prod-1/versions' },
             React.createElement(AppHeaderContent, {
@@ -87,11 +114,90 @@ test('AppHeaderContent renders GitHub-style single gray header across routes and
         )
     )
     assert.ok(productVersionsHtml.includes('class="app-header has-product-tabs"'))
+    assert.ok(productVersionsHtml.includes('class="app-header-leading-slot"'))
     assert.ok(productVersionsHtml.includes('app-header-back-btn'))
-    assert.ok(productVersionsHtml.includes('Quadcopter'))
-    assert.ok(productVersionsHtml.includes('class="badge public"'))
+    assert.ok(productVersionsHtml.includes('href="/products"'))
+    assert.equal(productVersionsHtml.includes('app-header-logo-slot'), false)
+    assert.equal(productVersionsHtml.includes('app-header-logo'), false)
+    assert.ok(productVersionsHtml.includes('CADdrive'))
+    assert.ok(productVersionsHtml.includes('app-header-page-badge'))
+    assert.ok(productVersionsHtml.includes('>Quadcopter<'))
+    assert.equal(productVersionsHtml.includes('badge public'), false)
+    assert.equal(productVersionsHtml.includes('>public<'), false)
+    assert.equal(productVersionsHtml.includes('>Versions<'), false)
+    assert.equal(productVersionsHtml.includes('>Products<'), false)
     assert.ok(productVersionsHtml.includes('Account menu (Alice Builder)'))
 
+    // Fullscreen routes (3D editor, comparison editor, merge editor): gray header WITH CADdrive, product name badge only, back button to versions, NO product tabs
+    for (const fsPath of [
+        '/products/prod-1/versions/v1/editor',
+        '/products/prod-1/versions/v1+v2/compare',
+        '/products/prod-1/versions/v1+v2/merge'
+    ]) {
+        const fsHtml = ReactDOMServer.renderToStaticMarkup(
+            React.createElement(StaticRouter, { location: fsPath },
+                React.createElement(AppHeaderContent, {
+                    pathname: fsPath,
+                    crumbs: buildBreadcrumbs(fsPath, {
+                        productName: product.name,
+                        productPublic: product.public,
+                        versionTag: 'v0.2.0'
+                    }),
+                    product,
+                    user
+                })
+            )
+        )
+        assert.ok(fsHtml.includes('class="app-header"'), `Expected gray header without has-product-tabs on ${fsPath}`)
+        assert.equal(fsHtml.includes('has-product-tabs'), false)
+        assert.ok(fsHtml.includes('class="app-header-leading-slot"'))
+        assert.ok(fsHtml.includes('app-header-back-btn'))
+        assert.ok(fsHtml.includes('href="/products/prod-1/versions"'))
+        assert.equal(fsHtml.includes('app-header-logo-slot'), false)
+        assert.equal(fsHtml.includes('app-header-logo'), false)
+        assert.ok(fsHtml.includes('CADdrive'))
+        assert.ok(fsHtml.includes('app-header-page-badge'))
+        assert.ok(fsHtml.includes('>Quadcopter<'))
+        assert.equal(fsHtml.includes('badge public'), false)
+        assert.equal(fsHtml.includes('>Versions<'), false)
+        assert.equal(fsHtml.includes('v0.2.0'), false)
+        assert.equal(fsHtml.includes('>Editor<'), false)
+        assert.equal(fsHtml.includes('>Compare<'), false)
+        assert.equal(fsHtml.includes('>Merge<'), false)
+        assert.ok(fsHtml.includes('Account menu (Alice Builder)'))
+    }
+
+    // Tab subpages (Issues, Milestones, Members): Back slot, CADdrive, parent product without public badge, active tab page badge
+    for (const [tabPath, tabLabel] of [
+        ['/products/prod-1/issues', 'Issues'],
+        ['/products/prod-1/milestones', 'Milestones'],
+        ['/products/prod-1/members', 'Members']
+    ]) {
+        const tabHtml = ReactDOMServer.renderToStaticMarkup(
+            React.createElement(StaticRouter, { location: tabPath },
+                React.createElement(AppHeaderContent, {
+                    pathname: tabPath,
+                    crumbs: buildBreadcrumbs(tabPath, {
+                        productName: product.name,
+                        productPublic: product.public
+                    }),
+                    product,
+                    user
+                })
+            )
+        )
+        assert.ok(tabHtml.includes('class="app-header has-product-tabs"'))
+        assert.ok(tabHtml.includes('app-header-back-btn'))
+        assert.equal(tabHtml.includes('app-header-logo'), false)
+        assert.ok(tabHtml.includes('CADdrive'))
+        assert.ok(tabHtml.includes('>Quadcopter<'))
+        assert.ok(tabHtml.includes(`app-header-page-badge"><span class="app-breadcrumbs-text">${tabLabel}</span>`))
+        assert.ok(tabHtml.includes('is-mobile-primary'))
+        assert.equal(tabHtml.includes('badge public'), false)
+        assert.equal(tabHtml.includes('>Versions<'), false)
+    }
+
+    // Deep issue comments route
     const issueHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(StaticRouter, { location: '/products/prod-1/issues/i1/comments' },
             React.createElement(AppHeaderContent, {
@@ -107,9 +213,14 @@ test('AppHeaderContent renders GitHub-style single gray header across routes and
             })
         )
     )
-    assert.ok(issueHtml.includes('#7 Stiff frame'))
+    assert.ok(issueHtml.includes('CADdrive'))
+    assert.ok(issueHtml.includes('>#7 Stiff frame<'))
+    assert.ok(issueHtml.includes('app-header-page-badge'))
     assert.ok(issueHtml.includes('is-mobile-primary'))
+    assert.ok(issueHtml.includes('app-header-back-btn'))
+    assert.equal(issueHtml.includes('app-header-logo'), false)
 
+    // Auth route: Back button in leading slot (no cube logo), CADdrive wordmark, Sign in page badge, no right profile menu
     const authHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(StaticRouter, { location: '/auth/email' },
             React.createElement(AppHeaderContent, {
@@ -119,20 +230,23 @@ test('AppHeaderContent renders GitHub-style single gray header across routes and
             })
         )
     )
-    assert.ok(authHtml.includes('is-desktop-visible'))
+    assert.ok(authHtml.includes('app-header-back-btn'))
+    assert.equal(authHtml.includes('app-header-logo'), false)
+    assert.ok(authHtml.includes('CADdrive'))
+    assert.ok(authHtml.includes('app-header-page-badge'))
+    assert.ok(authHtml.includes('>Sign in<'))
     assert.equal(authHtml.includes('app-header-right'), false)
+})
 
-    const editorHtml = ReactDOMServer.renderToStaticMarkup(
-        React.createElement(StaticRouter, { location: '/products/prod-1/versions/v1/editor' },
-            React.createElement(AppHeaderContent, {
-                pathname: '/products/prod-1/versions/v1/editor',
-                crumbs: buildBreadcrumbs('/products/prod-1/versions/v1/editor'),
-                product,
-                user
-            })
-        )
-    )
-    assert.equal(editorHtml, '')
+test('app-header.css guarantees 0-layout-shift leading slot dimensions and rounded border parity across logo and back button', () => {
+    const css = resolveFrontendSrcFile('styles', 'layout', 'app-header.css')
+    assert.match(css, /\.app-header-leading-slot\s*\{[^}]*width:\s*2\.25rem;[^}]*height:\s*2\.25rem;[^}]*box-sizing:\s*border-box;/s)
+    assert.match(css, /\.app-header-icon-btn\s*\{[^}]*width:\s*2\.25rem;[^}]*height:\s*2\.25rem;[^}]*border:\s*1px solid var\(--header-border\);[^}]*border-radius:\s*var\(--radius-sm\);[^}]*background-color:\s*#ffffff;[^}]*box-sizing:\s*border-box;/s)
+    assert.match(css, /\.app-header-back-btn\s*\{[^}]*display:\s*inline-flex;/s)
+    assert.equal(css.includes('.app-header-back-btn.is-desktop-visible'), false)
+    assert.match(css, /\.app-header-logo-slot\s*\{[^}]*display:\s*inline-flex;/s)
+    assert.match(css, /\.app-breadcrumbs-current\.app-header-page-badge\s*\{[^}]*border:\s*1px solid var\(--header-border\);[^}]*border-radius:\s*var\(--radius-pill\);[^}]*background-color:\s*#ffffff;/s)
+    assert.match(css, /\.app-header-menu-btn,\s*\n\s*\.app-header-leading-slot,\s*\n\s*\.app-header-logo-slot,\s*\n\s*\.app-header-back-btn\s*\{[^}]*width:\s*44px;\s*\n\s*height:\s*44px;/s)
 })
 
 test('ProductNavTabsContent and ProfileMenu render tabs, counts, loading, and guest states', () => {
@@ -174,7 +288,7 @@ test('ProductNavTabsContent and ProfileMenu render tabs, counts, loading, and gu
     assert.ok(loadingHtml.includes('aria-label="Loading account"'))
 })
 
-test('AppNavDrawer marks only the current trail crumb active and wraps trail labels separately from badges', () => {
+test('AppNavDrawer marks only the current trail crumb active and keeps product visibility badge inside product section', () => {
     const product = makeProduct()
     const user = makeUser(false)
 
@@ -198,29 +312,11 @@ test('AppNavDrawer marks only the current trail crumb active and wraps trail lab
     const activeLinks = trailHtml.match(/class="app-nav-drawer-item active"/g) || []
     assert.equal(activeLinks.length, 1, 'Only current trail crumb should carry .active')
     assert.equal((trailHtml.match(/aria-current="page"/g) || []).length, 1, 'Only current trail crumb should carry aria-current')
-    assert.match(trailHtml, /<a[^>]*class="app-nav-drawer-item"[^>]*href="\/products"|<a[^>]*href="\/products"[^>]*class="app-nav-drawer-item"/)
     assert.match(trailHtml, /<a[^>]*class="app-nav-drawer-item"[^>]*href="\/products\/prod-1\/versions"|<a[^>]*href="\/products\/prod-1\/versions"[^>]*class="app-nav-drawer-item"/)
     assert.match(trailHtml, /<a[^>]*class="app-nav-drawer-item active"[^>]*href="\/products\/prod-1\/issues"/)
-    assert.ok(trailHtml.includes('<span class="app-nav-drawer-trail-label">ICED27 Bench: FPV Drone 150%</span><span class="badge public">public</span>'))
-
-    const versionsDrawerHtml = ReactDOMServer.renderToStaticMarkup(
-        React.createElement(StaticRouter, { location: '/products/prod-1/versions' },
-            React.createElement(AppNavDrawer, {
-                open: true,
-                onClose: () => {},
-                crumbs: buildBreadcrumbs('/products/prod-1/versions', {
-                    productName: product.name,
-                    productPublic: product.public
-                }),
-                product,
-                user
-            })
-        )
-    )
-    const versionsTrail = (versionsDrawerHtml.match(/<ul class="app-nav-drawer-list app-nav-drawer-trail">([\s\S]*?)<\/ul>/) || [])[1] || ''
-    assert.equal((versionsTrail.match(/class="app-nav-drawer-item active"/g) || []).length, 1)
-    assert.equal((versionsTrail.match(/aria-current="page"/g) || []).length, 1)
-    assert.match(versionsTrail, /<a[^>]*class="app-nav-drawer-item active"[^>]*href="\/products\/prod-1\/versions"/)
+    assert.ok(trailHtml.includes('<span class="app-nav-drawer-trail-label">ICED27 Bench: FPV Drone 150%</span>'))
+    assert.equal(trailHtml.includes('badge public'), false)
+    assert.ok(issuesDrawerHtml.includes('<span class="badge public">public</span>'))
 
     const variantsDrawerHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(StaticRouter, { location: '/products/prod-1/versions/v1/variants' },

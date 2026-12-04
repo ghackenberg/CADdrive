@@ -274,6 +274,7 @@ test('EditorToolbar: renders Fragment top-level groups, Save status, Undo/Redo, 
 
 test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hold across Editor, Compare, and Merge', () => {
     const rootTsx = resolveFrontendSrcFile('scripts', 'components', 'Root.tsx')
+    const headerContentTsx = resolveFrontendSrcFile('scripts', 'components', 'layout', 'AppHeaderContent.tsx')
     const productTsx = resolveFrontendSrcFile('scripts', 'components', 'routers', 'Product.tsx')
     const historyDrawerTsx = resolveFrontendSrcFile('scripts', 'components', 'editor', 'HistoryTreeDrawer.tsx')
     const paletteDrawerTsx = resolveFrontendSrcFile('scripts', 'components', 'editor', 'PartPaletteDrawer.tsx')
@@ -286,10 +287,13 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     const editorCss = resolveFrontendSrcFile('styles', 'views', 'ProductVersionEditor.css')
     const mergeCss = resolveFrontendSrcFile('styles', 'views', 'ProductVersionMerge.css')
 
-    // Routing & CSS imports
-    assert.ok(rootTsx.includes('!isFullscreenWorkbenchPath(pathname) && <AppHeader/>'))
+    // Routing & CSS imports: AppHeader stays mounted on fullscreen workbench routes while ProductNavTabs stay hidden
+    assert.ok(rootTsx.includes('<AppHeader/>'))
+    assert.equal(rootTsx.includes('!isFullscreenWorkbenchPath(pathname) && <AppHeader/>'), false)
+    assert.equal(headerContentTsx.includes('if (isFullscreenRoute(pathname))'), false)
     assert.ok(productTsx.includes('!isFullscreenWorkbenchPath(pathname) && <ProductNavTabs/>'))
     assert.ok(productTsx.includes('/products/:productId/versions/:versionId/compare'))
+    assert.match(borderCss, /main\.view\.border-layout\s*\{[^}]*flex:\s*1 1 0%;[^}]*min-height:\s*0;/s)
     assert.ok(rootCss.includes('@import url(./widgets/BorderLayout.css);'))
     assert.ok(rootCss.includes('@import url(./views/ProductVersionCompare.css);'))
 

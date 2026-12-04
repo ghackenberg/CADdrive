@@ -4,6 +4,7 @@ export interface Crumb {
     key: string
     label: string
     to?: string
+    backTo?: string
     badge?: 'public' | 'private'
     mobilePrimary?: boolean
 }
@@ -72,15 +73,18 @@ function formatVersionLabel(versionId: string, labels: CrumbLabels): string {
     return labels.versionTag || versionId
 }
 
-function buildProductRootCrumbs(productId: string, labels: CrumbLabels, productMobilePrimary: boolean): Crumb[] {
-    const badge = labels.productPublic === true ? 'public' : (labels.productPublic === false ? 'private' : undefined)
+function buildProductRootCrumbs(
+    productId: string,
+    labels: CrumbLabels,
+    productMobilePrimary: boolean,
+    backTo?: string
+): Crumb[] {
     return [
-        { key: 'products', label: 'Products', to: '/products' },
         {
             key: 'product',
             label: labels.productName || productId,
             to: `/products/${productId}/versions`,
-            badge,
+            ...(backTo ? { backTo } : {}),
             mobilePrimary: productMobilePrimary
         }
     ]
@@ -95,8 +99,13 @@ export function buildBreadcrumbs(pathname: string, labels: CrumbLabels = {}): Cr
 
     if (path === '/products/new' || path === '/products/new/settings') {
         return [
-            { key: 'products', label: 'Products', to: '/products' },
-            { key: 'product-new', label: 'New product', to: '/products/new/settings', mobilePrimary: true }
+            {
+                key: 'product-new',
+                label: 'New product',
+                to: '/products/new/settings',
+                backTo: '/products',
+                mobilePrimary: true
+            }
         ]
     }
 
@@ -123,15 +132,13 @@ export function buildBreadcrumbs(pathname: string, labels: CrumbLabels = {}): Cr
     // Users routes
     if (path === '/users') {
         return [
-            { key: 'products', label: 'Products', to: '/products' },
-            { key: 'users', label: 'Users', to: '/users', mobilePrimary: true }
+            { key: 'users', label: 'Users', to: '/users', backTo: '/products', mobilePrimary: true }
         ]
     }
     const userMatch = matchPath<{ userId: string }>(path, { path: ['/users/:userId/settings', '/users/:userId'], exact: true })
     if (userMatch) {
         const userId = userMatch.params.userId
         return [
-            { key: 'products', label: 'Products', to: '/products' },
             { key: 'users', label: 'Users', to: '/users' },
             {
                 key: 'user',
@@ -291,38 +298,36 @@ export function buildBreadcrumbs(pathname: string, labels: CrumbLabels = {}): Cr
     })
     if (versionActionMatch) {
         const { productId, versionId, action } = versionActionMatch.params
+        if (action === 'editor' || action === 'compare' || action === 'merge') {
+            return buildProductRootCrumbs(productId, labels, true, `/products/${productId}/versions`)
+        }
+        const versionsPath = `/products/${productId}/versions`
         const base = [
             ...buildProductRootCrumbs(productId, labels, false),
-            { key: 'versions', label: 'Versions', to: `/products/${productId}/versions` }
+            { key: 'versions', label: 'Versions', to: versionsPath }
         ]
         if (versionId === 'new' && action === 'settings') {
             return [...base, { key: 'version-new', label: 'New version', mobilePrimary: true }]
         }
         const versionLabel = formatVersionLabel(versionId, labels)
-        const versionSettingsPath = versionId === 'new' ? undefined : `/products/${productId}/versions/${versionId}/settings`
         if (action === 'variants') {
             return [
                 ...base,
-                { key: 'version', label: versionLabel, to: versionSettingsPath },
-                { key: 'variants', label: 'Variants', mobilePrimary: true }
-            ]
-        }
-        if (action === 'editor' || action === 'compare' || action === 'merge') {
-            const label = action.charAt(0).toUpperCase() + action.slice(1)
-            return [
-                ...base,
-                { key: 'version', label: versionLabel, to: versionSettingsPath },
-                { key: action, label, mobilePrimary: true }
+                { key: 'version', label: versionLabel },
+                { key: 'variants', label: 'Variants', backTo: versionsPath, mobilePrimary: true }
             ]
         }
         if (action === 'settings') {
             return [
                 ...base,
-                { key: 'version', label: versionLabel, to: versionSettingsPath },
-                { key: 'settings', label: 'Settings', mobilePrimary: true }
+                { key: 'version', label: versionLabel },
+                { key: 'settings', label: 'Settings', backTo: versionsPath, mobilePrimary: true }
             ]
         }
-        return [...base, { key: 'version', label: versionLabel, to: versionSettingsPath, mobilePrimary: true }]
+        return [
+            ...base,
+            { key: 'version', label: versionLabel, backTo: versionsPath, mobilePrimary: true }
+        ]
     }
 
     const versionBaseMatch = matchPath<{ productId: string; versionId: string }>(path, {
@@ -331,13 +336,14 @@ export function buildBreadcrumbs(pathname: string, labels: CrumbLabels = {}): Cr
     })
     if (versionBaseMatch) {
         const { productId, versionId } = versionBaseMatch.params
+        const versionsPath = `/products/${productId}/versions`
         return [
             ...buildProductRootCrumbs(productId, labels, false),
-            { key: 'versions', label: 'Versions', to: `/products/${productId}/versions` },
+            { key: 'versions', label: 'Versions', to: versionsPath },
             {
                 key: 'version',
                 label: formatVersionLabel(versionId, labels),
-                to: versionId === 'new' ? undefined : `/products/${productId}/versions/${versionId}/settings`,
+                backTo: versionsPath,
                 mobilePrimary: true
             }
         ]
@@ -351,19 +357,22 @@ export function buildBreadcrumbs(pathname: string, labels: CrumbLabels = {}): Cr
     if (productTabMatch) {
         const { productId, tab } = productTabMatch.params
         const resolvedTab = tab && PRODUCT_TAB_LABELS[tab] ? tab : 'versions'
+        if (resolvedTab === 'versions') {
+            return buildProductRootCrumbs(productId, labels, true, '/products')
+        }
         return [
-            ...buildProductRootCrumbs(productId, labels, true),
+            ...buildProductRootCrumbs(productId, labels, false),
             {
                 key: resolvedTab,
-                label: PRODUCT_TAB_LABELS[resolvedTab] || 'Versions',
-                to: `/products/${productId}/${resolvedTab}`
+                label: PRODUCT_TAB_LABELS[resolvedTab],
+                to: `/products/${productId}/${resolvedTab}`,
+                mobilePrimary: true
             }
         ]
     }
 
     return [
-        { key: 'products', label: 'Products', to: '/products' },
-        { key: 'unknown', label: 'Not found', mobilePrimary: true }
+        { key: 'unknown', label: 'Not found', backTo: '/products', mobilePrimary: true }
     ]
 }
 
@@ -373,6 +382,10 @@ export function getBackTarget(crumbs: Crumb[]): string | undefined {
     }
     const primaryIdx = crumbs.findIndex(crumb => crumb.mobilePrimary)
     const anchorIdx = primaryIdx >= 0 ? primaryIdx : crumbs.length - 1
+    const anchor = crumbs[anchorIdx]
+    if (anchor?.backTo) {
+        return anchor.backTo
+    }
     for (let i = anchorIdx - 1; i >= 0; i--) {
         const candidate = crumbs[i]
         if (candidate?.to) {

@@ -41,6 +41,16 @@ header.app-header.has-product-tabs {
     position: relative;
 }
 
+.app-header-leading-slot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 2.25rem;
+    height: 2.25rem;
+    box-sizing: border-box;
+}
+
 .app-header-icon-btn {
     display: inline-flex;
     align-items: center;
@@ -67,11 +77,21 @@ header.app-header.has-product-tabs {
 }
 
 .app-header-back-btn {
-    display: none;
+    display: inline-flex;
 }
 
-.app-header-back-btn.is-desktop-visible {
+.app-header-logo-slot {
     display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+span.app-header-logo-slot {
+    cursor: default;
+}
+
+span.app-header-logo-slot:hover {
+    background-color: #ffffff;
 }
 
 .app-header-brand {
@@ -88,8 +108,8 @@ header.app-header.has-product-tabs {
 }
 
 .app-header-logo {
-    width: 1.5rem;
-    height: 1.5rem;
+    width: 66%;
+    height: 66%;
     display: block;
     flex: 0 0 auto;
     object-fit: contain;
@@ -171,6 +191,19 @@ header.app-header.has-product-tabs {
 .app-breadcrumbs-current {
     color: var(--header-ink);
     font-weight: 600;
+}
+
+.app-breadcrumbs-current.app-header-page-badge {
+    min-height: 1.75rem;
+    padding: 0 var(--space-sm);
+    border: 1px solid var(--header-border);
+    border-radius: var(--radius-pill);
+    background-color: #ffffff;
+    color: var(--header-ink);
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    line-height: 1.4;
+    box-sizing: border-box;
 }
 
 .app-breadcrumbs-item .badge {
@@ -458,6 +491,8 @@ nav.product-nav-tabs {
     }
 
     .app-header-menu-btn,
+    .app-header-leading-slot,
+    .app-header-logo-slot,
     .app-header-back-btn {
         display: inline-flex;
         min-width: 44px;
@@ -466,10 +501,7 @@ nav.product-nav-tabs {
         height: 44px;
     }
 
-    .app-header-brand {
-        min-height: 44px;
-    }
-
+    .app-header-brand,
     .app-header-brand-text {
         display: none;
     }
@@ -488,10 +520,15 @@ nav.product-nav-tabs {
     }
 
     .app-breadcrumbs-item.is-mobile-primary .app-breadcrumbs-link,
-    .app-breadcrumbs-item.is-mobile-primary .app-breadcrumbs-current {
+    .app-breadcrumbs-item.is-mobile-primary .app-breadcrumbs-current:not(.app-header-page-badge) {
         color: var(--header-ink);
         font-weight: 600;
         padding: 0;
+    }
+
+    .app-breadcrumbs-item.is-mobile-primary .app-header-page-badge {
+        padding: 0 var(--space-sm);
+        max-width: 100%;
     }
 
     .app-header-profile-btn,

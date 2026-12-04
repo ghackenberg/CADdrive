@@ -7,7 +7,7 @@ import { AppNavDrawer } from './AppNavDrawer'
 import { Breadcrumbs } from './Breadcrumbs'
 import { ProfileMenu } from './ProfileMenu'
 import { Crumb, getBackTarget } from '../../functions/breadcrumbs'
-import { isAuthOrLegalRoute, isFullscreenRoute, matchProductId } from '../../functions/routes'
+import { isAuthOrLegalRoute, isFullscreenRoute, isProductsHome, matchProductId } from '../../functions/routes'
 import { ChevronLeftIcon, MenuIcon, PartIcon } from '../icons/EditorIcons'
 
 export interface AppHeaderContentProps {
@@ -35,21 +35,10 @@ export const AppHeaderContent: React.FC<AppHeaderContentProps> = ({
 }) => {
     const [drawerOpen, setDrawerOpen] = React.useState(false)
 
-    if (isFullscreenRoute(pathname)) {
-        return null
-    }
-
+    const home = isProductsHome(pathname)
     const authOrLegal = isAuthOrLegalRoute(pathname)
     const backTarget = getBackTarget(crumbs)
-    const showBack = authOrLegal || crumbs.length > 1
-    const hasProductTabs = Boolean(matchProductId(pathname))
-    const showWordmark = crumbs.length <= 1
-
-    const backButtonClassName = [
-        'app-header-icon-btn',
-        'app-header-back-btn',
-        authOrLegal ? 'is-desktop-visible' : ''
-    ].filter(Boolean).join(' ')
+    const hasProductTabs = Boolean(matchProductId(pathname)) && !isFullscreenRoute(pathname)
 
     return (
         <>
@@ -67,12 +56,21 @@ export const AppHeaderContent: React.FC<AppHeaderContentProps> = ({
                             <MenuIcon size={18}/>
                         </button>
 
-                        {showBack && (
-                            backTarget ? (
+                        <div className='app-header-leading-slot'>
+                            {home ? (
+                                <NavLink
+                                    to='/products'
+                                    replace={true}
+                                    className='app-header-icon-btn app-header-logo-slot'
+                                    aria-label='CADdrive Home'
+                                >
+                                    {logo || <PartIcon size={20} className='app-header-logo'/>}
+                                </NavLink>
+                            ) : backTarget ? (
                                 <NavLink
                                     to={backTarget}
                                     onClick={onNavigate}
-                                    className={backButtonClassName}
+                                    className='app-header-icon-btn app-header-back-btn'
                                     aria-label='Back'
                                     title='Back'
                                 >
@@ -81,15 +79,15 @@ export const AppHeaderContent: React.FC<AppHeaderContentProps> = ({
                             ) : (
                                 <button
                                     type='button'
-                                    className={backButtonClassName}
+                                    className='app-header-icon-btn app-header-back-btn'
                                     aria-label='Back'
                                     title='Back'
                                     onClick={onBack}
                                 >
                                     <ChevronLeftIcon size={18}/>
                                 </button>
-                            )
-                        )}
+                            )}
+                        </div>
 
                         <NavLink
                             to='/products'
@@ -97,8 +95,7 @@ export const AppHeaderContent: React.FC<AppHeaderContentProps> = ({
                             className='app-header-brand'
                             aria-label='CADdrive Products'
                         >
-                            {logo || <PartIcon size={20} className='app-header-logo'/>}
-                            {showWordmark && <span className='app-header-brand-text'>CADdrive</span>}
+                            <span className='app-header-brand-text'>CADdrive</span>
                         </NavLink>
 
                         <Breadcrumbs

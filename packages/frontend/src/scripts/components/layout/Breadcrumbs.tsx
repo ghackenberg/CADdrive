@@ -51,13 +51,10 @@ export const Breadcrumbs: React.FC<BreadcrumbsProps> = ({
                                 ) : (
                                     <span
                                         aria-current={isLast ? 'page' : undefined}
-                                        className='app-breadcrumbs-current'
+                                        className={`app-breadcrumbs-current ${isLast ? 'app-header-page-badge' : ''}`.trim()}
                                     >
                                         <span className='app-breadcrumbs-text'>{crumb.label}</span>
                                     </span>
-                                )}
-                                {crumb.badge && (
-                                    <span className={`badge ${crumb.badge}`}>{crumb.badge}</span>
                                 )}
                             </li>
                         </React.Fragment>

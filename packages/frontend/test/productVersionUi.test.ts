@@ -431,3 +431,39 @@ test('variantCollageLayout: derives FPV drone variants and arranges non-overlapp
     // Non-UVR single-variant model returns []
     assert.deepEqual(deriveAllUvrVariantEntries('0 Name: plain.ldr\n1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat\n'), [])
 })
+
+test('VersionTree SVG continuity: emits seamless viewBox, bleed lead-ins, finite tree SVG height, and multi-branch/merge connectors', () => {
+    const base = makeVersion('v-base', 0, 1, 0, 1700000000000, [], 'Base')
+    const branchA = makeVersion('v-a', 0, 2, 0, 1700001000000, ['v-base'], 'Branch A')
+    const branchB = makeVersion('v-b', 0, 3, 0, 1700002000000, ['v-base'], 'Branch B fork')
+    const branchB2 = makeVersion('v-b2', 0, 4, 0, 1700002500000, ['v-b'], 'Branch B step 2')
+    const mergeAB = makeVersion('v-merge', 0, 5, 0, 1700003000000, ['v-a', 'v-b2'], 'Merge A + B')
+
+    const html = renderPane({
+        versions: [base, branchA, branchB, branchB2, mergeAB],
+        contextVersionId: 'v-merge'
+    })
+
+    // Row SVGs use height="100%" rather than 100000px so subpixel row heights never rely on giant overflow hacks
+    assert.equal(html.includes('100000px'), false)
+    assert.ok(html.includes('height="100%"'))
+
+    // Between SVGs provide explicit viewBox + preserveAspectRatio="none" + 36px (32px curve + 2px top/bottom bleed)
+    assert.ok(html.includes('height="36"'))
+    assert.ok(html.includes('viewBox="0 0 72 36"'))
+    assert.ok(html.includes('preserveAspectRatio="none"'))
+
+    // Multi-branch / merge curves include purely vertical lead-in (L x1 2) and lead-out (, x3 34 L x3 36) segments
+    assert.ok(html.includes('M 24 0 L 24 2 Q'))
+    assert.ok(html.includes(', 48 34 L 48 36'))
+    assert.ok(html.includes('M 48 0 L 48 2 Q'))
+    assert.ok(html.includes(', 24 34 L 24 36'))
+
+    // Straight pass-through segments (both afterFirst and afterRest) emit full 0..36 vertical lines
+    assert.ok(html.includes('x1="24" y1="0" x2="24" y2="36"'))
+    assert.ok(html.includes('x1="48" y1="0" x2="48" y2="36"'))
+
+    // Branch color transitions use userSpaceOnUse gradients spanning the 2..34 curve zone
+    assert.ok(html.includes('gradientUnits="userSpaceOnUse"'))
+    assert.ok(html.includes('y1="2" x2="0" y2="34"'))
+})

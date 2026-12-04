@@ -17,9 +17,40 @@ import {
     VariantsIcon
 } from '../icons/EditorIcons'
 
-const SVG_HEIGHT = 33
+const SVG_CURVE_HEIGHT = 32
+const SVG_BLEED = 2
+const SVG_HEIGHT = SVG_CURVE_HEIGHT + SVG_BLEED * 2
 const RATIO_TOTAL = 10
 const RATIO_CURVE = 3
+const LANE_SPACING_PX = 24
+
+function buildBetweenCurvePath(x1: number, x3: number, yStart: number, yEnd: number): string {
+    const curveHeight = yEnd - yStart
+    const x2 = (x1 + x3) / 2
+    const y2 = yStart + (curveHeight / RATIO_TOTAL) * RATIO_CURVE
+    const y3 = yStart + curveHeight / 2
+    const y4 = yStart + (curveHeight / RATIO_TOTAL) * (RATIO_TOTAL - RATIO_CURVE)
+    const totalHeight = yEnd + yStart
+    return `M ${x1} 0 L ${x1} ${yStart} Q ${x1} ${y2} , ${x2} ${y3} Q ${x3} ${y4} , ${x3} ${yEnd} L ${x3} ${totalHeight}`
+}
+
+function renderBetweenSegment(key: string, x1: number, x3: number, stroke: string): React.ReactNode {
+    if (x1 === x3) {
+        return (
+            <g key={key}>
+                <line x1={x1} y1='0' x2={x3} y2={SVG_HEIGHT} className='background'/>
+                <line x1={x1} y1='0' x2={x3} y2={SVG_HEIGHT} className='foreground' stroke={stroke}/>
+            </g>
+        )
+    }
+    const d = buildBetweenCurvePath(x1, x3, SVG_BLEED, SVG_BLEED + SVG_CURVE_HEIGHT)
+    return (
+        <g key={key}>
+            <path d={d} className='background'/>
+            <path d={d} className='foreground' stroke={stroke}/>
+        </g>
+    )
+}
 
 export type VersionTreeSelectionMode = 'single' | 'compare' | 'merge'
 
@@ -375,87 +406,69 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
                                 : []
                             const showVariantCollage = variantNames.length >= 2
 
+                            const prevTree = curVersIdx > 0 ? tree[curVersIdx - 1] : undefined
+                            const curTree = tree[curVersIdx]
+                            const betweenMaxLanes = prevTree && curTree
+                                ? Math.max(1 + prevTree.afterRest.length, curTree.before.length)
+                                : 1
+                            const betweenWidthEm = 1.5 + betweenMaxLanes * 1.5
+                            const betweenViewBoxWidth = betweenWidthEm * 16
+                            const betweenYStart = SVG_BLEED
+                            const betweenYEnd = SVG_BLEED + SVG_CURVE_HEIGHT
+
                             return (
                                 <Fragment key={curVers.versionId}>
-                                    {curVersIdx > 0 && tree[curVersIdx - 1] && tree[curVersIdx] && (
+                                    {prevTree && curTree && (
                                         <div className='between'>
-                                            <svg width={`${1.5 + Math.max(1 + tree[curVersIdx - 1].afterRest.length, tree[curVersIdx].before.length) * 1.5}em`} height={SVG_HEIGHT}>
+                                            <svg
+                                                width={`${betweenWidthEm}em`}
+                                                height={SVG_HEIGHT}
+                                                viewBox={`0 0 ${betweenViewBoxWidth} ${SVG_HEIGHT}`}
+                                                preserveAspectRatio='none'
+                                            >
                                                 <defs>
-                                                    {tree[curVersIdx - 1].afterFirst.map((prevVersId, prevVersIdx) => {
-                                                        const versionId = tree[curVersIdx - 1].versionId
+                                                    {prevTree.afterFirst.map((prevVersId, prevVersIdx) => {
+                                                        const versionId = prevTree.versionId
                                                         const id = `gradient-${curVersIdx}-${prevVersIdx}`
                                                         const colorA = hsl(color[versionId])
                                                         const colorB = hsl(color[prevVersId])
-                                                        return tree[curVersIdx].before.includes(prevVersId) && colorA !== colorB && (
-                                                            <linearGradient key={prevVersId} id={id} x1='0' y1='0' x2='0' y2='100%'>
-                                                                <stop offset='0' stopColor={colorA}/>
-                                                                <stop offset='1' stopColor={colorB}/>
-                                                            </linearGradient>
-                                                        )
-                                                    })}
-                                                    {tree[curVersIdx - 1].afterRest.map((prevVersId, prevVersIdx) => {
-                                                        const id = `gradient-${curVersIdx}-${tree[curVersIdx - 1].afterFirst.length + prevVersIdx}`
-                                                        const colorA = hsl(color[prevVersId])
-                                                        const colorB = hsl(color[prevVersId])
-                                                        return tree[curVersIdx].before.includes(prevVersId) && colorA !== colorB && (
-                                                            <linearGradient key={prevVersId} id={id} x1='0' y1='0' x2='0' y2='100%'>
+                                                        return curTree.before.includes(prevVersId) && colorA !== colorB && (
+                                                            <linearGradient
+                                                                key={prevVersId}
+                                                                id={id}
+                                                                gradientUnits='userSpaceOnUse'
+                                                                x1='0'
+                                                                y1={betweenYStart}
+                                                                x2='0'
+                                                                y2={betweenYEnd}
+                                                            >
                                                                 <stop offset='0' stopColor={colorA}/>
                                                                 <stop offset='1' stopColor={colorB}/>
                                                             </linearGradient>
                                                         )
                                                     })}
                                                 </defs>
-                                                {tree[curVersIdx - 1].afterFirst.map((prevVersId, prevVersIdx) => {
-                                                    const x1 = 24
-                                                    const x3 = 24 + tree[curVersIdx].before.indexOf(prevVersId) * 24
-                                                    const x2 = (x1 + x3) / 2
-                                                    const y1 = 0
-                                                    const y2 = SVG_HEIGHT / RATIO_TOTAL * RATIO_CURVE
-                                                    const y3 = SVG_HEIGHT / 2
-                                                    const y4 = SVG_HEIGHT / RATIO_TOTAL * (RATIO_TOTAL - RATIO_CURVE)
-                                                    const y5 = SVG_HEIGHT
-                                                    const d = `M ${x1} ${y1} Q ${x1} ${y2} , ${x2} ${y3} Q ${x3} ${y4} , ${x3} ${y5}`
-                                                    const stroke = color[prevVersId] === color[tree[curVersIdx - 1].versionId] ? hsl(color[prevVersId]) : `url(#gradient-${curVersIdx}-${prevVersIdx})`
-
-                                                    return tree[curVersIdx].before.includes(prevVersId) && (
-                                                        x1 === x2 ? (
-                                                            <g key={prevVersId}>
-                                                                <line x1={x1} y1='0' x2={x3 + 0.0001} y2={y5} className='background'/>
-                                                                <line x1={x1} y1='0' x2={x3 + 0.0001} y2={y5} className='foreground' stroke={stroke}/>
-                                                            </g>
-                                                        ) : (
-                                                            <g key={prevVersId}>
-                                                                <path d={d} className='background'/>
-                                                                <path d={d} className='foreground' stroke={stroke}/>
-                                                            </g>
-                                                        )
-                                                    )
+                                                {prevTree.afterFirst.map((prevVersId, prevVersIdx) => {
+                                                    const targetIdx = curTree.before.indexOf(prevVersId)
+                                                    if (targetIdx < 0) {
+                                                        return false
+                                                    }
+                                                    const x1 = LANE_SPACING_PX
+                                                    const x3 = LANE_SPACING_PX + targetIdx * LANE_SPACING_PX
+                                                    const stroke = color[prevVersId] === color[prevTree.versionId]
+                                                        ? hsl(color[prevVersId])
+                                                        : `url(#gradient-${curVersIdx}-${prevVersIdx})`
+                                                    return renderBetweenSegment(prevVersId, x1, x3, stroke)
                                                 })}
-                                                {tree[curVersIdx - 1].afterRest.map((prevVersId, prevVersIdx) => {
-                                                    const x1 = 48 + prevVersIdx * 24
-                                                    const x3 = 24.0001 + tree[curVersIdx].before.indexOf(prevVersId) * 24
-                                                    const x2 = (x1 + x3) / 2
-                                                    const y1 = 0
-                                                    const y2 = SVG_HEIGHT / RATIO_TOTAL * RATIO_CURVE
-                                                    const y3 = SVG_HEIGHT / 2
-                                                    const y4 = SVG_HEIGHT / RATIO_TOTAL * (RATIO_TOTAL - RATIO_CURVE)
-                                                    const y5 = SVG_HEIGHT
-                                                    const d = `M ${x1} ${y1} Q ${x1} ${y2} , ${x2} ${y3} Q ${x3} ${y4} , ${x3} ${y5}`
+                                                {prevTree.afterRest.map((prevVersId, prevVersIdx) => {
+                                                    const targetIdx = curTree.before.indexOf(prevVersId)
+                                                    if (targetIdx < 0) {
+                                                        return false
+                                                    }
+                                                    const x1 = 48 + prevVersIdx * LANE_SPACING_PX
+                                                    const x3 = LANE_SPACING_PX + targetIdx * LANE_SPACING_PX
                                                     const stroke = hsl(color[prevVersId])
-
-                                                    return tree[curVersIdx].before.includes(prevVersId) && (
-                                                        x1 === x2 ? (
-                                                            <g key={prevVersId}>
-                                                                <line x1={x1} y1='0' x2={x3 + 0.0001} y2={y5} className='background'/>
-                                                                <line x1={x1} y1='0' x2={x3 + 0.0001} y2={y5} className='foreground' stroke={stroke}/>
-                                                            </g>
-                                                        ) : (
-                                                            <g key={prevVersId}>
-                                                                <path d={d} className='background'/>
-                                                                <path d={d} className='foreground' stroke={stroke}/>
-                                                            </g>
-                                                        )
-                                                    )
+                                                    return renderBetweenSegment(prevVersId, x1, x3, stroke)
                                                 })}
                                             </svg>
                                         </div>
@@ -485,15 +498,15 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
                                             style={{ width: `${1.5 + (tree[curVersIdx]?.before.length || 1) * 1.5}em` }}
                                         >
                                             <div>
-                                                {tree[curVersIdx] ? (
-                                                    <svg width={`${1.5 + Math.max(tree[curVersIdx].before.length) * 1.5}em`} height='100000px'>
-                                                        {[...Array(tree[curVersIdx].before.length).keys()].map(number => {
-                                                            const hasNoSuccessors = (number === 0 && (curVersIdx === 0 || !(tree[curVersIdx - 1].afterFirst.includes(curVers.versionId) || tree[curVersIdx - 1].afterRest.includes(curVers.versionId))))
-                                                            const hasNoPredecessors = (number === 0 && tree[curVersIdx].afterFirst.length === 0)
+                                                {curTree ? (
+                                                    <svg width={`${1.5 + curTree.before.length * 1.5}em`} height='100%'>
+                                                        {[...Array(curTree.before.length).keys()].map(number => {
+                                                            const hasNoSuccessors = (number === 0 && (!prevTree || !(prevTree.afterFirst.includes(curVers.versionId) || prevTree.afterRest.includes(curVers.versionId))))
+                                                            const hasNoPredecessors = (number === 0 && curTree.afterFirst.length === 0)
                                                             const x = `${1.5 + number * 1.5}em`
                                                             const y1 = (hasNoSuccessors ? '0.75em' : '0')
                                                             const y2 = (hasNoPredecessors ? '0.75em' : '100%')
-                                                            const stroke = hsl(color[tree[curVersIdx].before[number]])
+                                                            const stroke = hsl(color[curTree.before[number]])
                                                             return <line key={number} x1={x} y1={y1} x2={x} y2={y2} className='vertical' stroke={stroke}/>
                                                         })}
                                                         <line x1='1.5em' y1='0.75em' x2='100%' y2='0.75em' className='horizontal background' stroke={hsl(versionHue)}/>

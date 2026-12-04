@@ -6,25 +6,31 @@ div.widget.version_tree {
 
 div.widget.version_tree > div.between {
     position: relative;
+    height: 0;
     z-index: 2;
     pointer-events: none;
+    overflow: visible;
 }
 
 div.widget.version_tree > div.between > svg {
+    position: absolute;
+    left: 0;
+    top: calc(-1 * var(--space-lg) - 2px);
     display: block;
-    margin-top: calc(-1 * var(--space-lg));
-    margin-bottom: calc(-1 * var(--space-lg));
+    height: calc(2 * var(--space-lg) + 4px);
 }
 div.widget.version_tree > div.between > svg > g > .foreground {
     stroke-width: 3px;
     stroke-linecap: round;
     fill: none;
+    vector-effect: non-scaling-stroke;
 }
 div.widget.version_tree > div.between > svg > g > .background {
     stroke: rgba(255, 255, 255, 0.5);
     stroke-width: 6px;
     stroke-linecap: round;
     fill: none;
+    vector-effect: non-scaling-stroke;
 }
 
 div.widget.version_tree > div.version {
@@ -94,10 +100,16 @@ div.widget.version_tree > div.version > div.tree > div {
     position: absolute;
     top: var(--space-lg);
     bottom: var(--space-lg);
+    left: 0;
+    right: 0;
     overflow: hidden;
+}
+div.widget.version_tree > div.version:not(:last-child) > div.tree > div {
+    bottom: calc(var(--space-lg) - 1px);
 }
 div.widget.version_tree > div.version > div.tree > div > svg {
     display: block;
+    overflow: visible;
 }
 div.widget.version_tree > div.version > div.tree > div > svg > line.vertical {
     stroke-width: 3px;

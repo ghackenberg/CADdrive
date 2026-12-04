@@ -11,7 +11,8 @@ import { useDisplayLocation } from '../../contexts/DisplayLocation'
 import { UserContext } from '../../contexts/User'
 import { useProduct } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
-import { useIssues, useMembers } from '../../hooks/list'
+import { useIssues, useMembers, useMilestones } from '../../hooks/list'
+import { useIssuesComments } from '../../hooks/map'
 import { useModalRoute } from '../../hooks/useModalRoute'
 import { PartCount } from '../counts/Parts'
 import { DeleteIcon, EditIcon, MilestoneIcon, PlusIcon } from '../icons/EditorIcons'
@@ -21,12 +22,12 @@ import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
 import { ToolbarDropdownItem } from '../toolbar/Toolbar'
 import { MilestoneName } from '../values/MilestoneName'
 import { ProductUserPicture } from '../values/ProductUserPicture'
-import { ProductView3D } from '../widgets/ProductView3D'
+import { IssuesOverviewChart } from '../widgets/IssuesOverviewChart'
 import { Column, Table } from '../widgets/Table'
 
+import RightIcon from '/src/images/chart.png'
 import IssueIcon from '/src/images/issue.png'
 import LeftIcon from '/src/images/list.png'
-import RightIcon from '/src/images/part.png'
 
 export const ProductIssueView = () => {
 
@@ -56,11 +57,12 @@ export const ProductIssueView = () => {
     const product = useProduct(productId)
     const members = useMembers(productId)
     const issues = useIssues(productId)
+    const milestones = useMilestones(productId)
+    const comments = useIssuesComments(productId)
 
     // STATES
     
     // - Interactions
-    const [hovered, setHovered] = useState<IssueRead>()
     const [deleteTarget, setDeleteTarget] = useState<IssueRead>()
     const [deleting, setDeleting] = useState(false)
     const [deleteError, setDeleteError] = useState<string>()
@@ -77,24 +79,6 @@ export const ProductIssueView = () => {
     )
 
     // FUNCTIONS
-
-    let timeout: NodeJS.Timeout
-
-    function handleMouseOver(issue: IssueRead) {
-        setHovered(issue)
-        if (timeout !== undefined) {
-            clearTimeout(timeout)
-            timeout = undefined
-        }
-    }
-
-    function handleMouseOut() {
-        // TODO handle unmount!
-        timeout = setTimeout(() => {
-            setHovered(undefined)
-            timeout = undefined
-        }, 0)
-    }
 
     async function handleConfirmDelete() {
         if (!deleteTarget || deleting) {
@@ -193,7 +177,7 @@ export const ProductIssueView = () => {
 
     const items: ProductFooterItem[] = [
         { text: 'List view', image: LeftIcon, hash: '' },
-        { text: 'Model view', image: RightIcon, hash: '#model' }
+        { text: 'Chart view', image: RightIcon, hash: '#model' }
     ]
 
     const stageContextActions: ToolbarDropdownItem[] = [
@@ -266,13 +250,20 @@ export const ProductIssueView = () => {
                                 </div>
                             ) : (
                                 <div className='main'>
-                                    <Table columns={columns} items={issues.filter(issue => issue.state == state)} onMouseOver={handleMouseOver} onMouseOut={handleMouseOut} onClick={issue => push(`/products/${productId}/issues/${issue.issueId}/comments`)}/>
+                                    <Table columns={columns} items={issues.filter(issue => issue.state == state)} onClick={issue => push(`/products/${productId}/issues/${issue.issueId}/comments`)}/>
                                 </div>
                             ) }
                             <LegalFooter/>
                         </div>
                         <div>
-                            <ProductView3D productId={productId} issueId={hovered && hovered.issueId} mouse={true} contextActions={stageContextActions}/>
+                            <IssuesOverviewChart
+                                issues={issues}
+                                milestones={milestones || []}
+                                members={members}
+                                comments={comments}
+                                toolbarActions={stageContextActions}
+                                onSelectIssue={issue => push(`/products/${productId}/issues/${issue.issueId}/comments`)}
+                            />
                         </div>
                     </main>
                     <ProductFooter items={items}/>

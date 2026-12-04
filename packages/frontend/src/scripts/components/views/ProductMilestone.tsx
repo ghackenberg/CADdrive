@@ -12,7 +12,7 @@ import { UserContext } from '../../contexts/User'
 import { formatDateHourMinute } from '../../functions/time'
 import { useProduct } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
-import { useMilestones, useMembers } from '../../hooks/list'
+import { useIssues, useMembers, useMilestones } from '../../hooks/list'
 import { useModalRoute } from '../../hooks/useModalRoute'
 import { DeleteIcon, EditIcon, IssueIcon, PlusIcon } from '../icons/EditorIcons'
 import { ConfirmDialog } from '../modal/ConfirmDialog'
@@ -21,12 +21,12 @@ import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
 import { ToolbarDropdownItem } from '../toolbar/Toolbar'
 import { ProductUserPicture } from '../values/ProductUserPicture'
 import { MilestoneProgressWidget } from '../widgets/MilestoneProgress'
-import { ProductView3D } from '../widgets/ProductView3D'
+import { MilestoneRoadmapChart } from '../widgets/MilestoneRoadmapChart'
 import { Column, Table } from '../widgets/Table'
 
+import RightIcon from '/src/images/chart.png'
 import LeftIcon from '/src/images/list.png'
 import MilestoneIcon from '/src/images/milestone.png'
-import RightIcon from '/src/images/part.png'
 
 export const ProductMilestoneView = () => {
 
@@ -52,6 +52,7 @@ export const ProductMilestoneView = () => {
     const product = useProduct(productId)
     const members = useMembers(productId)
     const milestones = useMilestones(productId)
+    const issues = useIssues(productId)
 
     // STATES
 
@@ -161,7 +162,7 @@ export const ProductMilestoneView = () => {
 
     const items: ProductFooterItem[] = [
         { text: 'List view', image: LeftIcon, hash: '' },
-        { text: 'Model view', image: RightIcon, hash: '#model' }
+        { text: 'Chart view', image: RightIcon, hash: '#model' }
     ]
 
     const stageContextActions: ToolbarDropdownItem[] = [
@@ -234,7 +235,12 @@ export const ProductMilestoneView = () => {
                             <LegalFooter/>
                         </div>
                         <div>
-                            <ProductView3D productId={productId} mouse={true} contextActions={stageContextActions}/>
+                            <MilestoneRoadmapChart
+                                milestones={milestones}
+                                issues={issues}
+                                toolbarActions={stageContextActions}
+                                onSelectMilestone={milestone => push(`/products/${productId}/milestones/${milestone.milestoneId}/issues`)}
+                            />
                         </div>
                     </main>
                     <ProductFooter items={items}/>

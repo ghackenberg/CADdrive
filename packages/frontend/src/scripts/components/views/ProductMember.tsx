@@ -10,7 +10,7 @@ import { LoadingView } from './Loading'
 import { useDisplayLocation } from '../../contexts/DisplayLocation'
 import { UserContext } from '../../contexts/User'
 import { useProduct } from '../../hooks/entity'
-import { useMembers } from '../../hooks/list'
+import { useIssues, useMembers } from '../../hooks/list'
 import { useModalRoute } from '../../hooks/useModalRoute'
 import { DeleteIcon, MembersIcon, SettingsIcon } from '../icons/EditorIcons'
 import { ConfirmDialog } from '../modal/ConfirmDialog'
@@ -19,11 +19,11 @@ import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
 import { ToolbarDropdownItem } from '../toolbar/Toolbar'
 import { ProductUserName } from '../values/ProductUserName'
 import { ProductUserPicture } from '../values/ProductUserPicture'
-import { ProductView3D } from '../widgets/ProductView3D'
+import { MembersCircleChart } from '../widgets/MembersCircleChart'
 import { Column, Table } from '../widgets/Table'
 
+import RightIcon from '/src/images/chart.png'
 import LeftIcon from '/src/images/list.png'
-import RightIcon from '/src/images/part.png'
 import MemberIcon from '/src/images/user.png'
 
 export const ProductMemberView = () => {
@@ -45,6 +45,7 @@ export const ProductMemberView = () => {
 
     const product = useProduct(productId)
     const members = useMembers(productId)
+    const issues = useIssues(productId)
 
     // STATES
 
@@ -122,7 +123,7 @@ export const ProductMemberView = () => {
 
     const items: ProductFooterItem[] = [
         { text: 'List view', image: LeftIcon, hash: '' },
-        { text: 'Model view', image: RightIcon, hash: '#model' }
+        { text: 'Chart view', image: RightIcon, hash: '#model' }
     ]
 
     const stageContextActions: ToolbarDropdownItem[] = [
@@ -198,7 +199,13 @@ export const ProductMemberView = () => {
                             <LegalFooter/>
                         </div>
                         <div>
-                            <ProductView3D productId={productId} mouse={true} contextActions={stageContextActions}/>
+                            <MembersCircleChart
+                                productId={productId}
+                                members={members}
+                                issues={issues || []}
+                                toolbarActions={stageContextActions}
+                                onSelectMember={member => openModal(`/products/${productId}/members/${member.memberId}/settings`)}
+                            />
                         </div>
                     </main>
                     <ProductFooter items={items}/>

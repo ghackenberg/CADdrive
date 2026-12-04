@@ -331,8 +331,8 @@ export function clearModel(path: string) {
     }
 }
 
-export const FileView3D = (props: { path: string, comparePath?: string, splitRatio?: number, variantCollage?: boolean, hideGraph?: boolean, mouse: boolean, highlighted?: string[], marked?: string[], selected?: string[], preserveOriginalOnMarked?: boolean, onModelsLoaded?: (models: { model?: Group, compareModel?: Group }) => void, over?: (object: Object3D) => void, out?: (object: Object3D) => void, click?: (object: Object3D) => void }) => {
-    const { hideGraph, onModelsLoaded } = props
+export const FileView3D = (props: { path: string, comparePath?: string, splitRatio?: number, variantCollage?: boolean, hideGraph?: boolean, graphOpen?: boolean, onGraphOpenChange?: (open: boolean) => void, hideInlineGraphToggle?: boolean, mouse: boolean, highlighted?: string[], marked?: string[], selected?: string[], preserveOriginalOnMarked?: boolean, onModelsLoaded?: (models: { model?: Group, compareModel?: Group }) => void, over?: (object: Object3D) => void, out?: (object: Object3D) => void, click?: (object: Object3D) => void }) => {
+    const { hideGraph, graphOpen, onGraphOpenChange, hideInlineGraphToggle, onModelsLoaded } = props
 
     // CONSTANTS
 
@@ -440,12 +440,32 @@ export const FileView3D = (props: { path: string, comparePath?: string, splitRat
     // RETURN
 
     const progressPercent = total > 0 ? Math.floor(loaded / total * 100) : 0
+    const isControlledGraph = graphOpen !== undefined
+    const effectiveGraphOpen = isControlledGraph ? Boolean(graphOpen) : toggle
+    const showGraphPanel = !hideGraph && (!isControlledGraph || effectiveGraphOpen)
+    const showInlineToggle = !hideGraph && !hideInlineGraphToggle
+
+    const handleToggleGraph = () => {
+        const nextOpen = !effectiveGraphOpen
+        if (!isControlledGraph) {
+            setToggle(nextOpen)
+        }
+        onGraphOpenChange?.(nextOpen)
+    }
+
+    const rootClassName = [
+        'widget',
+        'file_view_3d',
+        effectiveGraphOpen ? 'toggle' : '',
+        isControlledGraph ? (effectiveGraphOpen ? 'graph-controlled graph-open' : 'graph-controlled graph-closed') : '',
+        hideGraph ? 'no-graph' : ''
+    ].filter(Boolean).join(' ')
 
     return (
-        <div className={`widget file_view_3d ${toggle ? 'toggle' : ''} ${hideGraph ? 'no-graph' : ''}`.trim()}>
+        <div className={rootClassName}>
             {group ? (
                 <>
-                    {!hideGraph && (
+                    {showGraphPanel && (
                         isStreamLoading ? (
                             <div className='widget model_graph'>
                                 Loading ...
@@ -468,8 +488,8 @@ export const FileView3D = (props: { path: string, comparePath?: string, splitRat
                         </div>
                     )}
 
-                    {!hideGraph && (
-                        <a onClick={() => setToggle(!toggle)} className='button fill lightgray'>
+                    {showInlineToggle && (
+                        <a onClick={handleToggleGraph} className='button fill lightgray'>
                             <span/>
                         </a>
                     )}

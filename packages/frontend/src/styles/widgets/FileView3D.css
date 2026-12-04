@@ -157,6 +157,46 @@ div.widget.file_view_3d.no-graph > div.progress_bar {
     }
 }
 
+div.widget.file_view_3d.graph-controlled.graph-closed > div.widget.model_graph {
+    display: none;
+}
+
+div.widget.file_view_3d.graph-controlled.graph-closed > div.widget.model_view_3d {
+    right: 0;
+}
+
+div.widget.file_view_3d.graph-controlled.graph-closed > div.progress_bar {
+    right: var(--space-lg);
+}
+
+div.widget.file_view_3d.graph-controlled.graph-open > div.widget.model_graph {
+    z-index: 2;
+    border-left: 1px solid var(--border-default);
+    box-shadow: -8px 0 24px rgba(15, 23, 42, 0.14);
+}
+
+div.widget.file_view_3d.graph-controlled.graph-open > div.widget.model_view_3d {
+    right: 0;
+}
+
+div.widget.file_view_3d.graph-controlled.graph-open > div.progress_bar {
+    right: var(--space-lg);
+}
+
+@media screen and (min-width: 100.0625em) {
+    div.widget.file_view_3d.graph-controlled.graph-open > div.widget.model_graph {
+        box-shadow: none;
+    }
+
+    div.widget.file_view_3d.graph-controlled.graph-open > div.widget.model_view_3d {
+        right: 20em;
+    }
+
+    div.widget.file_view_3d.graph-controlled.graph-open > div.progress_bar {
+        right: calc(20em + var(--space-lg));
+    }
+}
+
 div.widget.file_view_3d.no-graph > div.widget.model_view_3d {
     right: 0;
 }

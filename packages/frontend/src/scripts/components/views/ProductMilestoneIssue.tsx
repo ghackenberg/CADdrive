@@ -17,10 +17,11 @@ import { useMembers, useIssues } from '../../hooks/list'
 import { useIssuesComments } from '../../hooks/map'
 import { useModalRoute } from '../../hooks/useModalRoute'
 import { PartCount } from '../counts/Parts'
-import { CheckIcon, EditIcon, RotateIcon } from '../icons/EditorIcons'
+import { CheckIcon, EditIcon, MilestoneIcon, PlusIcon, RotateIcon } from '../icons/EditorIcons'
 import { ConfirmDialog } from '../modal/ConfirmDialog'
 import { LegalFooter } from '../snippets/LegalFooter'
 import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
+import { ToolbarDropdownItem } from '../toolbar/Toolbar'
 import { ProductUserName } from '../values/ProductUserName'
 import { ProductUserPicture } from '../values/ProductUserPicture'
 import { BurndownChartWidget } from '../widgets/BurndownChart'
@@ -240,6 +241,53 @@ export const ProductMilestoneIssueView = () => {
         { text: 'Chart view', image: RightIcon, hash: '#model' }
     ]
 
+    const chartToolbarActions: ToolbarDropdownItem[] = [
+        contextUser ? (
+            canManage ? {
+                key: 'edit-milestone',
+                label: 'Edit milestone',
+                icon: <EditIcon size={16}/>,
+                onSelect: () => openModal(`/products/${productId}/milestones/${milestoneId}/settings`)
+            } : {
+                key: 'edit-milestone',
+                label: 'Edit milestone (requires role)',
+                icon: <EditIcon size={16}/>,
+                disabled: true,
+                title: 'Requires manager role'
+            }
+        ) : {
+            key: 'edit-milestone',
+            label: 'Edit milestone (requires login)',
+            icon: <EditIcon size={16}/>,
+            to: '/auth/email'
+        },
+        contextUser ? (
+            canEditIssue ? {
+                key: 'new-issue',
+                label: 'New issue',
+                icon: <PlusIcon size={16}/>,
+                onSelect: () => openModal(`/products/${productId}/milestones/${milestoneId}/issues/new/settings`)
+            } : {
+                key: 'new-issue',
+                label: 'New issue (requires role)',
+                icon: <PlusIcon size={16}/>,
+                disabled: true,
+                title: 'Requires project member role'
+            }
+        ) : {
+            key: 'new-issue',
+            label: 'New issue (requires login)',
+            icon: <PlusIcon size={16}/>,
+            to: '/auth/email'
+        },
+        {
+            key: 'all-milestones',
+            label: 'All milestones',
+            icon: <MilestoneIcon size={16}/>,
+            to: `/products/${productId}/milestones`
+        }
+    ]
+
     // RETURN
 
     return (
@@ -323,7 +371,14 @@ export const ProductMilestoneIssueView = () => {
                             <LegalFooter/>
                         </div>
                         <div>
-                            <BurndownChartWidget start={milestone.start} end={milestone.end} total={total} actual={actual}/>
+                            <BurndownChartWidget
+                                start={milestone.start}
+                                end={milestone.end}
+                                total={total}
+                                actual={actual}
+                                showToolbar={true}
+                                toolbarActions={chartToolbarActions}
+                            />
                         </div>
                     </main>                            
                     <ProductFooter items={items}/>

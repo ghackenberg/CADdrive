@@ -110,7 +110,10 @@ function renderStageToolbar(overrides: Partial<ProductVersionStageToolbarProps> 
         variantsActive: false,
         compareActive: false,
         mergeActive: false,
+        graphOpen: false,
+        actionsMenuOpen: true,
         onFocus3D: () => {},
+        onToggleGraph: () => {},
         onToggleVariants: () => {},
         onToggleCompare: () => {},
         onToggleMerge: () => {},
@@ -263,53 +266,66 @@ test('ProductVersionPane Compare & Merge selection modes: renders banners, A/B &
     assertNoLegalFooter(mergeHtml)
 })
 
-test('ProductVersionStageToolbar (LDraw): renders Edit, Variants button, Compare, Merge, Settings modal button & Download', () => {
+test('ProductVersionStageToolbar (LDraw): renders Actions dropdown (Edit, Compare, Merge, Download), Model Tree toggle, Variants button & Settings modal button', () => {
     const toolbarHtml = renderStageToolbar({
         activeHue: 180,
         variantsActive: true,
         compareActive: true,
-        mergeActive: false
+        mergeActive: false,
+        graphOpen: true,
+        actionsMenuOpen: true
     })
 
-    assert.ok(toolbarHtml.includes('class="version-stage-toolbar"'))
+    assert.ok(toolbarHtml.includes('class="app-toolbar"'))
+    assert.ok(toolbarHtml.includes('role="toolbar" aria-label="Model actions toolbar"'))
+    assert.equal(toolbarHtml.includes('version-stage-toolbar'), false)
     assert.equal(toolbarHtml.includes('version-stage-badge'), false)
     assert.equal(toolbarHtml.includes('>v0.2.0<'), false)
+
+    assert.ok(toolbarHtml.includes('class="app-toolbar-btn app-toolbar-dropdown-trigger primary is-open"'))
+    assert.ok(toolbarHtml.includes('aria-haspopup="menu" aria-expanded="true"'))
+    assert.ok(toolbarHtml.includes('>Actions<'))
+    assert.ok(toolbarHtml.includes('role="menu"'))
     assert.ok(toolbarHtml.includes('href="/products/prod-1/versions/ver-2/editor"'))
     assert.ok(toolbarHtml.includes('>Edit<'))
     assert.equal(toolbarHtml.includes('>Open<'), false)
 
-    assert.ok(toolbarHtml.includes('<button type="button" class="version-action-btn selected" title="Mix &amp; match variants in 3D" aria-label="Mix &amp; match variants in 3D" aria-pressed="true"'))
+    assert.ok(toolbarHtml.includes('class="app-toolbar-menu-item is-active"'))
+    assert.ok(toolbarHtml.includes('>Compare<'))
+    assert.ok(toolbarHtml.includes('>Merge<'))
+    assert.equal(toolbarHtml.includes('>Combine<'), false)
+    assert.ok(toolbarHtml.includes('class="app-toolbar-menu-separator" role="separator"'))
+    assert.ok(toolbarHtml.includes('>Download<'))
+
+    assert.ok(toolbarHtml.includes('class="app-toolbar-btn is-active" title="Hide model tree" aria-pressed="true"'))
+    assert.ok(toolbarHtml.includes('>Model Tree<'))
+
+    assert.ok(toolbarHtml.includes('class="app-toolbar-btn selected" title="Mix &amp; match variants in 3D" aria-label="Mix &amp; match variants in 3D" aria-pressed="true"'))
     assert.ok(toolbarHtml.includes('>Variants<'))
     assert.equal(toolbarHtml.includes('/variants"'), false)
 
-    assert.ok(toolbarHtml.includes('class="version-action-btn selected-compare"'))
-    assert.ok(toolbarHtml.includes('>Compare<'))
-
-    assert.ok(toolbarHtml.includes('>Merge<'))
-    assert.equal(toolbarHtml.includes('>Combine<'), false)
-
-    assert.ok(toolbarHtml.includes('<button type="button" class="version-action-btn subtle" title="Model settings" aria-label="Model settings">'))
+    assert.ok(toolbarHtml.includes('class="app-toolbar-spacer"'))
+    assert.ok(toolbarHtml.includes('class="app-toolbar-btn subtle" title="Model settings" aria-label="Model settings"'))
     assert.ok(toolbarHtml.includes('>Settings<'))
     assert.equal(toolbarHtml.includes('/settings"'), false)
-
-    assert.ok(toolbarHtml.includes('href="#ver-2.ldraw-model"'))
-    assert.ok(toolbarHtml.includes('>Download<'))
     assert.equal(/\bbuild(s)?\b/i.test(toolbarHtml), false)
 
     assertNoLegalFooter(toolbarHtml)
 })
 
-test('ProductVersionStageToolbar (non-LDraw): uses View 3D button, omits Variants & Merge, and keeps Settings button', () => {
+test('ProductVersionStageToolbar (non-LDraw): uses View 3D in Actions menu, omits Variants & Merge, and keeps Model Tree & Settings button', () => {
     const stepVersion = makeVersion('ver-step', 1, 0, 0, 1700010000000, [], 'STEP enclosure', 'stp', null)
     const toolbarHtml = renderStageToolbar({
         activeVersion: stepVersion,
         versionCount: 1,
-        mergeableCount: 0
+        mergeableCount: 0,
+        graphOpen: false,
+        actionsMenuOpen: true
     })
 
     assert.equal(/\bbuild(s)?\b/i.test(toolbarHtml), false)
     assert.equal(toolbarHtml.includes('version-stage-badge'), false)
-    assert.ok(toolbarHtml.includes('<button type="button" class="version-action-btn primary"'))
+    assert.ok(toolbarHtml.includes('class="app-toolbar-btn app-toolbar-dropdown-trigger primary is-open"'))
     assert.ok(toolbarHtml.includes('>View 3D<'))
     assert.equal(toolbarHtml.includes('>Edit<'), false)
     assert.equal(toolbarHtml.includes('>Open<'), false)
@@ -317,9 +333,11 @@ test('ProductVersionStageToolbar (non-LDraw): uses View 3D button, omits Variant
     assert.equal(toolbarHtml.includes('>Merge<'), false)
     assert.equal(toolbarHtml.includes('>Combine<'), false)
     assert.ok(toolbarHtml.includes('disabled=""'))
-    assert.ok(toolbarHtml.includes('<button type="button" class="version-action-btn subtle" title="Model settings" aria-label="Model settings">'))
+    assert.ok(toolbarHtml.includes('>Download<'))
+    assert.ok(toolbarHtml.includes('class="app-toolbar-btn" title="Show model tree" aria-pressed="false"'))
+    assert.ok(toolbarHtml.includes('>Model Tree<'))
+    assert.ok(toolbarHtml.includes('class="app-toolbar-btn subtle" title="Model settings" aria-label="Model settings"'))
     assert.equal(toolbarHtml.includes('/settings"'), false)
-    assert.ok(toolbarHtml.includes('href="#ver-step.stp"'))
 
     assertNoLegalFooter(toolbarHtml)
 })
@@ -795,7 +813,7 @@ test('VersionTree SVG continuity: emits seamless viewBox, bleed lead-ins, finite
     assert.ok(html.includes('y1="2" x2="0" y2="34"'))
 })
 
-test('VersionTree uniform preview CSS & stage toolbar CSS: enforces fixed compact square preview dimensions across all breakpoints and balanced toolbar padding', () => {
+test('VersionTree uniform preview CSS & modular toolbar/stage CSS: enforces fixed compact square preview dimensions, controlled graph rules & shared toolbar layout', () => {
     const resolveStyle = (rel: string): string => {
         const candidates = [
             path.resolve(__dirname, '..', '..', '..', 'src', 'styles', rel),
@@ -812,21 +830,36 @@ test('VersionTree uniform preview CSS & stage toolbar CSS: enforces fixed compac
     const treeCss = resolveStyle(path.join('widgets', 'VersionTree.css'))
     const productVersionCss = resolveStyle(path.join('views', 'ProductVersion.css'))
     const modelViewCss = resolveStyle(path.join('widgets', 'ModelView3D.css'))
+    const toolbarCss = resolveStyle(path.join('components', 'toolbar.css'))
+    const liveModelStageCss = resolveStyle(path.join('widgets', 'LiveModelStage.css'))
+    const fileViewCss = resolveStyle(path.join('widgets', 'FileView3D.css'))
 
     // Multi-tile collage CSS rules are completely removed
     assert.equal(treeCss.includes('version-variant-collage'), false)
     assert.equal(treeCss.includes('has-variant-collage'), false)
 
-    // .version-stage-toolbar uses uniform var(--space-lg) padding on top/right/bottom/left across all breakpoints
-    const toolbarMatches = [...productVersionCss.matchAll(/\.version-stage-toolbar\s*\{([^}]*)\}/g)]
-    assert.equal(toolbarMatches.length, 3)
-    for (const match of toolbarMatches) {
-        const block = match[1]
-        assert.ok(block.includes('padding-top: var(--space-lg);'), `Expected --space-lg padding-top in:\n${block}`)
-        assert.ok(block.includes('padding-right: var(--space-lg);'), `Expected --space-lg padding-right in:\n${block}`)
-        assert.ok(block.includes('padding-bottom: var(--space-lg);'), `Expected --space-lg padding-bottom in:\n${block}`)
-        assert.ok(block.includes('padding-left: var(--space-lg);'), `Expected --space-lg padding-left in:\n${block}`)
-    }
+    // Obsolete stage toolbar rules removed from ProductVersion.css; split-stage only reserves 20em on wide graph-open viewports
+    assert.equal(productVersionCss.includes('.version-stage-toolbar'), false)
+    assert.equal(productVersionCss.includes('.version-stage-badge'), false)
+    assert.equal(productVersionCss.includes('.version-stage-actions'), false)
+    assert.equal(productVersionCss.includes('.version-action-btn'), false)
+    assert.equal(productVersionCss.includes('.version-stage-canvas'), false)
+    assert.ok(/main\.view\.product-version\s+\.version-split-stage\s*\{[^}]*right:\s*0;/s.test(productVersionCss))
+    assert.ok(/min-width:\s*100\.0625em[^@]*main\.view\.product-version\s+\.version-split-stage\.graph-open\s*\{[^}]*right:\s*20em;/s.test(productVersionCss))
+
+    // Shared toolbar & LiveModelStage & FileView3D controlled graph CSS rules
+    assert.ok(/\.app-toolbar\s*\{[^}]*display:\s*flex;[^}]*padding-top:\s*var\(--space-sm\);[^}]*padding-right:\s*var\(--space-lg\);/s.test(toolbarCss))
+    assert.ok(/\.app-toolbar-menu\.align-right\s*\{[^}]*right:\s*0;/s.test(toolbarCss))
+    assert.ok(/max-width:\s*1023px[^@]*\.app-toolbar-btn,[^}]*min-height:\s*44px;/s.test(toolbarCss))
+    assert.ok(/max-height:\s*500px\)\s*and\s*\(orientation:\s*landscape\)[^@]*\.app-toolbar-btn,[^}]*min-height:\s*44px;/s.test(toolbarCss))
+
+    assert.ok(/div\.widget\.live_model_stage\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;/s.test(liveModelStageCss))
+    assert.ok(/div\.widget\.live_model_stage\s*>\s*div\.live-model-stage-canvas\s*\{[^}]*flex:\s*1 1 auto;[^}]*overflow:\s*hidden;/s.test(liveModelStageCss))
+
+    assert.ok(/div\.widget\.file_view_3d\.graph-controlled\.graph-closed\s*>\s*div\.widget\.model_graph\s*\{[^}]*display:\s*none;/s.test(fileViewCss))
+    assert.ok(/div\.widget\.file_view_3d\.graph-controlled\.graph-open\s*>\s*div\.widget\.model_graph\s*\{[^}]*z-index:\s*2;/s.test(fileViewCss))
+    assert.ok(/min-width:\s*100\.0625em[^@]*div\.widget\.file_view_3d\.graph-controlled\.graph-open\s*>\s*div\.widget\.model_view_3d\s*\{[^}]*right:\s*20em;/s.test(fileViewCss))
+    assert.ok(/min-width:\s*100\.0625em[^@]*div\.widget\.file_view_3d\.graph-controlled\.graph-open\s*>\s*div\.progress_bar\s*\{[^}]*right:\s*calc\(20em \+ var\(--space-lg\)\);/s.test(fileViewCss))
 
     // Uniform fixed compact square preview box across all 4 breakpoints + object-fit: contain
     assert.ok(/div\.widget\.version_tree\s*>\s*div\.version\s*>\s*div\.model\s*\{[^}]*width:\s*7\.5rem;\s*height:\s*7\.5rem;\s*min-width:\s*7\.5rem;\s*min-height:\s*7\.5rem;\s*max-width:\s*7\.5rem;\s*max-height:\s*7\.5rem;/s.test(treeCss))

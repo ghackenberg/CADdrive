@@ -19,8 +19,10 @@ import { useIssue, useProduct } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
 import { useComments, useMembers, useVersions } from '../../hooks/list'
 import { useModalRoute } from '../../hooks/useModalRoute'
+import { EditIcon, IssueIcon } from '../icons/EditorIcons'
 import { LegalFooter } from '../snippets/LegalFooter'
 import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
+import { ToolbarDropdownItem } from '../toolbar/Toolbar'
 import { MilestoneName } from '../values/MilestoneName'
 import { ProductUserName } from '../values/ProductUserName'
 import { ProductUserPicture } from '../values/ProductUserPicture'
@@ -48,7 +50,7 @@ export const ProductIssueCommentView = () => {
     // LOCATION
 
     const { hash } = useDisplayLocation()
-    const { modalLink } = useModalRoute()
+    const { modalLink, openModal } = useModalRoute()
 
     // PARAMS
 
@@ -176,6 +178,41 @@ export const ProductIssueCommentView = () => {
         { text: 'Model view', image: RightIcon, hash: '#model' }
     ]
 
+    const canEdit = Boolean(
+        contextUser && members && (
+            contextUser.admin || members.some(member => member.userId === contextUser.userId)
+        )
+    )
+
+    const stageContextActions: ToolbarDropdownItem[] = [
+        contextUser ? (
+            canEdit ? {
+                key: 'edit-issue',
+                label: 'Edit issue',
+                icon: <EditIcon size={16}/>,
+                onSelect: () => openModal(`/products/${productId}/issues/${issueId}/settings`)
+            } : {
+                key: 'edit-issue',
+                label: 'Edit issue (requires role)',
+                icon: <EditIcon size={16}/>,
+                disabled: true,
+                title: 'Requires project member role'
+            }
+        ) : {
+            key: 'edit-issue',
+            label: 'Edit issue (requires login)',
+            icon: <EditIcon size={16}/>,
+            disabled: true,
+            title: 'Requires login'
+        },
+        {
+            key: 'all-issues',
+            label: 'All issues',
+            icon: <IssueIcon size={16}/>,
+            to: `/products/${productId}/issues`
+        }
+    ]
+
     const handlers: {[commentId: string]: SubHandler} = {}
 
     // RETURN
@@ -244,7 +281,7 @@ export const ProductIssueCommentView = () => {
                             <LegalFooter/>
                         </div>
                         <div ref={ref}>
-                            <ProductView3D productId={productId} mouse={true} highlighted={highlighted} selected={selected} marked={marked} over={overObject3D} out={outObject3D} click={clickObject3D}/>
+                            <ProductView3D productId={productId} mouse={true} contextActions={stageContextActions} highlighted={highlighted} selected={selected} marked={marked} over={overObject3D} out={outObject3D} click={clickObject3D}/>
                         </div>
                     </main>
                     <ProductFooter items={items}/>

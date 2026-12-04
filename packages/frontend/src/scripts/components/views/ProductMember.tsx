@@ -12,10 +12,11 @@ import { UserContext } from '../../contexts/User'
 import { useProduct } from '../../hooks/entity'
 import { useMembers } from '../../hooks/list'
 import { useModalRoute } from '../../hooks/useModalRoute'
-import { DeleteIcon } from '../icons/EditorIcons'
+import { DeleteIcon, MembersIcon, SettingsIcon } from '../icons/EditorIcons'
 import { ConfirmDialog } from '../modal/ConfirmDialog'
 import { LegalFooter } from '../snippets/LegalFooter'
 import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
+import { ToolbarDropdownItem } from '../toolbar/Toolbar'
 import { ProductUserName } from '../values/ProductUserName'
 import { ProductUserPicture } from '../values/ProductUserPicture'
 import { ProductView3D } from '../widgets/ProductView3D'
@@ -124,6 +125,37 @@ export const ProductMemberView = () => {
         { text: 'Model view', image: RightIcon, hash: '#model' }
     ]
 
+    const stageContextActions: ToolbarDropdownItem[] = [
+        contextUser ? (
+            canManage ? {
+                key: 'add-member',
+                label: 'Add member',
+                icon: <MembersIcon size={16}/>,
+                onSelect: () => openModal(`/products/${productId}/members/new/settings`)
+            } : {
+                key: 'add-member',
+                label: 'Add member (requires role)',
+                icon: <MembersIcon size={16}/>,
+                disabled: true,
+                title: 'Requires manager role'
+            }
+        ) : {
+            key: 'add-member',
+            label: 'Add member (requires login)',
+            icon: <MembersIcon size={16}/>,
+            to: '/auth/email'
+        }
+    ]
+
+    if (canManage) {
+        stageContextActions.push({
+            key: 'product-settings',
+            label: 'Product settings',
+            icon: <SettingsIcon size={16}/>,
+            onSelect: () => openModal(`/products/${productId}/settings`)
+        })
+    }
+
     // RETURN
 
     return (
@@ -166,7 +198,7 @@ export const ProductMemberView = () => {
                             <LegalFooter/>
                         </div>
                         <div>
-                            <ProductView3D productId={productId} mouse={true}/>
+                            <ProductView3D productId={productId} mouse={true} contextActions={stageContextActions}/>
                         </div>
                     </main>
                     <ProductFooter items={items}/>

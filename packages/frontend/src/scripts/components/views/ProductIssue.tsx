@@ -14,10 +14,11 @@ import { useAsyncHistory } from '../../hooks/history'
 import { useIssues, useMembers } from '../../hooks/list'
 import { useModalRoute } from '../../hooks/useModalRoute'
 import { PartCount } from '../counts/Parts'
-import { DeleteIcon, EditIcon } from '../icons/EditorIcons'
+import { DeleteIcon, EditIcon, MilestoneIcon, PlusIcon } from '../icons/EditorIcons'
 import { ConfirmDialog } from '../modal/ConfirmDialog'
 import { LegalFooter } from '../snippets/LegalFooter'
 import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
+import { ToolbarDropdownItem } from '../toolbar/Toolbar'
 import { MilestoneName } from '../values/MilestoneName'
 import { ProductUserPicture } from '../values/ProductUserPicture'
 import { ProductView3D } from '../widgets/ProductView3D'
@@ -195,6 +196,34 @@ export const ProductIssueView = () => {
         { text: 'Model view', image: RightIcon, hash: '#model' }
     ]
 
+    const stageContextActions: ToolbarDropdownItem[] = [
+        contextUser ? (
+            canEdit ? {
+                key: 'new-issue',
+                label: 'New issue',
+                icon: <PlusIcon size={16}/>,
+                onSelect: () => openModal(`/products/${productId}/issues/new/settings`)
+            } : {
+                key: 'new-issue',
+                label: 'New issue (requires role)',
+                icon: <PlusIcon size={16}/>,
+                disabled: true,
+                title: 'Requires project member role'
+            }
+        ) : {
+            key: 'new-issue',
+            label: 'New issue (requires login)',
+            icon: <PlusIcon size={16}/>,
+            to: '/auth/email'
+        },
+        {
+            key: 'milestones',
+            label: 'Milestones',
+            icon: <MilestoneIcon size={16}/>,
+            to: `/products/${productId}/milestones`
+        }
+    ]
+
     // RETURN
 
     return (
@@ -243,7 +272,7 @@ export const ProductIssueView = () => {
                             <LegalFooter/>
                         </div>
                         <div>
-                            <ProductView3D productId={productId} issueId={hovered && hovered.issueId} mouse={true}/>
+                            <ProductView3D productId={productId} issueId={hovered && hovered.issueId} mouse={true} contextActions={stageContextActions}/>
                         </div>
                     </main>
                     <ProductFooter items={items}/>

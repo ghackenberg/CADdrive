@@ -14,10 +14,11 @@ import { useProduct } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
 import { useMilestones, useMembers } from '../../hooks/list'
 import { useModalRoute } from '../../hooks/useModalRoute'
-import { DeleteIcon, EditIcon } from '../icons/EditorIcons'
+import { DeleteIcon, EditIcon, IssueIcon, PlusIcon } from '../icons/EditorIcons'
 import { ConfirmDialog } from '../modal/ConfirmDialog'
 import { LegalFooter } from '../snippets/LegalFooter'
 import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
+import { ToolbarDropdownItem } from '../toolbar/Toolbar'
 import { ProductUserPicture } from '../values/ProductUserPicture'
 import { MilestoneProgressWidget } from '../widgets/MilestoneProgress'
 import { ProductView3D } from '../widgets/ProductView3D'
@@ -163,6 +164,34 @@ export const ProductMilestoneView = () => {
         { text: 'Model view', image: RightIcon, hash: '#model' }
     ]
 
+    const stageContextActions: ToolbarDropdownItem[] = [
+        contextUser ? (
+            canManage ? {
+                key: 'new-milestone',
+                label: 'New milestone',
+                icon: <PlusIcon size={16}/>,
+                onSelect: () => openModal(`/products/${productId}/milestones/new/settings`)
+            } : {
+                key: 'new-milestone',
+                label: 'New milestone (requires role)',
+                icon: <PlusIcon size={16}/>,
+                disabled: true,
+                title: 'Requires manager role'
+            }
+        ) : {
+            key: 'new-milestone',
+            label: 'New milestone (requires login)',
+            icon: <PlusIcon size={16}/>,
+            to: '/auth/email'
+        },
+        {
+            key: 'all-issues',
+            label: 'All issues',
+            icon: <IssueIcon size={16}/>,
+            to: `/products/${productId}/issues`
+        }
+    ]
+
     // RETURN
 
     return (
@@ -205,7 +234,7 @@ export const ProductMilestoneView = () => {
                             <LegalFooter/>
                         </div>
                         <div>
-                            <ProductView3D productId={productId} mouse={true}/>
+                            <ProductView3D productId={productId} mouse={true} contextActions={stageContextActions}/>
                         </div>
                     </main>
                     <ProductFooter items={items}/>

@@ -6,6 +6,7 @@ import { VersionRead } from 'productboard-common'
 import { useVersions } from '../../hooks/list'
 import { isLDrawVersionType, useProductUvrSummaries } from '../../hooks/useProductUvrSummaries'
 import { VariantsIcon } from '../icons/EditorIcons'
+import { ToolbarButton } from '../toolbar/Toolbar'
 import { ProductVersionView } from '../views/ProductVersion'
 import { VersionExtraActionContext } from '../views/ProductVersionContent'
 
@@ -29,20 +30,20 @@ export const ProductVersionWithUvr: React.FC = () => {
                 ? 'Configure & mix ready-made designs'
                 : 'Mix variants in 3D'
         return (
-            <button
-                type='button'
+            <ToolbarButton
+                label='Variants'
+                icon={<VariantsIcon size={16}/>}
+                active={active}
+                activeTone='accent'
+                pressed={active}
                 title={title}
-                aria-label={title}
-                aria-pressed={active}
-                className={`version-action-btn ${summary?.isUvr ? 'uvr-active-action' : ''} ${active ? 'selected' : ''}`.trim()}
+                ariaLabel={title}
+                className={summary?.isUvr ? 'uvr-active-action' : undefined}
                 onClick={event => {
                     event.stopPropagation()
                     context?.onToggleVariants?.(version)
                 }}
-            >
-                <VariantsIcon/>
-                <span>Variants</span>
-            </button>
+            />
         )
     }, [summaries])
 

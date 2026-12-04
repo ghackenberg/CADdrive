@@ -3,7 +3,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'r
 import { Redirect, useParams } from 'react-router'
 import { NavLink } from 'react-router-dom'
 
-import { CacheAPI, FileClient, UvrVersionSummary } from 'productboard-client'
+import { CacheAPI, UvrVersionSummary } from 'productboard-client'
 import { VersionRead } from 'productboard-common'
 
 import { LoadingView } from './Loading'
@@ -40,6 +40,7 @@ import {
 import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
 import { ProductUserName } from '../values/ProductUserName'
 import { ProductUserPicture } from '../values/ProductUserPicture'
+import { downloadVersionFile, isWideModelGraphViewport } from '../widgets/LiveModelStage'
 import { ProductView3D } from '../widgets/ProductView3D'
 
 import LoadIcon from '/src/images/load.png'
@@ -141,6 +142,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
     const [stageMode, setStageMode] = useState<VersionStageMode>({ kind: 'view' })
     const [splitRatio, setSplitRatio] = useState(0.5)
     const [isDraggingSplit, setIsDraggingSplit] = useState(false)
+    const [graphOpen, setGraphOpen] = useState<boolean>(() => isWideModelGraphViewport())
     const [variantCollagePreviews, setVariantCollagePreviews] = useState<Record<string, string>>({})
     const [settledCollagePreviews, setSettledCollagePreviews] = useState<Record<string, boolean>>({})
 
@@ -148,6 +150,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
         setStageMode({ kind: 'view' })
         setSplitRatio(0.5)
         setIsDraggingSplit(false)
+        setGraphOpen(isWideModelGraphViewport())
         setVariantCollagePreviews({})
         setSettledCollagePreviews({})
     }, [productId])
@@ -467,15 +470,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
     }
 
     async function handleDownloadVersion(version: VersionRead) {
-        const url = await FileClient.getFileUrl(`${version.versionId}.${version.modelType}`, productId)
-        const anchor = document.createElement('a')
-        anchor.href = url
-        anchor.download = `${version.versionId}.${version.modelType}`
-        anchor.target = '_blank'
-        anchor.rel = 'noopener noreferrer'
-        document.body.appendChild(anchor)
-        anchor.click()
-        document.body.removeChild(anchor)
+        await downloadVersionFile(productId, version)
     }
 
     const renderSingleVersionPreview = (version: VersionRead) => (
@@ -501,6 +496,75 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
         { text: 'Models view', image: VersionIcon, hash: '' },
         { text: '3D focus', image: PartIconImg, hash: '#model' }
     ]
+
+    const stageOverlays = (
+        <>
+            {compareSplitReady && compareVersionA && compareVersionB && (
+                <>
+                    <div ref={splitStageRef} className={`version-split-stage${graphOpen ? ' graph-open' : ''}`}>
+                        <div
+                            role='slider'
+                            tabIndex={0}
+                            aria-label='3D split comparison divider'
+                            aria-valuemin={5}
+                            aria-valuemax={95}
+                            aria-valuenow={Math.round(splitRatio * 100)}
+                            className={`version-split-divider${isDraggingSplit ? ' dragging' : ''}`}
+                            style={{ left: `${splitRatio * 100}%` }}
+                            onPointerDown={event => {
+                                event.stopPropagation()
+                                event.preventDefault()
+                                setIsDraggingSplit(true)
+                                updateSplitFromClientX(event.clientX)
+                            }}
+                            onKeyDown={event => {
+                                if (event.key === 'ArrowLeft') {
+                                    event.preventDefault()
+                                    setSplitRatio(prev => clampSplitRatio(prev - 0.05))
+                                } else if (event.key === 'ArrowRight') {
+                                    event.preventDefault()
+                                    setSplitRatio(prev => clampSplitRatio(prev + 0.05))
+                                }
+                            }}
+                        >
+                            <span className='version-split-handle' aria-hidden='true'>⇄</span>
+                        </div>
+                    </div>
+                    <div className='version-compare-hud'>
+                        <span className='badge blue'>A: {formatVersionTag(compareVersionA)}</span>
+                        <input
+                            type='range'
+                            min={5}
+                            max={95}
+                            aria-label='3D split slider between model A and model B'
+                            value={Math.round(splitRatio * 100)}
+                            onChange={event => setSplitRatio(Number(event.currentTarget.value) / 100)}
+                        />
+                        <span className='badge green'>B: {formatVersionTag(compareVersionB)}</span>
+                        <button
+                            type='button'
+                            className='version-hud-close'
+                            title='Close 3D compare'
+                            aria-label='Close 3D compare'
+                            onClick={handleCancelMode}
+                        >
+                            ×
+                        </button>
+                    </div>
+                </>
+            )}
+            {stageMode.kind === 'variants' && activeVersion && isLDrawVersionType(activeVersion.modelType) && (
+                <VariantOverlayPanel
+                    productId={productId}
+                    version={activeVersion}
+                    onClose={handleCancelMode}
+                    onSaved={savedVersion => {
+                        setContextVersion(savedVersion)
+                    }}
+                />
+            )}
+        </>
+    )
 
     return (
         (product && members && visibleVersions) ? (
@@ -562,99 +626,40 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                             onStartMerge={handleStartMerge}
                         />
                         <div className='version-stage-pane'>
-                            <ProductVersionStageToolbar
+                            <ProductView3D
                                 productId={productId}
-                                activeVersion={activeVersion}
-                                activeHue={activeHue}
-                                versionCount={orderedVersions.length}
-                                mergeableCount={mergeableCount}
-                                variantsActive={stageMode.kind === 'variants'}
-                                compareActive={stageMode.kind === 'compare'}
-                                mergeActive={stageMode.kind === 'merge-pick'}
-                                versionExtraActions={versionExtraActions}
-                                onFocus3D={handleFocus3D}
-                                onToggleVariants={handleToggleVariants}
-                                onToggleCompare={handleToggleCompare}
-                                onToggleMerge={handleToggleMerge}
-                                onOpenSettings={handleOpenSettings}
-                                onDownloadVersion={version => {
-                                    void handleDownloadVersion(version)
-                                }}
-                            />
-                            <div className='version-stage-canvas'>
-                                <ProductView3D
-                                    productId={productId}
-                                    mouse={true}
-                                    hideVersionSelect={true}
-                                    variantCollage={true}
-                                    compareVersion={compareSplitReady ? compareVersionB : undefined}
-                                    splitRatio={compareSplitReady ? splitRatio : undefined}
-                                />
-                                {compareSplitReady && compareVersionA && compareVersionB && (
-                                    <>
-                                        <div ref={splitStageRef} className='version-split-stage'>
-                                            <div
-                                                role='slider'
-                                                tabIndex={0}
-                                                aria-label='3D split comparison divider'
-                                                aria-valuemin={5}
-                                                aria-valuemax={95}
-                                                aria-valuenow={Math.round(splitRatio * 100)}
-                                                className={`version-split-divider${isDraggingSplit ? ' dragging' : ''}`}
-                                                style={{ left: `${splitRatio * 100}%` }}
-                                                onPointerDown={event => {
-                                                    event.stopPropagation()
-                                                    event.preventDefault()
-                                                    setIsDraggingSplit(true)
-                                                    updateSplitFromClientX(event.clientX)
-                                                }}
-                                                onKeyDown={event => {
-                                                    if (event.key === 'ArrowLeft') {
-                                                        event.preventDefault()
-                                                        setSplitRatio(prev => clampSplitRatio(prev - 0.05))
-                                                    } else if (event.key === 'ArrowRight') {
-                                                        event.preventDefault()
-                                                        setSplitRatio(prev => clampSplitRatio(prev + 0.05))
-                                                    }
-                                                }}
-                                            >
-                                                <span className='version-split-handle' aria-hidden='true'>⇄</span>
-                                            </div>
-                                        </div>
-                                        <div className='version-compare-hud'>
-                                            <span className='badge blue'>A: {formatVersionTag(compareVersionA)}</span>
-                                            <input
-                                                type='range'
-                                                min={5}
-                                                max={95}
-                                                aria-label='3D split slider between model A and model B'
-                                                value={Math.round(splitRatio * 100)}
-                                                onChange={event => setSplitRatio(Number(event.currentTarget.value) / 100)}
-                                            />
-                                            <span className='badge green'>B: {formatVersionTag(compareVersionB)}</span>
-                                            <button
-                                                type='button'
-                                                className='version-hud-close'
-                                                title='Close 3D compare'
-                                                aria-label='Close 3D compare'
-                                                onClick={handleCancelMode}
-                                            >
-                                                ×
-                                            </button>
-                                        </div>
-                                    </>
-                                )}
-                                {stageMode.kind === 'variants' && activeVersion && isLDrawVersionType(activeVersion.modelType) && (
-                                    <VariantOverlayPanel
+                                mouse={true}
+                                hideVersionSelect={true}
+                                variantCollage={true}
+                                graphOpen={graphOpen}
+                                onGraphOpenChange={setGraphOpen}
+                                compareVersion={compareSplitReady ? compareVersionB : undefined}
+                                splitRatio={compareSplitReady ? splitRatio : undefined}
+                                renderToolbar={({ graphOpen: stageGraphOpen, toggleGraph }) => (
+                                    <ProductVersionStageToolbar
                                         productId={productId}
-                                        version={activeVersion}
-                                        onClose={handleCancelMode}
-                                        onSaved={savedVersion => {
-                                            setContextVersion(savedVersion)
+                                        activeVersion={activeVersion}
+                                        activeHue={activeHue}
+                                        versionCount={orderedVersions.length}
+                                        mergeableCount={mergeableCount}
+                                        variantsActive={stageMode.kind === 'variants'}
+                                        compareActive={stageMode.kind === 'compare'}
+                                        mergeActive={stageMode.kind === 'merge-pick'}
+                                        graphOpen={stageGraphOpen}
+                                        versionExtraActions={versionExtraActions}
+                                        onFocus3D={handleFocus3D}
+                                        onToggleGraph={toggleGraph}
+                                        onToggleVariants={handleToggleVariants}
+                                        onToggleCompare={handleToggleCompare}
+                                        onToggleMerge={handleToggleMerge}
+                                        onOpenSettings={handleOpenSettings}
+                                        onDownloadVersion={version => {
+                                            void handleDownloadVersion(version)
                                         }}
                                     />
                                 )}
-                            </div>
+                                stageOverlays={stageOverlays}
+                            />
                         </div>
                         <nav className='workbench-landscape-rail' aria-label='Models workspace rail'>
                             <NavLink to='/products' className='workbench-rail-btn' title='All Products'>

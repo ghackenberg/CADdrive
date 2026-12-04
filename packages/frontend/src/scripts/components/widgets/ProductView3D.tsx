@@ -5,13 +5,21 @@ import { Object3D } from 'three'
 
 import { VersionRead } from 'productboard-common'
 
+import {
+    downloadVersionFile,
+    isWideModelGraphViewport,
+    LiveModelStage,
+    LiveModelStageToolbar
+} from './LiveModelStage'
 import { VersionView3D } from './VersionView3D'
 import { VersionContext } from '../../contexts/Version'
 import { collectParts } from '../../functions/markdown'
-import { useComments, useVersions } from '../../hooks/list'
+import { useVersions, useComments } from '../../hooks/list'
+import { useModalRoute } from '../../hooks/useModalRoute'
+import { ToolbarDropdownItem } from '../toolbar/Toolbar'
 
-import LoadIcon from '/src/images/load.png'
 import EmptyIcon from '/src/images/empty.png'
+import LoadIcon from '/src/images/load.png'
 
 interface Part {
     productId: string
@@ -20,11 +28,40 @@ interface Part {
     objectName: string
 }
 
-export const ProductView3D = (props: { productId: string, issueId?: string, mouse: boolean, hideVersionSelect?: boolean, variantCollage?: boolean, compareVersion?: VersionRead, splitRatio?: number, highlighted?: Part[], marked?: Part[], selected?: Part[], preserveOriginalOnMarked?: boolean, over?: (version: VersionRead, object: Object3D) => void, out?: (version: VersionRead, object: Object3D) => void, click?: (version: VersionRead, object: Object3D) => void }) => {
-    // CONSTANTS
-    
-    const productId = props.productId
-    const issueId = props.issueId
+export interface ProductView3DToolbarContext {
+    productId: string
+    versions: VersionRead[]
+    activeVersion?: VersionRead
+    graphOpen: boolean
+    setGraphOpen: (open: boolean) => void
+    toggleGraph: () => void
+    onSelectVersion: (versionId: string) => void
+    onOpenModelSettings: () => void
+    onDownloadModel: () => void
+}
+
+export const ProductView3D = (props: {
+    productId: string
+    issueId?: string
+    mouse: boolean
+    hideVersionSelect?: boolean
+    variantCollage?: boolean
+    compareVersion?: VersionRead
+    splitRatio?: number
+    graphOpen?: boolean
+    onGraphOpenChange?: (open: boolean) => void
+    contextActions?: ToolbarDropdownItem[]
+    renderToolbar?: (context: ProductView3DToolbarContext) => React.ReactNode
+    stageOverlays?: React.ReactNode
+    highlighted?: Part[]
+    marked?: Part[]
+    selected?: Part[]
+    preserveOriginalOnMarked?: boolean
+    over?: (version: VersionRead, object: Object3D) => void
+    out?: (version: VersionRead, object: Object3D) => void
+    click?: (version: VersionRead, object: Object3D) => void
+}) => {
+    const { productId, issueId, onGraphOpenChange } = props
 
     // CONTEXTS
 
@@ -34,6 +71,7 @@ export const ProductView3D = (props: { productId: string, issueId?: string, mous
 
     const versions = useVersions(productId)
     const comments = useComments(productId, issueId)
+    const { openModal } = useModalRoute()
 
     // INITIAL STATES
 
@@ -50,6 +88,10 @@ export const ProductView3D = (props: { productId: string, issueId?: string, mous
     const [highlighted, setHighlighted] = useState(initialHighlighted)
     const [marked, setMarked] = useState(initialMarked)
     const [selected, setSelected] = useState(initialSelected)
+    const [internalGraphOpen, setInternalGraphOpen] = useState<boolean>(() => isWideModelGraphViewport())
+
+    const isControlledGraph = props.graphOpen !== undefined
+    const resolvedGraphOpen = isControlledGraph ? Boolean(props.graphOpen) : internalGraphOpen
 
     // EFFECTS
 
@@ -61,6 +103,11 @@ export const ProductView3D = (props: { productId: string, issueId?: string, mous
             a.major - b.major || a.minor - b.minor || a.patch - b.patch || a.created - b.created
         ))
     }, [versions])
+
+    const versionOptions = React.useMemo(
+        () => (sortedVersions ? [...sortedVersions].reverse() : []),
+        [sortedVersions]
+    )
 
     const activeVersion = React.useMemo(() => {
         if (!sortedVersions || sortedVersions.length === 0) {
@@ -90,38 +137,98 @@ export const ProductView3D = (props: { productId: string, issueId?: string, mous
 
     // FUNCTIONS
 
-    function onChange(event: React.ChangeEvent<HTMLSelectElement>) {
-        const version = sortedVersions?.find(version => version.versionId == event.currentTarget.value)
+    const handleGraphOpenChange = React.useCallback((nextOpen: boolean) => {
+        if (!isControlledGraph) {
+            setInternalGraphOpen(nextOpen)
+        }
+        onGraphOpenChange?.(nextOpen)
+    }, [isControlledGraph, onGraphOpenChange])
+
+    const handleToggleGraph = React.useCallback(() => {
+        handleGraphOpenChange(!resolvedGraphOpen)
+    }, [handleGraphOpenChange, resolvedGraphOpen])
+
+    const handleSelectVersion = React.useCallback((versionId: string) => {
+        const version = sortedVersions?.find(item => item.versionId === versionId)
         if (version) {
             setContextVersion(version)
         }
-    }
+    }, [setContextVersion, sortedVersions])
+
+    const handleOpenModelSettings = React.useCallback(() => {
+        if (!activeVersion || !productId || productId === 'new') {
+            return
+        }
+        openModal(`/products/${productId}/versions/${activeVersion.versionId}/settings`)
+    }, [activeVersion, openModal, productId])
+
+    const handleDownloadModel = React.useCallback(() => {
+        if (!activeVersion || !productId || productId === 'new') {
+            return
+        }
+        void downloadVersionFile(productId, activeVersion).catch(err => {
+            console.error(`Failed to download 3D model "${activeVersion.versionId}.${activeVersion.modelType}":`, err)
+        })
+    }, [activeVersion, productId])
 
     // RETURN
-    
+
+    const toolbar = props.renderToolbar
+        ? props.renderToolbar({
+            productId,
+            versions: versionOptions,
+            activeVersion,
+            graphOpen: resolvedGraphOpen,
+            setGraphOpen: handleGraphOpenChange,
+            toggleGraph: handleToggleGraph,
+            onSelectVersion: handleSelectVersion,
+            onOpenModelSettings: handleOpenModelSettings,
+            onDownloadModel: handleDownloadModel
+        })
+        : (productId !== 'new' ? (
+            <LiveModelStageToolbar
+                productId={productId}
+                versions={versionOptions}
+                activeVersion={activeVersion}
+                hideVersionSelect={props.hideVersionSelect}
+                graphOpen={resolvedGraphOpen}
+                onToggleGraph={handleToggleGraph}
+                onSelectVersion={handleSelectVersion}
+                onOpenModelSettings={handleOpenModelSettings}
+                onDownloadModel={handleDownloadModel}
+                contextActions={props.contextActions}
+            />
+        ) : undefined)
+
     return (
-        <div className="widget product_view_3d">
-            { props.productId != 'new' && (!sortedVersions || (sortedVersions.length > 0 && !activeVersion)) ? (
-                <img src={LoadIcon} className='icon medium position center animation spin'/>
-            ) : (
-                props.productId != 'new' && sortedVersions.length > 0 && activeVersion ? (
-                    <>
-                        {!props.hideVersionSelect && (
-                            <select value={activeVersion.versionId} onChange={onChange} className='button fill lightgray'>
-                                {sortedVersions.map(v => v).reverse().map(version => (
-                                    <option key={version.versionId} value={version.versionId}>
-                                        {version.major}.{version.minor}.{version.patch}: {version.description}
-                                    </option>
-                                ))}
-                            </select>
-                        )}
-                        <VersionView3D version={activeVersion} compareVersion={props.compareVersion} splitRatio={props.splitRatio} variantCollage={props.variantCollage} mouse={props.mouse} highlighted={highlighted} marked={marked} selected={selected} preserveOriginalOnMarked={props.preserveOriginalOnMarked} over={props.over && (object => props.over(activeVersion, object))} out={props.out && (object => props.out(activeVersion, object))} click={props.click && (object => object && props.click(activeVersion, object))}/>
-                    </>
+        <div className='widget product_view_3d'>
+            <LiveModelStage toolbar={toolbar} overlays={props.stageOverlays}>
+                {props.productId != 'new' && (!sortedVersions || (sortedVersions.length > 0 && !activeVersion)) ? (
+                    <img src={LoadIcon} className='icon medium position center animation spin'/>
                 ) : (
-                    <img src={EmptyIcon} className='icon medium position center'/>
-                )
-            )}
+                    props.productId != 'new' && sortedVersions && sortedVersions.length > 0 && activeVersion ? (
+                        <VersionView3D
+                            version={activeVersion}
+                            compareVersion={props.compareVersion}
+                            splitRatio={props.splitRatio}
+                            variantCollage={props.variantCollage}
+                            graphOpen={resolvedGraphOpen}
+                            onGraphOpenChange={handleGraphOpenChange}
+                            hideInlineGraphToggle={true}
+                            mouse={props.mouse}
+                            highlighted={highlighted}
+                            marked={marked}
+                            selected={selected}
+                            preserveOriginalOnMarked={props.preserveOriginalOnMarked}
+                            over={props.over && (object => props.over(activeVersion, object))}
+                            out={props.out && (object => props.out(activeVersion, object))}
+                            click={props.click && (object => object && props.click(activeVersion, object))}
+                        />
+                    ) : (
+                        <img src={EmptyIcon} className='icon medium position center'/>
+                    )
+                )}
+            </LiveModelStage>
         </div>
     )
-    
 }

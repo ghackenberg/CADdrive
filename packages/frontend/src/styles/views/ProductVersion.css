@@ -92,7 +92,7 @@ main.view.product-version .version-empty-icon {
     color: #94a3b8;
 }
 
-/* Stage Toolbar & Action Buttons */
+/* Stage Pane & Overlays */
 
 main.view.product-version .version-stage-pane {
     position: relative;
@@ -103,150 +103,10 @@ main.view.product-version .version-stage-pane {
     overflow: hidden;
 }
 
-main.view.product-version .version-stage-toolbar {
-    flex: 0 0 auto;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-sm) var(--space-lg);
-    padding-top: var(--space-lg);
-    padding-right: var(--space-lg);
-    padding-bottom: var(--space-lg);
-    padding-left: var(--space-lg);
-    background: rgba(255, 255, 255, 0.96);
-    border-bottom: 1px solid #cbd5e1;
+main.view.product-version .version-stage-pane > div.widget.product_view_3d {
+    flex: 1 1 auto;
     min-width: 0;
-    box-sizing: border-box;
-}
-
-main.view.product-version .version-stage-badge {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    height: 1.5rem;
-    line-height: 1;
-    margin: 0;
-    padding: 0 var(--space-sm);
-    border-radius: var(--radius-sm);
-    font-size: var(--font-size-xs);
-    font-weight: 700;
-    color: #ffffff;
-    text-shadow: 0 1px 1px rgba(15, 23, 42, 0.28);
-    white-space: nowrap;
-    flex: 0 0 auto;
-}
-
-main.view.product-version .version-stage-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-sm) var(--space-lg);
-    min-width: 0;
-    flex: 1 1 0%;
-}
-
-main.view.product-version .version-action-btn {
-    margin: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-sm);
-    min-height: 2.5rem;
-    padding-top: calc(var(--space-sm) - 1px);
-    padding-right: calc(var(--space-lg) - 1px);
-    padding-bottom: calc(var(--space-sm) - 1px);
-    padding-left: calc(var(--space-lg) - 1px);
-    border: 1px solid #cbd5e1;
-    border-radius: var(--radius-sm);
-    background-color: #ffffff;
-    color: #1e293b;
-    font-family: inherit;
-    font-size: inherit;
-    font-weight: inherit;
-    line-height: inherit;
-    text-decoration: none;
-    cursor: pointer;
-    box-sizing: border-box;
-    white-space: nowrap;
-    flex: 0 0 auto;
-}
-
-main.view.product-version .version-action-btn:hover:not(:disabled) {
-    background-color: #f1f5f9;
-    border-color: #94a3b8;
-}
-
-main.view.product-version .version-action-btn:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-}
-
-main.view.product-version .version-action-btn.primary {
-    border: 0;
-    padding-top: var(--space-sm);
-    padding-right: var(--space-lg);
-    padding-bottom: var(--space-sm);
-    padding-left: var(--space-lg);
-    background-color: #0f172a;
-    color: #ffffff;
-}
-
-main.view.product-version .version-action-btn.primary:hover:not(:disabled) {
-    background-color: #1e293b;
-}
-
-main.view.product-version .version-action-btn.subtle {
-    background-color: #f8fafc;
-    border-color: #e2e8f0;
-    color: #475569;
-}
-
-main.view.product-version .version-action-btn.subtle:hover:not(:disabled) {
-    background-color: #f1f5f9;
-    border-color: #cbd5e1;
-    color: #0f172a;
-}
-
-main.view.product-version .version-action-btn.uvr-active-action {
-    border-color: #cbd5e1;
-    background-color: #ffffff;
-    color: #1e293b;
-}
-
-main.view.product-version .version-action-btn.selected-compare {
-    background-color: #2563eb;
-    border-color: #1d4ed8;
-    color: #ffffff;
-}
-
-main.view.product-version .version-action-btn.selected-compare:hover:not(:disabled) {
-    background-color: #1d4ed8;
-    border-color: #1e40af;
-}
-
-main.view.product-version .version-action-btn.selected {
-    background-color: #4f46e5;
-    border-color: #4338ca;
-    color: #ffffff;
-}
-
-main.view.product-version .version-action-btn.selected:hover:not(:disabled) {
-    background-color: #4338ca;
-    border-color: #3730a3;
-}
-
-main.view.product-version .version-action-btn > svg.editor-icon,
-main.view.product-version .version-action-btn > img {
-    width: 1rem;
-    height: 1rem;
-    flex: 0 0 auto;
-    padding: 0;
-}
-
-main.view.product-version .version-action-btn.primary > svg.editor-icon,
-main.view.product-version .version-action-btn.selected-compare > svg.editor-icon,
-main.view.product-version .version-action-btn.selected > svg.editor-icon {
-    color: #ffffff;
+    min-height: 0;
 }
 
 /* Tree Selection Mode Banner (Compare & Merge) */
@@ -328,30 +188,14 @@ main.view.product-version .version-mini-btn:hover {
     border-color: #94a3b8;
 }
 
-/* 3D Stage Canvas, Interactive Swipe Split & Compare HUD */
-
-main.view.product-version .version-stage-canvas {
-    position: relative;
-    flex: 1 1 auto;
-    min-width: 0;
-    min-height: 0;
-    overflow: hidden;
-}
-
-main.view.product-version .version-stage-pane div.widget.product_view_3d > select {
-    z-index: 2;
-}
-
-main.view.product-version .version-stage-pane div.widget.file_view_3d > a {
-    z-index: 3;
-}
+/* Interactive Swipe Split & Compare HUD */
 
 main.view.product-version .version-split-stage {
     position: absolute;
     top: 0;
     left: 0;
     bottom: 0;
-    right: 20em;
+    right: 0;
     pointer-events: none;
     z-index: 2;
 }
@@ -970,21 +814,9 @@ main.view.product-version .variant-overlay-save-btn svg.editor-icon {
     height: 1rem;
 }
 
-@media screen and (max-width: 100em) {
-    main.view.product-version .version-split-stage {
-        right: 0;
-    }
-}
-
-@media screen and (max-width: 70em) {
-    main.view.product-version .version-split-stage {
+@media screen and (min-width: 100.0625em) {
+    main.view.product-version .version-split-stage.graph-open {
         right: 20em;
-    }
-}
-
-@media screen and (max-width: 50em) {
-    main.view.product-version .version-split-stage {
-        right: 0;
     }
 }
 
@@ -1008,7 +840,6 @@ main.view.product-version .variant-overlay-save-btn svg.editor-icon {
     }
 
     main.view.product-version > div.version-list-pane > div.header > a.button,
-    main.view.product-version .version-action-btn,
     main.view.product-version .version-mini-btn,
     main.view.product-version .version-mode-start-btn,
     main.view.product-version .variant-overlay-hud .editor-icon-btn,
@@ -1047,25 +878,6 @@ main.view.product-version .variant-overlay-save-btn svg.editor-icon {
         background: rgba(255, 255, 255, 0.14);
     }
 
-    main.view.product-version .version-split-stage {
-        right: 0;
-    }
-
-    main.view.product-version .version-stage-pane div.widget.file_view_3d > div.widget.model_view_3d {
-        right: 0;
-    }
-
-    main.view.product-version .version-stage-pane div.widget.file_view_3d > div.progress_bar {
-        right: var(--space-lg);
-    }
-
-    main.view.product-version .version-stage-pane div.widget.file_view_3d > a {
-        display: block;
-        width: 2.75rem;
-        height: 2.75rem;
-        border-radius: 50%;
-    }
-
     main.view.product-version .variant-overlay-hud {
         top: var(--space-sm);
         right: var(--space-sm);
@@ -1091,26 +903,6 @@ main.view.product-version .variant-overlay-save-btn svg.editor-icon {
         flex: 1 1 auto;
         min-width: 0;
         text-align: center;
-    }
-
-    main.view.product-version .version-stage-toolbar,
-    main.view.product-version:not(.visible) .version-stage-toolbar,
-    main.view.product-version.visible .version-stage-toolbar {
-        flex-wrap: wrap;
-        overflow-x: visible;
-        gap: var(--space-sm);
-        padding-top: var(--space-lg);
-        padding-right: var(--space-lg);
-        padding-bottom: var(--space-lg);
-        padding-left: var(--space-lg);
-    }
-
-    main.view.product-version .version-stage-actions,
-    main.view.product-version:not(.visible) .version-stage-actions,
-    main.view.product-version.visible .version-stage-actions {
-        flex-wrap: wrap;
-        flex: 1 1 0%;
-        gap: var(--space-sm);
     }
 
     main.view.product-version .variant-preset-pill {
@@ -1145,32 +937,11 @@ main.view.product-version .variant-overlay-save-btn svg.editor-icon {
         gap: var(--space-sm);
     }
 
-    main.view.product-version .version-stage-toolbar,
-    main.view.product-version:not(.visible) .version-stage-toolbar,
-    main.view.product-version.visible .version-stage-toolbar {
-        flex-wrap: wrap;
-        overflow-x: visible;
-        padding-top: var(--space-lg);
-        padding-right: var(--space-lg);
-        padding-bottom: var(--space-lg);
-        padding-left: var(--space-lg);
-        gap: var(--space-sm);
-    }
-
-    main.view.product-version .version-stage-actions,
-    main.view.product-version:not(.visible) .version-stage-actions,
-    main.view.product-version.visible .version-stage-actions {
-        flex-wrap: wrap;
-        flex: 1 1 0%;
-        gap: var(--space-sm);
-    }
-
     main.view.product-version:not(.visible) .version-split-divider {
         align-items: center;
         padding-top: 0;
     }
 
-    main.view.product-version .version-action-btn,
     main.view.product-version .version-mini-btn,
     main.view.product-version .version-mode-start-btn,
     main.view.product-version .variant-overlay-hud .editor-icon-btn,
@@ -1189,25 +960,6 @@ main.view.product-version .variant-overlay-save-btn svg.editor-icon {
         height: 2.75rem;
         min-width: 44px;
         min-height: 44px;
-    }
-
-    main.view.product-version .version-split-stage {
-        right: 0;
-    }
-
-    main.view.product-version .version-stage-pane div.widget.file_view_3d > div.widget.model_view_3d {
-        right: 0;
-    }
-
-    main.view.product-version .version-stage-pane div.widget.file_view_3d > div.progress_bar {
-        right: var(--space-lg);
-    }
-
-    main.view.product-version .version-stage-pane div.widget.file_view_3d > a {
-        display: block;
-        width: 2.75rem;
-        height: 2.75rem;
-        border-radius: 50%;
     }
 
     main.view.product-version .variant-overlay-hud {

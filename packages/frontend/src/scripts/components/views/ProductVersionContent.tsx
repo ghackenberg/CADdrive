@@ -14,8 +14,18 @@ import {
     PartIcon,
     SettingsIcon,
     ShowIcon,
+    TreeIcon,
     VariantsIcon
 } from '../icons/EditorIcons'
+import {
+    Toolbar,
+    ToolbarButton,
+    ToolbarDropdown,
+    ToolbarDropdownItem,
+    ToolbarGroup,
+    ToolbarSeparator,
+    ToolbarSpacer
+} from '../toolbar/Toolbar'
 
 const SVG_CURVE_HEIGHT = 32
 const SVG_BLEED = 2
@@ -116,8 +126,11 @@ export interface ProductVersionStageToolbarProps {
     variantsActive?: boolean
     compareActive?: boolean
     mergeActive?: boolean
+    graphOpen?: boolean
+    actionsMenuOpen?: boolean
     versionExtraActions?: (version: VersionRead, context?: VersionExtraActionContext) => React.ReactNode
     onFocus3D: (version: VersionRead) => void
+    onToggleGraph?: () => void
     onToggleVariants?: (version: VersionRead) => void
     onToggleCompare: (version: VersionRead) => void
     onToggleMerge: (version: VersionRead) => void
@@ -133,8 +146,11 @@ export const ProductVersionStageToolbar: React.FC<ProductVersionStageToolbarProp
     variantsActive = false,
     compareActive = false,
     mergeActive = false,
+    graphOpen = false,
+    actionsMenuOpen = false,
     versionExtraActions,
     onFocus3D,
+    onToggleGraph,
     onToggleVariants,
     onToggleCompare,
     onToggleMerge,
@@ -148,92 +164,102 @@ export const ProductVersionStageToolbar: React.FC<ProductVersionStageToolbarProp
     const isLDrawEditable = isVersionLDrawEditable(activeVersion)
     const canMerge = mergeableCount !== undefined ? mergeableCount >= 2 : versionCount >= 2
 
+    const actionItems: ToolbarDropdownItem[] = [
+        isLDrawEditable
+            ? {
+                key: 'edit',
+                label: 'Edit',
+                icon: <EditIcon size={16}/>,
+                title: 'Edit in 3D Brick Editor',
+                to: `/products/${productId}/versions/${activeVersion.versionId}/editor`
+            }
+            : {
+                key: 'view-3d',
+                label: 'View 3D',
+                icon: <ShowIcon size={16}/>,
+                title: 'View in 3D Viewer',
+                onSelect: () => onFocus3D(activeVersion)
+            },
+        {
+            key: 'compare',
+            label: 'Compare',
+            icon: <ShowIcon size={16}/>,
+            title: versionCount < 2 ? 'Add at least 2 models to compare in 3D' : 'Compare two models in 3D',
+            active: compareActive,
+            disabled: versionCount < 2,
+            onSelect: () => onToggleCompare(activeVersion)
+        }
+    ]
+
+    if (isVersionMergeable(activeVersion)) {
+        actionItems.push({
+            key: 'merge',
+            label: 'Merge',
+            icon: <MergeIcon size={16}/>,
+            title: canMerge ? 'Combine two models' : 'Create at least 2 brick models to combine',
+            active: mergeActive,
+            disabled: !canMerge,
+            onSelect: () => onToggleMerge(activeVersion)
+        })
+    }
+
+    actionItems.push(
+        { kind: 'separator', key: 'actions-download-sep' },
+        {
+            key: 'download',
+            label: 'Download',
+            icon: <DownloadIcon size={16}/>,
+            title: 'Download 3D file',
+            onSelect: () => onDownloadVersion(activeVersion)
+        }
+    )
+
+    const variantsAction = versionExtraActions
+        ? versionExtraActions(activeVersion, { variantsActive, onToggleVariants })
+        : (isLDrawEditable && onToggleVariants ? (
+            <ToolbarButton
+                label='Variants'
+                icon={<VariantsIcon size={16}/>}
+                active={variantsActive}
+                activeTone='accent'
+                pressed={variantsActive}
+                title='Mix & match variants in 3D'
+                ariaLabel='Mix & match variants in 3D'
+                onClick={() => onToggleVariants(activeVersion)}
+            />
+        ) : null)
+
     return (
-        <header className='version-stage-toolbar' role='toolbar' aria-label='Model actions toolbar'>
-            <div className='version-stage-actions' role='group' aria-label='Model version actions'>
-                {isLDrawEditable ? (
-                    <NavLink
-                        className='version-action-btn primary'
-                        title='Edit in 3D Brick Editor'
-                        to={`/products/${productId}/versions/${activeVersion.versionId}/editor`}
-                    >
-                        <EditIcon/>
-                        <span>Edit</span>
-                    </NavLink>
-                ) : (
-                    <button
-                        type='button'
-                        className='version-action-btn primary'
-                        title='View in 3D Viewer'
-                        onClick={() => onFocus3D(activeVersion)}
-                    >
-                        <ShowIcon/>
-                        <span>View 3D</span>
-                    </button>
-                )}
-                {versionExtraActions
-                    ? versionExtraActions(activeVersion, { variantsActive, onToggleVariants })
-                    : (isLDrawEditable && onToggleVariants ? (
-                        <button
-                            type='button'
-                            className={`version-action-btn ${variantsActive ? 'selected' : ''}`.trim()}
-                            title='Mix & match variants in 3D'
-                            aria-label='Mix & match variants in 3D'
-                            aria-pressed={variantsActive}
-                            onClick={() => onToggleVariants(activeVersion)}
-                        >
-                            <VariantsIcon/>
-                            <span>Variants</span>
-                        </button>
-                    ) : null)}
-                <button
-                    type='button'
-                    className={`version-action-btn ${compareActive ? 'selected-compare' : ''}`.trim()}
-                    title={versionCount < 2 ? 'Add at least 2 models to compare in 3D' : 'Compare two models in 3D'}
-                    aria-pressed={compareActive}
-                    disabled={versionCount < 2}
-                    onClick={() => onToggleCompare(activeVersion)}
-                >
-                    <ShowIcon/>
-                    <span>Compare</span>
-                </button>
-                {isVersionMergeable(activeVersion) && (
-                    <button
-                        type='button'
-                        className={`version-action-btn ${mergeActive ? 'selected' : ''}`.trim()}
-                        title={canMerge ? 'Combine two models' : 'Create at least 2 brick models to combine'}
-                        aria-pressed={mergeActive}
-                        disabled={!canMerge}
-                        onClick={() => onToggleMerge(activeVersion)}
-                    >
-                        <MergeIcon/>
-                        <span>Merge</span>
-                    </button>
-                )}
-                <button
-                    type='button'
-                    className='version-action-btn subtle'
-                    title='Model settings'
-                    aria-label='Model settings'
-                    onClick={() => onOpenSettings(activeVersion)}
-                >
-                    <SettingsIcon/>
-                    <span>Settings</span>
-                </button>
-                <a
-                    className='version-action-btn subtle'
-                    title='Download 3D file'
-                    href={`#${activeVersion.versionId}.${activeVersion.modelType}`}
-                    onClick={event => {
-                        event.preventDefault()
-                        onDownloadVersion(activeVersion)
-                    }}
-                >
-                    <DownloadIcon/>
-                    <span>Download</span>
-                </a>
-            </div>
-        </header>
+        <Toolbar label='Model actions toolbar'>
+            <ToolbarGroup label='Model version actions'>
+                <ToolbarDropdown
+                    label='Actions'
+                    align='left'
+                    variant='primary'
+                    defaultOpen={actionsMenuOpen}
+                    items={actionItems}
+                />
+                <ToolbarSeparator/>
+                <ToolbarButton
+                    label='Model Tree'
+                    icon={<TreeIcon size={16}/>}
+                    active={graphOpen}
+                    pressed={graphOpen}
+                    title={graphOpen ? 'Hide model tree' : 'Show model tree'}
+                    onClick={onToggleGraph}
+                />
+                {variantsAction}
+            </ToolbarGroup>
+            <ToolbarSpacer/>
+            <ToolbarButton
+                label='Settings'
+                icon={<SettingsIcon size={16}/>}
+                variant='subtle'
+                title='Model settings'
+                ariaLabel='Model settings'
+                onClick={() => onOpenSettings(activeVersion)}
+            />
+        </Toolbar>
     )
 }
 

@@ -5,9 +5,10 @@ import test from 'node:test'
 
 import * as React from 'react'
 import * as ReactDOMServer from 'react-dom/server'
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial } from 'three'
+import { BoxGeometry, Euler, Group, Mesh, MeshBasicMaterial, Vector3 } from 'three'
 
 import { VersionRead } from 'productboard-common'
+import { ColorOperation, createMergePlan, InsertOperation } from 'productboard-ldraw'
 
 import {
     ColorSwatchPopover,
@@ -26,6 +27,13 @@ import {
     parseCompareVersionIds,
     ProductVersionCompareContent
 } from '../src/scripts/components/views/ProductVersionCompareContent'
+import { ProductVersionMergeContent } from '../src/scripts/components/views/ProductVersionMergeContent'
+import {
+    evaluateMergePlanUvrStatus,
+    getMergeSaveGateState,
+    resolveMergeUrlSelection
+} from '../src/scripts/functions/mergeHelpers'
+import { MergeSessionActions, MergeSessionState } from '../src/scripts/hooks/useMergeSession'
 
 function makeVersion(
     versionId: string,
@@ -355,6 +363,230 @@ test('ProductVersionCompareContent: helpers & SSR markup for desktop, compact, a
     assert.equal(compactHtml.includes('border-layout-backdrop'), false)
 })
 
+test('ProductVersionMergeContent: SSR markup for guard, desktop result/split, compact, and tree diff', () => {
+    const versions = makeVersions()
+    const noopActions: MergeSessionActions = {
+        setStage: () => {},
+        resolveConflict: () => {},
+        toggleStep: () => {},
+        moveStep: () => {},
+        undo: () => {},
+        redo: () => {},
+        focusConflict: () => {},
+        inspectOperation: () => {},
+        focusIn3D: () => {},
+        setIsolateIn3D: () => {},
+        setThumbnailsEnabled: () => {},
+        requestThumbnail: () => {},
+        retry: () => {},
+        dismissReplayError: () => {}
+    }
+
+    const guardSelection = resolveMergeUrlSelection('ver-x', versions)
+    const guardHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionMergeContent, {
+            productId: 'prod-1',
+            versions,
+            isCompact: false,
+            selection: guardSelection,
+            actions: noopActions,
+            onRequestSave: () => {},
+            onLeave: () => {}
+        })
+    )
+    assert.ok(guardHtml.includes('merge-guard-view'))
+    assert.ok(guardHtml.includes('merge-guard-actions'))
+    assert.ok(guardHtml.includes('Back to models'))
+    assert.equal(guardHtml.includes('border-layout-top'), false)
+    assert.equal(guardHtml.includes('border-layout-close-btn'), false)
+    assert.equal(guardHtml.includes('version-split-divider'), false)
+
+    const singleGuardSelection = resolveMergeUrlSelection('ver-3', versions)
+    const singleGuardHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionMergeContent, {
+            productId: 'prod-1',
+            versions,
+            isCompact: false,
+            selection: singleGuardSelection,
+            actions: noopActions,
+            onRequestSave: () => {},
+            onLeave: () => {}
+        })
+    )
+    assert.ok(singleGuardHtml.includes('Choose Target Model'))
+    assert.ok(singleGuardHtml.includes('Back to models'))
+
+    const baseInsert = new InsertOperation(
+        'op-base',
+        'u1',
+        'ver-1',
+        10,
+        ['part-1'],
+        ['3001.dat'],
+        ['16'],
+        [new Vector3(0, 0, 0)],
+        [new Euler(0, 0, 0)]
+    )
+    const colorA = new ColorOperation('op-a', 'u1', 'ver-3', 20, ['part-1'], ['16'], '14')
+    const colorB = new ColorOperation('op-b', 'u2', 'ver-2', 30, ['part-1'], ['16'], '1')
+    const plan = createMergePlan([
+        [baseInsert, colorA],
+        [baseInsert, colorB]
+    ])
+    const conflictIds = plan.conflicts.map(c => c.conflictId)
+    const session: MergeSessionState = {
+        plan,
+        isLoading: false,
+        stage: 'choices',
+        focusedConflictId: conflictIds[0],
+        inspectedOpId: undefined,
+        isolateIn3D: false,
+        reviewedConflictIds: [],
+        canUndo: false,
+        canRedo: false,
+        thumbnails: {},
+        thumbnailsEnabled: false,
+        thumbnailsGenerating: false,
+        partNameIndex: new Map(),
+        uvrStatus: evaluateMergePlanUvrStatus(plan, null, null),
+        saveGate: getMergeSaveGateState(conflictIds, []),
+        friendlySaveStatus: 'Pick all choices first (1 open)',
+        hasUnsavedChanges: false,
+        activeBranchCount: 1,
+        baseVersionLabel: 'v0.1.0',
+        nextSemVer: { major: 0, minor: 4, patch: 0 },
+        sceneTick: 1
+    }
+    const validSelection = resolveMergeUrlSelection('ver-3+ver-2', versions)
+
+    const desktopHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionMergeContent, {
+            productId: 'prod-1',
+            versions,
+            isCompact: false,
+            selection: validSelection,
+            session,
+            actions: noopActions,
+            renderViewport: ({ viewMode, splitRatio }) => (
+                React.createElement('div', { className: 'stub-3d' }, `${viewMode}:${Math.round(splitRatio * 100)}`)
+            ),
+            onRequestSave: () => {},
+            onLeave: () => {}
+        })
+    )
+    assert.ok(desktopHtml.includes('class="view border-layout desktop product-version-merge"'))
+    assert.equal(desktopHtml.includes('border-layout-top'), false)
+    assert.equal(desktopHtml.includes('border-layout-close-btn'), false)
+
+    const stepsStart = desktopHtml.indexOf('aria-label="Steps sidebar"')
+    const detailsStart = desktopHtml.indexOf('aria-label="Details sidebar"')
+    const bottomStart = desktopHtml.indexOf('<footer class="border-layout-bottom merge-bottom-bar')
+    assert.ok(stepsStart > -1 && detailsStart > stepsStart && bottomStart > detailsStart)
+
+    const leftHtml = desktopHtml.slice(stepsStart, detailsStart)
+    assert.ok(leftHtml.includes('<h3>Combine</h3>'))
+    assert.ok(leftHtml.includes('merge-wizard-stepper'))
+
+    const rightHtml = desktopHtml.slice(detailsStart, bottomStart)
+    assert.ok(rightHtml.includes('<h3>Differences</h3>'))
+    assert.ok(rightHtml.includes('merge-reference-picker'))
+    assert.ok(rightHtml.includes('merge-actions-card'))
+    assert.ok(rightHtml.includes('model-tree-diff-waiting'))
+    assert.equal(rightHtml.includes('merge-inspector'), false)
+    assert.equal(rightHtml.includes('Merge Summary'), false)
+
+    assert.ok(desktopHtml.includes('class="stub-3d">result:50<'))
+    assert.equal(desktopHtml.includes('role="slider"'), false)
+
+    const bottomHtml = desktopHtml.slice(bottomStart)
+    assert.ok(bottomHtml.includes('title="Toggle Steps sidebar"'))
+    assert.ok(bottomHtml.includes('aria-expanded="true" title="Toggle Steps sidebar"') || bottomHtml.includes('aria-expanded="true"'))
+    assert.ok(bottomHtml.includes('title="Toggle Details sidebar"'))
+    assert.match(bottomHtml, /<button[^>]*class="button fill green editor-icon-btn"[^>]*disabled=""/)
+    assert.equal(desktopHtml.includes('Swap'), false)
+    assert.equal(desktopHtml.includes('merge-toolbar'), false)
+
+    const splitHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionMergeContent, {
+            productId: 'prod-1',
+            versions,
+            isCompact: false,
+            selection: validSelection,
+            session,
+            actions: noopActions,
+            initialViewMode: 'split',
+            renderViewport: ({ viewMode, splitRatio }) => (
+                React.createElement('div', { className: 'stub-3d' }, `${viewMode}:${splitRatio}`)
+            ),
+            onRequestSave: () => {},
+            onLeave: () => {}
+        })
+    )
+    assert.ok(splitHtml.includes('role="slider"'))
+    assert.ok(splitHtml.includes('aria-valuenow="50"'))
+    assert.ok(splitHtml.includes('left:50%'))
+    assert.ok(splitHtml.includes('type="range"'))
+    assert.ok(splitHtml.includes('class="stub-3d">split:0.5<'))
+
+    const groupResult = new Group()
+    groupResult.name = 'Assembly'
+    const resPart = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ color: 0x2563eb }))
+    resPart.name = '3001.dat'
+    resPart.userData['id'] = 'part-1'
+    const resOnly = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ color: 0x111111 }))
+    resOnly.name = '3004.dat'
+    resOnly.userData['id'] = 'part-res-only'
+    groupResult.add(resPart, resOnly)
+
+    const groupRef = new Group()
+    groupRef.name = 'Assembly'
+    const refPart = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ color: 0x15803d }))
+    refPart.name = '3001.dat'
+    refPart.userData['id'] = 'part-1'
+    refPart.position.set(10, 0, 0)
+    const refOnly = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ color: 0x222222 }))
+    refOnly.name = '3005.dat'
+    refOnly.userData['id'] = 'part-ref-only'
+    groupRef.add(refPart, refOnly)
+
+    const diffHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionMergeContent, {
+            productId: 'prod-1',
+            versions,
+            isCompact: false,
+            selection: validSelection,
+            session,
+            actions: noopActions,
+            initialModels: { result: groupResult, reference: groupRef },
+            onRequestSave: () => {},
+            onLeave: () => {}
+        })
+    )
+    const diffRightStart = diffHtml.indexOf('aria-label="Details sidebar"')
+    const diffBottomStart = diffHtml.indexOf('<footer class="border-layout-bottom')
+    assert.ok(diffRightStart > -1 && diffBottomStart > diffRightStart)
+    const diffRightHtml = diffHtml.slice(diffRightStart, diffBottomStart)
+    assert.ok(diffRightHtml.includes('Result only: 1'))
+    assert.ok(diffRightHtml.includes('>Moved<'))
+
+    const compactHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionMergeContent, {
+            productId: 'prod-1',
+            versions,
+            isCompact: true,
+            selection: validSelection,
+            session,
+            actions: noopActions,
+            onRequestSave: () => {},
+            onLeave: () => {}
+        })
+    )
+    assert.ok(compactHtml.includes('class="view border-layout compact product-version-merge"'))
+    assert.ok(compactHtml.includes('aria-expanded="false" title="Toggle Steps sidebar"'))
+    assert.ok(compactHtml.includes('aria-expanded="false" title="Toggle Details sidebar"'))
+    assert.equal(compactHtml.includes('border-layout-backdrop'), false)
+})
+
 test('EditorToolbar: renders shared Toolbar, Save status, Undo/Redo, extraActions, embedded mode, and no abort button', () => {
     const standaloneHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(EditorToolbar, {
@@ -522,26 +754,38 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     assert.equal(editorTsx.includes('editor-bottom-sheet'), false)
     assert.equal(editorTsx.includes('editor-landscape-rail'), false)
 
-    assert.ok(mergeTsx.includes('<BorderLayout'))
+    const mergeContentTsx = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionMergeContent.tsx')
+    assert.ok(mergeTsx.includes('<ProductVersionMergeContent'))
     assert.ok(mergeTsx.includes('useCompactLayout()'))
-    assert.ok(mergeTsx.includes('merge-inspector-panel'))
     assert.ok(mergeTsx.includes('resolveMergeUrlSelection(versionId, versions)'))
     assert.ok(mergeTsx.includes('const { goBack, push, replace } = useAsyncHistory()'))
-    assert.ok(mergeTsx.includes('orderVersionsChronological(visibleVersions)'))
-    assert.ok(mergeTsx.includes('computeColor(chronologicalVersions)'))
-    assert.ok(mergeTsx.includes('<ProductVersionMergeModal'))
-    assert.ok(mergeTsx.includes('merge-guard-view'))
-    assert.ok(mergeTsx.includes('merge-guard-actions'))
-    assert.ok(mergeTsx.includes('Select Target Model to Merge'))
-    assert.ok(mergeTsx.includes('Choose Target Model'))
-    assert.ok(mergeTsx.includes('Back to models'))
     assert.ok(mergeTsx.includes('/products/${productId}/versions/${source.versionId}+${target.versionId}/merge'))
-    assert.equal(mergeTsx.includes('Swap'), false)
-    assert.equal(mergeTsx.includes('compare-swap-btn'), false)
-    assert.equal(mergeTsx.includes('merge-pick'), false)
-    assert.equal(mergeTsx.includes('ProductFooter'), false)
-    assert.equal(mergeTsx.includes('workbench-landscape-rail'), false)
-    assert.equal(mergeTsx.includes('merge-preview-hud'), false)
+    assert.ok(mergeTsx.includes('compareModel={'))
+    assert.ok(mergeContentTsx.includes('<BorderLayout'))
+    assert.equal(mergeContentTsx.includes('topBar='), false)
+    assert.equal(mergeContentTsx.includes('onClose={'), false)
+    assert.ok(mergeContentTsx.includes('<ModelTreeDiff'))
+    assert.ok(mergeContentTsx.includes('version-split-stage'))
+    assert.ok(mergeContentTsx.includes('clampSplitRatio'))
+    assert.ok(mergeContentTsx.includes('orderVersionsChronological(visibleVersions)'))
+    assert.ok(mergeContentTsx.includes('computeColor(chronologicalVersions)'))
+    assert.ok(mergeContentTsx.includes('<ProductVersionMergeModal'))
+    assert.ok(mergeContentTsx.includes('merge-guard-view'))
+    assert.ok(mergeContentTsx.includes('merge-guard-actions'))
+    assert.ok(mergeContentTsx.includes('Choose Target Model'))
+    assert.ok(mergeContentTsx.includes('Back to models'))
+    assert.equal(mergeContentTsx.includes('merge-inspector-panel'), false)
+    assert.equal(mergeContentTsx.includes('Merge Inspector'), false)
+    assert.equal(mergeContentTsx.includes('merge-toolbar'), false)
+    assert.equal(mergeContentTsx.includes('guidedMode'), false)
+    for (const src of [mergeTsx, mergeContentTsx]) {
+        assert.equal(src.includes('Swap'), false)
+        assert.equal(src.includes('compare-swap-btn'), false)
+        assert.equal(src.includes('merge-pick'), false)
+        assert.equal(src.includes('ProductFooter'), false)
+        assert.equal(src.includes('workbench-landscape-rail'), false)
+        assert.equal(src.includes('merge-preview-hud'), false)
+    }
 
     // Compare omits redundant BorderLayout topBar, integrates Swap in left sidebar header, and concentrates right sidebar on ModelTreeDiff
     assert.equal(compareContentTsx.includes('topBar='), false)
@@ -575,10 +819,18 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     assert.equal(editorCss.includes('.editor-bottom-sheet'), false)
     assert.equal(editorCss.includes('.editor-landscape-rail'), false)
     assert.ok(mergeCss.includes('.merge-left-panel'))
-    assert.ok(mergeCss.includes('.merge-inspector-panel'))
     assert.ok(mergeCss.includes('.merge-bottom-stepper'))
+    assert.ok(mergeCss.includes('.merge-viewport'))
+    assert.ok(mergeCss.includes('.merge-actions-card'))
+    assert.ok(mergeCss.includes('.merge-reference-picker'))
+    assert.equal(mergeCss.includes('.merge-inspector-panel'), false)
+    assert.equal(mergeCss.includes('.merge-toolbar'), false)
+    assert.equal(mergeCss.includes('.merge-version-pill'), false)
     assert.ok(/main\.view\.product-version-merge\s+\.merge-guard-actions\s*\{[^}]*display:\s*flex;[^}]*flex-wrap:\s*wrap;[^}]*justify-content:\s*center;/s.test(mergeCss))
     assert.equal(mergeCss.includes('.merge-preview-hud'), false)
+    assert.ok(compareCss.includes('main.view.product-version-merge .version-split-divider'))
+    assert.ok(compareCss.includes('main.view.product-version-merge .model-tree-diff'))
+    assert.ok(compareCss.includes('main.view.product-version-merge .compare-sidebar-header'))
 })
 
 test('ContextualSelectionBar & ColorSwatchPopover: use shared Toolbar primitives and non-wrapping overlay CSS contracts', () => {

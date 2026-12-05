@@ -17,18 +17,25 @@ import {
 
 import {
     applyMergeDecisionSnapshot,
+    buildMergeReferenceSteps,
     buildPartNameIndex,
     canConfirmMergeSave,
+    canMoveMergeStep,
     canRedoMerge,
     canUndoMerge,
     captureMergeDecisionSnapshot,
     createMergeDecisionHistory,
+    deriveInitialMergeStage,
     evaluateMergePlanUvrStatus,
     evaluateMergeUvrStatus,
+    findFirstChangedStepIndex,
     formatVersionSemVerLabel,
+    getAdjacentConflictIndex,
     getMergeableTargetCandidates,
     getMergeSaveGateState,
+    pickDefaultMergeReference,
     pickDefaultMergeTarget,
+    pickHighestSemVerVersion,
     pickMergeSourceVersion,
     pushMergeSnapshot,
     redoMergeSnapshot,
@@ -511,4 +518,79 @@ test('mergeHelpers: picks source/target merge candidates, resolves base partner 
     assert.deepEqual(validSel.selectedVersions.map(v => v.versionId), ['v3', 'v2'])
     assert.equal(validSel.singleSourceCandidate, undefined)
     assert.equal(validSel.reason, undefined)
+})
+
+test('mergeHelpers: reference steps, conflict navigation, step move guards & highest semver', () => {
+    const baseInsert = new InsertOperation(
+        'op-base',
+        'u1',
+        'ver-base',
+        10,
+        ['p1'],
+        ['3001.dat'],
+        ['16'],
+        [new Vector3(0, 0, 0)],
+        [new Euler(0, 0, 0)]
+    )
+    const colorA = new ColorOperation('op-a', 'u1', 'ver-a', 20, ['p1'], ['16'], '14')
+    const colorB = new ColorOperation('op-b', 'u2', 'ver-b', 30, ['p1'], ['16'], '1')
+    const moveB = new MoveOperation('op-c', 'u2', 'ver-b', 40, ['p1'], new Vector3(20, 0, 0))
+    const plan = createMergePlan([
+        [baseInsert, colorA],
+        [baseInsert, colorB, moveB]
+    ])
+
+    const startRefSteps = buildMergeReferenceSteps(plan.steps, 'start')
+    assert.deepEqual(startRefSteps.map(s => s.operation.operationId), ['op-base'])
+    assert.ok(startRefSteps.every(s => s.isBase && !s.disabled))
+
+    const versions = [
+        makeVersion('ver-base', 0, 1, 0, [], 'Base'),
+        makeVersion('ver-a', 0, 2, 0, ['ver-base'], 'A'),
+        makeVersion('ver-b', 0, 3, 0, ['ver-base'], 'B')
+    ]
+    const verBRefSteps = buildMergeReferenceSteps(plan.steps, 'ver-b', { versions })
+    assert.deepEqual(verBRefSteps.map(s => s.operation.operationId), ['op-base', 'op-b', 'op-c'])
+    assert.ok(verBRefSteps.every(s => !s.disabled))
+
+    const mappedRefSteps = buildMergeReferenceSteps(plan.steps, 'ver-a', {
+        versions,
+        operationVersionMap: new Map([['op-c', 'ver-a']])
+    })
+    assert.deepEqual(mappedRefSteps.map(s => s.operation.operationId), ['op-base', 'op-a', 'op-c'])
+
+    assert.equal(getAdjacentConflictIndex(-1, 3, 1), 0)
+    assert.equal(getAdjacentConflictIndex(2, 3, 1), 0)
+    assert.equal(getAdjacentConflictIndex(0, 3, -1), 2)
+    assert.equal(getAdjacentConflictIndex(-1, 3, -1), 2)
+    assert.equal(getAdjacentConflictIndex(0, 0, 1), -1)
+
+    // Steps layout: [op-base (base), op-a (ver-a), op-b (ver-b), op-c (ver-b)]
+    assert.equal(canMoveMergeStep(plan.steps, 0, 1), false)
+    assert.equal(canMoveMergeStep(plan.steps, 1, -1), false)
+    assert.equal(canMoveMergeStep(plan.steps, 1, 1), true)
+    assert.equal(canMoveMergeStep(plan.steps, 2, -1), true)
+    assert.equal(canMoveMergeStep(plan.steps, 2, 1, false), false)
+    assert.equal(canMoveMergeStep(plan.steps, 2, 1, true), true)
+    assert.equal(canMoveMergeStep(plan.steps, 3, 1, true), false)
+
+    const vLow = makeVersion('v-low', 0, 9, 9, [], 'Low')
+    const vMid = makeVersion('v-mid', 1, 2, 0, [], 'Mid')
+    const vHighPatch = makeVersion('v-hp', 1, 2, 3, [], 'High patch')
+    const vHighMajor = makeVersion('v-hm', 2, 0, 0, [], 'High major')
+    assert.equal(pickHighestSemVerVersion([vLow, vHighPatch, vMid])?.versionId, 'v-hp')
+    assert.equal(pickHighestSemVerVersion([vHighPatch, vHighMajor, vMid])?.versionId, 'v-hm')
+    assert.equal(pickHighestSemVerVersion([]), undefined)
+
+    assert.equal(findFirstChangedStepIndex(plan.steps, plan.steps), plan.steps.length)
+    const toggledSteps = plan.steps.map((s, idx) => (idx === 1 ? { ...s, disabled: !s.disabled } : s))
+    assert.equal(findFirstChangedStepIndex(plan.steps, toggledSteps), 1)
+
+    assert.equal(deriveInitialMergeStage(0), 'matching')
+    assert.equal(deriveInitialMergeStage(2), 'choices')
+
+    assert.equal(pickDefaultMergeReference([versions[1], versions[2]], 1), 'ver-b')
+    assert.equal(pickDefaultMergeReference([versions[1]], 1), 'start')
+    assert.equal(pickDefaultMergeReference([versions[1]], 0), 'ver-a')
+    assert.equal(pickDefaultMergeReference([], 0), 'start')
 })

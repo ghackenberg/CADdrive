@@ -100,7 +100,7 @@ export function extractLDrawOrientation(object: Object3D): number[] {
     return rotationMatrix.elements.slice()
 }
 
-function createLDrawMatrix4(part: CustomLDrawModelPart): Matrix4 {
+export function createLDrawMatrix4(part: CustomLDrawModelPart): Matrix4 {
     const [a, b, c, d, e, f, g, h, i] = orientationToRowMajorMatrix3(part.orientation)
     return new Matrix4().set(
         a, b, c, part.position.x,
@@ -110,7 +110,7 @@ function createLDrawMatrix4(part: CustomLDrawModelPart): Matrix4 {
     )
 }
 
-function matrix4ToLDrawOrientation(matrix: Matrix4): number[] {
+export function matrix4ToLDrawOrientation(matrix: Matrix4): number[] {
     // Preserve linear 3x3 entries in row-major slots expected by orientationToRowMajorMatrix3
     const e = matrix.elements
     return [

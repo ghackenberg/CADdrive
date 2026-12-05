@@ -1,10 +1,14 @@
+import { Matrix4 } from 'three'
+
 import {
+    createLDrawMatrix4,
     customDocumentToLDrawText,
     CustomLDrawDocument,
     CustomLDrawModel,
     CustomLDrawModelPart,
     CustomLDrawSubmodel,
     ldrawModelToCustomDocument,
+    matrix4ToLDrawOrientation,
     normalizeCustomLDrawModel
 } from './custom'
 import { Parser } from './parser'
@@ -1424,6 +1428,868 @@ export function assignPartModuleToFeature(
         orientation: [...IDENTITY_ORIENTATION]
     })
     return doc
+}
+
+function getSubmodelExtension(name: string): string {
+    const match = /\.(ldr|mpd)$/i.exec(name.trim())
+    return match ? match[0] : ''
+}
+
+function renameSubmodelReferences(doc: CustomLDrawDocument, oldName: string, newName: string): void {
+    if (oldName === newName) {
+        return
+    }
+    const updateParts = (parts: CustomLDrawModelPart[]) => {
+        for (const part of parts) {
+            if (part.submodel === oldName) {
+                part.submodel = newName
+            }
+            if (part.name === oldName) {
+                part.name = newName
+            }
+        }
+    }
+    updateParts(doc.parts)
+    for (const sub of doc.submodels) {
+        updateParts(sub.parts)
+    }
+}
+
+function formatFeatureSubmodelFromParts(
+    baseId: string,
+    localConstraints: UvrLocalConstraint[],
+    ext: string
+): string {
+    let name = baseId
+    for (const cst of localConstraints) {
+        const cleanTargets = Array.from(new Set(cst.targets.map(t => canonicalizeUvrId(t)).filter(Boolean)))
+        if (cleanTargets.length > 0) {
+            name += ` (${cst.type}: ${cleanTargets.join(', ')})`
+        }
+    }
+    return ext ? `${name}${ext}` : name
+}
+
+function replaceExpressionTokenSafe(expression: string, oldId: string, newId: string): string {
+    return expression.replace(/[A-Za-z0-9_.-]+/g, token => (canonicalizeUvrId(token) === oldId ? newId : token))
+}
+
+function findSubmodelByNameOrId(doc: CustomLDrawDocument, idOrName: string): CustomLDrawSubmodel | undefined {
+    const exact = doc.submodels.find(s => s.name === idOrName)
+    if (exact) {
+        return exact
+    }
+    const canonical = canonicalizeUvrId(idOrName)
+    if (!canonical) {
+        return undefined
+    }
+    return doc.submodels.find(s => canonicalizeUvrId(s.name) === canonical)
+}
+
+function resolveUniqueSubmodelName(
+    doc: CustomLDrawDocument,
+    excludeSub: CustomLDrawSubmodel | undefined,
+    buildName: (suffix: string) => string
+): string {
+    const others = doc.submodels.filter(s => s !== excludeSub)
+    let index = 1
+    while (true) {
+        const suffix = index === 1 ? '' : `_${index}`
+        const candidate = buildName(suffix)
+        const candidateId = canonicalizeUvrId(candidate)
+        const collides = others.some(
+            s => s.name === candidate || (candidateId.length > 0 && canonicalizeUvrId(s.name) === candidateId)
+        )
+        if (!collides) {
+            return candidate
+        }
+        index++
+    }
+}
+
+function applySubmodelRenameAndPropagate(
+    doc: CustomLDrawDocument,
+    targetSub: CustomLDrawSubmodel,
+    newSubName: string
+): CustomLDrawDocument {
+    const oldSubName = targetSub.name
+    if (oldSubName === newSubName) {
+        return doc
+    }
+    const oldParsed = parseUvrSubmodelName(oldSubName)
+    const newParsed = parseUvrSubmodelName(newSubName)
+
+    targetSub.name = newSubName
+    renameSubmodelReferences(doc, oldSubName, newSubName)
+
+    const oldId = oldParsed.id
+    const newId = newParsed.id
+    if (oldId !== newId && oldParsed.tier === 'feature' && /^ft_/i.test(oldId) && !/^ft_cst_/i.test(oldId)) {
+        for (const sub of doc.submodels) {
+            if (sub === targetSub) {
+                continue
+            }
+            const subParsed = parseUvrSubmodelName(sub.name)
+            const ext = getSubmodelExtension(sub.name)
+            if (subParsed.tier === 'configuration') {
+                if (subParsed.requiredFeatures.includes(oldId)) {
+                    const nextReq = subParsed.requiredFeatures.map(req => (req === oldId ? newId : req))
+                    const formattedBase = formatUvrConfigName(subParsed.name, nextReq, false)
+                    const updatedName = ext ? `${formattedBase}${ext}` : formattedBase
+                    const prevName = sub.name
+                    sub.name = updatedName
+                    renameSubmodelReferences(doc, prevName, updatedName)
+                }
+            } else if (subParsed.tier === 'feature') {
+                let changed = false
+                const nextConstraints = subParsed.localConstraints.map(cst => {
+                    if (!cst.targets.includes(oldId)) {
+                        return cst
+                    }
+                    changed = true
+                    return {
+                        type: cst.type,
+                        targets: Array.from(new Set(cst.targets.map(t => (t === oldId ? newId : t))))
+                    }
+                })
+                if (changed) {
+                    const updatedName = formatFeatureSubmodelFromParts(subParsed.id, nextConstraints, ext)
+                    const prevName = sub.name
+                    sub.name = updatedName
+                    renameSubmodelReferences(doc, prevName, updatedName)
+                }
+            } else if (subParsed.tier === 'constraint') {
+                const nextExpr = replaceExpressionTokenSafe(subParsed.expression, oldId, newId)
+                if (nextExpr !== subParsed.expression) {
+                    const formattedBase = formatUvrGlobalConstraintName(subParsed.name, nextExpr, false)
+                    const updatedName = ext ? `${formattedBase}${ext}` : formattedBase
+                    const prevName = sub.name
+                    sub.name = updatedName
+                    renameSubmodelReferences(doc, prevName, updatedName)
+                }
+            }
+        }
+    }
+    return doc
+}
+
+function computeFirstSubmodelWorldMatrices(doc: CustomLDrawDocument): Map<string, Matrix4> {
+    const submodelMap = new Map<string, CustomLDrawSubmodel>()
+    const submodelNames = new Set<string>()
+    for (const sub of doc.submodels) {
+        submodelMap.set(sub.name, sub)
+        submodelNames.add(sub.name)
+    }
+
+    const firstWorldMatrix = new Map<string, Matrix4>()
+    const visit = (parts: CustomLDrawModelPart[], parentMatrix: Matrix4, stack: Set<string>) => {
+        for (const part of parts) {
+            const localMatrix = createLDrawMatrix4(part)
+            const worldMatrix = new Matrix4().multiplyMatrices(parentMatrix, localMatrix)
+            const targetName = getSubmodelTargetName(part, submodelNames)
+            if (targetName && submodelMap.has(targetName)) {
+                if (!firstWorldMatrix.has(targetName)) {
+                    firstWorldMatrix.set(targetName, worldMatrix.clone())
+                }
+                if (!stack.has(targetName)) {
+                    stack.add(targetName)
+                    const sub = submodelMap.get(targetName)
+                    if (sub) {
+                        visit(sub.parts, worldMatrix, stack)
+                    }
+                    stack.delete(targetName)
+                }
+            }
+        }
+    }
+
+    visit(doc.parts, new Matrix4(), new Set<string>())
+    return firstWorldMatrix
+}
+
+function composeTransformedPart(
+    part: CustomLDrawModelPart,
+    sourceMatrix: Matrix4,
+    invTargetMatrix: Matrix4
+): CustomLDrawModelPart {
+    const localMatrix = createLDrawMatrix4(part)
+    const worldMatrix = new Matrix4().multiplyMatrices(sourceMatrix, localMatrix)
+    const newLocalMatrix = new Matrix4().multiplyMatrices(invTargetMatrix, worldMatrix)
+    const e = newLocalMatrix.elements
+    return {
+        ...part,
+        position: { x: e[12], y: e[13], z: e[14] },
+        orientation: matrix4ToLDrawOrientation(newLocalMatrix)
+    }
+}
+
+function invertMatrixGuarded(matrix: Matrix4): Matrix4 {
+    const det = matrix.determinant()
+    if (Math.abs(det) < 1e-10) {
+        return new Matrix4()
+    }
+    return matrix.clone().invert()
+}
+
+export function renameUvrSubmodel(
+    input: CustomLDrawModel,
+    oldSubmodelName: string,
+    newLabel: string
+): CustomLDrawDocument {
+    const doc = cloneDocument(normalizeCustomLDrawModel(input))
+    const targetSub = findSubmodelByNameOrId(doc, oldSubmodelName)
+    const trimmedLabel = newLabel.trim()
+    if (!targetSub || !trimmedLabel) {
+        return doc
+    }
+
+    const parsed = parseUvrSubmodelName(targetSub.name)
+    const ext = getSubmodelExtension(targetSub.name)
+    const strippedLabel = stripModelExtension(trimmedLabel)
+    if (!strippedLabel) {
+        return doc
+    }
+
+    const newSubName = resolveUniqueSubmodelName(doc, targetSub, suffix => {
+        if (parsed.tier === 'feature') {
+            const rawDesc = strippedLabel.replace(/^ft_(?:[mo]?[ac](?:_(?:xor|or))?_)?/i, '') || strippedLabel
+            const cleanDesc = rawDesc.replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'feature'
+            const baseName = formatUvrFeatureName({
+                desc: `${cleanDesc}${suffix}`,
+                presence: parsed.presence,
+                nature: parsed.nature,
+                groupLogic: parsed.groupLogic,
+                localConstraints: parsed.localConstraints,
+                withExtension: false
+            })
+            return ext ? `${baseName}${ext}` : baseName
+        }
+        if (parsed.tier === 'part') {
+            const cleanPart = strippedLabel
+                .replace(/^pt_/i, '')
+                .replace(/[^a-zA-Z0-9_-]+/g, '_')
+                .replace(/^_+|_+$/g, '') || 'module'
+            const baseName = `pt_${cleanPart}${suffix}`
+            return ext ? `${baseName}${ext}` : baseName
+        }
+        if (parsed.tier === 'configuration') {
+            const cleanCfg = strippedLabel
+                .replace(/^ct_/i, '')
+                .replace(/\s+/g, '_')
+                .replace(/^_+|_+$/g, '') || 'variant'
+            const baseName = formatUvrConfigName(`${cleanCfg}${suffix}`, parsed.requiredFeatures, false)
+            return ext ? `${baseName}${ext}` : baseName
+        }
+        if (parsed.tier === 'constraint') {
+            const cleanCst = strippedLabel
+                .replace(/^ft_cst_/i, '')
+                .replace(/\s+/g, '_')
+                .replace(/^_+|_+$/g, '') || 'rule'
+            const baseName = formatUvrGlobalConstraintName(`${cleanCst}${suffix}`, parsed.expression, false)
+            return ext ? `${baseName}${ext}` : baseName
+        }
+        const cleanOther = strippedLabel
+            .replace(/[^a-zA-Z0-9_-]+/g, '_')
+            .replace(/^_+|_+$/g, '') || 'submodel'
+        const baseName = `${cleanOther}${suffix}`
+        return ext ? `${baseName}${ext}` : baseName
+    })
+
+    return applySubmodelRenameAndPropagate(doc, targetSub, newSubName)
+}
+
+export function updateUvrFeatureMetadata(
+    input: CustomLDrawModel,
+    featureIdOrSubmodel: string,
+    updates: {
+        desc?: string
+        label?: string
+        presence?: UvrFeaturePresence
+        nature?: UvrFeatureNature
+        groupLogic?: UvrGroupLogic
+        localConstraints?: UvrLocalConstraint[]
+    }
+): CustomLDrawDocument {
+    const doc = cloneDocument(normalizeCustomLDrawModel(input))
+    const targetSub = findSubmodelByNameOrId(doc, featureIdOrSubmodel)
+    if (!targetSub) {
+        return doc
+    }
+    const parsed = parseUvrSubmodelName(targetSub.name)
+    if (parsed.tier !== 'feature') {
+        return doc
+    }
+
+    const fullMatch = /^ft_[mo][ac](?:_(?:xor|or))?_(.+)$/i.exec(parsed.id)
+    const derivedMatch = /^ft_[ac](?:_(?:xor|or))?_(.+)$/i.exec(parsed.id)
+    const existingDesc = fullMatch?.[1] || derivedMatch?.[1] || parsed.id.replace(/^ft_/i, '')
+
+    const requestedDescRaw = updates.desc ?? updates.label
+    const cleanedRequested = requestedDescRaw !== undefined
+        ? stripModelExtension(requestedDescRaw)
+            .replace(/^ft_(?:[mo]?[ac](?:_(?:xor|or))?_)?/i, '')
+            .replace(/[^a-zA-Z0-9_-]+/g, '_')
+            .replace(/^_+|_+$/g, '')
+        : ''
+    const baseDesc = cleanedRequested || existingDesc
+
+    const nextPresence = updates.presence ?? parsed.presence
+    const nextNature = updates.nature ?? parsed.nature
+    const nextGroupLogic: UvrGroupLogic = nextNature === 'abstract'
+        ? (updates.groupLogic ?? parsed.groupLogic)
+        : 'none'
+    const nextConstraints: UvrLocalConstraint[] = updates.localConstraints !== undefined
+        ? updates.localConstraints
+            .map(c => ({
+                type: c.type,
+                targets: Array.from(new Set(c.targets.map(t => canonicalizeUvrId(t)).filter(Boolean)))
+            }))
+            .filter(c => c.targets.length > 0)
+        : parsed.localConstraints
+
+    const ext = getSubmodelExtension(targetSub.name)
+    const newSubName = resolveUniqueSubmodelName(doc, targetSub, suffix => {
+        const baseName = formatUvrFeatureName({
+            desc: `${baseDesc}${suffix}`,
+            presence: nextPresence,
+            nature: nextNature,
+            groupLogic: nextGroupLogic,
+            localConstraints: nextConstraints,
+            withExtension: false
+        })
+        return ext ? `${baseName}${ext}` : baseName
+    })
+
+    return applySubmodelRenameAndPropagate(doc, targetSub, newSubName)
+}
+
+export function reparentUvrFeatureNode(
+    input: CustomLDrawModel,
+    featureId: string,
+    newParentFeatureId: string | null,
+    createId: () => string = () => `uvr-${Math.random().toString(36).slice(2, 10)}`
+): CustomLDrawDocument {
+    const doc = cloneDocument(normalizeCustomLDrawModel(input))
+    const canonicalFeature = canonicalizeUvrId(featureId)
+    if (!canonicalFeature) {
+        return doc
+    }
+    const featureSub = doc.submodels.find(s => canonicalizeUvrId(s.name) === canonicalFeature)
+    if (!featureSub || parseUvrSubmodelName(featureSub.name).tier !== 'feature') {
+        return doc
+    }
+
+    const submodelNames = new Set(doc.submodels.map(s => s.name))
+    let newParentSub: CustomLDrawSubmodel | undefined
+
+    if (newParentFeatureId !== null) {
+        const canonicalNewParent = canonicalizeUvrId(newParentFeatureId)
+        if (!canonicalNewParent || canonicalNewParent === canonicalFeature) {
+            return doc
+        }
+        newParentSub = doc.submodels.find(s => canonicalizeUvrId(s.name) === canonicalNewParent)
+        if (!newParentSub || parseUvrSubmodelName(newParentSub.name).tier !== 'feature') {
+            return doc
+        }
+
+        // Cycle guard: check if canonicalNewParent is reachable from canonicalFeature
+        const featureChildren = new Map<string, string[]>()
+        for (const sub of doc.submodels) {
+            const subParsed = parseUvrSubmodelName(sub.name)
+            if (subParsed.tier !== 'feature') {
+                continue
+            }
+            const children: string[] = []
+            for (const entry of sub.parts) {
+                const targetName = getSubmodelTargetName(entry, submodelNames)
+                if (targetName && submodelNames.has(targetName)) {
+                    const targetParsed = parseUvrSubmodelName(targetName)
+                    if (targetParsed.tier === 'feature') {
+                        children.push(targetParsed.id)
+                    }
+                }
+            }
+            featureChildren.set(subParsed.id, children)
+        }
+
+        const visited = new Set<string>()
+        const queue: string[] = [canonicalFeature]
+        while (queue.length > 0) {
+            const current = queue.shift()
+            if (!current || visited.has(current)) {
+                continue
+            }
+            visited.add(current)
+            if (current === canonicalNewParent) {
+                return doc
+            }
+            for (const childId of featureChildren.get(current) || []) {
+                if (!visited.has(childId)) {
+                    queue.push(childId)
+                }
+            }
+        }
+    }
+
+    let preservedRef: CustomLDrawModelPart | undefined
+    const matchesFeature = (p: CustomLDrawModelPart): boolean => {
+        const refName = p.submodel || p.name
+        return refName === featureSub.name || canonicalizeUvrId(refName) === canonicalFeature
+    }
+
+    doc.parts = doc.parts.filter(p => {
+        if (matchesFeature(p)) {
+            if (!preservedRef) {
+                preservedRef = p
+            }
+            return false
+        }
+        return true
+    })
+
+    for (const sub of doc.submodels) {
+        if (parseUvrSubmodelName(sub.name).tier === 'feature') {
+            sub.parts = sub.parts.filter(p => {
+                if (matchesFeature(p)) {
+                    if (!preservedRef) {
+                        preservedRef = p
+                    }
+                    return false
+                }
+                return true
+            })
+        }
+    }
+
+    const entry: CustomLDrawModelPart = preservedRef
+        ? {
+            ...preservedRef,
+            name: featureSub.name,
+            submodel: featureSub.name,
+            position: { ...preservedRef.position },
+            orientation: [...preservedRef.orientation]
+        }
+        : {
+            id: createId(),
+            name: featureSub.name,
+            submodel: featureSub.name,
+            color: '16',
+            position: { x: 0, y: 0, z: 0 },
+            orientation: [...IDENTITY_ORIENTATION]
+        }
+
+    if (newParentSub) {
+        newParentSub.parts.push(entry)
+    } else {
+        doc.parts.push(entry)
+    }
+    return doc
+}
+
+export function deleteUvrFeatureNode(
+    input: CustomLDrawModel,
+    featureId: string,
+    options?: {
+        childStrategy?: 'reparent-to-parent' | 'move-to-root' | 'cascade'
+        preserveBricks?: boolean
+    }
+): CustomLDrawDocument {
+    const doc = cloneDocument(normalizeCustomLDrawModel(input))
+    const canonicalTarget = canonicalizeUvrId(featureId)
+    if (!canonicalTarget) {
+        return doc
+    }
+    const targetSub = doc.submodels.find(s => canonicalizeUvrId(s.name) === canonicalTarget)
+    if (!targetSub || parseUvrSubmodelName(targetSub.name).tier !== 'feature') {
+        return doc
+    }
+
+    const childStrategy = options?.childStrategy ?? 'reparent-to-parent'
+    const preserveBricks = options?.preserveBricks !== false
+    const submodelNames = new Set(doc.submodels.map(s => s.name))
+    const worldMatrices = computeFirstSubmodelWorldMatrices(doc)
+
+    // Locate parent feature (if any) before deleting
+    let parentFeatureSub: CustomLDrawSubmodel | undefined
+    for (const sub of doc.submodels) {
+        if (sub === targetSub || parseUvrSubmodelName(sub.name).tier !== 'feature') {
+            continue
+        }
+        const hasTarget = sub.parts.some(p => {
+            const ref = getSubmodelTargetName(p, submodelNames)
+            return ref === targetSub.name || canonicalizeUvrId(ref || '') === canonicalTarget
+        })
+        if (hasTarget) {
+            parentFeatureSub = sub
+            break
+        }
+    }
+
+    // Collect deleted features (cycle-safe DFS for cascade)
+    const deletedSubs: CustomLDrawSubmodel[] = []
+    const deletedSubNames = new Set<string>()
+    const deletedFeatureIds = new Set<string>()
+
+    if (childStrategy === 'cascade') {
+        const subById = new Map<string, CustomLDrawSubmodel>()
+        for (const sub of doc.submodels) {
+            const parsed = parseUvrSubmodelName(sub.name)
+            if (parsed.tier === 'feature') {
+                subById.set(parsed.id, sub)
+            }
+        }
+        const stack: CustomLDrawSubmodel[] = [targetSub]
+        while (stack.length > 0) {
+            const current = stack.pop()
+            if (!current || deletedSubNames.has(current.name)) {
+                continue
+            }
+            const parsed = parseUvrSubmodelName(current.name)
+            if (parsed.tier !== 'feature') {
+                continue
+            }
+            deletedSubs.push(current)
+            deletedSubNames.add(current.name)
+            deletedFeatureIds.add(parsed.id)
+            for (const entry of current.parts) {
+                const ref = getSubmodelTargetName(entry, submodelNames)
+                if (ref && submodelNames.has(ref)) {
+                    const childParsed = parseUvrSubmodelName(ref)
+                    if (childParsed.tier === 'feature') {
+                        const childSub = subById.get(childParsed.id) || doc.submodels.find(s => s.name === ref)
+                        if (childSub && !deletedSubNames.has(childSub.name)) {
+                            stack.push(childSub)
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        deletedSubs.push(targetSub)
+        deletedSubNames.add(targetSub.name)
+        deletedFeatureIds.add(canonicalTarget)
+    }
+
+    const parentFeatureParsed = parentFeatureSub ? parseUvrSubmodelName(parentFeatureSub.name) : undefined
+    const concreteParentDest = childStrategy === 'reparent-to-parent'
+        && parentFeatureSub
+        && parentFeatureParsed?.tier === 'feature'
+        && parentFeatureParsed.nature === 'concrete'
+        ? parentFeatureSub
+        : undefined
+    const brickDestParts = concreteParentDest ? concreteParentDest.parts : doc.parts
+    const brickDestMatrix = concreteParentDest
+        ? (worldMatrices.get(concreteParentDest.name) ?? new Matrix4())
+        : new Matrix4()
+    const invBrickDestMatrix = invertMatrixGuarded(brickDestMatrix)
+
+    // Determine pt_* modules referenced outside deleted features
+    const ptReferencedElsewhere = new Set<string>()
+    for (const part of doc.parts) {
+        const ref = getSubmodelTargetName(part, submodelNames)
+        if (ref && submodelNames.has(ref) && parseUvrSubmodelName(ref).tier === 'part') {
+            ptReferencedElsewhere.add(ref)
+        }
+    }
+    for (const sub of doc.submodels) {
+        if (deletedSubNames.has(sub.name)) {
+            continue
+        }
+        for (const part of sub.parts) {
+            const ref = getSubmodelTargetName(part, submodelNames)
+            if (ref && submodelNames.has(ref) && parseUvrSubmodelName(ref).tier === 'part') {
+                ptReferencedElsewhere.add(ref)
+            }
+        }
+    }
+
+    // Preserve bricks & unshared pt_* modules, and promote child features when non-cascading
+    for (const delSub of deletedSubs) {
+        const delSourceMatrix = worldMatrices.get(delSub.name) ?? new Matrix4()
+        for (const entry of delSub.parts) {
+            const ref = getSubmodelTargetName(entry, submodelNames)
+            const refParsed = ref && submodelNames.has(ref) ? parseUvrSubmodelName(ref) : undefined
+
+            if (ref && refParsed?.tier === 'feature') {
+                if (childStrategy !== 'cascade' && !deletedSubNames.has(ref)) {
+                    const featureDestSub = childStrategy === 'reparent-to-parent' ? parentFeatureSub : undefined
+                    const featureDestParts = featureDestSub ? featureDestSub.parts : doc.parts
+                    const featureDestMatrix = featureDestSub
+                        ? (worldMatrices.get(featureDestSub.name) ?? new Matrix4())
+                        : new Matrix4()
+                    const invFeatureDestMatrix = invertMatrixGuarded(featureDestMatrix)
+                    const alreadyLinked = featureDestParts.some(
+                        p => (p.submodel || p.name) === ref || canonicalizeUvrId(p.submodel || p.name) === refParsed.id
+                    )
+                    if (!alreadyLinked) {
+                        featureDestParts.push(composeTransformedPart(entry, delSourceMatrix, invFeatureDestMatrix))
+                    }
+                }
+                continue
+            }
+
+            if (!preserveBricks) {
+                continue
+            }
+
+            if (ref && refParsed?.tier === 'part') {
+                if (!ptReferencedElsewhere.has(ref)) {
+                    brickDestParts.push(composeTransformedPart(entry, delSourceMatrix, invBrickDestMatrix))
+                }
+            } else if (!ref || !submodelNames.has(ref)) {
+                brickDestParts.push(composeTransformedPart(entry, delSourceMatrix, invBrickDestMatrix))
+            }
+        }
+    }
+
+    // Remove deleted feature submodels and references
+    doc.submodels = doc.submodels.filter(sub => !deletedSubNames.has(sub.name))
+    const isDeletedFeatureRef = (part: CustomLDrawModelPart): boolean => {
+        const ref = part.submodel || part.name
+        return deletedSubNames.has(ref) || deletedFeatureIds.has(canonicalizeUvrId(ref))
+    }
+    doc.parts = doc.parts.filter(p => !isDeletedFeatureRef(p))
+    for (const sub of doc.submodels) {
+        sub.parts = sub.parts.filter(p => !isDeletedFeatureRef(p))
+    }
+
+    // When preserveBricks is false, also prune pt_* modules that are no longer referenced anywhere
+    if (!preserveBricks) {
+        const survivingSubNames = new Set(doc.submodels.map(s => s.name))
+        const stillReferencedPt = new Set<string>()
+        for (const p of doc.parts) {
+            const ref = getSubmodelTargetName(p, survivingSubNames)
+            if (ref && survivingSubNames.has(ref) && parseUvrSubmodelName(ref).tier === 'part') {
+                stillReferencedPt.add(ref)
+            }
+        }
+        for (const sub of doc.submodels) {
+            for (const p of sub.parts) {
+                const ref = getSubmodelTargetName(p, survivingSubNames)
+                if (ref && survivingSubNames.has(ref) && parseUvrSubmodelName(ref).tier === 'part') {
+                    stillReferencedPt.add(ref)
+                }
+            }
+        }
+        doc.submodels = doc.submodels.filter(sub => {
+            const parsed = parseUvrSubmodelName(sub.name)
+            return parsed.tier !== 'part' || stillReferencedPt.has(sub.name)
+        })
+    }
+
+    // Clean up ct_*, local REQ/EXCL, and remove affected ft_cst_*
+    const removedConstraintSubNames = new Set<string>()
+    const survivingSubmodels: CustomLDrawSubmodel[] = []
+    for (const sub of doc.submodels) {
+        const subParsed = parseUvrSubmodelName(sub.name)
+        const ext = getSubmodelExtension(sub.name)
+        if (subParsed.tier === 'configuration') {
+            if (subParsed.requiredFeatures.some(id => deletedFeatureIds.has(id))) {
+                const nextReq = subParsed.requiredFeatures.filter(id => !deletedFeatureIds.has(id))
+                const formattedBase = formatUvrConfigName(subParsed.name, nextReq, false)
+                const updatedName = ext ? `${formattedBase}${ext}` : formattedBase
+                const prevName = sub.name
+                sub.name = updatedName
+                renameSubmodelReferences(doc, prevName, updatedName)
+            }
+            survivingSubmodels.push(sub)
+        } else if (subParsed.tier === 'feature') {
+            let changed = false
+            const nextConstraints = subParsed.localConstraints
+                .map(cst => {
+                    const filtered = cst.targets.filter(t => !deletedFeatureIds.has(t))
+                    if (filtered.length !== cst.targets.length) {
+                        changed = true
+                    }
+                    return { type: cst.type, targets: filtered }
+                })
+                .filter(cst => cst.targets.length > 0)
+            if (changed) {
+                const updatedName = formatFeatureSubmodelFromParts(subParsed.id, nextConstraints, ext)
+                const prevName = sub.name
+                sub.name = updatedName
+                renameSubmodelReferences(doc, prevName, updatedName)
+            }
+            survivingSubmodels.push(sub)
+        } else if (subParsed.tier === 'constraint') {
+            const check = validateBooleanExpression(subParsed.expression)
+            const refs = check.referencedFeatures.length > 0
+                ? check.referencedFeatures
+                : (subParsed.expression.match(/[A-Za-z0-9_.-]+/g) || []).map(tok => canonicalizeUvrId(tok))
+            if (refs.some(id => deletedFeatureIds.has(id))) {
+                removedConstraintSubNames.add(sub.name)
+                continue
+            }
+            survivingSubmodels.push(sub)
+        } else {
+            survivingSubmodels.push(sub)
+        }
+    }
+
+    if (removedConstraintSubNames.size > 0) {
+        doc.submodels = survivingSubmodels
+        const isRemovedCst = (p: CustomLDrawModelPart): boolean =>
+            removedConstraintSubNames.has(p.submodel || p.name)
+        doc.parts = doc.parts.filter(p => !isRemovedCst(p))
+        for (const sub of doc.submodels) {
+            sub.parts = sub.parts.filter(p => !isRemovedCst(p))
+        }
+    }
+
+    return doc
+}
+
+export function reparentPartsInDocument(
+    input: CustomLDrawModel,
+    partIds: string[],
+    targetSubmodelName: string | null
+): CustomLDrawDocument {
+    const doc = cloneDocument(normalizeCustomLDrawModel(input))
+    const partIdSet = new Set(partIds.filter(Boolean))
+    if (partIdSet.size === 0) {
+        return doc
+    }
+
+    const targetSub = targetSubmodelName === null
+        ? null
+        : findSubmodelByNameOrId(doc, targetSubmodelName)
+    if (targetSubmodelName !== null && !targetSub) {
+        return doc
+    }
+
+    const submodelMap = new Map<string, CustomLDrawSubmodel>()
+    const submodelNames = new Set<string>()
+    for (const sub of doc.submodels) {
+        submodelMap.set(sub.name, sub)
+        submodelNames.add(sub.name)
+    }
+
+    const wouldCreateSubmodelCycle = (part: CustomLDrawModelPart, destSubName: string): boolean => {
+        const movedSubName = getSubmodelTargetName(part, submodelNames)
+        if (!movedSubName || !submodelMap.has(movedSubName)) {
+            return false
+        }
+        const visited = new Set<string>()
+        const queue: string[] = [movedSubName]
+        while (queue.length > 0) {
+            const current = queue.shift()
+            if (!current || visited.has(current)) {
+                continue
+            }
+            if (current === destSubName) {
+                return true
+            }
+            visited.add(current)
+            const sub = submodelMap.get(current)
+            if (sub) {
+                for (const child of sub.parts) {
+                    const childSub = getSubmodelTargetName(child, submodelNames)
+                    if (childSub && submodelMap.has(childSub) && !visited.has(childSub)) {
+                        queue.push(childSub)
+                    }
+                }
+            }
+        }
+        return false
+    }
+
+    const worldMatrices = computeFirstSubmodelWorldMatrices(doc)
+    const targetWorldMatrix = targetSub ? (worldMatrices.get(targetSub.name) ?? new Matrix4()) : new Matrix4()
+    const invTargetMatrix = invertMatrixGuarded(targetWorldMatrix)
+
+    const targetContainerName = targetSub ? targetSub.name : null
+    const destParts = targetSub ? targetSub.parts : doc.parts
+    const containers: Array<{ name: string | null; parts: CustomLDrawModelPart[] }> = [
+        { name: null, parts: doc.parts },
+        ...doc.submodels.map(sub => ({ name: sub.name as string | null, parts: sub.parts }))
+    ]
+
+    for (const container of containers) {
+        if (container.name === targetContainerName) {
+            continue
+        }
+        const sourceMatrix = container.name === null
+            ? new Matrix4()
+            : (worldMatrices.get(container.name) ?? new Matrix4())
+        const remaining: CustomLDrawModelPart[] = []
+        for (const part of container.parts) {
+            if (!partIdSet.has(part.id)) {
+                remaining.push(part)
+                continue
+            }
+            if (targetSub && wouldCreateSubmodelCycle(part, targetSub.name)) {
+                remaining.push(part)
+                continue
+            }
+            destParts.push(composeTransformedPart(part, sourceMatrix, invTargetMatrix))
+        }
+        container.parts.splice(0, container.parts.length, ...remaining)
+    }
+
+    return doc
+}
+
+export function ensureUvrPartModuleForFeature(
+    input: CustomLDrawModel,
+    featureId: string,
+    preferredModuleName?: string,
+    createId: () => string = () => `uvr-${Math.random().toString(36).slice(2, 10)}`
+): { document: CustomLDrawDocument; moduleSubmodelName: string; created: boolean } {
+    const doc = cloneDocument(normalizeCustomLDrawModel(input))
+    const canonicalFeature = canonicalizeUvrId(featureId)
+    const featureSub = doc.submodels.find(s => canonicalizeUvrId(s.name) === canonicalFeature)
+    if (!featureSub || parseUvrSubmodelName(featureSub.name).tier !== 'feature') {
+        return { document: doc, moduleSubmodelName: '', created: false }
+    }
+
+    const submodelNames = new Set(doc.submodels.map(s => s.name))
+    for (const entry of featureSub.parts) {
+        const target = getSubmodelTargetName(entry, submodelNames)
+        if (target && submodelNames.has(target) && parseUvrSubmodelName(target).tier === 'part') {
+            return { document: doc, moduleSubmodelName: target, created: false }
+        }
+    }
+
+    let moduleSubmodelName = ''
+    const trimmedPreferred = preferredModuleName?.trim()
+    if (trimmedPreferred) {
+        const cleanPref = stripModelExtension(trimmedPreferred)
+            .replace(/^pt_/i, '')
+            .replace(/[^a-zA-Z0-9_-]+/g, '_')
+            .replace(/^_+|_+$/g, '') || 'module'
+        const candidatePref = `pt_${cleanPref}.ldr`
+        const existingPref = doc.submodels.find(
+            s => s.name === trimmedPreferred
+                || s.name === candidatePref
+                || canonicalizeUvrId(s.name) === canonicalizeUvrId(candidatePref)
+        )
+        if (existingPref) {
+            moduleSubmodelName = existingPref.name
+            doc.parts = doc.parts.filter(p => (p.submodel || p.name) !== existingPref.name)
+        } else {
+            moduleSubmodelName = candidatePref
+            doc.submodels.push({ name: moduleSubmodelName, parts: [] })
+        }
+    } else {
+        const parsedFeature = parseUvrSubmodelName(featureSub.name)
+        const fullMatch = /^ft_[mo][ac](?:_(?:xor|or))?_(.+)$/i.exec(parsedFeature.id)
+        const derivedMatch = /^ft_[ac](?:_(?:xor|or))?_(.+)$/i.exec(parsedFeature.id)
+        const rawDesc = fullMatch?.[1] || derivedMatch?.[1] || parsedFeature.id.replace(/^ft_/i, '')
+        const cleanDesc = rawDesc.replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'module'
+        moduleSubmodelName = resolveUniqueSubmodelName(doc, undefined, suffix => `pt_${cleanDesc}${suffix}.ldr`)
+        doc.submodels.push({ name: moduleSubmodelName, parts: [] })
+    }
+
+    featureSub.parts.push({
+        id: createId(),
+        name: moduleSubmodelName,
+        submodel: moduleSubmodelName,
+        color: '16',
+        position: { x: 0, y: 0, z: 0 },
+        orientation: [...IDENTITY_ORIENTATION]
+    })
+
+    return { document: doc, moduleSubmodelName, created: true }
 }
 
 export function exportUvrToUvl(model: UvrModel): string {

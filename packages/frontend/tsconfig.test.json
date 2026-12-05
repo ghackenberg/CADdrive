@@ -25,6 +25,7 @@
         "src/scripts/functions/time.ts",
         "src/scripts/functions/timeTravel.ts",
         "src/scripts/functions/tree.ts",
+        "src/scripts/functions/uvrStudioHelpers.ts",
         "src/scripts/functions/variantCollageLayout.ts",
         "src/scripts/contexts/DisplayLocation.ts",
         "src/scripts/contexts/User.ts",

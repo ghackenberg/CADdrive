@@ -383,3 +383,105 @@ test('resolveDropInsertTarget resolves P1 pin -> P2 raycast -> P3 variant -> P4 
     assert.equal(rootFromHiddenPin.pinnedTargetHiddenFallback, true)
     assert.equal(rootFromHiddenPin.targetGroup, scene)
 })
+
+test('resolveDropInsertTarget handles null hoveredObject, shared pt_* root fallback, and missing activeModel', () => {
+    const uvr = parseUvrModel(createFpvDroneUvrDocument())
+
+    const scene = new Group()
+    scene.name = 'model-root'
+
+    const sharedPt = makeSubmodelGroup('pt_fc_board.ldr', 'pt-shared-fc')
+    const sharedMesh = makeLeafMesh('3022.dat')
+    sharedPt.add(sharedMesh)
+
+    const rootBrick = makeLeafMesh('3001.dat')
+    const manipulator = new Group()
+    manipulator.name = 'manipulator'
+    const manipulatorMesh = makeLeafMesh('3005.dat')
+    manipulator.add(manipulatorMesh)
+
+    scene.add(sharedPt, rootBrick, manipulator)
+
+    // Pure P4 root fallback: hoveredObject null + no pin + no active preview
+    const pureRoot = resolveDropInsertTarget({
+        activeModel: scene,
+        hoveredObject: null,
+        uvrModel: uvr
+    })
+    assert.equal(pureRoot.priority, 'root')
+    assert.equal(pureRoot.targetGroup, scene)
+    assert.equal(pureRoot.parentId, undefined)
+    assert.equal(pureRoot.submodelName, undefined)
+    assert.equal(pureRoot.pinnedTargetHiddenFallback, undefined)
+
+    // Root-level brick and manipulator helper do not match P2 submodels -> fall back to P4 root
+    for (const nonSubHit of [rootBrick, manipulatorMesh]) {
+        const res = resolveDropInsertTarget({
+            activeModel: scene,
+            hoveredObject: nonSubHit,
+            uvrModel: uvr
+        })
+        assert.equal(res.priority, 'root')
+        assert.equal(res.targetGroup, scene)
+        assert.equal(res.parentId, undefined)
+    }
+
+    // P2 raycast on a shared pt_* placed outside ft_* resolves enclosing owner feature from uvrModel.parts
+    const sharedPtRaycast = resolveDropInsertTarget({
+        activeModel: scene,
+        hoveredObject: sharedMesh,
+        uvrModel: uvr,
+        previewConfigId: 'ct_ultralight'
+    })
+    assert.equal(sharedPtRaycast.priority, 'raycast')
+    assert.equal(sharedPtRaycast.partModuleId, 'pt_fc_board')
+    assert.equal(sharedPtRaycast.parentId, 'pt-shared-fc')
+    assert.equal(sharedPtRaycast.featureId, 'ft_mc_flight_controller')
+
+    // Without activeModel: P1 part-module pin resolves metadata directly
+    const noModelPinPart = resolveDropInsertTarget({
+        activeModel: null,
+        uvrModel: uvr,
+        activeInsertTarget: { kind: 'part-module', id: 'pt_fc_board', groupId: 'custom-fc-gid' }
+    })
+    assert.equal(noModelPinPart.priority, 'pin')
+    assert.equal(noModelPinPart.targetGroup, undefined)
+    assert.equal(noModelPinPart.parentId, 'custom-fc-gid')
+    assert.equal(noModelPinPart.submodelName, 'pt_fc_board.ldr')
+    assert.equal(noModelPinPart.partModuleId, 'pt_fc_board')
+    assert.equal(noModelPinPart.featureId, 'ft_mc_flight_controller')
+
+    // Without activeModel: P1 feature pin without pt_* requests auto part-module creation
+    const noModelEmptyFt = resolveDropInsertTarget({
+        activeModel: undefined,
+        uvrModel: uvr,
+        activeInsertTarget: { kind: 'feature', id: 'ft_oc_payload_bay' }
+    })
+    assert.equal(noModelEmptyFt.priority, 'pin')
+    assert.equal(noModelEmptyFt.targetGroup, undefined)
+    assert.equal(noModelEmptyFt.featureId, 'ft_oc_payload_bay')
+    assert.equal(noModelEmptyFt.needsAutoPartModuleForFeatureId, 'ft_oc_payload_bay')
+
+    // Without activeModel: P3 active variant preview resolves partModuleRefs[0] of lastEditedFeatureId
+    const noModelVariant = resolveDropInsertTarget({
+        activeModel: null,
+        uvrModel: uvr,
+        previewConfigId: 'ct_ultralight',
+        lastEditedFeatureId: 'ft_c_frame_small'
+    })
+    assert.equal(noModelVariant.priority, 'variant')
+    assert.equal(noModelVariant.targetGroup, undefined)
+    assert.equal(noModelVariant.featureId, 'ft_c_frame_small')
+    assert.equal(noModelVariant.partModuleId, 'pt_arm_sm')
+    assert.equal(noModelVariant.submodelName, 'pt_arm_sm.ldr')
+
+    // Without activeModel, uvrModel, or hoveredObject: P4 root fallback yields undefined targetGroup
+    const emptyFallback = resolveDropInsertTarget({
+        activeModel: null,
+        hoveredObject: null,
+        uvrModel: null
+    })
+    assert.equal(emptyFallback.priority, 'root')
+    assert.equal(emptyFallback.targetGroup, undefined)
+    assert.equal(emptyFallback.parentId, undefined)
+})

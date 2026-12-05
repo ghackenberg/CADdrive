@@ -58,6 +58,7 @@ import {
 import { getPlainPartLabel } from '../../functions/plainLabels'
 import { renderCleanPreviewBlob } from '../../functions/render'
 import { computeColor } from '../../functions/tree'
+import { DropInsertTargetResult, resolveDropInsertTarget } from '../../functions/uvrStudioHelpers'
 import { useVersion } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
 import { useMembers, useVersions } from '../../hooks/list'
@@ -110,6 +111,9 @@ export interface EditorSlotBridge {
     onSelectOperation?: (index: number) => void
     onOpenSnapshot?: (versionId: string) => void
     requestedSimulation?: { simulationId: string; nonce: number } | null
+    requestedTab?: string | null
+    requestedVariantPreset?: string | null
+    requestedVariantView?: string | null
 }
 
 export interface EditorModelState {
@@ -129,6 +133,11 @@ export interface EditorSlotBundle {
     stageStatusPill?: React.ReactNode
     highlightedPaths?: string[]
     markedPaths?: string[]
+    preserveOriginalOnMarked?: boolean
+    compareModel?: Group
+    splitRatio?: number
+    resolveInsertParent?: (hoveredObject?: Object3D | null, activeModel?: Group) => DropInsertTargetResult | null
+    onPartInsertedIntoSubmodel?: (details: { part: Object3D; parentGroup: Group; submodelName?: string }) => void
     simulations?: SimulationListItem[]
     onSelectSimulation?: (item: SimulationListItem) => void
     onPrepareSave?: () => void
@@ -348,6 +357,31 @@ function getSafeMaterialCode(material: Material | undefined): string {
     return String(material?.userData?.['code'] ?? '16')
 }
 
+function isObjectDescendantOrSelf(node: Object3D | null | undefined, ancestor: Object3D | null | undefined): boolean {
+    if (!node || !ancestor) {
+        return false
+    }
+    let cur: Object3D | null = node
+    while (cur) {
+        if (cur === ancestor) {
+            return true
+        }
+        cur = cur.parent
+    }
+    return false
+}
+
+function alignPartOrientationToModel(part: Object3D, parentGroup: Group, activeModel: Group): void {
+    if (parentGroup === activeModel) {
+        part.quaternion.set(0, 0, 0, 1)
+        return
+    }
+    activeModel.updateMatrixWorld(true)
+    const modelWorldQuat = activeModel.getWorldQuaternion(new Quaternion())
+    const parentWorldQuat = parentGroup.getWorldQuaternion(new Quaternion())
+    part.quaternion.copy(parentWorldQuat.invert().multiply(modelWorldQuat))
+}
+
 function computeEditableModelSignature(targetModel: Group | undefined): string {
     if (!targetModel) {
         return ''
@@ -445,11 +479,20 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     const [activePlacementBlock, setActivePlacementBlock] = React.useState<string>()
     const [isDraggingNewPart, setIsDraggingNewPart] = React.useState<boolean>(false)
 
+    const urlQuery = React.useMemo(() => {
+        const params = new URLSearchParams(location.search || '')
+        return {
+            tab: params.get('tab')?.trim() || null,
+            preset: params.get('preset')?.trim() || null,
+            view: params.get('view')?.trim() || null
+        }
+    }, [location.search])
+
     // Collapsible Sidebars (Desktop open by default, Compact/Mobile closed by default)
     const isCompactLayout = useCompactLayout()
     const [isPaletteOpen, setIsPaletteOpen] = React.useState<boolean>(() => !isCompactLayout)
-    const [isHistoryOpen, setIsHistoryOpen] = React.useState<boolean>(() => !isCompactLayout)
-    const [historyTab, setHistoryTab] = React.useState<string>('history')
+    const [isHistoryOpen, setIsHistoryOpen] = React.useState<boolean>(() => !isCompactLayout || Boolean(urlQuery.tab))
+    const [historyTab, setHistoryTab] = React.useState<string>(() => urlQuery.tab || 'history')
     const [requestedSimulation, setRequestedSimulation] = React.useState<{ simulationId: string; nonce: number } | null>(null)
     const simulationRequestNonceRef = React.useRef<number>(0)
 
@@ -484,6 +527,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         token: number
         part?: Object3D
         latestPos?: Vector3
+        latestHoveredObject?: Object3D
         entered: boolean
         dropped: boolean
     } | null>(null)
@@ -656,11 +700,35 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         onSyncSelectionFromModel: syncSelectionFromModel
     })
 
+    const prevCompactLayoutRef = React.useRef<boolean>(isCompactLayout)
     // Sync default sidebar openness when crossing desktop/compact breakpoint
     React.useEffect(() => {
-        setIsHistoryOpen(!isCompactLayout)
+        const compactChanged = prevCompactLayoutRef.current !== isCompactLayout
+        prevCompactLayoutRef.current = isCompactLayout
+        if (!compactChanged) {
+            return
+        }
         setIsPaletteOpen(!isCompactLayout)
-    }, [isCompactLayout])
+        if (!isCompactLayout || !urlQuery.tab) {
+            setIsHistoryOpen(!isCompactLayout)
+        }
+    }, [isCompactLayout, urlQuery.tab])
+
+    const lastAppliedSearchRef = React.useRef<string>(location.search || '')
+    React.useEffect(() => {
+        const currentSearch = location.search || ''
+        if (lastAppliedSearchRef.current === currentSearch) {
+            return
+        }
+        lastAppliedSearchRef.current = currentSearch
+        if (urlQuery.tab) {
+            setHistoryTab(urlQuery.tab)
+            setIsHistoryOpen(true)
+            if (isCompactLayout) {
+                setIsPaletteOpen(false)
+            }
+        }
+    }, [isCompactLayout, location.search, urlQuery.tab])
 
     // Activate lazy thumbnails only while History tab is actually visible
     React.useEffect(() => {
@@ -1364,11 +1432,13 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             const pending = pendingNewDragRef.current
             pendingNewDragRef.current = null
             if (pending?.part && !isPartInsertedRef.current) {
+                delete pending.part.userData['isTransientNewPart']
                 disposeObjectResources(pending.part, collectProtectedEditorMaterials(availableMaterialsRef.current))
             }
             if (isPartInsertedRef.current && modelRef.current) {
                 for (const part of selectionRef.current.parts) {
-                    (part.parent || modelRef.current).remove(part)
+                    delete part.userData['isTransientNewPart']
+                    ;(part.parent || modelRef.current).remove(part)
                     disposeObjectResources(part, collectProtectedEditorMaterials(availableMaterialsRef.current))
                 }
             }
@@ -1394,6 +1464,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
 
         const previousPending = pendingNewDragRef.current
         if (previousPending?.part && !isPartInsertedRef.current) {
+            delete previousPending.part.userData['isTransientNewPart']
             disposeObjectResources(previousPending.part, collectProtectedEditorMaterials(availableMaterialsRef.current))
         }
 
@@ -1432,9 +1503,9 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             activePending.part = newPart
 
             if (activePending.dropped && activePending.latestPos) {
-                positionNewDraggedPart(activePending.latestPos, true)
+                positionNewDraggedPart(activePending.latestPos, true, activePending.latestHoveredObject)
             } else if (activePending.entered && activePending.latestPos) {
-                positionNewDraggedPart(activePending.latestPos, false)
+                positionNewDraggedPart(activePending.latestPos, false, activePending.latestHoveredObject)
             }
         }).catch(err => {
             if (dragCreateTokenRef.current === token) {
@@ -1469,7 +1540,33 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         }
     }
 
-    function positionNewDraggedPart(pos: Vector3, finalizeDrop: boolean) {
+    function resolveTargetGroupForDrop(
+        activeModel: Group,
+        hoveredObject?: Object3D | null
+    ): { targetGroup: Group; submodelName?: string } {
+        const validHovered = hoveredObject && isObjectDescendantOrSelf(hoveredObject, activeModel)
+            ? hoveredObject
+            : null
+        const resolved = slotBundleRef.current?.resolveInsertParent?.(validHovered, activeModel)
+            ?? resolveDropInsertTarget({ activeModel, hoveredObject: validHovered })
+        let candidateGroup = resolved?.targetGroup
+        if (!candidateGroup && resolved?.parentId) {
+            const foundById = findEditableObjectById(activeModel, resolved.parentId)
+            if (foundById instanceof Group) {
+                candidateGroup = foundById
+            }
+        }
+        if (candidateGroup && candidateGroup !== activeModel && isObjectDescendantOrSelf(candidateGroup, activeModel)) {
+            const rawSub = candidateGroup.userData?.['submodel']
+            const submodelName = resolved?.submodelName
+                || (typeof rawSub === 'string' && rawSub.trim().length > 0 ? rawSub.trim() : undefined)
+                || (candidateGroup.name || undefined)
+            return { targetGroup: candidateGroup, submodelName }
+        }
+        return { targetGroup: activeModel, submodelName: undefined }
+    }
+
+    function positionNewDraggedPart(pos: Vector3, finalizeDrop: boolean, hoveredObject?: Object3D) {
         const activeModel = modelRef.current
         const pending = pendingNewDragRef.current
         if (!isPartCreateRef.current || !activeModel) {
@@ -1478,6 +1575,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
 
         if (pending) {
             pending.latestPos = pos.clone()
+            pending.latestHoveredObject = hoveredObject
             if (finalizeDrop) {
                 pending.dropped = true
             } else {
@@ -1485,19 +1583,40 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             }
         }
 
+        const resolvedTarget = resolveTargetGroupForDrop(activeModel, hoveredObject)
+
         if (!isPartInsertedRef.current) {
             const candidate = pending?.part || selectionRef.current.parts[0]
             if (!candidate) {
                 return
             }
+            candidate.userData['isTransientNewPart'] = true
+            const targetGroup = !isObjectDescendantOrSelf(resolvedTarget.targetGroup, candidate)
+                ? resolvedTarget.targetGroup
+                : activeModel
             disposeOverlaySync(activeModel)
             setPartSelectionHighlight(candidate, true)
-            activeModel.add(candidate)
+            targetGroup.add(candidate)
+            alignPartOrientationToModel(candidate, targetGroup, activeModel)
+            candidate.updateMatrixWorld(true)
             updateSelectionState(candidate, [candidate])
             updateOffsetFromSelection({ part: candidate, parts: [candidate] })
             isPartInsertedRef.current = true
             if (manipulatorRef.current) {
                 manipulatorRef.current.visible = true
+            }
+        } else {
+            for (const part of selectionRef.current.parts) {
+                part.userData['isTransientNewPart'] = true
+                const targetGroup = !isObjectDescendantOrSelf(resolvedTarget.targetGroup, part)
+                    ? resolvedTarget.targetGroup
+                    : activeModel
+                if (part.parent !== targetGroup) {
+                    activeModel.updateMatrixWorld(true)
+                    targetGroup.add(part)
+                    alignPartOrientationToModel(part, targetGroup, activeModel)
+                    part.updateMatrixWorld(true)
+                }
             }
         }
 
@@ -1522,8 +1641,15 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             isPartCreateRef.current = false
             pendingNewDragRef.current = null
             setIsDraggingNewPart(false)
-            const ops: AbstractOperation[] = current.parts.map(part =>
-                new InsertOperation(
+            activeModel.updateMatrixWorld(true)
+            for (const part of current.parts) {
+                delete part.userData['isTransientNewPart']
+            }
+            const ops: AbstractOperation[] = current.parts.map(part => {
+                const pid = part.parent && part.parent !== activeModel && part.parent.userData?.['id']
+                    ? String(part.parent.userData['id'])
+                    : undefined
+                return new InsertOperation(
                     shortid(),
                     contextUser.userId,
                     null,
@@ -1531,25 +1657,40 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                     [String(part.userData['id'])],
                     [part.name],
                     [getObjectMaterialCode(part)],
-                    [new Vector3(x, y, z)],
-                    [new Euler(0, 0, 0)]
+                    [part.position.clone()],
+                    [part.rotation.clone()],
+                    pid ? [pid] : undefined
                 )
-            )
+            })
             addOperations(ops)
+            for (const part of current.parts) {
+                if (part.parent && part.parent !== activeModel) {
+                    const parentGroup = part.parent as Group
+                    const rawSub = parentGroup.userData?.['submodel']
+                    const submodelName = (typeof rawSub === 'string' && rawSub.trim().length > 0 ? rawSub.trim() : undefined)
+                        || resolvedTarget.submodelName
+                        || (parentGroup.name || undefined)
+                    slotBundleRef.current?.onPartInsertedIntoSubmodel?.({
+                        part,
+                        parentGroup,
+                        submodelName
+                    })
+                }
+            }
             viewRef.current?.focus()
         }
     }
 
-    function onNewPartDragEnter(pos: Vector3) {
-        positionNewDraggedPart(pos, false)
+    function onNewPartDragEnter(pos: Vector3, object?: Object3D) {
+        positionNewDraggedPart(pos, false, object)
     }
 
-    function onNewPartDrag(pos: Vector3) {
-        positionNewDraggedPart(pos, false)
+    function onNewPartDrag(pos: Vector3, object?: Object3D) {
+        positionNewDraggedPart(pos, false, object)
     }
 
-    function onNewPartDrop(pos: Vector3) {
-        positionNewDraggedPart(pos, true)
+    function onNewPartDrop(pos: Vector3, object?: Object3D) {
+        positionNewDraggedPart(pos, true, object)
     }
 
     function onTouchPartDragStart(file: string) {
@@ -1557,23 +1698,23 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     }
 
     function onTouchPartDragMove(clientX: number, clientY: number) {
-        const pos = viewRef.current?.getGridPositionAt(clientX, clientY)
-        if (pos) {
-            positionNewDraggedPart(pos, false)
+        const hit = viewRef.current?.getGridPositionAndHitAt(clientX, clientY)
+        if (hit) {
+            positionNewDraggedPart(hit.pos, false, hit.object)
         }
     }
 
     function onTouchPartDragEnd(clientX: number, clientY: number, committed: boolean) {
-        const pos = committed ? viewRef.current?.getGridPositionAt(clientX, clientY) : null
-        if (pos) {
-            positionNewDraggedPart(pos, true)
+        const hit = committed ? viewRef.current?.getGridPositionAndHitAt(clientX, clientY) : null
+        if (hit) {
+            positionNewDraggedPart(hit.pos, true, hit.object)
         } else {
             onPartDragLeave()
         }
     }
 
     // Tap / Click-to-Place for Mobile & Desktop placement mode
-    function onPlacementTap(pos: Vector3): boolean {
+    function onPlacementTap(pos: Vector3, hoveredObject?: Object3D): boolean {
         const activeModel = modelRef.current
         if (!activePlacementBlock || !activeModel || !contextUser) {
             return false
@@ -1613,9 +1754,19 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                 setPartSelectionHighlight(existing, false)
             }
 
-            newPart.position.set(x, y, z)
+            const resolvedTarget = resolveTargetGroupForDrop(activeModel, hoveredObject)
+            const targetGroup = resolvedTarget.targetGroup
+
             setPartSelectionHighlight(newPart, true)
-            activeModel.add(newPart)
+            targetGroup.add(newPart)
+            if (targetGroup !== activeModel) {
+                activeModel.updateMatrixWorld(true)
+                const worldPos = activeModel.localToWorld(new Vector3(x, y, z))
+                newPart.position.copy(targetGroup.worldToLocal(worldPos))
+                alignPartOrientationToModel(newPart, targetGroup, activeModel)
+            } else {
+                newPart.position.set(x, y, z)
+            }
             activeModel.updateMatrixWorld(true)
 
             updateSelectionState(newPart, [newPart])
@@ -1630,6 +1781,9 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             }
             updateEditorGrid(activeModel)
 
+            const pid = targetGroup !== activeModel && targetGroup.userData?.['id']
+                ? String(targetGroup.userData['id'])
+                : undefined
             const ops: AbstractOperation[] = []
             if (previousIds.length > 0) {
                 ops.push(new SelectOperation(shortid(), contextUser.userId, null, Date.now(), [], previousIds))
@@ -1643,11 +1797,23 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                     [String(newPart.userData['id'])],
                     [newPart.name],
                     [getObjectMaterialCode(newPart)],
-                    [new Vector3(x, y, z)],
-                    [new Euler(0, 0, 0)]
+                    [newPart.position.clone()],
+                    [newPart.rotation.clone()],
+                    pid ? [pid] : undefined
                 )
             )
             addOperations(ops)
+            if (targetGroup !== activeModel) {
+                const rawSub = targetGroup.userData?.['submodel']
+                const submodelName = (typeof rawSub === 'string' && rawSub.trim().length > 0 ? rawSub.trim() : undefined)
+                    || resolvedTarget.submodelName
+                    || (targetGroup.name || undefined)
+                slotBundleRef.current?.onPartInsertedIntoSubmodel?.({
+                    part: newPart,
+                    parentGroup: targetGroup,
+                    submodelName
+                })
+            }
         }).catch(err => {
             partErrorRef.current = true
             const message = err instanceof Error ? err.message : String(err)
@@ -2530,7 +2696,10 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         resetCamera: resetEditorCamera,
         onSelectOperation: handleSelectOperationFromBridge,
         onOpenSnapshot: handleOpenSnapshot,
-        requestedSimulation
+        requestedSimulation,
+        requestedTab: urlQuery.tab,
+        requestedVariantPreset: urlQuery.preset,
+        requestedVariantView: urlQuery.view
     }), [
         productId,
         versionId,
@@ -2562,7 +2731,10 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         resetEditorCamera,
         handleSelectOperationFromBridge,
         handleOpenSnapshot,
-        requestedSimulation
+        requestedSimulation,
+        urlQuery.tab,
+        urlQuery.preset,
+        urlQuery.view
     ])
 
     const slotBundle = slotProvider ? slotProvider(slotBridge) : undefined
@@ -3031,11 +3203,14 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                         <ModelView3D
                             ref={viewRef}
                             model={model}
+                            compareModel={slotBundle?.compareModel}
+                            splitRatio={slotBundle?.splitRatio}
                             update={cameraResetKey}
                             gridRevision={gridRevision}
                             gridWorldY={gridHeight * GRIDLOCK.y}
                             highlighted={slotBundle?.highlightedPaths}
                             marked={slotBundle?.markedPaths}
+                            preserveOriginalOnMarked={slotBundle?.preserveOriginalOnMarked}
                             placementActive={Boolean(activePlacementBlock)}
                             onPlacementTap={onPlacementTap}
                             onMouseOver={onMouseOver}

@@ -67,9 +67,9 @@ interface Props {
     onAxisDrag?: (pos: Vector3, axis: string) => void
     onAxisDrop?: (pos: Vector3, axis: string) => void
 
-    onNewPartDragEnter?: (pos: Vector3) => void
-    onNewPartDrag?: (pos: Vector3) => void
-    onNewPartDrop?: (pos: Vector3) => void
+    onNewPartDragEnter?: (pos: Vector3, object?: Object3D, intersections?: Intersection<Object3D<Event>>[]) => void
+    onNewPartDrag?: (pos: Vector3, object?: Object3D, intersections?: Intersection<Object3D<Event>>[]) => void
+    onNewPartDrop?: (pos: Vector3, object?: Object3D, intersections?: Intersection<Object3D<Event>>[]) => void
     onNewPartDragLeave?: () => void
 
     placementActive?: boolean
@@ -369,6 +369,26 @@ export class ModelView3D extends React.Component<Props> {
             return null
         }
         return this.getGridPosition(clientX, clientY)
+    }
+
+    findHitObjectAt(clientX: number, clientY: number): Object3D | null {
+        return this.resolveRayHitAt({ clientX, clientY }, { ignoreAxes: true }).object
+    }
+
+    getGridPositionAndHitAt(
+        clientX: number,
+        clientY: number
+    ): { pos: Vector3; object?: Object3D; intersections: Intersection<Object3D<Event>>[] } | null {
+        const pos = this.getGridPositionAt(clientX, clientY)
+        if (!pos) {
+            return null
+        }
+        const hit = this.resolveRayHitAt({ clientX, clientY }, { ignoreAxes: true })
+        return {
+            pos,
+            object: hit.object || undefined,
+            intersections: hit.intersections
+        }
     }
 
     resetCamera() {
@@ -1177,7 +1197,12 @@ export class ModelView3D extends React.Component<Props> {
             }
         } else if (!this.isAxisObject(this.hovered)) {
             if (this.props.onPlacementTap && this.props.placementActive !== false) {
-                const handled = this.props.onPlacementTap(this.getGridPosition(clientX, clientY), this.hovered, this.intersections)
+                const hit = this.resolveRayHitAt({ clientX, clientY }, { ignoreAxes: true })
+                const handled = this.props.onPlacementTap(
+                    this.getGridPosition(clientX, clientY),
+                    hit.object || undefined,
+                    hit.intersections
+                )
                 if (handled === false && this.props.onClick) {
                     this.props.onClick(this.hovered, this.intersections, isCtrlPressed)
                 }
@@ -1380,21 +1405,24 @@ export class ModelView3D extends React.Component<Props> {
     private handleDragEnter(e: React.DragEvent) {
         e.preventDefault()
         if (this.props.onNewPartDragEnter) {
-            this.props.onNewPartDragEnter(this.getGridPosition(e.clientX, e.clientY))
+            const hit = this.resolveRayHitAt({ clientX: e.clientX, clientY: e.clientY }, { ignoreAxes: true })
+            this.props.onNewPartDragEnter(this.getGridPosition(e.clientX, e.clientY), hit.object || undefined, hit.intersections)
         }
     }
 
     private handleDragOver(e: React.DragEvent) {
         e.preventDefault()
         if (this.props.onNewPartDrag) {
-            this.props.onNewPartDrag(this.getGridPosition(e.clientX, e.clientY))
+            const hit = this.resolveRayHitAt({ clientX: e.clientX, clientY: e.clientY }, { ignoreAxes: true })
+            this.props.onNewPartDrag(this.getGridPosition(e.clientX, e.clientY), hit.object || undefined, hit.intersections)
         }
     }
 
     private handleDrop(e: React.DragEvent) {
         e.preventDefault()
         if (this.props.onNewPartDrop) {
-            this.props.onNewPartDrop(this.getGridPosition(e.clientX, e.clientY))
+            const hit = this.resolveRayHitAt({ clientX: e.clientX, clientY: e.clientY }, { ignoreAxes: true })
+            this.props.onNewPartDrop(this.getGridPosition(e.clientX, e.clientY), hit.object || undefined, hit.intersections)
         }
     }
 
@@ -1417,32 +1445,29 @@ export class ModelView3D extends React.Component<Props> {
 
     // Update
 
-    private updateHovered(position: ClientPoint) {
+    private resolveRayHitAt(
+        position: ClientPoint,
+        options?: { ignoreAxes?: boolean }
+    ): { object: Object3D | null; intersections: Intersection<Object3D<Event>>[] } {
         if (!this.raycaster || !this.camera || !this.scene || !this.div.current) {
-            return
+            return { object: null, intersections: [] }
         }
 
-        // Remember state
-        const intersections = this.intersections
-        const hovered = this.hovered
-
-        // Update raycaster
+        this.props.model?.updateMatrixWorld(true)
         this.raycaster.setFromCamera(this.normalizeMousePosition(position), this.camera)
 
-        // Compute intersections
-        this.intersections = this.raycaster.intersectObjects(this.scene.children, true)
+        const rawIntersections = this.raycaster.intersectObjects(this.scene.children, true)
+        const intersections: Intersection<Object3D<Event>>[] = []
+        let resolvedObject: Object3D | null = null
 
-        // Compute hovered
-        this.hovered = null
-
-        for (let i = 0; i < this.intersections.length; i++) {
-            const intersection = this.intersections[i]
+        for (let i = 0; i < rawIntersections.length; i++) {
+            const intersection = rawIntersections[i]
             let visCheck: Object3D | null = intersection.object
             let isVisible = true
-            let isOverlay = false
+            let isOverlayOrTransient = false
             while (visCheck) {
-                if (this.isProtectedOverlayObject(visCheck)) {
-                    isOverlay = true
+                if (this.isProtectedOverlayObject(visCheck) || Boolean(visCheck.userData?.['isTransientNewPart'])) {
+                    isOverlayOrTransient = true
                     break
                 }
                 if (!visCheck.visible) {
@@ -1451,11 +1476,28 @@ export class ModelView3D extends React.Component<Props> {
                 }
                 visCheck = visCheck.parent
             }
-            if (!isVisible || isOverlay) {
+            if (!isVisible || isOverlayOrTransient) {
                 continue
             }
 
             const hitObject = intersection.object
+            if (options?.ignoreAxes) {
+                let axisCheck: Object3D | null = hitObject
+                let isAxisHit = false
+                while (axisCheck && axisCheck !== this.props.model && axisCheck !== this.modelAnchor && axisCheck !== this.scene) {
+                    if (this.isAxisObject(axisCheck) || axisCheck.name === 'manipulator') {
+                        isAxisHit = true
+                        break
+                    }
+                    axisCheck = axisCheck.parent
+                }
+                if (isAxisHit) {
+                    continue
+                }
+            }
+
+            intersections.push(intersection)
+
             const isSelectableGeometry =
                 !isVariantCollageOverlay(hitObject) &&
                 !isDynamicGridObject(hitObject) && (
@@ -1481,7 +1523,7 @@ export class ModelView3D extends React.Component<Props> {
             let cur: Object3D | null = hitObject
             while (cur && cur !== this.props.model && cur !== this.modelAnchor && cur !== this.scene) {
                 if (this.isAxisObject(cur)) {
-                    if (cur.parent && cur.parent.visible) {
+                    if (!options?.ignoreAxes && cur.parent && cur.parent.visible) {
                         axisTarget = cur
                     }
                     break
@@ -1502,20 +1544,37 @@ export class ModelView3D extends React.Component<Props> {
             }
 
             if (axisTarget) {
-                this.hovered = axisTarget
+                resolvedObject = axisTarget
                 break
             }
 
-            if (!this.hovered) {
+            if (!resolvedObject) {
                 if (!nearestNamed && this.props.model && this.props.model.name && this.props.model.name !== 'box') {
                     nearestNamed = this.props.model
                 }
                 const resolved = outermostLeafWithId || outermostAnyWithId || outermostEditable || nearestNamed
                 if (resolved && resolved.name !== 'box' && (resolved.name || isEditableModelObject(resolved))) {
-                    this.hovered = resolved
+                    resolvedObject = resolved
                 }
             }
         }
+
+        return { object: resolvedObject, intersections }
+    }
+
+    private updateHovered(position: ClientPoint) {
+        if (!this.raycaster || !this.camera || !this.scene || !this.div.current) {
+            return
+        }
+
+        // Remember state
+        const intersections = this.intersections
+        const hovered = this.hovered
+
+        // Compute intersections and hovered (filtering overlays & transient dragged parts)
+        const hit = this.resolveRayHitAt(position)
+        this.intersections = hit.intersections
+        this.hovered = hit.object
 
         // Update title and cursor
         if (this.hovered) {

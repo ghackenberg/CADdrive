@@ -47,6 +47,7 @@ import { UserContext } from '../../contexts/User'
 import { VersionContext } from '../../contexts/Version'
 import { COLOR_S, COLOR_X, COLOR_Y, COLOR_Z, createScene, disposeReplayGroup, serializeCustomLDrawGroup } from '../../functions/editor'
 import { getGhostBaseMaterial, isGhostMaterial, markGhostMaterial, removeExistingFemOverlays, resolveNonGhostMaterial } from '../../functions/femOverlay'
+import { buildPartNameIndex, collectScenePartNameIndex } from '../../functions/operationSummary'
 import {
     cloneCleanEditableObject,
     collectMaterialsIntoSet,
@@ -2853,8 +2854,13 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         }
     }
 
-    // Memoized ModelGraph proxy tree + selected paths
+    // Memoized ModelGraph proxy tree + selected paths + part name index
     const graphModel = React.useMemo(() => buildGraphProxyTree(model), [model, revision])
+
+    const partNameIndex = React.useMemo(
+        () => collectScenePartNameIndex(graphModel, buildPartNameIndex(operations)),
+        [graphModel, operations]
+    )
 
     const selectedGraphPaths = React.useMemo(() => {
         if (!graphModel || selection.parts.length === 0) {
@@ -3105,6 +3111,8 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             onDismissBranch={dismissBranchedTimeline}
             simulations={slotBundle?.simulations}
             currentVersionId={versionId}
+            productId={productId}
+            partNameIndex={partNameIndex}
             onSelectSimulation={handleSelectSimulationFromDrawer}
             isDrawerExpanded={slotBundle?.isDrawerExpanded}
             readOnly={isReadOnly}

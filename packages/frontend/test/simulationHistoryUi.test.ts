@@ -1248,6 +1248,105 @@ test('HistoryTreeDrawer resolveOperationSimulationsMap and SSR render operation 
     assert.ok(drawerHtml.includes('<span class="editor-op-sim-label">Close</span>'))
     assert.equal(drawerHtml.includes('Foreign snapshot orphan'), false)
     assert.equal(drawerHtml.includes('×1'), false)
+    assert.ok(drawerHtml.includes('v0.2.0'))
+    assert.ok(drawerHtml.includes('v0.1.0'))
+    assert.ok(drawerHtml.indexOf('v0.2.0') < drawerHtml.indexOf('v0.1.0'))
+    assert.ok(drawerHtml.includes('Added brick: 2×4 Brick'))
+    assert.ok(drawerHtml.includes('aria-current="step"'))
+    assert.ok(drawerHtml.includes('history-op-status is-current">Current</span>'))
+    assert.ok(drawerHtml.includes('history-op-status is-undone">Undone</span>'))
+    assert.ok(drawerHtml.includes('is-future'))
+    assert.equal(drawerHtml.includes('Snapshot vver-'), false)
+})
+
+test('HistoryTreeDrawer SSR renders versioned groups, plain part names, author names, timestamps, and collapsed older snapshots', () => {
+    const ops = [
+        ...makeOps(),
+        new InsertOperation(
+            'op-3',
+            'eng-1',
+            'new',
+            1700003000000,
+            ['part-3'],
+            ['3020.dat'],
+            ['14'],
+            [new Vector3(0, 0, 0)],
+            [new Euler(0, 0, 0)]
+        )
+    ]
+    const versions = [
+        makeVersion('ver-0', 0, 0, 1, 1699999000000),
+        makeVersion('ver-1', 0, 1, 0, 1700000000000),
+        makeVersion('ver-2', 0, 2, 0, 1700002000000)
+    ]
+    const opsWithOlder = [
+        new InsertOperation(
+            'op-0',
+            'eng-1',
+            'ver-0',
+            1699999100000,
+            ['part-0'],
+            ['3003.dat'],
+            ['1'],
+            [new Vector3(0, 0, 0)],
+            [new Euler(0, 0, 0)]
+        ),
+        ...ops
+    ]
+    const partNameIndex = new Map<string, string>([['part-2', '3004.dat']])
+
+    const origGetUser = CacheAPI.getUser
+    const origGetMembers = CacheAPI.getMembers
+    try {
+        CacheAPI.getUser = (id: string) => (
+            id === 'eng-1' ? makeUser({ userId: 'eng-1', name: 'Alice Engineer' }) : undefined
+        )
+        CacheAPI.getMembers = () => [makeMember({ userId: 'eng-1', role: 'engineer' })]
+
+        const html = ReactDOMServer.renderToStaticMarkup(
+            React.createElement(HistoryTreeDrawer, {
+                isOpen: true,
+                docked: true,
+                activeTab: 'history',
+                onTabChange: () => {},
+                operations: opsWithOlder,
+                effectiveOperationIndex: 3,
+                thumbnails: {},
+                thumbnailsGenerating: false,
+                versions,
+                versionColors: { 'ver-0': 120, 'ver-1': 240, 'ver-2': 20 },
+                onSelectOperation: () => {},
+                graphModel: undefined,
+                selectedGraphPaths: [],
+                onSelectGraphObject: () => {},
+                productId: 'prod-1',
+                partNameIndex
+            })
+        )
+
+        // Newest-first groups: Draft + v0.2.0 expanded by default; older v0.1.0 & v0.0.1 collapsed
+        assert.ok(html.includes('Draft'))
+        assert.ok(html.includes('Unsaved steps'))
+        assert.ok(html.includes('v0.2.0'))
+        assert.ok(html.includes('v0.1.0'))
+        assert.ok(html.includes('v0.0.1'))
+        assert.ok(html.indexOf('Draft') < html.indexOf('v0.2.0'))
+        assert.ok(html.indexOf('v0.2.0') < html.indexOf('v0.1.0'))
+        assert.ok(html.includes('aria-expanded="true"'))
+        assert.ok(html.includes('aria-expanded="false"'))
+
+        // Plain labels, author names, step numbers, and timestamps rendered cleanly
+        assert.ok(html.includes('Added brick: 2×4 Plate'))
+        assert.ok(html.includes('Moved brick: 1×2 Brick'))
+        assert.ok(html.includes('Alice Engineer'))
+        assert.ok(html.includes('class="history-op-time"'))
+        assert.ok(html.includes('#4'))
+        assert.ok(html.includes('#3'))
+        assert.equal(html.includes('#1'), false)
+    } finally {
+        CacheAPI.getUser = origGetUser
+        CacheAPI.getMembers = origGetMembers
+    }
 })
 
 test('SimulationPanel requestedSimulation SSR opens directly in History Detail View', () => {
@@ -1316,5 +1415,15 @@ test('Draft auto-commit, HistoryTreeDrawer navigation, requestedSimulation guard
     assert.ok(editorCss.includes('.editor-op-sim-badge'))
     assert.ok(editorCss.includes('.editor-op-sim-dot'))
     assert.ok(editorCss.includes('.editor-op-sim-count'))
+    assert.ok(editorCss.includes('.history-version-header'))
+    assert.ok(editorCss.includes('.history-op-thumb-box'))
+    assert.ok(editorCss.includes('.is-future'))
+    assert.equal(editorCss.includes('column-reverse'), false)
+    assert.equal(editorCss.includes('minmax(7.5rem, 1fr)'), false)
     assert.equal(editorCss.includes('- 3px'), false)
+
+    // Editor passes productId & memoized partNameIndex to HistoryTreeDrawer
+    assert.ok(editorTsx.includes('productId={productId}'))
+    assert.ok(editorTsx.includes('partNameIndex={partNameIndex}'))
+    assert.ok(editorTsx.includes('collectScenePartNameIndex(graphModel, buildPartNameIndex(operations))'))
 })

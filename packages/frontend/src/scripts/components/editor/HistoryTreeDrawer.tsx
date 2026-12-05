@@ -5,12 +5,20 @@ import { Group, Object3D } from 'three'
 import { SimulationVerdictLevel, VersionRead } from 'productboard-common'
 import { AbstractOperation } from 'productboard-ldraw'
 
-import { humanizeOperationType } from '../../functions/plainLabels'
-import { getVersionHSL, OperationThumbnailMap, TimeTravelBranch } from '../../hooks/useEditorOperations'
+import {
+    buildPartNameIndex,
+    collectScenePartNameIndex,
+    groupHistoryOperationsByVersion,
+    resolveOperationPlainSummary
+} from '../../functions/operationSummary'
+import { formatDateHourMinute, formatTime } from '../../functions/time'
+import { OperationThumbnailMap, TimeTravelBranch } from '../../hooks/useEditorOperations'
 import { SimulationListItem } from '../../hooks/useModelSimulations'
-import { EditorOperationIcon, HistoryIcon, TreeIcon } from '../icons/EditorIcons'
+import { ChevronDownIcon, ChevronRightIcon, EditorOperationIcon, HistoryIcon, TreeIcon } from '../icons/EditorIcons'
 import { SignatureSidebar, SignatureSidebarEmpty, SignatureSidebarTab } from '../layout/SignatureSidebar'
 import { SignatureTabPanel } from '../tabs/SignatureTabs'
+import { ProductUserName } from '../values/ProductUserName'
+import { ProductUserPicture } from '../values/ProductUserPicture'
 import { ModelGraph, ModelGraphGroupTarget } from '../widgets/ModelGraph'
 import { UserPictureWidget } from '../widgets/UserPicture'
 
@@ -45,6 +53,8 @@ export interface HistoryTreeDrawerProps {
     onDismissBranch?: (branchId: string) => void
     simulations?: SimulationListItem[]
     currentVersionId?: string
+    productId?: string
+    partNameIndex?: ReadonlyMap<string, string>
     onSelectSimulation?: (item: SimulationListItem) => void
     isDrawerExpanded?: boolean
     readOnly?: boolean
@@ -156,6 +166,8 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
     onDismissBranch,
     simulations,
     currentVersionId,
+    productId,
+    partNameIndex,
     onSelectSimulation,
     isDrawerExpanded = false,
     readOnly = false,
@@ -168,16 +180,22 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
     onRevealInVariants,
     onInspectUvrFeature
 }) => {
-    const visibleOperations = React.useMemo(() => {
-        const result: { operation: AbstractOperation; index: number }[] = []
-        for (let index = 0; index < operations.length; index++) {
-            const operation = operations[index]
-            if (operation.type !== 'select') {
-                result.push({ operation, index })
-            }
-        }
-        return result
-    }, [operations])
+    const [collapsedGroups, setCollapsedGroups] = React.useState<{ [groupKey: string]: boolean }>({})
+
+    const resolvedPartNameIndex = React.useMemo(
+        () => partNameIndex ?? collectScenePartNameIndex(graphModel, buildPartNameIndex(operations)),
+        [graphModel, operations, partNameIndex]
+    )
+
+    const versionGroups = React.useMemo(
+        () => groupHistoryOperationsByVersion(operations, versions, versionColors, effectiveOperationIndex),
+        [effectiveOperationIndex, operations, versionColors, versions]
+    )
+
+    const visibleCount = React.useMemo(
+        () => versionGroups.reduce((sum, group) => sum + group.entries.length, 0),
+        [versionGroups]
+    )
 
     const operationSimulationsMap = React.useMemo(
         () => resolveOperationSimulationsMap(operations, simulations, currentVersionId),
@@ -189,7 +207,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
             id: 'history',
             label: 'Steps',
             icon: <HistoryIcon/>,
-            badge: visibleOperations.length > 0 ? visibleOperations.length : undefined
+            badge: visibleCount > 0 ? visibleCount : undefined
         },
         {
             id: 'tree',
@@ -202,7 +220,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
             icon: tab.icon,
             badge: tab.badge
         }))
-    ], [visibleOperations.length, extraTabs])
+    ], [visibleCount, extraTabs])
 
     if (!isOpen && !embeddedInSheet && !docked) {
         return null
@@ -301,105 +319,195 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                                 ))}
                             </div>
                         )}
-                        {visibleOperations.length > 0 ? (
-                            <ul className='OperationList'>
-                                {visibleOperations.map((entry, listIdx, arr) => {
-                                    const { operation, index } = entry
-                                    const prevOp = listIdx > 0 ? arr[listIdx - 1].operation : undefined
-                                    const thumbnailUrl = thumbnails[operation.operationId]
-                                    const isSelected = effectiveOperationIndex === index
-                                    const friendlyType = humanizeOperationType(operation.type)
-                                    const matchedSims = operationSimulationsMap.get(index)
-                                    const latestSim = matchedSims?.[0]
-                                    const verdictLabel = latestSim ? formatSimulationVerdictLabel(latestSim.verdictLevel) : null
+                        {visibleCount > 0 ? (
+                            <div className='history-version-groups' aria-label='Build steps by version'>
+                                {versionGroups.map((group, groupIdx) => {
+                                    const collapsedOverride = collapsedGroups[group.key]
+                                    const isExpanded = collapsedOverride !== undefined
+                                        ? !collapsedOverride
+                                        : (
+                                            group.isDraft
+                                            || groupIdx === 0
+                                            || (Boolean(versionGroups[0]?.isDraft) && groupIdx === 1)
+                                            || group.containsSelected
+                                            || group.hasFutureSteps
+                                        )
+                                    const groupListId = `history-group-${group.key.replace(/[^a-zA-Z0-9_-]/g, '-')}`
+
                                     return (
-                                        <React.Fragment key={operation.operationId || `op-${index}`}>
-                                            {listIdx > 0 && prevOp && prevOp.versionId !== operation.versionId && (
-                                                <li
-                                                    className='Version Element'
-                                                    key={`Version-${prevOp.versionId ?? 'new'}-${index}`}
-                                                    style={{ backgroundColor: getVersionHSL(prevOp.versionId, versionColors, versions) }}
-                                                >
-                                                    {prevOp.versionId == null ? 'Unsaved Steps' : `Snapshot v${prevOp.versionId}`}
-                                                </li>
-                                            )}
-                                            <li
-                                                key={operation.operationId || `item-${index}`}
-                                                className={`editor-op-item ${isSelected ? 'selected' : ''}`}
-                                                role='button'
-                                                tabIndex={0}
-                                                aria-pressed={isSelected}
-                                                title={friendlyType}
-                                                onClick={() => onSelectOperation(index)}
-                                                onKeyDown={event => {
-                                                    if (event.target !== event.currentTarget) {
-                                                        return
-                                                    }
-                                                    if (event.key === 'Enter' || event.key === ' ') {
-                                                        event.preventDefault()
-                                                        onSelectOperation(index)
-                                                    }
-                                                }}
+                                        <section
+                                            key={group.key}
+                                            className={`history-version-group${group.isDraft ? ' is-draft' : ''}${isExpanded ? ' is-expanded' : ' is-collapsed'}`}
+                                        >
+                                            <button
+                                                type='button'
+                                                className='history-version-header'
+                                                aria-expanded={isExpanded}
+                                                aria-controls={groupListId}
+                                                onClick={() => setCollapsedGroups(prev => ({
+                                                    ...prev,
+                                                    [group.key]: isExpanded
+                                                }))}
                                             >
-                                                <div className='editor-op-card'>
-                                                    {thumbnailUrl ? (
-                                                        <img
-                                                            src={thumbnailUrl}
-                                                            alt={friendlyType}
-                                                            className='editor-op-thumb'
-                                                        />
-                                                    ) : (
-                                                        <div className='editor-op-placeholder'>
-                                                            <EditorOperationIcon type={operation.type} className='medium'/>
-                                                            <span>{friendlyType}</span>
-                                                        </div>
-                                                    )}
-                                                    <span className='operation icon' title={friendlyType}>
-                                                        <EditorOperationIcon type={operation.type}/>
-                                                    </span>
-                                                    <UserPictureWidget userId={operation.userId} class='user picture'/>
-                                                    {latestSim && verdictLabel && (
-                                                        <button
-                                                            type='button'
-                                                            className={`editor-op-sim-badge level-${latestSim.verdictLevel}`}
-                                                            title={latestSim.title ? `${verdictLabel}: ${latestSim.title}` : verdictLabel}
-                                                            aria-label={`Open ${verdictLabel} strength test (${latestSim.title})`}
-                                                            onClick={event => {
-                                                                event.stopPropagation()
-                                                                if (onSelectSimulation) {
-                                                                    onSelectSimulation(latestSim)
-                                                                } else {
-                                                                    onTabChange('simulation')
-                                                                }
-                                                            }}
-                                                            onKeyDown={event => {
-                                                                if (event.key === 'Enter' || event.key === ' ') {
-                                                                    event.stopPropagation()
-                                                                }
-                                                            }}
-                                                        >
-                                                            <span className={`editor-op-sim-dot level-${latestSim.verdictLevel}`} aria-hidden='true'/>
-                                                            <span className='editor-op-sim-label'>{verdictLabel}</span>
-                                                            {matchedSims && matchedSims.length > 1 && (
-                                                                <span className='editor-op-sim-count'>×{matchedSims.length}</span>
-                                                            )}
-                                                        </button>
-                                                    )}
-                                                </div>
-                                            </li>
-                                            {listIdx === arr.length - 1 && (
-                                                <li
-                                                    className='Version Element'
-                                                    key={`Version-end-${operation.versionId ?? 'new'}`}
-                                                    style={{ backgroundColor: getVersionHSL(operation.versionId, versionColors, versions) }}
+                                                {isExpanded ? (
+                                                    <ChevronDownIcon className='history-version-chevron' aria-hidden='true'/>
+                                                ) : (
+                                                    <ChevronRightIcon className='history-version-chevron' aria-hidden='true'/>
+                                                )}
+                                                <span
+                                                    className={`history-version-badge${group.isDraft ? ' is-draft' : ''}`}
+                                                    style={{ backgroundColor: group.color }}
                                                 >
-                                                    {operation.versionId == null ? 'Unsaved Steps' : `Snapshot v${operation.versionId}`}
-                                                </li>
+                                                    {group.versionLabel}
+                                                </span>
+                                                {group.description && (
+                                                    <span className='history-version-desc' title={group.description}>
+                                                        {group.description}
+                                                    </span>
+                                                )}
+                                                <span className='history-version-count'>
+                                                    {group.entries.length} {group.entries.length === 1 ? 'step' : 'steps'}
+                                                </span>
+                                            </button>
+                                            {isExpanded && (
+                                                <ul id={groupListId} className='OperationList history-op-list'>
+                                                    {group.entries.map(entry => {
+                                                        const { operation, index, stepNumber, isSelected, isFuture } = entry
+                                                        const thumbnailUrl = thumbnails[operation.operationId]
+                                                        const summary = resolveOperationPlainSummary(operation, resolvedPartNameIndex)
+                                                        const matchedSims = operationSimulationsMap.get(index)
+                                                        const latestSim = matchedSims?.[0]
+                                                        const verdictLabel = latestSim ? formatSimulationVerdictLabel(latestSim.verdictLevel) : null
+                                                        const hasTimestamp = Number.isFinite(operation.timestamp) && operation.timestamp > 0
+                                                        const operationDate = hasTimestamp ? new Date(operation.timestamp) : null
+
+                                                        return (
+                                                            <li
+                                                                key={operation.operationId || `op-${index}`}
+                                                                className={`editor-op-item history-op-item${isSelected ? ' selected is-selected' : ''}${isFuture ? ' is-future' : ''}`}
+                                                                role='button'
+                                                                tabIndex={0}
+                                                                aria-pressed={isSelected}
+                                                                aria-current={isSelected ? 'step' : undefined}
+                                                                title={`#${stepNumber} ${summary.headline}${summary.detail ? ` — ${summary.detail}` : ''}`}
+                                                                onClick={() => onSelectOperation(index)}
+                                                                onKeyDown={event => {
+                                                                    if (event.target !== event.currentTarget) {
+                                                                        return
+                                                                    }
+                                                                    if (event.key === 'Enter' || event.key === ' ') {
+                                                                        event.preventDefault()
+                                                                        onSelectOperation(index)
+                                                                    }
+                                                                }}
+                                                            >
+                                                                <div className='history-op-rail' aria-hidden='true'>
+                                                                    <span
+                                                                        className='history-op-dot'
+                                                                        style={!isSelected && !isFuture ? { backgroundColor: group.color } : undefined}
+                                                                    />
+                                                                    <span className='history-op-step-num'>#{stepNumber}</span>
+                                                                </div>
+                                                                <div className='editor-op-card history-op-card'>
+                                                                    <div className='history-op-thumb-box'>
+                                                                        {thumbnailUrl ? (
+                                                                            <img
+                                                                                src={thumbnailUrl}
+                                                                                alt={summary.headline}
+                                                                                className='editor-op-thumb'
+                                                                            />
+                                                                        ) : (
+                                                                            <div className='editor-op-placeholder'>
+                                                                                <EditorOperationIcon type={operation.type} className='medium'/>
+                                                                            </div>
+                                                                        )}
+                                                                    </div>
+                                                                    <div className='history-op-body'>
+                                                                        <div className='history-op-head'>
+                                                                            <span className='operation icon history-op-type-icon' aria-hidden='true'>
+                                                                                <EditorOperationIcon type={operation.type}/>
+                                                                            </span>
+                                                                            <span className='history-op-title'>{summary.headline}</span>
+                                                                            {isSelected && (
+                                                                                <span className='history-op-status is-current'>Current</span>
+                                                                            )}
+                                                                            {!isSelected && isFuture && (
+                                                                                <span className='history-op-status is-undone'>Undone</span>
+                                                                            )}
+                                                                        </div>
+                                                                        <div className='history-op-detail'>
+                                                                            {summary.detail}
+                                                                        </div>
+                                                                        <div className='history-op-meta'>
+                                                                            <span className='history-op-author'>
+                                                                                {productId ? (
+                                                                                    <>
+                                                                                        <ProductUserPicture
+                                                                                            productId={productId}
+                                                                                            userId={operation.userId}
+                                                                                            class='user picture icon small round'
+                                                                                        />
+                                                                                        <ProductUserName
+                                                                                            productId={productId}
+                                                                                            userId={operation.userId}
+                                                                                            class='history-op-author-name'
+                                                                                        />
+                                                                                    </>
+                                                                                ) : (
+                                                                                    <UserPictureWidget
+                                                                                        userId={operation.userId}
+                                                                                        class='user picture icon small round'
+                                                                                    />
+                                                                                )}
+                                                                            </span>
+                                                                            {operationDate && (
+                                                                                <time
+                                                                                    className='history-op-time'
+                                                                                    dateTime={operationDate.toISOString()}
+                                                                                    title={formatDateHourMinute(operationDate)}
+                                                                                >
+                                                                                    {formatTime(operationDate)}
+                                                                                </time>
+                                                                            )}
+                                                                            {latestSim && verdictLabel && (
+                                                                                <button
+                                                                                    type='button'
+                                                                                    className={`editor-op-sim-badge level-${latestSim.verdictLevel}`}
+                                                                                    title={latestSim.title ? `${verdictLabel}: ${latestSim.title}` : verdictLabel}
+                                                                                    aria-label={`Open ${verdictLabel} strength test (${latestSim.title})`}
+                                                                                    onClick={event => {
+                                                                                        event.stopPropagation()
+                                                                                        if (onSelectSimulation) {
+                                                                                            onSelectSimulation(latestSim)
+                                                                                        } else {
+                                                                                            onTabChange('simulation')
+                                                                                        }
+                                                                                    }}
+                                                                                    onKeyDown={event => {
+                                                                                        if (event.key === 'Enter' || event.key === ' ') {
+                                                                                            event.stopPropagation()
+                                                                                        }
+                                                                                    }}
+                                                                                >
+                                                                                    <span className={`editor-op-sim-dot level-${latestSim.verdictLevel}`} aria-hidden='true'/>
+                                                                                    <span className='editor-op-sim-label'>{verdictLabel}</span>
+                                                                                    {matchedSims && matchedSims.length > 1 && (
+                                                                                        <span className='editor-op-sim-count'>×{matchedSims.length}</span>
+                                                                                    )}
+                                                                                </button>
+                                                                            )}
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+                                                            </li>
+                                                        )
+                                                    })}
+                                                </ul>
                                             )}
-                                        </React.Fragment>
+                                        </section>
                                     )
                                 })}
-                            </ul>
+                            </div>
                         ) : (
                             <SignatureSidebarEmpty className='editor-empty-state' title='No build steps yet'/>
                         )}

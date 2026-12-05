@@ -31,8 +31,7 @@ import { CheckIcon, DeleteIcon, EditIcon, MilestoneIcon, PlusIcon, RotateIcon } 
 import { ConfirmDialog } from '../modal/ConfirmDialog'
 import { LegalFooter } from '../snippets/LegalFooter'
 import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
-import { Toolbar, ToolbarButton, ToolbarDropdownItem, ToolbarGroup, ToolbarSpacer } from '../toolbar/Toolbar'
-import { MilestoneName } from '../values/MilestoneName'
+import { Toolbar, ToolbarButton, ToolbarDropdownItem } from '../toolbar/Toolbar'
 import { ProductUserName } from '../values/ProductUserName'
 import { ProductUserPicture } from '../values/ProductUserPicture'
 import { MilestoneProgressWidget } from '../widgets/MilestoneProgress'
@@ -115,14 +114,6 @@ export const ProductIssueView = () => {
         [issues]
     )
 
-    const milestoneLabelById = React.useMemo(() => {
-        const map: Record<string, string> = {}
-        for (const milestone of activeMilestones) {
-            map[milestone.milestoneId] = milestone.label
-        }
-        return map
-    }, [activeMilestones])
-
     const partCountsById = React.useMemo(
         () => buildIssuePartCounts(activeIssues, comments, text => (text ? collectParts(text).length : 0)),
         [activeIssues, comments]
@@ -166,7 +157,6 @@ export const ProductIssueView = () => {
     const effectiveScope = isMilestoneScope(planningQuery.scope) && milestones !== undefined && !selectedMilestone
         ? 'all'
         : planningQuery.scope
-    const effectiveGroupMode = planningQuery.group
     const effectiveStageMode = planningQuery.stage
 
     const planningSections = React.useMemo(
@@ -178,8 +168,7 @@ export const ProductIssueView = () => {
         [activeMilestones, activeIssues]
     )
 
-    const isGroupedMode = effectiveScope === 'all' && effectiveGroupMode === 'milestone' && activeMilestones.length > 0
-    const showMilestoneColumn = effectiveScope === 'all' && !isGroupedMode
+    const isGroupedMode = effectiveScope === 'all'
 
     const scopedIssues = React.useMemo(() => {
         if (effectiveScope === 'unscheduled') {
@@ -294,7 +283,7 @@ export const ProductIssueView = () => {
 
     // COLUMNS
 
-    const allColumns: Column<IssueRead>[] = [
+    const columns: Column<IssueRead>[] = [
         {
             id: 'author',
             label: '🧑',
@@ -343,23 +332,6 @@ export const ProductIssueView = () => {
                 <span className={`state badge ${issue.state == 'open' ? 'red' : 'green'}`}>
                     {issue.state}
                 </span>
-            )
-        },
-        {
-            id: 'milestone',
-            label: 'Milestone',
-            class: 'center nowrap',
-            hideClass: 'table-hide-md',
-            dataType: 'enum',
-            filterKind: 'select',
-            filterEmptyLabel: 'not scheduled',
-            accessor: issue => (issue.milestoneId ? milestoneLabelById[issue.milestoneId] : undefined),
-            content: issue => (
-                issue.milestoneId && milestoneLabelById[issue.milestoneId] ? (
-                    <MilestoneName productId={productId} milestoneId={issue.milestoneId} class='badge'/>
-                ) : (
-                    <span className='badge stroke italic'>not scheduled</span>
-                )
             )
         },
         {
@@ -478,10 +450,6 @@ export const ProductIssueView = () => {
             )
         }
     ]
-
-    const columns = showMilestoneColumn
-        ? allColumns
-        : allColumns.filter(column => column.id !== 'milestone')
 
     // TABLE GROUPS
 
@@ -684,25 +652,6 @@ export const ProductIssueView = () => {
                                         to={modalLink(`/products/${productId}/milestones/new/settings`)}
                                         label={<><strong>New</strong> milestone</>}
                                     />
-                                )}
-                                <ToolbarSpacer/>
-                                {effectiveScope === 'all' && activeMilestones.length > 0 && (
-                                    <ToolbarGroup label='Issue grouping'>
-                                        <ToolbarButton
-                                            label='Grouped'
-                                            active={effectiveGroupMode === 'milestone'}
-                                            pressed={effectiveGroupMode === 'milestone'}
-                                            title='Group issues by milestone and backlog'
-                                            onClick={() => updatePlanningQuery({ group: 'milestone' })}
-                                        />
-                                        <ToolbarButton
-                                            label='Flat'
-                                            active={effectiveGroupMode === 'flat'}
-                                            pressed={effectiveGroupMode === 'flat'}
-                                            title='Show flat sortable issue list'
-                                            onClick={() => updatePlanningQuery({ group: 'flat' })}
-                                        />
-                                    </ToolbarGroup>
                                 )}
                             </Toolbar>
 

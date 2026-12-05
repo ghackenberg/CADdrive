@@ -4,7 +4,7 @@ import { classifyMilestoneStatus, MilestoneRoadmapStatus, selectActiveMilestone 
 import { computeMilestoneProgress } from './tableEngine'
 
 export type PlanningScope = 'all' | 'unscheduled' | string
-export type PlanningGroupMode = 'milestone' | 'flat'
+export type PlanningGroupMode = 'milestone'
 export type PlanningStageMode = 'roadmap' | 'burndown' | 'workload'
 
 export interface PlanningQueryState {
@@ -54,8 +54,7 @@ export function resolvePlanningQueryFromSearch(search: string | undefined | null
     const params = new URLSearchParams(search || '')
     const rawScope = (params.get('scope') || '').trim()
     const scope: PlanningScope = rawScope || 'all'
-    const rawGroup = (params.get('group') || '').trim()
-    const group: PlanningGroupMode = rawGroup === 'flat' ? 'flat' : 'milestone'
+    const group: PlanningGroupMode = 'milestone'
     const rawStage = (params.get('stage') || '').trim()
     const stage: PlanningStageMode = (
         rawStage === 'roadmap' || rawStage === 'burndown' || rawStage === 'workload'
@@ -74,19 +73,13 @@ export function buildPlanningSearch(
     const current = resolvePlanningQueryFromSearch(currentSearch)
     const nextScope = patch.scope !== undefined ? (patch.scope.trim() || 'all') : current.scope
 
+    params.delete('group')
+
     if (patch.scope !== undefined) {
         if (nextScope === 'all') {
             params.delete('scope')
         } else {
             params.set('scope', nextScope)
-        }
-    }
-
-    if (patch.group !== undefined) {
-        if (patch.group === 'milestone') {
-            params.delete('group')
-        } else {
-            params.set('group', 'flat')
         }
     }
 

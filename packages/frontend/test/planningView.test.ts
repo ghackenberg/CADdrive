@@ -123,7 +123,7 @@ test('resolvePlanningQueryFromSearch & buildPlanningSearch preserve state/emulat
     })
     assert.deepEqual(resolvePlanningQueryFromSearch('?scope=unscheduled&group=flat&stage=workload&state=closed'), {
         scope: 'unscheduled',
-        group: 'flat',
+        group: 'milestone',
         stage: 'workload'
     })
     assert.deepEqual(resolvePlanningQueryFromSearch('?stage=invalid&group=unknown'), {
@@ -132,21 +132,20 @@ test('resolvePlanningQueryFromSearch & buildPlanningSearch preserve state/emulat
         stage: 'roadmap'
     })
 
-    // Preserves state & useEmulators while updating planning params
-    const withPreserved = buildPlanningSearch('?state=closed&useEmulators=true', {
+    // Preserves state & useEmulators while updating planning params and dropping legacy group=flat
+    const withPreserved = buildPlanningSearch('?state=closed&useEmulators=true&group=flat', {
         scope: 'ms-1',
         stage: 'burndown'
     })
     assert.equal(withPreserved, '?state=closed&useEmulators=true&scope=ms-1')
 
-    const toWorkloadFlat = buildPlanningSearch(withPreserved, {
-        group: 'flat',
+    const toWorkload = buildPlanningSearch(withPreserved, {
         stage: 'workload'
     })
-    assert.equal(toWorkloadFlat, '?state=closed&useEmulators=true&scope=ms-1&group=flat&stage=workload')
+    assert.equal(toWorkload, '?state=closed&useEmulators=true&scope=ms-1&stage=workload')
 
     // Deletes default values when resetting back to defaults
-    const backToDefaults = buildPlanningSearch(toWorkloadFlat, {
+    const backToDefaults = buildPlanningSearch(toWorkload, {
         scope: 'all',
         group: 'milestone',
         stage: 'roadmap'
@@ -162,6 +161,7 @@ test('resolvePlanningQueryFromSearch & buildPlanningSearch preserve state/emulat
         }),
         ''
     )
+    assert.equal(buildPlanningSearch('?group=flat', {}), '')
 })
 
 test('buildMilestoneIssueGroups, resolveBacklogSummary & resolveBurndownMilestone sort statuses and include orphaned issues in backlog', () => {

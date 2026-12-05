@@ -47,6 +47,7 @@ import {
     ShowIcon,
     VariantsIcon
 } from '../icons/EditorIcons'
+import { SignatureTabItem, SignatureTabPanel, SignatureTabs } from '../tabs/SignatureTabs'
 import type { EditorSlotBridge } from '../views/ProductVersionEditor'
 
 export type UvrTierTab = 'configs' | 'features' | 'parts'
@@ -145,6 +146,29 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
         () => new Map(Object.entries(uvrModel.features)),
         [uvrModel.features]
     )
+
+    const allFeatures = React.useMemo(() => Object.values(uvrModel.features), [uvrModel.features])
+    const allPartModules = React.useMemo(() => Object.values(uvrModel.parts), [uvrModel.parts])
+    const tierTabItems = React.useMemo<SignatureTabItem[]>(() => [
+        {
+            id: 'configs',
+            label: '1 · Ready Designs',
+            badge: uvrModel.configurations.length,
+            badgeClassName: 'uvr-tier-count'
+        },
+        {
+            id: 'features',
+            label: '2 · Part Choices',
+            badge: allFeatures.length,
+            badgeClassName: 'uvr-tier-count'
+        },
+        {
+            id: 'parts',
+            label: '3 · Brick Groups',
+            badge: allPartModules.length,
+            badgeClassName: 'uvr-tier-count'
+        }
+    ], [uvrModel.configurations.length, allFeatures.length, allPartModules.length])
 
     const getCurrentDoc = React.useCallback((): CustomLDrawDocument => {
         if (!bridge.model) {
@@ -249,10 +273,8 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
     // Active UVR State
     // ------------------------------------------------------------------------
 
-    const allFeatures = Object.values(uvrModel.features)
     const concreteSelectableFeatures = allFeatures.filter(f => f.nature === 'concrete' && f.presence !== 'mandatory')
     const abstractGroups = allFeatures.filter(f => f.nature === 'abstract')
-    const allPartModules = Object.values(uvrModel.parts)
     const selectedFeature = selectedFeatureId ? uvrModel.features[selectedFeatureId] : undefined
 
     const toggleHighlight = (id: string) => {
@@ -490,7 +512,16 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                 <div
                     className={`uvr-feature-row depth-${Math.min(depth, 3)} ${isSelected ? 'selected' : ''}`}
                     style={{ '--uvr-depth': depth } as React.CSSProperties}
+                    role='button'
+                    tabIndex={0}
+                    aria-expanded={isSelected}
                     onClick={() => setSelectedFeatureId(prev => (prev === node.id ? undefined : node.id))}
+                    onKeyDown={event => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault()
+                            setSelectedFeatureId(prev => (prev === node.id ? undefined : node.id))
+                        }
+                    }}
                 >
                     <span className={`uvr-role-tag role-${node.presence}-${node.nature}`} title={roleChip.helper}>
                         {roleChip.text}
@@ -511,6 +542,7 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                         className={`uvr-icon-mini ${isHighlighted ? 'active' : ''}`}
                         title={isHighlighted ? 'Clear 3D highlight' : 'Highlight in 3D'}
                         aria-label={`Highlight ${friendlyName} in 3D`}
+                        onKeyDown={event => event.stopPropagation()}
                         onClick={event => {
                             event.stopPropagation()
                             toggleHighlight(node.id)
@@ -615,38 +647,20 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
 
     return (
         <div className='uvr-editor-panel'>
-            <div className='uvr-tier-bar' role='tablist' aria-label='Mix and match steps'>
-                <button
-                    type='button'
-                    role='tab'
-                    aria-selected={activeTierTab === 'configs'}
-                    className={`uvr-tier-tab ${activeTierTab === 'configs' ? 'active' : ''}`}
-                    onClick={() => onTierTabChange('configs')}
-                >
-                    <span>1 · Ready Designs</span>
-                    <span className='uvr-tier-count'>{uvrModel.configurations.length}</span>
-                </button>
-                <button
-                    type='button'
-                    role='tab'
-                    aria-selected={activeTierTab === 'features'}
-                    className={`uvr-tier-tab ${activeTierTab === 'features' ? 'active' : ''}`}
-                    onClick={() => onTierTabChange('features')}
-                >
-                    <span>2 · Part Choices</span>
-                    <span className='uvr-tier-count'>{allFeatures.length}</span>
-                </button>
-                <button
-                    type='button'
-                    role='tab'
-                    aria-selected={activeTierTab === 'parts'}
-                    className={`uvr-tier-tab ${activeTierTab === 'parts' ? 'active' : ''}`}
-                    onClick={() => onTierTabChange('parts')}
-                >
-                    <span>3 · Brick Groups</span>
-                    <span className='uvr-tier-count'>{allPartModules.length}</span>
-                </button>
-            </div>
+            <SignatureTabs
+                mode='tabs'
+                variant='segmented'
+                size='sm'
+                overflow='scroll'
+                ariaLabel='Mix and match steps'
+                idPrefix='uvr-tier'
+                className='uvr-tier-bar'
+                tabClassName='uvr-tier-tab'
+                activeTabClassName='active'
+                items={tierTabItems}
+                activeId={activeTierTab}
+                onChange={id => onTierTabChange(id as UvrTierTab)}
+            />
 
             {statusNote && (
                 <div className='uvr-status-note'>
@@ -656,8 +670,12 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
             )}
 
             {/* TIER 1: READY DESIGNS */}
-            {activeTierTab === 'configs' && (
-                <div className='uvr-tier-body'>
+            <SignatureTabPanel
+                tabId='configs'
+                activeId={activeTierTab}
+                idPrefix='uvr-tier'
+                className='uvr-tier-body'
+            >
                     <div className='uvr-section-head'>
                         <span>Ready Designs</span>
                         <div className='uvr-head-actions'>
@@ -800,12 +818,15 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                             })}
                         </div>
                     )}
-                </div>
-            )}
+            </SignatureTabPanel>
 
             {/* TIER 2: PART CHOICES & COMPATIBILITY RULES */}
-            {activeTierTab === 'features' && (
-                <div className='uvr-tier-body'>
+            <SignatureTabPanel
+                tabId='features'
+                activeId={activeTierTab}
+                idPrefix='uvr-tier'
+                className='uvr-tier-body'
+            >
                     <div className='uvr-section-head'>
                         <span>Part Choices</span>
                         <button
@@ -996,12 +1017,15 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                             </div>
                         ))}
                     </div>
-                </div>
-            )}
+            </SignatureTabPanel>
 
             {/* TIER 3: BRICK GROUPS */}
-            {activeTierTab === 'parts' && (
-                <div className='uvr-tier-body'>
+            <SignatureTabPanel
+                tabId='parts'
+                activeId={activeTierTab}
+                idPrefix='uvr-tier'
+                className='uvr-tier-body'
+            >
                     <div className='uvr-section-head'>
                         <span>Brick Groups</span>
                         <button
@@ -1096,8 +1120,7 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                             })}
                         </div>
                     )}
-                </div>
-            )}
+            </SignatureTabPanel>
         </div>
     )
 }

@@ -2251,6 +2251,9 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             event.preventDefault()
             void handleRedo()
         } else if (event.key === 'Escape') {
+            if (isCompactLayout && (isHistoryOpen || isPaletteOpen)) {
+                return
+            }
             if (activePlacementBlock) {
                 setActivePlacementBlock(undefined)
             } else if (selectionRef.current.parts.length > 0) {
@@ -2773,7 +2776,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
 
     const rightSidebar = (
         <PartPaletteDrawer
-            isOpen={true}
+            isOpen={isPaletteOpen}
             docked={true}
             readOnly={isReadOnly}
             selectedPartName={selection.part?.name}
@@ -2854,6 +2857,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             isCompact={isCompactLayout}
             leftOpen={isHistoryOpen}
             rightOpen={isPaletteOpen}
+            leftSize={historyTab === 'variants' || historyTab === 'simulation' ? 'wide' : 'standard'}
             rightPassthrough={isDraggingNewPart}
             onBackdropClick={() => {
                 setIsHistoryOpen(false)

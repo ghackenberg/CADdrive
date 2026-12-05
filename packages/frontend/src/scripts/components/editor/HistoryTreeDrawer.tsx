@@ -7,7 +7,9 @@ import { AbstractOperation } from 'productboard-ldraw'
 
 import { humanizeOperationType } from '../../functions/plainLabels'
 import { getVersionHSL, OperationThumbnailMap, TimeTravelBranch } from '../../hooks/useEditorOperations'
-import { CloseIcon, EditorOperationIcon, HistoryIcon, TreeIcon } from '../icons/EditorIcons'
+import { EditorOperationIcon, HistoryIcon, TreeIcon } from '../icons/EditorIcons'
+import { SignatureSidebar, SignatureSidebarEmpty, SignatureSidebarTab } from '../layout/SignatureSidebar'
+import { SignatureTabPanel } from '../tabs/SignatureTabs'
 import { ModelGraph } from '../widgets/ModelGraph'
 import { UserPictureWidget } from '../widgets/UserPicture'
 
@@ -75,87 +77,64 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
         return result
     }, [operations])
 
-    const tabListRef = React.useRef<HTMLDivElement>(null)
-
-    React.useEffect(() => {
-        if (!isOpen || embeddedInSheet || !tabListRef.current) {
-            return
-        }
-        const selectedTab = tabListRef.current.querySelector('.editor-drawer-tab.selected') as HTMLElement | null
-        selectedTab?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
-    }, [activeTab, isOpen, embeddedInSheet])
+    const drawerTabs = React.useMemo<SignatureSidebarTab[]>(() => [
+        {
+            id: 'history',
+            label: 'Steps',
+            icon: <HistoryIcon/>,
+            badge: visibleOperations.length > 0 ? visibleOperations.length : undefined
+        },
+        {
+            id: 'tree',
+            label: 'Model Parts',
+            icon: <TreeIcon/>
+        },
+        ...extraTabs.map(tab => ({
+            id: tab.id,
+            label: tab.label,
+            icon: tab.icon,
+            badge: tab.badge
+        }))
+    ], [visibleOperations.length, extraTabs])
 
     if (!isOpen && !embeddedInSheet && !docked) {
         return null
     }
 
     const activeExtraTab = extraTabs.find(tab => tab.id === activeTab)
+    const resolvedTab = activeExtraTab ? activeExtraTab.id : activeTab === 'tree' ? 'tree' : 'history'
+    const resolvedSize = resolvedTab === 'variants' || resolvedTab === 'simulation' ? 'wide' : 'standard'
 
     return (
-        <aside className={`editor-drawer editor-history-drawer ${embeddedInSheet ? 'embedded' : ''} ${docked ? 'docked' : ''}`.trim()} aria-label='Steps and model parts'>
-            {!embeddedInSheet && (
-                <div className='editor-drawer-header'>
-                    <div className='editor-drawer-tabs' ref={tabListRef} role='tablist' aria-label='Inspector tabs'>
-                        <button
-                            type='button'
-                            role='tab'
-                            aria-selected={activeTab === 'history'}
-                            className={`editor-drawer-tab ${activeTab === 'history' ? 'selected' : ''}`}
-                            onClick={() => onTabChange('history')}
-                        >
-                            <HistoryIcon/>
-                            <span>Steps</span>
-                            {visibleOperations.length > 0 && (
-                                <span className='editor-tab-badge'>{visibleOperations.length}</span>
-                            )}
-                        </button>
-                        <button
-                            type='button'
-                            role='tab'
-                            aria-selected={activeTab === 'tree'}
-                            className={`editor-drawer-tab ${activeTab === 'tree' ? 'selected' : ''}`}
-                            onClick={() => onTabChange('tree')}
-                        >
-                            <TreeIcon/>
-                            <span>Model Parts</span>
-                        </button>
-                        {extraTabs.map(tab => (
-                            <button
-                                key={tab.id}
-                                type='button'
-                                role='tab'
-                                aria-selected={activeTab === tab.id}
-                                className={`editor-drawer-tab ${activeTab === tab.id ? 'selected' : ''}`}
-                                onClick={() => onTabChange(tab.id)}
-                            >
-                                {tab.icon}
-                                <span>{tab.label}</span>
-                                {tab.badge !== undefined && (
-                                    <span className='editor-tab-badge'>{tab.badge}</span>
-                                )}
-                            </button>
-                        ))}
-                    </div>
-                    {onClose && (
-                        <button
-                            type='button'
-                            className='editor-drawer-close'
-                            title='Close inspector drawer'
-                            aria-label='Close inspector drawer'
-                            onClick={onClose}
-                        >
-                            <CloseIcon/>
-                        </button>
-                    )}
-                </div>
-            )}
-
-            <div className='editor-drawer-body'>
+        <SignatureSidebar
+            side='left'
+            mode={docked ? 'docked' : (embeddedInSheet ? 'sheet' : 'floating')}
+            size={resolvedSize}
+            open={isOpen || embeddedInSheet}
+            keepMounted={docked}
+            ariaLabel='Steps and model parts'
+            className={`editor-drawer editor-history-drawer ${embeddedInSheet ? 'embedded' : ''} ${docked ? 'docked' : ''}`.trim()}
+            tabs={embeddedInSheet ? undefined : drawerTabs}
+            activeTab={resolvedTab}
+            onTabChange={onTabChange}
+            tabsAriaLabel='Inspector tabs'
+            tabsIdPrefix='editor-inspector'
+            onClose={embeddedInSheet ? undefined : onClose}
+            closeLabel='Close inspector drawer'
+            closeTitle='Close inspector drawer'
+            bodyScrollable={false}
+        >
+            <SignatureTabPanel
+                tabId={resolvedTab}
+                activeId={resolvedTab}
+                idPrefix='editor-inspector'
+                className='editor-drawer-tab-panel'
+            >
                 {activeExtraTab ? (
                     <div className='editor-extra-tab-panel'>
                         {activeExtraTab.render()}
                     </div>
-                ) : activeTab === 'tree' ? (
+                ) : resolvedTab === 'tree' ? (
                     <div className='editor-tree-panel'>
                         {graphModel && graphModel.children.length > 0 ? (
                             <ModelGraph
@@ -164,7 +143,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                                 click={onSelectGraphObject}
                             />
                         ) : (
-                            <div className='editor-empty-state'>No bricks in this model yet</div>
+                            <SignatureSidebarEmpty className='editor-empty-state' title='No bricks in this model yet'/>
                         )}
                     </div>
                 ) : (
@@ -228,8 +207,17 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                                             <li
                                                 key={operation.operationId || `item-${index}`}
                                                 className={`editor-op-item ${isSelected ? 'selected' : ''}`}
+                                                role='button'
+                                                tabIndex={0}
+                                                aria-pressed={isSelected}
                                                 title={friendlyType}
                                                 onClick={() => onSelectOperation(index)}
+                                                onKeyDown={event => {
+                                                    if (event.key === 'Enter' || event.key === ' ') {
+                                                        event.preventDefault()
+                                                        onSelectOperation(index)
+                                                    }
+                                                }}
                                             >
                                                 <div className='editor-op-card'>
                                                     {thumbnailUrl ? (
@@ -264,11 +252,11 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                                 })}
                             </ul>
                         ) : (
-                            <div className='editor-empty-state'>No build steps yet</div>
+                            <SignatureSidebarEmpty className='editor-empty-state' title='No build steps yet'/>
                         )}
                     </div>
                 )}
-            </div>
-        </aside>
+            </SignatureTabPanel>
+        </SignatureSidebar>
     )
 }

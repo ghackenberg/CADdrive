@@ -423,7 +423,7 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
 
                     <section className='fem-section' aria-label='Choose gravity pull'>
                         <h4 className='fem-section-title'>1. How strong is gravity?</h4>
-                        <div className='fem-choice-grid cols-3'>
+                        <div className='fem-choice-grid cols-3' role='group' aria-label='Gravity pull strength'>
                             {GRAVITY_PRESETS.map(option => {
                                 const active = gravityPreset === option.id
                                 return (
@@ -446,7 +446,7 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
 
                     <section className='fem-section' aria-label='Choose top push weight'>
                         <h4 className='fem-section-title'>2. What pushes down on top?</h4>
-                        <div className='fem-choice-grid cols-2'>
+                        <div className='fem-choice-grid cols-2' role='group' aria-label='Top push weight'>
                             {PUSH_LOAD_PRESETS.map(option => {
                                 const active = pushLoadPreset === option.id
                                 return (

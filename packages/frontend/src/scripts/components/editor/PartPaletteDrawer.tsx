@@ -8,7 +8,9 @@ import { ColorSwatchPopover } from './ContextualSelectionBar'
 import { getCachedPartThumbnailSync, getOrRenderPartThumbnail } from '../../functions/partThumbnails'
 import { getPlainPartLabel, getPlainPartSearchText } from '../../functions/plainLabels'
 import { getMaterialColor } from '../../loaders/ldraw'
-import { CloseIcon, PartIcon, PlacementIcon, SearchIcon } from '../icons/EditorIcons'
+import { PartIcon, PlacementIcon } from '../icons/EditorIcons'
+import { SignatureSidebar, SignatureSidebarEmpty, SignatureSidebarSearch } from '../layout/SignatureSidebar'
+import { SignatureTabItem, SignatureTabs } from '../tabs/SignatureTabs'
 
 const BASIC_COLOR_CODES = ['4', '1', '14', '2', '15', '0', '25', '71']
 
@@ -374,6 +376,14 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
         return matched.length > 0 ? matched : availableMaterials.slice(0, 8)
     }, [availableMaterials])
 
+    const categoryItems = React.useMemo<SignatureTabItem[]>(() => [
+        { id: 'all', label: 'All' },
+        ...blocks.map(group => ({
+            id: group.group,
+            label: getGroupDisplayLabel(group.group)
+        }))
+    ], [blocks])
+
     if (!isOpen && !embeddedInSheet && !docked) {
         return null
     }
@@ -401,116 +411,102 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
         })
         .filter(group => group.items.length > 0)
 
+    const headerActions = (
+        <>
+            <ColorSwatchPopover
+                availableMaterials={availableMaterials}
+                selectedMaterial={selectedMaterial}
+                onSelectMaterial={onSelectColor}
+                title='More colors'
+                placement='bottom'
+                align='right'
+            />
+            {extraHeaderSlot}
+        </>
+    )
+
+    const paletteControls = (
+        <>
+            {quickColors.length > 0 && (
+                <div className='editor-quick-colors' role='group' aria-label='Quick basic colors'>
+                    {quickColors.map(mat => {
+                        const code = String(mat.userData?.code ?? '')
+                        const matName = mat.name ? mat.name.trim() : `Color ${code}`
+                        const isSelected = selectedMaterialCode === code
+                        let backgroundColor = '#cccccc'
+                        try {
+                            backgroundColor = getMaterialColor(mat)
+                        } catch {
+                            // fallback
+                        }
+                        return (
+                            <button
+                                key={code}
+                                type='button'
+                                className={`editor-quick-color-btn ${isSelected ? 'selected' : ''}`}
+                                style={{ backgroundColor }}
+                                title={matName}
+                                aria-label={`Color ${matName}`}
+                                aria-pressed={isSelected}
+                                onClick={event => onSelectColor(mat, event)}
+                            />
+                        )
+                    })}
+                </div>
+            )}
+
+            <SignatureSidebarSearch
+                value={searchQuery}
+                onChange={setSearchQuery}
+                placeholder='Search bricks (e.g. 2x4, cone, plate)...'
+                ariaLabel='Search bricks'
+                clearLabel='Clear brick search'
+            />
+
+            <SignatureTabs
+                mode='filter'
+                variant='pill'
+                size='sm'
+                overflow='scroll'
+                ariaLabel='Brick categories'
+                idPrefix='palette-categories'
+                items={categoryItems}
+                activeId={activeGroup}
+                onChange={setActiveGroup}
+                className='editor-chip-row'
+                tabClassName='editor-chip'
+                activeTabClassName='active'
+            />
+
+            <div className='editor-palette-hint'>
+                {readOnly
+                    ? 'Sign in with edit permission to drag or place bricks'
+                    : activePlacementBlock
+                        ? `Tap 3D mat to place ${getPlainPartLabel(activePlacementBlock)} (tap again to stop)`
+                        : 'Drag onto 3D mat or tap a brick to place'}
+            </div>
+        </>
+    )
+
     return (
-        <aside className={`editor-drawer editor-palette-drawer ${embeddedInSheet ? 'embedded' : ''} ${docked ? 'docked' : ''}`.trim()} aria-label='Bricks palette'>
-            <div className='editor-drawer-header'>
-                <div className='editor-drawer-title'>
-                    <PartIcon/>
-                    <span>Bricks</span>
-                </div>
-                <div className='editor-drawer-header-actions'>
-                    <ColorSwatchPopover
-                        availableMaterials={availableMaterials}
-                        selectedMaterial={selectedMaterial}
-                        onSelectMaterial={onSelectColor}
-                        title='More colors'
-                        placement='bottom'
-                        align='right'
-                    />
-                    {extraHeaderSlot}
-                    {!embeddedInSheet && onClose && (
-                        <button
-                            type='button'
-                            className='editor-drawer-close'
-                            title='Close bricks drawer'
-                            aria-label='Close bricks drawer'
-                            onClick={onClose}
-                        >
-                            <CloseIcon/>
-                        </button>
-                    )}
-                </div>
-            </div>
-
-            <div className='editor-palette-controls'>
-                {quickColors.length > 0 && (
-                    <div className='editor-quick-colors' role='group' aria-label='Quick basic colors'>
-                        {quickColors.map(mat => {
-                            const code = String(mat.userData?.code ?? '')
-                            const matName = mat.name ? mat.name.trim() : `Color ${code}`
-                            const isSelected = selectedMaterialCode === code
-                            let backgroundColor = '#cccccc'
-                            try {
-                                backgroundColor = getMaterialColor(mat)
-                            } catch {
-                                // fallback
-                            }
-                            return (
-                                <button
-                                    key={code}
-                                    type='button'
-                                    className={`editor-quick-color-btn ${isSelected ? 'selected' : ''}`}
-                                    style={{ backgroundColor }}
-                                    title={matName}
-                                    aria-label={`Color ${matName}`}
-                                    aria-pressed={isSelected}
-                                    onClick={event => onSelectColor(mat, event)}
-                                />
-                            )
-                        })}
-                    </div>
-                )}
-
-                <div className='editor-search-field'>
-                    <SearchIcon/>
-                    <input
-                        type='search'
-                        placeholder='Search bricks (e.g. 2x4, cone, plate)...'
-                        value={searchQuery}
-                        onChange={event => setSearchQuery(event.currentTarget.value)}
-                    />
-                    {searchQuery && (
-                        <button
-                            type='button'
-                            className='editor-search-clear'
-                            aria-label='Clear brick search'
-                            onClick={() => setSearchQuery('')}
-                        >
-                            <CloseIcon/>
-                        </button>
-                    )}
-                </div>
-
-                <div className='editor-chip-row' role='tablist' aria-label='Brick categories'>
-                    <button
-                        type='button'
-                        className={`editor-chip ${activeGroup === 'all' ? 'active' : ''}`}
-                        onClick={() => setActiveGroup('all')}
-                    >
-                        All
-                    </button>
-                    {blocks.map(group => (
-                        <button
-                            key={group.group}
-                            type='button'
-                            className={`editor-chip ${activeGroup === group.group ? 'active' : ''}`}
-                            onClick={() => setActiveGroup(group.group)}
-                        >
-                            {getGroupDisplayLabel(group.group)}
-                        </button>
-                    ))}
-                </div>
-
-                <div className='editor-palette-hint'>
-                    {readOnly
-                        ? 'Sign in with edit permission to drag or place bricks'
-                        : activePlacementBlock
-                            ? `Tap 3D mat to place ${getPlainPartLabel(activePlacementBlock)} (tap again to stop)`
-                            : 'Drag onto 3D mat or tap a brick to place'}
-                </div>
-            </div>
-
-            <div className='editor-parts-scroll'>
+        <>
+            <SignatureSidebar
+                side='right'
+                mode={docked ? 'docked' : (embeddedInSheet ? 'sheet' : 'floating')}
+                open={isOpen || embeddedInSheet}
+                keepMounted={docked}
+                ariaLabel='Bricks palette'
+                className={`editor-drawer editor-palette-drawer ${embeddedInSheet ? 'embedded' : ''} ${docked ? 'docked' : ''}`.trim()}
+                title='Bricks'
+                titleIcon={<PartIcon/>}
+                headerActions={headerActions}
+                onClose={embeddedInSheet ? undefined : onClose}
+                closeLabel='Close bricks drawer'
+                closeTitle='Close bricks drawer'
+                subHeader={paletteControls}
+                bodyScrollable={true}
+                bodyClassName='editor-parts-scroll'
+            >
                 {filteredGroups.length > 0 ? (
                     filteredGroups.map(brickList => (
                         <section className={`editor-part-group ${brickList.group}`} key={brickList.group}>
@@ -583,9 +579,13 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
                         </section>
                     ))
                 ) : (
-                    <div className='editor-empty-state'>No matching bricks found</div>
+                    <SignatureSidebarEmpty
+                        className='editor-empty-state'
+                        title='No matching bricks found'
+                        description={normalizedQuery ? 'Try a different brick name or clear the filter.' : undefined}
+                    />
                 )}
-            </div>
+            </SignatureSidebar>
             {touchGhost && (
                 <div
                     className='editor-touch-drag-ghost'
@@ -611,6 +611,6 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
                     <span>{getPlainPartLabel(touchGhost.block)}</span>
                 </div>
             )}
-        </aside>
+        </>
     )
 }

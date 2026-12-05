@@ -1,7 +1,9 @@
-import { IssueRead, MilestoneRead } from 'productboard-common'
+import { IssueRead, IssueUpdate, MemberRead, MilestoneRead, UserRead } from 'productboard-common'
 
 import { classifyMilestoneStatus, MilestoneRoadmapStatus, selectActiveMilestone } from './overviewCharts'
 import { computeMilestoneProgress } from './tableEngine'
+
+export const UNSCHEDULED_GROUP_ID = 'unscheduled'
 
 export type PlanningScope = 'all' | 'unscheduled' | string
 export type PlanningGroupMode = 'milestone'
@@ -210,7 +212,7 @@ export function buildMilestoneIssueGroups(
     const backlogTotal = backlogOpen + backlogClosed
 
     const backlogSection: PlanningMilestoneSection = {
-        id: 'unscheduled',
+        id: UNSCHEDULED_GROUP_ID,
         kind: 'backlog',
         label: 'Backlog (Unscheduled)',
         openCount: backlogOpen,
@@ -221,6 +223,113 @@ export function buildMilestoneIssueGroups(
     }
 
     return [...milestoneSections, backlogSection]
+}
+
+export interface IssueMilestoneMoveTarget {
+    targetGroupId: string
+    targetMilestoneId: string | null
+    targetLabel: string
+}
+
+/**
+ * Mirrors Firestore update rules: only admins, managers, or engineers may reassign issues.
+ */
+export function canUserMoveIssues(
+    contextUser?: UserRead | null,
+    members?: readonly MemberRead[]
+): boolean {
+    if (!contextUser || !members) {
+        return false
+    }
+    if (contextUser.admin) {
+        return true
+    }
+    return members.some(
+        member => !member.deleted &&
+            member.userId === contextUser.userId &&
+            (member.role === 'manager' || member.role === 'engineer')
+    )
+}
+
+export function resolveIssueGroupId(
+    issue: IssueRead,
+    activeMilestoneIds: ReadonlySet<string>
+): string {
+    if (issue.milestoneId && activeMilestoneIds.has(issue.milestoneId)) {
+        return issue.milestoneId
+    }
+    return UNSCHEDULED_GROUP_ID
+}
+
+export function resolveMilestoneMoveTarget(
+    issue: IssueRead,
+    targetGroupId: string,
+    milestones: readonly MilestoneRead[]
+): IssueMilestoneMoveTarget | null {
+    const activeMilestones = milestones.filter(milestone => !milestone.deleted)
+    const activeMilestoneIds = new Set(activeMilestones.map(milestone => milestone.milestoneId))
+    const currentGroupId = resolveIssueGroupId(issue, activeMilestoneIds)
+    if (currentGroupId === targetGroupId) {
+        return null
+    }
+    if (targetGroupId === UNSCHEDULED_GROUP_ID) {
+        return {
+            targetGroupId,
+            targetMilestoneId: null,
+            targetLabel: 'Backlog (Unscheduled)'
+        }
+    }
+    const targetMilestone = activeMilestones.find(milestone => milestone.milestoneId === targetGroupId)
+    if (!targetMilestone) {
+        return null
+    }
+    return {
+        targetGroupId,
+        targetMilestoneId: targetMilestone.milestoneId,
+        targetLabel: targetMilestone.label
+    }
+}
+
+export function applyOptimisticIssueMilestones(
+    issues: readonly IssueRead[] | undefined,
+    overrides: Readonly<Record<string, string | null>>
+): IssueRead[] | undefined {
+    if (!issues) {
+        return undefined
+    }
+    if (Object.keys(overrides).length === 0) {
+        return issues as IssueRead[]
+    }
+    return issues.map(issue => (
+        Object.prototype.hasOwnProperty.call(overrides, issue.issueId)
+            ? { ...issue, milestoneId: overrides[issue.issueId] as string }
+            : issue
+    ))
+}
+
+export function buildIssueDropFeedbackLabel(
+    issue: IssueRead,
+    targetGroupId: string,
+    milestones: readonly MilestoneRead[]
+): string {
+    if (targetGroupId === UNSCHEDULED_GROUP_ID) {
+        return `Move #${issue.number} to Backlog (Unscheduled)`
+    }
+    const targetMilestone = milestones.find(milestone => !milestone.deleted && milestone.milestoneId === targetGroupId)
+    return targetMilestone
+        ? `Move #${issue.number} to ${targetMilestone.label}`
+        : `Move #${issue.number} here`
+}
+
+export function buildIssueMilestoneUpdatePayload(
+    issue: IssueRead,
+    targetMilestoneId: string | null
+): IssueUpdate {
+    return {
+        label: issue.label,
+        assignedUserIds: issue.assignedUserIds || [],
+        milestoneId: targetMilestoneId as string
+    }
 }
 
 export function resolveBurndownMilestone(

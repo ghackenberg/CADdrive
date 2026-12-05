@@ -2,24 +2,34 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import * as React from 'react'
-import { StaticRouter } from 'react-router-dom'
+import { Route, StaticRouter } from 'react-router-dom'
 
 import * as ReactDOMServer from 'react-dom/server'
 
-import { CommentRead, IssueRead, MemberRead, MilestoneRead } from 'productboard-common'
+import { CacheAPI } from 'productboard-client'
+import { CommentRead, IssueRead, MemberRead, MilestoneRead, ProductRead, UserRead } from 'productboard-common'
 
+import { ProductIssueView } from '../src/scripts/components/views/ProductIssue'
 import { PlanningOverviewStage } from '../src/scripts/components/widgets/PlanningOverviewStage'
 import { Column, Table, TableGroup } from '../src/scripts/components/widgets/Table'
+import { UserContext } from '../src/scripts/contexts/User'
 import { DAY_MS } from '../src/scripts/functions/overviewCharts'
 import {
+    applyOptimisticIssueMilestones,
+    buildIssueDropFeedbackLabel,
+    buildIssueMilestoneUpdatePayload,
     buildMilestoneIssueGroups,
     buildPlanningSearch,
+    canUserMoveIssues,
     getDefaultStageForScope,
     isMilestoneScope,
     isUnscheduledIssue,
     resolveBacklogSummary,
     resolveBurndownMilestone,
-    resolvePlanningQueryFromSearch
+    resolveIssueGroupId,
+    resolveMilestoneMoveTarget,
+    resolvePlanningQueryFromSearch,
+    UNSCHEDULED_GROUP_ID
 } from '../src/scripts/functions/planningView'
 import { processGroupedTableRows } from '../src/scripts/functions/tableEngine'
 
@@ -718,4 +728,279 @@ test('PlanningOverviewStage SSR renders Roadmap, Burndown, Workload stages, Back
         })
     )
     assert.ok(workloadEmptyHtml.includes('No issues recorded'))
+})
+
+test('ProductIssue DnD helpers enforce Firestore update roles, resolve milestone/Backlog moves, and update optimistic groups cleanly', () => {
+    const adminUser: UserRead = {
+        userId: 'u-admin',
+        email: 'admin@example.com',
+        name: 'Admin',
+        pictureId: '',
+        consent: true,
+        emailNotification: false,
+        admin: true,
+        created: BASE_NOW,
+        updated: BASE_NOW,
+        deleted: 0
+    }
+    const managerUser: UserRead = { ...adminUser, userId: 'u-mgr', admin: false, name: 'Manager' }
+    const engineerUser: UserRead = { ...adminUser, userId: 'u-eng', admin: false, name: 'Engineer' }
+    const customerUser: UserRead = { ...adminUser, userId: 'u-cust', admin: false, name: 'Customer' }
+    const outsiderUser: UserRead = { ...adminUser, userId: 'u-out', admin: false, name: 'Outsider' }
+
+    const members: MemberRead[] = [
+        makeMember({ memberId: 'mem-mgr', userId: 'u-mgr', role: 'manager' }),
+        makeMember({ memberId: 'mem-eng', userId: 'u-eng', role: 'engineer' }),
+        makeMember({ memberId: 'mem-cust', userId: 'u-cust', role: 'customer' }),
+        makeMember({ memberId: 'mem-del', userId: 'u-out', role: 'engineer', deleted: BASE_NOW - 1000 })
+    ]
+
+    assert.equal(canUserMoveIssues(adminUser, members), true)
+    assert.equal(canUserMoveIssues(managerUser, members), true)
+    assert.equal(canUserMoveIssues(engineerUser, members), true)
+    assert.equal(canUserMoveIssues(customerUser, members), false)
+    assert.equal(canUserMoveIssues(outsiderUser, members), false)
+    assert.equal(canUserMoveIssues(null, members), false)
+    assert.equal(canUserMoveIssues(engineerUser, undefined), false)
+
+    const ms1 = makeMilestone({ milestoneId: 'ms-1', label: 'Sprint 1', start: BASE_NOW - 5 * DAY_MS, end: BASE_NOW + 5 * DAY_MS })
+    const ms2 = makeMilestone({ milestoneId: 'ms-2', label: 'Sprint 2', start: BASE_NOW + 10 * DAY_MS, end: BASE_NOW + 20 * DAY_MS })
+    const msDeleted = makeMilestone({ milestoneId: 'ms-del', label: 'Deleted Sprint', deleted: BASE_NOW })
+    const milestones = [ms1, ms2, msDeleted]
+
+    const issueInMs1 = makeIssue({
+        issueId: 'i-1',
+        number: 14,
+        label: 'Align gearbox housing',
+        assignedUserIds: ['u-eng'],
+        milestoneId: 'ms-1',
+        state: 'open'
+    })
+    const issueInBacklog = makeIssue({
+        issueId: 'i-2',
+        number: 15,
+        label: 'Check seal tolerance',
+        assignedUserIds: [],
+        milestoneId: undefined,
+        state: 'closed'
+    })
+    const orphanIssue = makeIssue({
+        issueId: 'i-3',
+        number: 16,
+        label: 'Orphaned ticket',
+        milestoneId: 'ms-del',
+        state: 'open'
+    })
+
+    const activeIds = new Set(['ms-1', 'ms-2'])
+    assert.equal(resolveIssueGroupId(issueInMs1, activeIds), 'ms-1')
+    assert.equal(resolveIssueGroupId(issueInBacklog, activeIds), UNSCHEDULED_GROUP_ID)
+    assert.equal(resolveIssueGroupId(orphanIssue, activeIds), UNSCHEDULED_GROUP_ID)
+
+    // Milestone -> Milestone
+    assert.deepEqual(resolveMilestoneMoveTarget(issueInMs1, 'ms-2', milestones), {
+        targetGroupId: 'ms-2',
+        targetMilestoneId: 'ms-2',
+        targetLabel: 'Sprint 2'
+    })
+    // Milestone -> Backlog (removes milestone)
+    assert.deepEqual(resolveMilestoneMoveTarget(issueInMs1, UNSCHEDULED_GROUP_ID, milestones), {
+        targetGroupId: UNSCHEDULED_GROUP_ID,
+        targetMilestoneId: null,
+        targetLabel: 'Backlog (Unscheduled)'
+    })
+    // Backlog -> Milestone (assigns milestone)
+    assert.deepEqual(resolveMilestoneMoveTarget(issueInBacklog, 'ms-1', milestones), {
+        targetGroupId: 'ms-1',
+        targetMilestoneId: 'ms-1',
+        targetLabel: 'Sprint 1'
+    })
+    // Orphan -> Backlog is a no-op; Orphan -> active Milestone works
+    assert.equal(resolveMilestoneMoveTarget(orphanIssue, UNSCHEDULED_GROUP_ID, milestones), null)
+    assert.deepEqual(resolveMilestoneMoveTarget(orphanIssue, 'ms-2', milestones), {
+        targetGroupId: 'ms-2',
+        targetMilestoneId: 'ms-2',
+        targetLabel: 'Sprint 2'
+    })
+    // Same-section and invalid/deleted targets are no-ops
+    assert.equal(resolveMilestoneMoveTarget(issueInMs1, 'ms-1', milestones), null)
+    assert.equal(resolveMilestoneMoveTarget(issueInBacklog, UNSCHEDULED_GROUP_ID, milestones), null)
+    assert.equal(resolveMilestoneMoveTarget(issueInMs1, 'ms-del', milestones), null)
+    assert.equal(resolveMilestoneMoveTarget(issueInMs1, 'ms-missing', milestones), null)
+
+    // Payload preserves label and assignees while toggling milestoneId
+    assert.deepEqual(buildIssueMilestoneUpdatePayload(issueInMs1, 'ms-2'), {
+        label: 'Align gearbox housing',
+        assignedUserIds: ['u-eng'],
+        milestoneId: 'ms-2'
+    })
+    assert.deepEqual(buildIssueMilestoneUpdatePayload(issueInMs1, null), {
+        label: 'Align gearbox housing',
+        assignedUserIds: ['u-eng'],
+        milestoneId: null
+    })
+
+    // Drop labels
+    assert.equal(buildIssueDropFeedbackLabel(issueInMs1, 'ms-2', milestones), 'Move #14 to Sprint 2')
+    assert.equal(buildIssueDropFeedbackLabel(issueInMs1, UNSCHEDULED_GROUP_ID, milestones), 'Move #14 to Backlog (Unscheduled)')
+
+    // Optimistic milestone override updates milestone & backlog sections immediately
+    const allIssues = [issueInMs1, issueInBacklog]
+    const optimisticToBacklog = applyOptimisticIssueMilestones(allIssues, { 'i-1': null })
+    assert.ok(optimisticToBacklog)
+    const sectionsAfterMoveToBacklog = buildMilestoneIssueGroups(milestones, optimisticToBacklog, BASE_NOW)
+    assert.equal(sectionsAfterMoveToBacklog.find(s => s.id === 'ms-1')?.totalCount, 0)
+    assert.equal(sectionsAfterMoveToBacklog.find(s => s.id === UNSCHEDULED_GROUP_ID)?.totalCount, 2)
+
+    const optimisticToMs2 = applyOptimisticIssueMilestones(allIssues, { 'i-2': 'ms-2' })
+    assert.ok(optimisticToMs2)
+    const sectionsAfterAssign = buildMilestoneIssueGroups(milestones, optimisticToMs2, BASE_NOW)
+    assert.equal(sectionsAfterAssign.find(s => s.id === 'ms-2')?.closedCount, 1)
+    assert.equal(sectionsAfterAssign.find(s => s.id === 'ms-2')?.progressPct, 100)
+    assert.equal(sectionsAfterAssign.find(s => s.id === UNSCHEDULED_GROUP_ID)?.totalCount, 0)
+
+    // Clearing override restores original issues unchanged
+    assert.equal(applyOptimisticIssueMilestones(allIssues, {}), allIssues)
+    assert.equal(applyOptimisticIssueMilestones(undefined, { 'i-1': 'ms-2' }), undefined)
+})
+
+test('Table groupDrag renders draggable attributes when enabled and respects canDragItem / getRowClassName', () => {
+    const columns: Column<IssueRead>[] = [
+        { id: 'number', label: '#', field: 'number', dataType: 'number', content: issue => `#${issue.number}` },
+        { id: 'label', label: 'Label', field: 'label', dataType: 'text', content: issue => issue.label }
+    ]
+    const issueA = makeIssue({ issueId: 'i-1', number: 1, label: 'Motor axle', milestoneId: 'ms-1' })
+    const issueB = makeIssue({ issueId: 'i-2', number: 2, label: 'Backlog latch', milestoneId: undefined })
+    const groups: TableGroup<IssueRead>[] = [
+        { id: 'ms-1', label: 'Sprint 1', items: [issueA] },
+        { id: 'unscheduled', label: 'Backlog (Unscheduled)', className: 'is-backlog-group', items: [issueB] }
+    ]
+
+    const enabledHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(Table<IssueRead>, {
+            columns,
+            items: [issueA, issueB],
+            groups,
+            rowKey: issue => issue.issueId,
+            groupDrag: {
+                enabled: true,
+                canDragItem: issue => issue.issueId !== 'i-2',
+                getRowClassName: issue => (issue.issueId === 'i-2' ? 'is-saving-row' : undefined)
+            }
+        })
+    )
+    assert.ok(enabledHtml.includes('data-group-id="ms-1"'))
+    assert.ok(enabledHtml.includes('data-group-id="unscheduled"'))
+    assert.ok(enabledHtml.includes('class="is-draggable-row" draggable="true" data-row-key="i-1"'))
+    assert.ok(enabledHtml.includes('class="is-saving-row" data-row-key="i-2"'))
+    assert.equal(enabledHtml.includes('data-row-key="i-2" draggable="true"'), false)
+
+    const disabledHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(Table<IssueRead>, {
+            columns,
+            items: [issueA, issueB],
+            groups,
+            rowKey: issue => issue.issueId,
+            groupDrag: { enabled: false }
+        })
+    )
+    assert.equal(disabledHtml.includes('draggable="true"'), false)
+    assert.equal(disabledHtml.includes('is-draggable-row'), false)
+    assert.equal(disabledHtml.includes('data-group-id='), false)
+})
+
+test('ProductIssueView SSR wires drag handles & draggable rows for engineers/managers and omits them for customers', () => {
+    const product: ProductRead = {
+        userId: 'u-mgr',
+        productId: 'prod-1',
+        created: BASE_NOW - 40 * DAY_MS,
+        updated: BASE_NOW - 10 * DAY_MS,
+        deleted: 0,
+        name: 'Gearbox',
+        description: 'Planetary gearbox',
+        versionCount: 1,
+        openIssueCount: 1,
+        closedIssueCount: 0,
+        openMilestoneCount: 1,
+        closedMilestoneCount: 0,
+        public: true
+    }
+    const members: MemberRead[] = [
+        makeMember({ memberId: 'm-eng', userId: 'u-eng', role: 'engineer' }),
+        makeMember({ memberId: 'm-cust', userId: 'u-cust', role: 'customer' })
+    ]
+    const milestones: MilestoneRead[] = [
+        makeMilestone({ milestoneId: 'ms-1', label: 'Sprint 1', start: BASE_NOW - 5 * DAY_MS, end: BASE_NOW + 5 * DAY_MS })
+    ]
+    const issues: IssueRead[] = [
+        makeIssue({ issueId: 'i-1', number: 11, label: 'Housing mount', milestoneId: 'ms-1', state: 'open' }),
+        makeIssue({ issueId: 'i-2', number: 12, label: 'Unscheduled idea', milestoneId: undefined, state: 'open' })
+    ]
+    const engineerUser: UserRead = {
+        userId: 'u-eng',
+        email: 'eng@example.com',
+        name: 'Evan Engineer',
+        pictureId: '',
+        consent: true,
+        emailNotification: false,
+        admin: false,
+        created: BASE_NOW,
+        updated: BASE_NOW,
+        deleted: 0
+    }
+    const customerUser: UserRead = { ...engineerUser, userId: 'u-cust', name: 'Cara Customer' }
+
+    const origGetProduct = CacheAPI.getProduct
+    const origGetMembers = CacheAPI.getMembers
+    const origGetIssues = CacheAPI.getIssues
+    const origGetMilestones = CacheAPI.getMilestones
+    const origGetUser = CacheAPI.getUser
+    const origGetComments = CacheAPI.getComments
+
+    try {
+        CacheAPI.getProduct = () => product
+        CacheAPI.getMembers = () => members
+        CacheAPI.getIssues = () => issues
+        CacheAPI.getMilestones = () => milestones
+        CacheAPI.getUser = (id: string) => (id === 'u-cust' ? customerUser : engineerUser)
+        CacheAPI.getComments = () => []
+
+        const renderIssueView = (user: UserRead) => ReactDOMServer.renderToStaticMarkup(
+            React.createElement(
+                UserContext.Provider,
+                { value: { contextUser: user, setContextUser: () => undefined } },
+                React.createElement(
+                    StaticRouter,
+                    { location: '/products/prod-1/issues' },
+                    React.createElement(Route, {
+                        path: '/products/:productId/issues',
+                        component: ProductIssueView
+                    })
+                )
+            )
+        )
+
+        const engineerHtml = renderIssueView(engineerUser)
+        assert.ok(engineerHtml.includes('data-group-id="ms-1"'))
+        assert.ok(engineerHtml.includes('data-group-id="unscheduled"'))
+        assert.ok(engineerHtml.includes('draggable="true"'))
+        assert.ok(engineerHtml.includes('class="planning-drag-handle"'))
+        const handleIdx = engineerHtml.indexOf('class="planning-drag-handle"')
+        const avatarIdx = engineerHtml.indexOf('product_user_picture')
+        assert.ok(handleIdx >= 0 && avatarIdx > handleIdx, 'Drag handle should appear before author avatar')
+        assert.ok(engineerHtml.includes('Housing mount'))
+        assert.ok(engineerHtml.includes('Unscheduled idea'))
+
+        const customerHtml = renderIssueView(customerUser)
+        assert.equal(customerHtml.includes('draggable="true"'), false)
+        assert.equal(customerHtml.includes('planning-drag-handle'), false)
+        assert.ok(customerHtml.includes('Housing mount'))
+    } finally {
+        CacheAPI.getProduct = origGetProduct
+        CacheAPI.getMembers = origGetMembers
+        CacheAPI.getIssues = origGetIssues
+        CacheAPI.getMilestones = origGetMilestones
+        CacheAPI.getUser = origGetUser
+        CacheAPI.getComments = origGetComments
+    }
 })

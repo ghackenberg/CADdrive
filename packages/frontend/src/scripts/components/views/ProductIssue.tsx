@@ -2,7 +2,7 @@ import * as React from 'react'
 import { useState, useContext } from 'react'
 import { Redirect, useHistory, useParams } from 'react-router'
 
-import { MilestoneClient } from 'productboard-client'
+import { IssueClient, MilestoneClient } from 'productboard-client'
 import { IssueRead, MilestoneRead } from 'productboard-common'
 
 import { LoadingView } from './Loading'
@@ -11,10 +11,15 @@ import { UserContext } from '../../contexts/User'
 import { collectParts } from '../../functions/markdown'
 import { MilestoneRoadmapStatus } from '../../functions/overviewCharts'
 import {
+    applyOptimisticIssueMilestones,
+    buildIssueDropFeedbackLabel,
+    buildIssueMilestoneUpdatePayload,
     buildMilestoneIssueGroups,
     buildPlanningSearch,
+    canUserMoveIssues,
     PlanningQueryState,
     PlanningScope,
+    resolveMilestoneMoveTarget,
     resolvePlanningQueryFromSearch
 } from '../../functions/planningView'
 import { buildIssuePartCounts, buildIssueStatusFilterOptions } from '../../functions/tableEngine'
@@ -26,7 +31,7 @@ import { useIssuesComments, useUsersMap } from '../../hooks/map'
 import { useModalRoute } from '../../hooks/useModalRoute'
 import { useIssueStateFilter } from '../../hooks/useTableState'
 import { PartCount } from '../counts/Parts'
-import { DeleteIcon, EditIcon, MilestoneIcon, PlusIcon } from '../icons/EditorIcons'
+import { CloseIcon, DeleteIcon, DragHandleIcon, EditIcon, MilestoneIcon, PlusIcon } from '../icons/EditorIcons'
 import { ConfirmDialog } from '../modal/ConfirmDialog'
 import { LegalFooter } from '../snippets/LegalFooter'
 import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
@@ -101,20 +106,6 @@ export const ProductIssueView = () => {
     }, [issues, milestones])
     const usersById = useUsersMap(userIds)
 
-    const activeMilestones = React.useMemo(
-        () => (milestones || []).filter(milestone => !milestone.deleted),
-        [milestones]
-    )
-    const activeIssues = React.useMemo(
-        () => (issues || []).filter(issue => !issue.deleted),
-        [issues]
-    )
-
-    const partCountsById = React.useMemo(
-        () => buildIssuePartCounts(activeIssues, comments, text => (text ? collectParts(text).length : 0)),
-        [activeIssues, comments]
-    )
-
     // STATES
 
     const [deleteMilestoneTarget, setDeleteMilestoneTarget] = useState<MilestoneRead>()
@@ -122,9 +113,36 @@ export const ProductIssueView = () => {
     const [deleteMilestoneError, setDeleteMilestoneError] = useState<string>()
 
     const [stageScope, setStageScope] = useState<PlanningScope>('all')
+    const [optimisticMilestones, setOptimisticMilestones] = useState<Record<string, string | null>>({})
+    const [pendingMoveIds, setPendingMoveIds] = useState<Record<string, boolean>>({})
+    const [moveError, setMoveError] = useState<string | null>(null)
+
+    const activeMilestones = React.useMemo(
+        () => (milestones || []).filter(milestone => !milestone.deleted),
+        [milestones]
+    )
+    const effectiveIssues = React.useMemo(
+        () => applyOptimisticIssueMilestones(issues, optimisticMilestones),
+        [issues, optimisticMilestones]
+    )
+    const activeIssues = React.useMemo(
+        () => (effectiveIssues || []).filter(issue => !issue.deleted),
+        [effectiveIssues]
+    )
+
+    const partCountsById = React.useMemo(
+        () => buildIssuePartCounts(activeIssues, comments, text => (text ? collectParts(text).length : 0)),
+        [activeIssues, comments]
+    )
+
+    const activeProductIdRef = React.useRef(productId)
+    activeProductIdRef.current = productId
 
     React.useEffect(() => {
         setStageScope('all')
+        setOptimisticMilestones({})
+        setPendingMoveIds({})
+        setMoveError(null)
     }, [productId])
 
     const mountedRef = React.useRef(true)
@@ -142,6 +160,7 @@ export const ProductIssueView = () => {
             contextUser.admin || members.some(member => member.userId === contextUser.userId && member.role === 'manager')
         )
     )
+    const canMoveIssues = canUserMoveIssues(contextUser, members)
 
     // PLANNING DERIVATIONS
 
@@ -177,6 +196,71 @@ export const ProductIssueView = () => {
         return `/products/${productId}/issues/${issue.issueId}/comments`
     }
 
+    async function handleDropIssueToGroup(issue: IssueRead, _sourceGroupId: string, targetGroupId: string) {
+        if (!canMoveIssues || pendingMoveIds[issue.issueId]) {
+            return
+        }
+        const target = resolveMilestoneMoveTarget(issue, targetGroupId, activeMilestones)
+        if (!target) {
+            return
+        }
+        const requestProductId = productId
+        const issueId = issue.issueId
+        const payload = buildIssueMilestoneUpdatePayload(issue, target.targetMilestoneId)
+
+        setOptimisticMilestones(prev => ({
+            ...prev,
+            [issueId]: target.targetMilestoneId
+        }))
+        setPendingMoveIds(prev => ({
+            ...prev,
+            [issueId]: true
+        }))
+        setMoveError(null)
+
+        try {
+            await IssueClient.updateIssue(requestProductId, issueId, payload)
+            if (!mountedRef.current || activeProductIdRef.current !== requestProductId) {
+                return
+            }
+            setOptimisticMilestones(prev => {
+                if (!Object.prototype.hasOwnProperty.call(prev, issueId)) {
+                    return prev
+                }
+                const next = { ...prev }
+                delete next[issueId]
+                return next
+            })
+        } catch (error) {
+            if (!mountedRef.current || activeProductIdRef.current !== requestProductId) {
+                return
+            }
+            setOptimisticMilestones(prev => {
+                if (!Object.prototype.hasOwnProperty.call(prev, issueId)) {
+                    return prev
+                }
+                const next = { ...prev }
+                delete next[issueId]
+                return next
+            })
+            const reason = error instanceof Error && error.message
+                ? error.message
+                : 'Update failed.'
+            setMoveError(`Could not move #${issue.number} to ${target.targetLabel}: ${reason}`)
+        } finally {
+            if (mountedRef.current && activeProductIdRef.current === requestProductId) {
+                setPendingMoveIds(prev => {
+                    if (!prev[issueId]) {
+                        return prev
+                    }
+                    const next = { ...prev }
+                    delete next[issueId]
+                    return next
+                })
+            }
+        }
+    }
+
     async function handleConfirmDeleteMilestone() {
         if (!deleteMilestoneTarget || deletingMilestone) {
             return
@@ -208,12 +292,23 @@ export const ProductIssueView = () => {
             id: 'author',
             label: '🧑',
             ariaLabel: 'Author',
-            class: 'center',
+            class: 'center nowrap',
             dataType: 'text',
             filterKind: 'select',
             accessor: issue => usersById[issue.userId]?.name,
             content: issue => (
-                <ProductUserPicture userId={issue.userId} productId={productId} class='icon small round'/>
+                <span className='planning-issue-author-wrap'>
+                    {canMoveIssues && (
+                        <span
+                            className='planning-drag-handle'
+                            aria-hidden='true'
+                            title='Drag to move between milestones and Backlog'
+                        >
+                            <DragHandleIcon size={13}/>
+                        </span>
+                    )}
+                    <ProductUserPicture userId={issue.userId} productId={productId} class='icon small round'/>
+                </span>
             )
         },
         {
@@ -512,11 +607,39 @@ export const ProductIssueView = () => {
                                 </div>
                             ) : (
                                 <div className='main'>
+                                    {moveError && (
+                                        <div
+                                            className='planning-move-feedback is-error'
+                                            role='alert'
+                                        >
+                                            <span>{moveError}</span>
+                                            <button
+                                                type='button'
+                                                className='planning-move-feedback-close'
+                                                aria-label='Dismiss move error notification'
+                                                onClick={() => setMoveError(null)}
+                                            >
+                                                <CloseIcon size={12}/>
+                                            </button>
+                                        </div>
+                                    )}
                                     <Table
                                         columns={columns}
                                         items={activeIssues}
                                         groups={tableGroups}
                                         hideEmptyGroupsOnFilter={false}
+                                        groupDrag={{
+                                            enabled: canMoveIssues,
+                                            canDragItem: issue => !pendingMoveIds[issue.issueId],
+                                            canDropOnGroup: (issue, _sourceGroupId, targetGroupId) =>
+                                                Boolean(resolveMilestoneMoveTarget(issue, targetGroupId, activeMilestones)),
+                                            getDropFeedbackLabel: (issue, _sourceGroupId, targetGroupId) =>
+                                                buildIssueDropFeedbackLabel(issue, targetGroupId, activeMilestones),
+                                            getRowClassName: issue => (
+                                                pendingMoveIds[issue.issueId] ? 'is-saving-row' : undefined
+                                            ),
+                                            onDropItem: handleDropIssueToGroup
+                                        }}
                                         rowKey={issue => issue.issueId}
                                         filters={issueFilters}
                                         onFiltersChange={handleIssueFiltersChange}
@@ -530,7 +653,7 @@ export const ProductIssueView = () => {
                         <div>
                             <PlanningOverviewStage
                                 milestones={milestones || []}
-                                issues={issues}
+                                issues={effectiveIssues}
                                 members={members}
                                 comments={comments}
                                 scope={stageScope}

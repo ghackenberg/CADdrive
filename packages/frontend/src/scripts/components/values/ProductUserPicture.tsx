@@ -73,6 +73,7 @@ export const ProductUserPicture: React.FC<ProductUserPictureProps> = props => {
                         src={avatarUrl}
                         alt={baseName}
                         title={baseName}
+                        draggable={false}
                         style={style}
                         className={buildAvatarClassName('value', 'product_user_picture', 'user-avatar', 'is-image', extraClass)}
                     />
@@ -137,7 +138,7 @@ export const ProductUserPicture: React.FC<ProductUserPictureProps> = props => {
                 )}
             >
                 {avatarUrl ? (
-                    <img src={avatarUrl} alt='' className='user-avatar-photo'/>
+                    <img src={avatarUrl} alt='' draggable={false} className='user-avatar-photo'/>
                 ) : (
                     <UserIcon className='user-avatar-icon' aria-hidden='true'/>
                 )}

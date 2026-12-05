@@ -50,8 +50,81 @@ main.view.product-issue td.assignees .table-assignees-list .user-avatar {
     margin-top: var(--space-sm);
 }
 
+.planning-issue-author-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--space-sm) - 2px);
+    vertical-align: middle;
+}
+
+.planning-drag-handle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-muted);
+    cursor: grab;
+    flex: 0 0 auto;
+}
+
+tr.is-draggable-row:hover .planning-drag-handle {
+    color: var(--ink-primary);
+}
+
+tr.is-dragging-row .planning-drag-handle {
+    cursor: grabbing;
+    color: var(--accent-info-ink);
+}
+
+.planning-move-feedback {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    margin-bottom: var(--space-sm);
+    padding: calc(var(--space-sm) - 2px) var(--space-sm);
+    border: 1px solid var(--accent-danger-border);
+    border-radius: var(--radius-sm);
+    background-color: var(--accent-danger-bg);
+    color: var(--accent-danger-ink);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+}
+
+.planning-move-feedback.is-error {
+    border-color: var(--accent-danger-border);
+    background-color: var(--accent-danger-bg);
+    color: var(--accent-danger-ink);
+}
+
+.planning-move-feedback-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: calc(var(--space-sm) - 2px);
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    flex: 0 0 auto;
+}
+
+.planning-move-feedback-close:hover {
+    background-color: var(--surface-hover);
+}
+
+.planning-move-feedback-close:focus-visible {
+    outline: 2px solid var(--accent-focus);
+    outline-offset: 2px;
+}
+
 @media screen and (max-width: 1023px), screen and (max-height: 500px) and (orientation: landscape) {
-    .planning-group-action-btn {
+    .planning-group-action-btn,
+    .planning-move-feedback-close {
         min-height: 44px;
+    }
+
+    .planning-move-feedback-close {
+        min-width: 44px;
     }
 }

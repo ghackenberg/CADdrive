@@ -516,6 +516,57 @@ table > tbody > tr.table-group-row > th.table-group-cell {
     color: var(--ink-muted);
 }
 
+table > tbody.table-group-tbody > tr.is-draggable-row {
+    transition: background-color 0.15s ease, opacity 0.15s ease;
+}
+
+table > tbody.table-group-tbody > tr.is-dragging-row {
+    opacity: 0.45;
+    background-color: var(--accent-info-bg);
+}
+
+table > tbody.table-group-tbody > tr.is-saving-row {
+    opacity: 0.72;
+}
+
+table > tbody.table-group-tbody.is-drag-source > tr.table-group-row > th.table-group-cell {
+    opacity: 0.85;
+}
+
+table > tbody.table-group-tbody.is-drop-eligible > tr.table-group-row > th.table-group-cell {
+    box-shadow: inset 3px 0 0 var(--accent-info-border-strong);
+}
+
+table > tbody.table-group-tbody.is-drop-target > tr.table-group-row > th.table-group-cell {
+    background-color: var(--accent-info-bg);
+    border-top-color: var(--accent-focus);
+    box-shadow: inset 4px 0 0 var(--accent-focus);
+}
+
+table > tbody.table-group-tbody.is-drop-target > tr > td {
+    background-color: var(--accent-info-bg);
+    box-shadow: inset 4px 0 0 var(--accent-focus);
+}
+
+table > tbody.table-group-tbody.is-drop-target > tr.table-group-empty-row > td.table-group-empty-cell {
+    color: var(--accent-info-ink-strong);
+    font-weight: 600;
+    border-top-color: var(--accent-info-border-strong);
+}
+
+.table-group-drop-hint {
+    display: inline-flex;
+    align-items: center;
+    padding: calc(var(--space-sm) - 2px) var(--space-sm);
+    border: 1px solid var(--accent-info-border-strong);
+    border-radius: var(--radius-pill);
+    background-color: var(--surface-card);
+    color: var(--accent-info-ink);
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+    white-space: nowrap;
+}
+
 table > tbody > tr:hover > td {
     background-color: rgb(245,245,245);
 }

@@ -599,6 +599,18 @@ export const SendIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
     </>
 )
 
+export const DragHandleIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <circle cx='9' cy='6' r='1.2' fill='currentColor'/>
+        <circle cx='15' cy='6' r='1.2' fill='currentColor'/>
+        <circle cx='9' cy='12' r='1.2' fill='currentColor'/>
+        <circle cx='15' cy='12' r='1.2' fill='currentColor'/>
+        <circle cx='9' cy='18' r='1.2' fill='currentColor'/>
+        <circle cx='15' cy='18' r='1.2' fill='currentColor'/>
+    </>
+)
+
 export const OPERATION_ICON_COMPONENTS: { [type: string]: React.FC<EditorIconProps> } = {
     insert: PlusIcon,
     delete: MinusIcon,

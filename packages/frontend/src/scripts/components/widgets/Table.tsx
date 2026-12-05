@@ -44,6 +44,17 @@ export interface TableGroup<T> {
     ariaLabel?: string
 }
 
+export interface TableGroupDragOptions<T> {
+    enabled?: boolean
+    canDragItem?: (item: T, sourceGroupId: string) => boolean
+    canDropOnGroup?: (item: T, sourceGroupId: string, targetGroupId: string) => boolean
+    getDropFeedbackLabel?: (item: T, sourceGroupId: string, targetGroupId: string) => string
+    getRowClassName?: (item: T, groupId: string) => string | undefined
+    onDropItem?: (item: T, sourceGroupId: string, targetGroupId: string) => void
+}
+
+export const TABLE_GROUP_DRAG_MIME = 'application/x-caddrive-table-group-item'
+
 export interface TableProps<T> {
     columns: Column<T>[]
     items: T[] | undefined
@@ -51,6 +62,7 @@ export interface TableProps<T> {
     collapsedGroupIds?: readonly string[]
     onToggleGroup?: (id: string) => void
     hideEmptyGroupsOnFilter?: boolean
+    groupDrag?: TableGroupDragOptions<T>
     rowKey?: (item: T, index: number) => string | number
     onMouseOver?: (item: T) => void
     onMouseOut?: (item: T) => void
@@ -605,21 +617,102 @@ export const Table = <T,>(props: TableProps<T>) => {
     const onMouseOver = props.onMouseOver
     const onMouseOut = props.onMouseOut
     const onClick = props.onClick
+    const groupDrag = props.groupDrag
 
     const hasItems = Array.isArray(props.items)
     const hasGroups = Boolean(props.groups && groupedRows && hasItems)
     const totalCount = hasGroups ? stateTotalCount : (hasItems && props.items ? props.items.length : 0)
     const hideEmptyGroups = props.hideEmptyGroupsOnFilter !== false
+    const groupDragEnabled = Boolean(groupDrag?.enabled && hasGroups)
 
-    const renderDataRow = (item: T, itemIndex: number, keyPrefix?: string) => {
+    const draggingItemRef = React.useRef<{ item: T; key: string; sourceGroupId: string } | null>(null)
+    const dragDepthByGroupRef = React.useRef<Record<string, number>>({})
+    const suppressRowClickUntilRef = React.useRef<number>(0)
+    const [draggingRowInfo, setDraggingRowInfo] = React.useState<{ key: string; sourceGroupId: string } | null>(null)
+    const [dragOverGroupId, setDragOverGroupId] = React.useState<string | null>(null)
+
+    const resetGroupDragState = React.useCallback(() => {
+        draggingItemRef.current = null
+        dragDepthByGroupRef.current = {}
+        setDraggingRowInfo(null)
+        setDragOverGroupId(null)
+    }, [])
+
+    React.useEffect(() => {
+        if (!groupDragEnabled) {
+            resetGroupDragState()
+        }
+    }, [groupDragEnabled, resetGroupDragState])
+
+    const canDropOnTargetGroup = React.useCallback((
+        item: T,
+        sourceGroupId: string,
+        targetGroupId: string
+    ): boolean => {
+        if (groupDrag?.canDropOnGroup) {
+            return groupDrag.canDropOnGroup(item, sourceGroupId, targetGroupId)
+        }
+        return sourceGroupId !== targetGroupId
+    }, [groupDrag])
+
+    const renderDataRow = (item: T, itemIndex: number, groupId?: string) => {
         const rawKey = props.rowKey ? props.rowKey(item, itemIndex) : `body-row-${itemIndex}`
-        const key = keyPrefix ? `${keyPrefix}-${rawKey}` : rawKey
+        const key = groupId ? `${groupId}-${rawKey}` : rawKey
+        const rowId = String(rawKey)
+        const isDraggable = Boolean(
+            groupDragEnabled &&
+            groupId !== undefined &&
+            (!groupDrag?.canDragItem || groupDrag.canDragItem(item, groupId))
+        )
+        const isDraggingThisRow = Boolean(
+            draggingRowInfo &&
+            groupId !== undefined &&
+            draggingRowInfo.key === rowId &&
+            draggingRowInfo.sourceGroupId === groupId
+        )
+        const customRowClass = groupId !== undefined ? groupDrag?.getRowClassName?.(item, groupId) : undefined
+        const rowClass = joinClasses(
+            isDraggable && 'is-draggable-row',
+            isDraggingThisRow && 'is-dragging-row',
+            customRowClass
+        )
+
         return (
             <tr
                 key={key}
+                className={rowClass}
+                draggable={isDraggable || undefined}
+                data-row-key={groupDragEnabled ? rowId : undefined}
                 onMouseOver={onMouseOver ? () => onMouseOver(item) : undefined}
                 onMouseOut={onMouseOut ? () => onMouseOut(item) : undefined}
-                onClick={onClick ? () => onClick(item) : undefined}
+                onClick={onClick ? () => {
+                    if (Date.now() < suppressRowClickUntilRef.current) {
+                        return
+                    }
+                    onClick(item)
+                } : undefined}
+                onDragStart={isDraggable && groupId !== undefined ? event => {
+                    draggingItemRef.current = { item, key: rowId, sourceGroupId: groupId }
+                    dragDepthByGroupRef.current = {}
+                    setDraggingRowInfo({ key: rowId, sourceGroupId: groupId })
+                    setDragOverGroupId(null)
+                    if (event.dataTransfer) {
+                        event.dataTransfer.effectAllowed = 'move'
+                        try {
+                            event.dataTransfer.setData(
+                                TABLE_GROUP_DRAG_MIME,
+                                JSON.stringify({ key: rowId, sourceGroupId: groupId })
+                            )
+                            event.dataTransfer.setData('text/plain', rowId)
+                        } catch {
+                            // Ignore restricted synthetic DataTransfer implementations
+                        }
+                    }
+                } : undefined}
+                onDragEnd={groupDragEnabled ? () => {
+                    suppressRowClickUntilRef.current = Date.now() + 150
+                    resetGroupDragState()
+                } : undefined}
                 style={{ cursor: onClick ? 'pointer' : 'default' }}
             >
                 {props.columns.map((column, columnIndex) => {
@@ -818,14 +911,84 @@ export const Table = <T,>(props: TableProps<T>) => {
                                 return null
                             }
                             const isCollapsed = activeCollapsedIds.includes(group.id)
+                            const activeDragItem = groupDragEnabled && draggingRowInfo ? draggingItemRef.current : null
+                            const isDragSourceGroup = Boolean(activeDragItem && activeDragItem.sourceGroupId === group.id)
+                            const isEligibleDropGroup = Boolean(
+                                activeDragItem &&
+                                canDropOnTargetGroup(activeDragItem.item, activeDragItem.sourceGroupId, group.id)
+                            )
+                            const isDropTargetGroup = Boolean(isEligibleDropGroup && dragOverGroupId === group.id)
+                            const dropHintText = isDropTargetGroup && activeDragItem
+                                ? (groupDrag?.getDropFeedbackLabel?.(activeDragItem.item, activeDragItem.sourceGroupId, group.id) || 'Drop here to move')
+                                : undefined
                             return (
                                 <tbody
                                     key={group.id}
                                     className={joinClasses(
                                         'table-group-tbody',
                                         isCollapsed && 'is-collapsed',
-                                        group.className
+                                        group.className,
+                                        isDragSourceGroup && 'is-drag-source',
+                                        isEligibleDropGroup && 'is-drop-eligible',
+                                        isDropTargetGroup && 'is-drop-target'
                                     )}
+                                    data-group-id={groupDragEnabled ? group.id : undefined}
+                                    onDragEnter={groupDragEnabled ? event => {
+                                        const active = draggingItemRef.current
+                                        if (!active) {
+                                            return
+                                        }
+                                        const depths = dragDepthByGroupRef.current
+                                        depths[group.id] = (depths[group.id] || 0) + 1
+                                        if (canDropOnTargetGroup(active.item, active.sourceGroupId, group.id)) {
+                                            event.preventDefault()
+                                            setDragOverGroupId(prev => (prev === group.id ? prev : group.id))
+                                        }
+                                    } : undefined}
+                                    onDragOver={groupDragEnabled ? event => {
+                                        const active = draggingItemRef.current
+                                        if (!active) {
+                                            return
+                                        }
+                                        if (!canDropOnTargetGroup(active.item, active.sourceGroupId, group.id)) {
+                                            if (event.dataTransfer) {
+                                                event.dataTransfer.dropEffect = 'none'
+                                            }
+                                            return
+                                        }
+                                        event.preventDefault()
+                                        if (event.dataTransfer) {
+                                            event.dataTransfer.dropEffect = 'move'
+                                        }
+                                        setDragOverGroupId(prev => (prev === group.id ? prev : group.id))
+                                    } : undefined}
+                                    onDragLeave={groupDragEnabled ? () => {
+                                        const active = draggingItemRef.current
+                                        if (!active) {
+                                            return
+                                        }
+                                        const depths = dragDepthByGroupRef.current
+                                        const nextDepth = Math.max(0, (depths[group.id] || 0) - 1)
+                                        depths[group.id] = nextDepth
+                                        if (nextDepth === 0) {
+                                            setDragOverGroupId(prev => (prev === group.id ? null : prev))
+                                        }
+                                    } : undefined}
+                                    onDrop={groupDragEnabled ? event => {
+                                        const active = draggingItemRef.current
+                                        if (!active) {
+                                            return
+                                        }
+                                        const canDrop = canDropOnTargetGroup(active.item, active.sourceGroupId, group.id)
+                                        if (canDrop) {
+                                            event.preventDefault()
+                                        }
+                                        suppressRowClickUntilRef.current = Date.now() + 150
+                                        resetGroupDragState()
+                                        if (canDrop) {
+                                            groupDrag?.onDropItem?.(active.item, active.sourceGroupId, group.id)
+                                        }
+                                    } : undefined}
                                 >
                                     <tr className='table-group-row'>
                                         <th colSpan={props.columns.length} scope='colgroup' className='table-group-cell'>
@@ -847,6 +1010,11 @@ export const Table = <T,>(props: TableProps<T>) => {
                                                 </button>
                                                 {group.meta ? <div className='table-group-meta'>{group.meta}</div> : null}
                                                 {group.progress ? <div className='table-group-progress'>{group.progress}</div> : null}
+                                                {isDropTargetGroup && dropHintText ? (
+                                                    <span className='table-group-drop-hint' role='status'>
+                                                        {dropHintText}
+                                                    </span>
+                                                ) : null}
                                                 {group.actions ? <div className='table-group-actions'>{group.actions}</div> : null}
                                             </div>
                                         </th>

@@ -632,7 +632,41 @@ test('Issue view removes Open/Closed header buttons, wires Status column, groupe
 
     const productIssueCss = fs.readFileSync(path.join(root, 'src', 'styles', 'views', 'ProductIssue.css'), 'utf8')
     assert.ok(productIssueCss.includes('td.assignees .user-avatar'))
+    assert.ok(productIssueCss.includes('.planning-drag-handle'))
+    assert.ok(productIssueCss.includes('.planning-move-feedback'))
+    assert.equal(productIssueCss.includes('.planning-move-feedback.is-success'), false, 'ProductIssue.css should not define a DnD success toast style')
     assert.equal(productIssueCss.includes('.planning-scope-bar'), false, 'ProductIssue.css should remove .planning-scope-bar')
     assert.equal(productIssueCss.includes('.planning-scope-strip'), false, 'ProductIssue.css should remove .planning-scope-strip')
     assert.equal(productIssueCss.includes('.planning-milestone-banner'), false, 'ProductIssue.css should remove .planning-milestone-banner')
+
+    assert.ok(productIssueSrc.includes('canUserMoveIssues('), 'ProductIssue.tsx should gate drag-and-drop with canUserMoveIssues')
+    assert.ok(productIssueSrc.includes('groupDrag={{'), 'ProductIssue.tsx should wire Table groupDrag options')
+    assert.ok(productIssueSrc.includes('IssueClient.updateIssue('), 'ProductIssue.tsx should persist milestone changes via IssueClient.updateIssue')
+    assert.ok(productIssueSrc.includes('<DragHandleIcon'), 'ProductIssue.tsx should render DragHandleIcon for movable rows')
+    assert.ok(productIssueSrc.includes('planning-move-feedback is-error'), 'ProductIssue.tsx should render move error banner on failure')
+    assert.equal(productIssueSrc.includes('buildIssueMovedStatusMessage'), false, 'ProductIssue.tsx should not show a success toast after drag-and-drop')
+    assert.equal(productIssueSrc.includes("tone: 'success'"), false, 'ProductIssue.tsx should not trigger a success feedback banner after drag-and-drop')
+
+    const tableSrc = fs.readFileSync(path.join(root, 'src', 'scripts', 'components', 'widgets', 'Table.tsx'), 'utf8')
+    for (const token of [
+        'TableGroupDragOptions',
+        'onDragStart',
+        'onDragEnter',
+        'onDragOver',
+        'onDragLeave',
+        'onDrop',
+        'onDragEnd',
+        'table-group-drop-hint'
+    ]) {
+        assert.ok(tableSrc.includes(token), `Table.tsx should include ${token}`)
+    }
+    for (const token of [
+        '.is-draggable-row',
+        '.is-dragging-row',
+        '.is-drop-eligible',
+        '.is-drop-target',
+        '.table-group-drop-hint'
+    ]) {
+        assert.ok(tableCss.includes(token), `table.css should include ${token}`)
+    }
 })

@@ -2,8 +2,14 @@ import * as React from 'react'
 
 import { Object3D } from 'three'
 
+import { VersionRead } from 'productboard-common'
+import { AbstractOperation } from 'productboard-ldraw'
+
+import { SimulationDetailView } from './SimulationDetailView'
+import { SimulationHistoryList } from './SimulationHistoryList'
 import { collectObjectPathsByIds } from '../../functions/editor'
 import { MAX_FEM_WARP_SCALE } from '../../functions/femOverlay'
+import { humanizeOperationType } from '../../functions/plainLabels'
 import {
     FEM_COLOR_MODES,
     GRAVITY_PRESETS,
@@ -13,10 +19,16 @@ import {
     UseFemSimulationResult
 } from '../../hooks/useFemSimulation'
 import {
+    buildDefaultSimulationTitle,
+    SimulationListItem,
+    UseModelSimulationsResult
+} from '../../hooks/useModelSimulations'
+import {
     CloseIcon,
     HideIcon,
     PinIcon,
     PlayIcon,
+    SaveIcon,
     SearchIcon,
     ShowIcon,
     StabilityTestIcon,
@@ -37,6 +49,32 @@ export interface SimulationPanelProps {
     onSelectPartById?: (partId: string) => void
     historyCount?: number
     historyContent?: React.ReactNode
+    productId?: string
+    versionId?: string
+    versions?: VersionRead[]
+    operations?: AbstractOperation[]
+    effectiveOperationIndex?: number
+    hasUnsavedChanges?: boolean
+    canCreateSimulation?: boolean
+    canComment?: boolean
+    canModerateComments?: boolean
+    currentUserId?: string
+    onSelectOperation?: (index: number) => void
+    onOpenSnapshot?: (versionId: string) => void
+    modelSimulations?: UseModelSimulationsResult
+}
+
+export interface FemEditorSlotBridge extends EditorSlotBridge {
+    versions?: VersionRead[]
+    operations?: AbstractOperation[]
+    effectiveOperationIndex?: number
+    hasUnsavedChanges?: boolean
+    canCreateSimulation?: boolean
+    canComment?: boolean
+    canModerateComments?: boolean
+    currentUserId?: string
+    onSelectOperation?: (index: number) => void
+    onOpenSnapshot?: (versionId: string) => void
 }
 
 const GRAVITY_SHORT_LABELS: Record<GravityPreset, string> = {
@@ -88,15 +126,33 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
     selectedObjects,
     onSelectPartById,
     historyCount = 0,
-    historyContent
+    historyContent,
+    productId,
+    versionId,
+    versions,
+    operations,
+    effectiveOperationIndex,
+    hasUnsavedChanges = false,
+    canCreateSimulation = true,
+    canComment = true,
+    canModerateComments = false,
+    currentUserId,
+    onSelectOperation,
+    onOpenSnapshot,
+    modelSimulations
 }) => {
     const [activeSubTab, setActiveSubTab] = React.useState<SimulationSubTab>('new')
     const [showPartPicker, setShowPartPicker] = React.useState(false)
+    const [selectedHistoryId, setSelectedHistoryId] = React.useState<string | null>(null)
+    const [saveTitle, setSaveTitle] = React.useState('')
+    const [lastSavedItem, setLastSavedItem] = React.useState<SimulationListItem | null>(null)
+    const pendingAppliedItemRef = React.useRef<SimulationListItem | null>(null)
     const panelRef = React.useRef<HTMLDivElement>(null)
 
     const {
         descriptors,
         partCount,
+        modelSignature,
         gravityPreset,
         setGravityPreset,
         pushLoadPreset,
@@ -129,9 +185,32 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
         feedback,
         errorMessage,
         startSimulation,
+        rerunWithConfig,
+        applyPersistedResult,
         stopSimulation,
         resetSimulation
     } = simulation
+
+    React.useEffect(() => {
+        setSelectedHistoryId(null)
+        setLastSavedItem(null)
+        setSaveTitle('')
+    }, [productId])
+
+    React.useEffect(() => {
+        if (pendingAppliedItemRef.current && result) {
+            setLastSavedItem(pendingAppliedItemRef.current)
+            setSaveTitle('')
+            pendingAppliedItemRef.current = null
+        } else {
+            setLastSavedItem(null)
+            setSaveTitle('')
+        }
+    }, [result])
+
+    React.useEffect(() => {
+        setHoveredPartId(null)
+    }, [activeSubTab, selectedHistoryId, setHoveredPartId])
 
     React.useEffect(() => {
         if ((status === 'running' || status === 'done' || status === 'error') && panelRef.current) {
@@ -162,13 +241,133 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
         return map
     }, [descriptors])
 
-    const showResultBannerTop = status === 'running' || status === 'error' || (status === 'done' && Boolean(feedback)) || (status === 'idle' && hasStaleResult)
+    const currentOperation = operations && effectiveOperationIndex !== undefined && effectiveOperationIndex >= 0
+        ? operations[effectiveOperationIndex]
+        : undefined
+    const currentOperationId = currentOperation?.operationId ?? null
+    const currentOperationIndex = currentOperation && effectiveOperationIndex !== undefined && effectiveOperationIndex >= 0
+        ? effectiveOperationIndex
+        : null
+    const currentOperationLabel = currentOperation && currentOperationIndex !== null
+        ? `Step ${currentOperationIndex + 1}: ${humanizeOperationType(currentOperation.type)}`
+        : null
+
+    const defaultSaveTitle = React.useMemo(() => {
+        if (!feedback) {
+            return ''
+        }
+        return buildDefaultSimulationTitle({
+            gravityPreset,
+            pushLoadPreset,
+            verdictLevel: feedback.level,
+            operationLabel: currentOperationLabel
+        })
+    }, [currentOperationLabel, feedback, gravityPreset, pushLoadPreset])
+
+    const resolvedHistoryCount = modelSimulations ? modelSimulations.simulations.length : historyCount
+
+    const selectedHistoryItem = React.useMemo(() => {
+        if (!selectedHistoryId || !modelSimulations) {
+            return null
+        }
+        return modelSimulations.simulations.find(item => item.id === selectedHistoryId)
+            ?? (lastSavedItem?.id === selectedHistoryId ? lastSavedItem : null)
+    }, [lastSavedItem, modelSimulations, selectedHistoryId])
+
+    const showResultBannerTop = status === 'running' || status === 'error' || (status === 'done' && Boolean(feedback)) || hasStaleResult
     const activeGravityOption = GRAVITY_PRESETS.find(option => option.id === gravityPreset) ?? GRAVITY_PRESETS[0]
 
     const subNavItems = React.useMemo<SignatureTabItem[]>(() => [
         { id: 'new', label: 'New Run' },
-        { id: 'history', label: 'History', badge: historyCount > 0 ? historyCount : undefined }
-    ], [historyCount])
+        { id: 'history', label: 'History', badge: resolvedHistoryCount > 0 ? resolvedHistoryCount : undefined }
+    ], [resolvedHistoryCount])
+
+    const handleSaveRun = async () => {
+        if (!modelSimulations || !result || !feedback || modelSimulations.isSaving) {
+            return
+        }
+        const saved = await modelSimulations.saveSimulation({
+            title: saveTitle.trim() || undefined,
+            modelSignature,
+            gravityPreset,
+            pushLoadPreset,
+            fixedPartIds,
+            verdictLevel: feedback.level,
+            headline: feedback.headline,
+            hints: feedback.hints,
+            summary: result.summary,
+            artifact: result,
+            operationId: currentOperationId,
+            operationIndex: currentOperationIndex,
+            operationLabel: currentOperationLabel
+        })
+        if (saved) {
+            setLastSavedItem(saved)
+        }
+    }
+
+    const handleApplyOverlay = async (item: SimulationListItem) => {
+        if (!modelSimulations) {
+            return
+        }
+        const artifact = await modelSimulations.loadArtifact(item)
+        if (!artifact) {
+            return
+        }
+        pendingAppliedItemRef.current = item
+        const applied = applyPersistedResult(artifact, {
+            gravityPreset: item.gravityPreset,
+            pushLoadPreset: item.pushLoadPreset,
+            fixedPartIds: item.fixedPartIds,
+            modelSignature: item.modelSignature
+        })
+        if (applied) {
+            setActiveSubTab('new')
+        } else {
+            pendingAppliedItemRef.current = null
+        }
+    }
+
+    const handleRerunFromHistory = (item: SimulationListItem) => {
+        pendingAppliedItemRef.current = null
+        setLastSavedItem(null)
+        setSaveTitle('')
+        rerunWithConfig({
+            gravityPreset: item.gravityPreset,
+            pushLoadPreset: item.pushLoadPreset,
+            fixedPartIds: item.fixedPartIds
+        })
+        setActiveSubTab('new')
+    }
+
+    const handleDeleteFromHistory = async (item: SimulationListItem) => {
+        if (!modelSimulations) {
+            return
+        }
+        await modelSimulations.deleteSimulation(item)
+        if (lastSavedItem?.id === item.id) {
+            setLastSavedItem(null)
+        }
+        setSelectedHistoryId(null)
+    }
+
+    const handleJumpToOperation = React.useMemo(() => {
+        if (!onSelectOperation) {
+            return undefined
+        }
+        return (operationId: string | null, operationIndex?: number | null) => {
+            if (typeof operationIndex === 'number' && operationIndex >= 0) {
+                onSelectOperation(operationIndex)
+                return
+            }
+            if (operationId && operations) {
+                const matchedIndex = operations.findIndex(op => op.operationId === operationId)
+                if (matchedIndex >= 0) {
+                    onSelectOperation(matchedIndex)
+                }
+            }
+        }
+    }, [onSelectOperation, operations])
 
     const renderActionOrResult = () => (
         <>
@@ -182,6 +381,20 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
                     >
                         <PlayIcon/>
                         <span>Re-test with changes</span>
+                    </button>
+                </div>
+            )}
+
+            {status === 'done' && hasStaleResult && (
+                <div className='fem-stale-banner' role='status'>
+                    <span>Viewing a saved run from an earlier brick layout.</span>
+                    <button
+                        type='button'
+                        className='button fill blue fem-retest-btn'
+                        onClick={startSimulation}
+                    >
+                        <PlayIcon/>
+                        <span>Re-run on current build</span>
                     </button>
                 </div>
             )}
@@ -368,6 +581,67 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
                                 <span>{overlayVisible ? 'Hide Colors' : 'Show Colors'}</span>
                             </button>
                         </div>
+
+                        {status === 'done' && result && feedback && modelSimulations && canCreateSimulation !== false && (
+                            <div className='fem-save-box'>
+                                {lastSavedItem ? (
+                                    <div className='fem-save-saved-row'>
+                                        <span className='fem-save-chip'>
+                                            {lastSavedItem.source === 'draft' ? 'Saved as local draft' : 'Saved to History'}
+                                        </span>
+                                        <button
+                                            type='button'
+                                            className='button stroke blue fem-save-view-btn'
+                                            onClick={() => {
+                                                setSelectedHistoryId(lastSavedItem.id)
+                                                setActiveSubTab('history')
+                                            }}
+                                        >
+                                            <span>View</span>
+                                        </button>
+                                    </div>
+                                ) : (
+                                    <>
+                                        <div className='fem-save-row'>
+                                            <input
+                                                type='text'
+                                                className='fem-save-input'
+                                                maxLength={200}
+                                                placeholder={defaultSaveTitle || 'Optional run title…'}
+                                                aria-label='Simulation title'
+                                                value={saveTitle}
+                                                disabled={modelSimulations.isSaving}
+                                                onChange={event => {
+                                                    modelSimulations.clearErrors()
+                                                    setSaveTitle(event.currentTarget.value)
+                                                }}
+                                            />
+                                            <button
+                                                type='button'
+                                                className='button fill blue fem-save-btn'
+                                                disabled={modelSimulations.isSaving}
+                                                onClick={() => { void handleSaveRun() }}
+                                            >
+                                                <SaveIcon/>
+                                                <span>{modelSimulations.isSaving ? 'Saving…' : 'Save to History'}</span>
+                                            </button>
+                                        </div>
+                                        {!modelSimulations.canSaveToCloudNow && (
+                                            <p className='fem-save-note'>
+                                                {hasUnsavedChanges || !versionId || versionId === 'new'
+                                                    ? 'Saves as a local draft until you save a version snapshot.'
+                                                    : 'Saves as a local draft for this session.'}
+                                            </p>
+                                        )}
+                                        {modelSimulations.saveError && (
+                                            <div className='fem-save-error' role='alert'>
+                                                {modelSimulations.saveError}
+                                            </div>
+                                        )}
+                                    </>
+                                )}
+                            </div>
+                        )}
 
                         <div className='fem-verdict-footer'>
                             <button
@@ -613,7 +887,51 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
                 className='fem-subpanel'
             >
                 <div className='fem-panel-body'>
-                    {historyContent ?? (
+                    {historyContent ?? (modelSimulations ? (
+                        selectedHistoryItem ? (
+                            <SimulationDetailView
+                                item={selectedHistoryItem}
+                                versions={versions}
+                                currentVersionId={versionId ?? 'new'}
+                                currentModelSignature={modelSignature}
+                                currentPartCount={partCount}
+                                operations={operations}
+                                effectiveOperationIndex={effectiveOperationIndex}
+                                selectedPartIds={selectedPartIds}
+                                partLabels={descriptorById}
+                                canCreateSimulation={canCreateSimulation}
+                                canComment={canComment}
+                                canModerateComments={canModerateComments}
+                                currentUserId={currentUserId}
+                                isLoadingArtifact={modelSimulations.loadingArtifactId === selectedHistoryItem.id}
+                                artifactError={modelSimulations.artifactError}
+                                onBack={() => {
+                                    modelSimulations.clearErrors()
+                                    setSelectedHistoryId(null)
+                                }}
+                                onApplyOverlay={handleApplyOverlay}
+                                onRerun={handleRerunFromHistory}
+                                onDelete={handleDeleteFromHistory}
+                                onSelectPartById={onSelectPartById}
+                                onHoverPartId={setHoveredPartId}
+                                onJumpToOperation={handleJumpToOperation}
+                                onOpenSnapshot={onOpenSnapshot}
+                            />
+                        ) : (
+                            <SimulationHistoryList
+                                simulations={modelSimulations.simulations}
+                                versions={versions}
+                                currentVersionId={versionId ?? 'new'}
+                                currentModelSignature={modelSignature}
+                                selectedSimulationId={selectedHistoryId}
+                                onSelectSimulation={item => {
+                                    modelSimulations.clearErrors()
+                                    setSelectedHistoryId(item.id)
+                                }}
+                                onGoToNewRun={() => setActiveSubTab('new')}
+                            />
+                        )
+                    ) : (
                         <SignatureSidebarEmpty
                             className='fem-history-empty'
                             icon={<StabilityTestIcon/>}
@@ -630,7 +948,7 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
                                 </button>
                             }
                         />
-                    )}
+                    ))}
                 </div>
             </SignatureTabPanel>
         </div>
@@ -638,17 +956,31 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
 }
 
 export function buildFemEditorSlotBundle(
-    bridge: EditorSlotBridge,
-    simulation: UseFemSimulationResult
+    bridge: FemEditorSlotBridge,
+    simulation: UseFemSimulationResult,
+    modelSimulations?: UseModelSimulationsResult
 ): EditorSlotBundle {
     const statusLevel = simulation.status === 'done' && simulation.feedback
         ? simulation.feedback.level
         : undefined
     const selectedIds = simulation.resolveObjectPartIds(bridge.selection.parts)
     const isSelectionPinned = selectedIds.length > 0 && simulation.areObjectsFixed(bridge.selection.parts)
-    const hoveredPaths = simulation.hoveredPartId
-        ? collectObjectPathsByIds(bridge.model, [simulation.hoveredPartId])
-        : undefined
+
+    let hoveredPaths: string[] | undefined
+    if (simulation.hoveredPartId && bridge.model) {
+        const directPaths = collectObjectPathsByIds(bridge.model, [simulation.hoveredPartId])
+        if (directPaths.length > 0) {
+            hoveredPaths = directPaths
+        } else {
+            const stripped = simulation.hoveredPartId.split('#')[0]
+            const leafCandidate = stripped.includes('/') ? stripped.split('/').pop() || stripped : stripped
+            const fallbackIds = Array.from(new Set([stripped, leafCandidate].filter(Boolean)))
+            const fallbackPaths = fallbackIds.length > 0
+                ? collectObjectPathsByIds(bridge.model, fallbackIds)
+                : []
+            hoveredPaths = fallbackPaths.length > 0 ? fallbackPaths : undefined
+        }
+    }
 
     return {
         extraHistoryTabs: [
@@ -662,6 +994,20 @@ export function buildFemEditorSlotBundle(
                         simulation={simulation}
                         selectedObjects={bridge.selection.parts}
                         onSelectPartById={bridge.selectPartById}
+                        productId={bridge.productId}
+                        versionId={bridge.versionId}
+                        versions={bridge.versions}
+                        operations={bridge.operations}
+                        effectiveOperationIndex={bridge.effectiveOperationIndex}
+                        hasUnsavedChanges={bridge.hasUnsavedChanges}
+                        canCreateSimulation={bridge.canCreateSimulation}
+                        canComment={bridge.canComment}
+                        canModerateComments={bridge.canModerateComments}
+                        currentUserId={bridge.currentUserId}
+                        onSelectOperation={bridge.onSelectOperation}
+                        onOpenSnapshot={bridge.onOpenSnapshot}
+                        modelSimulations={modelSimulations}
+                        historyCount={modelSimulations?.simulations.length ?? 0}
                     />
                 )
             }

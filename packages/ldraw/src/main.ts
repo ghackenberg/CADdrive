@@ -22,6 +22,33 @@ interface LDrawLoaderParseable {
     computeBuildingSteps?: (group: Group) => void
 }
 
+interface SerializedEuler {
+    x?: number
+    y?: number
+    z?: number
+    order?: EulerOrder
+    _x?: number
+    _y?: number
+    _z?: number
+    _order?: EulerOrder
+}
+
+function parseSerializedEuler(rot: SerializedEuler | unknown[] | null | undefined): Euler {
+    if (Array.isArray(rot)) {
+        const order = typeof rot[3] === 'string' ? rot[3] as EulerOrder : undefined
+        return new Euler(Number(rot[0] ?? 0), Number(rot[1] ?? 0), Number(rot[2] ?? 0), order)
+    }
+    if (rot && typeof rot === 'object') {
+        return new Euler(
+            Number(rot.x ?? rot._x ?? 0),
+            Number(rot.y ?? rot._y ?? 0),
+            Number(rot.z ?? rot._z ?? 0),
+            rot.order ?? rot._order
+        )
+    }
+    return new Euler()
+}
+
 interface SerializedOperation {
     type: string
     operationId: string
@@ -32,7 +59,7 @@ interface SerializedOperation {
     part?: string[]
     color?: string[]
     position?: { x: number, y: number, z: number }[]
-    rotation?: { x: number, y: number, z: number, order?: EulerOrder }[] | number
+    rotation?: (SerializedEuler | unknown[])[] | number
     after?: string[]
     before?: string[]
     movement?: { x: number, y: number, z: number }
@@ -951,7 +978,7 @@ export async function parseCustomLDrawDelta(data: string): Promise<AbstractOpera
                     obj.part || [],
                     obj.color || [],
                     (obj.position || []).map(pos => new Vector3(pos.x, pos.y, pos.z)),
-                    (Array.isArray(obj.rotation) ? obj.rotation : []).map(rot => new Euler(rot.x, rot.y, rot.z, rot.order)),
+                    (Array.isArray(obj.rotation) ? obj.rotation : []).map(rot => parseSerializedEuler(rot)),
                     obj.parentIds
                 )
             case "select":
@@ -986,7 +1013,7 @@ export async function parseCustomLDrawDelta(data: string): Promise<AbstractOpera
                     obj.part || [],
                     obj.color || [],
                     (obj.position || []).map(pos => new Vector3(pos.x, pos.y, pos.z)),
-                    (Array.isArray(obj.rotation) ? obj.rotation : []).map(rot => new Euler(rot.x, rot.y, rot.z, rot.order)),
+                    (Array.isArray(obj.rotation) ? obj.rotation : []).map(rot => parseSerializedEuler(rot)),
                     obj.snapshots,
                     obj.parentIds
                 )

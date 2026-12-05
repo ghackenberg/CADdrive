@@ -1,7 +1,7 @@
 import * as assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { Box3, BoxGeometry, BoxHelper, BufferGeometry, Euler, GridHelper, Group, LineBasicMaterial, LineSegments, Material, Mesh, MeshStandardMaterial, Quaternion, ShaderMaterial, Vector3 } from 'three'
+import { Box3, BoxGeometry, BoxHelper, BufferGeometry, Euler, GridHelper, Group, LineBasicMaterial, LineSegments, Material, Matrix4, Mesh, MeshStandardMaterial, Quaternion, ShaderMaterial, Vector3 } from 'three'
 import type { LDrawLoader } from 'three/examples/jsm/loaders/LDrawLoader'
 
 import {
@@ -21,8 +21,10 @@ import {
     CustomLDrawDocument,
     CustomLDrawModelPart,
     DeleteOperation,
+    deleteUvrFeatureNode,
     deriveUvrVariant,
     disposeObjectResources,
+    ensureUvrPartModuleForFeature,
     evaluateBooleanExpression,
     exportUvrToUvl,
     finalizeMergedOperations,
@@ -49,7 +51,10 @@ import {
     Parser,
     parseUvrModel,
     parseUvrSubmodelName,
+    renameUvrSubmodel,
     renderPreparation,
+    reparentPartsInDocument,
+    reparentUvrFeatureNode,
     resolveMergeConflict,
     RotateOperation,
     selectbyId,
@@ -62,6 +67,7 @@ import {
     updateBox,
     updateGrid,
     updateUvrFeatureConstraints,
+    updateUvrFeatureMetadata,
     upsertUvrConfiguration,
     upsertUvrGlobalConstraint,
     validateBooleanExpression,
@@ -1274,4 +1280,471 @@ test('instantiateWrappedPart preserves shared resources and ORIGINAL_MATERIALS a
     assert.equal(meshGeoDisposed, 0)
     assert.equal(missingMatDisposed, 0)
     assert.equal(directMatDisposed, 0)
+})
+
+test('renameUvrSubmodel propagates feature renames across ct_*, REQ/EXCL, and ft_cst_* with token safety and collision guards', () => {
+    const idOrientation = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+    const doc: CustomLDrawDocument = {
+        version: 2,
+        rootName: 'token-safety.ldr',
+        parts: [
+            { id: 'r-ct', name: 'ct_base (ft_c_frame + ft_c_cover).ldr', submodel: 'ct_base (ft_c_frame + ft_c_cover).ldr', color: '16', position: { x: 0, y: 0, z: 0 }, orientation: [...idOrientation] },
+            { id: 'r-f1', name: 'ft_c_frame.ldr', submodel: 'ft_c_frame.ldr', color: '16', position: { x: 0, y: 0, z: 0 }, orientation: [...idOrientation] },
+            { id: 'r-f2', name: 'ft_c_frame_large.ldr', submodel: 'ft_c_frame_large.ldr', color: '16', position: { x: 0, y: 0, z: 0 }, orientation: [...idOrientation] },
+            { id: 'r-cov', name: 'ft_c_cover (REQ: ft_c_frame).ldr', submodel: 'ft_c_cover (REQ: ft_c_frame).ldr', color: '16', position: { x: 0, y: 0, z: 0 }, orientation: [...idOrientation] },
+            { id: 'r-alt', name: 'ft_c_alt (EXCL: ft_c_frame).ldr', submodel: 'ft_c_alt (EXCL: ft_c_frame).ldr', color: '16', position: { x: 0, y: 0, z: 0 }, orientation: [...idOrientation] },
+            { id: 'r-cst', name: 'ft_cst_clearance(!(ft_c_frame & ft_c_frame_large) & ft_c_frame).ldr', submodel: 'ft_cst_clearance(!(ft_c_frame & ft_c_frame_large) & ft_c_frame).ldr', color: '16', position: { x: 0, y: 0, z: 0 }, orientation: [...idOrientation] }
+        ],
+        submodels: [
+            { name: 'ct_base (ft_c_frame + ft_c_cover).ldr', parts: [] },
+            {
+                name: 'ft_c_frame.ldr',
+                parts: [{ id: 'ref-pt', name: 'pt_arm.ldr', submodel: 'pt_arm.ldr', color: '16', position: { x: 0, y: 0, z: 0 }, orientation: [...idOrientation] }]
+            },
+            { name: 'ft_c_frame_large.ldr', parts: [] },
+            { name: 'ft_c_cover (REQ: ft_c_frame).ldr', parts: [] },
+            { name: 'ft_c_alt (EXCL: ft_c_frame).ldr', parts: [] },
+            { name: 'ft_cst_clearance(!(ft_c_frame & ft_c_frame_large) & ft_c_frame).ldr', parts: [] },
+            { name: 'pt_arm.ldr', parts: [{ id: 'b1', name: '3001.dat', color: '4', position: { x: 0, y: 0, z: 0 }, orientation: [...idOrientation] }] }
+        ]
+    }
+
+    const renamed = renameUvrSubmodel(doc, 'ft_c_frame.ldr', 'chassis')
+    // Original doc remains untouched
+    assert.ok(doc.submodels.some(s => s.name === 'ft_c_frame.ldr'))
+
+    assert.ok(renamed.submodels.some(s => s.name === 'ft_c_chassis.ldr'))
+    assert.ok(renamed.submodels.some(s => s.name === 'ft_c_frame_large.ldr'))
+    assert.ok(renamed.parts.some(p => p.submodel === 'ft_c_chassis.ldr'))
+    assert.ok(renamed.submodels.some(s => s.name === 'ct_base (ft_c_chassis + ft_c_cover).ldr'))
+    assert.ok(renamed.submodels.some(s => s.name === 'ft_c_cover (REQ: ft_c_chassis).ldr'))
+    assert.ok(renamed.submodels.some(s => s.name === 'ft_c_alt (EXCL: ft_c_chassis).ldr'))
+    assert.ok(
+        renamed.submodels.some(s => s.name === 'ft_cst_clearance(!(ft_c_chassis & ft_c_frame_large) & ft_c_chassis).ldr'),
+        'token-safe replacement must preserve ft_c_frame_large while updating ft_c_frame'
+    )
+
+    // Collision guard appends _2 when renaming another feature to the same label
+    const collided = renameUvrSubmodel(renamed, 'ft_c_frame_large.ldr', 'chassis')
+    assert.ok(collided.submodels.some(s => s.name === 'ft_c_chassis_2.ldr'))
+
+    // Part module & configuration & constraint tier renames
+    const ptRenamed = renameUvrSubmodel(collided, 'pt_arm.ldr', 'wing_arm')
+    const chassisSub = ptRenamed.submodels.find(s => s.name === 'ft_c_chassis.ldr')
+    assert.equal(chassisSub?.parts[0]?.submodel, 'pt_wing_arm.ldr')
+
+    const uvr = parseUvrModel(ptRenamed)
+    assert.equal(uvr.isUvrModel, true)
+    assert.equal(validateUvrSelection(uvr, 'ct_base').valid, true)
+})
+
+test('updateUvrFeatureMetadata updates presence, nature, groupLogic (concrete forces none), and propagates references', () => {
+    const idOrientation = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+    const doc: CustomLDrawDocument = {
+        version: 2,
+        rootName: 'meta-update.ldr',
+        parts: [
+            { id: 'r1', name: 'ct_kit (ft_oa_xor_sensor + ft_c_addon).ldr', submodel: 'ct_kit (ft_oa_xor_sensor + ft_c_addon).ldr', color: '16', position: { x: 0, y: 0, z: 0 }, orientation: [...idOrientation] },
+            { id: 'r2', name: 'ft_oa_xor_sensor.ldr', submodel: 'ft_oa_xor_sensor.ldr', color: '16', position: { x: 0, y: 0, z: 0 }, orientation: [...idOrientation] },
+            { id: 'r3', name: 'ft_c_addon (REQ: ft_oa_xor_sensor).ldr', submodel: 'ft_c_addon (REQ: ft_oa_xor_sensor).ldr', color: '16', position: { x: 0, y: 0, z: 0 }, orientation: [...idOrientation] },
+            { id: 'r4', name: 'ft_cst_rule(ft_oa_xor_sensor -> ft_c_addon).ldr', submodel: 'ft_cst_rule(ft_oa_xor_sensor -> ft_c_addon).ldr', color: '16', position: { x: 0, y: 0, z: 0 }, orientation: [...idOrientation] }
+        ],
+        submodels: [
+            { name: 'ct_kit (ft_oa_xor_sensor + ft_c_addon).ldr', parts: [] },
+            { name: 'ft_oa_xor_sensor.ldr', parts: [] },
+            { name: 'ft_c_addon (REQ: ft_oa_xor_sensor).ldr', parts: [] },
+            { name: 'ft_cst_rule(ft_oa_xor_sensor -> ft_c_addon).ldr', parts: [] }
+        ]
+    }
+
+    const updatedGroup = updateUvrFeatureMetadata(doc, 'ft_oa_xor_sensor', { groupLogic: 'or' })
+    assert.ok(updatedGroup.submodels.some(s => s.name === 'ft_oa_or_sensor.ldr'))
+
+    const updatedConcrete = updateUvrFeatureMetadata(updatedGroup, 'ft_oa_or_sensor', {
+        presence: 'mandatory',
+        nature: 'concrete',
+        groupLogic: 'xor',
+        desc: 'lidar'
+    })
+    assert.ok(updatedConcrete.submodels.some(s => s.name === 'ft_mc_lidar.ldr'))
+    assert.ok(updatedConcrete.submodels.some(s => s.name === 'ct_kit (ft_mc_lidar + ft_c_addon).ldr'))
+    assert.ok(updatedConcrete.submodels.some(s => s.name === 'ft_c_addon (REQ: ft_mc_lidar).ldr'))
+    assert.ok(updatedConcrete.submodels.some(s => s.name === 'ft_cst_rule(ft_mc_lidar -> ft_c_addon).ldr'))
+
+    const uvr = parseUvrModel(updatedConcrete)
+    assert.equal(uvr.features['ft_mc_lidar']?.presence, 'mandatory')
+    assert.equal(uvr.features['ft_mc_lidar']?.nature, 'concrete')
+    assert.equal(uvr.features['ft_mc_lidar']?.groupLogic, 'none')
+})
+
+test('reparentUvrFeatureNode moves features between parents/root and prevents direct and transitive cycles', () => {
+    const idOrientation = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+    const doc: CustomLDrawDocument = {
+        version: 2,
+        rootName: 'reparent-tree.ldr',
+        parts: [
+            { id: 'r-grp', name: 'ft_ma_xor_root_group.ldr', submodel: 'ft_ma_xor_root_group.ldr', color: '16', position: { x: 0, y: 0, z: 0 }, orientation: [...idOrientation] },
+            { id: 'r-other', name: 'ft_mc_other.ldr', submodel: 'ft_mc_other.ldr', color: '16', position: { x: 0, y: 0, z: 0 }, orientation: [...idOrientation] }
+        ],
+        submodels: [
+            {
+                name: 'ft_ma_xor_root_group.ldr',
+                parts: [
+                    { id: 'ref-child', name: 'ft_oa_or_child_group.ldr', submodel: 'ft_oa_or_child_group.ldr', color: '16', position: { x: 0, y: 0, z: 0 }, orientation: [...idOrientation] }
+                ]
+            },
+            {
+                name: 'ft_oa_or_child_group.ldr',
+                parts: [
+                    { id: 'ref-leaf-1', name: 'ft_oc_leaf.ldr', submodel: 'ft_oc_leaf.ldr', color: '4', position: { x: 10, y: 20, z: 30 }, orientation: [...idOrientation] }
+                ]
+            },
+            { name: 'ft_oc_leaf.ldr', parts: [] },
+            { name: 'ft_mc_other.ldr', parts: [] }
+        ]
+    }
+
+    // Direct self-cycle is ignored
+    const selfBlocked = reparentUvrFeatureNode(doc, 'ft_ma_xor_root_group', 'ft_ma_xor_root_group')
+    assert.equal(selfBlocked.submodels.find(s => s.name === 'ft_ma_xor_root_group.ldr')?.parts.some(p => p.submodel === 'ft_ma_xor_root_group.ldr'), false)
+
+    // Transitive cycle (root_group -> leaf, where root_group -> child_group -> leaf) is blocked
+    const transitiveBlocked = reparentUvrFeatureNode(doc, 'ft_ma_xor_root_group', 'ft_oc_leaf')
+    assert.ok(transitiveBlocked.parts.some(p => p.submodel === 'ft_ma_xor_root_group.ldr'))
+    assert.equal(transitiveBlocked.submodels.find(s => s.name === 'ft_oc_leaf.ldr')?.parts.length, 0)
+
+    // Valid reparent to another feature preserves original reference metadata
+    const movedToOther = reparentUvrFeatureNode(doc, 'ft_oc_leaf', 'ft_mc_other')
+    assert.equal(movedToOther.submodels.find(s => s.name === 'ft_oa_or_child_group.ldr')?.parts.length, 0)
+    const movedRef = movedToOther.submodels.find(s => s.name === 'ft_mc_other.ldr')?.parts[0]
+    assert.equal(movedRef?.id, 'ref-leaf-1')
+    assert.deepEqual(movedRef?.position, { x: 10, y: 20, z: 30 })
+
+    // Move to root (null)
+    const movedToRoot = reparentUvrFeatureNode(movedToOther, 'ft_oc_leaf', null)
+    assert.equal(movedToRoot.submodels.find(s => s.name === 'ft_mc_other.ldr')?.parts.length, 0)
+    assert.ok(movedToRoot.parts.some(p => p.submodel === 'ft_oc_leaf.ldr' && p.id === 'ref-leaf-1'))
+})
+
+test('deleteUvrFeatureNode handles reparent-to-parent, move-to-root, cascade, shared pt_*, transform composition, and constraint cleanup', () => {
+    const idOrientation = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+    const rotY90 = [0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 0, 1]
+    const doc: CustomLDrawDocument = {
+        version: 2,
+        rootName: 'delete-feature.ldr',
+        parts: [
+            { id: 'c1', name: 'ct_build (ft_mc_base + ft_oc_bracket + ft_mc_other).ldr', submodel: 'ct_build (ft_mc_base + ft_oc_bracket + ft_mc_other).ldr', color: '16', position: { x: 0, y: 0, z: 0 }, orientation: [...idOrientation] },
+            { id: 'f-base', name: 'ft_mc_base.ldr', submodel: 'ft_mc_base.ldr', color: '16', position: { x: 10, y: 0, z: 0 }, orientation: [...idOrientation] },
+            { id: 'f-other', name: 'ft_mc_other (REQ: ft_oc_bracket, ft_mc_base) (EXCL: ft_oc_bracket).ldr', submodel: 'ft_mc_other (REQ: ft_oc_bracket, ft_mc_base) (EXCL: ft_oc_bracket).ldr', color: '16', position: { x: 0, y: 0, z: 0 }, orientation: [...idOrientation] },
+            { id: 'cst-del', name: 'ft_cst_bracket_rule(ft_oc_bracket -> ft_mc_base).ldr', submodel: 'ft_cst_bracket_rule(ft_oc_bracket -> ft_mc_base).ldr', color: '16', position: { x: 0, y: 0, z: 0 }, orientation: [...idOrientation] },
+            { id: 'cst-keep', name: 'ft_cst_base_rule(ft_mc_base -> ft_mc_other).ldr', submodel: 'ft_cst_base_rule(ft_mc_base -> ft_mc_other).ldr', color: '16', position: { x: 0, y: 0, z: 0 }, orientation: [...idOrientation] }
+        ],
+        submodels: [
+            { name: 'ct_build (ft_mc_base + ft_oc_bracket + ft_mc_other).ldr', parts: [] },
+            {
+                name: 'ft_mc_base.ldr',
+                parts: [
+                    { id: 'ref-bracket', name: 'ft_oc_bracket.ldr', submodel: 'ft_oc_bracket.ldr', color: '16', position: { x: 40, y: 0, z: 0 }, orientation: [...rotY90] }
+                ]
+            },
+            {
+                name: 'ft_oc_bracket.ldr',
+                parts: [
+                    { id: 'loose-brick', name: '3001.dat', color: '4', position: { x: 20, y: -8, z: 0 }, orientation: [...idOrientation] },
+                    { id: 'ref-unique-pt', name: 'pt_unique_cap.ldr', submodel: 'pt_unique_cap.ldr', color: '16', position: { x: 0, y: 0, z: 10 }, orientation: [...idOrientation] },
+                    { id: 'ref-shared-pt-1', name: 'pt_m2_screw.ldr', submodel: 'pt_m2_screw.ldr', color: '16', position: { x: 0, y: 0, z: 0 }, orientation: [...idOrientation] },
+                    { id: 'ref-grandchild', name: 'ft_oc_grandchild.ldr', submodel: 'ft_oc_grandchild.ldr', color: '16', position: { x: 0, y: -24, z: 0 }, orientation: [...idOrientation] }
+                ]
+            },
+            {
+                name: 'ft_oc_grandchild.ldr',
+                parts: [
+                    { id: 'ref-gc-pt', name: 'pt_gc_tip.ldr', submodel: 'pt_gc_tip.ldr', color: '16', position: { x: 0, y: 0, z: 0 }, orientation: [...idOrientation] }
+                ]
+            },
+            {
+                name: 'ft_mc_other (REQ: ft_oc_bracket, ft_mc_base) (EXCL: ft_oc_bracket).ldr',
+                parts: [
+                    { id: 'ref-shared-pt-2', name: 'pt_m2_screw.ldr', submodel: 'pt_m2_screw.ldr', color: '16', position: { x: 0, y: 0, z: 0 }, orientation: [...idOrientation] }
+                ]
+            },
+            { name: 'ft_cst_bracket_rule(ft_oc_bracket -> ft_mc_base).ldr', parts: [] },
+            { name: 'ft_cst_base_rule(ft_mc_base -> ft_mc_other).ldr', parts: [] },
+            { name: 'pt_unique_cap.ldr', parts: [{ id: 'cap-1', name: '3020.dat', color: '1', position: { x: 0, y: 0, z: 0 }, orientation: [...idOrientation] }] },
+            { name: 'pt_gc_tip.ldr', parts: [{ id: 'tip-1', name: '3070b.dat', color: '14', position: { x: 0, y: 0, z: 0 }, orientation: [...idOrientation] }] },
+            { name: 'pt_m2_screw.ldr', parts: [{ id: 'm2-head', name: '4073.dat', color: '71', position: { x: 0, y: 0, z: 0 }, orientation: [...idOrientation] }] }
+        ]
+    }
+
+    const beforeFlat = flattenCustomLDrawModel(doc)
+    const findLeaf = (parts: CustomLDrawModelPart[], leafId: string) => parts.find(p => p.id.endsWith(`/${leafId}`) || p.id === leafId)
+
+    // 1. reparent-to-parent + preserveBricks: true
+    const reparented = deleteUvrFeatureNode(doc, 'ft_oc_bracket', { childStrategy: 'reparent-to-parent', preserveBricks: true })
+    assert.equal(reparented.submodels.some(s => s.name === 'ft_oc_bracket.ldr'), false)
+    const baseSub = reparented.submodels.find(s => s.name === 'ft_mc_base.ldr')
+    assert.ok(baseSub)
+    assert.ok(baseSub.parts.some(p => p.id === 'loose-brick'))
+    assert.ok(baseSub.parts.some(p => p.submodel === 'pt_unique_cap.ldr'))
+    assert.ok(baseSub.parts.some(p => p.submodel === 'ft_oc_grandchild.ldr'))
+    // Shared pt_m2_screw.ldr stays intact via ft_mc_other and is not duplicated into base
+    assert.equal(baseSub.parts.some(p => p.submodel === 'pt_m2_screw.ldr'), false)
+    assert.ok(reparented.submodels.some(s => s.name === 'pt_m2_screw.ldr'))
+    // Transform composition keeps world coordinates identical
+    const afterReparentFlat = flattenCustomLDrawModel(reparented)
+    for (const leafId of ['loose-brick', 'cap-1', 'tip-1']) {
+        const prevLeaf = findLeaf(beforeFlat, leafId)
+        const nextLeaf = findLeaf(afterReparentFlat, leafId)
+        assert.ok(prevLeaf && nextLeaf, `missing leaf ${leafId}`)
+        assert.ok(Math.hypot(prevLeaf.position.x - nextLeaf.position.x, prevLeaf.position.y - nextLeaf.position.y, prevLeaf.position.z - nextLeaf.position.z) < 1e-5)
+    }
+    // ct_*, local REQ/EXCL, and ft_cst_* cleaned up
+    assert.ok(reparented.submodels.some(s => s.name === 'ct_build (ft_mc_base + ft_mc_other).ldr'))
+    assert.ok(reparented.submodels.some(s => s.name === 'ft_mc_other (REQ: ft_mc_base).ldr'))
+    assert.equal(reparented.submodels.some(s => s.name.startsWith('ft_cst_bracket_rule')), false)
+    assert.ok(reparented.submodels.some(s => s.name.startsWith('ft_cst_base_rule')))
+
+    // 2. move-to-root + preserveBricks: true
+    const movedToRoot = deleteUvrFeatureNode(doc, 'ft_oc_bracket', { childStrategy: 'move-to-root', preserveBricks: true })
+    assert.ok(movedToRoot.parts.some(p => p.id === 'loose-brick'))
+    assert.ok(movedToRoot.parts.some(p => p.submodel === 'pt_unique_cap.ldr'))
+    assert.ok(movedToRoot.parts.some(p => p.submodel === 'ft_oc_grandchild.ldr'))
+    const afterRootFlat = flattenCustomLDrawModel(movedToRoot)
+    const prevBrick = findLeaf(beforeFlat, 'loose-brick')
+    const rootBrick = findLeaf(afterRootFlat, 'loose-brick')
+    assert.ok(prevBrick && rootBrick)
+    assert.ok(Math.hypot(prevBrick.position.x - rootBrick.position.x, prevBrick.position.y - rootBrick.position.y, prevBrick.position.z - rootBrick.position.z) < 1e-5)
+
+    // 3. cascade + preserveBricks: false prunes grandchild & unshared pt_*, keeps shared pt_m2_screw.ldr
+    const cascaded = deleteUvrFeatureNode(doc, 'ft_oc_bracket', { childStrategy: 'cascade', preserveBricks: false })
+    assert.equal(cascaded.submodels.some(s => s.name === 'ft_oc_bracket.ldr'), false)
+    assert.equal(cascaded.submodels.some(s => s.name === 'ft_oc_grandchild.ldr'), false)
+    assert.equal(cascaded.submodels.some(s => s.name === 'pt_unique_cap.ldr'), false)
+    assert.equal(cascaded.submodels.some(s => s.name === 'pt_gc_tip.ldr'), false)
+    assert.ok(cascaded.submodels.some(s => s.name === 'pt_m2_screw.ldr'))
+})
+
+test('reparentPartsInDocument preserves flattened world transforms, skips same-container no-ops, and guards submodel cycles', () => {
+    const idOrientation = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+    const rotY90 = [0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 0, 1]
+    const rotX90 = [1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1]
+    const c45 = Math.SQRT1_2
+    const rotY45 = [c45, 0, c45, 0, 0, 1, 0, 0, -c45, 0, c45, 0, 0, 0, 0, 1]
+
+    const doc: CustomLDrawDocument = {
+        version: 2,
+        rootName: 'reparent-parts.ldr',
+        parts: [
+            { id: 'asm-a', name: 'sub_a.ldr', submodel: 'sub_a.ldr', color: '16', position: { x: 40, y: -8, z: 20 }, orientation: [...rotY90] },
+            { id: 'asm-b', name: 'sub_b.ldr', submodel: 'sub_b.ldr', color: '16', position: { x: -20, y: 16, z: 10 }, orientation: [...rotX90] },
+            { id: 'root-brick', name: '3001.dat', color: '4', position: { x: 15, y: -24, z: 5 }, orientation: [...rotY45] }
+        ],
+        submodels: [
+            {
+                name: 'sub_a.ldr',
+                parts: [
+                    { id: 'brick-a1', name: '3020.dat', color: '14', position: { x: 10, y: 4, z: -5 }, orientation: [...rotY45] },
+                    { id: 'ref-c', name: 'sub_c.ldr', submodel: 'sub_c.ldr', color: '16', position: { x: 0, y: 0, z: 0 }, orientation: [...idOrientation] }
+                ]
+            },
+            {
+                name: 'sub_b.ldr',
+                parts: [
+                    { id: 'brick-b1', name: '3005.dat', color: '1', position: { x: 12, y: -8, z: 3 }, orientation: [...idOrientation] }
+                ]
+            },
+            {
+                name: 'sub_c.ldr',
+                parts: [
+                    { id: 'brick-c1', name: '3004.dat', color: '2', position: { x: 5, y: 0, z: 0 }, orientation: [...idOrientation] }
+                ]
+            }
+        ]
+    }
+
+    const flatBefore = flattenCustomLDrawModel(doc)
+    const findLeaf = (parts: CustomLDrawModelPart[], leafId: string) => parts.find(p => p.id === leafId || p.id.endsWith(`/${leafId}`))
+
+    // Move brick-a1 (from rotated sub_a) and root-brick (from root) into rotated sub_b
+    const movedIntoB = reparentPartsInDocument(doc, ['brick-a1', 'root-brick'], 'sub_b.ldr')
+    const subB = movedIntoB.submodels.find(s => s.name === 'sub_b.ldr')
+    assert.ok(subB?.parts.some(p => p.id === 'brick-a1'))
+    assert.ok(subB?.parts.some(p => p.id === 'root-brick'))
+    assert.equal(movedIntoB.parts.some(p => p.id === 'root-brick'), false)
+    assert.equal(movedIntoB.submodels.find(s => s.name === 'sub_a.ldr')?.parts.some(p => p.id === 'brick-a1'), false)
+
+    const flatAfterMove = flattenCustomLDrawModel(movedIntoB)
+    for (const leafId of ['brick-a1', 'root-brick']) {
+        const before = findLeaf(flatBefore, leafId)
+        const after = findLeaf(flatAfterMove, leafId)
+        assert.ok(before && after)
+        assert.ok(Math.hypot(before.position.x - after.position.x, before.position.y - after.position.y, before.position.z - after.position.z) < 1e-5)
+        for (let i = 0; i < 16; i++) {
+            assert.ok(Math.abs((before.orientation[i] ?? 0) - (after.orientation[i] ?? 0)) < 1e-5)
+        }
+    }
+
+    // Move brick-a1 back to root (null) and verify world transform invariance again
+    const movedToRoot = reparentPartsInDocument(movedIntoB, ['brick-a1'], null)
+    const flatAfterRoot = flattenCustomLDrawModel(movedToRoot)
+    const beforeA1 = findLeaf(flatBefore, 'brick-a1')
+    const rootA1 = findLeaf(flatAfterRoot, 'brick-a1')
+    assert.ok(beforeA1 && rootA1)
+    assert.ok(Math.hypot(beforeA1.position.x - rootA1.position.x, beforeA1.position.y - rootA1.position.y, beforeA1.position.z - rootA1.position.z) < 1e-5)
+    for (let i = 0; i < 16; i++) {
+        assert.ok(Math.abs((beforeA1.orientation[i] ?? 0) - (rootA1.orientation[i] ?? 0)) < 1e-5)
+    }
+
+    // Same-container no-op leaves part untouched
+    const sameContainer = reparentPartsInDocument(doc, ['brick-b1'], 'sub_b.ldr')
+    assert.deepEqual(
+        sameContainer.submodels.find(s => s.name === 'sub_b.ldr')?.parts,
+        doc.submodels.find(s => s.name === 'sub_b.ldr')?.parts
+    )
+
+    // Submodel cycle protection: cannot move asm-a (sub_a.ldr) into itself or descendant sub_c.ldr
+    const selfCycle = reparentPartsInDocument(doc, ['asm-a'], 'sub_a.ldr')
+    assert.ok(selfCycle.parts.some(p => p.id === 'asm-a'))
+    assert.equal(selfCycle.submodels.find(s => s.name === 'sub_a.ldr')?.parts.some(p => p.id === 'asm-a'), false)
+
+    const descCycle = reparentPartsInDocument(doc, ['asm-a'], 'sub_c.ldr')
+    assert.ok(descCycle.parts.some(p => p.id === 'asm-a'))
+    assert.equal(descCycle.submodels.find(s => s.name === 'sub_c.ldr')?.parts.some(p => p.id === 'asm-a'), false)
+})
+
+test('ensureUvrPartModuleForFeature reuses existing pt_*, handles _2 collisions, and attaches preferredModuleName while pruning root proxy', () => {
+    const idOrientation = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+    const doc: CustomLDrawDocument = {
+        version: 2,
+        rootName: 'ensure-pt.ldr',
+        parts: [
+            { id: 'r-fc', name: 'ft_mc_flight_controller.ldr', submodel: 'ft_mc_flight_controller.ldr', color: '16', position: { x: 0, y: 0, z: 0 }, orientation: [...idOrientation] },
+            { id: 'r-empty', name: 'ft_oc_empty_slot.ldr', submodel: 'ft_oc_empty_slot.ldr', color: '16', position: { x: 0, y: 0, z: 0 }, orientation: [...idOrientation] },
+            { id: 'r-sensor', name: 'ft_oc_sensor.ldr', submodel: 'ft_oc_sensor.ldr', color: '16', position: { x: 0, y: 0, z: 0 }, orientation: [...idOrientation] },
+            { id: 'loose-tray', name: 'pt_custom_tray.ldr', submodel: 'pt_custom_tray.ldr', color: '16', position: { x: 0, y: 0, z: 0 }, orientation: [...idOrientation] }
+        ],
+        submodels: [
+            {
+                name: 'ft_mc_flight_controller.ldr',
+                parts: [{ id: 'ref-fc', name: 'pt_fc_board.ldr', submodel: 'pt_fc_board.ldr', color: '16', position: { x: 0, y: 0, z: 0 }, orientation: [...idOrientation] }]
+            },
+            { name: 'pt_fc_board.ldr', parts: [] },
+            { name: 'ft_oc_empty_slot.ldr', parts: [] },
+            { name: 'ft_oc_sensor.ldr', parts: [] },
+            { name: 'pt_sensor.ldr', parts: [] },
+            { name: 'pt_custom_tray.ldr', parts: [{ id: 'tray-1', name: '3020.dat', color: '72', position: { x: 0, y: 0, z: 0 }, orientation: [...idOrientation] }] }
+        ]
+    }
+
+    // 1. Existing pt_* inside feature -> created: false
+    const existing = ensureUvrPartModuleForFeature(doc, 'ft_mc_flight_controller')
+    assert.equal(existing.created, false)
+    assert.equal(existing.moduleSubmodelName, 'pt_fc_board.ldr')
+
+    // 2. Missing pt_* -> created: true
+    const createdFresh = ensureUvrPartModuleForFeature(doc, 'ft_oc_empty_slot', undefined, () => 'new-pt-id')
+    assert.equal(createdFresh.created, true)
+    assert.equal(createdFresh.moduleSubmodelName, 'pt_empty_slot.ldr')
+    assert.ok(createdFresh.document.submodels.some(s => s.name === 'pt_empty_slot.ldr'))
+    assert.ok(createdFresh.document.submodels.find(s => s.name === 'ft_oc_empty_slot.ldr')?.parts.some(p => p.submodel === 'pt_empty_slot.ldr' && p.id === 'new-pt-id'))
+
+    // 3. Collision with existing unrelated pt_sensor.ldr -> _2 suffix
+    const collided = ensureUvrPartModuleForFeature(doc, 'ft_oc_sensor')
+    assert.equal(collided.created, true)
+    assert.equal(collided.moduleSubmodelName, 'pt_sensor_2.ldr')
+    assert.ok(collided.document.submodels.some(s => s.name === 'pt_sensor_2.ldr'))
+
+    // 4. preferredModuleName reuses existing pt_custom_tray.ldr, removes loose root proxy, and links into feature
+    const preferred = ensureUvrPartModuleForFeature(doc, 'ft_oc_empty_slot', 'custom_tray', () => 'tray-ref')
+    assert.equal(preferred.created, true)
+    assert.equal(preferred.moduleSubmodelName, 'pt_custom_tray.ldr')
+    assert.equal(preferred.document.parts.some(p => p.submodel === 'pt_custom_tray.ldr'), false)
+    assert.ok(preferred.document.submodels.find(s => s.name === 'ft_oc_empty_slot.ldr')?.parts.some(p => p.submodel === 'pt_custom_tray.ldr' && p.id === 'tray-ref'))
+})
+
+test('InsertOperation inserts into rotated/translated submodel via parentIds and preserves parentIds across undo, delta serialization, and redo', async () => {
+    const { loader } = createRichMockLoader()
+    const model = createEditorTestScene()
+
+    const doc: CustomLDrawDocument = {
+        version: 2,
+        rootName: 'main.ldr',
+        parts: [
+            {
+                id: 'asm-1',
+                name: 'wing.ldr',
+                submodel: 'wing.ldr',
+                color: '16',
+                position: { x: 40, y: 0, z: 0 },
+                orientation: [0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 0, 1]
+            }
+        ],
+        submodels: [
+            {
+                name: 'wing.ldr',
+                parts: [
+                    {
+                        id: 'w-existing',
+                        name: '3020.dat',
+                        color: '14',
+                        position: { x: 0, y: 0, z: 0 },
+                        orientation: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+                    }
+                ]
+            }
+        ]
+    }
+    const loaded = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(doc))
+    for (const child of [...loaded.children]) {
+        model.add(child)
+    }
+
+    const asm1 = findEditableObjectById(model, 'asm-1')
+    assert.ok(asm1)
+
+    const localPos = new Vector3(20, -8, 10)
+    const localRot = new Euler(0, Math.PI / 4, 0)
+    const insertOp = new InsertOperation(
+        'ins-wing-1',
+        'u1',
+        '0.1.0',
+        100,
+        ['wing-new-1'],
+        ['3001.dat'],
+        ['4'],
+        [localPos],
+        [localRot],
+        ['asm-1']
+    )
+
+    await insertOp.redo(model, loader)
+    const inserted = findEditableObjectById(model, 'wing-new-1')
+    assert.ok(inserted)
+    assert.equal(inserted.parent?.userData['id'], 'asm-1')
+    assert.ok(inserted.position.distanceTo(localPos) < 1e-6)
+
+    model.updateMatrixWorld(true)
+    const expectedWorld = asm1.localToWorld(localPos.clone())
+    const actualWorld = inserted.getWorldPosition(new Vector3())
+    assert.ok(actualWorld.distanceTo(expectedWorld) < 1e-5)
+    // Verify world coordinates reflect asm-1's translation (40,0,0) and 90deg Y rotation on local (20,-8,10) -> (50,-8,-20)
+    const expectedMatrix = new Matrix4().makeTranslation(40, 0, 0).multiply(new Matrix4().makeRotationY(Math.PI / 2))
+    const checkWorld = localPos.clone().applyMatrix4(expectedMatrix)
+    assert.ok(actualWorld.distanceTo(checkWorld) < 1e-4)
+
+    await insertOp.undo(model)
+    assert.equal(findEditableObjectById(model, 'wing-new-1'), undefined)
+
+    // Serialize delta -> parseCustomLDrawDelta -> redo preserves parentIds and inserts back into asm-1
+    const serialized = JSON.stringify([insertOp])
+    const reparsedOps = await parseCustomLDrawDelta(serialized)
+    const reparsedInsert = reparsedOps[0] as InsertOperation
+    assert.deepEqual(reparsedInsert.parentIds, ['asm-1'])
+
+    await reparsedInsert.redo(model, loader)
+    const restored = findEditableObjectById(model, 'wing-new-1')
+    assert.ok(restored)
+    assert.equal(restored.parent?.userData['id'], 'asm-1')
+    assert.ok(restored.position.distanceTo(localPos) < 1e-6)
+    assert.ok(Math.abs(restored.rotation.y - Math.PI / 4) < 1e-6)
 })

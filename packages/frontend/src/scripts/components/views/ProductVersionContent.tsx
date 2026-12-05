@@ -5,7 +5,7 @@ import { NavLink } from 'react-router-dom'
 import { VersionRead } from 'productboard-common'
 
 import { formatDateHourMinute } from '../../functions/time'
-import { computeColor, computeTree } from '../../functions/tree'
+import { computeColor, computeTree, orderVersionsTopologicallyNewestFirst } from '../../functions/tree'
 import { useModalRoute } from '../../hooks/useModalRoute'
 import {
     DownloadIcon,
@@ -81,7 +81,7 @@ export function orderVersionsChronological(versions: VersionRead[]): VersionRead
 }
 
 export function orderVersionsNewestFirst(versions: VersionRead[]): VersionRead[] {
-    return orderVersionsChronological(versions).reverse()
+    return orderVersionsTopologicallyNewestFirst(versions)
 }
 
 export interface VersionUvrSummaryLike {
@@ -239,16 +239,18 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
         () => orderVersionsChronological(versions),
         [versions]
     )
-    const orderedVersions = useMemo(
-        () => [...chronologicalVersions].reverse(),
-        [chronologicalVersions]
-    )
-    const color = useMemo(
-        () => computeColor(chronologicalVersions),
-        [chronologicalVersions]
-    )
     const tree = useMemo(
         () => computeTree(chronologicalVersions),
+        [chronologicalVersions]
+    )
+    const orderedVersions = useMemo(() => {
+        const versionById = new Map(chronologicalVersions.map(v => [v.versionId, v]))
+        return tree
+            .map(row => versionById.get(row.versionId))
+            .filter((v): v is VersionRead => Boolean(v))
+    }, [chronologicalVersions, tree])
+    const color = useMemo(
+        () => computeColor(chronologicalVersions),
         [chronologicalVersions]
     )
 
@@ -388,13 +390,18 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
 
                             const prevTree = curVersIdx > 0 ? tree[curVersIdx - 1] : undefined
                             const curTree = tree[curVersIdx]
+                            const betweenEdges = prevTree?.betweenEdges ?? []
                             const betweenMaxLanes = prevTree && curTree
-                                ? Math.max(1 + prevTree.afterRest.length, curTree.before.length)
+                                ? Math.max(prevTree.lanes.length, curTree.lanes.length, 1)
                                 : 1
                             const betweenWidthEm = 1.5 + betweenMaxLanes * 1.5
                             const betweenViewBoxWidth = betweenWidthEm * 16
                             const betweenYStart = SVG_BLEED
                             const betweenYEnd = SVG_BLEED + SVG_CURVE_HEIGHT
+                            const curLaneCount = Math.max(curTree?.lanes.length ?? 1, 1)
+                            const treeWidthEm = 1.5 + curLaneCount * 1.5
+                            const nodeLane = curTree?.nodeLane ?? 0
+                            const nodeX = `${1.5 + nodeLane * 1.5}em`
 
                             return (
                                 <Fragment key={curVers.versionId}>
@@ -407,15 +414,13 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
                                                 preserveAspectRatio='none'
                                             >
                                                 <defs>
-                                                    {prevTree.afterFirst.map((prevVersId, prevVersIdx) => {
-                                                        const versionId = prevTree.versionId
-                                                        const id = `gradient-${curVersIdx}-${prevVersIdx}`
-                                                        const colorA = hsl(color[versionId])
-                                                        const colorB = hsl(color[prevVersId])
-                                                        return curTree.before.includes(prevVersId) && colorA !== colorB && (
+                                                    {betweenEdges.map((edge, edgeIdx) => {
+                                                        const colorA = hsl(color[edge.fromVersionId] ?? 240)
+                                                        const colorB = hsl(color[edge.toVersionId] ?? 240)
+                                                        return colorA !== colorB && (
                                                             <linearGradient
-                                                                key={prevVersId}
-                                                                id={id}
+                                                                key={edge.key}
+                                                                id={`gradient-${curVersIdx}-${edgeIdx}`}
                                                                 gradientUnits='userSpaceOnUse'
                                                                 x1='0'
                                                                 y1={betweenYStart}
@@ -428,27 +433,15 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
                                                         )
                                                     })}
                                                 </defs>
-                                                {prevTree.afterFirst.map((prevVersId, prevVersIdx) => {
-                                                    const targetIdx = curTree.before.indexOf(prevVersId)
-                                                    if (targetIdx < 0) {
-                                                        return false
-                                                    }
-                                                    const x1 = LANE_SPACING_PX
-                                                    const x3 = LANE_SPACING_PX + targetIdx * LANE_SPACING_PX
-                                                    const stroke = color[prevVersId] === color[prevTree.versionId]
-                                                        ? hsl(color[prevVersId])
-                                                        : `url(#gradient-${curVersIdx}-${prevVersIdx})`
-                                                    return renderBetweenSegment(prevVersId, x1, x3, stroke)
-                                                })}
-                                                {prevTree.afterRest.map((prevVersId, prevVersIdx) => {
-                                                    const targetIdx = curTree.before.indexOf(prevVersId)
-                                                    if (targetIdx < 0) {
-                                                        return false
-                                                    }
-                                                    const x1 = 48 + prevVersIdx * LANE_SPACING_PX
-                                                    const x3 = LANE_SPACING_PX + targetIdx * LANE_SPACING_PX
-                                                    const stroke = hsl(color[prevVersId])
-                                                    return renderBetweenSegment(prevVersId, x1, x3, stroke)
+                                                {betweenEdges.map((edge, edgeIdx) => {
+                                                    const x1 = LANE_SPACING_PX + edge.fromLane * LANE_SPACING_PX
+                                                    const x3 = LANE_SPACING_PX + edge.toLane * LANE_SPACING_PX
+                                                    const colorA = hsl(color[edge.fromVersionId] ?? 240)
+                                                    const colorB = hsl(color[edge.toVersionId] ?? 240)
+                                                    const stroke = colorA === colorB
+                                                        ? colorA
+                                                        : `url(#gradient-${curVersIdx}-${edgeIdx})`
+                                                    return renderBetweenSegment(edge.key, x1, x3, stroke)
                                                 })}
                                             </svg>
                                         </div>
@@ -475,24 +468,25 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
                                     >
                                         <div
                                             className='tree'
-                                            style={{ width: `${1.5 + (tree[curVersIdx]?.before.length || 1) * 1.5}em` }}
+                                            style={{ width: `${treeWidthEm}em` }}
                                         >
                                             <div>
                                                 {curTree ? (
-                                                    <svg width={`${1.5 + curTree.before.length * 1.5}em`} height='100%'>
-                                                        {[...Array(curTree.before.length).keys()].map(number => {
-                                                            const hasNoSuccessors = (number === 0 && (!prevTree || !(prevTree.afterFirst.includes(curVers.versionId) || prevTree.afterRest.includes(curVers.versionId))))
-                                                            const hasNoPredecessors = (number === 0 && curTree.afterFirst.length === 0)
-                                                            const x = `${1.5 + number * 1.5}em`
-                                                            const y1 = (hasNoSuccessors ? '0.75em' : '0')
-                                                            const y2 = (hasNoPredecessors ? '0.75em' : '100%')
-                                                            const stroke = hsl(color[curTree.before[number]])
-                                                            return <line key={number} x1={x} y1={y1} x2={x} y2={y2} className='vertical' stroke={stroke}/>
+                                                    <svg width={`${treeWidthEm}em`} height='100%'>
+                                                        {curTree.lanes.map((laneVersionId, laneIdx) => {
+                                                            const isNodeLane = laneIdx === curTree.nodeLane
+                                                            const hasNoSuccessors = isNodeLane && !curTree.hasIncoming
+                                                            const hasNoPredecessors = isNodeLane && !curTree.hasOutgoing
+                                                            const x = `${1.5 + laneIdx * 1.5}em`
+                                                            const y1 = hasNoSuccessors ? '0.75em' : '0'
+                                                            const y2 = hasNoPredecessors ? '0.75em' : '100%'
+                                                            const stroke = hsl(color[laneVersionId] ?? 240)
+                                                            return <line key={laneIdx} x1={x} y1={y1} x2={x} y2={y2} className='vertical' stroke={stroke}/>
                                                         })}
-                                                        <line x1='1.5em' y1='0.75em' x2='100%' y2='0.75em' className='horizontal background' stroke={hsl(versionHue)}/>
-                                                        <line x1='1.5em' y1='0.75em' x2='100%' y2='0.75em' className='horizontal foreground' stroke={hsl(versionHue)}/>
-                                                        <circle cx='1.5em' cy='0.75em' r='0.5em' className='background'/>
-                                                        <circle cx='1.5em' cy='0.75em' r='0.5em' className='foreground' fill={hsl(versionHue)}/>
+                                                        <line x1={nodeX} y1='0.75em' x2='100%' y2='0.75em' className='horizontal background' stroke={hsl(versionHue)}/>
+                                                        <line x1={nodeX} y1='0.75em' x2='100%' y2='0.75em' className='horizontal foreground' stroke={hsl(versionHue)}/>
+                                                        <circle cx={nodeX} cy='0.75em' r='0.5em' className='background'/>
+                                                        <circle cx={nodeX} cy='0.75em' r='0.5em' className='foreground' fill={hsl(versionHue)}/>
                                                     </svg>
                                                 ) : (
                                                     <svg width='2.5em' height='100%'>

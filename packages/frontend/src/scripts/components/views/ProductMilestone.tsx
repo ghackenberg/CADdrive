@@ -9,7 +9,7 @@ import { LoadingView } from './Loading'
 import { useDisplayLocation } from '../../contexts/DisplayLocation'
 import { UserContext } from '../../contexts/User'
 import { computeMilestoneProgress } from '../../functions/tableEngine'
-import { formatDateHourMinute } from '../../functions/time'
+import { formatDate, formatDateHourMinute } from '../../functions/time'
 import { useProduct } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
 import { useIssues, useMembers, useMilestones } from '../../hooks/list'
@@ -108,6 +108,7 @@ export const ProductMilestoneView = () => {
         {
             id: 'author',
             label: '🧑',
+            ariaLabel: 'Author',
             dataType: 'text',
             filterKind: 'select',
             accessor: milestone => usersById[milestone.userId]?.name,
@@ -133,8 +134,8 @@ export const ProductMilestoneView = () => {
             field: 'start',
             dataType: 'date',
             content: milestone => (
-                <span className='badge stroke'>
-                    {formatDateHourMinute(new Date(milestone.start))}
+                <span className='badge stroke' title={formatDateHourMinute(new Date(milestone.start))}>
+                    {formatDate(new Date(milestone.start))}
                 </span>
             )
         },
@@ -146,8 +147,8 @@ export const ProductMilestoneView = () => {
             field: 'end',
             dataType: 'date',
             content: milestone => (
-                <span className='badge stroke'>
-                    {formatDateHourMinute(new Date(milestone.end))}
+                <span className='badge stroke' title={formatDateHourMinute(new Date(milestone.end))}>
+                    {formatDate(new Date(milestone.end))}
                 </span>
             )
         },

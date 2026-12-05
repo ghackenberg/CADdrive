@@ -33,6 +33,7 @@ export interface UseTableStateResult<T> {
     activeFilterCount: number
     facetOptionsByColumn: Record<string, ColumnFilterOption[]>
     toggleSort: (columnId: string) => void
+    setSort: (sort: SortState | null) => void
     setColumnFilter: (columnId: string, value: ColumnFilterValue | undefined) => void
     clearFilters: () => void
 }
@@ -96,6 +97,13 @@ export function useTableState<T>(
         onSortChangeRef.current?.(nextSort)
     }, [isSortControlled])
 
+    const setSort = React.useCallback((nextSort: SortState | null) => {
+        if (!isSortControlled) {
+            setInternalSort(nextSort)
+        }
+        onSortChangeRef.current?.(nextSort)
+    }, [isSortControlled])
+
     const setColumnFilter = React.useCallback((
         columnId: string,
         value: ColumnFilterValue | undefined
@@ -133,6 +141,7 @@ export function useTableState<T>(
         activeFilterCount: processed.activeFilterCount,
         facetOptionsByColumn: processed.facetOptionsByColumn,
         toggleSort,
+        setSort,
         setColumnFilter,
         clearFilters
     }

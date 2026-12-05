@@ -124,7 +124,10 @@ span.badge.italic {
 }
 
 table span.badge {
-    max-width: 7em;
+    max-width: 8.5em;
 
     overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: middle;
 }

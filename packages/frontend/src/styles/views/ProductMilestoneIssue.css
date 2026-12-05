@@ -15,6 +15,7 @@ main.view.product-milestone-issue td.assignees .user-avatar {
     margin-left: var(--space-sm);
 }
 main.view.product-milestone-issue td.assignees img:first-child,
-main.view.product-milestone-issue td.assignees .user-avatar:first-child {
+main.view.product-milestone-issue td.assignees .user-avatar:first-child,
+main.view.product-milestone-issue td.assignees .table-assignees-list .user-avatar {
     margin-left: 0;
 }

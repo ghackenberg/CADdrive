@@ -11,7 +11,7 @@ import * as ReactDOMServer from 'react-dom/server'
 import { IssueRead } from 'productboard-common'
 
 import { MilestoneProgressWidget } from '../src/scripts/components/widgets/MilestoneProgress'
-import { Column, Table, TableProps } from '../src/scripts/components/widgets/Table'
+import { Column, computeColumnPopoverPosition, Table, TableProps } from '../src/scripts/components/widgets/Table'
 import {
     buildIssuePartCounts,
     buildIssueStateSearch,
@@ -289,7 +289,7 @@ test('issue status filter helpers, URL state roundtrip, part counts, and milesto
     assert.equal(computeMilestoneProgress({ openIssueCount: 0, closedIssueCount: 5 }), 100)
 })
 
-test('Table SSR renders Status column with counts, badge styles, aria-sort, and empty-filtered Reset button', () => {
+test('Table SSR hides inline filter inputs by default, renders compact status/sort cues, and opens per-column filter popovers on demand', () => {
     const issues: IssueRead[] = [
         makeIssue({ issueId: 'i-open-2', number: 2, label: 'Second issue', state: 'open' }),
         makeIssue({ issueId: 'i-closed-1', number: 5, label: 'Closed issue', state: 'closed' }),
@@ -300,6 +300,7 @@ test('Table SSR renders Status column with counts, badge styles, aria-sort, and 
         {
             id: 'number',
             label: '#',
+            ariaLabel: 'Number',
             class: 'center nowrap',
             field: 'number',
             dataType: 'number',
@@ -330,6 +331,14 @@ test('Table SSR renders Status column with counts, badge styles, aria-sort, and 
             )
         },
         {
+            id: 'due',
+            label: 'Due',
+            class: 'center nowrap',
+            field: 'created',
+            dataType: 'date',
+            content: () => '2026-12-05'
+        },
+        {
             id: 'actions',
             label: '🛠️',
             class: 'center',
@@ -356,20 +365,99 @@ test('Table SSR renders Status column with counts, badge styles, aria-sort, and 
         )
     )
 
+    assert.ok(openHtml.includes('class="table-container"'))
     assert.ok(openHtml.includes('class="table-scroll-wrap"'))
     assert.ok(openHtml.includes('aria-sort="descending"'))
     assert.ok(openHtml.includes('aria-sort="none"'))
     assert.ok(openHtml.includes('>Status<'))
-    assert.ok(openHtml.includes('<option value="">All (3)</option>'))
-    assert.ok(
-        /<option[^>]*value="open"[^>]*selected=""[^>]*>Open \(2\)<\/option>/.test(openHtml) ||
-        /<option[^>]*selected=""[^>]*value="open"[^>]*>Open \(2\)<\/option>/.test(openHtml)
-    )
-    assert.ok(openHtml.includes('<option value="closed">Closed (1)</option>'))
+    assert.equal(openHtml.includes('table-filter-row'), false)
+    assert.equal(openHtml.includes('table-filter-toolbar'), false)
+    assert.equal(openHtml.includes('<select'), false)
+    assert.equal(openHtml.includes('<input'), false)
+    assert.equal(openHtml.includes('table-column-popover'), false)
+    assert.ok(openHtml.includes('class="table-header-trigger is-sorted"'))
+    assert.ok(openHtml.includes('class="table-header-trigger is-filtered"'))
+    assert.ok(openHtml.includes('class="table-filter-active-icon"'))
+    assert.ok(openHtml.includes('aria-haspopup="dialog"'))
+    assert.ok(openHtml.includes('aria-expanded="false"'))
     assert.ok(openHtml.includes('<span class="state badge red">open</span>'))
     assert.equal(openHtml.includes('Closed issue'), false)
-    assert.ok(openHtml.includes('aria-label="Reset all filters"'))
     assert.ok(openHtml.indexOf('Tenth issue') < openHtml.indexOf('Second issue'))
+
+    const statusPopoverHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(
+            StaticRouter,
+            { location: '/products/prod-1/issues' },
+            React.createElement(IssueTable, {
+                columns,
+                items: issues,
+                rowKey: (issue: IssueRead) => issue.issueId,
+                defaultSort: { columnId: 'number', direction: 'desc' },
+                defaultFilters: { status: { kind: 'select', values: ['open'] } },
+                defaultOpenColumnId: 'status'
+            })
+        )
+    )
+
+    assert.ok(statusPopoverHtml.includes('class="table-column-popover"'))
+    assert.ok(statusPopoverHtml.includes('role="dialog"'))
+    assert.ok(statusPopoverHtml.includes('aria-label="Status column options"'))
+    assert.ok(statusPopoverHtml.includes('aria-expanded="true"'))
+    assert.ok(statusPopoverHtml.includes('class="table-popover-sort-group"'))
+    assert.ok(statusPopoverHtml.includes('All (3)'))
+    assert.ok(statusPopoverHtml.includes('Open'))
+    assert.ok(statusPopoverHtml.includes('>2<'))
+    assert.ok(statusPopoverHtml.includes('Closed'))
+    assert.ok(statusPopoverHtml.includes('>1<'))
+    assert.ok(statusPopoverHtml.includes('>Clear filter<'))
+
+    const textPopoverHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(
+            StaticRouter,
+            { location: '/products/prod-1/issues' },
+            React.createElement(IssueTable, {
+                columns,
+                items: issues,
+                rowKey: (issue: IssueRead) => issue.issueId,
+                filters: { status: { kind: 'select', values: ['open'] } },
+                defaultOpenColumnId: 'label'
+            })
+        )
+    )
+    assert.ok(textPopoverHtml.includes('type="search"'))
+    assert.ok(textPopoverHtml.includes('class="table-filter-input"'))
+    assert.ok(textPopoverHtml.includes('aria-label="Reset all filters"'))
+    assert.ok(textPopoverHtml.includes('Reset all (1)'))
+
+    const numberPopoverHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(
+            StaticRouter,
+            { location: '/products/prod-1/issues' },
+            React.createElement(IssueTable, {
+                columns,
+                items: issues,
+                rowKey: (issue: IssueRead) => issue.issueId,
+                defaultOpenColumnId: 'number'
+            })
+        )
+    )
+    assert.ok(numberPopoverHtml.includes('inputMode="decimal"'))
+    assert.ok(numberPopoverHtml.includes('table-filter-input--number'))
+
+    const datePopoverHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(
+            StaticRouter,
+            { location: '/products/prod-1/issues' },
+            React.createElement(IssueTable, {
+                columns,
+                items: issues,
+                rowKey: (issue: IssueRead) => issue.issueId,
+                defaultOpenColumnId: 'due'
+            })
+        )
+    )
+    assert.ok(datePopoverHtml.includes('class="table-filter-date-group"'))
+    assert.ok(datePopoverHtml.includes('type="date"'))
 
     const emptyFilteredHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(
@@ -388,7 +476,8 @@ test('Table SSR renders Status column with counts, badge styles, aria-sort, and 
     assert.ok(emptyFilteredHtml.includes('No matching issues.'))
     assert.ok(emptyFilteredHtml.includes('class="table-filter-reset-btn"'))
     assert.ok(emptyFilteredHtml.includes('>Reset filters<'))
-    assert.ok(emptyFilteredHtml.includes('<select class="table-filter-select"'))
+    assert.equal(emptyFilteredHtml.includes('<select'), false)
+    assert.equal(emptyFilteredHtml.includes('<input'), false)
 
     const progressHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(MilestoneProgressWidget, {
@@ -410,7 +499,44 @@ test('Table SSR renders Status column with counts, badge styles, aria-sort, and 
     assert.ok(progressHtml.includes('width:50%'))
 })
 
-test('Issue views remove Open/Closed header buttons, wire Status column, and remove :nth-child column-hiding CSS', () => {
+test('computeColumnPopoverPosition clamps to viewport edges and flips above anchor near bottom', () => {
+    const below = computeColumnPopoverPosition(
+        { left: 100, top: 80, right: 180, bottom: 112, width: 80, height: 32 },
+        { width: 232, height: 200 },
+        { width: 1280, height: 720 }
+    )
+    assert.deepEqual(below, { left: 100, top: 116 })
+
+    const rightEdge = computeColumnPopoverPosition(
+        { left: 1180, top: 80, right: 1260, bottom: 112, width: 80, height: 32 },
+        { width: 232, height: 200 },
+        { width: 1280, height: 720 }
+    )
+    assert.deepEqual(rightEdge, { left: 1028, top: 116 })
+
+    const leftEdge = computeColumnPopoverPosition(
+        { left: -20, top: 80, right: 60, bottom: 112, width: 80, height: 32 },
+        { width: 232, height: 200 },
+        { width: 1280, height: 720 }
+    )
+    assert.deepEqual(leftEdge, { left: 8, top: 116 })
+
+    const flipAbove = computeColumnPopoverPosition(
+        { left: 200, top: 620, right: 280, bottom: 652, width: 80, height: 32 },
+        { width: 232, height: 200 },
+        { width: 1280, height: 720 }
+    )
+    assert.deepEqual(flipAbove, { left: 200, top: 416 })
+
+    const shortViewport = computeColumnPopoverPosition(
+        { left: 200, top: 80, right: 280, bottom: 112, width: 80, height: 32 },
+        { width: 232, height: 220 },
+        { width: 360, height: 260 }
+    )
+    assert.deepEqual(shortViewport, { left: 48, top: 32 })
+})
+
+test('Issue views remove Open/Closed header buttons, wire Status column, and enforce responsive laptop-fit table contracts', () => {
     const root = resolveFrontendRoot()
     const productIssueSrc = fs.readFileSync(
         path.join(root, 'src', 'scripts', 'components', 'views', 'ProductIssue.tsx'),
@@ -418,6 +544,10 @@ test('Issue views remove Open/Closed header buttons, wire Status column, and rem
     )
     const milestoneIssueSrc = fs.readFileSync(
         path.join(root, 'src', 'scripts', 'components', 'views', 'ProductMilestoneIssue.tsx'),
+        'utf8'
+    )
+    const milestoneSrc = fs.readFileSync(
+        path.join(root, 'src', 'scripts', 'components', 'views', 'ProductMilestone.tsx'),
         'utf8'
     )
 
@@ -432,10 +562,15 @@ test('Issue views remove Open/Closed header buttons, wire Status column, and rem
         assert.ok(src.includes('filterOptions: buildIssueStatusFilterOptions'), `${name} should wire buildIssueStatusFilterOptions`)
         assert.ok(src.includes('useIssueStateFilter('), `${name} should wire useIssueStateFilter`)
         assert.ok(src.includes('items={issues}'), `${name} should pass unfiltered issues to Table`)
+        assert.ok(src.includes("className='table-assignees-list'"), `${name} should wrap assignees cleanly`)
+        assert.equal(src.includes("class: 'left nowrap assignees'"), false, `${name} should allow assignees to wrap`)
     }
 
     assert.ok(productIssueSrc.includes('<IssuesOverviewChart'))
     assert.ok(productIssueSrc.includes("text: 'Chart view'"))
+    assert.ok(milestoneSrc.includes('title={formatDateHourMinute('))
+    assert.ok(milestoneSrc.includes('formatDate(new Date(milestone.start))'))
+    assert.ok(milestoneSrc.includes('formatDate(new Date(milestone.end))'))
 
     const cssPaths: string[][] = [
         ['styles', 'elements', 'table.css'],
@@ -451,7 +586,16 @@ test('Issue views remove Open/Closed header buttons, wire Status column, and rem
     }
 
     const tableCss = fs.readFileSync(path.join(root, 'src', 'styles', 'elements', 'table.css'), 'utf8')
+    assert.equal(tableCss.includes('.table-filter-row'), false, 'table.css must remove inline .table-filter-row')
+    assert.equal(tableCss.includes('.table-filter-toolbar'), false, 'table.css must remove inline .table-filter-toolbar')
+    assert.equal(tableCss.includes('min-width: 100%;'), false, 'table.css should constrain table to width/max-width 100%')
     for (const token of [
+        'width: 100%;',
+        'max-width: 100%;',
+        'container-type: inline-size;',
+        '@container',
+        '.table-column-popover',
+        '.table-assignees-list',
         '.table-scroll-wrap',
         '.table-hide-lg',
         '.table-hide-md',
@@ -463,6 +607,9 @@ test('Issue views remove Open/Closed header buttons, wire Status column, and rem
     ]) {
         assert.ok(tableCss.includes(token), `table.css should include ${token}`)
     }
+
+    const badgeCss = fs.readFileSync(path.join(root, 'src', 'styles', 'classes', 'badge.css'), 'utf8')
+    assert.ok(badgeCss.includes('text-overflow: ellipsis;'))
 
     const productIssueCss = fs.readFileSync(path.join(root, 'src', 'styles', 'views', 'ProductIssue.css'), 'utf8')
     const milestoneIssueCss = fs.readFileSync(path.join(root, 'src', 'styles', 'views', 'ProductMilestoneIssue.css'), 'utf8')

@@ -139,6 +139,7 @@ export const ProductIssueView = () => {
         {
             id: 'author',
             label: '🧑',
+            ariaLabel: 'Author',
             class: 'center',
             dataType: 'text',
             filterKind: 'select',
@@ -205,7 +206,7 @@ export const ProductIssueView = () => {
         {
             id: 'assignees',
             label: 'Assignees',
-            class: 'left nowrap assignees',
+            class: 'left assignees',
             hideClass: 'table-hide-md',
             dataType: 'list',
             filterKind: 'select',
@@ -213,9 +214,11 @@ export const ProductIssueView = () => {
             accessor: issue => issue.assignedUserIds.map(id => usersById[id]?.name || id),
             content: issue => (
                 issue.assignedUserIds.length > 0 ? (
-                    issue.assignedUserIds.map((assignedUserId) => (
-                        <ProductUserPicture key={assignedUserId} userId={assignedUserId} productId={productId} class='icon small round'/>
-                    ))
+                    <div className='table-assignees-list'>
+                        {issue.assignedUserIds.map((assignedUserId) => (
+                            <ProductUserPicture key={assignedUserId} userId={assignedUserId} productId={productId} class='icon small round'/>
+                        ))}
+                    </div>
                 ) : (
                     <span className='badge stroke italic'>not assigned</span>
                 )

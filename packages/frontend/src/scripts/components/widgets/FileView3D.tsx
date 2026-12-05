@@ -349,6 +349,9 @@ export const FileView3D = (props: { path: string, comparePath?: string, splitRat
     const isLDrawStream = Boolean(props.path && (props.path.toLowerCase().endsWith('.ldr') || props.path.toLowerCase().endsWith('.mpd')))
     const initialLoaded = isLDrawStream ? LDRAW_LOADED_CACHE[props.path] : undefined
     const initialTotal = isLDrawStream ? LDRAW_TOTAL_CACHE[props.path] : undefined
+    const isCompareLDrawStream = Boolean(props.comparePath && (props.comparePath.toLowerCase().endsWith('.ldr') || props.comparePath.toLowerCase().endsWith('.mpd')))
+    const initialCompareLoaded = isCompareLDrawStream && props.comparePath ? LDRAW_LOADED_CACHE[props.comparePath] : undefined
+    const initialCompareTotal = isCompareLDrawStream && props.comparePath ? LDRAW_TOTAL_CACHE[props.comparePath] : undefined
 
     // STATES
 
@@ -356,16 +359,22 @@ export const FileView3D = (props: { path: string, comparePath?: string, splitRat
     const [group, setGroup] = useState<Group>(initialGroup)
     const [compareGroup, setCompareGroup] = useState<Group>(props.comparePath ? getCachedGroup(props.comparePath, props.variantCollage) : undefined)
     const [error, setError] = useState<string>()
+    const [compareError, setCompareError] = useState<boolean>(false)
     const [loaded, setLoaded] = useState<number>(initialLoaded)
     const [total, setTotal] = useState<number>(initialTotal)
-    const [update] = useState<number>(0)
+    const [compareLoaded, setCompareLoaded] = useState<number>(initialCompareLoaded)
+    const [compareTotal, setCompareTotal] = useState<number>(initialCompareTotal)
+    const [update, setUpdate] = useState<number>(0)
 
     // Interactions
     const [toggle, setToggle] = useState(false)
     const [selected, setSelected] = useState<string[]>(props.selected)
 
     const isCollageActive = Boolean(props.variantCollage && isVariantCollageGroup(group))
-    const isStreamLoading = !isCollageActive && isLDrawStream && loaded !== total
+    const isCompareCollageActive = Boolean(props.variantCollage && isVariantCollageGroup(compareGroup))
+    const isStreamLoading = !error && !isCollageActive && isLDrawStream && (loaded === undefined || total === undefined || loaded !== total)
+    const isCompareStreamLoading = Boolean(props.comparePath) && !compareError && !isCompareCollageActive && isCompareLDrawStream && (compareLoaded === undefined || compareTotal === undefined || compareLoaded !== compareTotal)
+    const isAnyStreamLoading = isStreamLoading || isCompareStreamLoading
 
     // EFFECTS
 
@@ -377,6 +386,9 @@ export const FileView3D = (props: { path: string, comparePath?: string, splitRat
             return trackLDrawModel(props.path, (_part, loadedCount, totalCount) => {
                 setLoaded(loadedCount)
                 setTotal(totalCount)
+                if (totalCount > 0 && loadedCount >= totalCount) {
+                    setUpdate(prev => prev + 1)
+                }
             })
         } else {
             setLoaded(undefined)
@@ -384,6 +396,25 @@ export const FileView3D = (props: { path: string, comparePath?: string, splitRat
             return () => {/**/}
         }
     }, [props.path, isCollageActive])
+
+    useEffect(() => {
+        const stream = Boolean(props.comparePath && (props.comparePath.toLowerCase().endsWith('.ldr') || props.comparePath.toLowerCase().endsWith('.mpd')))
+        if (stream && props.comparePath && !isCompareCollageActive) {
+            setCompareLoaded(LDRAW_LOADED_CACHE[props.comparePath])
+            setCompareTotal(LDRAW_TOTAL_CACHE[props.comparePath])
+            return trackLDrawModel(props.comparePath, (_part, loadedCount, totalCount) => {
+                setCompareLoaded(loadedCount)
+                setCompareTotal(totalCount)
+                if (totalCount > 0 && loadedCount >= totalCount) {
+                    setUpdate(prev => prev + 1)
+                }
+            })
+        } else {
+            setCompareLoaded(undefined)
+            setCompareTotal(undefined)
+            return () => {/**/}
+        }
+    }, [props.comparePath, isCompareCollageActive])
 
     useEffect(() => {
         let exec = true
@@ -411,6 +442,7 @@ export const FileView3D = (props: { path: string, comparePath?: string, splitRat
 
     useEffect(() => {
         let exec = true
+        setCompareError(false)
         if (props.comparePath) {
             setCompareGroup(getCachedGroup(props.comparePath, props.variantCollage))
             loadModelWithCollageOption(props.comparePath, props.variantCollage)
@@ -423,6 +455,7 @@ export const FileView3D = (props: { path: string, comparePath?: string, splitRat
                     console.error(`Failed to load compare 3D model "${props.comparePath}":`, err)
                     if (exec) {
                         setCompareGroup(undefined)
+                        setCompareError(true)
                     }
                 })
         } else {
@@ -434,12 +467,18 @@ export const FileView3D = (props: { path: string, comparePath?: string, splitRat
     useEffect(() => { setSelected(props.selected) }, [props.selected])
 
     useEffect(() => {
-        onModelsLoaded?.({ model: group, compareModel: compareGroup })
-    }, [group, compareGroup, onModelsLoaded])
+        if (!isAnyStreamLoading) {
+            onModelsLoaded?.({ model: group, compareModel: compareGroup })
+        }
+    }, [group, compareGroup, update, isAnyStreamLoading, onModelsLoaded])
 
     // RETURN
 
-    const progressPercent = total > 0 ? Math.floor(loaded / total * 100) : 0
+    const primaryActive = isLDrawStream && !isCollageActive && !error
+    const compareActive = Boolean(props.comparePath) && isCompareLDrawStream && !isCompareCollageActive && !compareError
+    const activeLoaded = (primaryActive && typeof loaded === 'number' ? loaded : 0) + (compareActive && typeof compareLoaded === 'number' ? compareLoaded : 0)
+    const activeTotal = (primaryActive && typeof total === 'number' && total > 0 ? total : 0) + (compareActive && typeof compareTotal === 'number' && compareTotal > 0 ? compareTotal : 0)
+    const progressPercent = activeTotal > 0 ? Math.min(100, Math.floor(activeLoaded / activeTotal * 100)) : 0
     const isControlledGraph = graphOpen !== undefined
     const effectiveGraphOpen = isControlledGraph ? Boolean(graphOpen) : toggle
     const showGraphPanel = !hideGraph && (!isControlledGraph || effectiveGraphOpen)
@@ -466,7 +505,7 @@ export const FileView3D = (props: { path: string, comparePath?: string, splitRat
             {group ? (
                 <>
                     {showGraphPanel && (
-                        isStreamLoading ? (
+                        isAnyStreamLoading ? (
                             <div className='widget model_graph'>
                                 Loading ...
                             </div>
@@ -475,13 +514,13 @@ export const FileView3D = (props: { path: string, comparePath?: string, splitRat
                         )
                     )}
 
-                    {isStreamLoading ? (
+                    {isAnyStreamLoading ? (
                         <img src={LoadIcon} className='icon medium position center animation spin'/>
                     ) : (
                         <ModelView3D model={group} compareModel={compareGroup} splitRatio={props.splitRatio} update={update} highlighted={props.highlighted} marked={props.marked} selected={selected} preserveOriginalOnMarked={props.preserveOriginalOnMarked} onMouseOver={over} onMouseOut={out} onClick={props.click}/>
                     )}
 
-                    {isStreamLoading && (
+                    {isAnyStreamLoading && (
                         <div className='progress_bar'>
                             <div className='indicator' style={{width: `${progressPercent}%`}}></div>
                             <div className='text'>{progressPercent}%</div>

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import * as fs from 'node:fs'
+import * as path from 'node:path'
 import test from 'node:test'
 
 import {
@@ -9,11 +11,17 @@ import {
     BufferGeometry,
     GridHelper,
     Group,
+    InstancedMesh,
+    Line,
     LineBasicMaterial,
+    LineLoop,
     LineSegments,
+    Matrix4,
     Mesh,
     MeshBasicMaterial,
     PerspectiveCamera,
+    Points,
+    PointsMaterial,
     Vector3
 } from 'three'
 
@@ -21,11 +29,20 @@ import { FEM_OVERLAY_GROUP_NAME } from '../src/scripts/functions/femOverlay'
 import {
     applyCameraResetToBox,
     CameraOrbitLike,
+    computeBoxCameraPlacement,
     computeExpectedEditorGridSpec,
     computeModelContentBox,
+    DEFAULT_CAMERA_FILL_X,
+    DEFAULT_CAMERA_FILL_Y,
+    DEFAULT_CAMERA_VIEW_DIRECTION,
+    DEFAULT_DEGENERATE_CAMERA_DISTANCE,
+    DEFAULT_EMPTY_CAMERA_POSITION,
     DEFAULT_EMPTY_GRID_SPEC,
     EDITOR_GRID_OPACITY,
     EDITOR_GRID_Y_OFFSET,
+    isFiniteBox,
+    isFiniteVector3,
+    resetOrbitControls,
     stabilizeEditorGridHelper,
     stabilizeModelGridHelpers
 } from '../src/scripts/functions/modelFraming'
@@ -131,7 +148,7 @@ test('computeModelContentBox: ignores helpers, gizmos, overlays, hidden subtrees
     assert.ok(Math.abs(box.max.z - 45) < 1e-4)
 })
 
-test('applyCameraResetToBox: sets empty-mat fallback and frames non-empty offset/scaled content box', () => {
+test('applyCameraResetToBox & computeBoxCameraPlacement: empty/non-finite fallback and aspect/fov-aware bounding-box fit', () => {
     const camera = new PerspectiveCamera(45, 1.5, 0.1, 100)
     let resetCalls = 0
     const orbit: CameraOrbitLike = {
@@ -148,22 +165,265 @@ test('applyCameraResetToBox: sets empty-mat fallback and frames non-empty offset
     assert.equal(camera.near, 1)
     assert.equal(camera.far, 10000)
     assert.deepEqual(orbit.target0.toArray(), [0, 0, 0])
-    assert.deepEqual(orbit.position0.toArray(), [-230, 100, 200])
+    assert.deepEqual(orbit.position0.toArray(), DEFAULT_EMPTY_CAMERA_POSITION)
 
-    // Content box: min (10, 20, -40), max (50, 100, 40) -> size (40, 80, 80), center (30, 60, 0)
-    const contentBox = new Box3(new Vector3(10, 20, -40), new Vector3(50, 100, 40))
-    applyCameraResetToBox(contentBox, camera, orbit)
+    // NaN / Infinity boxes must also fall back to empty-mat framing (Box3.isEmpty() alone returns false for NaN!)
+    const nanBox = new Box3(new Vector3(Number.NaN, 0, 0), new Vector3(10, 10, 10))
+    assert.equal(nanBox.isEmpty(), false)
+    assert.equal(isFiniteBox(nanBox), false)
+    const infBox = new Box3(new Vector3(0, 0, 0), new Vector3(Number.POSITIVE_INFINITY, 10, 10))
+    assert.equal(isFiniteBox(infBox), false)
+    assert.equal(isFiniteVector3(new Vector3(1, Number.NaN, 3)), false)
+
+    applyCameraResetToBox(nanBox, camera, orbit)
     assert.equal(resetCalls, 2)
-    // maxDim = 80, radius = 80 * 0.75 = 60
-    const expectedRadius = 60
-    assert.ok(Math.abs(camera.near - expectedRadius * 0.01) < 1e-6)
-    assert.ok(Math.abs(camera.far - expectedRadius * 100) < 1e-6)
-    assert.ok(Math.abs(orbit.target0.x - 30) < 1e-6)
-    assert.ok(Math.abs(orbit.target0.y - 60) < 1e-6)
-    assert.ok(Math.abs(orbit.target0.z - 0) < 1e-6)
-    assert.ok(Math.abs(orbit.position0.x - (-2.3 * expectedRadius + 30)) < 1e-4)
-    assert.ok(Math.abs(orbit.position0.y - (1 * expectedRadius + 60)) < 1e-4)
-    assert.ok(Math.abs(orbit.position0.z - (2 * expectedRadius + 0)) < 1e-4)
+    assert.deepEqual(orbit.target0.toArray(), [0, 0, 0])
+    assert.deepEqual(orbit.position0.toArray(), DEFAULT_EMPTY_CAMERA_POSITION)
+
+    // Non-empty offset/asymmetric box across multiple aspect ratios and FOV values
+    const boxes = [
+        new Box3(new Vector3(10, 20, -40), new Vector3(50, 100, 40)), // offset tall/deep
+        new Box3(new Vector3(-300, 0, -20), new Vector3(300, 12, 20)), // elongated flat
+        new Box3(new Vector3(-15, -180, -15), new Vector3(15, 180, 15)), // very tall column
+        new Box3(new Vector3(-0.025, 0, -0.025), new Vector3(0.025, 0.04, 0.025)), // tiny 0.05m GLTF model
+        new Box3(new Vector3(-5000, -1000, -3000), new Vector3(5000, 1000, 3000)) // huge 10000-unit CAD model
+    ]
+
+    let expectedResetCalls = 2
+    for (const box of boxes) {
+        const expectedCenter = box.getCenter(new Vector3())
+        for (const aspect of [0.5, 1.0, 1.6, 2.4]) {
+            for (const fov of [30, 45, 75]) {
+                const testCam = new PerspectiveCamera(fov, aspect, 0.1, 100)
+                const placement = applyCameraResetToBox(box, testCam, orbit)
+                expectedResetCalls += 1
+                assert.equal(resetCalls, expectedResetCalls)
+
+                assert.ok(Math.abs(orbit.target0.x - expectedCenter.x) < 1e-6)
+                assert.ok(Math.abs(orbit.target0.y - expectedCenter.y) < 1e-6)
+                assert.ok(Math.abs(orbit.target0.z - expectedCenter.z) < 1e-6)
+                assert.ok(testCam.near > 0 && testCam.far > testCam.near)
+
+                // Tiny 0.05m model must NOT be artificially clamped to dist >= 80
+                if (box.getSize(new Vector3()).length() < 0.2) {
+                    assert.ok(placement.distance < 1, `Expected proportional distance for tiny model, got ${placement.distance}`)
+                }
+
+                // Verify all 8 corners fit within [-fillX, +fillX] x [-fillY, +fillY] NDC and at least one axis fills near ~80%
+                testCam.position.set(...placement.position)
+                testCam.lookAt(...placement.target)
+                testCam.updateMatrixWorld(true)
+
+                let maxAbsNdcX = 0
+                let maxAbsNdcY = 0
+                for (const x of [box.min.x, box.max.x]) {
+                    for (const y of [box.min.y, box.max.y]) {
+                        for (const z of [box.min.z, box.max.z]) {
+                            const ndc = new Vector3(x, y, z).project(testCam)
+                            assert.ok(Number.isFinite(ndc.x) && Number.isFinite(ndc.y) && Number.isFinite(ndc.z))
+                            assert.ok(ndc.z > -1 && ndc.z < 1, `Corner clipped by near/far plane: z=${ndc.z}`)
+                            assert.ok(
+                                Math.abs(ndc.x) <= DEFAULT_CAMERA_FILL_X + 1e-4,
+                                `Corner exceeded horizontal fill (${ndc.x}) for aspect=${aspect}, fov=${fov}`
+                            )
+                            assert.ok(
+                                Math.abs(ndc.y) <= DEFAULT_CAMERA_FILL_Y + 1e-4,
+                                `Corner exceeded vertical fill (${ndc.y}) for aspect=${aspect}, fov=${fov}`
+                            )
+                            if (Math.abs(ndc.x) > maxAbsNdcX) maxAbsNdcX = Math.abs(ndc.x)
+                            if (Math.abs(ndc.y) > maxAbsNdcY) maxAbsNdcY = Math.abs(ndc.y)
+                        }
+                    }
+                }
+                const fillRatio = Math.max(maxAbsNdcX / DEFAULT_CAMERA_FILL_X, maxAbsNdcY / DEFAULT_CAMERA_FILL_Y)
+                assert.ok(
+                    fillRatio >= 0.99 && fillRatio <= 1.001,
+                    `Expected optimal tight fit (~1.0 of target fill), got ${fillRatio} (aspect=${aspect}, fov=${fov})`
+                )
+            }
+        }
+    }
+})
+
+test('computeBoxCameraPlacement: handles degenerate point, 1D/2D geometries, view-parallel lines & invalid camera options', () => {
+    // 0-size point box at an offset center
+    const pointBox = new Box3(new Vector3(50, -20, 10), new Vector3(50, -20, 10))
+    const pointPlacement = computeBoxCameraPlacement(pointBox, { aspect: 1.5, fovDeg: 45 })
+    assert.deepEqual(pointPlacement.target, [50, -20, 10])
+    assert.ok(pointPlacement.distance >= DEFAULT_DEGENERATE_CAMERA_DISTANCE - 1e-6)
+    assert.ok(pointPlacement.near > 0 && pointPlacement.far > pointPlacement.near)
+    const pointCam = new PerspectiveCamera(45, 1.5, pointPlacement.near, pointPlacement.far)
+    pointCam.position.set(...pointPlacement.position)
+    pointCam.lookAt(...pointPlacement.target)
+    pointCam.updateMatrixWorld(true)
+    const projectedPoint = new Vector3(50, -20, 10).project(pointCam)
+    assert.ok(Math.abs(projectedPoint.x) < 1e-5 && Math.abs(projectedPoint.y) < 1e-5)
+
+    // 1D line strictly parallel to default camera view direction (px = py = 0 at both endpoints)
+    const halfLine = DEFAULT_CAMERA_VIEW_DIRECTION.clone().multiplyScalar(50)
+    const parallelBox = new Box3().setFromPoints([halfLine.clone().negate(), halfLine])
+    const parallelPlacement = computeBoxCameraPlacement(parallelBox, { aspect: 1.33, fovDeg: 45 })
+    assert.ok(Number.isFinite(parallelPlacement.distance) && parallelPlacement.distance > 50)
+    assert.ok(parallelPlacement.near > 0 && parallelPlacement.far > parallelPlacement.near)
+    const parallelCam = new PerspectiveCamera(45, 1.33, parallelPlacement.near, parallelPlacement.far)
+    parallelCam.position.set(...parallelPlacement.position)
+    parallelCam.lookAt(...parallelPlacement.target)
+    parallelCam.updateMatrixWorld(true)
+    for (const pt of [halfLine.clone().negate(), halfLine]) {
+        const ndc = pt.clone().project(parallelCam)
+        assert.ok(ndc.z > -1 && ndc.z < 1, `Parallel line endpoint clipped: z=${ndc.z}`)
+    }
+
+    // 2D flat plane (thickness 0 in Y)
+    const planeBox = new Box3(new Vector3(-120, 10, -40), new Vector3(120, 10, 40))
+    const planePlacement = computeBoxCameraPlacement(planeBox, { aspect: 0.75, fovDeg: 45 })
+    const planeCam = new PerspectiveCamera(45, 0.75, planePlacement.near, planePlacement.far)
+    planeCam.position.set(...planePlacement.position)
+    planeCam.lookAt(...planePlacement.target)
+    planeCam.updateMatrixWorld(true)
+    for (const x of [planeBox.min.x, planeBox.max.x]) {
+        for (const z of [planeBox.min.z, planeBox.max.z]) {
+            const ndc = new Vector3(x, 10, z).project(planeCam)
+            assert.ok(Math.abs(ndc.x) <= DEFAULT_CAMERA_FILL_X + 1e-4)
+            assert.ok(Math.abs(ndc.y) <= DEFAULT_CAMERA_FILL_Y + 1e-4)
+        }
+    }
+
+    // Invalid aspect/fov inputs sanitize cleanly without NaN
+    const validBox = new Box3(new Vector3(-10, -10, -10), new Vector3(10, 10, 10))
+    const sanitized = computeBoxCameraPlacement(validBox, { aspect: 0, fovDeg: Number.NaN })
+    assert.ok(Number.isFinite(sanitized.distance) && sanitized.distance > 0)
+    assert.ok(sanitized.position.every(Number.isFinite))
+    assert.ok(sanitized.near > 0 && sanitized.far > sanitized.near)
+})
+
+test('computeModelContentBox: measures InstancedMesh instances, Points, Line, LineLoop & ignores NaN-poisoned geometry', () => {
+    const root = new Group()
+
+    // InstancedMesh: 2 instances at (-100, 0, 0) and (200, 50, -40) with 10x10x10 cube
+    const instGeo = new BoxGeometry(10, 10, 10)
+    const instMesh = new InstancedMesh(instGeo, new MeshBasicMaterial(), 2)
+    instMesh.setMatrixAt(0, new Matrix4().makeTranslation(-100, 0, 0))
+    instMesh.setMatrixAt(1, new Matrix4().makeTranslation(200, 50, -40))
+    root.add(instMesh)
+
+    // Empty InstancedMesh (count = 0) must be ignored
+    const emptyInst = new InstancedMesh(new BoxGeometry(9999, 9999, 9999), new MeshBasicMaterial(), 1)
+    emptyInst.count = 0
+    root.add(emptyInst)
+
+    // Points, Line, and LineLoop
+    const pointsGeo = new BufferGeometry()
+    pointsGeo.setAttribute('position', new BufferAttribute(new Float32Array([-120, -25, 30]), 3))
+    root.add(new Points(pointsGeo, new PointsMaterial()))
+
+    const lineGeo = new BufferGeometry()
+    lineGeo.setAttribute('position', new BufferAttribute(new Float32Array([0, 0, 0, 220, 10, 0]), 3))
+    root.add(new Line(lineGeo, new LineBasicMaterial()))
+
+    const loopGeo = new BufferGeometry()
+    loopGeo.setAttribute('position', new BufferAttribute(new Float32Array([0, -40, 80, 10, 60, 80]), 3))
+    root.add(new LineLoop(loopGeo, new LineBasicMaterial()))
+
+    // NaN-corrupted mesh must NOT poison finite bounding box
+    const corruptGeo = new BufferGeometry()
+    corruptGeo.boundingBox = new Box3(new Vector3(Number.NaN, 0, 0), new Vector3(10, 10, 10))
+    root.add(new Mesh(corruptGeo, new MeshBasicMaterial()))
+
+    const contentBox = computeModelContentBox(root)
+    assert.equal(isFiniteBox(contentBox), true)
+    assert.ok(Math.abs(contentBox.min.x - (-120)) < 1e-4)
+    assert.ok(Math.abs(contentBox.max.x - 220) < 1e-4)
+    assert.ok(Math.abs(contentBox.min.y - (-40)) < 1e-4)
+    assert.ok(Math.abs(contentBox.max.y - 60) < 1e-4)
+    assert.ok(Math.abs(contentBox.min.z - (-45)) < 1e-4)
+    assert.ok(Math.abs(contentBox.max.z - 80) < 1e-4)
+
+    // Root with ONLY NaN geometry yields empty Box3
+    const nanOnlyRoot = new Group()
+    const nanOnlyGeo = new BufferGeometry()
+    nanOnlyGeo.boundingBox = new Box3(new Vector3(Number.NaN, 0, 0), new Vector3(10, 10, 10))
+    nanOnlyRoot.add(new Mesh(nanOnlyGeo, new MeshBasicMaterial()))
+    assert.equal(computeModelContentBox(nanOnlyRoot).isEmpty(), true)
+})
+
+test('resetOrbitControls: flushes OrbitControls damping cleanly and restores enableDamping', () => {
+    let delta = 12
+    const currentPos = new Vector3()
+    const events: Array<{ enableDamping: boolean; deltaAfter: number }> = []
+    const dampedOrbit: CameraOrbitLike = {
+        enableDamping: true,
+        target0: new Vector3(1, 2, 3),
+        position0: new Vector3(10, 20, 30),
+        reset: () => {
+            if (dampedOrbit.enableDamping) {
+                currentPos.copy(dampedOrbit.position0).addScalar(delta * 0.1)
+                delta *= 0.9
+            } else {
+                currentPos.copy(dampedOrbit.position0).addScalar(delta)
+                delta = 0
+            }
+            events.push({ enableDamping: Boolean(dampedOrbit.enableDamping), deltaAfter: delta })
+        }
+    }
+
+    resetOrbitControls(dampedOrbit)
+    assert.equal(dampedOrbit.enableDamping, true)
+    assert.equal(events.length, 2)
+    assert.equal(events[0].enableDamping, false)
+    assert.equal(events[1].enableDamping, false)
+    assert.equal(delta, 0)
+    assert.deepEqual(currentPos.toArray(), [10, 20, 30])
+})
+
+test('Source contracts: ModelView3D, FileView3D, ldraw, collada, step & freecad preserve bounding-box framing invariants', () => {
+    const resolveRepoRoot = (): string => {
+        const candidates = [
+            path.resolve(__dirname, '..', '..', '..', '..', '..'),
+            path.resolve(__dirname, '..', '..', '..'),
+            path.resolve(__dirname, '..', '..')
+        ]
+        for (const candidate of candidates) {
+            if (fs.existsSync(path.join(candidate, 'packages', 'frontend', 'src', 'scripts', 'components', 'widgets', 'ModelView3D.tsx'))) {
+                return candidate
+            }
+        }
+        throw new Error(`Could not locate repository root from ${__dirname}`)
+    }
+
+    const repoRoot = resolveRepoRoot()
+    const readPkgFile = (...segments: string[]) => fs.readFileSync(path.join(repoRoot, 'packages', ...segments), 'utf8')
+
+    const modelViewSrc = readPkgFile('frontend', 'src', 'scripts', 'components', 'widgets', 'ModelView3D.tsx')
+    assert.ok(modelViewSrc.includes('isFiniteBox'))
+    assert.ok(modelViewSrc.includes('resetOrbitControls'))
+    assert.ok(modelViewSrc.includes('this.hasUserInteractedWithCamera = false'))
+    assert.ok(modelViewSrc.includes('dimensionsChanged = width !== this.lastCanvasWidth || height !== this.lastCanvasHeight'))
+    assert.ok(modelViewSrc.includes('if (dimensionsChanged && !this.hasUserInteractedWithCamera)'))
+    assert.equal(modelViewSrc.includes('Math.max(80, (maxDim / (2 * Math.tan(fovRad / 2))) * 1.55)'), false)
+
+    const fileViewSrc = readPkgFile('frontend', 'src', 'scripts', 'components', 'widgets', 'FileView3D.tsx')
+    assert.ok(fileViewSrc.includes('isCompareLDrawStream'))
+    assert.ok(fileViewSrc.includes('isCompareStreamLoading'))
+    assert.ok(fileViewSrc.includes('isAnyStreamLoading'))
+    assert.ok(fileViewSrc.includes('setUpdate(prev => prev + 1)'))
+    assert.ok(fileViewSrc.includes('trackLDrawModel(props.comparePath'))
+    assert.ok(fileViewSrc.includes('if (!isAnyStreamLoading)'))
+
+    const ldrawSrc = readPkgFile('frontend', 'src', 'scripts', 'loaders', 'ldraw.ts')
+    assert.equal(ldrawSrc.includes('setTimeout(() => notifyUpdate(path, 1, 1), 0)'), false)
+    assert.ok(ldrawSrc.includes('notifyUpdate(path, 1, 1)'))
+
+    const colladaSrc = readPkgFile('frontend', 'src', 'scripts', 'loaders', 'collada.ts')
+    assert.ok(colladaSrc.includes('[...model.scene.children]'))
+
+    const stepSrc = readPkgFile('frontend', 'src', 'scripts', 'loaders', 'step.ts')
+    assert.ok(stepSrc.includes('[...object.children]'))
+    assert.ok(stepSrc.includes('lines.scale.copy(object.scale)'))
+
+    const freecadSrc = readPkgFile('freecad', 'src', 'main.ts')
+    assert.ok(freecadSrc.includes('[...object.children]'))
+    assert.ok(freecadSrc.includes('lines.scale.copy(object.scale)'))
 })
 
 test('stabilizeEditorGridHelper & stabilizeModelGridHelpers: idempotent +0.08 Y vertex offset & non-writing transparent material', () => {

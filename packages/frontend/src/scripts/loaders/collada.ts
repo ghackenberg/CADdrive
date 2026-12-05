@@ -17,7 +17,7 @@ export async function parseColladaModel(data: string) {
     const model = await COLLADA_LOADER.parse(data, '')
     const group = new Group()
 
-    for (const child of model.scene.children) {
+    for (const child of [...model.scene.children]) {
         group.add(child)
     }
     group.rotateX(Math.PI * 3 / 2)

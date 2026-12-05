@@ -6,7 +6,13 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls'
 import { getOriginalMaterial, isConditionalLineSegments, isEditableModelObject, isSharedLDrawMaterial, setOriginalMaterial } from 'productboard-ldraw'
 
 import { FEM_OVERLAY_GROUP_NAME, getGhostBaseMaterial, isGhostMaterial, resolveNonGhostMaterial } from '../../functions/femOverlay'
-import { applyCameraResetToBox, computeModelContentBox, stabilizeModelGridHelpers } from '../../functions/modelFraming'
+import {
+    applyCameraResetToBox,
+    computeModelContentBox,
+    isFiniteBox,
+    resetOrbitControls,
+    stabilizeModelGridHelpers
+} from '../../functions/modelFraming'
 import { comparePath } from '../../functions/path'
 import { initializeCamera, initializeOrbit, initializeRenderer, initializeScene } from '../../functions/render'
 import {
@@ -337,27 +343,36 @@ export class ModelView3D extends React.Component<Props> {
         if (!this.props.model || !this.camera || !this.orbit) {
             return
         }
+        this.hasUserInteractedWithCamera = false
+        const container = this.div.current
+        if (container && container.offsetWidth > 0 && container.offsetHeight > 0) {
+            const liveAspect = container.offsetWidth / container.offsetHeight
+            if (Number.isFinite(liveAspect) && liveAspect > 0 && Math.abs(this.camera.aspect - liveAspect) > 1e-6) {
+                this.camera.aspect = liveAspect
+                this.camera.updateProjectionMatrix()
+            }
+        }
         const box = computeModelContentBox(this.props.model)
         if (this.modelVariantOverlay) {
             const overlayBox = new Box3().setFromObject(this.modelVariantOverlay)
-            if (!overlayBox.isEmpty()) {
+            if (isFiniteBox(overlayBox)) {
                 box.union(overlayBox)
             }
         }
         if (this.props.compareModel) {
             const compareBox = computeModelContentBox(this.props.compareModel)
-            if (!compareBox.isEmpty()) {
+            if (isFiniteBox(compareBox)) {
                 box.union(compareBox)
             }
             if (this.compareVariantOverlay) {
                 const compareOverlayBox = new Box3().setFromObject(this.compareVariantOverlay)
-                if (!compareOverlayBox.isEmpty()) {
+                if (isFiniteBox(compareOverlayBox)) {
                     box.union(compareOverlayBox)
                 }
             }
         }
-        if (box.isEmpty()) {
-            applyCameraResetToBox(box, this.camera, this.orbit)
+        if (!isFiniteBox(box)) {
+            applyCameraResetToBox(new Box3(), this.camera, this.orbit)
             return
         }
         if (isVariantCollageGroup(this.props.model) || isVariantCollageGroup(this.props.compareModel)) {
@@ -383,27 +398,10 @@ export class ModelView3D extends React.Component<Props> {
             this.camera.updateProjectionMatrix()
             this.orbit.target0.set(...placement.target)
             this.orbit.position0.set(...placement.position)
-            this.orbit.reset()
+            resetOrbitControls(this.orbit)
             if (this.props.compareModel && this.compareAnchor && prevVis !== undefined) {
                 this.compareAnchor.visible = prevVis
             }
-            return
-        }
-        if (this.props.compareModel && this.compareAnchor) {
-            const prevVis = this.compareAnchor.visible
-            this.compareAnchor.visible = true
-            const center = box.getCenter(new Vector3())
-            const size = box.getSize(new Vector3())
-            const maxDim = Math.max(size.x, size.y, size.z, 1)
-            const fovRad = (this.camera.fov * Math.PI) / 180
-            const dist = Math.max(80, (maxDim / (2 * Math.tan(fovRad / 2))) * 1.55)
-            this.camera.near = Math.max(0.5, dist * 0.01)
-            this.camera.far = Math.max(10000, dist * 20)
-            this.camera.updateProjectionMatrix()
-            this.orbit.target0.copy(center)
-            this.orbit.position0.set(center.x - dist * 0.72, center.y + dist * 0.45, center.z + dist * 0.72)
-            this.orbit.reset()
-            this.compareAnchor.visible = prevVis
             return
         }
         applyCameraResetToBox(box, this.camera, this.orbit)
@@ -521,7 +519,8 @@ export class ModelView3D extends React.Component<Props> {
             return false
         }
         const dpr = typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1
-        const styleChanged = width !== this.lastCanvasWidth || height !== this.lastCanvasHeight || dpr !== this.lastPixelRatio
+        const dimensionsChanged = width !== this.lastCanvasWidth || height !== this.lastCanvasHeight
+        const styleChanged = dimensionsChanged || dpr !== this.lastPixelRatio
         const canvas = this.renderer.domElement
         const expectedBufferWidth = Math.max(1, Math.floor(width * dpr))
         const expectedBufferHeight = Math.max(1, Math.floor(height * dpr))
@@ -540,11 +539,7 @@ export class ModelView3D extends React.Component<Props> {
         // Renderer
         this.renderer.setPixelRatio(dpr)
         this.renderer.setSize(width, height)
-        if (
-            styleChanged &&
-            !this.hasUserInteractedWithCamera &&
-            (isVariantCollageGroup(this.props.model) || isVariantCollageGroup(this.props.compareModel))
-        ) {
+        if (dimensionsChanged && !this.hasUserInteractedWithCamera) {
             this.resetCamera()
         }
         this.paint()

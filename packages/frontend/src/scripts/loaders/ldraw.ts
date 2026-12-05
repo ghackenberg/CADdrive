@@ -138,7 +138,7 @@ export async function parseLDrawModel(path: string, data: string, update: typeof
         const group = new THREE.Group()
         const total = countParts(model, model.files[0])
         if (total === 0) {
-            setTimeout(() => notifyUpdate(path, 1, 1), 0)
+            notifyUpdate(path, 1, 1)
         } else {
             parseModel(path, group, model, model.files[0], 0, total, notifyUpdate).catch(error => {
                 console.error('Failed to load LDraw model parts:', error)
@@ -150,13 +150,13 @@ export async function parseLDrawModel(path: string, data: string, update: typeof
         if (!asynchron || model.shapes.length > 0) {
             const group = await parseFull(data)
             group.rotation.x = Math.PI
-            setTimeout(() => notifyUpdate(path, 1, 1), 0)
+            notifyUpdate(path, 1, 1)
             return group
         } else {
             const group = new THREE.Group()
             const total = countParts(model, model)
             if (total === 0) {
-                setTimeout(() => notifyUpdate(path, 1, 1), 0)
+                notifyUpdate(path, 1, 1)
             } else {
                 parseModel(path, group, model, model, 0, total, notifyUpdate).catch(error => {
                     console.error('Failed to load LDraw model parts:', error)

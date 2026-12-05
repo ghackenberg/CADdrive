@@ -28,7 +28,7 @@ export async function parseSTEPModel(data: string) {
 }
 
 function postProcess(object: Object3D) {
-    for (const child of object.children) {
+    for (const child of [...object.children]) {
         postProcess(child)
     }
 
@@ -43,6 +43,7 @@ function postProcess(object: Object3D) {
         const lines = new LineSegments(edge_geometry, edge_material)
         lines.position.copy(object.position)
         lines.rotation.copy(object.rotation)
+        lines.scale.copy(object.scale)
 
         object.parent.add(lines)
     }

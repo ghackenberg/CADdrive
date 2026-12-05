@@ -188,7 +188,23 @@ export const MergeChoiceCard: React.FC<MergeChoiceCardProps> = ({
     return (
         <section
             className={`merge-conflict-card ${isFocused ? 'focused' : ''}`}
+            role='button'
+            tabIndex={0}
+            aria-pressed={isFocused}
             onClick={() => actions.focusConflict(conflict.conflictId)}
+            onKeyDown={event => {
+                if (event.key !== 'Enter' && event.key !== ' ') {
+                    return
+                }
+                if (
+                    event.target !== event.currentTarget
+                    && (event.target as HTMLElement).closest('button, a, input, [role="button"]') !== event.currentTarget
+                ) {
+                    return
+                }
+                event.preventDefault()
+                actions.focusConflict(conflict.conflictId)
+            }}
         >
             <div className='merge-conflict-card-head'>
                 <div className='merge-conflict-title-group'>
@@ -257,7 +273,24 @@ export const MergeChoiceCard: React.FC<MergeChoiceCardProps> = ({
                         >
                             <div
                                 className='merge-option-body'
+                                role='button'
+                                tabIndex={0}
+                                aria-pressed={inspectedOpId === op.operationId}
                                 onClick={event => {
+                                    event.stopPropagation()
+                                    actions.inspectOperation(op.operationId, conflict.conflictId)
+                                }}
+                                onKeyDown={event => {
+                                    if (event.key !== 'Enter' && event.key !== ' ') {
+                                        return
+                                    }
+                                    if (
+                                        event.target !== event.currentTarget
+                                        && (event.target as HTMLElement).closest('button, a, input, [role="button"]') !== event.currentTarget
+                                    ) {
+                                        return
+                                    }
+                                    event.preventDefault()
                                     event.stopPropagation()
                                     actions.inspectOperation(op.operationId, conflict.conflictId)
                                 }}
@@ -275,6 +308,7 @@ export const MergeChoiceCard: React.FC<MergeChoiceCardProps> = ({
                                     type='button'
                                     className={`button ${isKept ? 'fill green' : 'stroke green'} editor-icon-btn merge-keep-btn`}
                                     title={isKept ? `Kept ${versionLabel}` : `Keep ${versionLabel}`}
+                                    onKeyDown={event => event.stopPropagation()}
                                     onClick={event => {
                                         event.stopPropagation()
                                         actions.resolveConflict(conflict.conflictId, [op.operationId], op.operationId)
@@ -329,7 +363,23 @@ export const MergeStepCard: React.FC<MergeStepCardProps> = ({
     return (
         <li
             className={`merge-step-card${step.isBase ? ' is-base' : ''} ${isSelected ? 'selected' : ''} ${step.disabled ? 'disabled' : ''} ${step.isConflict ? 'has-conflict' : ''}`}
+            role='button'
+            tabIndex={0}
+            aria-pressed={isSelected}
             onClick={() => actions.inspectOperation(op.operationId)}
+            onKeyDown={event => {
+                if (event.key !== 'Enter' && event.key !== ' ') {
+                    return
+                }
+                if (
+                    event.target !== event.currentTarget
+                    && (event.target as HTMLElement).closest('button, a, input, [role="button"]') !== event.currentTarget
+                ) {
+                    return
+                }
+                event.preventDefault()
+                actions.inspectOperation(op.operationId)
+            }}
         >
             <LazyObservedBlock operationId={op.operationId} onVisible={actions.requestThumbnail} className='merge-step-inner'>
                 <span className='merge-step-num'>#{shownNumber}</span>
@@ -346,6 +396,7 @@ export const MergeStepCard: React.FC<MergeStepCardProps> = ({
                                 type='button'
                                 className='merge-conflict-jump'
                                 title='Jump to choice card'
+                                onKeyDown={event => event.stopPropagation()}
                                 onClick={event => {
                                     event.stopPropagation()
                                     onJumpToConflict(step.conflictId as string)
@@ -358,7 +409,11 @@ export const MergeStepCard: React.FC<MergeStepCardProps> = ({
                     />
                 </div>
                 {!step.isBase && (
-                    <div className='merge-step-actions' onClick={event => event.stopPropagation()}>
+                    <div
+                        className='merge-step-actions'
+                        onClick={event => event.stopPropagation()}
+                        onKeyDown={event => event.stopPropagation()}
+                    >
                         <button
                             type='button'
                             className='button fill white editor-icon-btn'

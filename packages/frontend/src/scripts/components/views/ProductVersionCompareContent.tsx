@@ -15,6 +15,8 @@ import { formatDateHourMinute } from '../../functions/time'
 import { computeColor } from '../../functions/tree'
 import { PartIcon, RotateIcon, TreeIcon } from '../icons/EditorIcons'
 import { BorderLayout } from '../layout/BorderLayout'
+import { SignatureSidebar, SignatureSidebarEmpty, SignatureSidebarSearch } from '../layout/SignatureSidebar'
+import { getSignatureTabId, SignatureTabItem, SignatureTabs } from '../tabs/SignatureTabs'
 import { ModelTreeDiff } from '../widgets/ModelTreeDiff'
 
 export function clampSplitRatio(value: number): number {
@@ -128,6 +130,7 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     )
 
     const [activeSlot, setActiveSlot] = useState<'A' | 'B'>('B')
+    const [versionSearch, setVersionSearch] = useState('')
     const [splitRatio, setSplitRatio] = useState(0.5)
     const [isDraggingSplit, setIsDraggingSplit] = useState(false)
     const [leftOpen, setLeftOpen] = useState(() => !isCompact)
@@ -135,6 +138,24 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     const [loadedModels, setLoadedModels] = useState<{ model?: Group; compareModel?: Group }>(
         () => initialModels ?? {}
     )
+    const slotTabs = useMemo<SignatureTabItem[]>(() => [
+        { id: 'A', label: 'Pick A', tone: 'focus', panelId: 'compare-version-list' },
+        { id: 'B', label: 'Pick B', tone: 'primary', panelId: 'compare-version-list' }
+    ], [])
+    const normalizedVersionSearch = versionSearch.trim().toLowerCase()
+    const filteredVersions = useMemo(() => {
+        if (!normalizedVersionSearch) {
+            return orderedVersions
+        }
+        return orderedVersions.filter(v => {
+            const tag = formatVersionTag(v).toLowerCase()
+            const desc = (v.description || '').toLowerCase()
+            const modelType = (v.modelType || '').toLowerCase()
+            return tag.includes(normalizedVersionSearch)
+                || desc.includes(normalizedVersionSearch)
+                || modelType.includes(normalizedVersionSearch)
+        })
+    }, [normalizedVersionSearch, orderedVersions])
     const pairKey = `${versionA?.versionId ?? ''}+${versionB?.versionId ?? ''}`
     const prevPairKeyRef = useRef(pairKey)
     const splitStageRef = useRef<HTMLDivElement | null>(null)
@@ -265,30 +286,34 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     }
 
     const leftSidebar = (
-        <div className='compare-sidebar-panel'>
-            <div className='compare-sidebar-header'>
-                <h3>Models</h3>
+        <SignatureSidebar
+            side='left'
+            mode='docked'
+            size='standard'
+            open={leftOpen}
+            keepMounted
+            ariaLabel='Models'
+            title='Models'
+            titleTag='h3'
+            onClose={() => setLeftOpen(false)}
+            closeLabel='Close Models sidebar'
+            closeTitle='Close Models sidebar'
+            headerActions={(
                 <div className='compare-sidebar-actions'>
-                    <div className='compare-slot-tabs' role='tablist' aria-label='Target compare slot'>
-                        <button
-                            type='button'
-                            role='tab'
-                            aria-selected={activeSlot === 'A'}
-                            className={`compare-slot-btn${activeSlot === 'A' ? ' active slot-a' : ''}`}
-                            onClick={() => setActiveSlot('A')}
-                        >
-                            Pick A
-                        </button>
-                        <button
-                            type='button'
-                            role='tab'
-                            aria-selected={activeSlot === 'B'}
-                            className={`compare-slot-btn${activeSlot === 'B' ? ' active slot-b' : ''}`}
-                            onClick={() => setActiveSlot('B')}
-                        >
-                            Pick B
-                        </button>
-                    </div>
+                    <SignatureTabs
+                        idPrefix='compare-slot'
+                        mode='tabs'
+                        variant='segmented'
+                        size='sm'
+                        overflow='stretch'
+                        ariaLabel='Target compare slot'
+                        items={slotTabs}
+                        activeId={activeSlot}
+                        onChange={id => setActiveSlot(id as 'A' | 'B')}
+                        className='compare-slot-tabs'
+                        tabClassName='compare-slot-btn'
+                        activeTabClassName='active'
+                    />
                     <button
                         type='button'
                         className='compare-slot-btn compare-swap-btn'
@@ -299,71 +324,115 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                         <span>Swap</span>
                     </button>
                 </div>
+            )}
+            subHeader={(
+                <SignatureSidebarSearch
+                    value={versionSearch}
+                    onChange={setVersionSearch}
+                    placeholder='Filter versions...'
+                    ariaLabel='Filter versions'
+                    clearLabel='Clear version filter'
+                />
+            )}
+            bodyScrollable={true}
+        >
+            <div
+                id='compare-version-list'
+                role='tabpanel'
+                aria-labelledby={getSignatureTabId('compare-slot', activeSlot)}
+                className='compare-version-list'
+            >
+                {filteredVersions.length === 0 ? (
+                    <SignatureSidebarEmpty
+                        title='No matching models'
+                        description='Try clearing or adjusting the search filter.'
+                        action={versionSearch ? (
+                            <button
+                                type='button'
+                                className='compare-toolbar-btn'
+                                onClick={() => setVersionSearch('')}
+                            >
+                                Reset filter
+                            </button>
+                        ) : undefined}
+                    />
+                ) : (
+                    filteredVersions.map(version => {
+                        const isA = version.versionId === versionA.versionId
+                        const isB = version.versionId === versionB.versionId
+                        const hue = versionColors[version.versionId] ?? 240
+                        return (
+                            <button
+                                key={version.versionId}
+                                type='button'
+                                aria-pressed={activeSlot === 'A' ? isA : isB}
+                                className={`compare-version-item${isA ? ' is-a' : ''}${isB ? ' is-b' : ''}`}
+                                onClick={() => handlePickVersion(version)}
+                            >
+                                <span
+                                    className='compare-version-dot'
+                                    style={{ backgroundColor: hsl(hue) }}
+                                    aria-hidden='true'
+                                />
+                                <span className='compare-version-info'>
+                                    <span className='compare-version-heading'>
+                                        <span className='compare-version-tag'>{formatVersionTag(version)}</span>
+                                        {isA && <span className='badge blue'>A</span>}
+                                        {isB && <span className='badge green'>B</span>}
+                                    </span>
+                                    <span className='compare-version-desc'>
+                                        {version.description || formatDateHourMinute(new Date(version.created))}
+                                    </span>
+                                    <span className='compare-version-meta'>
+                                        {version.modelType} · {formatDateHourMinute(new Date(version.created))}
+                                    </span>
+                                </span>
+                            </button>
+                        )
+                    })
+                )}
             </div>
-            <div className='compare-version-list'>
-                {orderedVersions.map(version => {
-                    const isA = version.versionId === versionA.versionId
-                    const isB = version.versionId === versionB.versionId
-                    const hue = versionColors[version.versionId] ?? 240
-                    return (
-                        <button
-                            key={version.versionId}
-                            type='button'
-                            className={`compare-version-item${isA ? ' is-a' : ''}${isB ? ' is-b' : ''}`}
-                            onClick={() => handlePickVersion(version)}
-                        >
-                            <span
-                                className='compare-version-dot'
-                                style={{ backgroundColor: hsl(hue) }}
-                                aria-hidden='true'
-                            />
-                            <span className='compare-version-info'>
-                                <span className='compare-version-heading'>
-                                    <span className='compare-version-tag'>{formatVersionTag(version)}</span>
-                                    {isA && <span className='badge blue'>A</span>}
-                                    {isB && <span className='badge green'>B</span>}
-                                </span>
-                                <span className='compare-version-desc'>
-                                    {version.description || formatDateHourMinute(new Date(version.created))}
-                                </span>
-                                <span className='compare-version-meta'>
-                                    {version.modelType} · {formatDateHourMinute(new Date(version.created))}
-                                </span>
-                            </span>
-                        </button>
-                    )
-                })}
-            </div>
-        </div>
+        </SignatureSidebar>
     )
 
     const rightSidebar = (
-        <div className='compare-sidebar-panel'>
-            <div className='compare-sidebar-header'>
-                <h3>Model Tree Diff</h3>
+        <SignatureSidebar
+            side='right'
+            mode='docked'
+            size='standard'
+            open={rightOpen}
+            keepMounted
+            ariaLabel='Model Tree Diff'
+            title='Model Tree Diff'
+            titleTag='h3'
+            onClose={() => setRightOpen(false)}
+            closeLabel='Close Details sidebar'
+            closeTitle='Close Details sidebar'
+            headerActions={(
                 <div className='compare-diff-pair-badges'>
                     <span className='badge blue'>A: {formatVersionTag(versionA)}</span>
                     <span className='badge green'>B: {formatVersionTag(versionB)}</span>
                 </div>
-            </div>
-            <div className='compare-details-body'>
-                {renderModelTreeDiff ? (
-                    renderModelTreeDiff({
-                        modelA: loadedModels.model,
-                        modelB: loadedModels.compareModel,
-                        versionA,
-                        versionB
-                    })
-                ) : (
-                    <ModelTreeDiff
-                        modelA={loadedModels.model}
-                        modelB={loadedModels.compareModel}
-                        versionA={versionA}
-                        versionB={versionB}
-                    />
-                )}
-            </div>
-        </div>
+            )}
+            bodyScrollable={false}
+            bodyClassName='compare-details-body'
+        >
+            {renderModelTreeDiff ? (
+                renderModelTreeDiff({
+                    modelA: loadedModels.model,
+                    modelB: loadedModels.compareModel,
+                    versionA,
+                    versionB
+                })
+            ) : (
+                <ModelTreeDiff
+                    modelA={loadedModels.model}
+                    modelB={loadedModels.compareModel}
+                    versionA={versionA}
+                    versionB={versionB}
+                />
+            )}
+        </SignatureSidebar>
     )
 
     const bottomBar = (

@@ -1,7 +1,7 @@
 /* Fullscreen BorderLayout styles for ProductVersionMergeView */
 
 main.view.product-version-merge {
-    background: #eef1f5;
+    background: var(--surface-subtle);
 }
 
 main.view.product-version-merge .merge-guard-view,
@@ -13,8 +13,8 @@ main.view.product-version-merge.merge-guard-view .border-layout-center {
 
 main.view.product-version-merge .merge-guard-card {
     max-width: 28rem;
-    background: #ffffff;
-    border: 1px solid #d7dce2;
+    background: var(--surface-card);
+    border: 1px solid var(--border-default);
     border-radius: var(--radius-lg);
     padding: var(--space-lg);
     box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.12);
@@ -32,7 +32,7 @@ main.view.product-version-merge .merge-guard-card h2 {
 
 main.view.product-version-merge .merge-guard-card p {
     margin: 0;
-    color: #4b5563;
+    color: var(--ink-secondary);
     font-size: var(--font-size-md);
 }
 
@@ -44,11 +44,7 @@ main.view.product-version-merge .merge-guard-actions {
 }
 
 main.view.product-version-merge .merge-left-panel {
-    background: #ffffff;
-}
-
-main.view.product-version-merge .merge-left-header {
-    padding: var(--space-sm) var(--space-lg);
+    background: var(--surface-card);
 }
 
 main.view.product-version-merge .merge-wizard-header {
@@ -56,9 +52,6 @@ main.view.product-version-merge .merge-wizard-header {
     display: flex;
     flex-direction: column;
     gap: var(--space-sm);
-    padding: var(--space-sm) var(--space-lg);
-    background: #f8fafc;
-    border-bottom: 1px solid #e2e8f0;
     min-width: 0;
     box-sizing: border-box;
 }
@@ -92,10 +85,10 @@ main.view.product-version-merge .merge-split-label {
     top: var(--space-sm);
     z-index: 5;
     padding: var(--space-sm) var(--space-lg);
-    border: 1px solid #cbd5e1;
+    border: 1px solid var(--border-control);
     border-radius: var(--radius-pill);
     background: rgba(255, 255, 255, 0.92);
-    color: #0f172a;
+    color: var(--ink-strong);
     font-size: var(--font-size-xs);
     font-weight: 700;
     pointer-events: none;
@@ -104,14 +97,14 @@ main.view.product-version-merge .merge-split-label {
 
 main.view.product-version-merge .merge-split-label.is-result {
     left: var(--space-sm);
-    border-color: #93c5fd;
-    color: #1d4ed8;
+    border-color: var(--accent-info-border);
+    color: var(--accent-info-ink);
 }
 
 main.view.product-version-merge .merge-split-label.is-reference {
     right: var(--space-sm);
-    border-color: #86efac;
-    color: #15803d;
+    border-color: var(--accent-primary);
+    color: var(--accent-primary-hover);
 }
 
 /* Shared button/icon styling */
@@ -127,10 +120,10 @@ main.view.product-version-merge .compare-toolbar-btn svg.editor-icon {
     flex: 0 0 auto;
 }
 
-main.view.product-version-merge .compare-toolbar-btn.active {
-    background: #2563eb;
-    border-color: #1d4ed8;
-    color: #ffffff;
+main.view.product-version-merge .compare-toolbar-btn:not(.sig-tab).active {
+    background: var(--accent-focus);
+    border-color: var(--accent-info-ink);
+    color: var(--surface-card);
 }
 
 main.view.product-version-merge .editor-icon-btn {
@@ -183,15 +176,15 @@ main.view.product-version-merge .merge-status-pill {
 }
 
 main.view.product-version-merge .merge-status-pill.has-conflicts {
-    background: #fef3c7;
-    color: #b45309;
-    border: 1px solid #fcd34d;
+    background: var(--accent-warning-bg);
+    color: var(--accent-warning-ink);
+    border: 1px solid var(--accent-warning-border);
 }
 
 main.view.product-version-merge .merge-status-pill.clean {
-    background: #ecfdf5;
-    color: #15803d;
-    border: 1px solid #86efac;
+    background: var(--accent-primary-tint);
+    color: var(--accent-primary-hover);
+    border: 1px solid var(--accent-primary);
 }
 
 main.view.product-version-merge .merge-status-pill svg.editor-icon {
@@ -207,20 +200,26 @@ main.view.product-version-merge .merge-chip {
     gap: var(--space-sm);
     min-height: 2rem;
     padding: var(--space-sm) var(--space-lg);
-    border: 1px solid #d1d5db;
+    border: 1px solid var(--border-control);
     border-radius: var(--radius-pill);
-    background: #ffffff;
-    color: #374151;
+    background: var(--surface-card);
+    color: var(--ink-label);
     font-size: var(--font-size-xs);
     font-weight: 600;
     cursor: pointer;
     white-space: nowrap;
 }
 
+main.view.product-version-merge .merge-chip:focus-visible {
+    outline: 2px solid var(--accent-focus);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 3px var(--accent-focus-ring);
+}
+
 main.view.product-version-merge .merge-chip.active {
-    background: #dbeafe;
-    border-color: #60a5fa;
-    color: #1d4ed8;
+    background: var(--accent-info-bg);
+    border-color: var(--accent-info-border);
+    color: var(--accent-info-ink);
 }
 
 main.view.product-version-merge .merge-uvr-badge {
@@ -237,15 +236,15 @@ main.view.product-version-merge .merge-uvr-badge {
 }
 
 main.view.product-version-merge .merge-uvr-badge.valid {
-    background: #dcfce7;
-    color: #166534;
-    border: 1px solid #86efac;
+    background: var(--accent-primary-tint);
+    color: var(--accent-primary-hover);
+    border: 1px solid var(--accent-primary);
 }
 
 main.view.product-version-merge .merge-uvr-badge.invalid {
-    background: #fef3c7;
-    color: #b45309;
-    border: 1px solid #fcd34d;
+    background: var(--accent-warning-bg);
+    color: var(--accent-warning-ink);
+    border: 1px solid var(--accent-warning-border);
 }
 
 main.view.product-version-merge .merge-uvr-variant-list {
@@ -271,12 +270,12 @@ main.view.product-version-merge .merge-uvr-variant-item {
 }
 
 main.view.product-version-merge .merge-uvr-variant-item.valid .merge-uvr-variant-state {
-    color: #15803d;
+    color: var(--accent-primary-hover);
     white-space: nowrap;
 }
 
 main.view.product-version-merge .merge-uvr-variant-item.invalid .merge-uvr-variant-state {
-    color: #b45309;
+    color: var(--accent-warning-ink);
     text-align: right;
 }
 
@@ -289,9 +288,9 @@ main.view.product-version-merge .merge-alert.error {
     margin: var(--space-sm) var(--space-lg) 0;
     padding: var(--space-sm) var(--space-lg);
     border-radius: var(--radius-sm);
-    background: #fef2f2;
-    border: 1px solid #fecaca;
-    color: #b91c1c;
+    background: var(--accent-danger-bg);
+    border: 1px solid var(--accent-danger-border);
+    color: var(--accent-danger-ink);
     font-size: var(--font-size-md);
 }
 
@@ -302,6 +301,8 @@ main.view.product-version-merge .merge-alert-close {
     color: inherit;
     cursor: pointer;
     display: inline-flex;
+    align-items: center;
+    justify-content: center;
     padding: var(--space-sm);
 }
 
@@ -328,7 +329,7 @@ main.view.product-version-merge .merge-empty-state {
     text-align: center;
     gap: var(--space-lg);
     padding: var(--space-lg);
-    color: #4b5563;
+    color: var(--ink-secondary);
 }
 
 main.view.product-version-merge .merge-empty-state.compact {
@@ -336,11 +337,11 @@ main.view.product-version-merge .merge-empty-state.compact {
 }
 
 main.view.product-version-merge .merge-empty-state.clean {
-    color: #15803d;
+    color: var(--accent-primary-hover);
 }
 
 main.view.product-version-merge .merge-empty-state.error {
-    color: #b91c1c;
+    color: var(--accent-danger-hover);
 }
 
 main.view.product-version-merge .merge-empty-state h3,
@@ -365,10 +366,6 @@ main.view.product-version-merge .merge-wizard-body {
 }
 
 main.view.product-version-merge .merge-wizard-stepper {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-sm);
     min-width: 0;
 }
 
@@ -379,9 +376,9 @@ main.view.product-version-merge .merge-wizard-pill {
     gap: var(--space-sm);
     padding: var(--space-sm) var(--space-lg);
     border-radius: var(--radius-pill);
-    border: 1px solid #cbd5e1;
-    background: #ffffff;
-    color: #334155;
+    border: 1px solid var(--border-control);
+    background: var(--surface-card);
+    color: var(--ink-label);
     font-size: var(--font-size-xs);
     font-weight: 700;
     white-space: nowrap;
@@ -389,16 +386,18 @@ main.view.product-version-merge .merge-wizard-pill {
     cursor: pointer;
 }
 
-main.view.product-version-merge .merge-wizard-pill.active {
-    background: #1d4ed8;
-    border-color: #1d4ed8;
-    color: #ffffff;
+main.view.product-version-merge .merge-wizard-pill.active,
+main.view.product-version-merge .merge-wizard-pill.is-active {
+    background: var(--accent-info-ink);
+    border-color: var(--accent-info-ink);
+    color: var(--surface-card);
 }
 
-main.view.product-version-merge .merge-wizard-pill.done {
-    background: #dcfce7;
-    border-color: #86efac;
-    color: #166534;
+main.view.product-version-merge .merge-wizard-pill.done,
+main.view.product-version-merge .merge-wizard-pill.is-done:not(.is-active) {
+    background: var(--accent-primary-tint);
+    border-color: var(--accent-primary);
+    color: var(--accent-primary-hover);
 }
 
 main.view.product-version-merge .merge-wizard-nav {
@@ -411,9 +410,9 @@ main.view.product-version-merge .merge-wizard-nav {
 }
 
 main.view.product-version-merge .merge-review-checklist {
-    border: 1px solid #d7dce2;
+    border: 1px solid var(--border-default);
     border-radius: var(--radius-md);
-    background: #ffffff;
+    background: var(--surface-card);
     padding: var(--space-lg);
     display: flex;
     flex-direction: column;
@@ -423,7 +422,7 @@ main.view.product-version-merge .merge-review-checklist {
 main.view.product-version-merge .merge-review-checklist h3 {
     margin: 0;
     font-size: var(--font-size-md);
-    color: #111827;
+    color: var(--ink-strong);
 }
 
 main.view.product-version-merge .merge-checklist-items {
@@ -441,20 +440,20 @@ main.view.product-version-merge .merge-check-item {
     gap: var(--space-sm);
     padding: var(--space-sm) var(--space-lg);
     border-radius: var(--radius-sm);
-    border: 1px solid #e5e7eb;
-    background: #f9fafb;
+    border: 1px solid var(--border-subtle);
+    background: var(--surface-muted);
 }
 
 main.view.product-version-merge .merge-check-item.ok {
-    background: #f0fdf4;
-    border-color: #bbf7d0;
-    color: #166534;
+    background: var(--accent-primary-tint);
+    border-color: var(--accent-primary);
+    color: var(--accent-primary-hover);
 }
 
 main.view.product-version-merge .merge-check-item.warn {
-    background: #fffbeb;
-    border-color: #fde68a;
-    color: #b45309;
+    background: var(--accent-warning-bg);
+    border-color: var(--accent-warning-border);
+    color: var(--accent-warning-ink);
 }
 
 main.view.product-version-merge .merge-check-item svg.editor-icon {
@@ -478,7 +477,7 @@ main.view.product-version-merge .merge-check-item strong {
 
 main.view.product-version-merge .merge-check-item span {
     font-size: var(--font-size-sm);
-    color: #374151;
+    color: var(--ink-label);
 }
 
 /* Conflict Focus Cards */
@@ -491,9 +490,9 @@ main.view.product-version-merge .merge-conflict-list {
 }
 
 main.view.product-version-merge .merge-conflict-card {
-    border: 1px solid #d7dce2;
+    border: 1px solid var(--border-default);
     border-radius: var(--radius-md);
-    background: #ffffff;
+    background: var(--surface-card);
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
     padding: var(--space-lg);
     display: flex;
@@ -503,9 +502,15 @@ main.view.product-version-merge .merge-conflict-card {
     min-width: 0;
 }
 
+main.view.product-version-merge .merge-conflict-card:focus-visible {
+    outline: 2px solid var(--accent-focus);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 3px var(--accent-focus-ring);
+}
+
 main.view.product-version-merge .merge-conflict-card.focused {
-    border-color: #2563eb;
-    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.16);
+    border-color: var(--accent-focus);
+    box-shadow: 0 0 0 2px var(--accent-focus-ring);
 }
 
 main.view.product-version-merge .merge-conflict-card-head {
@@ -528,7 +533,7 @@ main.view.product-version-merge .merge-conflict-title-group {
 main.view.product-version-merge .merge-conflict-index {
     font-weight: 700;
     font-size: var(--font-size-md);
-    color: #111827;
+    color: var(--ink-strong);
 }
 
 main.view.product-version-merge .merge-conflict-types,
@@ -536,8 +541,8 @@ main.view.product-version-merge .merge-conflict-parts {
     font-size: var(--font-size-xs);
     padding: var(--space-sm) var(--space-sm);
     border-radius: var(--radius-pill);
-    background: #f3f4f6;
-    color: #374151;
+    background: var(--surface-hover);
+    color: var(--ink-label);
     font-weight: 600;
     max-width: 100%;
     overflow: hidden;
@@ -549,15 +554,15 @@ main.view.product-version-merge .merge-review-pill {
     font-size: var(--font-size-xs);
     padding: var(--space-sm) var(--space-sm);
     border-radius: var(--radius-pill);
-    background: #fef3c7;
-    color: #92400e;
+    background: var(--accent-warning-bg);
+    color: var(--accent-warning-ink);
     font-weight: 700;
     white-space: nowrap;
 }
 
 main.view.product-version-merge .merge-review-pill.reviewed {
-    background: #dcfce7;
-    color: #166534;
+    background: var(--accent-primary-tint);
+    color: var(--accent-primary-hover);
 }
 
 main.view.product-version-merge .merge-conflict-quick-actions {
@@ -574,17 +579,17 @@ main.view.product-version-merge .merge-conflict-options {
 }
 
 main.view.product-version-merge .merge-conflict-option {
-    border: 1px solid #e5e7eb;
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
-    background: #f9fafb;
+    background: var(--surface-muted);
     padding: var(--space-sm) var(--space-sm);
     transition: border-color 0.15s ease, background-color 0.15s ease;
     min-width: 0;
 }
 
 main.view.product-version-merge .merge-conflict-option.kept {
-    background: #f0fdf4;
-    border-color: #86efac;
+    background: var(--accent-primary-tint);
+    border-color: var(--accent-primary);
 }
 
 main.view.product-version-merge .merge-conflict-option.skipped {
@@ -592,7 +597,7 @@ main.view.product-version-merge .merge-conflict-option.skipped {
 }
 
 main.view.product-version-merge .merge-conflict-option.inspected {
-    box-shadow: inset 0 0 0 1px #60a5fa;
+    box-shadow: inset 0 0 0 1px var(--accent-focus);
 }
 
 main.view.product-version-merge .merge-option-body {
@@ -600,6 +605,14 @@ main.view.product-version-merge .merge-option-body {
     align-items: center;
     gap: var(--space-lg);
     min-width: 0;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+}
+
+main.view.product-version-merge .merge-option-body:focus-visible {
+    outline: 2px solid var(--accent-focus);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 3px var(--accent-focus-ring);
 }
 
 main.view.product-version-merge .merge-option-meta {
@@ -620,7 +633,7 @@ main.view.product-version-merge .merge-option-row {
 
 main.view.product-version-merge .merge-option-sub {
     font-size: var(--font-size-xs);
-    color: #6b7280;
+    color: var(--ink-muted);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -632,7 +645,7 @@ main.view.product-version-merge .merge-op-type {
     gap: var(--space-sm);
     font-size: var(--font-size-sm);
     font-weight: 600;
-    color: #1f2937;
+    color: var(--ink-primary);
     min-width: 0;
 }
 
@@ -646,7 +659,7 @@ main.view.product-version-merge span.version.label {
     display: inline-block;
     padding: var(--space-sm) var(--space-sm);
     border-radius: var(--radius-sm);
-    color: #ffffff;
+    color: var(--surface-card);
     font-size: var(--font-size-xs);
     font-weight: 700;
     white-space: nowrap;
@@ -664,8 +677,8 @@ main.view.product-version-merge .merge-thumb-box {
     width: 3.75rem;
     height: 3.75rem;
     border-radius: var(--radius-sm);
-    border: 1px solid #d1d5db;
-    background: #eef1f5;
+    border: 1px solid var(--border-control);
+    background: var(--surface-subtle);
     overflow: hidden;
     display: flex;
     align-items: center;
@@ -688,7 +701,7 @@ main.view.product-version-merge .merge-thumb-placeholder {
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #6b7280;
+    color: var(--ink-muted);
 }
 
 main.view.product-version-merge .merge-thumb-placeholder svg.editor-icon {
@@ -717,15 +730,21 @@ main.view.product-version-merge .merge-base-toggle {
     align-items: center;
     gap: var(--space-sm);
     padding: var(--space-sm) var(--space-lg);
-    border: 1px solid #d7dce2;
+    border: 1px solid var(--border-default);
     border-radius: var(--radius-sm);
-    background: #f8fafc;
-    color: #374151;
+    background: var(--surface-muted);
+    color: var(--ink-label);
     font-size: var(--font-size-md);
     font-weight: 600;
     cursor: pointer;
     text-align: left;
     box-sizing: border-box;
+}
+
+main.view.product-version-merge .merge-base-toggle:focus-visible {
+    outline: 2px solid var(--accent-focus);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 3px var(--accent-focus-ring);
 }
 
 main.view.product-version-merge .merge-base-toggle svg.editor-icon {
@@ -745,9 +764,9 @@ main.view.product-version-merge ol.merge-steps-list {
 }
 
 main.view.product-version-merge .merge-step-card {
-    border: 1px solid #e5e7eb;
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
-    background: #ffffff;
+    background: var(--surface-card);
     padding: var(--space-sm) var(--space-lg);
     cursor: pointer;
     transition: border-color 0.15s ease, background-color 0.15s ease;
@@ -755,21 +774,27 @@ main.view.product-version-merge .merge-step-card {
 }
 
 main.view.product-version-merge .merge-step-card:hover {
-    background: #f9fafb;
+    background: var(--surface-muted);
+}
+
+main.view.product-version-merge .merge-step-card:focus-visible {
+    outline: 2px solid var(--accent-focus);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 3px var(--accent-focus-ring);
 }
 
 main.view.product-version-merge .merge-step-card.selected {
-    border-color: #2563eb;
-    background: #eff6ff;
+    border-color: var(--accent-focus);
+    background: var(--accent-info-bg);
 }
 
 main.view.product-version-merge .merge-step-card.disabled {
     opacity: 0.6;
-    background: #f3f4f6;
+    background: var(--surface-hover);
 }
 
 main.view.product-version-merge .merge-step-card.has-conflict {
-    border-left: 3px solid #f59e0b;
+    border-left: 3px solid var(--accent-warning);
 }
 
 main.view.product-version-merge .merge-step-inner {
@@ -784,7 +809,7 @@ main.view.product-version-merge .merge-step-num {
     min-width: 1.75rem;
     font-size: var(--font-size-xs);
     font-weight: 700;
-    color: #6b7280;
+    color: var(--ink-muted);
 }
 
 main.view.product-version-merge .merge-step-info {
@@ -801,12 +826,18 @@ main.view.product-version-merge .merge-conflict-jump {
     gap: var(--space-sm);
     padding: var(--space-sm) var(--space-lg);
     border-radius: var(--radius-pill);
-    border: 1px solid #fcd34d;
-    background: #fef3c7;
-    color: #92400e;
+    border: 1px solid var(--accent-warning-border);
+    background: var(--accent-warning-bg);
+    color: var(--accent-warning-ink);
     font-size: var(--font-size-xs);
     font-weight: 700;
     cursor: pointer;
+}
+
+main.view.product-version-merge .merge-conflict-jump:focus-visible {
+    outline: 2px solid var(--accent-focus);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 3px var(--accent-focus-ring);
 }
 
 main.view.product-version-merge .merge-conflict-jump svg.editor-icon {
@@ -825,10 +856,6 @@ main.view.product-version-merge .merge-step-actions {
 
 main.view.product-version-merge .merge-reference-picker {
     width: 100%;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-sm);
     min-width: 0;
 }
 
@@ -839,9 +866,9 @@ main.view.product-version-merge .merge-actions-card {
     gap: var(--space-sm);
     margin: var(--space-sm) var(--space-sm) 0;
     padding: var(--space-sm);
-    border: 1px solid #e2e8f0;
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
-    background: #f8fafc;
+    background: var(--surface-muted);
     min-width: 0;
 }
 
@@ -856,7 +883,7 @@ main.view.product-version-merge .merge-actions-card-head {
 main.view.product-version-merge .merge-actions-sub {
     margin: 0;
     font-size: var(--font-size-xs);
-    color: #475569;
+    color: var(--ink-secondary);
 }
 
 main.view.product-version-merge .merge-actions-step-row {
@@ -886,9 +913,7 @@ main.view.product-version-merge .merge-center-controls {
 }
 
 main.view.product-version-merge .merge-view-mode-tabs {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-sm);
+    min-width: 0;
 }
 
 main.view.product-version-merge .merge-bottom-stepper {
@@ -900,7 +925,7 @@ main.view.product-version-merge .merge-bottom-stepper {
 main.view.product-version-merge .merge-bottom-stepper-label {
     font-size: var(--font-size-xs);
     font-weight: 700;
-    color: #334155;
+    color: var(--ink-label);
     white-space: nowrap;
 }
 
@@ -911,6 +936,8 @@ main.view.product-version-merge .merge-bottom-stepper-label {
     main.view.product-version-merge .merge-chip,
     main.view.product-version-merge .merge-base-toggle,
     main.view.product-version-merge .merge-wizard-pill,
+    main.view.product-version-merge .merge-conflict-jump,
+    main.view.product-version-merge .merge-alert-close,
     main.view.product-version-merge .compare-toolbar-btn {
         min-width: 44px;
         min-height: 44px;

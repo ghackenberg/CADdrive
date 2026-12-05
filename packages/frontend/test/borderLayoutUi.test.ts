@@ -261,10 +261,12 @@ test('ProductVersionCompareContent: helpers & SSR markup for desktop, compact, a
     assert.ok(leftSidebarStart > -1 && leftVersionListStart > leftSidebarStart)
     const leftSidebarHeaderHtml = desktopHtml.slice(leftSidebarStart, leftVersionListStart)
     assert.ok(leftSidebarHeaderHtml.includes('<h3>Models</h3>'))
+    assert.ok(leftSidebarHeaderHtml.includes('sig-sidebar-search'))
     assert.ok(leftSidebarHeaderHtml.includes('role="tablist" aria-label="Target compare slot"'))
     assert.ok(leftSidebarHeaderHtml.includes('class="compare-slot-btn compare-swap-btn"'))
     assert.ok(leftSidebarHeaderHtml.includes('title="Swap model A and model B"'))
     assert.ok(leftSidebarHeaderHtml.includes('>Swap<'))
+    assert.ok(desktopHtml.includes('id="compare-version-list" role="tabpanel"'))
     const tablistStart = leftSidebarHeaderHtml.indexOf('role="tablist"')
     const tablistEnd = leftSidebarHeaderHtml.indexOf('</div>', tablistStart)
     const swapBtnIdx = leftSidebarHeaderHtml.indexOf('compare-swap-btn')
@@ -484,12 +486,19 @@ test('ProductVersionMergeContent: SSR markup for guard, desktop result/split, co
     assert.ok(stepsStart > -1 && detailsStart > stepsStart && bottomStart > detailsStart)
 
     const leftHtml = desktopHtml.slice(stepsStart, detailsStart)
+    assert.ok(leftHtml.includes('sig-sidebar--size-wide'))
     assert.ok(leftHtml.includes('<h3>Combine</h3>'))
     assert.ok(leftHtml.includes('merge-wizard-stepper'))
+    assert.ok(leftHtml.includes('role="tablist" aria-label="Combine progress"'))
+    assert.ok(leftHtml.includes('sig-sidebar-search'))
+    assert.ok(leftHtml.includes('role="tabpanel"'))
+    assert.ok(leftHtml.includes('merge-conflict-card focused" role="button" tabIndex="0" aria-pressed="true"') || leftHtml.includes('merge-conflict-card focused" role="button" tabindex="0" aria-pressed="true"'))
+    assert.ok(leftHtml.includes('class="merge-option-body" role="button" tabindex="0"'))
 
     const rightHtml = desktopHtml.slice(detailsStart, bottomStart)
     assert.ok(rightHtml.includes('<h3>Differences</h3>'))
     assert.ok(rightHtml.includes('merge-reference-picker'))
+    assert.ok(rightHtml.includes('role="tablist" aria-label="Compare result against"'))
     assert.ok(rightHtml.includes('merge-actions-card'))
     assert.ok(rightHtml.includes('model-tree-diff-waiting'))
     assert.equal(rightHtml.includes('merge-inspector'), false)
@@ -499,12 +508,29 @@ test('ProductVersionMergeContent: SSR markup for guard, desktop result/split, co
     assert.equal(desktopHtml.includes('role="slider"'), false)
 
     const bottomHtml = desktopHtml.slice(bottomStart)
+    assert.ok(bottomHtml.includes('role="tablist" aria-label="3D viewport mode"'))
     assert.ok(bottomHtml.includes('title="Toggle Steps sidebar"'))
     assert.ok(bottomHtml.includes('aria-expanded="true" title="Toggle Steps sidebar"') || bottomHtml.includes('aria-expanded="true"'))
     assert.ok(bottomHtml.includes('title="Toggle Details sidebar"'))
     assert.match(bottomHtml, /<button[^>]*class="button fill green editor-icon-btn"[^>]*disabled=""/)
     assert.equal(desktopHtml.includes('Swap'), false)
     assert.equal(desktopHtml.includes('merge-toolbar'), false)
+
+    const matchingHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionMergeContent, {
+            productId: 'prod-1',
+            versions,
+            isCompact: false,
+            selection: validSelection,
+            session: { ...session, stage: 'matching', inspectedOpId: 'op-a' },
+            actions: noopActions,
+            initialShowAllSteps: true,
+            onRequestSave: () => {},
+            onLeave: () => {}
+        })
+    )
+    assert.ok(matchingHtml.includes('merge-step-card selected'))
+    assert.ok(matchingHtml.includes('role="button" tabindex="0" aria-pressed="true"'))
 
     const splitHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(ProductVersionMergeContent, {
@@ -785,8 +811,16 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     assert.ok(mergeTsx.includes('/products/${productId}/versions/${source.versionId}+${target.versionId}/merge'))
     assert.ok(mergeTsx.includes('compareModel={'))
     assert.ok(mergeContentTsx.includes('<BorderLayout'))
+    assert.ok(mergeContentTsx.includes("leftSize='wide'"))
+    assert.ok(mergeContentTsx.includes('<SignatureSidebar'))
+    assert.ok(mergeContentTsx.includes('<SignatureTabs'))
+    assert.ok(mergeContentTsx.includes('<SignatureTabPanel'))
     assert.equal(mergeContentTsx.includes('topBar='), false)
-    assert.equal(mergeContentTsx.includes('onClose={'), false)
+    const mergeBorderLayoutTags = mergeContentTsx.match(/<BorderLayout[\s\S]*?>/g) ?? []
+    assert.ok(mergeBorderLayoutTags.length >= 2)
+    for (const tag of mergeBorderLayoutTags) {
+        assert.equal(tag.includes('onClose={'), false)
+    }
     assert.ok(mergeContentTsx.includes('<ModelTreeDiff'))
     assert.ok(mergeContentTsx.includes('version-split-stage'))
     assert.ok(mergeContentTsx.includes('clampSplitRatio'))
@@ -811,6 +845,8 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     }
 
     // Compare omits redundant BorderLayout topBar, integrates Swap in left sidebar header, and concentrates right sidebar on ModelTreeDiff
+    assert.ok(compareContentTsx.includes('<SignatureSidebar'))
+    assert.ok(compareContentTsx.includes('<SignatureTabs'))
     assert.equal(compareContentTsx.includes('topBar='), false)
     assert.equal(compareContentTsx.includes('compare-toolbar-meta'), false)
     assert.equal(compareContentTsx.includes('activeDetailTab'), false)
@@ -858,7 +894,11 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     assert.equal(mergeCss.includes('.merge-preview-hud'), false)
     assert.ok(compareCss.includes('main.view.product-version-merge .version-split-divider'))
     assert.ok(compareCss.includes('main.view.product-version-merge .model-tree-diff'))
-    assert.ok(compareCss.includes('main.view.product-version-merge .compare-sidebar-header'))
+    assert.ok(compareCss.includes('main.view.product-version-merge .sig-sidebar-header'))
+    assert.equal(compareCss.includes('.compare-sidebar-panel'), false)
+    assert.equal(compareCss.includes('.compare-sidebar-header'), false)
+    assert.equal(/\.merge-wizard-stepper\s*\{[^}]*flex-wrap:\s*wrap;/s.test(mergeCss), false)
+    assert.equal(/\.merge-reference-picker\s*\{[^}]*flex-wrap:\s*wrap;/s.test(mergeCss), false)
 })
 
 test('ContextualSelectionBar & ColorSwatchPopover: use shared Toolbar primitives and non-wrapping overlay CSS contracts', () => {

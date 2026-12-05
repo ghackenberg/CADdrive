@@ -4,12 +4,6 @@ main.view.product-version-merge {
     background: #eef1f5;
 }
 
-main.view.product-version-merge .merge-toolbar-title {
-    font-size: var(--font-size-md);
-    font-weight: 700;
-    color: #0f172a;
-}
-
 main.view.product-version-merge .merge-guard-view,
 main.view.product-version-merge.merge-guard-view .border-layout-center {
     align-items: center;
@@ -50,41 +44,94 @@ main.view.product-version-merge .merge-guard-actions {
 }
 
 main.view.product-version-merge .merge-left-panel {
-    flex: 1 1 auto;
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-    height: 100%;
-    min-width: 0;
-    min-height: 0;
-    padding: 0;
     background: #ffffff;
-    overflow: hidden;
 }
 
-main.view.product-version-merge .merge-left-panel > div {
-    padding-left: var(--space-lg);
-    padding-right: var(--space-lg);
+main.view.product-version-merge .merge-left-header {
+    padding: var(--space-sm) var(--space-lg);
+}
+
+main.view.product-version-merge .merge-wizard-header {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-lg);
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
     min-width: 0;
     box-sizing: border-box;
 }
 
-main.view.product-version-merge .preview {
+main.view.product-version-merge .merge-left-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    min-width: 0;
+}
+
+main.view.product-version-merge .merge-viewport {
     position: relative;
     flex: 1 1 auto;
     width: 100%;
     height: 100%;
     min-width: 0;
     min-height: 0;
-    padding: 0;
 }
 
-main.view.product-version-merge .preview > div.widget.model_view_3d {
+main.view.product-version-merge .merge-viewport div.widget.model_view_3d {
+    position: absolute;
+    inset: 0;
     width: 100%;
     height: 100%;
 }
 
-/* Shared button/icon styling matching EditorToolbar */
+main.view.product-version-merge .merge-split-label {
+    position: absolute;
+    top: var(--space-sm);
+    z-index: 5;
+    padding: var(--space-sm) var(--space-lg);
+    border: 1px solid #cbd5e1;
+    border-radius: var(--radius-pill);
+    background: rgba(255, 255, 255, 0.92);
+    color: #0f172a;
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+    pointer-events: none;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12);
+}
+
+main.view.product-version-merge .merge-split-label.is-result {
+    left: var(--space-sm);
+    border-color: #93c5fd;
+    color: #1d4ed8;
+}
+
+main.view.product-version-merge .merge-split-label.is-reference {
+    right: var(--space-sm);
+    border-color: #86efac;
+    color: #15803d;
+}
+
+/* Shared button/icon styling */
+
+main.view.product-version-merge .compare-toolbar-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+main.view.product-version-merge .compare-toolbar-btn svg.editor-icon {
+    width: 1rem;
+    height: 1rem;
+    flex: 0 0 auto;
+}
+
+main.view.product-version-merge .compare-toolbar-btn.active {
+    background: #2563eb;
+    border-color: #1d4ed8;
+    color: #ffffff;
+}
 
 main.view.product-version-merge .editor-icon-btn {
     display: inline-flex;
@@ -110,14 +157,7 @@ main.view.product-version-merge .editor-icon-btn svg.editor-icon {
     flex: 0 0 auto;
 }
 
-main.view.product-version-merge .merge-btn-label {
-    font-size: var(--font-size-md);
-    font-weight: 600;
-    white-space: nowrap;
-}
-
-main.view.product-version-merge .merge-badge-count,
-main.view.product-version-merge .merge-tab-count {
+main.view.product-version-merge .merge-badge-count {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -129,53 +169,6 @@ main.view.product-version-merge .merge-tab-count {
     font-weight: 700;
     background: rgba(0, 0, 0, 0.16);
     color: inherit;
-}
-
-/* Toolbar */
-
-main.view.product-version-merge .merge-toolbar {
-    flex: 0 0 auto;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-sm);
-    padding: var(--space-sm) var(--space-lg);
-    background: rgba(255, 255, 255, 0.98);
-    border-bottom: 1px solid #d7dce2;
-    min-width: 0;
-    box-sizing: border-box;
-}
-
-main.view.product-version-merge .merge-toolbar-group {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-sm);
-    min-width: 0;
-    max-width: 100%;
-}
-
-main.view.product-version-merge .merge-toolbar-spacer {
-    flex: 1 1 auto;
-    min-width: 0;
-}
-
-main.view.product-version-merge .merge-version-pills {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-sm);
-    min-width: 0;
-}
-
-main.view.product-version-merge .merge-version-pill {
-    display: inline-block;
-    padding: var(--space-sm) var(--space-sm);
-    border-radius: var(--radius-pill);
-    color: #ffffff;
-    font-size: var(--font-size-sm);
-    font-weight: 700;
-    white-space: nowrap;
 }
 
 main.view.product-version-merge .merge-status-pill {
@@ -207,65 +200,6 @@ main.view.product-version-merge .merge-status-pill svg.editor-icon {
     flex: 0 0 auto;
 }
 
-/* Segmented Tabs */
-
-main.view.product-version-merge .merge-tabs-bar {
-    flex: 0 0 auto;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-sm);
-    padding: var(--space-sm) var(--space-lg);
-    background: #f8fafc;
-    border-bottom: 1px solid #e5e7eb;
-    min-width: 0;
-}
-
-main.view.product-version-merge .merge-tabs {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-sm);
-    min-width: 0;
-}
-
-main.view.product-version-merge .merge-tabs-meta {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-sm);
-    min-width: 0;
-}
-
-main.view.product-version-merge .merge-tab {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-sm);
-    min-height: 2.25rem;
-    padding: var(--space-sm) var(--space-lg);
-    border: 1px solid transparent;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: #374151;
-    font-size: var(--font-size-md);
-    font-weight: 600;
-    cursor: pointer;
-    white-space: nowrap;
-}
-
-main.view.product-version-merge .merge-tab.active {
-    background: #dbeafe;
-    border-color: #93c5fd;
-    color: #1d4ed8;
-}
-
-main.view.product-version-merge .merge-tab svg.editor-icon {
-    width: 1rem;
-    height: 1rem;
-    flex: 0 0 auto;
-}
-
 main.view.product-version-merge .merge-chip {
     display: inline-flex;
     align-items: center;
@@ -277,7 +211,7 @@ main.view.product-version-merge .merge-chip {
     border-radius: var(--radius-pill);
     background: #ffffff;
     color: #374151;
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size-xs);
     font-weight: 600;
     cursor: pointer;
     white-space: nowrap;
@@ -289,46 +223,17 @@ main.view.product-version-merge .merge-chip.active {
     color: #1d4ed8;
 }
 
-/* Live Merge x UVR Variants Check Strip */
-
-main.view.product-version-merge .merge-uvr-strip {
-    flex: 0 0 auto;
-    padding-top: var(--space-sm);
-    padding-bottom: var(--space-sm);
-    border-bottom: 1px solid #e5e7eb;
-    background: #f8fafc;
-    min-width: 0;
-}
-
-main.view.product-version-merge .merge-uvr-strip.valid {
-    background: #f0fdf4;
-    border-bottom-color: #bbf7d0;
-}
-
-main.view.product-version-merge .merge-uvr-strip.invalid {
-    background: #fffbeb;
-    border-bottom-color: #fde68a;
-}
-
-main.view.product-version-merge .merge-uvr-strip-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-sm);
-    min-width: 0;
-}
-
 main.view.product-version-merge .merge-uvr-badge {
     display: inline-flex;
     align-items: center;
     gap: var(--space-sm);
     padding: var(--space-sm) var(--space-sm);
     border-radius: var(--radius-pill);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size-xs);
     font-weight: 700;
     white-space: nowrap;
     flex: 0 0 auto;
+    cursor: pointer;
 }
 
 main.view.product-version-merge .merge-uvr-badge.valid {
@@ -341,26 +246,6 @@ main.view.product-version-merge .merge-uvr-badge.invalid {
     background: #fef3c7;
     color: #b45309;
     border: 1px solid #fcd34d;
-}
-
-main.view.product-version-merge .merge-uvr-details-toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-sm);
-    border: 1px solid #cbd5e1;
-    border-radius: var(--radius-pill);
-    background: #ffffff;
-    color: #334155;
-    font-size: var(--font-size-xs);
-    font-weight: 600;
-    padding: var(--space-sm) var(--space-lg);
-    cursor: pointer;
-    white-space: nowrap;
-}
-
-main.view.product-version-merge .merge-uvr-details-toggle svg.editor-icon {
-    width: 0.9rem;
-    height: 0.9rem;
 }
 
 main.view.product-version-merge .merge-uvr-variant-list {
@@ -431,8 +316,8 @@ main.view.product-version-merge .merge-content {
     min-height: 0;
     overflow-y: auto;
     overflow-x: hidden;
-    padding-top: var(--space-lg);
-    padding-bottom: var(--space-lg);
+    padding: var(--space-lg);
+    box-sizing: border-box;
 }
 
 main.view.product-version-merge .merge-empty-state {
@@ -470,7 +355,7 @@ main.view.product-version-merge .merge-empty-actions {
     gap: var(--space-sm);
 }
 
-/* Guided 3-Step Mode */
+/* 3-Stage Stepper & Final Check */
 
 main.view.product-version-merge .merge-wizard-body {
     display: flex;
@@ -495,9 +380,9 @@ main.view.product-version-merge .merge-wizard-pill {
     padding: var(--space-sm) var(--space-lg);
     border-radius: var(--radius-pill);
     border: 1px solid #cbd5e1;
-    background: #f8fafc;
+    background: #ffffff;
     color: #334155;
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size-xs);
     font-weight: 700;
     white-space: nowrap;
     flex: 0 0 auto;
@@ -584,6 +469,7 @@ main.view.product-version-merge .merge-check-item > div {
     flex-direction: column;
     gap: var(--space-sm);
     min-width: 0;
+    flex: 1 1 auto;
 }
 
 main.view.product-version-merge .merge-check-item strong {
@@ -596,35 +482,6 @@ main.view.product-version-merge .merge-check-item span {
 }
 
 /* Conflict Focus Cards */
-
-main.view.product-version-merge .merge-conflict-nav {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-sm);
-    margin-bottom: var(--space-lg);
-}
-
-main.view.product-version-merge .merge-conflict-progress {
-    font-size: var(--font-size-sm);
-    font-weight: 600;
-    color: #4b5563;
-}
-
-main.view.product-version-merge .merge-conflict-stepper {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-sm);
-}
-
-main.view.product-version-merge .merge-stepper-label {
-    font-size: var(--font-size-sm);
-    font-weight: 700;
-    color: #1f2937;
-    min-width: 3rem;
-    text-align: center;
-}
 
 main.view.product-version-merge .merge-conflict-list {
     display: flex;
@@ -839,32 +696,19 @@ main.view.product-version-merge .merge-thumb-placeholder svg.editor-icon {
     height: 1.25rem;
 }
 
-/* Timeline / Compatible Steps Panel */
+/* Matching & Branch Steps Panel */
 
-main.view.product-version-merge .merge-summary-bar {
+main.view.product-version-merge .merge-steps-panel {
     display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-lg);
-    padding: var(--space-sm) var(--space-lg);
-    margin-bottom: var(--space-lg);
-    border-radius: var(--radius-sm);
-    background: #f8fafc;
-    border: 1px solid #e5e7eb;
-    font-size: var(--font-size-sm);
-    color: #374151;
+    flex-direction: column;
+    gap: var(--space-sm);
+    min-width: 0;
 }
 
 main.view.product-version-merge .merge-base-section,
 main.view.product-version-merge .merge-group-section {
     margin-bottom: var(--space-lg);
     min-width: 0;
-}
-
-main.view.product-version-merge .merge-group-heading {
-    font-size: var(--font-size-sm);
-    font-weight: 700;
-    color: #334155;
-    margin-bottom: var(--space-sm);
 }
 
 main.view.product-version-merge .merge-base-toggle {
@@ -977,59 +821,31 @@ main.view.product-version-merge .merge-step-actions {
     gap: var(--space-sm);
 }
 
-/* Right Merge Inspector Sidebar & Bottom Stepper */
+/* Right Differences Sidebar (Reference Picker & Actions Card) & Bottom Bar */
 
-main.view.product-version-merge .merge-inspector-panel {
-    flex: 1 1 auto;
+main.view.product-version-merge .merge-reference-picker {
     width: 100%;
-    height: 100%;
-    min-width: 0;
-    min-height: 0;
     display: flex;
-    flex-direction: column;
-    background: #ffffff;
-    overflow: hidden;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    min-width: 0;
 }
 
-main.view.product-version-merge .merge-inspector-header {
+main.view.product-version-merge .merge-actions-card {
     flex: 0 0 auto;
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-sm);
-    padding: var(--space-sm) var(--space-lg);
-    border-bottom: 1px solid #e2e8f0;
-    background: #f8fafc;
-}
-
-main.view.product-version-merge .merge-inspector-header h3 {
-    margin: 0;
-    font-size: var(--font-size-sm);
-    font-weight: 700;
-    color: #0f172a;
-}
-
-main.view.product-version-merge .merge-inspector-body {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-lg);
-    padding: var(--space-lg);
-}
-
-main.view.product-version-merge .merge-inspector-card {
-    display: flex;
     flex-direction: column;
     gap: var(--space-sm);
+    margin: var(--space-sm) var(--space-sm) 0;
     padding: var(--space-sm);
     border: 1px solid #e2e8f0;
     border-radius: var(--radius-md);
     background: #f8fafc;
+    min-width: 0;
 }
 
-main.view.product-version-merge .merge-inspector-card-head {
+main.view.product-version-merge .merge-actions-card-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -1037,64 +853,42 @@ main.view.product-version-merge .merge-inspector-card-head {
     gap: var(--space-sm);
 }
 
-main.view.product-version-merge .merge-inspector-sub {
+main.view.product-version-merge .merge-actions-sub {
     margin: 0;
     font-size: var(--font-size-xs);
     color: #475569;
 }
 
-main.view.product-version-merge .merge-inspector-step-row {
+main.view.product-version-merge .merge-actions-step-row {
     display: flex;
     align-items: flex-start;
     gap: var(--space-sm);
     min-width: 0;
 }
 
-main.view.product-version-merge .merge-inspector-step-meta {
+main.view.product-version-merge .merge-actions-step-meta {
     flex: 1 1 auto;
     min-width: 0;
     display: flex;
     flex-direction: column;
     gap: var(--space-sm);
-}
-
-main.view.product-version-merge .merge-inspector-author {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-sm);
     font-size: var(--font-size-xs);
-    color: #64748b;
 }
 
-main.view.product-version-merge .merge-inspector-actions {
+main.view.product-version-merge .merge-actions-buttons {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-sm);
 }
 
-main.view.product-version-merge .merge-inspector-stats {
-    margin: 0;
-    display: flex;
-    flex-direction: column;
+main.view.product-version-merge .merge-center-controls {
+    justify-content: center;
+}
+
+main.view.product-version-merge .merge-view-mode-tabs {
+    display: inline-flex;
+    align-items: center;
     gap: var(--space-sm);
-    font-size: var(--font-size-xs);
-}
-
-main.view.product-version-merge .merge-inspector-stats > div {
-    display: flex;
-    justify-content: space-between;
-    gap: var(--space-sm);
-}
-
-main.view.product-version-merge .merge-inspector-stats dt {
-    color: #64748b;
-    font-weight: 600;
-}
-
-main.view.product-version-merge .merge-inspector-stats dd {
-    margin: 0;
-    color: #0f172a;
-    font-weight: 700;
 }
 
 main.view.product-version-merge .merge-bottom-stepper {
@@ -1114,24 +908,25 @@ main.view.product-version-merge .merge-bottom-stepper-label {
 
 @media screen and (max-width: 1023px), screen and (max-height: 500px) and (orientation: landscape) {
     main.view.product-version-merge .editor-icon-btn,
-    main.view.product-version-merge .merge-tab,
     main.view.product-version-merge .merge-chip,
     main.view.product-version-merge .merge-base-toggle,
     main.view.product-version-merge .merge-wizard-pill,
-    main.view.product-version-merge .merge-uvr-details-toggle {
+    main.view.product-version-merge .compare-toolbar-btn {
         min-width: 44px;
         min-height: 44px;
     }
 }
 
 @media screen and (max-width: 639px) {
-    main.view.product-version-merge .merge-left-panel > div {
+    main.view.product-version-merge .merge-left-header,
+    main.view.product-version-merge .merge-wizard-header,
+    main.view.product-version-merge .merge-content {
         padding-left: var(--space-sm);
         padding-right: var(--space-sm);
     }
 
-    main.view.product-version-merge .merge-tabs-bar {
-        padding: var(--space-sm) var(--space-sm);
+    main.view.product-version-merge .merge-center-controls input[type='range'] {
+        display: none;
     }
 
     main.view.product-version-merge .merge-wizard-pill {
@@ -1157,65 +952,30 @@ main.view.product-version-merge .merge-bottom-stepper-label {
 }
 
 @media screen and (max-height: 500px) and (orientation: landscape) {
-    main.view.product-version-merge .merge-left-panel > div {
-        padding-left: var(--space-sm);
-        padding-right: var(--space-sm);
+    main.view.product-version-merge .merge-left-header,
+    main.view.product-version-merge .merge-wizard-header {
+        padding: var(--space-sm);
     }
 
-    main.view.product-version-merge .merge-btn-label,
-    main.view.product-version-merge .merge-toolbar-spacer {
-        display: none;
+    main.view.product-version-merge .merge-content {
+        padding: var(--space-sm);
     }
 
-    main.view.product-version-merge .merge-version-pill,
     main.view.product-version-merge .merge-status-pill {
         font-size: var(--font-size-xs);
         padding: var(--space-sm) var(--space-sm);
     }
 
-    main.view.product-version-merge .merge-tabs-bar {
-        padding: var(--space-sm) var(--space-sm);
-        gap: var(--space-sm);
-    }
-
-    main.view.product-version-merge .merge-tabs,
-    main.view.product-version-merge .merge-tabs-meta {
-        gap: var(--space-sm);
-    }
-
-    main.view.product-version-merge .merge-tab,
     main.view.product-version-merge .merge-chip,
-    main.view.product-version-merge .merge-wizard-pill,
-    main.view.product-version-merge .merge-uvr-details-toggle {
-        min-width: 44px;
-        min-height: 36px;
+    main.view.product-version-merge .merge-wizard-pill {
         padding: var(--space-sm) var(--space-sm);
         font-size: var(--font-size-xs);
         gap: var(--space-sm);
-    }
-
-    main.view.product-version-merge .merge-uvr-strip {
-        padding-top: var(--space-sm);
-        padding-bottom: var(--space-sm);
     }
 
     main.view.product-version-merge .merge-uvr-badge {
         font-size: var(--font-size-xs);
         padding: var(--space-sm) var(--space-sm);
-    }
-
-    main.view.product-version-merge .merge-content {
-        padding-top: var(--space-sm);
-        padding-bottom: var(--space-lg);
-    }
-
-    main.view.product-version-merge .merge-conflict-nav {
-        margin-bottom: var(--space-sm);
-        gap: var(--space-sm);
-    }
-
-    main.view.product-version-merge .merge-conflict-progress {
-        font-size: var(--font-size-xs);
     }
 
     main.view.product-version-merge .merge-conflict-card {

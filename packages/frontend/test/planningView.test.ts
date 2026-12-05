@@ -984,7 +984,14 @@ test('ProductIssueView SSR wires drag handles & draggable rows for engineers/man
         assert.ok(engineerHtml.includes('data-group-id="ms-1"'))
         assert.ok(engineerHtml.includes('data-group-id="unscheduled"'))
         assert.ok(engineerHtml.includes('draggable="true"'))
-        assert.ok(engineerHtml.includes('class="planning-drag-handle"'))
+        assert.ok(engineerHtml.includes('<th class="center nowrap planning-drag-col" aria-label="Reorder"></th>'))
+        assert.ok(engineerHtml.includes('<td class="center nowrap planning-drag-col"><span class="planning-drag-handle"'))
+        assert.ok(engineerHtml.includes('<th class="center nowrap planning-author-col" aria-sort="none">'))
+        assert.ok(engineerHtml.includes('<td class="center nowrap planning-author-col"><span '))
+        assert.equal(engineerHtml.includes('planning-issue-author-wrap'), false)
+        const dragHeaderIdx = engineerHtml.indexOf('planning-drag-col" aria-label="Reorder"')
+        const authorHeaderIdx = engineerHtml.indexOf('planning-author-col"')
+        assert.ok(dragHeaderIdx >= 0 && authorHeaderIdx > dragHeaderIdx, 'Drag column header should precede author column header')
         const handleIdx = engineerHtml.indexOf('class="planning-drag-handle"')
         const avatarIdx = engineerHtml.indexOf('product_user_picture')
         assert.ok(handleIdx >= 0 && avatarIdx > handleIdx, 'Drag handle should appear before author avatar')
@@ -993,7 +1000,12 @@ test('ProductIssueView SSR wires drag handles & draggable rows for engineers/man
 
         const customerHtml = renderIssueView(customerUser)
         assert.equal(customerHtml.includes('draggable="true"'), false)
+        assert.equal(customerHtml.includes('planning-drag-col'), false)
+        assert.equal(customerHtml.includes('aria-label="Reorder"'), false)
         assert.equal(customerHtml.includes('planning-drag-handle'), false)
+        assert.equal(customerHtml.includes('planning-issue-author-wrap'), false)
+        assert.ok(customerHtml.includes('<th class="center nowrap planning-author-col" aria-sort="none">'))
+        assert.ok(customerHtml.includes('<td class="center nowrap planning-author-col"><span '))
         assert.ok(customerHtml.includes('Housing mount'))
     } finally {
         CacheAPI.getProduct = origGetProduct

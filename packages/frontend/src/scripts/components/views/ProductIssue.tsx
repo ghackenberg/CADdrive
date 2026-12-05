@@ -288,27 +288,34 @@ export const ProductIssueView = () => {
     // COLUMNS
 
     const columns: Column<IssueRead>[] = [
+        ...(canMoveIssues ? [{
+            id: 'drag',
+            label: '',
+            ariaLabel: 'Reorder',
+            class: 'center nowrap planning-drag-col',
+            dataType: 'none' as const,
+            sortable: false,
+            filterable: false,
+            content: () => (
+                <span
+                    className='planning-drag-handle'
+                    aria-hidden='true'
+                    title='Drag to move between milestones and Backlog'
+                >
+                    <DragHandleIcon size={13}/>
+                </span>
+            )
+        }] : []),
         {
             id: 'author',
             label: '🧑',
             ariaLabel: 'Author',
-            class: 'center nowrap',
+            class: 'center nowrap planning-author-col',
             dataType: 'text',
             filterKind: 'select',
             accessor: issue => usersById[issue.userId]?.name,
             content: issue => (
-                <span className='planning-issue-author-wrap'>
-                    {canMoveIssues && (
-                        <span
-                            className='planning-drag-handle'
-                            aria-hidden='true'
-                            title='Drag to move between milestones and Backlog'
-                        >
-                            <DragHandleIcon size={13}/>
-                        </span>
-                    )}
-                    <ProductUserPicture userId={issue.userId} productId={productId} class='icon small round'/>
-                </span>
+                <ProductUserPicture userId={issue.userId} productId={productId} class='icon small round'/>
             )
         },
         {

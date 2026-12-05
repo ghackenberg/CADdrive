@@ -298,6 +298,16 @@ test('Table SSR hides inline filter inputs by default, renders compact status/so
 
     const columns: Column<IssueRead>[] = [
         {
+            id: 'drag',
+            label: '',
+            ariaLabel: 'Reorder',
+            class: 'center nowrap',
+            dataType: 'none',
+            sortable: false,
+            filterable: false,
+            content: () => null
+        },
+        {
             id: 'number',
             label: '#',
             ariaLabel: 'Number',
@@ -367,6 +377,8 @@ test('Table SSR hides inline filter inputs by default, renders compact status/so
 
     assert.ok(openHtml.includes('class="table-container"'))
     assert.ok(openHtml.includes('class="table-scroll-wrap"'))
+    assert.ok(openHtml.includes('<th class="center nowrap" aria-label="Reorder"></th>'))
+    assert.ok(openHtml.includes('<th class="center"><span class="table-header-label">🛠️</span></th>'))
     assert.ok(openHtml.includes('aria-sort="descending"'))
     assert.ok(openHtml.includes('aria-sort="none"'))
     assert.ok(openHtml.includes('>Status<'))
@@ -632,13 +644,24 @@ test('Issue view removes Open/Closed header buttons, wires Status column, groupe
 
     const productIssueCss = fs.readFileSync(path.join(root, 'src', 'styles', 'views', 'ProductIssue.css'), 'utf8')
     assert.ok(productIssueCss.includes('td.assignees .user-avatar'))
+    assert.ok(productIssueCss.includes('main.view.product-issue th.planning-drag-col'))
+    assert.ok(productIssueCss.includes('main.view.product-issue td.planning-drag-col'))
+    assert.ok(productIssueCss.includes('main.view.product-issue th.planning-author-col'))
+    assert.ok(productIssueCss.includes('main.view.product-issue td.planning-author-col'))
     assert.ok(productIssueCss.includes('.planning-drag-handle'))
+    assert.ok(productIssueCss.includes('.planning-drag-handle > svg.editor-icon'))
+    assert.equal(productIssueCss.includes('.planning-issue-author-wrap'), false, 'ProductIssue.css should remove .planning-issue-author-wrap')
     assert.ok(productIssueCss.includes('.planning-move-feedback'))
     assert.equal(productIssueCss.includes('.planning-move-feedback.is-success'), false, 'ProductIssue.css should not define a DnD success toast style')
     assert.equal(productIssueCss.includes('.planning-scope-bar'), false, 'ProductIssue.css should remove .planning-scope-bar')
     assert.equal(productIssueCss.includes('.planning-scope-strip'), false, 'ProductIssue.css should remove .planning-scope-strip')
     assert.equal(productIssueCss.includes('.planning-milestone-banner'), false, 'ProductIssue.css should remove .planning-milestone-banner')
 
+    assert.ok(productIssueSrc.includes("id: 'drag'"), 'ProductIssue.tsx should define dedicated drag column')
+    assert.ok(productIssueSrc.includes("ariaLabel: 'Reorder'"), 'ProductIssue.tsx should set ariaLabel Reorder on drag column')
+    assert.ok(productIssueSrc.includes("class: 'center nowrap planning-drag-col'"), 'ProductIssue.tsx should style drag column with planning-drag-col')
+    assert.ok(productIssueSrc.includes("class: 'center nowrap planning-author-col'"), 'ProductIssue.tsx should style author column with planning-author-col')
+    assert.equal(productIssueSrc.includes('planning-issue-author-wrap'), false, 'ProductIssue.tsx should remove planning-issue-author-wrap')
     assert.ok(productIssueSrc.includes('canUserMoveIssues('), 'ProductIssue.tsx should gate drag-and-drop with canUserMoveIssues')
     assert.ok(productIssueSrc.includes('groupDrag={{'), 'ProductIssue.tsx should wire Table groupDrag options')
     assert.ok(productIssueSrc.includes('IssueClient.updateIssue('), 'ProductIssue.tsx should persist milestone changes via IssueClient.updateIssue')

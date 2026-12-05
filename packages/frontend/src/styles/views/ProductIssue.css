@@ -50,10 +50,18 @@ main.view.product-issue td.assignees .table-assignees-list .user-avatar {
     margin-top: var(--space-sm);
 }
 
-.planning-issue-author-wrap {
-    display: inline-flex;
-    align-items: center;
-    gap: calc(var(--space-sm) - 2px);
+main.view.product-issue th.planning-drag-col,
+main.view.product-issue td.planning-drag-col {
+    width: 1%;
+    padding-right: 0;
+}
+
+main.view.product-issue th.planning-author-col,
+main.view.product-issue td.planning-author-col {
+    width: 1%;
+}
+
+main.view.product-issue td.planning-author-col > .user-avatar {
     vertical-align: middle;
 }
 
@@ -61,8 +69,16 @@ main.view.product-issue td.assignees .table-assignees-list .user-avatar {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    vertical-align: middle;
     color: var(--ink-muted);
     cursor: grab;
+    flex: 0 0 auto;
+}
+
+.planning-drag-handle > svg.editor-icon {
+    width: 1rem;
+    height: 1rem;
+    display: block;
     flex: 0 0 auto;
 }
 

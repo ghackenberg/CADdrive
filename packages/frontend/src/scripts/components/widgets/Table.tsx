@@ -794,12 +794,14 @@ export const Table = <T,>(props: TableProps<T>) => {
                                     isPopoverOpen && 'is-popover-open'
                                 )
                                 const labelText = getColumnAriaLabel(column, columnId)
+                                const hasHeaderLabel = column.label !== undefined && column.label !== null && column.label !== ''
 
                                 return (
                                     <th
                                         key={`head-cell-${columnId}`}
                                         className={cellClass}
                                         aria-sort={ariaSort}
+                                        aria-label={!isInteractive && !hasHeaderLabel && column.ariaLabel ? column.ariaLabel : undefined}
                                     >
                                         {isInteractive ? (
                                             isFilterable ? (
@@ -874,7 +876,7 @@ export const Table = <T,>(props: TableProps<T>) => {
                                                 </button>
                                             )
                                         ) : (
-                                            <span className='table-header-label'>{column.label}</span>
+                                            hasHeaderLabel ? <span className='table-header-label'>{column.label}</span> : null
                                         )}
                                     </th>
                                 )

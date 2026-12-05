@@ -33,11 +33,12 @@
         "directory": "packages/frontend"
     },
     "scripts": {
-        "clean": "node -e \"for (const d of ['public', 'bin-test']) require('fs').rmSync(d, { recursive: true, force: true })\"",
+        "clean": "node -e \"for (const d of ['public', 'bin', 'bin-test']) require('fs').rmSync(d, { recursive: true, force: true })\"",
         "build": "webpack --config webpack.prod.js",
         "lint": "eslint src/scripts && node scripts/lint-design-tokens.cjs",
-        "test": "tsc -p tsconfig.test.json && node -e \"require('fs').writeFileSync('bin-test/package.json', '{\\\"type\\\":\\\"commonjs\\\"}')\" && node -r ./test/register-workspaces.cjs --test bin-test/frontend/test/**/*.test.js",
+        "test": "node -e \"require('fs').rmSync('bin-test', { recursive: true, force: true })\" && tsc -p tsconfig.test.json && node -e \"require('fs').writeFileSync('bin-test/package.json', '{\\\"type\\\":\\\"commonjs\\\"}')\" && node -r ./test/register-workspaces.cjs --test bin-test/frontend/test/**/*.test.js",
         "loc": "sloc src/scripts",
+        "predev": "node ../../scripts/port-utils.mjs --ensure-ports 3002",
         "dev": "webpack serve --config webpack.dev.js",
         "start": "http-server -p 3002 -s"
     },

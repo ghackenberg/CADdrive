@@ -5,5 +5,7 @@
         "rootDirs": ["src", "../fem/src"],
         "outDir": "bin",
         "lib": ["ES2017", "WebWorker"]
-    }
+    },
+    "include": ["src/**/*.ts"],
+    "exclude": ["node_modules", "bin", "public", "test"]
 }

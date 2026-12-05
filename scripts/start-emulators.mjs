@@ -1,18 +1,29 @@
 #!/usr/bin/env node
 /* eslint-env node */
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
 import net from 'node:net'
-import { join, resolve } from 'node:path'
+import { delimiter, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+
+import {
+    EMULATOR_PORTS,
+    cleanupCaddrivePortOwners,
+    ensurePortsFreeOrClean,
+    killProcessTree
+} from './port-utils.mjs'
 
 const __filename = fileURLToPath(import.meta.url)
 const ROOT_DIR = resolve(__filename, '..', '..')
 const EMULATOR_DATA_REL = './.firebase/emulator-data'
 const EMULATOR_DATA_DIR = resolve(ROOT_DIR, '.firebase', 'emulator-data')
+const EMULATOR_EXPORT_STAGING_REL = './.firebase/emulator-data-staging'
+const EMULATOR_EXPORT_STAGING_DIR = resolve(ROOT_DIR, '.firebase', 'emulator-data-staging')
 const PROJECT_ID = 'caddrive-dev'
 const STORAGE_BUCKET = 'caddrive-dev.firebasestorage.app'
 const USE_SHELL = process.platform === 'win32'
+// eslint-disable-next-line no-control-regex
+const ANSI_ESCAPE_RE = /\x1B\[[0-9;]*[A-Za-z]/g
 
 export function parseStartEmulatorsArgs(argv) {
     const opts = {
@@ -33,11 +44,73 @@ export function parseStartEmulatorsArgs(argv) {
     return opts
 }
 
-function runSyncCommand(cmd, args, label) {
+export function resolveFirebaseCli({
+    rootDir = ROOT_DIR,
+    env = process.env,
+    existsSyncFn = existsSync,
+    execPath = process.execPath,
+    platform = process.platform
+} = {}) {
+    const candidates = [
+        resolve(rootDir, 'node_modules', 'firebase-tools', 'lib', 'bin', 'firebase.js')
+    ]
+    if (env.APPDATA) {
+        candidates.push(resolve(env.APPDATA, 'npm', 'node_modules', 'firebase-tools', 'lib', 'bin', 'firebase.js'))
+    }
+    if (env.npm_config_prefix) {
+        candidates.push(
+            resolve(
+                env.npm_config_prefix,
+                platform === 'win32' ? 'node_modules' : join('lib', 'node_modules'),
+                'firebase-tools',
+                'lib',
+                'bin',
+                'firebase.js'
+            )
+        )
+    }
+    for (const dir of String(env.PATH || '').split(delimiter)) {
+        const trimmed = dir.trim()
+        if (!trimmed) continue
+        candidates.push(
+            resolve(trimmed, 'node_modules', 'firebase-tools', 'lib', 'bin', 'firebase.js'),
+            resolve(trimmed, '..', 'lib', 'node_modules', 'firebase-tools', 'lib', 'bin', 'firebase.js')
+        )
+    }
+
+    for (const candidate of candidates) {
+        if (existsSyncFn(candidate)) {
+            return {
+                command: execPath,
+                argsPrefix: [candidate],
+                shell: false,
+                resolvedScript: candidate
+            }
+        }
+    }
+
+    return {
+        command: 'firebase',
+        argsPrefix: [],
+        shell: platform === 'win32',
+        resolvedScript: null
+    }
+}
+
+export function buildFirebaseEmulatorArgs(opts, hasExportSnapshot) {
+    const fbArgs = [`--project=${PROJECT_ID}`, 'emulators:start']
+    if (hasExportSnapshot && !opts.reseed) {
+        fbArgs.push(`--import=${EMULATOR_DATA_REL}`)
+    }
+    fbArgs.push(`--export-on-exit=${EMULATOR_DATA_REL}`, ...opts.extraArgs)
+    return fbArgs
+}
+
+function runSyncCommand(cmd, args, label, { shell = false } = {}) {
     const result = spawnSync(cmd, args, {
         cwd: ROOT_DIR,
         stdio: 'inherit',
-        shell: USE_SHELL
+        shell
     })
     if (result.error) {
         throw result.error
@@ -47,13 +120,21 @@ function runSyncCommand(cmd, args, label) {
     }
 }
 
+function runNpmSync(npmArgs, label) {
+    if (USE_SHELL) {
+        runSyncCommand(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', 'npm', ...npmArgs], label, { shell: false })
+        return
+    }
+    runSyncCommand('npm', npmArgs, label, { shell: false })
+}
+
 function ensureFunctionsBuilt() {
     const functionsEntry = resolve(ROOT_DIR, 'packages', 'functions', 'lib', 'index.js')
     if (existsSync(functionsEntry)) {
         return
     }
     console.log('[emulators] Missing packages/functions/lib/index.js — building productboard-functions...')
-    runSyncCommand('npm', ['run', 'build', '--workspace=productboard-functions'], 'productboard-functions build')
+    runNpmSync(['run', 'build', '--workspace=productboard-functions'], 'productboard-functions build')
 }
 
 function checkTcpPort(host, port, timeoutMs = 1000) {
@@ -93,23 +174,25 @@ async function waitForEmulatorsReady(childState, timeoutMs = 90000) {
         if (childState.exited) {
             throw new Error(`firebase emulators:start exited prematurely with code ${childState.code ?? 'unknown'}`)
         }
-        try {
-            const hub = await fetchJson('http://127.0.0.1:4400/emulators')
-            if (hub.ok && hub.json) {
-                const [authOpen, fsOpen, storageOpen, fnOpen] = await Promise.all([
-                    checkTcpPort('127.0.0.1', 9099),
-                    checkTcpPort('127.0.0.1', 8080),
-                    checkTcpPort('127.0.0.1', 9199),
-                    checkTcpPort('127.0.0.1', 5001)
-                ])
-                if (authOpen && fsOpen && storageOpen && fnOpen) {
-                    return
+        if (childState.bannerReady) {
+            try {
+                const hub = await fetchJson('http://127.0.0.1:4400/emulators')
+                if (hub.ok && hub.json && typeof hub.json === 'object') {
+                    const checks = []
+                    for (const info of Object.values(hub.json)) {
+                        if (info && typeof info === 'object' && typeof info.port === 'number') {
+                            checks.push(checkTcpPort(info.host || '127.0.0.1', info.port))
+                        }
+                    }
+                    if (checks.length > 0 && (await Promise.all(checks)).every(Boolean)) {
+                        return
+                    }
                 }
+            } catch {
+                // Retry until deadline
             }
-        } catch {
-            // Retry until deadline
         }
-        await new Promise(r => setTimeout(r, 750))
+        await new Promise(r => setTimeout(r, 400))
     }
     throw new Error(`Timed out after ${Math.round(timeoutMs / 1000)}s waiting for Firebase Emulators on 127.0.0.1`)
 }
@@ -151,40 +234,83 @@ export async function inspectEmulatorSeedState() {
     }
 }
 
-function seedAndExport(forceReseed) {
+function replaceDirSafely(sourceDir, targetDir) {
+    rmSync(targetDir, { recursive: true, force: true })
+    try {
+        renameSync(sourceDir, targetDir)
+    } catch {
+        cpSync(sourceDir, targetDir, { recursive: true, force: true })
+        rmSync(sourceDir, { recursive: true, force: true })
+    }
+}
+
+function seedAndExport(forceReseed, firebaseCli) {
     const migrateArgs = [resolve(ROOT_DIR, 'scripts', 'migrate-to-firebase.mjs'), '--env', 'emulator']
     if (forceReseed) {
         migrateArgs.push('--force')
     }
-    runSyncCommand(process.execPath, migrateArgs, 'Emulator migration seed')
+    runSyncCommand(process.execPath, migrateArgs, 'Emulator migration seed', { shell: false })
     mkdirSync(resolve(ROOT_DIR, '.firebase'), { recursive: true })
-    runSyncCommand(
-        'firebase',
-        ['emulators:export', EMULATOR_DATA_REL, '--force'],
-        'Emulator snapshot export'
-    )
+    rmSync(EMULATOR_EXPORT_STAGING_DIR, { recursive: true, force: true })
+    try {
+        runSyncCommand(
+            firebaseCli.command,
+            [...firebaseCli.argsPrefix, `--project=${PROJECT_ID}`, 'emulators:export', EMULATOR_EXPORT_STAGING_REL, '--force'],
+            'Emulator snapshot export',
+            { shell: firebaseCli.shell }
+        )
+        replaceDirSafely(EMULATOR_EXPORT_STAGING_DIR, EMULATOR_DATA_DIR)
+    } finally {
+        rmSync(EMULATOR_EXPORT_STAGING_DIR, { recursive: true, force: true })
+    }
+}
+
+function waitWithTimeout(promise, timeoutMs) {
+    return Promise.race([
+        promise.then(() => true),
+        new Promise(resolveTimer => {
+            const timer = setTimeout(() => resolveTimer(false), timeoutMs)
+            timer.unref()
+        })
+    ])
 }
 
 export async function main(argv = process.argv.slice(2)) {
     const opts = parseStartEmulatorsArgs(argv)
+    if (process.env.CADDRIVE_PORTS_PRECHECKED !== '1') {
+        const portCheck = await ensurePortsFreeOrClean(EMULATOR_PORTS, { prefix: '[emulators]' })
+        if (!portCheck.ok) {
+            process.exit(1)
+        }
+    }
+
     ensureFunctionsBuilt()
     mkdirSync(resolve(ROOT_DIR, '.firebase'), { recursive: true })
 
     const hasExportSnapshot = existsSync(join(EMULATOR_DATA_DIR, 'firebase-export-metadata.json'))
-    const fbArgs = ['emulators:start']
-    if (hasExportSnapshot && !opts.reseed) {
-        fbArgs.push(`--import=${EMULATOR_DATA_REL}`)
-    }
-    fbArgs.push(`--export-on-exit=${EMULATOR_DATA_REL}`, ...opts.extraArgs)
+    const fbArgs = buildFirebaseEmulatorArgs(opts, hasExportSnapshot)
+    const firebaseCli = resolveFirebaseCli()
 
     console.log(`[emulators] Starting: firebase ${fbArgs.join(' ')}`)
-    const child = spawn('firebase', fbArgs, {
+    const child = spawn(firebaseCli.command, [...firebaseCli.argsPrefix, ...fbArgs], {
         cwd: ROOT_DIR,
-        stdio: 'inherit',
-        shell: USE_SHELL
+        stdio: ['ignore', 'pipe', 'pipe'],
+        shell: firebaseCli.shell
     })
 
-    const childState = { exited: false, code: null }
+    const childState = { exited: false, code: null, bannerReady: false }
+    let outputTail = ''
+    const handleOutput = (stream, chunk) => {
+        stream.write(chunk)
+        const text = chunk.toString('utf8').replace(ANSI_ESCAPE_RE, '')
+        outputTail = (outputTail + text).slice(-4096)
+        if (!childState.bannerReady && /All emulators ready/i.test(outputTail)) {
+            childState.bannerReady = true
+        }
+    }
+    child.stdout?.on('data', chunk => handleOutput(process.stdout, chunk))
+    child.stderr?.on('data', chunk => handleOutput(process.stderr, chunk))
+
     const childExitPromise = new Promise(resolveExit => {
         child.once('exit', (code, signal) => {
             childState.exited = true
@@ -193,32 +319,59 @@ export async function main(argv = process.argv.slice(2)) {
         })
     })
 
-    let shuttingDown = false
-    const shutdown = signal => {
-        if (shuttingDown) {
-            return
+    let shutdownPromise = null
+    const shutdown = (signal = 'SIGTERM') => {
+        if (shutdownPromise) {
+            return shutdownPromise
         }
-        shuttingDown = true
-        if (!childState.exited) {
-            try {
-                child.kill(signal)
-            } catch {
-                // ignore
+        shutdownPromise = (async () => {
+            if (childState.exited) {
+                return
             }
+            const isConsoleSignal = signal === 'SIGINT' || signal === 'SIGBREAK'
+            if (process.platform !== 'win32') {
+                try {
+                    child.kill('SIGINT')
+                } catch {
+                    // ignore
+                }
+            }
+            const graceMs = process.platform === 'win32'
+                ? (isConsoleSignal ? 7000 : 800)
+                : 8000
+            const exitedGracefully = await waitWithTimeout(childExitPromise, graceMs)
+            if (!exitedGracefully && !childState.exited && child.pid) {
+                await killProcessTree(child.pid, { force: true })
+                await waitWithTimeout(childExitPromise, 3000)
+            }
+        })()
+        return shutdownPromise
+    }
+
+    const onSignal = sig => {
+        void shutdown(sig)
+    }
+    const onMessage = msg => {
+        if (msg && typeof msg === 'object' && msg.type === 'shutdown') {
+            void shutdown(msg.signal || 'SIGTERM')
         }
     }
-    process.on('SIGINT', () => shutdown('SIGINT'))
-    process.on('SIGTERM', () => shutdown('SIGTERM'))
+    process.on('SIGINT', () => onSignal('SIGINT'))
+    process.on('SIGTERM', () => onSignal('SIGTERM'))
+    process.on('SIGBREAK', () => onSignal('SIGBREAK'))
+    process.on('SIGHUP', () => onSignal('SIGHUP'))
+    process.on('message', onMessage)
 
+    let exitCode = 0
     try {
         await waitForEmulatorsReady(childState)
-        if (!opts.noSeed) {
+        if (!opts.noSeed && !shutdownPromise) {
             const state = await inspectEmulatorSeedState()
             if (opts.reseed || state.needsSeed) {
                 console.log(
                     `[emulators] Seeding local emulators (reseed=${opts.reseed}, auth=${state.authCount}, products=${state.firestoreHasProducts}, ldrawIndex=${state.storageHasLdrawIndex})...`
                 )
-                seedAndExport(opts.reseed)
+                seedAndExport(opts.reseed, firebaseCli)
             } else {
                 console.log(
                     `[emulators] Existing emulator data detected (auth=${state.authCount}, products=present, ldrawIndex=present).`
@@ -226,15 +379,22 @@ export async function main(argv = process.argv.slice(2)) {
             }
         }
         console.log('[emulators] Ready on 127.0.0.1 (UI :4000, Hosting :5000, Functions :5001, Firestore :8080, Auth :9099, Storage :9199).')
+        const result = await childExitPromise
+        exitCode = shutdownPromise ? 0 : (result.code ?? 0)
     } catch (err) {
-        console.error('[emulators] Bootstrap error:', err instanceof Error ? err.message : err)
-        shutdown('SIGTERM')
-        await childExitPromise
-        process.exit(1)
+        if (!shutdownPromise) {
+            console.error('[emulators] Bootstrap error:', err instanceof Error ? err.message : err)
+            exitCode = 1
+        }
+        await shutdown('SIGTERM')
+    } finally {
+        if (shutdownPromise) {
+            await shutdownPromise
+        }
+        await cleanupCaddrivePortOwners(EMULATOR_PORTS, { prefix: '[emulators]' })
     }
 
-    const { code } = await childExitPromise
-    process.exit(code ?? 0)
+    process.exit(exitCode)
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === __filename) {

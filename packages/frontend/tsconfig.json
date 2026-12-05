@@ -6,5 +6,7 @@
         "outDir": "bin/scripts",
         "lib": ["ES2017", "DOM"],
         "jsx": "react"
-    }
+    },
+    "include": ["src/scripts/**/*.ts", "src/scripts/**/*.tsx"],
+    "exclude": ["node_modules", "bin", "bin-test", "public", "test", "scripts"]
 }

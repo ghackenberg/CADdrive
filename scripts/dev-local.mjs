@@ -1,61 +1,69 @@
 #!/usr/bin/env node
 /* eslint-env node */
 import { spawn, spawnSync } from 'node:child_process'
-import net from 'node:net'
+import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+
+import {
+    LOCAL_DEV_PORT_ENTRIES,
+    cleanupCaddrivePortOwners,
+    ensurePortsFreeOrClean,
+    killProcessTree
+} from './port-utils.mjs'
 
 const __filename = fileURLToPath(import.meta.url)
 const ROOT_DIR = resolve(__filename, '..', '..')
 const USE_SHELL = process.platform === 'win32'
 
-const LOCAL_PORTS = [
-    { port: 3002, service: 'productboard-frontend' },
-    { port: 4000, service: 'Firebase Emulator UI' },
-    { port: 4400, service: 'Firebase Emulator Hub' },
-    { port: 5000, service: 'Firebase Hosting Emulator' },
-    { port: 5001, service: 'Firebase Functions Emulator' },
-    { port: 8080, service: 'Firebase Firestore Emulator' },
-    { port: 9099, service: 'Firebase Auth Emulator' },
-    { port: 9199, service: 'Firebase Storage Emulator' }
-]
-
-function checkPortFree(port, host = '127.0.0.1') {
-    return new Promise(resolvePromise => {
-        const server = net.createServer()
-        server.unref()
-        server.once('error', err => resolvePromise({ port, free: false, code: err.code }))
-        server.listen(port, host, () => {
-            server.close(() => resolvePromise({ port, free: true }))
-        })
-    })
-}
-
-async function ensureLocalPortsFree() {
-    const checks = await Promise.all(LOCAL_PORTS.map(entry => checkPortFree(entry.port)))
-    const busy = checks
-        .filter(r => !r.free)
-        .map(r => {
-            const meta = LOCAL_PORTS.find(entry => entry.port === r.port)
-            return `${r.port} (${meta?.service ?? 'unknown'}: ${r.code})`
-        })
-    if (busy.length > 0) {
-        console.error('[dev:local] Cannot start because local Firebase/frontend ports are already in use:')
-        for (const item of busy) {
-            console.error(`  - ${item}`)
-        }
-        console.error('[dev:local] Stop lingering Firebase Emulator / Webpack dev processes and retry.')
-        process.exit(1)
+export function parseDevLocalArgs(argv) {
+    return {
+        skipWorkerBuild: argv.includes('--skip-worker-build'),
+        emulatorArgs: argv.filter(arg => arg === '--reseed' || arg === '--no-seed')
     }
 }
 
-function buildWorkerBundle() {
+export function resolveWebpackCli({
+    rootDir = ROOT_DIR,
+    existsSyncFn = existsSync,
+    execPath = process.execPath,
+    platform = process.platform
+} = {}) {
+    const webpackScript = resolve(rootDir, 'node_modules', 'webpack', 'bin', 'webpack.js')
+    if (existsSyncFn(webpackScript)) {
+        return {
+            command: execPath,
+            args: [webpackScript, 'serve', '--config', 'webpack.dev.js'],
+            cwd: resolve(rootDir, 'packages', 'frontend'),
+            shell: false,
+            resolvedScript: webpackScript
+        }
+    }
+    return {
+        command: 'npm',
+        args: ['run', 'dev', '--workspace=productboard-frontend'],
+        cwd: rootDir,
+        shell: platform === 'win32',
+        resolvedScript: null
+    }
+}
+
+function buildWorkerBundle(env) {
     console.log('[dev:local] Building productboard-worker assets for :3002...')
-    const result = spawnSync('npm', ['run', 'build', '--workspace=productboard-worker'], {
-        cwd: ROOT_DIR,
-        stdio: 'inherit',
-        shell: USE_SHELL
-    })
+    const npmArgs = ['run', 'build', '--workspace=productboard-worker']
+    const result = USE_SHELL
+        ? spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', 'npm', ...npmArgs], {
+            cwd: ROOT_DIR,
+            stdio: 'inherit',
+            shell: false,
+            env
+        })
+        : spawnSync('npm', npmArgs, {
+            cwd: ROOT_DIR,
+            stdio: 'inherit',
+            shell: false,
+            env
+        })
     if (result.error) {
         throw result.error
     }
@@ -64,74 +72,161 @@ function buildWorkerBundle() {
     }
 }
 
-async function main() {
-    const argv = process.argv.slice(2)
-    const skipWorkerBuild = argv.includes('--skip-worker-build')
-    const emulatorArgs = argv.filter(arg => arg === '--reseed' || arg === '--no-seed')
+function waitWithTimeout(promise, timeoutMs) {
+    return Promise.race([
+        promise.then(() => true),
+        new Promise(resolveTimer => {
+            const timer = setTimeout(() => resolveTimer(false), timeoutMs)
+            timer.unref()
+        })
+    ])
+}
 
-    await ensureLocalPortsFree()
+export async function main(argv = process.argv.slice(2)) {
+    const { skipWorkerBuild, emulatorArgs } = parseDevLocalArgs(argv)
+
+    const portCheck = await ensurePortsFreeOrClean(LOCAL_DEV_PORT_ENTRIES, { prefix: '[dev:local]' })
+    if (!portCheck.ok) {
+        process.exit(1)
+    }
+
+    const childEnv = {
+        ...process.env,
+        CADDRIVE_PORTS_PRECHECKED: '1'
+    }
+
     if (!skipWorkerBuild) {
-        buildWorkerBundle()
+        buildWorkerBundle(childEnv)
     }
 
     const emulatorsChild = spawn(
         process.execPath,
         [resolve(ROOT_DIR, 'scripts', 'start-emulators.mjs'), ...emulatorArgs],
-        { cwd: ROOT_DIR, stdio: 'inherit' }
-    )
-    const frontendChild = spawn(
-        'npm',
-        ['run', 'dev', '--workspace=productboard-frontend'],
-        { cwd: ROOT_DIR, stdio: 'inherit', shell: USE_SHELL }
-    )
-
-    const children = [
-        { name: 'emulators', proc: emulatorsChild, exited: false },
-        { name: 'frontend', proc: frontendChild, exited: false }
-    ]
-
-    let shuttingDown = false
-    const shutdown = (signal = 'SIGINT') => {
-        if (shuttingDown) {
-            return
+        {
+            cwd: ROOT_DIR,
+            stdio: ['inherit', 'inherit', 'inherit', 'ipc'],
+            env: childEnv
         }
-        shuttingDown = true
-        for (const item of children) {
-            if (!item.exited) {
-                try {
-                    item.proc.kill(signal)
-                } catch {
-                    // ignore
+    )
+
+    const webpackCli = resolveWebpackCli()
+    const frontendChild = spawn(webpackCli.command, webpackCli.args, {
+        cwd: webpackCli.cwd,
+        stdio: 'inherit',
+        shell: webpackCli.shell,
+        env: childEnv
+    })
+
+    const emulatorsState = { name: 'emulators', proc: emulatorsChild, exited: false, code: null }
+    const frontendState = { name: 'frontend', proc: frontendChild, exited: false, code: null }
+    const children = [emulatorsState, frontendState]
+
+    let shutdownPromise = null
+    let finalCode = 0
+
+    const exitPromises = children.map(
+        item =>
+            new Promise(resolveExit => {
+                item.proc.once('exit', code => {
+                    item.exited = true
+                    item.code = code ?? 0
+                    if (!shutdownPromise) {
+                        finalCode = item.code
+                        console.error(`[dev:local] ${item.name} exited with code ${finalCode}; stopping remaining processes...`)
+                        void shutdown('SIGTERM')
+                    }
+                    resolveExit()
+                })
+            })
+    )
+    const allExitedPromise = Promise.all(exitPromises)
+
+    const shutdown = (signal = 'SIGTERM') => {
+        if (shutdownPromise) {
+            return shutdownPromise
+        }
+        shutdownPromise = (async () => {
+            const isConsoleSignal = signal === 'SIGINT' || signal === 'SIGBREAK'
+
+            if (!emulatorsState.exited) {
+                if (emulatorsChild.connected) {
+                    try {
+                        emulatorsChild.send({ type: 'shutdown', signal })
+                    } catch {
+                        if (process.platform !== 'win32') {
+                            try {
+                                emulatorsChild.kill(signal)
+                            } catch {
+                                // ignore
+                            }
+                        } else if (!isConsoleSignal && emulatorsChild.pid) {
+                            await killProcessTree(emulatorsChild.pid, { force: true })
+                        }
+                    }
+                } else if (process.platform !== 'win32') {
+                    try {
+                        emulatorsChild.kill(signal)
+                    } catch {
+                        // ignore
+                    }
+                } else if (!isConsoleSignal && emulatorsChild.pid) {
+                    await killProcessTree(emulatorsChild.pid, { force: true })
                 }
             }
-        }
+
+            if (!frontendState.exited) {
+                if (process.platform !== 'win32') {
+                    try {
+                        frontendChild.kill(signal)
+                    } catch {
+                        // ignore
+                    }
+                } else if (!isConsoleSignal && frontendChild.pid) {
+                    await killProcessTree(frontendChild.pid, { force: true })
+                }
+            }
+
+            const graceMs = process.platform === 'win32'
+                ? (isConsoleSignal ? 9000 : 3000)
+                : 9000
+            const exitedCleanly = await waitWithTimeout(allExitedPromise, graceMs)
+            if (!exitedCleanly) {
+                for (const item of children) {
+                    if (!item.exited && item.proc.pid) {
+                        await killProcessTree(item.proc.pid, { force: true })
+                    }
+                }
+                await waitWithTimeout(allExitedPromise, 3000)
+            }
+        })()
+        return shutdownPromise
     }
 
-    process.on('SIGINT', () => shutdown('SIGINT'))
-    process.on('SIGTERM', () => shutdown('SIGTERM'))
+    process.on('SIGINT', () => void shutdown('SIGINT'))
+    process.on('SIGTERM', () => void shutdown('SIGTERM'))
+    process.on('SIGBREAK', () => void shutdown('SIGBREAK'))
+    process.on('SIGHUP', () => void shutdown('SIGHUP'))
+    process.on('message', msg => {
+        if (msg && typeof msg === 'object' && msg.type === 'shutdown') {
+            void shutdown(msg.signal || 'SIGTERM')
+        }
+    })
 
-    let finalCode = 0
-    await Promise.all(
-        children.map(
-            item =>
-                new Promise(resolveExit => {
-                    item.proc.once('exit', code => {
-                        item.exited = true
-                        if (!shuttingDown) {
-                            finalCode = code ?? 0
-                            console.error(`[dev:local] ${item.name} exited with code ${finalCode}; stopping remaining processes...`)
-                            shutdown('SIGINT')
-                        }
-                        resolveExit()
-                    })
-                })
-        )
-    )
+    try {
+        await allExitedPromise
+        if (shutdownPromise) {
+            await shutdownPromise
+        }
+    } finally {
+        await cleanupCaddrivePortOwners(LOCAL_DEV_PORT_ENTRIES, { prefix: '[dev:local]' })
+    }
 
     process.exit(finalCode)
 }
 
-main().catch(err => {
-    console.error('[dev:local] Unexpected error:', err)
-    process.exit(1)
-})
+if (process.argv[1] && resolve(process.argv[1]) === __filename) {
+    main().catch(err => {
+        console.error('[dev:local] Unexpected error:', err)
+        process.exit(1)
+    })
+}

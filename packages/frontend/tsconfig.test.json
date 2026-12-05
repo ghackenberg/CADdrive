@@ -61,5 +61,6 @@
         "../common/src/**/*.ts",
         "../fem/src/**/*.ts",
         "../ldraw/src/**/*.ts"
-    ]
+    ],
+    "exclude": ["node_modules", "bin", "bin-test", "public"]
 }

@@ -33,10 +33,11 @@
         "directory": "packages/worker"
     },
     "scripts": {
-        "clean": "node -e \"require('fs').rmSync('public', { recursive: true, force: true })\"",
+        "clean": "node -e \"for (const d of ['public', 'bin']) require('fs').rmSync(d, { recursive: true, force: true })\"",
         "build": "webpack --config webpack.prod.js",
         "lint": "eslint src",
         "loc": "sloc src",
+        "predev": "node ../../scripts/port-utils.mjs --ensure-ports 3005",
         "dev": "webpack serve --config webpack.dev.js",
         "start": "http-server -p 3005 -s"
     },

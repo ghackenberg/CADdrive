@@ -125,7 +125,7 @@ export const ProductView = () => {
                     ) : (
                         <div className='main'>
                             <div className='widget product_list'>
-                                {products.reverse().map(product => (
+                                {[...products].reverse().map(product => (
                                     <NavLink key={product.productId} to={`/products/${product.productId}`}>
                                         <ProductImageWidget productId={product.productId}/>
                                         <div className="product">

@@ -612,3 +612,57 @@ export const EditorOperationIcon: React.FC<EditorIconProps & { type: string }> =
     const Component = OPERATION_ICON_COMPONENTS[type] || PartIcon
     return <Component {...rest}/>
 }
+
+export type PushLoadBadgePreset = 'none' | 'apple' | 'book' | 'brick'
+
+export interface PushLoadBadgeIconProps extends EditorIconProps {
+    preset: PushLoadBadgePreset
+}
+
+export const PushLoadBadgeIcon: React.FC<PushLoadBadgeIconProps> = ({ preset, className, ...rest }) => {
+    const mergedProps: EditorIconProps = {
+        ...rest,
+        viewBox: '0 0 32 32',
+        className: className ? `fem-choice-svg ${className}` : 'fem-choice-svg'
+    }
+
+    if (preset === 'none') {
+        return renderSvgIcon(
+            mergedProps,
+            <>
+                <circle cx='16' cy='16' r='11' fill='var(--surface-hover)' stroke='var(--border-control-hover)' strokeWidth='2' strokeDasharray='3 3'/>
+                <path d='M11 17c1.8-2.4 4.4-3.4 9-3.4-1.2 3.8-3.8 6-7.6 6.4' fill='var(--border-subtle)' stroke='var(--ink-muted)' strokeWidth='2' strokeLinecap='round' strokeLinejoin='round'/>
+            </>
+        )
+    }
+    if (preset === 'apple') {
+        return renderSvgIcon(
+            mergedProps,
+            <>
+                <path d='M16 9c0-2.5 1.5-4 4-4' fill='none' stroke='var(--accent-primary-hover)' strokeWidth='2.2' strokeLinecap='round'/>
+                <path d='M16 10c-4-2-9 1-9 7 0 5.5 3.8 10 7.2 10 1 0 1.4-.4 1.8-.4s.8.4 1.8.4C21.2 27 25 22.5 25 17c0-6-5-9-9-7z' fill='var(--accent-danger-soft)' stroke='var(--accent-danger)' strokeWidth='2'/>
+                <ellipse cx='12.5' cy='15' rx='1.4' ry='2.4' fill='var(--accent-danger-bg)' stroke='none'/>
+            </>
+        )
+    }
+    if (preset === 'book') {
+        return renderSvgIcon(
+            mergedProps,
+            <>
+                <rect x='6' y='7' width='19' height='18' rx='2.5' fill='var(--accent-info-border-strong)' stroke='var(--accent-info-ink)' strokeWidth='2'/>
+                <line x1='10' y1='7' x2='10' y2='25' stroke='var(--accent-info-ink)' strokeWidth='2'/>
+                <line x1='13' y1='13' x2='21' y2='13' stroke='var(--accent-info-bg)' strokeWidth='2' strokeLinecap='round'/>
+                <line x1='13' y1='17' x2='19' y2='17' stroke='var(--accent-info-bg)' strokeWidth='2' strokeLinecap='round'/>
+            </>
+        )
+    }
+    return renderSvgIcon(
+        mergedProps,
+        <>
+            <rect x='5' y='11' width='22' height='14' rx='2.5' fill='var(--accent-warning-soft)' stroke='var(--accent-warning-strong)' strokeWidth='2'/>
+            <circle cx='11' cy='9' r='2.2' fill='var(--accent-warning-stud)' stroke='var(--accent-warning-strong)' strokeWidth='1.8'/>
+            <circle cx='21' cy='9' r='2.2' fill='var(--accent-warning-stud)' stroke='var(--accent-warning-strong)' strokeWidth='1.8'/>
+            <line x1='9' y1='17' x2='23' y2='17' stroke='var(--accent-warning-bg)' strokeWidth='2' strokeLinecap='round'/>
+        </>
+    )
+}

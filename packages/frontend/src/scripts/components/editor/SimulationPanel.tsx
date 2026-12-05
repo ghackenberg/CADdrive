@@ -15,7 +15,6 @@ import {
     GRAVITY_PRESETS,
     GravityPreset,
     PUSH_LOAD_PRESETS,
-    PushLoadPreset,
     UseFemSimulationResult
 } from '../../hooks/useFemSimulation'
 import {
@@ -28,6 +27,7 @@ import {
     HideIcon,
     PinIcon,
     PlayIcon,
+    PushLoadBadgeIcon,
     SaveIcon,
     SearchIcon,
     ShowIcon,
@@ -82,44 +82,6 @@ const GRAVITY_SHORT_LABELS: Record<GravityPreset, string> = {
     normal: '1× Earth',
     heavy: '40× Heavy',
     super: '200× Extreme'
-}
-
-function PushLoadBadgeIcon({ preset }: { preset: PushLoadPreset }) {
-    if (preset === 'none') {
-        return (
-            <svg className='fem-choice-svg' viewBox='0 0 32 32' aria-hidden='true'>
-                <circle cx='16' cy='16' r='11' fill='#f3f4f6' stroke='#9ca3af' strokeWidth='2' strokeDasharray='3 3'/>
-                <path d='M11 17c1.8-2.4 4.4-3.4 9-3.4-1.2 3.8-3.8 6-7.6 6.4' fill='#e5e7eb' stroke='#6b7280' strokeWidth='2' strokeLinecap='round' strokeLinejoin='round'/>
-            </svg>
-        )
-    }
-    if (preset === 'apple') {
-        return (
-            <svg className='fem-choice-svg' viewBox='0 0 32 32' aria-hidden='true'>
-                <path d='M16 9c0-2.5 1.5-4 4-4' fill='none' stroke='#15803d' strokeWidth='2.2' strokeLinecap='round'/>
-                <path d='M16 10c-4-2-9 1-9 7 0 5.5 3.8 10 7.2 10 1 0 1.4-.4 1.8-.4s.8.4 1.8.4C21.2 27 25 22.5 25 17c0-6-5-9-9-7z' fill='#f87171' stroke='#dc2626' strokeWidth='2'/>
-                <ellipse cx='12.5' cy='15' rx='1.4' ry='2.4' fill='#fee2e2'/>
-            </svg>
-        )
-    }
-    if (preset === 'book') {
-        return (
-            <svg className='fem-choice-svg' viewBox='0 0 32 32' aria-hidden='true'>
-                <rect x='6' y='7' width='19' height='18' rx='2.5' fill='#93c5fd' stroke='#1d4ed8' strokeWidth='2'/>
-                <line x1='10' y1='7' x2='10' y2='25' stroke='#1d4ed8' strokeWidth='2'/>
-                <line x1='13' y1='13' x2='21' y2='13' stroke='#eff6ff' strokeWidth='2' strokeLinecap='round'/>
-                <line x1='13' y1='17' x2='19' y2='17' stroke='#eff6ff' strokeWidth='2' strokeLinecap='round'/>
-            </svg>
-        )
-    }
-    return (
-        <svg className='fem-choice-svg' viewBox='0 0 32 32' aria-hidden='true'>
-            <rect x='5' y='11' width='22' height='14' rx='2.5' fill='#fb923c' stroke='#c2410c' strokeWidth='2'/>
-            <circle cx='11' cy='9' r='2.2' fill='#fdba74' stroke='#c2410c' strokeWidth='1.8'/>
-            <circle cx='21' cy='9' r='2.2' fill='#fdba74' stroke='#c2410c' strokeWidth='1.8'/>
-            <line x1='9' y1='17' x2='23' y2='17' stroke='#ffedd5' strokeWidth='2' strokeLinecap='round'/>
-        </svg>
-    )
 }
 
 export const SimulationPanel: React.FC<SimulationPanelProps> = ({

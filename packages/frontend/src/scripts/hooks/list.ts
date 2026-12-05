@@ -19,7 +19,7 @@ function valid(ids: string[]) {
 
 // REST entities
 
-function useRestEntites<T extends Entity>(ids: string[], load: () => Promise<T[]>, predicate: Predicate<T> = (() => true), compare: Compare<T> = ((a, b) => a.created - b.created)) {
+function useRestEntities<T extends Entity>(ids: string[], load: () => Promise<T[]>, predicate: Predicate<T> = (() => true), compare: Compare<T> = ((a, b) => a.created - b.created)) {
     const userContext = React.useContext(UserContext)
     const contextUser = userContext?.contextUser
 
@@ -62,13 +62,13 @@ function useMqttEntities<T extends Entity>(ids: string[], initialValue: T[], sub
 // Users
 
 export function useUsers() {
-    return useRestEntites([""], () => UserClient.findUsers())
+    return useRestEntities([""], () => UserClient.findUsers())
 }
 
 // Products
 
 export function useProducts(_public: "true" | "false") {
-    return useRestEntites([_public], () => ProductClient.findProducts(_public))
+    return useRestEntities([_public], () => ProductClient.findProducts(_public))
 }
 
 // Verions

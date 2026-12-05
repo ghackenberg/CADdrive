@@ -104,12 +104,12 @@ function collectUnchangedCollapsibleKeys(
     }
 }
 
-function getStatusBadgeLabel(node: ModelTreeDiffNode): string {
+function getStatusBadgeLabel(node: ModelTreeDiffNode, labels: { a: string; b: string }): string {
     if (node.status === 'only-a') {
-        return 'A only'
+        return `${labels.a} only`
     }
     if (node.status === 'only-b') {
-        return 'B only'
+        return `${labels.b} only`
     }
     if (node.status === 'modified') {
         return 'Changed'
@@ -122,6 +122,8 @@ export interface ModelTreeDiffProps {
     modelB?: Group
     versionA?: VersionRead
     versionB?: VersionRead
+    labels?: { a: string; b: string }
+    revision?: number
     initialFilter?: TreeDiffFilterMode
     initialSelectedKey?: string
     onSelectNode?: (node: ModelTreeDiffNode | undefined) => void
@@ -132,6 +134,8 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
     modelB,
     versionA,
     versionB,
+    labels = { a: 'A', b: 'B' },
+    revision,
     initialFilter = 'all',
     initialSelectedKey,
     onSelectNode
@@ -140,10 +144,10 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
     const [collapsedKeys, setCollapsedKeys] = useState<Set<string>>(() => new Set())
     const [selectedKey, setSelectedKey] = useState<string | undefined>(initialSelectedKey)
 
-    const diffResult = useMemo(
-        () => (modelA && modelB ? computeModelTreeDiff(modelA, modelB) : undefined),
-        [modelA, modelB]
-    )
+    const diffResult = useMemo(() => {
+        void revision
+        return modelA && modelB ? computeModelTreeDiff(modelA, modelB) : undefined
+    }, [modelA, modelB, revision])
 
     useEffect(() => {
         setCollapsedKeys(new Set())
@@ -241,10 +245,10 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
 
                         <span className='model-tree-diff-badges'>
                             {node.status === 'only-a' && (
-                                <span className='model-tree-diff-badge status-only-a'>A only</span>
+                                <span className='model-tree-diff-badge status-only-a'>{labels.a} only</span>
                             )}
                             {node.status === 'only-b' && (
-                                <span className='model-tree-diff-badge status-only-b'>B only</span>
+                                <span className='model-tree-diff-badge status-only-b'>{labels.b} only</span>
                             )}
                             {node.status === 'modified' && node.hasOwnChanges && (
                                 <span className='model-tree-diff-badge status-modified'>Changed</span>
@@ -280,8 +284,8 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
     return (
         <div className='widget model-tree-diff'>
             <div className='model-tree-diff-summary' aria-label='Model tree diff summary'>
-                <span className='model-tree-diff-pill status-only-a'>A only: {counts.onlyA}</span>
-                <span className='model-tree-diff-pill status-only-b'>B only: {counts.onlyB}</span>
+                <span className='model-tree-diff-pill status-only-a'>{labels.a} only: {counts.onlyA}</span>
+                <span className='model-tree-diff-pill status-only-b'>{labels.b} only: {counts.onlyB}</span>
                 <span className='model-tree-diff-pill status-modified'>Changed: {counts.modified}</span>
                 <span className='model-tree-diff-pill status-unchanged'>Same: {counts.unchanged}</span>
             </div>
@@ -349,7 +353,7 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
                             {(selectedNode.snapshotA ?? selectedNode.snapshotB)?.displayName || 'Node'}
                         </span>
                         <span className={`model-tree-diff-badge status-${selectedNode.status}`}>
-                            {getStatusBadgeLabel(selectedNode)}
+                            {getStatusBadgeLabel(selectedNode, labels)}
                         </span>
                     </div>
 
@@ -366,10 +370,10 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
                     <div className='model-tree-diff-inspector-grid'>
                         <span className='model-tree-diff-inspector-col-head'>Property</span>
                         <span className='model-tree-diff-inspector-col-head is-a'>
-                            {versionA ? `A (${formatVersionTag(versionA)})` : 'Model A'}
+                            {versionA ? `${labels.a} (${formatVersionTag(versionA)})` : (labels.a === 'A' ? 'Model A' : labels.a)}
                         </span>
                         <span className='model-tree-diff-inspector-col-head is-b'>
-                            {versionB ? `B (${formatVersionTag(versionB)})` : 'Model B'}
+                            {versionB ? `${labels.b} (${formatVersionTag(versionB)})` : (labels.b === 'B' ? 'Model B' : labels.b)}
                         </span>
 
                         <span className='model-tree-diff-inspector-prop'>Name</span>
@@ -433,7 +437,7 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
                 </div>
             ) : (
                 <p className='model-tree-diff-inspector-hint'>
-                    Select any node above to inspect A vs. B transform, color, and geometry details.
+                    Select any node above to inspect {labels.a} vs. {labels.b} transform, color, and geometry details.
                 </p>
             )}
         </div>

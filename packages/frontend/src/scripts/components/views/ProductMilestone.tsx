@@ -9,10 +9,12 @@ import { MilestoneRead } from 'productboard-common'
 import { LoadingView } from './Loading'
 import { useDisplayLocation } from '../../contexts/DisplayLocation'
 import { UserContext } from '../../contexts/User'
+import { computeMilestoneProgress } from '../../functions/tableEngine'
 import { formatDateHourMinute } from '../../functions/time'
 import { useProduct } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
 import { useIssues, useMembers, useMilestones } from '../../hooks/list'
+import { useUsersMap } from '../../hooks/map'
 import { useModalRoute } from '../../hooks/useModalRoute'
 import { DeleteIcon, EditIcon, IssueIcon, PlusIcon } from '../icons/EditorIcons'
 import { ConfirmDialog } from '../modal/ConfirmDialog'
@@ -53,6 +55,12 @@ export const ProductMilestoneView = () => {
     const members = useMembers(productId)
     const milestones = useMilestones(productId)
     const issues = useIssues(productId)
+
+    const userIds = React.useMemo(
+        () => (milestones || []).map(milestone => milestone.userId),
+        [milestones]
+    )
+    const usersById = useUsersMap(userIds)
 
     // STATES
 
@@ -98,66 +106,128 @@ export const ProductMilestoneView = () => {
     // CONSTANTS
 
     const columns: Column<MilestoneRead>[] = [
-        { label: '🧑', content: milestone => (
-            <ProductUserPicture userId={milestone.userId} productId={productId} class='icon small round'/>
-        ) },
-        { label: 'Label', class: 'left fill', content: milestone => (
-            milestone.label
-        ) },
-        { label: 'Start', class: 'nowrap center', content: milestone => (
-            <span className='badge stroke'>
-                {formatDateHourMinute(new Date(milestone.start))}
-            </span>
-        ) },
-        { label: 'End', class: 'nowrap center', content: milestone => (
-            <span className='badge stroke'>
-                {formatDateHourMinute(new Date(milestone.end))}
-            </span>
-        ) },
-        { label: 'Open', class: 'center', content: milestone => (
-            <span className='badge'>
-                {milestone.openIssueCount}
-            </span>
-        ) },
-        { label: 'Closed', class: 'center', content: milestone => (
-            <span className='badge'>
-                {milestone.closedIssueCount}
-            </span>
-        ) },
-        { label: 'Progress', class: 'center', content: milestone => (
-            <MilestoneProgressWidget milestone={milestone}/>
-        ) },
-        { label: '🛠️', class: 'center', content: milestone => (
-            canManage ? (
-                <div className='table-row-actions'>
-                    <button
-                        type='button'
-                        className='table-row-action-btn'
-                        title='Edit milestone'
-                        aria-label={`Edit milestone ${milestone.label}`}
-                        onClick={event => {
-                            event.stopPropagation()
-                            openModal(`/products/${productId}/milestones/${milestone.milestoneId}/settings`)
-                        }}
-                    >
-                        <EditIcon size={16}/>
-                    </button>
-                    <button
-                        type='button'
-                        className='table-row-action-btn is-danger'
-                        title='Delete milestone'
-                        aria-label={`Delete milestone ${milestone.label}`}
-                        onClick={event => {
-                            event.stopPropagation()
-                            setDeleteError(undefined)
-                            setDeleteTarget(milestone)
-                        }}
-                    >
-                        <DeleteIcon size={16}/>
-                    </button>
-                </div>
-            ) : null
-        ) }
+        {
+            id: 'author',
+            label: '🧑',
+            dataType: 'text',
+            filterKind: 'select',
+            accessor: milestone => usersById[milestone.userId]?.name,
+            content: milestone => (
+                <ProductUserPicture userId={milestone.userId} productId={productId} class='icon small round'/>
+            )
+        },
+        {
+            id: 'label',
+            label: 'Label',
+            class: 'left fill table-truncate-sm',
+            field: 'label',
+            dataType: 'text',
+            content: milestone => (
+                milestone.label
+            )
+        },
+        {
+            id: 'start',
+            label: 'Start',
+            class: 'nowrap center',
+            hideClass: 'table-hide-lg',
+            field: 'start',
+            dataType: 'date',
+            content: milestone => (
+                <span className='badge stroke'>
+                    {formatDateHourMinute(new Date(milestone.start))}
+                </span>
+            )
+        },
+        {
+            id: 'end',
+            label: 'End',
+            class: 'nowrap center',
+            hideClass: 'table-hide-lg',
+            field: 'end',
+            dataType: 'date',
+            content: milestone => (
+                <span className='badge stroke'>
+                    {formatDateHourMinute(new Date(milestone.end))}
+                </span>
+            )
+        },
+        {
+            id: 'open',
+            label: 'Open',
+            class: 'center',
+            hideClass: 'table-hide-sm',
+            dataType: 'number',
+            accessor: milestone => milestone.openIssueCount ?? 0,
+            content: milestone => (
+                <span className='badge'>
+                    {milestone.openIssueCount}
+                </span>
+            )
+        },
+        {
+            id: 'closed',
+            label: 'Closed',
+            class: 'center',
+            hideClass: 'table-hide-sm',
+            dataType: 'number',
+            accessor: milestone => milestone.closedIssueCount ?? 0,
+            content: milestone => (
+                <span className='badge'>
+                    {milestone.closedIssueCount}
+                </span>
+            )
+        },
+        {
+            id: 'progress',
+            label: 'Progress',
+            class: 'center',
+            hideClass: 'table-hide-xxs',
+            dataType: 'number',
+            accessor: milestone => computeMilestoneProgress(milestone),
+            content: milestone => (
+                <MilestoneProgressWidget milestone={milestone}/>
+            )
+        },
+        {
+            id: 'actions',
+            label: '🛠️',
+            class: 'center',
+            dataType: 'none',
+            sortable: false,
+            filterable: false,
+            content: milestone => (
+                canManage ? (
+                    <div className='table-row-actions'>
+                        <button
+                            type='button'
+                            className='table-row-action-btn'
+                            title='Edit milestone'
+                            aria-label={`Edit milestone ${milestone.label}`}
+                            onClick={event => {
+                                event.stopPropagation()
+                                openModal(`/products/${productId}/milestones/${milestone.milestoneId}/settings`)
+                            }}
+                        >
+                            <EditIcon size={16}/>
+                        </button>
+                        <button
+                            type='button'
+                            className='table-row-action-btn is-danger'
+                            title='Delete milestone'
+                            aria-label={`Delete milestone ${milestone.label}`}
+                            onClick={event => {
+                                event.stopPropagation()
+                                setDeleteError(undefined)
+                                setDeleteTarget(milestone)
+                            }}
+                        >
+                            <DeleteIcon size={16}/>
+                        </button>
+                    </div>
+                ) : null
+            )
+        }
     ]
 
     const items: ProductFooterItem[] = [
@@ -229,7 +299,13 @@ export const ProductMilestoneView = () => {
                                 </div>
                             ) : (
                                 <div className='main'>
-                                    <Table columns={columns} items={milestones} onClick={milestone => push(`/products/${productId}/milestones/${milestone.milestoneId}/issues`)}/>
+                                    <Table
+                                        columns={columns}
+                                        items={milestones}
+                                        rowKey={milestone => milestone.milestoneId}
+                                        emptyFilteredMessage='No matching milestones.'
+                                        onClick={milestone => push(`/products/${productId}/milestones/${milestone.milestoneId}/issues`)}
+                                    />
                                 </div>
                             ) }
                             <LegalFooter/>

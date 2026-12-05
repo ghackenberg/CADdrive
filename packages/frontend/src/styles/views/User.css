@@ -1,14 +1,1 @@
-@media screen and (max-width: 40em) {
-    main.view.user table > thead > tr > th:nth-child(3) {
-        display: none;
-    }
-    main.view.user table > tbody > tr > td:nth-child(3) {
-        display: none;
-    }
-    main.view.user table > thead > tr > th:nth-child(2) {
-        width: 100%;
-    }
-    main.view.user table > tbody > tr > td:nth-child(2) {
-        width: 100%;
-    }
-}
+/* Responsive table column widths are handled via elements/table.css. */

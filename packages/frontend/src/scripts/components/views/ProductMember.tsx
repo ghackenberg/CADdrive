@@ -11,6 +11,7 @@ import { useDisplayLocation } from '../../contexts/DisplayLocation'
 import { UserContext } from '../../contexts/User'
 import { useProduct } from '../../hooks/entity'
 import { useIssues, useMembers } from '../../hooks/list'
+import { useUsersMap } from '../../hooks/map'
 import { useModalRoute } from '../../hooks/useModalRoute'
 import { DeleteIcon, MembersIcon, SettingsIcon } from '../icons/EditorIcons'
 import { ConfirmDialog } from '../modal/ConfirmDialog'
@@ -45,6 +46,12 @@ export const ProductMemberView = () => {
     const product = useProduct(productId)
     const members = useMembers(productId)
     const issues = useIssues(productId)
+
+    const userIds = React.useMemo(
+        () => (members || []).map(member => member.userId),
+        [members]
+    )
+    const usersById = useUsersMap(userIds)
 
     // STATES
 
@@ -90,34 +97,66 @@ export const ProductMemberView = () => {
     // CONSTANTS
 
     const columns: Column<MemberRead>[] = [
-        { label: '👤', content: member => (
-            <ProductUserPicture userId={member.userId} productId={productId} class='icon medium round middle'/>
-        ) },
-        { label: 'Name', class: 'left nowrap', content: member => (
-            <ProductUserName userId={member.userId} productId={productId}/>
-        ) },
-        { label: 'Role', class: 'fill left nowrap', content: member => (
-            <span className={`badge role ${member.role}`}>{member.role}</span>
-        ) },
-        { label: '🛠️', class: 'center', content: member => (
-            canManage ? (
-                <div className='table-row-actions'>
-                    <button
-                        type='button'
-                        className='table-row-action-btn is-danger'
-                        title='Remove member'
-                        aria-label='Remove member'
-                        onClick={event => {
-                            event.stopPropagation()
-                            setDeleteError(undefined)
-                            setDeleteTarget(member)
-                        }}
-                    >
-                        <DeleteIcon size={16}/>
-                    </button>
-                </div>
-            ) : null
-        ) }
+        {
+            id: 'avatar',
+            label: '👤',
+            dataType: 'none',
+            sortable: false,
+            filterable: false,
+            content: member => (
+                <ProductUserPicture userId={member.userId} productId={productId} class='icon medium round middle'/>
+            )
+        },
+        {
+            id: 'name',
+            label: 'Name',
+            class: 'left nowrap member-name-col table-truncate-sm',
+            dataType: 'text',
+            accessor: member => usersById[member.userId]?.name,
+            content: member => (
+                <ProductUserName userId={member.userId} productId={productId}/>
+            )
+        },
+        {
+            id: 'role',
+            label: 'Role',
+            class: 'fill left nowrap',
+            hideClass: 'table-hide-xs',
+            field: 'role',
+            dataType: 'enum',
+            filterKind: 'select',
+            filterShowCounts: true,
+            content: member => (
+                <span className={`badge role ${member.role}`}>{member.role}</span>
+            )
+        },
+        {
+            id: 'actions',
+            label: '🛠️',
+            class: 'center',
+            dataType: 'none',
+            sortable: false,
+            filterable: false,
+            content: member => (
+                canManage ? (
+                    <div className='table-row-actions'>
+                        <button
+                            type='button'
+                            className='table-row-action-btn is-danger'
+                            title='Remove member'
+                            aria-label='Remove member'
+                            onClick={event => {
+                                event.stopPropagation()
+                                setDeleteError(undefined)
+                                setDeleteTarget(member)
+                            }}
+                        >
+                            <DeleteIcon size={16}/>
+                        </button>
+                    </div>
+                ) : null
+            )
+        }
     ]
 
     const items: ProductFooterItem[] = [
@@ -192,7 +231,13 @@ export const ProductMemberView = () => {
                                 </div>
                             ) : (
                                 <div className='main'>
-                                    <Table columns={columns} items={members} onClick={member => openModal(`/products/${productId}/members/${member.memberId}/settings`)}/>
+                                    <Table
+                                        columns={columns}
+                                        items={members}
+                                        rowKey={member => member.memberId}
+                                        emptyFilteredMessage='No matching members.'
+                                        onClick={member => openModal(`/products/${productId}/members/${member.memberId}/settings`)}
+                                    />
                                 </div>
                             ) }
                             <LegalFooter/>

@@ -18,16 +18,3 @@ main.view.product-milestone-issue td.assignees img:first-child,
 main.view.product-milestone-issue td.assignees .user-avatar:first-child {
     margin-left: 0;
 }
-
-@media screen and (max-width: 45em){
-    main.view.product-milestone-issue table > thead > tr > th:nth-child(4),
-    main.view.product-milestone-issue table > thead > tr > th:nth-child(5),
-    main.view.product-milestone-issue table > thead > tr > th:nth-child(6) {
-        display: none;
-    }
-    main.view.product-milestone-issue table > tbody > tr > td:nth-child(4),
-    main.view.product-milestone-issue table > tbody > tr > td:nth-child(5),
-    main.view.product-milestone-issue table > tbody > tr > td:nth-child(6) {
-        display: none;
-    }
-}

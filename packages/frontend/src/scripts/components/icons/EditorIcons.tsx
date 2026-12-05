@@ -458,6 +458,35 @@ export const SignOutIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
     </>
 )
 
+export const SortNeutralIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <polyline points='7 9 12 4 17 9'/>
+        <polyline points='7 15 12 20 17 15'/>
+    </>
+)
+
+export const SortAscIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <line x1='12' y1='19' x2='12' y2='5'/>
+        <polyline points='6 11 12 5 18 11'/>
+    </>
+)
+
+export const SortDescIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <line x1='12' y1='5' x2='12' y2='19'/>
+        <polyline points='6 13 12 19 18 13'/>
+    </>
+)
+
+export const FilterIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <polygon points='22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3'/>
+)
+
 export const OPERATION_ICON_COMPONENTS: { [type: string]: React.FC<EditorIconProps> } = {
     insert: PlusIcon,
     delete: MinusIcon,

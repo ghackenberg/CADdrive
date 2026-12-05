@@ -6,6 +6,7 @@ import { UserRead } from 'productboard-common'
 import { LoadingView } from './Loading'
 import { useUser } from '../../hooks/entity'
 import { useUsers } from '../../hooks/list'
+import { useUsersMap } from '../../hooks/map'
 import { useModalRoute } from '../../hooks/useModalRoute'
 import { UserIcon } from '../icons/EditorIcons'
 import { LegalFooter } from '../snippets/LegalFooter'
@@ -28,26 +29,47 @@ export const UserView = () => {
 
     const users = useUsers()
 
+    const userIds = React.useMemo(
+        () => (users || []).map(user => user.userId),
+        [users]
+    )
+    const usersById = useUsersMap(userIds)
+
     // CONSTANTS
 
     const columns: Column<UserRead>[] = [
-        { label: '👤', content: user => (
-            <Link to={modalLink(`/users/${user.userId}/settings`)}>
-                <UserPictureWidget userId={user.userId} user={user} class='icon medium round'/>
-            </Link>
-        ) },
-        { label: 'Name', class: 'left nowrap fill', content: user => (
-            <Link to={modalLink(`/users/${user.userId}/settings`)}>
-                <UserRowName user={user}/>
-            </Link>
-        ) }
+        {
+            id: 'avatar',
+            label: '👤',
+            dataType: 'none',
+            sortable: false,
+            filterable: false,
+            content: user => (
+                <Link to={modalLink(`/users/${user.userId}/settings`)}>
+                    <UserPictureWidget userId={user.userId} user={user} class='icon medium round'/>
+                </Link>
+            )
+        },
+        {
+            id: 'name',
+            label: 'Name',
+            class: 'left nowrap fill table-truncate-sm',
+            field: 'name',
+            dataType: 'text',
+            accessor: user => pickFreshestUser(usersById[user.userId], user)?.name || user.name,
+            content: user => (
+                <Link to={modalLink(`/users/${user.userId}/settings`)}>
+                    <UserRowName user={user}/>
+                </Link>
+            )
+        }
     ]
 
     // RETURN
 
     return (
         users ? (
-            <main className="view user">
+            <main className='view user'>
                 <div>
                     { users.length == 0 ? (
                         <div className='main center'>
@@ -58,7 +80,12 @@ export const UserView = () => {
                         </div>
                     ) : (
                         <div className='main'>
-                            <Table columns={columns} items={users}/>
+                            <Table
+                                columns={columns}
+                                items={users}
+                                rowKey={user => user.userId}
+                                emptyFilteredMessage='No matching users.'
+                            />
                         </div>
                     ) }
                     <LegalFooter/>

@@ -9,11 +9,14 @@ import { IssueRead } from 'productboard-common'
 import { LoadingView } from './Loading'
 import { useDisplayLocation } from '../../contexts/DisplayLocation'
 import { UserContext } from '../../contexts/User'
+import { collectParts } from '../../functions/markdown'
+import { buildIssuePartCounts, buildIssueStatusFilterOptions } from '../../functions/tableEngine'
 import { useProduct } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
 import { useIssues, useMembers, useMilestones } from '../../hooks/list'
-import { useIssuesComments } from '../../hooks/map'
+import { useIssuesComments, useUsersMap } from '../../hooks/map'
 import { useModalRoute } from '../../hooks/useModalRoute'
+import { useIssueStateFilter } from '../../hooks/useTableState'
 import { PartCount } from '../counts/Parts'
 import { DeleteIcon, EditIcon, MilestoneIcon, PlusIcon } from '../icons/EditorIcons'
 import { ConfirmDialog } from '../modal/ConfirmDialog'
@@ -41,16 +44,16 @@ export const ProductIssueView = () => {
 
     // LOCATION
 
-    const { hash, search } = useDisplayLocation()
+    const { hash } = useDisplayLocation()
     const { modalLink, openModal } = useModalRoute()
 
     // PARAMS
 
     const { productId } = useParams<{ productId: string }>()
 
-    // QUERY
+    // FILTER
 
-    const state = new URLSearchParams(search).get('state') || 'open'
+    const { filters: issueFilters, onFiltersChange: handleIssueFiltersChange } = useIssueStateFilter(productId)
 
     // ENTITIES
 
@@ -59,6 +62,35 @@ export const ProductIssueView = () => {
     const issues = useIssues(productId)
     const milestones = useMilestones(productId)
     const comments = useIssuesComments(productId)
+
+    const userIds = React.useMemo(() => {
+        const ids: string[] = []
+        for (const issue of issues || []) {
+            if (issue.userId) {
+                ids.push(issue.userId)
+            }
+            for (const assignedUserId of issue.assignedUserIds || []) {
+                if (assignedUserId) {
+                    ids.push(assignedUserId)
+                }
+            }
+        }
+        return ids
+    }, [issues])
+    const usersById = useUsersMap(userIds)
+
+    const milestoneLabelById = React.useMemo(() => {
+        const map: Record<string, string> = {}
+        for (const milestone of milestones || []) {
+            map[milestone.milestoneId] = milestone.label
+        }
+        return map
+    }, [milestones])
+
+    const partCountsById = React.useMemo(
+        () => buildIssuePartCounts(issues || [], comments, text => (text ? collectParts(text).length : 0)),
+        [issues, comments]
+    )
 
     // STATES
     
@@ -105,74 +137,156 @@ export const ProductIssueView = () => {
     // CONSTANTS
 
     const columns: Column<IssueRead>[] = [
-        { label: '🧑', class: 'center', content: issue => (
-            <ProductUserPicture userId={issue.userId} productId={productId} class='icon small round'/>
-        ) },
-        { label: '#', class: 'center nowrap', content: issue => (
-            <span className='badge'>
-                {issue.number}
-            </span>
-        ) },
-        { label: 'Label', class: 'left fill', content: issue => (
-            issue.label
-        ) },
-        { label: 'Milestone', class: 'center nowrap', content: issue => (
-            issue.milestoneId ? (
-                <MilestoneName productId={productId} milestoneId={issue.milestoneId} class='badge'/>
-            ) : (
-                <span className='badge stroke italic'>not scheduled</span>
+        {
+            id: 'author',
+            label: '🧑',
+            class: 'center',
+            dataType: 'text',
+            filterKind: 'select',
+            accessor: issue => usersById[issue.userId]?.name,
+            content: issue => (
+                <ProductUserPicture userId={issue.userId} productId={productId} class='icon small round'/>
             )
-        ) },
-        { label: 'Assignees', class: 'left nowrap assignees', content: issue => (
-            issue.assignedUserIds.length > 0 ? (
-                issue.assignedUserIds.map((assignedUserId) => (
-                    <ProductUserPicture key={assignedUserId} userId={assignedUserId} productId={productId} class='icon small round'/>
-                ))
-            ) : (
-                <span className='badge stroke italic'>not assigned</span>
+        },
+        {
+            id: 'number',
+            label: '#',
+            class: 'center nowrap',
+            field: 'number',
+            dataType: 'number',
+            content: issue => (
+                <span className='badge'>
+                    {issue.number}
+                </span>
             )
-        ) },
-        { label: 'Comments', class: 'center nowrap', content: issue => (
-            <span className='badge'>
-                {issue.commentCount}
-            </span>
-        ) },
-        { label: 'Parts', class: 'center nowrap', content: issue => (
-            <span className='badge'>
-                <PartCount productId={productId} issueId={issue.issueId}/>
-            </span>
-        ) },
-        { label: '🛠️', class: 'center', content: issue => (
-            canEdit ? (
-                <div className='table-row-actions'>
-                    <button
-                        type='button'
-                        className='table-row-action-btn'
-                        title='Edit issue'
-                        aria-label={`Edit issue #${issue.number}`}
-                        onClick={event => {
-                            event.stopPropagation()
-                            openModal(`/products/${productId}/issues/${issue.issueId}/settings`)
-                        }}
-                    >
-                        <EditIcon size={16}/>
-                    </button>
-                    <button
-                        type='button'
-                        className='table-row-action-btn is-danger'
-                        title='Delete issue'
-                        aria-label={`Delete issue #${issue.number}`}
-                        onClick={event => {
-                            event.stopPropagation()
-                            setDeleteError(undefined)
-                            setDeleteTarget(issue)
-                        }}
-                    >
-                        <DeleteIcon size={16}/>
-                    </button>
-                </div>
-            ) : null
-        ) }
+        },
+        {
+            id: 'label',
+            label: 'Label',
+            class: 'left fill table-truncate-sm',
+            field: 'label',
+            dataType: 'text',
+            content: issue => (
+                issue.label
+            )
+        },
+        {
+            id: 'status',
+            label: 'Status',
+            class: 'center nowrap',
+            field: 'state',
+            dataType: 'enum',
+            filterKind: 'select',
+            filterShowCounts: true,
+            filterAllLabel: `All (${issues ? issues.length : 0})`,
+            filterOptions: buildIssueStatusFilterOptions,
+            content: issue => (
+                <span className={`state badge ${issue.state == 'open' ? 'red' : 'green'}`}>
+                    {issue.state}
+                </span>
+            )
+        },
+        {
+            id: 'milestone',
+            label: 'Milestone',
+            class: 'center nowrap',
+            hideClass: 'table-hide-md',
+            dataType: 'enum',
+            filterKind: 'select',
+            filterEmptyLabel: 'not scheduled',
+            accessor: issue => (issue.milestoneId ? milestoneLabelById[issue.milestoneId] : undefined),
+            content: issue => (
+                issue.milestoneId ? (
+                    <MilestoneName productId={productId} milestoneId={issue.milestoneId} class='badge'/>
+                ) : (
+                    <span className='badge stroke italic'>not scheduled</span>
+                )
+            )
+        },
+        {
+            id: 'assignees',
+            label: 'Assignees',
+            class: 'left nowrap assignees',
+            hideClass: 'table-hide-md',
+            dataType: 'list',
+            filterKind: 'select',
+            filterEmptyLabel: 'not assigned',
+            accessor: issue => issue.assignedUserIds.map(id => usersById[id]?.name || id),
+            content: issue => (
+                issue.assignedUserIds.length > 0 ? (
+                    issue.assignedUserIds.map((assignedUserId) => (
+                        <ProductUserPicture key={assignedUserId} userId={assignedUserId} productId={productId} class='icon small round'/>
+                    ))
+                ) : (
+                    <span className='badge stroke italic'>not assigned</span>
+                )
+            )
+        },
+        {
+            id: 'comments',
+            label: 'Comments',
+            class: 'center nowrap',
+            hideClass: 'table-hide-md',
+            dataType: 'number',
+            accessor: issue => issue.commentCount ?? 0,
+            content: issue => (
+                <span className='badge'>
+                    {issue.commentCount}
+                </span>
+            )
+        },
+        {
+            id: 'parts',
+            label: 'Parts',
+            class: 'center nowrap',
+            hideClass: 'table-hide-md',
+            dataType: 'number',
+            accessor: issue => partCountsById[issue.issueId] ?? 0,
+            content: issue => (
+                <span className='badge'>
+                    <PartCount productId={productId} issueId={issue.issueId}/>
+                </span>
+            )
+        },
+        {
+            id: 'actions',
+            label: '🛠️',
+            class: 'center',
+            dataType: 'none',
+            sortable: false,
+            filterable: false,
+            content: issue => (
+                canEdit ? (
+                    <div className='table-row-actions'>
+                        <button
+                            type='button'
+                            className='table-row-action-btn'
+                            title='Edit issue'
+                            aria-label={`Edit issue #${issue.number}`}
+                            onClick={event => {
+                                event.stopPropagation()
+                                openModal(`/products/${productId}/issues/${issue.issueId}/settings`)
+                            }}
+                        >
+                            <EditIcon size={16}/>
+                        </button>
+                        <button
+                            type='button'
+                            className='table-row-action-btn is-danger'
+                            title='Delete issue'
+                            aria-label={`Delete issue #${issue.number}`}
+                            onClick={event => {
+                                event.stopPropagation()
+                                setDeleteError(undefined)
+                                setDeleteTarget(issue)
+                            }}
+                        >
+                            <DeleteIcon size={16}/>
+                        </button>
+                    </div>
+                ) : null
+            )
+        }
     ]
 
     const items: ProductFooterItem[] = [
@@ -234,23 +348,25 @@ export const ProductIssueView = () => {
                                         <strong>New</strong> issue <span className='badge'>requires login</span>
                                     </NavLink>
                                 )}
-                                <NavLink to={`/products/${productId}/issues?state=open`} replace={true} className={`button ${state == 'open' ? 'fill' : 'stroke'} blue`}>
-                                    <strong>Open</strong> issues <span className='badge'>{ product.openIssueCount }</span>
-                                </NavLink>
-                                <NavLink to={`/products/${productId}/issues?state=closed`} replace={true} className={`button ${state == 'closed' ? 'fill' : 'stroke'} blue`}>
-                                    <strong>Closed</strong> issues <span className='badge'>{ product.closedIssueCount }</span>
-                                </NavLink>
                             </div>
-                            { issues.filter(issue => issue.state == state).length == 0 ? (
+                            { issues.length == 0 ? (
                                 <div className='main center'>
                                     <div>
                                         <img src={IssueIcon}/>
-                                        <p>No <strong>{state}</strong> issues found.</p>
+                                        <p>No issues found.</p>
                                     </div>
                                 </div>
                             ) : (
                                 <div className='main'>
-                                    <Table columns={columns} items={issues.filter(issue => issue.state == state)} onClick={issue => push(`/products/${productId}/issues/${issue.issueId}/comments`)}/>
+                                    <Table
+                                        columns={columns}
+                                        items={issues}
+                                        rowKey={issue => issue.issueId}
+                                        filters={issueFilters}
+                                        onFiltersChange={handleIssueFiltersChange}
+                                        emptyFilteredMessage='No matching issues.'
+                                        onClick={issue => push(`/products/${productId}/issues/${issue.issueId}/comments`)}
+                                    />
                                 </div>
                             ) }
                             <LegalFooter/>

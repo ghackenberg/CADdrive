@@ -298,7 +298,7 @@ test('Link components, hook hardening, and CSS avatar selectors use crisp SVG ic
         [['styles', 'views', 'ProductMilestoneIssue.css'], 'td.assignees .user-avatar'],
         [['styles', 'views', 'ProductVersion.css'], '.version-maker > .user-avatar.icon'],
         [['styles', 'views', 'ProductVersionEditor.css'], 'li.editor-op-item .user.picture'],
-        [['styles', 'widgets', 'IssueThread.css'], 'div.icon > a > .user-avatar'],
+        [['styles', 'widgets', 'IssueThread.css'], '.chat-avatar > a > .user-avatar'],
         [['styles', 'widgets', 'ProductList.css'], 'div.user > .user-avatar']
     ]
     for (const [segments, needle] of cssChecks) {

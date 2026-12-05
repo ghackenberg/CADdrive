@@ -24,6 +24,9 @@ function makeMethodProxy(overrides = {}) {
 }
 
 const CLIENT_STUB = {
+    AttachmentClient: makeMethodProxy({
+        getAttachmentUrl: () => Promise.resolve('')
+    }),
     AuthSession: makeMethodProxy({
         signOut: () => Promise.resolve()
     }),

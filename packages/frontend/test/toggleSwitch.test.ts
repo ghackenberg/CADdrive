@@ -287,6 +287,10 @@ test('ProductView replaces legacy Public/Private NavLink buttons with ToggleSwit
     assert.ok(publicAnonHtml.includes('/auth/email'))
     assert.equal(publicAnonHtml.includes('href="/products?public=true"'), false)
     assert.equal(publicAnonHtml.includes('href="/products?public=false"'), false)
+    assert.equal(publicAnonHtml.includes('product-intro'), false)
+    assert.equal(publicAnonHtml.includes('Easy brick-based'), false)
+    assert.equal(publicAnonHtml.includes('<div class="header"><div class="product-header-actions">'), true)
+    assert.equal(publicAnonHtml.includes('</div></div><main class="view loading">'), true)
 
     const privateAuthedHtml = renderProductPage('/products?public=false&useEmulators=0', true)
     assert.ok(privateAuthedHtml.includes('aria-checked="true"'))
@@ -294,6 +298,14 @@ test('ProductView replaces legacy Public/Private NavLink buttons with ToggleSwit
     assert.ok(privateAuthedHtml.includes('/products/new/settings?public=false'))
     assert.equal(privateAuthedHtml.includes('href="/products?public=true"'), false)
     assert.equal(privateAuthedHtml.includes('href="/products?public=false"'), false)
+    assert.equal(privateAuthedHtml.includes('product-intro'), false)
+    assert.equal(privateAuthedHtml.includes('Easy brick-based'), false)
+
+    const productTsx = resolveFrontendSrcFile('scripts', 'components', 'views', 'Product.tsx')
+    const productCss = resolveFrontendSrcFile('styles', 'views', 'Product.css')
+    assert.equal(productTsx.includes('product-intro'), false)
+    assert.equal(productTsx.includes('Easy brick-based'), false)
+    assert.equal(productCss.includes('product-intro'), false)
 })
 
 test('ToggleSwitch styles and root CSS import obey CADdrive architecture and React 17 constraints', () => {

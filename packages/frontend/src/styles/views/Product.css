@@ -11,13 +11,6 @@ main.view.product div.header > div.product-header-actions > a.button {
     flex: 0 0 auto;
 }
 
-main.view.product div.header > p.product-intro {
-    margin: var(--space-sm) 0 var(--space-sm);
-    color: #475569;
-    font-size: var(--font-size-md);
-    line-height: 1.4;
-}
-
 @media screen and (max-width: 65em) {
     main.view.product table > tbody > tr > td > div.model {
         width: 5em;

@@ -105,9 +105,6 @@ export const ProductView = () => {
                             ariaLabel='Product visibility filter'
                         />
                     </div>
-                    <p className='product-intro'>
-                        Easy brick-based 3D design for beginners, kids, and teams — build ideas, test if they hold, and try variants with zero CAD jargon.
-                    </p>
                 </div>
                 { products ? (
                     products.length == 0 ? (

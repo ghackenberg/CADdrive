@@ -7,3 +7,145 @@ main.view.product-issue td.assignees .user-avatar:first-child,
 main.view.product-issue td.assignees .table-assignees-list .user-avatar {
     margin-left: 0;
 }
+
+.planning-scope-bar {
+    padding-top: var(--space-sm);
+    padding-bottom: calc(var(--space-sm) - 2px);
+    border-bottom: 1px solid var(--border-subtle);
+    background-color: var(--surface-card);
+}
+
+.planning-scope-strip {
+    width: 100%;
+}
+
+.planning-milestone-banner {
+    margin: var(--space-sm) var(--space-lg) 0;
+    padding: var(--space-sm) var(--space-lg);
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-md);
+    background-color: var(--surface-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--space-sm) - 2px);
+}
+
+.planning-milestone-banner-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+}
+
+.planning-milestone-banner-title {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-sm);
+    min-width: 0;
+}
+
+.planning-milestone-banner-title h2 {
+    margin: 0;
+    font-size: var(--font-size-md);
+    font-weight: 700;
+    color: var(--ink-strong);
+}
+
+.planning-milestone-banner-actions {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: calc(var(--space-sm) - 2px);
+}
+
+.planning-milestone-banner-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    font-size: var(--font-size-xs);
+    color: var(--ink-secondary);
+}
+
+.planning-milestone-creator {
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--space-sm) - 2px);
+}
+
+.planning-milestone-dates {
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.planning-milestone-banner-progress {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    font-size: var(--font-size-xs);
+    color: var(--ink-secondary);
+}
+
+.planning-milestone-banner-progress > div.progress {
+    flex: 1 1 auto;
+    height: 0.5rem;
+    border-radius: var(--radius-pill);
+    background-color: var(--surface-hover);
+    overflow: hidden;
+}
+
+.planning-milestone-banner-progress > div.progress > div {
+    height: 100%;
+    background-color: var(--accent-primary);
+}
+
+.planning-group-action-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: calc(var(--space-sm) - 2px);
+    padding: calc(var(--space-sm) - 2px) var(--space-sm);
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-sm);
+    background-color: var(--surface-card);
+    color: var(--ink-primary);
+    font: inherit;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.planning-group-action-btn:hover {
+    background-color: var(--surface-hover);
+    border-color: var(--border-control-hover);
+}
+
+.planning-group-action-btn.is-danger {
+    color: var(--accent-danger-ink);
+    border-color: var(--accent-danger-border);
+    background-color: var(--accent-danger-bg);
+}
+
+.planning-group-action-btn:focus-visible {
+    outline: 2px solid var(--accent-focus);
+    outline-offset: 2px;
+}
+
+.planning-empty-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-sm);
+    margin-top: var(--space-sm);
+}
+
+@media screen and (max-width: 1023px), screen and (max-height: 500px) and (orientation: landscape) {
+    .planning-group-action-btn {
+        min-height: 44px;
+    }
+}

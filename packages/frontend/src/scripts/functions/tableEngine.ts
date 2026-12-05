@@ -68,6 +68,26 @@ export interface ProcessedTableResult<T> {
     facetOptionsByColumn: Record<string, ColumnFilterOption[]>
 }
 
+export interface TableGroupInput<T> {
+    id: string
+    items: readonly T[]
+}
+
+export interface ProcessedTableGroup<T> {
+    id: string
+    rows: T[]
+    totalCount: number
+}
+
+export interface ProcessedGroupedTableResult<T> {
+    groups: ProcessedTableGroup<T>[]
+    resolvedColumns: ResolvedColumnMeta<T>[]
+    activeFilterCount: number
+    facetOptionsByColumn: Record<string, ColumnFilterOption[]>
+    totalCount: number
+    filteredCount: number
+}
+
 export interface ParsedNumberFilter {
     min?: number
     max?: number
@@ -576,14 +596,23 @@ export function cycleSortState(
     return null
 }
 
-export function processTableRows<T>(
-    items: readonly T[],
+interface PreparedTableProcessing<T> {
+    resolvedColumns: ResolvedColumnMeta<T>[]
+    activeFilterCount: number
+    activeFilters: Array<{ meta: ResolvedColumnMeta<T>; filter: ColumnFilterValue }>
+    facetOptionsByColumn: Record<string, ColumnFilterOption[]>
+    sortMeta?: ResolvedColumnMeta<T>
+    sort?: SortState | null
+}
+
+function prepareTableProcessing<T>(
+    allItems: readonly T[],
     columns: readonly TableColumnSpec<T>[],
-    options: ProcessTableOptions = {}
-): ProcessedTableResult<T> {
+    options: ProcessTableOptions
+): PreparedTableProcessing<T> {
     const columnIds = resolveColumnIds(columns)
     const resolvedColumns = columns.map((column, index) =>
-        inferColumnMeta(column, columnIds[index] || `col-${index}`, index, items)
+        inferColumnMeta(column, columnIds[index] || `col-${index}`, index, allItems)
     )
 
     const filters = options.filters || {}
@@ -604,9 +633,30 @@ export function processTableRows<T>(
     const facetOptionsByColumn: Record<string, ColumnFilterOption[]> = {}
     for (const meta of resolvedColumns) {
         if (meta.filterable && meta.filterKind === 'select') {
-            facetOptionsByColumn[meta.id] = collectColumnOptions(items, meta.column)
+            facetOptionsByColumn[meta.id] = collectColumnOptions(allItems, meta.column)
         }
     }
+
+    const sort = options.sort
+    const sortMeta = sort
+        ? resolvedColumns.find(meta => meta.id === sort.columnId && meta.sortable)
+        : undefined
+
+    return {
+        resolvedColumns,
+        activeFilterCount,
+        activeFilters,
+        facetOptionsByColumn,
+        sortMeta,
+        sort
+    }
+}
+
+function applyFiltersAndSort<T>(
+    items: readonly T[],
+    prepared: PreparedTableProcessing<T>
+): T[] {
+    const { activeFilters, sortMeta, sort } = prepared
 
     const filtered = activeFilters.length === 0
         ? [...items]
@@ -616,24 +666,8 @@ export function processTableRows<T>(
             )
         )
 
-    const sort = options.sort
-    if (!sort) {
-        return {
-            rows: filtered,
-            resolvedColumns,
-            activeFilterCount,
-            facetOptionsByColumn
-        }
-    }
-
-    const sortMeta = resolvedColumns.find(meta => meta.id === sort.columnId && meta.sortable)
-    if (!sortMeta) {
-        return {
-            rows: filtered,
-            resolvedColumns,
-            activeFilterCount,
-            facetOptionsByColumn
-        }
+    if (!sort || !sortMeta) {
+        return filtered
     }
 
     const indexed = filtered.map((item, originalIndex) => ({ item, originalIndex }))
@@ -654,11 +688,57 @@ export function processTableRows<T>(
         return left.originalIndex - right.originalIndex
     })
 
+    return indexed.map(entry => entry.item)
+}
+
+export function processTableRows<T>(
+    items: readonly T[],
+    columns: readonly TableColumnSpec<T>[],
+    options: ProcessTableOptions = {}
+): ProcessedTableResult<T> {
+    const prepared = prepareTableProcessing(items, columns, options)
     return {
-        rows: indexed.map(entry => entry.item),
-        resolvedColumns,
-        activeFilterCount,
-        facetOptionsByColumn
+        rows: applyFiltersAndSort(items, prepared),
+        resolvedColumns: prepared.resolvedColumns,
+        activeFilterCount: prepared.activeFilterCount,
+        facetOptionsByColumn: prepared.facetOptionsByColumn
+    }
+}
+
+export function processGroupedTableRows<T>(
+    groups: readonly TableGroupInput<T>[],
+    columns: readonly TableColumnSpec<T>[],
+    options: ProcessTableOptions = {}
+): ProcessedGroupedTableResult<T> {
+    const allItems: T[] = []
+    for (const group of groups) {
+        for (const item of group.items) {
+            allItems.push(item)
+        }
+    }
+
+    const prepared = prepareTableProcessing(allItems, columns, options)
+    let totalCount = 0
+    let filteredCount = 0
+
+    const processedGroups: ProcessedTableGroup<T>[] = groups.map(group => {
+        const rows = applyFiltersAndSort(group.items, prepared)
+        totalCount += group.items.length
+        filteredCount += rows.length
+        return {
+            id: group.id,
+            rows,
+            totalCount: group.items.length
+        }
+    })
+
+    return {
+        groups: processedGroups,
+        resolvedColumns: prepared.resolvedColumns,
+        activeFilterCount: prepared.activeFilterCount,
+        facetOptionsByColumn: prepared.facetOptionsByColumn,
+        totalCount,
+        filteredCount
     }
 }
 

@@ -6,7 +6,7 @@ import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAx
 import { CommentRead, IssueRead, MemberRead, MilestoneRead } from 'productboard-common'
 
 import { OverviewChartStage, OverviewKpiItem } from './OverviewChartStage'
-import { computeIssuesOverviewData, IssuesOverviewScope } from '../../functions/overviewCharts'
+import { computeIssuesOverviewData, IssuesOverviewModel, IssuesOverviewScope } from '../../functions/overviewCharts'
 import { formatDate } from '../../functions/time'
 import { useUsersMap } from '../../hooks/map'
 import { IssueIcon } from '../icons/EditorIcons'
@@ -21,6 +21,16 @@ export interface IssuesOverviewChartProps {
     toolbarLabel?: string
     actionsMenuOpen?: boolean
     now?: number
+    scope?: IssuesOverviewScope
+    onScopeChange?: (scope: IssuesOverviewScope) => void
+    onSelectIssue?: (issue: IssueRead) => void
+}
+
+export interface IssuesOverviewContentProps {
+    model: IssuesOverviewModel
+    scope: IssuesOverviewScope
+    showWorkload: boolean
+    showLateList: boolean
     onSelectIssue?: (issue: IssueRead) => void
 }
 
@@ -31,50 +41,7 @@ function pct(part: number, total: number): number {
     return Math.round((part / total) * 100)
 }
 
-export const IssuesOverviewChart: React.FC<IssuesOverviewChartProps> = ({
-    issues,
-    milestones,
-    members,
-    comments,
-    toolbarActions = [],
-    toolbarLabel = 'Issues overview toolbar',
-    actionsMenuOpen = false,
-    now,
-    onSelectIssue
-}) => {
-    const [scope, setScope] = useState<IssuesOverviewScope>('all')
-    const [showWorkload, setShowWorkload] = useState(true)
-    const [showLateList, setShowLateList] = useState(true)
-
-    const userIds = React.useMemo(() => {
-        const ids = new Set<string>()
-        for (const member of members) {
-            if (!member.deleted) {
-                ids.add(member.userId)
-            }
-        }
-        for (const issue of issues) {
-            if (!issue.deleted) {
-                for (const uid of issue.assignedUserIds) {
-                    ids.add(uid)
-                }
-            }
-        }
-        return Array.from(ids)
-    }, [members, issues])
-
-    const usersById = useUsersMap(userIds)
-
-    const model = computeIssuesOverviewData({
-        issues,
-        milestones,
-        members,
-        comments,
-        usersById,
-        scope,
-        now
-    })
-
+export function buildIssuesOverviewKpis(model: IssuesOverviewModel): OverviewKpiItem[] {
     const { activeMilestone, activeMilestoneSummary } = model
     const activeLateTotal = activeMilestoneSummary.lateOpenCount + activeMilestoneSummary.lateClosedCount
     const overdueBucket = model.deadlineBuckets.find(bucket => bucket.key === 'overdue')
@@ -82,20 +49,7 @@ export const IssuesOverviewChart: React.FC<IssuesOverviewChartProps> = ({
     const pastDueOpen = overdueBucket ? overdueBucket.open : 0
     const dueSoonOpen = dueSoonBucket ? dueSoonBucket.open : 0
 
-    const closedPct = pct(model.closedCount, model.totalIssues)
-    const openPct = Math.max(0, 100 - closedPct)
-    const assignedPct = pct(model.assignedCount, model.totalIssues)
-    const unassignedPct = Math.max(0, 100 - assignedPct)
-
-    function handleResetView() {
-        setScope('all')
-        setShowWorkload(true)
-        setShowLateList(true)
-    }
-
-    const activeMilestones = milestones.filter(m => !m.deleted)
-
-    const kpis: OverviewKpiItem[] = [
+    return [
         {
             key: 'status',
             label: 'Closed / Open',
@@ -129,53 +83,21 @@ export const IssuesOverviewChart: React.FC<IssuesOverviewChartProps> = ({
                 : (activeMilestoneSummary.lateClosedCount > 0 ? 'warning' : 'success')
         }
     ]
+}
 
-    const toolbarControls = (
-        <>
-            <ToolbarSelect
-                value={scope}
-                ariaLabel='Select issue overview scope'
-                title='Filter issue statistics by milestone scope'
-                onChange={event => setScope(event.currentTarget.value)}
-            >
-                <option value='all'>All issues</option>
-                {activeMilestone && (
-                    <option value='active'>Active: {activeMilestone.label}</option>
-                )}
-                <option value='unscheduled'>Unscheduled</option>
-                {activeMilestones.map(milestone => (
-                    <option key={milestone.milestoneId} value={milestone.milestoneId}>
-                        {milestone.label}
-                    </option>
-                ))}
-            </ToolbarSelect>
-            <ToolbarSeparator/>
-            <ToolbarButton
-                label='Active Milestone'
-                active={scope === 'active'}
-                pressed={scope === 'active'}
-                disabled={!activeMilestone}
-                title={activeMilestone
-                    ? `Focus on active milestone "${activeMilestone.label}"`
-                    : 'No milestone available'}
-                onClick={() => setScope(prev => (prev === 'active' ? 'all' : 'active'))}
-            />
-            <ToolbarButton
-                label='Workload'
-                active={showWorkload}
-                pressed={showWorkload}
-                title={showWorkload ? 'Hide assignee workload chart' : 'Show assignee workload chart'}
-                onClick={() => setShowWorkload(prev => !prev)}
-            />
-            <ToolbarButton
-                label='Late Issues'
-                active={showLateList}
-                pressed={showLateList}
-                title={showLateList ? 'Hide late issues panel' : 'Show late issues panel'}
-                onClick={() => setShowLateList(prev => !prev)}
-            />
-        </>
-    )
+export const IssuesOverviewContent: React.FC<IssuesOverviewContentProps> = ({
+    model,
+    scope,
+    showWorkload,
+    showLateList,
+    onSelectIssue
+}) => {
+    const { activeMilestone, activeMilestoneSummary } = model
+
+    const closedPct = pct(model.closedCount, model.totalIssues)
+    const openPct = Math.max(0, 100 - closedPct)
+    const assignedPct = pct(model.assignedCount, model.totalIssues)
+    const unassignedPct = Math.max(0, 100 - assignedPct)
 
     const displayedLateIssues = scope === 'all'
         ? activeMilestoneSummary.lateIssues
@@ -186,21 +108,7 @@ export const IssuesOverviewChart: React.FC<IssuesOverviewChartProps> = ({
         : `Late Issues (${model.scopeLabel})`
 
     return (
-        <OverviewChartStage
-            className='issues_overview_chart'
-            toolbarLabel={toolbarLabel}
-            toolbarControls={toolbarControls}
-            toolbarActions={toolbarActions}
-            actionsMenuOpen={actionsMenuOpen}
-            resetLabel='Reset overview'
-            onResetView={handleResetView}
-            kpis={kpis}
-            emptyState={issues.filter(i => !i.deleted).length === 0 ? {
-                icon: <IssueIcon size={32}/>,
-                title: 'No issues recorded',
-                description: 'Create an issue to analyze open/closed progress, assignees, deadline distribution, and late items.'
-            } : undefined}
-        >
+        <>
             <div className='overview-charts-row'>
                 <section className='overview-card'>
                     <div className='overview-card-header'>
@@ -374,6 +282,145 @@ export const IssuesOverviewChart: React.FC<IssuesOverviewChartProps> = ({
                     )}
                 </section>
             )}
+        </>
+    )
+}
+
+export const IssuesOverviewChart: React.FC<IssuesOverviewChartProps> = ({
+    issues,
+    milestones,
+    members,
+    comments,
+    toolbarActions = [],
+    toolbarLabel = 'Issues overview toolbar',
+    actionsMenuOpen = false,
+    now,
+    scope: controlledScope,
+    onScopeChange,
+    onSelectIssue
+}) => {
+    const [internalScope, setInternalScope] = useState<IssuesOverviewScope>('all')
+    const [showWorkload, setShowWorkload] = useState(true)
+    const [showLateList, setShowLateList] = useState(true)
+
+    const scope = controlledScope !== undefined ? controlledScope : internalScope
+    const updateScope = (nextScope: IssuesOverviewScope) => {
+        if (controlledScope === undefined) {
+            setInternalScope(nextScope)
+        }
+        onScopeChange?.(nextScope)
+    }
+
+    const userIds = React.useMemo(() => {
+        const ids = new Set<string>()
+        for (const member of members) {
+            if (!member.deleted) {
+                ids.add(member.userId)
+            }
+        }
+        for (const issue of issues) {
+            if (!issue.deleted) {
+                for (const uid of issue.assignedUserIds) {
+                    ids.add(uid)
+                }
+            }
+        }
+        return Array.from(ids)
+    }, [members, issues])
+
+    const usersById = useUsersMap(userIds)
+
+    const model = computeIssuesOverviewData({
+        issues,
+        milestones,
+        members,
+        comments,
+        usersById,
+        scope,
+        now
+    })
+
+    const { activeMilestone } = model
+    const activeMilestones = milestones.filter(m => !m.deleted)
+
+    function handleResetView() {
+        updateScope('all')
+        setShowWorkload(true)
+        setShowLateList(true)
+    }
+
+    const kpis = buildIssuesOverviewKpis(model)
+
+    const toolbarControls = (
+        <>
+            <ToolbarSelect
+                value={scope}
+                ariaLabel='Select issue overview scope'
+                title='Filter issue statistics by milestone scope'
+                onChange={event => updateScope(event.currentTarget.value)}
+            >
+                <option value='all'>All issues</option>
+                {activeMilestone && (
+                    <option value='active'>Active: {activeMilestone.label}</option>
+                )}
+                <option value='unscheduled'>Unscheduled</option>
+                {activeMilestones.map(milestone => (
+                    <option key={milestone.milestoneId} value={milestone.milestoneId}>
+                        {milestone.label}
+                    </option>
+                ))}
+            </ToolbarSelect>
+            <ToolbarSeparator/>
+            <ToolbarButton
+                label='Active Milestone'
+                active={scope === 'active'}
+                pressed={scope === 'active'}
+                disabled={!activeMilestone}
+                title={activeMilestone
+                    ? `Focus on active milestone "${activeMilestone.label}"`
+                    : 'No milestone available'}
+                onClick={() => updateScope(scope === 'active' ? 'all' : 'active')}
+            />
+            <ToolbarButton
+                label='Workload'
+                active={showWorkload}
+                pressed={showWorkload}
+                title={showWorkload ? 'Hide assignee workload chart' : 'Show assignee workload chart'}
+                onClick={() => setShowWorkload(prev => !prev)}
+            />
+            <ToolbarButton
+                label='Late Issues'
+                active={showLateList}
+                pressed={showLateList}
+                title={showLateList ? 'Hide late issues panel' : 'Show late issues panel'}
+                onClick={() => setShowLateList(prev => !prev)}
+            />
+        </>
+    )
+
+    return (
+        <OverviewChartStage
+            className='issues_overview_chart'
+            toolbarLabel={toolbarLabel}
+            toolbarControls={toolbarControls}
+            toolbarActions={toolbarActions}
+            actionsMenuOpen={actionsMenuOpen}
+            resetLabel='Reset overview'
+            onResetView={handleResetView}
+            kpis={kpis}
+            emptyState={issues.filter(i => !i.deleted).length === 0 ? {
+                icon: <IssueIcon size={32}/>,
+                title: 'No issues recorded',
+                description: 'Create an issue to analyze open/closed progress, assignees, deadline distribution, and late items.'
+            } : undefined}
+        >
+            <IssuesOverviewContent
+                model={model}
+                scope={scope}
+                showWorkload={showWorkload}
+                showLateList={showLateList}
+                onSelectIssue={onSelectIssue}
+            />
         </OverviewChartStage>
     )
 }

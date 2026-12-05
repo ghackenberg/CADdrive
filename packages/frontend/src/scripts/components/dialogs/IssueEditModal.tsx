@@ -133,7 +133,7 @@ export const IssueEditModal: React.FC = () => {
 
     const queryMilestone = new URLSearchParams(search).get('milestone') || undefined
     const presetMilestoneId = milestoneId || queryMilestone
-    const lockMilestone = Boolean(milestoneId)
+    const lockMilestone = false
 
     const product = useProduct(productId)
     const members = useMembers(productId)

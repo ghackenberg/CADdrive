@@ -330,6 +330,80 @@ button.roadmap-row:hover {
     border-color: var(--border-control-hover);
 }
 
+button.roadmap-row.is-selected {
+    background-color: var(--accent-info-bg);
+    border-color: var(--accent-focus);
+}
+
+button.roadmap-row.is-backlog {
+    background-color: var(--surface-subtle);
+    border-style: dashed;
+}
+
+button.roadmap-row.is-backlog.is-selected {
+    background-color: var(--accent-info-bg);
+    border-style: solid;
+    border-color: var(--accent-focus);
+}
+
+div.roadmap-selection-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    padding: calc(var(--space-sm) - 2px) var(--space-sm);
+    border: 1px solid var(--accent-info-border);
+    border-radius: var(--radius-sm);
+    background-color: var(--accent-info-bg);
+    color: var(--accent-info-ink);
+    font-size: var(--font-size-xs);
+}
+
+button.roadmap-selection-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: calc(var(--space-sm) - 2px) var(--space-sm);
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-sm);
+    background-color: var(--surface-card);
+    color: var(--ink-primary);
+    font: inherit;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+button.roadmap-selection-btn:hover {
+    background-color: var(--surface-hover);
+    border-color: var(--border-control-hover);
+}
+
+div.planning-stage-tabs {
+    display: inline-flex;
+    align-items: center;
+    min-width: 13.5rem;
+    flex: 0 0 auto;
+}
+
+div.planning-burndown-box {
+    width: 100%;
+    height: 20rem;
+    min-height: 16rem;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+div.planning-burndown-box > div.widget.burndown_chart {
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    height: 100%;
+    background-color: transparent;
+}
+
 div.roadmap-row-meta {
     display: flex;
     flex-direction: column;
@@ -399,6 +473,12 @@ div.roadmap-bar.status-completed {
 div.roadmap-bar.status-overdue {
     background-color: var(--accent-danger-bg);
     border-color: var(--accent-danger);
+}
+
+div.roadmap-bar.is-backlog-bar {
+    left: 0;
+    width: 100%;
+    border-style: dashed;
 }
 
 div.roadmap-bar.status-upcoming {
@@ -727,5 +807,11 @@ div.members-selected-pill {
 
     div.issues-matrix-grid {
         grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media screen and (max-width: 1023px), screen and (max-height: 500px) and (orientation: landscape) {
+    button.roadmap-selection-btn {
+        min-height: 44px;
     }
 }

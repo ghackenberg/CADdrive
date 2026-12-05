@@ -8,25 +8,31 @@ import {
     ColumnFilterValue,
     cycleSortState,
     FilterState,
-    ProcessedTableResult,
+    ProcessedTableGroup,
+    processGroupedTableRows,
     processTableRows,
     ResolvedColumnMeta,
     resolveIssueStateFilterFromSearch,
     SortState,
-    TableColumnSpec
+    TableColumnSpec,
+    TableGroupInput
 } from '../functions/tableEngine'
 
-export interface UseTableStateOptions {
+export interface UseTableStateOptions<T = unknown> {
     sort?: SortState | null
     defaultSort?: SortState | null
     onSortChange?: (sort: SortState | null) => void
     filters?: FilterState
     defaultFilters?: FilterState
     onFiltersChange?: (filters: FilterState) => void
+    groups?: readonly TableGroupInput<T>[]
 }
 
 export interface UseTableStateResult<T> {
     rows: T[]
+    groupedRows?: ProcessedTableGroup<T>[]
+    totalCount: number
+    filteredCount: number
     resolvedColumns: ResolvedColumnMeta<T>[]
     sort: SortState | null
     filters: FilterState
@@ -62,7 +68,7 @@ function shouldDropFilterValue(value: ColumnFilterValue | undefined): boolean {
 export function useTableState<T>(
     items: readonly T[] | undefined,
     columns: readonly TableColumnSpec<T>[],
-    options: UseTableStateOptions = {}
+    options: UseTableStateOptions<T> = {}
 ): UseTableStateResult<T> {
     const isSortControlled = options.sort !== undefined
     const isFiltersControlled = options.filters !== undefined
@@ -128,13 +134,39 @@ export function useTableState<T>(
         onFiltersChangeRef.current?.(nextFilters)
     }, [isFiltersControlled])
 
-    const processed: ProcessedTableResult<T> = React.useMemo(
-        () => processTableRows(items || [], columns, { sort: activeSort, filters: activeFilters }),
-        [items, columns, activeSort, activeFilters]
-    )
+    const grouped = options.groups
+
+    const processed = React.useMemo(() => {
+        if (grouped) {
+            const result = processGroupedTableRows(grouped, columns, { sort: activeSort, filters: activeFilters })
+            return {
+                rows: result.groups.flatMap(group => group.rows),
+                groupedRows: result.groups,
+                totalCount: result.totalCount,
+                filteredCount: result.filteredCount,
+                resolvedColumns: result.resolvedColumns,
+                activeFilterCount: result.activeFilterCount,
+                facetOptionsByColumn: result.facetOptionsByColumn
+            }
+        }
+        const safeItems = items || []
+        const result = processTableRows(safeItems, columns, { sort: activeSort, filters: activeFilters })
+        return {
+            rows: result.rows,
+            groupedRows: undefined,
+            totalCount: safeItems.length,
+            filteredCount: result.rows.length,
+            resolvedColumns: result.resolvedColumns,
+            activeFilterCount: result.activeFilterCount,
+            facetOptionsByColumn: result.facetOptionsByColumn
+        }
+    }, [grouped, items, columns, activeSort, activeFilters])
 
     return {
         rows: processed.rows,
+        groupedRows: processed.groupedRows,
+        totalCount: processed.totalCount,
+        filteredCount: processed.filteredCount,
         resolvedColumns: processed.resolvedColumns,
         sort: activeSort,
         filters: activeFilters,

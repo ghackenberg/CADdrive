@@ -41,9 +41,11 @@ export const ProductIssueCommentView = () => {
     const { push } = useAsyncHistory()
     const { contextUser } = useContext(UserContext)
     const { contextVersion, setContextVersion } = useContext(VersionContext)
-    const { hash } = useDisplayLocation()
+    const { hash, search } = useDisplayLocation()
     const { modalLink, openModal } = useModalRoute()
-    const { productId, issueId } = useParams<{ productId: string, issueId: string }>()
+    const { productId, milestoneId, issueId } = useParams<{ productId: string, milestoneId?: string, issueId: string }>()
+    const queryScope = new URLSearchParams(search).get('scope') || undefined
+    const backMilestoneScope = milestoneId || queryScope || undefined
 
     const product = useProduct(productId)
     const members = useMembers(productId)
@@ -176,7 +178,12 @@ export const ProductIssueCommentView = () => {
             icon: <EditIcon size={16}/>,
             to: '/auth/email'
         },
-        {
+        backMilestoneScope ? {
+            key: 'all-issues',
+            label: 'Milestone issues',
+            icon: <IssueIcon size={16}/>,
+            to: `/products/${productId}/issues?scope=${encodeURIComponent(backMilestoneScope)}`
+        } : {
             key: 'all-issues',
             label: 'All issues',
             icon: <IssueIcon size={16}/>,

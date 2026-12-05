@@ -12,6 +12,8 @@ import {
 import { useTableState } from '../../hooks/useTableState'
 import {
     CheckIcon,
+    ChevronDownIcon,
+    ChevronRightIcon,
     CloseIcon,
     FilterIcon,
     SortAscIcon,
@@ -28,9 +30,26 @@ export interface Column<T> extends TableColumnSpec<T> {
     content: (item: T, index: number) => React.ReactNode
 }
 
+export interface TableGroup<T> {
+    id: string
+    label: React.ReactNode
+    items: readonly T[]
+    badge?: React.ReactNode
+    meta?: React.ReactNode
+    progress?: React.ReactNode
+    actions?: React.ReactNode
+    emptyMessage?: React.ReactNode
+    className?: string
+    ariaLabel?: string
+}
+
 export interface TableProps<T> {
     columns: Column<T>[]
     items: T[] | undefined
+    groups?: TableGroup<T>[]
+    collapsedGroupIds?: readonly string[]
+    onToggleGroup?: (id: string) => void
+    hideEmptyGroupsOnFilter?: boolean
     rowKey?: (item: T, index: number) => string | number
     onMouseOver?: (item: T) => void
     onMouseOut?: (item: T) => void
@@ -190,8 +209,26 @@ export const Table = <T,>(props: TableProps<T>) => {
     const enableSorting = props.enableSorting !== false
     const enableFiltering = props.enableFiltering !== false
 
+    const [internalCollapsedGroupIds, setInternalCollapsedGroupIds] = React.useState<string[]>([])
+    const isCollapseControlled = props.collapsedGroupIds !== undefined
+    const activeCollapsedIds = isCollapseControlled ? props.collapsedGroupIds || [] : internalCollapsedGroupIds
+
+    const handleToggleGroup = React.useCallback((groupId: string) => {
+        if (!isCollapseControlled) {
+            setInternalCollapsedGroupIds(prev => (
+                prev.includes(groupId)
+                    ? prev.filter(id => id !== groupId)
+                    : [...prev, groupId]
+            ))
+        }
+        props.onToggleGroup?.(groupId)
+    }, [isCollapseControlled, props.onToggleGroup])
+
     const {
         rows,
+        groupedRows,
+        totalCount: stateTotalCount,
+        filteredCount: stateFilteredCount,
         resolvedColumns,
         sort,
         filters,
@@ -207,7 +244,8 @@ export const Table = <T,>(props: TableProps<T>) => {
         onSortChange: props.onSortChange,
         filters: props.filters,
         defaultFilters: props.defaultFilters,
-        onFiltersChange: props.onFiltersChange
+        onFiltersChange: props.onFiltersChange,
+        groups: props.groups
     })
 
     const [openColumnId, setOpenColumnId] = React.useState<string | null>(
@@ -568,7 +606,55 @@ export const Table = <T,>(props: TableProps<T>) => {
     const onClick = props.onClick
 
     const hasItems = Array.isArray(props.items)
-    const totalCount = hasItems && props.items ? props.items.length : 0
+    const hasGroups = Boolean(props.groups && groupedRows && hasItems)
+    const totalCount = hasGroups ? stateTotalCount : (hasItems && props.items ? props.items.length : 0)
+    const hideEmptyGroups = props.hideEmptyGroupsOnFilter !== false
+
+    const renderDataRow = (item: T, itemIndex: number, keyPrefix?: string) => {
+        const rawKey = props.rowKey ? props.rowKey(item, itemIndex) : `body-row-${itemIndex}`
+        const key = keyPrefix ? `${keyPrefix}-${rawKey}` : rawKey
+        return (
+            <tr
+                key={key}
+                onMouseOver={onMouseOver ? () => onMouseOver(item) : undefined}
+                onMouseOut={onMouseOut ? () => onMouseOut(item) : undefined}
+                onClick={onClick ? () => onClick(item) : undefined}
+                style={{ cursor: onClick ? 'pointer' : 'default' }}
+            >
+                {props.columns.map((column, columnIndex) => {
+                    const meta = resolvedColumns[columnIndex]
+                    const columnId = meta ? meta.id : `col-${columnIndex}`
+                    const cellClass = joinClasses(column.class, column.hideClass)
+                    return (
+                        <td key={`body-cell-${columnId}`} className={cellClass}>
+                            {column.content(item, itemIndex)}
+                        </td>
+                    )
+                })}
+            </tr>
+        )
+    }
+
+    const renderEmptyFilteredRow = () => (
+        <tr className='table-empty-filtered-row'>
+            <td colSpan={props.columns.length} className='center table-empty-filtered'>
+                <div className='table-empty-filtered-content'>
+                    <span>
+                        {props.emptyFilteredMessage !== undefined
+                            ? props.emptyFilteredMessage
+                            : 'No matching entries.'}
+                    </span>
+                    <button
+                        type='button'
+                        className='table-filter-reset-btn'
+                        onClick={clearFilters}
+                    >
+                        Reset filters
+                    </button>
+                </div>
+            </td>
+        </tr>
+    )
 
     const popoverElementId = activePopoverColumnId
         ? `table-col-popover-${activePopoverColumnId}`
@@ -701,65 +787,118 @@ export const Table = <T,>(props: TableProps<T>) => {
                             })}
                         </tr>
                     </thead>
-                    <tbody>
-                        {hasItems && rows.map((item, itemIndex) => {
-                            const key = props.rowKey ? props.rowKey(item, itemIndex) : `body-row-${itemIndex}`
+                    {hasGroups && props.groups && groupedRows ? (() => {
+                        if (totalCount === 0 && props.groups.length === 0) {
                             return (
-                                <tr
-                                    key={key}
-                                    onMouseOver={onMouseOver ? () => onMouseOver(item) : undefined}
-                                    onMouseOut={onMouseOut ? () => onMouseOut(item) : undefined}
-                                    onClick={onClick ? () => onClick(item) : undefined}
-                                    style={{ cursor: onClick ? 'pointer' : 'default' }}
-                                >
-                                    {props.columns.map((column, columnIndex) => {
-                                        const meta = resolvedColumns[columnIndex]
-                                        const columnId = meta ? meta.id : `col-${columnIndex}`
-                                        const cellClass = joinClasses(column.class, column.hideClass)
-                                        return (
-                                            <td key={`body-cell-${columnId}`} className={cellClass}>
-                                                {column.content(item, itemIndex)}
-                                            </td>
-                                        )
-                                    })}
-                                </tr>
+                                <tbody>
+                                    <tr>
+                                        <td colSpan={props.columns.length} className='center'>
+                                            {props.emptyMessage !== undefined ? props.emptyMessage : <em>Empty</em>}
+                                        </td>
+                                    </tr>
+                                </tbody>
                             )
-                        })}
-                        {hasItems && totalCount === 0 && (
-                            <tr>
-                                <td colSpan={props.columns.length} className='center'>
-                                    {props.emptyMessage !== undefined ? props.emptyMessage : <em>Empty</em>}
-                                </td>
-                            </tr>
-                        )}
-                        {hasItems && totalCount > 0 && rows.length === 0 && (
-                            <tr className='table-empty-filtered-row'>
-                                <td colSpan={props.columns.length} className='center table-empty-filtered'>
-                                    <div className='table-empty-filtered-content'>
-                                        <span>
-                                            {props.emptyFilteredMessage !== undefined
-                                                ? props.emptyFilteredMessage
-                                                : 'No matching entries.'}
-                                        </span>
-                                        <button
-                                            type='button'
-                                            className='table-filter-reset-btn'
-                                            onClick={clearFilters}
-                                        >
-                                            Reset filters
-                                        </button>
-                                    </div>
-                                </td>
-                            </tr>
-                        )}
-                        {props.items === undefined && (
-                            <tr>
-                                <td colSpan={props.columns.length} className='center'>
-                                    <em>Loading...</em>
-                                </td>
-                            </tr>
-                        )}
-                    </tbody>
+                        }
+                        if (activeFilterCount > 0 && totalCount > 0 && stateFilteredCount === 0) {
+                            return (
+                                <tbody>
+                                    {renderEmptyFilteredRow()}
+                                </tbody>
+                            )
+                        }
+
+                        let hiddenGroupCount = 0
+                        const renderedBodies = props.groups.map((group, groupIndex) => {
+                            const groupState = groupedRows[groupIndex]
+                            const groupRows = groupState ? groupState.rows : []
+                            if (activeFilterCount > 0 && hideEmptyGroups && groupRows.length === 0) {
+                                hiddenGroupCount += 1
+                                return null
+                            }
+                            const isCollapsed = activeCollapsedIds.includes(group.id)
+                            return (
+                                <tbody
+                                    key={group.id}
+                                    className={joinClasses(
+                                        'table-group-tbody',
+                                        isCollapsed && 'is-collapsed',
+                                        group.className
+                                    )}
+                                >
+                                    <tr className='table-group-row'>
+                                        <th colSpan={props.columns.length} scope='colgroup' className='table-group-cell'>
+                                            <div className='table-group-header'>
+                                                <button
+                                                    type='button'
+                                                    className='table-group-toggle'
+                                                    aria-expanded={!isCollapsed}
+                                                    aria-label={group.ariaLabel}
+                                                    onClick={() => handleToggleGroup(group.id)}
+                                                >
+                                                    <span className='table-group-chevron' aria-hidden='true'>
+                                                        {isCollapsed ? <ChevronRightIcon size={14}/> : <ChevronDownIcon size={14}/>}
+                                                    </span>
+                                                    <span className='table-group-label'>{group.label}</span>
+                                                    {group.badge !== undefined && group.badge !== null && (
+                                                        <span className='table-group-badge'>{group.badge}</span>
+                                                    )}
+                                                </button>
+                                                {group.meta ? <div className='table-group-meta'>{group.meta}</div> : null}
+                                                {group.progress ? <div className='table-group-progress'>{group.progress}</div> : null}
+                                                {group.actions ? <div className='table-group-actions'>{group.actions}</div> : null}
+                                            </div>
+                                        </th>
+                                    </tr>
+                                    {!isCollapsed && groupRows.map((item, itemIndex) => renderDataRow(item, itemIndex, group.id))}
+                                    {!isCollapsed && groupRows.length === 0 && (
+                                        <tr className='table-group-empty-row'>
+                                            <td colSpan={props.columns.length} className='center table-group-empty-cell'>
+                                                {group.emptyMessage !== undefined
+                                                    ? group.emptyMessage
+                                                    : <em>No issues in this group.</em>}
+                                            </td>
+                                        </tr>
+                                    )}
+                                </tbody>
+                            )
+                        })
+
+                        return (
+                            <>
+                                {renderedBodies}
+                                {hiddenGroupCount > 0 && (
+                                    <tbody className='table-groups-hidden-tbody'>
+                                        <tr className='table-groups-hidden-row'>
+                                            <td colSpan={props.columns.length} className='center table-groups-hidden-cell'>
+                                                {hiddenGroupCount === 1
+                                                    ? '1 empty group hidden by active filters.'
+                                                    : `${hiddenGroupCount} empty groups hidden by active filters.`}
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                )}
+                            </>
+                        )
+                    })() : (
+                        <tbody>
+                            {hasItems && rows.map((item, itemIndex) => renderDataRow(item, itemIndex))}
+                            {hasItems && totalCount === 0 && (
+                                <tr>
+                                    <td colSpan={props.columns.length} className='center'>
+                                        {props.emptyMessage !== undefined ? props.emptyMessage : <em>Empty</em>}
+                                    </td>
+                                </tr>
+                            )}
+                            {hasItems && totalCount > 0 && rows.length === 0 && renderEmptyFilteredRow()}
+                            {props.items === undefined && (
+                                <tr>
+                                    <td colSpan={props.columns.length} className='center'>
+                                        <em>Loading...</em>
+                                    </td>
+                                </tr>
+                            )}
+                        </tbody>
+                    )}
                 </table>
             </div>
             {openColumn && openMeta && activePopoverColumnId && (

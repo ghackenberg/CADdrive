@@ -1,8 +1,8 @@
 import * as React from 'react'
-import { useState, useContext, useRef } from 'react'
+import { useCallback, useContext, useMemo, useRef, useState } from 'react'
 import { Redirect, useParams } from 'react-router'
 
-import { Object3D } from 'three'
+import type { Group, Object3D } from 'three'
 
 import { CommentRead, VersionRead } from 'productboard-common'
 
@@ -11,8 +11,14 @@ import { CommentContext } from '../../contexts/Comment'
 import { useDisplayLocation } from '../../contexts/DisplayLocation'
 import { UserContext } from '../../contexts/User'
 import { VersionContext } from '../../contexts/Version'
-import { Part, collectParts } from '../../functions/markdown'
+import {
+    ModelPartOption,
+    Part,
+    collectModelPartOptions,
+    collectPartsFromMarkdown
+} from '../../functions/commentContent'
 import { computePath } from '../../functions/path'
+import { formatModelGraphNodeName } from '../../functions/plainLabels'
 import { formatDateHourMinute } from '../../functions/time'
 import { useIssue, useProduct } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
@@ -25,37 +31,19 @@ import { Toolbar, ToolbarButton, ToolbarDropdownItem } from '../toolbar/Toolbar'
 import { MilestoneName } from '../values/MilestoneName'
 import { ProductUserName } from '../values/ProductUserName'
 import { ProductUserPicture } from '../values/ProductUserPicture'
-import { CommentView } from '../widgets/CommentView'
+import { IssueThreadWorkspace, IssueThreadWorkspaceHandle } from '../widgets/IssueThreadWorkspace'
 import { ProductView3D } from '../widgets/ProductView3D'
 
 import LeftIcon from '/src/images/comment.png'
 import RightIcon from '/src/images/part.png'
 
-type SubHandler = (version: VersionRead, object: Object3D) => void
-
-type Index = {[commentId: string]: Part[]}
-
 export const ProductMilestoneIssueCommentView = () => {
-
-    // HISTORY
-
     const { push } = useAsyncHistory()
-
-    // CONTEXTS
-
     const { contextUser } = useContext(UserContext)
     const { contextVersion, setContextVersion } = useContext(VersionContext)
-
-    // LOCATION
-
     const { hash } = useDisplayLocation()
     const { modalLink, openModal } = useModalRoute()
-
-    // PARAMS
-
     const { productId, milestoneId, issueId } = useParams<{ productId: string, milestoneId: string, issueId: string }>()
-
-    // ENTITIES
 
     const product = useProduct(productId)
     const members = useMembers(productId)
@@ -63,125 +51,110 @@ export const ProductMilestoneIssueCommentView = () => {
     const issue = useIssue(productId, issueId)
     const comments = useComments(productId, issueId)
 
-    // REFS
+    const sidebarRef = useRef<HTMLDivElement>(null)
+    const workspaceRef = useRef<IssueThreadWorkspaceHandle>(null)
 
-    const ref = useRef<HTMLDivElement>()
-
-    // INITIAL STATES
-
-    const initialPartsView: Index = {}
-    const initialPartsEdit: Index = {}
-    
-    for (const comment of comments || []) {
-        initialPartsView[comment.commentId] = collectParts(comment.text)
-        initialPartsEdit[comment.commentId] = []
-    }
-
-    const initialHighlighted: Part[] = []
-    const initialSelected: Part[] = []
-    const initialMarked: Part[] = []
-    
-    for (const commentId in initialPartsView || {}) {
-        for (const part of initialPartsView[commentId] || []) {
-            initialHighlighted.push(part)
-        }
-    }
-
-    // STATES
-
-    const [partsView, setPartsView] = useState(initialPartsView)
-    const [partsEdit, setPartsEdit] = useState(initialPartsEdit)
-    
-    const [highlighted, setHighlighted] = useState(initialHighlighted)
-    const [selected, setSelected] = useState(initialSelected)
-    const [marked, setMarked] = useState(initialMarked)
-
+    const [selected, setSelected] = useState<Part[]>([])
+    const [marked, setMarked] = useState<Part[]>([])
+    const [availableParts, setAvailableParts] = useState<ModelPartOption[]>([])
+    const [loadedVersion, setLoadedVersion] = useState<VersionRead | undefined>(undefined)
+    const [partReferenceDragMode, setPartReferenceDragMode] = useState(false)
     const [contextComment, setContextComment] = useState<CommentRead>()
 
-    // EFFECTS
-
-    React.useEffect(() => {
-        const highlighted: Part[] = []
-        const marked: Part[] = []
-        for (const commentId in partsView || {}) {
-            for (const part of partsView[commentId] || []) {
-                highlighted.push(part)
-            }
+    const activeVersion = useMemo(() => {
+        if (contextVersion) {
+            return contextVersion
         }
-        for (const commentId in partsEdit || {}) {
-            for (const part of partsEdit[commentId] || []) {
-                marked.push(part)
-            }
+        if (loadedVersion) {
+            return loadedVersion
         }
-        setHighlighted(highlighted)
-        setMarked(marked)
-    }, [partsView, partsEdit])
+        const sorted = (versions || [])
+            .filter(v => !v.deleted)
+            .sort((a, b) => a.major - b.major || a.minor - b.minor || a.patch - b.patch || a.created - b.created)
+        return sorted[sorted.length - 1]
+    }, [contextVersion, loadedVersion, versions])
 
-    // FUNCTIONS
-
-    function sub(commentId: string, handler: SubHandler) {
-        handlers[commentId] = handler
-        return () => {
-            delete handlers[commentId]
+    const highlighted = useMemo(() => {
+        const list: Part[] = []
+        for (const comment of comments || []) {
+            list.push(...collectPartsFromMarkdown(comment.text))
         }
-    }
-
-    function up(commentId: string, myPartsView: Part[], myPartsEdit: Part[]) {
-        setPartsView({...partsView, [commentId]: myPartsView})
-        setPartsEdit({...partsEdit, [commentId]: myPartsEdit})
-    }
-
-    function overPart(_event: React.MouseEvent<HTMLAnchorElement>, part: Part) {
-        setSelected([part])
-    }
-
-    async function clickPart(event: React.MouseEvent<HTMLAnchorElement>, part: Part) {
-        event.preventDefault()
-        // Change context version (if necessary)
-        if (!contextVersion || contextVersion.versionId != part.versionId) {
-            for (const version of versions) {
-                if (version.versionId == part.versionId) {
-                    setContextVersion(version)
-                }
-            }
-        }
-        // Switch to model view on small screens
-        if (window.getComputedStyle(ref.current).display == 'none') {
-            await push('#model')
-        }
-    }
-    function outPart() {
-        setSelected([])
-    }
-
-    function overObject3D(version: VersionRead, object: Object3D) {
-        setSelected([{ productId, versionId: version.versionId, objectName: object.name, objectPath: computePath(object) }])
-    }
-    function outObject3D() {
-        setSelected([])
-    }
-    function clickObject3D(version: VersionRead, object: Object3D) {
-        if (contextComment) {
-            if (contextComment.commentId in handlers) {
-                handlers[contextComment.commentId](version, object)
-            }
-        } else {
-            handlers[''](version, object)
-        }
-    }
-
-    // CONSTANTS
-
-    const items: ProductFooterItem[] = [
-        { text: 'Thread view', image: LeftIcon, hash: '' },
-        { text: 'Model view', image: RightIcon, hash: '#model' }
-    ]
+        return list
+    }, [comments])
 
     const canEdit = Boolean(
         contextUser && members && (
             contextUser.admin || members.some(member => member.userId === contextUser.userId)
         )
     )
+
+    const handleTogglePartReferenceDragMode = useCallback(() => {
+        setPartReferenceDragMode(prev => !prev)
+    }, [])
+
+    const handleModelsLoaded = useCallback((models: { model?: Group, compareModel?: Group, version?: VersionRead }) => {
+        setAvailableParts(collectModelPartOptions(models.model, formatModelGraphNodeName))
+        if (models.version) {
+            setLoadedVersion(models.version)
+        }
+    }, [])
+
+    const handleHoverPartOption = useCallback((option: ModelPartOption | null) => {
+        if (!option || !activeVersion) {
+            setSelected([])
+            return
+        }
+        setSelected([{
+            productId,
+            versionId: activeVersion.versionId,
+            objectPath: option.objectPath,
+            objectName: option.displayName
+        }])
+    }, [activeVersion, productId])
+
+    const overPart = useCallback((_event: React.MouseEvent<HTMLElement>, part: Part) => {
+        setSelected([part])
+    }, [])
+
+    const outPart = useCallback(() => {
+        setSelected([])
+    }, [])
+
+    const clickPart = useCallback(async (event: React.MouseEvent<HTMLAnchorElement>, part: Part) => {
+        event.preventDefault()
+        setSelected([part])
+        if ((!contextVersion || contextVersion.versionId !== part.versionId) && versions) {
+            const target = versions.find(v => v.versionId === part.versionId)
+            if (target) {
+                setContextVersion(target)
+            }
+        }
+        if (sidebarRef.current && window.getComputedStyle(sidebarRef.current).display === 'none') {
+            await push('#model')
+        }
+    }, [contextVersion, push, setContextVersion, versions])
+
+    const overObject3D = useCallback((version: VersionRead, object: Object3D) => {
+        setSelected([{
+            productId,
+            versionId: version.versionId,
+            objectName: formatModelGraphNodeName(object.name) || object.name || 'Part',
+            objectPath: computePath(object)
+        }])
+    }, [productId])
+
+    const outObject3D = useCallback(() => {
+        setSelected([])
+    }, [])
+
+    const clickObject3D = useCallback((version: VersionRead, object: Object3D) => {
+        workspaceRef.current?.handleObject3DClick(version, object)
+    }, [])
+
+    const items: ProductFooterItem[] = [
+        { text: 'Thread view', image: LeftIcon, hash: '' },
+        { text: 'Model view', image: RightIcon, hash: '#model' }
+    ]
 
     const stageContextActions: ToolbarDropdownItem[] = [
         contextUser ? (
@@ -210,10 +183,6 @@ export const ProductMilestoneIssueCommentView = () => {
             to: `/products/${productId}/milestones/${milestoneId}/issues`
         }
     ]
-
-    const handlers: {[commentId: string]: SubHandler} = {}
-
-    // RETURN
 
     return (
         ((issueId == 'new' || issue) && product) ? (
@@ -286,17 +255,46 @@ export const ProductMilestoneIssueCommentView = () => {
                                 </p>
                             </div>
                             <div className='main'>
-                                <div className="widget issue_thread">
-                                    {comments && comments.map(comment => (
-                                        <CommentView key={comment.commentId} productId={productId} issueId={issueId} commentId={comment.commentId} sub={sub} up={up} over={overPart} click={clickPart} out={outPart}/>
-                                    ))}
-                                    <CommentView productId={productId} issueId={issueId} sub={sub} up={up} over={overPart} click={clickPart} out={outPart}/>
-                                </div>
+                                <IssueThreadWorkspace
+                                    ref={workspaceRef}
+                                    productId={productId}
+                                    issueId={issueId}
+                                    issue={issue}
+                                    comments={comments}
+                                    members={members}
+                                    activeVersionId={activeVersion?.versionId}
+                                    activeVersionLabel={activeVersion ? `${activeVersion.major}.${activeVersion.minor}.${activeVersion.patch}` : undefined}
+                                    availableParts={availableParts}
+                                    partReferenceDragMode={partReferenceDragMode}
+                                    onTogglePartReferenceDragMode={canEdit ? handleTogglePartReferenceDragMode : undefined}
+                                    onOverPart={overPart}
+                                    onOutPart={outPart}
+                                    onClickPart={clickPart}
+                                    onHoverPartOption={handleHoverPartOption}
+                                    onMarkedPartsChange={setMarked}
+                                />
                             </div>
                             <LegalFooter/>
                         </div>
-                        <div ref={ref}>
-                            <ProductView3D productId={productId} mouse={true} contextActions={stageContextActions} highlighted={highlighted} selected={selected} marked={marked} over={overObject3D} out={outObject3D} click={clickObject3D}/>
+                        <div ref={sidebarRef}>
+                            <ProductView3D
+                                productId={productId}
+                                mouse={true}
+                                contextActions={stageContextActions}
+                                highlighted={highlighted}
+                                selected={selected}
+                                marked={marked}
+                                enablePartDrag={canEdit}
+                                partReferenceDragMode={partReferenceDragMode}
+                                onTogglePartReferenceDragMode={canEdit ? handleTogglePartReferenceDragMode : undefined}
+                                onPartReferenceDragStart={(version, object, point) => workspaceRef.current?.handlePartReferenceDragStart(version, object, point)}
+                                onPartReferenceDragMove={(version, object, point) => workspaceRef.current?.handlePartReferenceDragMove(version, object, point)}
+                                onPartReferenceDragEnd={(version, object, point, cancelled) => workspaceRef.current?.handlePartReferenceDragEnd(version, object, point, cancelled)}
+                                onModelsLoaded={handleModelsLoaded}
+                                over={overObject3D}
+                                out={outObject3D}
+                                click={clickObject3D}
+                            />
                         </div>
                     </main>
                     <ProductFooter items={items}/>

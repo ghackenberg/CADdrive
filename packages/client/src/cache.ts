@@ -8,11 +8,14 @@ import {
     MemberRead,
     MilestoneRead,
     ProductRead,
+    SimulationCommentRead,
+    SimulationRead,
     UserRead,
     VersionRead
 } from 'productboard-common'
 
 import { buildStorageMediaUrl, ensureFirebase } from './firebase'
+import { normalizeSimulationSummary, toNonNegInt } from './simulation'
 
 type Index<T> = { [id: string]: T }
 type Put<T> = (value: T) => T
@@ -37,6 +40,7 @@ const VERSION_UVR_CACHE: Index<UvrVersionSummary> = {}
 const USER_SUBSCRIPTIONS: Index<Unsubscribe> = {}
 const PRODUCT_SUBSCRIPTIONS: Index<Unsubscribe> = {}
 const COMMENTS_SUBSCRIPTIONS: Index<Unsubscribe> = {}
+const SIMULATION_COMMENTS_SUBSCRIPTIONS: Index<Unsubscribe> = {}
 
 const USER_CALLBACKS: Index<Callback<UserRead>[]> = {}
 const PRODUCT_CALLBACKS: Index<Callback<ProductRead>[]> = {}
@@ -46,6 +50,8 @@ const COMMENT_CALLBACKS: Index<Callback<CommentRead>[]> = {}
 const ATTACHMENT_CALLBACKS: Index<Callback<AttachmentRead>[]> = {}
 const MILESTONE_CALLBACKS: Index<Callback<MilestoneRead>[]> = {}
 const VERSION_CALLBACKS: Index<Callback<VersionRead>[]> = {}
+const SIMULATION_CALLBACKS: Index<Callback<SimulationRead>[]> = {}
+const SIMULATION_COMMENT_CALLBACKS: Index<Callback<SimulationCommentRead>[]> = {}
 
 const MEMBERS_CALLBACKS: Index<Callback<MemberRead[]>[]> = {}
 const ISSUES_CALLBACKS: Index<Callback<IssueRead[]>[]> = {}
@@ -53,6 +59,8 @@ const COMMENTS_CALLBACKS: Index<Callback<CommentRead[]>[]> = {}
 const ATTACHMENTS_CALLBACKS: Index<Callback<AttachmentRead[]>[]> = {}
 const MILESTONES_CALLBACKS: Index<Callback<MilestoneRead[]>[]> = {}
 const VERSIONS_CALLBACKS: Index<Callback<VersionRead[]>[]> = {}
+const SIMULATIONS_CALLBACKS: Index<Callback<SimulationRead[]>[]> = {}
+const SIMULATION_COMMENTS_CALLBACKS: Index<Callback<SimulationCommentRead[]>[]> = {}
 
 const USER_CACHE: Index<UserRead> = {}
 const PRODUCT_CACHE: Index<ProductRead> = {}
@@ -62,6 +70,8 @@ const COMMENT_CACHE: Index<CommentRead> = {}
 const ATTACHMENT_CACHE: Index<AttachmentRead> = {}
 const MILESTONE_CACHE: Index<MilestoneRead> = {}
 const VERSION_CACHE: Index<VersionRead> = {}
+const SIMULATION_CACHE: Index<SimulationRead> = {}
+const SIMULATION_COMMENT_CACHE: Index<SimulationCommentRead> = {}
 
 const MEMBERS_CACHE: Index<Index<boolean>> = {}
 const ISSUES_CACHE: Index<Index<boolean>> = {}
@@ -69,6 +79,8 @@ const COMMENTS_CACHE: Index<Index<boolean>> = {}
 const ATTACHMENTS_CACHE: Index<Index<boolean>> = {}
 const MILESTONES_CACHE: Index<Index<boolean>> = {}
 const VERSIONS_CACHE: Index<Index<boolean>> = {}
+const SIMULATIONS_CACHE: Index<Index<boolean>> = {}
+const SIMULATION_COMMENTS_CACHE: Index<Index<boolean>> = {}
 
 let BATCH_DEPTH = 0
 const PENDING_PARENT_NOTIFIES = new Map<unknown, Map<string, () => void>>()
@@ -317,6 +329,64 @@ export function mapAttachmentDoc(data: Record<string, unknown>): AttachmentRead 
     }
 }
 
+export function mapSimulationDoc(data: Record<string, unknown>): SimulationRead {
+    const gravityRaw = data['gravityPreset']
+    const gravityPreset: SimulationRead['gravityPreset'] =
+        gravityRaw === 'heavy' || gravityRaw === 'super' ? gravityRaw : 'normal'
+    const pushRaw = data['pushLoadPreset']
+    const pushLoadPreset: SimulationRead['pushLoadPreset'] =
+        pushRaw === 'apple' || pushRaw === 'book' || pushRaw === 'brick' ? pushRaw : 'none'
+    const verdictRaw = data['verdictLevel']
+    const verdictLevel: SimulationRead['verdictLevel'] =
+        verdictRaw === 'yellow' || verdictRaw === 'red' ? verdictRaw : 'green'
+    const rawOpIndex = data['operationIndex']
+    const operationIndex =
+        typeof rawOpIndex === 'number' && Number.isFinite(rawOpIndex) ? Math.trunc(rawOpIndex) : null
+
+    return {
+        userId: String(data['userId'] || ''),
+        productId: String(data['productId'] || ''),
+        simulationId: String(data['simulationId'] || ''),
+        versionId: typeof data['versionId'] === 'string' && data['versionId'] ? data['versionId'] : null,
+        operationId: typeof data['operationId'] === 'string' && data['operationId'] ? data['operationId'] : null,
+        operationIndex,
+        operationLabel: typeof data['operationLabel'] === 'string' ? data['operationLabel'] : null,
+        modelSignature: String(data['modelSignature'] || ''),
+        title: String(data['title'] || ''),
+        gravityPreset,
+        pushLoadPreset,
+        fixedPartIds: Array.isArray(data['fixedPartIds']) ? data['fixedPartIds'].map(String) : [],
+        verdictLevel,
+        headline: String(data['headline'] || ''),
+        hints: Array.isArray(data['hints']) ? data['hints'].map(String) : [],
+        summary: normalizeSimulationSummary(data['summary']),
+        hasArtifact: Boolean(data['hasArtifact']),
+        commentCount: toNonNegInt(data['commentCount']),
+        created: Number(data['created'] || 0),
+        updated: Number(data['updated'] || 0),
+        deleted: (data['deleted'] as number) ?? null
+    }
+}
+
+export function mapSimulationCommentDoc(data: Record<string, unknown>): SimulationCommentRead {
+    return {
+        userId: String(data['userId'] || ''),
+        productId: String(data['productId'] || ''),
+        simulationId: String(data['simulationId'] || ''),
+        commentId: String(data['commentId'] || ''),
+        text: String(data['text'] || ''),
+        referencedPartId: typeof data['referencedPartId'] === 'string' && data['referencedPartId']
+            ? data['referencedPartId']
+            : null,
+        referencedOperationId: typeof data['referencedOperationId'] === 'string' && data['referencedOperationId']
+            ? data['referencedOperationId']
+            : null,
+        created: Number(data['created'] || 0),
+        updated: Number(data['updated'] || 0),
+        deleted: (data['deleted'] as number) ?? null
+    }
+}
+
 export function registerFileProductHint(fileId: string, productId: string): void {
     if (fileId && productId) {
         FILE_PRODUCT_HINT[fileId] = productId
@@ -467,6 +537,9 @@ function ensureProductSubSubscription(key: string, productId: string, subcollect
                 case 'milestones':
                     putAll(docs.map(mapMilestoneDoc), CacheAPI.putMilestone)
                     break
+                case 'simulations':
+                    putAll(docs.map(mapSimulationDoc), CacheAPI.putSimulation)
+                    break
             }
         }, () => {
             // Ignore permission-denied on logout/revoked access
@@ -495,6 +568,33 @@ function ensureCommentsSubscription(productId: string, issueId: string): void {
         innerUnsub = onSnapshot(collection(runtime.db, 'products', productId, 'issues', issueId, 'comments'), snap => {
             const comments = snap.docs.map(d => mapCommentDoc(d.data() as Record<string, unknown>))
             putAll(comments, CacheAPI.putComment)
+        }, () => {
+            // Ignore snapshot errors on logout
+        })
+    })
+}
+
+function ensureSimulationCommentsSubscription(productId: string, simulationId: string): void {
+    const key = `${productId}-${simulationId}`
+    if (SIMULATION_COMMENTS_SUBSCRIPTIONS[key]) {
+        return
+    }
+    let active = true
+    let innerUnsub: Unsubscribe | null = null
+    SIMULATION_COMMENTS_SUBSCRIPTIONS[key] = () => {
+        active = false
+        if (innerUnsub) {
+            innerUnsub()
+            innerUnsub = null
+        }
+    }
+    void ensureFirebase().then(runtime => {
+        if (!active) {
+            return
+        }
+        innerUnsub = onSnapshot(collection(runtime.db, 'products', productId, 'simulations', simulationId, 'comments'), snap => {
+            const comments = snap.docs.map(d => mapSimulationCommentDoc(d.data() as Record<string, unknown>))
+            putAll(comments, CacheAPI.putSimulationComment)
         }, () => {
             // Ignore snapshot errors on logout
         })
@@ -600,6 +700,12 @@ export const CacheAPI = {
     getVersion(productId: string, versionId: string): VersionRead | undefined {
         return VERSION_CACHE[`${productId}-${versionId}`]
     },
+    getSimulation(productId: string, simulationId: string): SimulationRead | undefined {
+        return SIMULATION_CACHE[`${productId}-${simulationId}`]
+    },
+    getSimulationComment(productId: string, simulationId: string, commentId: string): SimulationCommentRead | undefined {
+        return SIMULATION_COMMENT_CACHE[`${productId}-${simulationId}-${commentId}`]
+    },
 
     getMembers(productId: string): MemberRead[] {
         return resolve(MEMBER_CACHE, MEMBERS_CACHE, productId)
@@ -618,6 +724,12 @@ export const CacheAPI = {
     },
     getVersions(productId: string): VersionRead[] {
         return resolve(VERSION_CACHE, VERSIONS_CACHE, productId)
+    },
+    getSimulations(productId: string): SimulationRead[] {
+        return resolve(SIMULATION_CACHE, SIMULATIONS_CACHE, productId)
+    },
+    getSimulationComments(productId: string, simulationId: string): SimulationCommentRead[] {
+        return resolve(SIMULATION_COMMENT_CACHE, SIMULATION_COMMENTS_CACHE, `${productId}-${simulationId}`)
     },
 
     subscribeUser(userId: string, callback: Callback<UserRead>): Unsubscribe {
@@ -650,6 +762,18 @@ export const CacheAPI = {
     subscribeVersion(productId: string, versionId: string, callback: Callback<VersionRead>): Unsubscribe {
         return subscribeProductSingle(productId, 'versions', VERSION_CALLBACKS, `${productId}-${versionId}`, callback, CacheAPI.getVersion(productId, versionId))
     },
+    subscribeSimulation(productId: string, simulationId: string, callback: Callback<SimulationRead>): Unsubscribe {
+        return subscribeProductSingle(productId, 'simulations', SIMULATION_CALLBACKS, `${productId}-${simulationId}`, callback, CacheAPI.getSimulation(productId, simulationId))
+    },
+    subscribeSimulationComment(productId: string, simulationId: string, commentId: string, callback: Callback<SimulationCommentRead>): Unsubscribe {
+        const unsub = subscribe(SIMULATION_COMMENT_CALLBACKS, `${productId}-${simulationId}-${commentId}`, callback)
+        ensureSimulationCommentsSubscription(productId, simulationId)
+        const value = CacheAPI.getSimulationComment(productId, simulationId, commentId)
+        if (value) {
+            callback(value)
+        }
+        return unsub
+    },
 
     subscribeMembers(productId: string, callback: Callback<MemberRead[]>): Unsubscribe {
         return subscribeProductList(productId, 'members', MEMBERS_CALLBACKS, productId, callback, CacheAPI.getMembers(productId))
@@ -675,6 +799,19 @@ export const CacheAPI = {
     },
     subscribeVersions(productId: string, callback: Callback<VersionRead[]>): Unsubscribe {
         return subscribeProductList(productId, 'versions', VERSIONS_CALLBACKS, productId, callback, CacheAPI.getVersions(productId))
+    },
+    subscribeSimulations(productId: string, callback: Callback<SimulationRead[]>): Unsubscribe {
+        return subscribeProductList(productId, 'simulations', SIMULATIONS_CALLBACKS, productId, callback, CacheAPI.getSimulations(productId))
+    },
+    subscribeSimulationComments(productId: string, simulationId: string, callback: Callback<SimulationCommentRead[]>): Unsubscribe {
+        const key = `${productId}-${simulationId}`
+        const unsub = subscribe(SIMULATION_COMMENTS_CALLBACKS, key, callback)
+        ensureSimulationCommentsSubscription(productId, simulationId)
+        const list = CacheAPI.getSimulationComments(productId, simulationId)
+        if (list.length > 0) {
+            callback(list)
+        }
+        return unsub
     },
 
     putUser(user: UserRead): UserRead {
@@ -714,6 +851,12 @@ export const CacheAPI = {
         }
         return update(VERSION_CACHE, VERSIONS_CACHE, VERSION_CALLBACKS, VERSIONS_CALLBACKS, `${version.productId}-${version.versionId}`, version.productId, version)
     },
+    putSimulation(simulation: SimulationRead): SimulationRead {
+        return update(SIMULATION_CACHE, SIMULATIONS_CACHE, SIMULATION_CALLBACKS, SIMULATIONS_CALLBACKS, `${simulation.productId}-${simulation.simulationId}`, simulation.productId, simulation)
+    },
+    putSimulationComment(comment: SimulationCommentRead): SimulationCommentRead {
+        return update(SIMULATION_COMMENT_CACHE, SIMULATION_COMMENTS_CACHE, SIMULATION_COMMENT_CALLBACKS, SIMULATION_COMMENTS_CALLBACKS, `${comment.productId}-${comment.simulationId}-${comment.commentId}`, `${comment.productId}-${comment.simulationId}`, comment)
+    },
 
     clearFile(fileId: string): void {
         delete FILE_REQUEST[fileId]
@@ -742,6 +885,10 @@ export const CacheAPI = {
             COMMENTS_SUBSCRIPTIONS[key]?.()
             delete COMMENTS_SUBSCRIPTIONS[key]
         }
+        for (const key of Object.keys(SIMULATION_COMMENTS_SUBSCRIPTIONS)) {
+            SIMULATION_COMMENTS_SUBSCRIPTIONS[key]?.()
+            delete SIMULATION_COMMENTS_SUBSCRIPTIONS[key]
+        }
         clearIndex(FILE_REQUEST)
         clearIndex(FILE_URL_REQUEST)
         clearIndex(USER_CACHE)
@@ -752,12 +899,16 @@ export const CacheAPI = {
         clearIndex(ATTACHMENT_CACHE)
         clearIndex(MILESTONE_CACHE)
         clearIndex(VERSION_CACHE)
+        clearIndex(SIMULATION_CACHE)
+        clearIndex(SIMULATION_COMMENT_CACHE)
         clearIndex(MEMBERS_CACHE)
         clearIndex(ISSUES_CACHE)
         clearIndex(COMMENTS_CACHE)
         clearIndex(ATTACHMENTS_CACHE)
         clearIndex(MILESTONES_CACHE)
         clearIndex(VERSIONS_CACHE)
+        clearIndex(SIMULATIONS_CACHE)
+        clearIndex(SIMULATION_COMMENTS_CACHE)
         clearIndex(VERSION_UVR_CACHE)
     }
 }

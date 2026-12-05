@@ -71,6 +71,17 @@ service firebase.storage {
       allow delete: if isAdmin() || hasProductRole(productId, ['manager', 'engineer']);
     }
 
+    // Simulation FEM artifact JSON files
+    match /uploads/products/{productId}/simulations/{fileName} {
+      allow read: if isProductReadable(productId);
+      allow write: if (isAdmin() || hasProductRole(productId, ['manager', 'engineer'])) &&
+        request.resource != null &&
+        request.resource.size <= 50 * 1024 * 1024 &&
+        fileName.matches('.*\\.json$') &&
+        (request.resource.contentType == null || request.resource.contentType.matches('application/json.*|application/octet-stream'));
+      allow delete: if isAdmin() || hasProductRole(productId, ['manager', 'engineer']);
+    }
+
     // Default deny
     match /{allPaths=**} {
       allow read, write: if false;

@@ -92,6 +92,96 @@ function makeMemberDoc(productId, memberId, uid, role) {
     }
 }
 
+function makeSimulationSummary(overrides = {}) {
+    return {
+        partCount: 1,
+        nodeCount: 8,
+        condensedNodeCount: 8,
+        elementCount: 1,
+        dofCount: 24,
+        studConnectionCount: 0,
+        overloadedStudCount: 0,
+        overloadedPartCount: 0,
+        overloadedPartIds: [],
+        disconnectedPartIds: [],
+        fixedPartIds: ['p1'],
+        maxDisplacementMm: 0.01,
+        maxDisplacementZMinMm: 0.0,
+        maxDisplacementZMaxMm: 0.01,
+        maxVonMisesMpa: 1.5,
+        maxStudForceN: 0.0,
+        maxStudForceZMinN: 0.0,
+        maxStudForceZMaxN: 0.0,
+        overloaded: false,
+        converged: true,
+        iterations: 5,
+        residualRatio: 1e-8,
+        totalAppliedForceN: [0, 0, -1],
+        totalSupportReactionN: [0, 0, 1],
+        equilibriumErrorN: 0,
+        partSummaries: [
+            {
+                partId: 'p1',
+                datName: '3001.dat',
+                dimx: 2,
+                dimy: 4,
+                dimz: 3,
+                maxDisplacementMm: 0.01,
+                maxVonMisesMpa: 1.5,
+                maxStudForceN: 0,
+                overloaded: false,
+                overloadedReasons: [],
+                disconnected: false,
+                fixed: true
+            }
+        ],
+        ...overrides
+    }
+}
+
+function makeSimulationDoc(productId, simulationId, uid, overrides = {}) {
+    return {
+        simulationId,
+        productId,
+        userId: uid,
+        versionId: 'v1',
+        operationId: 'op-1',
+        operationIndex: 0,
+        operationLabel: 'Initial brick',
+        modelSignature: 'sig-1',
+        title: `Simulation ${simulationId}`,
+        gravityPreset: 'normal',
+        pushLoadPreset: 'none',
+        fixedPartIds: ['p1'],
+        verdictLevel: 'green',
+        headline: 'Structure stable',
+        hints: [],
+        summary: makeSimulationSummary(),
+        hasArtifact: true,
+        commentCount: 0,
+        created: NOW,
+        updated: NOW,
+        deleted: null,
+        ...overrides
+    }
+}
+
+function makeSimulationCommentDoc(productId, simulationId, commentId, uid, overrides = {}) {
+    return {
+        commentId,
+        productId,
+        simulationId,
+        userId: uid,
+        text: `Comment ${commentId}`,
+        referencedPartId: 'p1',
+        referencedOperationId: 'op-1',
+        created: NOW,
+        updated: NOW,
+        deleted: null,
+        ...overrides
+    }
+}
+
 let testEnv
 
 before(async () => {
@@ -216,6 +306,13 @@ async function seedStandardWorld() {
             deleted: null
         })
 
+        await setDoc(doc(db, 'products', 'prod-pub', 'simulations', 'sim-pub'), makeSimulationDoc('prod-pub', 'sim-pub', 'u-mgr'))
+        await setDoc(doc(db, 'products', 'prod-priv', 'simulations', 'sim1'), makeSimulationDoc('prod-priv', 'sim1', 'u-eng'))
+        await setDoc(
+            doc(db, 'products', 'prod-priv', 'simulations', 'sim1', 'comments', 'sc1'),
+            makeSimulationCommentDoc('prod-priv', 'sim1', 'sc1', 'u-eng')
+        )
+
         await uploadBytes(ref(storage, 'ldraw-library/ldraw-index.json'), new Uint8Array(Buffer.from('{}')), {
             contentType: 'application/json'
         })
@@ -230,6 +327,12 @@ async function seedStandardWorld() {
         })
         await uploadBytes(ref(storage, 'uploads/products/prod-pub/attachments/att-pub/readme.txt'), new Uint8Array(Buffer.from('public')), {
             contentType: 'text/plain'
+        })
+        await uploadBytes(ref(storage, 'uploads/products/prod-priv/simulations/sim1.json'), new Uint8Array(Buffer.from('{"status":"completed"}')), {
+            contentType: 'application/json'
+        })
+        await uploadBytes(ref(storage, 'uploads/products/prod-pub/simulations/sim-pub.json'), new Uint8Array(Buffer.from('{"status":"completed"}')), {
+            contentType: 'application/json'
         })
     })
 }
@@ -487,5 +590,110 @@ describe('CADdrive Firestore & Storage Security Rules', () => {
         await assertFails(deleteDoc(doc(mgrDb, 'products', 'prod-priv', 'versions', 'v1')))
 
         assert.ok(true)
+    })
+
+    it('enforces simulation, simulation comment, and simulation storage artifact RBAC and validation', async () => {
+        await seedStandardWorld()
+        const anonDb = testEnv.unauthenticatedContext().firestore()
+        const anonStorage = testEnv.unauthenticatedContext().storage()
+        const mgrDb = testEnv.authenticatedContext('u-mgr').firestore()
+        const engDb = testEnv.authenticatedContext('u-eng').firestore()
+        const custDb = testEnv.authenticatedContext('u-cust').firestore()
+        const outDb = testEnv.authenticatedContext('u-out').firestore()
+        const adminDb = testEnv.authenticatedContext('u-admin', { admin: true }).firestore()
+
+        const mgrStorage = testEnv.authenticatedContext('u-mgr').storage()
+        const engStorage = testEnv.authenticatedContext('u-eng').storage()
+        const custStorage = testEnv.authenticatedContext('u-cust').storage()
+        const outStorage = testEnv.authenticatedContext('u-out').storage()
+
+        // Public vs private reads (Firestore + Storage)
+        await assertSucceeds(getDoc(doc(anonDb, 'products', 'prod-pub', 'simulations', 'sim-pub')))
+        await assertSucceeds(getBytes(ref(anonStorage, 'uploads/products/prod-pub/simulations/sim-pub.json')))
+        await assertFails(getDoc(doc(anonDb, 'products', 'prod-priv', 'simulations', 'sim1')))
+        await assertFails(getDoc(doc(anonDb, 'products', 'prod-priv', 'simulations', 'sim1', 'comments', 'sc1')))
+        await assertFails(getBytes(ref(anonStorage, 'uploads/products/prod-priv/simulations/sim1.json')))
+        await assertFails(getDoc(doc(outDb, 'products', 'prod-priv', 'simulations', 'sim1')))
+        await assertFails(getBytes(ref(outStorage, 'uploads/products/prod-priv/simulations/sim1.json')))
+        await assertSucceeds(getDoc(doc(custDb, 'products', 'prod-priv', 'simulations', 'sim1')))
+        await assertSucceeds(getDoc(doc(custDb, 'products', 'prod-priv', 'simulations', 'sim1', 'comments', 'sc1')))
+        await assertSucceeds(getBytes(ref(custStorage, 'uploads/products/prod-priv/simulations/sim1.json')))
+
+        // Customer and outsider CANNOT create simulations or upload simulation artifacts
+        await assertFails(setDoc(doc(custDb, 'products', 'prod-priv', 'simulations', 'sim-cust'), makeSimulationDoc('prod-priv', 'sim-cust', 'u-cust')))
+        await assertFails(setDoc(doc(outDb, 'products', 'prod-priv', 'simulations', 'sim-out'), makeSimulationDoc('prod-priv', 'sim-out', 'u-out')))
+        await assertFails(uploadBytes(ref(custStorage, 'uploads/products/prod-priv/simulations/sim-cust.json'), new Uint8Array(Buffer.from('{}')), {
+            contentType: 'application/json'
+        }))
+        await assertFails(uploadBytes(ref(outStorage, 'uploads/products/prod-priv/simulations/sim-out.json'), new Uint8Array(Buffer.from('{}')), {
+            contentType: 'application/json'
+        }))
+
+        // Engineer and manager CAN create simulations and upload valid JSON artifacts
+        await assertSucceeds(setDoc(doc(engDb, 'products', 'prod-priv', 'simulations', 'sim-eng'), makeSimulationDoc('prod-priv', 'sim-eng', 'u-eng')))
+        await assertSucceeds(setDoc(doc(mgrDb, 'products', 'prod-priv', 'simulations', 'sim-mgr'), makeSimulationDoc('prod-priv', 'sim-mgr', 'u-mgr')))
+        await assertSucceeds(uploadBytes(ref(engStorage, 'uploads/products/prod-priv/simulations/sim-eng.json'), new Uint8Array(Buffer.from('{"status":"completed"}')), {
+            contentType: 'application/json'
+        }))
+        await assertSucceeds(uploadBytes(ref(mgrStorage, 'uploads/products/prod-priv/simulations/sim-mgr.json'), new Uint8Array(Buffer.from('{"status":"completed"}')), {
+            contentType: 'application/json'
+        }))
+
+        // Storage extension and contentType validation
+        await assertFails(uploadBytes(ref(engStorage, 'uploads/products/prod-priv/simulations/sim-bad.txt'), new Uint8Array(Buffer.from('bad')), {
+            contentType: 'application/json'
+        }))
+        await assertFails(uploadBytes(ref(engStorage, 'uploads/products/prod-priv/simulations/sim-bad.json'), new Uint8Array(Buffer.from('bad')), {
+            contentType: 'text/plain'
+        }))
+
+        // Simulation validation & tampering checks on create
+        await assertFails(setDoc(doc(engDb, 'products', 'prod-priv', 'simulations', 'sim-spoof'), makeSimulationDoc('prod-priv', 'sim-spoof', 'u-mgr')))
+        await assertFails(setDoc(doc(engDb, 'products', 'prod-priv', 'simulations', 'sim-cnt'), makeSimulationDoc('prod-priv', 'sim-cnt', 'u-eng', { commentCount: 3 })))
+        await assertFails(setDoc(doc(engDb, 'products', 'prod-priv', 'simulations', 'sim-enum'), makeSimulationDoc('prod-priv', 'sim-enum', 'u-eng', { gravityPreset: 'extreme' })))
+        await assertFails(setDoc(doc(engDb, 'products', 'prod-priv', 'simulations', 'sim-empty'), makeSimulationDoc('prod-priv', 'sim-empty', 'u-eng', { title: '' })))
+
+        // Simulation updates: owner can rename title / soft-delete; non-owner engineer denied; manager can soft-delete only; commentCount admin-only
+        await assertSucceeds(updateDoc(doc(engDb, 'products', 'prod-priv', 'simulations', 'sim-eng'), { title: 'Renamed Run', updated: NOW + 10 }))
+        await assertFails(updateDoc(doc(engDb, 'products', 'prod-priv', 'simulations', 'sim-eng'), { commentCount: 42, updated: NOW + 11 }))
+        await assertFails(updateDoc(doc(engDb, 'products', 'prod-priv', 'simulations', 'sim-eng'), { verdictLevel: 'red', updated: NOW + 11 }))
+        await assertFails(updateDoc(doc(engDb, 'products', 'prod-priv', 'simulations', 'sim-mgr'), { deleted: NOW + 11, updated: NOW + 11 }))
+        await assertFails(updateDoc(doc(custDb, 'products', 'prod-priv', 'simulations', 'sim1'), { title: 'Hacked', updated: NOW + 11 }))
+        await assertFails(updateDoc(doc(mgrDb, 'products', 'prod-priv', 'simulations', 'sim1'), { title: 'Manager Edit', updated: NOW + 11 }))
+        await assertSucceeds(updateDoc(doc(mgrDb, 'products', 'prod-priv', 'simulations', 'sim1'), { deleted: NOW + 12, updated: NOW + 12 }))
+        await assertSucceeds(updateDoc(doc(adminDb, 'products', 'prod-priv', 'simulations', 'sim-eng'), { commentCount: 2, updated: NOW + 13 }))
+        await assertFails(deleteDoc(doc(mgrDb, 'products', 'prod-priv', 'simulations', 'sim-eng')))
+        await assertFails(deleteDoc(doc(adminDb, 'products', 'prod-priv', 'simulations', 'sim-eng')))
+
+        // Simulation comments: customer CAN create & edit/soft-delete own; cannot modify/delete others; manager can moderate soft-delete
+        await assertFails(setDoc(doc(outDb, 'products', 'prod-priv', 'simulations', 'sim-eng', 'comments', 'sc-out'), makeSimulationCommentDoc('prod-priv', 'sim-eng', 'sc-out', 'u-out')))
+        await assertFails(setDoc(doc(custDb, 'products', 'prod-priv', 'simulations', 'sim-missing', 'comments', 'sc-miss'), makeSimulationCommentDoc('prod-priv', 'sim-missing', 'sc-miss', 'u-cust')))
+        await assertSucceeds(setDoc(doc(custDb, 'products', 'prod-priv', 'simulations', 'sim-eng', 'comments', 'sc-cust'), makeSimulationCommentDoc('prod-priv', 'sim-eng', 'sc-cust', 'u-cust')))
+        await assertSucceeds(updateDoc(doc(custDb, 'products', 'prod-priv', 'simulations', 'sim-eng', 'comments', 'sc-cust'), {
+            text: 'Updated customer feedback',
+            referencedPartId: 'p2',
+            updated: NOW + 20
+        }))
+        await assertFails(updateDoc(doc(custDb, 'products', 'prod-priv', 'simulations', 'sim-eng', 'comments', 'sc-cust'), {
+            userId: 'u-mgr',
+            updated: NOW + 21
+        }))
+        await assertFails(updateDoc(doc(custDb, 'products', 'prod-priv', 'simulations', 'sim1', 'comments', 'sc1'), {
+            deleted: NOW + 21,
+            updated: NOW + 21
+        }))
+        await assertFails(updateDoc(doc(engDb, 'products', 'prod-priv', 'simulations', 'sim-eng', 'comments', 'sc-cust'), {
+            deleted: NOW + 21,
+            updated: NOW + 21
+        }))
+        await assertFails(updateDoc(doc(mgrDb, 'products', 'prod-priv', 'simulations', 'sim1', 'comments', 'sc1'), {
+            text: 'Manager rewrite',
+            updated: NOW + 21
+        }))
+        await assertSucceeds(updateDoc(doc(mgrDb, 'products', 'prod-priv', 'simulations', 'sim1', 'comments', 'sc1'), {
+            deleted: NOW + 22,
+            updated: NOW + 22
+        }))
+        await assertFails(deleteDoc(doc(mgrDb, 'products', 'prod-priv', 'simulations', 'sim1', 'comments', 'sc1')))
     })
 })

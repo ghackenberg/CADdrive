@@ -4,6 +4,7 @@ import { IssueRead } from "./data/issue"
 import { MemberRead } from "./data/member"
 import { MilestoneRead } from "./data/milestone"
 import { ProductRead } from "./data/product"
+import { SimulationCommentRead, SimulationRead } from "./data/simulation"
 import { UserRead } from "./data/user"
 import { VersionRead } from "./data/version"
 
@@ -21,4 +22,6 @@ export interface ProductMessage  {
     attachments?: AttachmentRead[]
     milestones?: MilestoneRead[]
     versions?: VersionRead[]
+    simulations?: SimulationRead[]
+    simulationComments?: SimulationCommentRead[]
 }

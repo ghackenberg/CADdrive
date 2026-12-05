@@ -7,6 +7,7 @@ export * from './data/user'
 export * from './data/token'
 export * from './data/version'
 export * from './data/milestone'
+export * from './data/simulation'
 
 export * from './rest'
 export * from './mqtt'

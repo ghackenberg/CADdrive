@@ -152,6 +152,44 @@ service cloud.firestore {
     //   - updated: number (required, >= 0)
     //   - deleted: number | null (required key, nullable, == null on create, >= 0)
     //
+    // Subcollection: products/{productId}/simulations/{simulationId}
+    // Fields:
+    //   - simulationId: string (required, immutable, == {simulationId}, 1..64 chars, safe ID)
+    //   - productId: string (required, immutable, == {productId}, 1..64 chars, safe ID)
+    //   - userId: string (required, immutable, == request.auth.uid on create, 1..64 chars, safe ID)
+    //   - versionId: string | null (required key, nullable, 1..64 chars, safe ID)
+    //   - operationId: string | null (required key, nullable, 1..64 chars, safe ID)
+    //   - operationIndex: int | null (required key, nullable, 0..100000)
+    //   - operationLabel: string | null (required key, nullable, 0..255 chars)
+    //   - modelSignature: string (required, 0..512 chars)
+    //   - title: string (required, 1..200 chars)
+    //   - gravityPreset: string (required, in ['normal', 'heavy', 'super'])
+    //   - pushLoadPreset: string (required, in ['none', 'apple', 'book', 'brick'])
+    //   - fixedPartIds: list (required, <= 500 strings 1..128 chars)
+    //   - verdictLevel: string (required, in ['green', 'yellow', 'red'])
+    //   - headline: string (required, 0..1000 chars)
+    //   - hints: list (required, <= 50 strings 0..1000 chars)
+    //   - summary: map (required, exact 26 SimulationSummary keys with finite numbers,
+    //       non-negative ints, bools, 3-number tuples, and partSummaries <= 2000 items)
+    //   - hasArtifact: bool (required)
+    //   - commentCount: int (optional, immutable for non-admin, >= 0; == 0 on create if present)
+    //   - created: number (required, immutable, >= 0)
+    //   - updated: number (required, >= 0)
+    //   - deleted: number | null (required key, nullable, == null on create, >= 0)
+    //
+    // Subcollection: products/{productId}/simulations/{simulationId}/comments/{commentId}
+    // Fields:
+    //   - commentId: string (required, immutable, == {commentId}, 1..64 chars, safe ID)
+    //   - productId: string (required, immutable, == {productId}, 1..64 chars, safe ID)
+    //   - simulationId: string (required, immutable, == {simulationId}, 1..64 chars, safe ID)
+    //   - userId: string (required, immutable, == request.auth.uid on create, 1..64 chars, safe ID)
+    //   - text: string (required, 0..20000 chars)
+    //   - referencedPartId: string | null (required key, nullable, 1..128 chars)
+    //   - referencedOperationId: string | null (required key, nullable, 1..64 chars, safe ID)
+    //   - created: number (required, immutable, >= 0)
+    //   - updated: number (required, >= 0)
+    //   - deleted: number | null (required key, nullable, == null on create, >= 0)
+    //
     // ===============================================================
 
     // ===============================================================
@@ -273,6 +311,10 @@ service cloud.firestore {
       return !(field in data) || (data[field] is int && data[field] == 0);
     }
 
+    function isFiniteNumber(val) {
+      return val is number && val >= -1000000000000000.0 && val <= 1000000000000000.0;
+    }
+
     // ===============================================================
     // Product & Subcollection Authorization Helpers
     // ===============================================================
@@ -291,6 +333,10 @@ service cloud.firestore {
 
     function issueExists(productId, issueId) {
       return exists(/databases/$(database)/documents/products/$(productId)/issues/$(issueId));
+    }
+
+    function simulationExists(productId, simulationId) {
+      return exists(/databases/$(database)/documents/products/$(productId)/simulations/$(simulationId));
     }
 
     function isUserInProductRoles(productData, roles) {
@@ -674,6 +720,163 @@ service cloud.firestore {
         isValidDeletedField(data.deleted);
     }
 
+    function isValidSimulationPartSummary(item) {
+      let keys = [
+        'partId', 'datName', 'dimx', 'dimy', 'dimz',
+        'maxDisplacementMm', 'maxVonMisesMpa', 'maxStudForceN',
+        'overloaded', 'overloadedReasons', 'disconnected', 'fixed'
+      ];
+      return item is map &&
+        item.size() <= 16 &&
+        item.keys().hasOnly(keys) &&
+        item.keys().hasAll(keys) &&
+        isValidString(item.partId, 1, 128) &&
+        isValidString(item.datName, 1, 255) &&
+        isFiniteNumber(item.dimx) &&
+        isFiniteNumber(item.dimy) &&
+        isFiniteNumber(item.dimz) &&
+        isFiniteNumber(item.maxDisplacementMm) &&
+        isFiniteNumber(item.maxVonMisesMpa) &&
+        isFiniteNumber(item.maxStudForceN) &&
+        item.overloaded is bool &&
+        item.overloadedReasons is list &&
+        item.overloadedReasons.size() <= 8 &&
+        item.overloadedReasons.hasOnly(['stud_force', 'displacement', 'stress', 'disconnected']) &&
+        item.disconnected is bool &&
+        item.fixed is bool;
+    }
+
+    function isValidNumberTuple3(items) {
+      return items is list &&
+        items.size() == 3 &&
+        isFiniteNumber(items[0]) &&
+        isFiniteNumber(items[1]) &&
+        isFiniteNumber(items[2]);
+    }
+
+    function isValidPartSummaryList(items) {
+      return items is list &&
+        items.size() <= 2000 &&
+        (items.size() < 1 || isValidSimulationPartSummary(items[0])) &&
+        (items.size() < 2 || isValidSimulationPartSummary(items[items.size() - 1]));
+    }
+
+    function isValidSimulationSummary(summary) {
+      let keys = [
+        'partCount', 'nodeCount', 'condensedNodeCount', 'elementCount',
+        'dofCount', 'studConnectionCount', 'overloadedStudCount',
+        'overloadedPartCount', 'overloadedPartIds', 'disconnectedPartIds',
+        'fixedPartIds', 'maxDisplacementMm', 'maxDisplacementZMinMm',
+        'maxDisplacementZMaxMm', 'maxVonMisesMpa', 'maxStudForceN',
+        'maxStudForceZMinN', 'maxStudForceZMaxN', 'overloaded', 'converged',
+        'iterations', 'residualRatio', 'totalAppliedForceN',
+        'totalSupportReactionN', 'equilibriumErrorN', 'partSummaries'
+      ];
+      return summary is map &&
+        summary.size() <= 32 &&
+        summary.keys().hasOnly(keys) &&
+        summary.keys().hasAll(keys) &&
+        isNonNegativeInt(summary.partCount) &&
+        isNonNegativeInt(summary.nodeCount) &&
+        isNonNegativeInt(summary.condensedNodeCount) &&
+        isNonNegativeInt(summary.elementCount) &&
+        isNonNegativeInt(summary.dofCount) &&
+        isNonNegativeInt(summary.studConnectionCount) &&
+        isNonNegativeInt(summary.overloadedStudCount) &&
+        isNonNegativeInt(summary.overloadedPartCount) &&
+        isValidStringList(summary.overloadedPartIds, 500, 1, 128) &&
+        isValidStringList(summary.disconnectedPartIds, 500, 1, 128) &&
+        isValidStringList(summary.fixedPartIds, 500, 1, 128) &&
+        isFiniteNumber(summary.maxDisplacementMm) &&
+        isFiniteNumber(summary.maxDisplacementZMinMm) &&
+        isFiniteNumber(summary.maxDisplacementZMaxMm) &&
+        isFiniteNumber(summary.maxVonMisesMpa) &&
+        isFiniteNumber(summary.maxStudForceN) &&
+        isFiniteNumber(summary.maxStudForceZMinN) &&
+        isFiniteNumber(summary.maxStudForceZMaxN) &&
+        summary.overloaded is bool &&
+        summary.converged is bool &&
+        isNonNegativeInt(summary.iterations) &&
+        isFiniteNumber(summary.residualRatio) &&
+        isValidNumberTuple3(summary.totalAppliedForceN) &&
+        isValidNumberTuple3(summary.totalSupportReactionN) &&
+        isFiniteNumber(summary.equilibriumErrorN) &&
+        isValidPartSummaryList(summary.partSummaries);
+    }
+
+    function isValidSimulation(productId, simulationId) {
+      let data = request.resource.data;
+      return hasOnlyAllowedFields([
+          'simulationId', 'productId', 'userId', 'versionId', 'operationId',
+          'operationIndex', 'operationLabel', 'modelSignature', 'title',
+          'gravityPreset', 'pushLoadPreset', 'fixedPartIds', 'verdictLevel',
+          'headline', 'hints', 'summary', 'hasArtifact', 'commentCount',
+          'created', 'updated', 'deleted'
+        ]) &&
+        hasRequiredFields([
+          'simulationId', 'productId', 'userId', 'versionId', 'operationId',
+          'operationIndex', 'operationLabel', 'modelSignature', 'title',
+          'gravityPreset', 'pushLoadPreset', 'fixedPartIds', 'verdictLevel',
+          'headline', 'hints', 'summary', 'hasArtifact',
+          'created', 'updated', 'deleted'
+        ]) &&
+        isValidSafeId(data.simulationId, 64) &&
+        data.simulationId == simulationId &&
+        isValidSafeId(data.productId, 64) &&
+        data.productId == productId &&
+        isValidSafeId(data.userId, 64) &&
+        isValidNullableSafeId(data.versionId, 64) &&
+        isValidNullableSafeId(data.operationId, 64) &&
+        (data.operationIndex == null || (isNonNegativeInt(data.operationIndex) && data.operationIndex <= 100000)) &&
+        isNullableString(data.operationLabel, 0, 255) &&
+        isValidString(data.modelSignature, 0, 512) &&
+        isValidString(data.title, 1, 200) &&
+        data.gravityPreset in ['normal', 'heavy', 'super'] &&
+        data.pushLoadPreset in ['none', 'apple', 'book', 'brick'] &&
+        isValidStringList(data.fixedPartIds, 500, 1, 128) &&
+        data.verdictLevel in ['green', 'yellow', 'red'] &&
+        isValidString(data.headline, 0, 1000) &&
+        isValidStringList(data.hints, 50, 0, 1000) &&
+        isValidSimulationSummary(data.summary) &&
+        data.hasArtifact is bool &&
+        isOptionalNonNegativeInt(data, 'commentCount') &&
+        isValidTimestampNumber(data.created) &&
+        isValidTimestampNumber(data.updated) &&
+        isValidDeletedField(data.deleted);
+    }
+
+    function isValidSimulationCreate(productId, simulationId) {
+      return isValidSimulation(productId, simulationId) &&
+        isOptionalZeroInt(request.resource.data, 'commentCount');
+    }
+
+    function isValidSimulationComment(productId, simulationId, commentId) {
+      let data = request.resource.data;
+      return hasOnlyAllowedFields([
+          'commentId', 'productId', 'simulationId', 'userId', 'text',
+          'referencedPartId', 'referencedOperationId',
+          'created', 'updated', 'deleted'
+        ]) &&
+        hasRequiredFields([
+          'commentId', 'productId', 'simulationId', 'userId', 'text',
+          'referencedPartId', 'referencedOperationId',
+          'created', 'updated', 'deleted'
+        ]) &&
+        isValidSafeId(data.commentId, 64) &&
+        data.commentId == commentId &&
+        isValidSafeId(data.productId, 64) &&
+        data.productId == productId &&
+        isValidSafeId(data.simulationId, 64) &&
+        data.simulationId == simulationId &&
+        isValidSafeId(data.userId, 64) &&
+        isValidString(data.text, 0, 20000) &&
+        (data.referencedPartId == null || isValidString(data.referencedPartId, 1, 128)) &&
+        isValidNullableSafeId(data.referencedOperationId, 64) &&
+        isValidTimestampNumber(data.created) &&
+        isValidTimestampNumber(data.updated) &&
+        isValidDeletedField(data.deleted);
+    }
+
     // ===============================================================
     // Default Deny
     // ===============================================================
@@ -834,6 +1037,61 @@ service cloud.firestore {
           isValidAttachment(productId, attachmentId) &&
           areImmutableFieldsUnchanged(['attachmentId', 'productId', 'userId', 'created']);
         allow delete: if false;
+      }
+
+      match /simulations/{simulationId} {
+        allow read: if isProductReadable(productId);
+        allow create: if isAuthenticated() &&
+          productExists(productId) &&
+          (isAdmin() || isProductRole(productId, ['manager', 'engineer'])) &&
+          request.resource.data.userId == request.auth.uid &&
+          request.resource.data.deleted == null &&
+          isValidSimulationCreate(productId, simulationId);
+        allow update: if isAuthenticated() &&
+          productExists(productId) &&
+          (
+            isAdmin() ||
+            (
+              isProductRole(productId, ['manager', 'engineer']) &&
+              isDocOwner() &&
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'deleted', 'updated'])
+            ) ||
+            (
+              isProductRole(productId, ['manager']) &&
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted', 'updated'])
+            )
+          ) &&
+          isValidSimulation(productId, simulationId) &&
+          areImmutableFieldsUnchanged(['simulationId', 'productId', 'userId', 'created']) &&
+          (isAdmin() || areImmutableFieldsUnchanged(['commentCount']));
+        allow delete: if false;
+
+        match /comments/{commentId} {
+          allow read: if isProductReadable(productId);
+          allow create: if isAuthenticated() &&
+            productExists(productId) &&
+            simulationExists(productId, simulationId) &&
+            (isAdmin() || isProductRole(productId, ['manager', 'engineer', 'customer'])) &&
+            request.resource.data.userId == request.auth.uid &&
+            request.resource.data.deleted == null &&
+            isValidSimulationComment(productId, simulationId, commentId);
+          allow update: if isAuthenticated() &&
+            productExists(productId) &&
+            (
+              isAdmin() ||
+              (
+                isProductRole(productId, ['manager', 'engineer', 'customer']) &&
+                isDocOwner()
+              ) ||
+              (
+                isProductRole(productId, ['manager']) &&
+                request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted', 'updated'])
+              )
+            ) &&
+            isValidSimulationComment(productId, simulationId, commentId) &&
+            areImmutableFieldsUnchanged(['commentId', 'productId', 'simulationId', 'userId', 'created']);
+          allow delete: if false;
+        }
       }
     }
   }

@@ -42,6 +42,13 @@ import {
     ProductREST,
     ProductRead,
     ProductUpdate,
+    SimulationArtifactData,
+    SimulationCommentCreate,
+    SimulationCommentRead,
+    SimulationCommentUpdate,
+    SimulationCreate,
+    SimulationREST,
+    SimulationRead,
     TokenActivateRequest,
     TokenActivateResponse,
     TokenCreateRequest,
@@ -72,6 +79,8 @@ import {
     mapMemberDoc,
     mapMilestoneDoc,
     mapProductDoc,
+    mapSimulationCommentDoc,
+    mapSimulationDoc,
     mapUserDoc,
     mapVersionDoc,
     registerFileProductHint,
@@ -80,6 +89,11 @@ import {
 } from './cache'
 import { ensureFirebase, getFunctionsEndpoint } from './firebase'
 import { packLDrawTextClient } from './ldraw'
+import {
+    deserializeSimulationArtifact,
+    normalizeSimulationSummary,
+    serializeSimulationArtifact
+} from './simulation'
 
 const SCHEMA_VERSION = 1
 
@@ -1116,5 +1130,174 @@ export const FileClient: FileREST<ArrayBuffer> & {
 export const MqttAPI = {
     clear(): void {
         CacheAPI.clear()
+    }
+}
+
+export { deserializeSimulationArtifact, serializeSimulationArtifact }
+
+export const SimulationClient: SimulationREST = {
+    async findSimulations(productId: string, versionId?: string): Promise<SimulationRead[]> {
+        const runtime = await ensureFirebase()
+        const constraints = versionId
+            ? [where('versionId', '==', versionId), where('deleted', '==', null), orderBy('created', 'desc')]
+            : [where('deleted', '==', null), orderBy('created', 'desc')]
+        const snap = await getDocs(
+            query(collection(runtime.db, 'products', productId, 'simulations'), ...constraints)
+        )
+        return snap.docs.map(d => CacheAPI.putSimulation(mapSimulationDoc(d.data() as Record<string, unknown>)))
+    },
+
+    async addSimulation(productId: string, data: SimulationCreate, artifact?: SimulationArtifactData | null): Promise<SimulationRead> {
+        const runtime = await ensureFirebase()
+        const userId = await requireUid()
+        const simulationId = shortid()
+        const created = Date.now()
+        const hasArtifact = Boolean(artifact)
+
+        if (artifact) {
+            const serialized = serializeSimulationArtifact(artifact)
+            const json = JSON.stringify(serialized)
+            await uploadBytes(
+                ref(runtime.storage, `uploads/products/${productId}/simulations/${simulationId}.json`),
+                new Blob([json], { type: 'application/json' }),
+                { contentType: 'application/json' }
+            )
+        }
+
+        const simulationDoc: Record<string, unknown> = {
+            simulationId,
+            productId,
+            userId,
+            versionId: data.versionId || null,
+            operationId: data.operationId || null,
+            operationIndex: typeof data.operationIndex === 'number' && Number.isFinite(data.operationIndex)
+                ? Math.max(0, Math.trunc(data.operationIndex))
+                : null,
+            operationLabel: typeof data.operationLabel === 'string' ? data.operationLabel : null,
+            modelSignature: String(data.modelSignature || ''),
+            title: String(data.title ?? ''),
+            gravityPreset: data.gravityPreset,
+            pushLoadPreset: data.pushLoadPreset,
+            fixedPartIds: Array.isArray(data.fixedPartIds) ? data.fixedPartIds.map(String) : [],
+            verdictLevel: data.verdictLevel,
+            headline: String(data.headline || ''),
+            hints: Array.isArray(data.hints) ? data.hints.map(String) : [],
+            summary: normalizeSimulationSummary(data.summary),
+            hasArtifact,
+            commentCount: 0,
+            created,
+            updated: created,
+            deleted: null as number | null
+        }
+
+        await setDoc(doc(runtime.db, 'products', productId, 'simulations', simulationId), simulationDoc)
+        return CacheAPI.putSimulation(mapSimulationDoc(simulationDoc))
+    },
+
+    async getSimulation(productId: string, simulationId: string): Promise<SimulationRead> {
+        const runtime = await ensureFirebase()
+        const snap = await getDoc(doc(runtime.db, 'products', productId, 'simulations', simulationId))
+        if (!snap.exists()) {
+            throw new Error(`Simulation not found: ${simulationId}`)
+        }
+        return CacheAPI.putSimulation(mapSimulationDoc(snap.data() as Record<string, unknown>))
+    },
+
+    async getSimulationArtifact(productId: string, simulationId: string): Promise<SimulationArtifactData> {
+        const runtime = await ensureFirebase()
+        const storagePath = `uploads/products/${productId}/simulations/${simulationId}.json`
+        const downloadUrl = await getDownloadURL(ref(runtime.storage, storagePath))
+        const response = await fetch(downloadUrl)
+        if (!response.ok) {
+            throw new Error(`Simulation artifact download failed (${response.status}): ${storagePath}`)
+        }
+        const payload: unknown = await response.json()
+        return deserializeSimulationArtifact(payload)
+    },
+
+    async deleteSimulation(productId: string, simulationId: string): Promise<SimulationRead> {
+        const runtime = await ensureFirebase()
+        const simRef = doc(runtime.db, 'products', productId, 'simulations', simulationId)
+        const deleted = Date.now()
+        await updateDoc(simRef, { deleted, updated: deleted })
+        const snap = await getDoc(simRef)
+        return CacheAPI.putSimulation(mapSimulationDoc(snap.data() as Record<string, unknown>))
+    },
+
+    async findComments(productId: string, simulationId: string): Promise<SimulationCommentRead[]> {
+        const runtime = await ensureFirebase()
+        const snap = await getDocs(
+            query(
+                collection(runtime.db, 'products', productId, 'simulations', simulationId, 'comments'),
+                where('deleted', '==', null),
+                orderBy('created', 'asc')
+            )
+        )
+        return snap.docs.map(d => CacheAPI.putSimulationComment(mapSimulationCommentDoc(d.data() as Record<string, unknown>)))
+    },
+
+    async addComment(productId: string, simulationId: string, data: SimulationCommentCreate): Promise<SimulationCommentRead> {
+        const runtime = await ensureFirebase()
+        const userId = await requireUid()
+        const commentId = shortid()
+        const created = Date.now()
+        const commentDoc = {
+            commentId,
+            productId,
+            simulationId,
+            userId,
+            text: data.text || '',
+            referencedPartId: data.referencedPartId || null,
+            referencedOperationId: data.referencedOperationId || null,
+            created,
+            updated: created,
+            deleted: null as number | null
+        }
+        // Only write the comment document; customers lack simulation update permission,
+        // so commentCount & updated are maintained by Cloud Function onSimulationCommentWrite.
+        await setDoc(doc(runtime.db, 'products', productId, 'simulations', simulationId, 'comments', commentId), commentDoc)
+        return CacheAPI.putSimulationComment(mapSimulationCommentDoc(commentDoc))
+    },
+
+    async getComment(productId: string, simulationId: string, commentId: string): Promise<SimulationCommentRead> {
+        const runtime = await ensureFirebase()
+        const snap = await getDoc(doc(runtime.db, 'products', productId, 'simulations', simulationId, 'comments', commentId))
+        if (!snap.exists()) {
+            throw new Error(`Simulation comment not found: ${commentId}`)
+        }
+        return CacheAPI.putSimulationComment(mapSimulationCommentDoc(snap.data() as Record<string, unknown>))
+    },
+
+    async updateComment(
+        productId: string,
+        simulationId: string,
+        commentId: string,
+        data: SimulationCommentUpdate
+    ): Promise<SimulationCommentRead> {
+        const runtime = await ensureFirebase()
+        const commentRef = doc(runtime.db, 'products', productId, 'simulations', simulationId, 'comments', commentId)
+        const updated = Date.now()
+        const patch: Record<string, unknown> = {
+            text: data.text || '',
+            updated
+        }
+        if (data.referencedPartId !== undefined) {
+            patch['referencedPartId'] = data.referencedPartId || null
+        }
+        if (data.referencedOperationId !== undefined) {
+            patch['referencedOperationId'] = data.referencedOperationId || null
+        }
+        await updateDoc(commentRef, patch)
+        const snap = await getDoc(commentRef)
+        return CacheAPI.putSimulationComment(mapSimulationCommentDoc(snap.data() as Record<string, unknown>))
+    },
+
+    async deleteComment(productId: string, simulationId: string, commentId: string): Promise<SimulationCommentRead> {
+        const runtime = await ensureFirebase()
+        const commentRef = doc(runtime.db, 'products', productId, 'simulations', simulationId, 'comments', commentId)
+        const deleted = Date.now()
+        await updateDoc(commentRef, { deleted, updated: deleted })
+        const snap = await getDoc(commentRef)
+        return CacheAPI.putSimulationComment(mapSimulationCommentDoc(snap.data() as Record<string, unknown>))
     }
 }

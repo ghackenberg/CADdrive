@@ -6,6 +6,14 @@ import { IssueRead, IssueCreate, IssueUpdate } from './data/issue'
 import { MemberRead, MemberCreate, MemberUpdate } from './data/member'
 import { MilestoneRead, MilestoneCreate, MilestoneUpdate } from './data/milestone'
 import { ProductRead, ProductCreate, ProductUpdate } from './data/product'
+import {
+    SimulationArtifactData,
+    SimulationCommentCreate,
+    SimulationCommentRead,
+    SimulationCommentUpdate,
+    SimulationCreate,
+    SimulationRead
+} from './data/simulation'
 import { TokenActivateRequest, TokenActivateResponse, TokenCreateRequest, TokenCreateResponse, TokenRefreshResponse } from './data/token'
 import { UserRead } from './data/user'
 import { VersionRead } from './data/version'
@@ -85,4 +93,18 @@ export interface MemberREST {
 
 export interface FileREST<D> {
     getFile(fileId: string): Promise<D>
+}
+
+export interface SimulationREST {
+    findSimulations(productId: string, versionId?: string): Promise<SimulationRead[]>
+    addSimulation(productId: string, data: SimulationCreate, artifact?: SimulationArtifactData | null): Promise<SimulationRead>
+    getSimulation(productId: string, simulationId: string): Promise<SimulationRead>
+    getSimulationArtifact(productId: string, simulationId: string): Promise<SimulationArtifactData>
+    deleteSimulation(productId: string, simulationId: string): Promise<SimulationRead>
+
+    findComments(productId: string, simulationId: string): Promise<SimulationCommentRead[]>
+    addComment(productId: string, simulationId: string, data: SimulationCommentCreate): Promise<SimulationCommentRead>
+    getComment(productId: string, simulationId: string, commentId: string): Promise<SimulationCommentRead>
+    updateComment(productId: string, simulationId: string, commentId: string, data: SimulationCommentUpdate): Promise<SimulationCommentRead>
+    deleteComment(productId: string, simulationId: string, commentId: string): Promise<SimulationCommentRead>
 }

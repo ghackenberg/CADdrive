@@ -721,3 +721,28 @@ export const onAttachmentWrite = onDocumentWritten('products/{productId}/attachm
     }
     await getDb().collection('products').doc(productId).update({ updated: Date.now() }).catch(() => undefined)
 })
+
+export const onSimulationWrite = onDocumentWritten('products/{productId}/simulations/{simulationId}', async event => {
+    const productId = event.params['productId']
+    if (!productId) {
+        return
+    }
+    await getDb().collection('products').doc(productId).update({ updated: Date.now() }).catch(() => undefined)
+})
+
+export const onSimulationCommentWrite = onDocumentWritten('products/{productId}/simulations/{simulationId}/comments/{commentId}', async event => {
+    const productId = event.params['productId']
+    const simulationId = event.params['simulationId']
+    if (!productId || !simulationId) {
+        return
+    }
+    const db = getDb()
+    const simulationRef = db.collection('products').doc(productId).collection('simulations').doc(simulationId)
+    const commentsSnap = await simulationRef.collection('comments').where('deleted', '==', null).get()
+    const now = Date.now()
+    await simulationRef.update({
+        commentCount: commentsSnap.size,
+        updated: now
+    }).catch(() => undefined)
+    await db.collection('products').doc(productId).update({ updated: now }).catch(() => undefined)
+})

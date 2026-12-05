@@ -380,10 +380,27 @@ button.roadmap-selection-btn:hover {
     border-color: var(--border-control-hover);
 }
 
+div.widget.overview_stage > .app-toolbar {
+    flex-wrap: nowrap;
+}
+
+div.widget.overview_stage > .app-toolbar .app-toolbar-select {
+    flex: 1 1 7rem;
+    min-width: 6.5rem;
+    max-width: 14rem;
+}
+
 div.planning-stage-tabs {
     display: inline-flex;
     align-items: center;
     min-width: 13.5rem;
+    flex: 0 0 auto;
+}
+
+div.members-metric-tabs {
+    display: inline-flex;
+    align-items: center;
+    min-width: 10.5rem;
     flex: 0 0 auto;
 }
 
@@ -807,6 +824,12 @@ div.members-selected-pill {
 
     div.issues-matrix-grid {
         grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media screen and (max-width: 480px) {
+    div.widget.overview_stage > .app-toolbar {
+        flex-wrap: wrap;
     }
 }
 

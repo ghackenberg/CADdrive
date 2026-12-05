@@ -12,11 +12,11 @@ import { useProduct } from '../../hooks/entity'
 import { useIssues, useMembers } from '../../hooks/list'
 import { useUsersMap } from '../../hooks/map'
 import { useModalRoute } from '../../hooks/useModalRoute'
-import { DeleteIcon, MembersIcon, PlusIcon, SettingsIcon } from '../icons/EditorIcons'
+import { DeleteIcon, MembersIcon, PlusIcon } from '../icons/EditorIcons'
 import { ConfirmDialog } from '../modal/ConfirmDialog'
 import { LegalFooter } from '../snippets/LegalFooter'
 import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
-import { Toolbar, ToolbarButton, ToolbarDropdownItem } from '../toolbar/Toolbar'
+import { Toolbar, ToolbarButton } from '../toolbar/Toolbar'
 import { ProductUserName } from '../values/ProductUserName'
 import { ProductUserPicture } from '../values/ProductUserPicture'
 import { MembersCircleChart } from '../widgets/MembersCircleChart'
@@ -163,37 +163,6 @@ export const ProductMemberView = () => {
         { text: 'Chart view', image: RightIcon, hash: '#model' }
     ]
 
-    const stageContextActions: ToolbarDropdownItem[] = [
-        contextUser ? (
-            canManage ? {
-                key: 'add-member',
-                label: 'Add member',
-                icon: <MembersIcon size={16}/>,
-                onSelect: () => openModal(`/products/${productId}/members/new/settings`)
-            } : {
-                key: 'add-member',
-                label: 'Add member (requires role)',
-                icon: <MembersIcon size={16}/>,
-                disabled: true,
-                title: 'Requires manager role'
-            }
-        ) : {
-            key: 'add-member',
-            label: 'Add member (requires login)',
-            icon: <MembersIcon size={16}/>,
-            to: '/auth/email'
-        }
-    ]
-
-    if (canManage) {
-        stageContextActions.push({
-            key: 'product-settings',
-            label: 'Product settings',
-            icon: <SettingsIcon size={16}/>,
-            onSelect: () => openModal(`/products/${productId}/settings`)
-        })
-    }
-
     // RETURN
 
     return (
@@ -261,7 +230,6 @@ export const ProductMemberView = () => {
                                 productId={productId}
                                 members={members}
                                 issues={issues || []}
-                                toolbarActions={stageContextActions}
                                 onSelectMember={member => openModal(`/products/${productId}/members/${member.memberId}/settings`)}
                             />
                         </div>

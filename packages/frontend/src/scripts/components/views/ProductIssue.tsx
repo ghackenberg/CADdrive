@@ -34,7 +34,7 @@ import { CloseIcon, DeleteIcon, DragHandleIcon, EditIcon, MilestoneIcon, PlusIco
 import { ConfirmDialog } from '../modal/ConfirmDialog'
 import { LegalFooter } from '../snippets/LegalFooter'
 import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
-import { Toolbar, ToolbarButton, ToolbarDropdownItem } from '../toolbar/Toolbar'
+import { Toolbar, ToolbarButton } from '../toolbar/Toolbar'
 import { ProductUserPicture } from '../values/ProductUserPicture'
 import { MilestoneProgressWidget } from '../widgets/MilestoneProgress'
 import { PlanningOverviewStage } from '../widgets/PlanningOverviewStage'
@@ -501,34 +501,6 @@ export const ProductIssueView = () => {
 
     const newIssueModalPath = getNewIssueModalPath()
 
-    const stageContextActions: ToolbarDropdownItem[] = [
-        contextUser ? (
-            canEdit ? {
-                key: 'new-issue',
-                label: 'New issue',
-                icon: <PlusIcon size={16}/>,
-                onSelect: () => openModal(newIssueModalPath)
-            } : {
-                key: 'new-issue',
-                label: 'New issue (requires role)',
-                icon: <PlusIcon size={16}/>,
-                disabled: true,
-                title: 'Requires project member role'
-            }
-        ) : {
-            key: 'new-issue',
-            label: 'New issue (requires login)',
-            icon: <PlusIcon size={16}/>,
-            to: '/auth/email'
-        },
-        ...(canManage ? [{
-            key: 'new-milestone',
-            label: 'New milestone',
-            icon: <MilestoneIcon size={16}/>,
-            onSelect: () => openModal(`/products/${productId}/milestones/new/settings`)
-        }] : [])
-    ]
-
     const hasNoItems = activeIssues.length === 0 && activeMilestones.length === 0
 
     // RETURN
@@ -666,7 +638,6 @@ export const ProductIssueView = () => {
                                 onStageModeChange={nextStage => updatePlanningQuery({ stage: nextStage })}
                                 onSelectIssue={issue => push(getIssueCommentsPath(issue))}
                                 onEditMilestone={canManage ? (milestone => openModal(`/products/${productId}/milestones/${milestone.milestoneId}/settings`)) : undefined}
-                                toolbarActions={stageContextActions}
                             />
                         </div>
                     </main>

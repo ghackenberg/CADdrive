@@ -71,13 +71,17 @@ export const OverviewChartStage: React.FC<OverviewChartStageProps> = ({
         <div className={['widget', 'overview_stage', className || ''].filter(Boolean).join(' ')}>
             <Toolbar label={toolbarLabel}>
                 {toolbarControls}
-                <ToolbarSpacer/>
-                <ToolbarDropdown
-                    label='Actions'
-                    align='right'
-                    defaultOpen={actionsMenuOpen}
-                    items={dropdownItems}
-                />
+                {dropdownItems.length > 0 ? (
+                    <>
+                        <ToolbarSpacer/>
+                        <ToolbarDropdown
+                            label='Actions'
+                            align='right'
+                            defaultOpen={actionsMenuOpen}
+                            items={dropdownItems}
+                        />
+                    </>
+                ) : null}
             </Toolbar>
             <div className='overview-stage-body'>
                 {emptyState ? (

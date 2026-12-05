@@ -637,11 +637,7 @@ test('MembersCircleChart SSR: renders SVG team circle with clipped avatars, scal
         React.createElement(MembersCircleChart, {
             productId: 'prod-1',
             members,
-            issues,
-            actionsMenuOpen: true,
-            toolbarActions: [
-                { key: 'add-member', label: 'Add member', icon: React.createElement(EditIcon, { size: 16 }), onSelect: () => undefined }
-            ]
+            issues
         })
     )
 
@@ -662,11 +658,16 @@ test('MembersCircleChart SSR: renders SVG team circle with clipped avatars, scal
     assert.ok(html.includes('>MGR</text>'))
     assert.ok(html.includes('>ENG</text>'))
     assert.ok(html.includes('>CUST</text>'))
+    assert.ok(html.includes('aria-label="Circle scale metric"'))
     assert.ok(html.includes('>All Issues<'))
     assert.ok(html.includes('>Open Issues<'))
-    assert.ok(html.includes('>Labels<'))
-    assert.ok(html.includes('>Reset team view<'))
-    assert.ok(html.includes('>Add member<'))
+    assert.ok(html.includes('aria-label="Filter members by role"'))
+    assert.ok(html.includes('>All roles</option>'))
+    assert.equal(html.includes('>Labels<'), false)
+    assert.equal(html.includes('>Actions<'), false)
+    assert.equal(html.includes('>Reset team view<'), false)
+    assert.equal(html.includes('>Add member<'), false)
+    assert.equal(html.includes('app-toolbar-dropdown'), false)
 
     // Verify scaled radii differ in rendered SVG nodes
     const mgrMatch = html.match(/data-user-id="u-mgr"[^>]*data-radius="([0-9.]+)"/)
@@ -685,17 +686,36 @@ test('MembersCircleChart SSR: renders SVG team circle with clipped avatars, scal
 test('STEER amend 1+2 wiring: overview views show charts while issue detail sidebars keep ProductView3D', () => {
     const issueView = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductIssue.tsx')
     const memberView = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductMember.tsx')
+    const planningStage = resolveFrontendSrcFile('scripts', 'components', 'widgets', 'PlanningOverviewStage.tsx')
+    const membersChart = resolveFrontendSrcFile('scripts', 'components', 'widgets', 'MembersCircleChart.tsx')
     const issueCommentView = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductIssueComment.tsx')
     const rootCss = resolveFrontendSrcFile('styles', 'root.css')
     const overviewCss = resolveFrontendSrcFile('styles', 'widgets', 'OverviewCharts.css')
 
     assert.ok(issueView.includes('<PlanningOverviewStage'))
     assert.equal(issueView.includes('ProductView3D'), false)
+    assert.equal(issueView.includes('stageContextActions'), false)
+    assert.equal(issueView.includes('toolbarActions'), false)
     assert.ok(issueView.includes("text: 'Chart view'"))
 
     assert.ok(memberView.includes('<MembersCircleChart'))
     assert.equal(memberView.includes('ProductView3D'), false)
+    assert.equal(memberView.includes('stageContextActions'), false)
+    assert.equal(memberView.includes('toolbarActions'), false)
     assert.ok(memberView.includes("text: 'Chart view'"))
+
+    assert.equal(planningStage.includes('toolbarActions'), false)
+    assert.equal(planningStage.includes('actionsMenuOpen'), false)
+    assert.equal(planningStage.includes('onResetView'), false)
+    assert.equal(planningStage.includes('Milestone filter'), false)
+    assert.equal(planningStage.includes('Issue Bars'), false)
+    assert.equal(planningStage.includes('Today'), false)
+    assert.equal(planningStage.includes('Guides'), false)
+
+    assert.equal(membersChart.includes('toolbarActions'), false)
+    assert.equal(membersChart.includes('actionsMenuOpen'), false)
+    assert.equal(membersChart.includes('onResetView'), false)
+    assert.equal(membersChart.includes('showLabels'), false)
 
     // STEER amend 2: Issue detail views MUST keep 3D model sidebar!
     assert.ok(issueCommentView.includes('<ProductView3D'))
@@ -704,4 +724,6 @@ test('STEER amend 1+2 wiring: overview views show charts while issue detail side
     assert.ok(rootCss.includes('@import url(./widgets/OverviewCharts.css);'))
     assert.ok(overviewCss.includes('svg.members-circle-svg'))
     assert.ok(overviewCss.includes('background-color: rgb(215, 215, 215);'))
+    assert.ok(overviewCss.includes('div.widget.overview_stage > .app-toolbar'))
+    assert.ok(overviewCss.includes('flex-wrap: nowrap;'))
 })

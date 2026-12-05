@@ -621,6 +621,12 @@ test('PlanningOverviewStage SSR renders Roadmap, Burndown, Workload stages, Back
     assert.ok(roadmapHtml.includes('>Roadmap<'))
     assert.ok(roadmapHtml.includes('>Burndown<'))
     assert.ok(roadmapHtml.includes('>Workload<'))
+    assert.equal(roadmapHtml.includes('Milestone filter'), false)
+    assert.equal(roadmapHtml.includes('>Today<'), false)
+    assert.equal(roadmapHtml.includes('>Issue Bars<'), false)
+    assert.equal(roadmapHtml.includes('>Actions<'), false)
+    assert.equal(roadmapHtml.includes('app-toolbar-dropdown'), false)
+    assert.equal(roadmapHtml.includes('app-toolbar-separator'), false)
     assert.ok(roadmapHtml.includes('roadmap-row is-backlog'))
     assert.ok(roadmapHtml.includes('Backlog (Unscheduled)'))
     assert.ok(roadmapHtml.includes('class="roadmap-selection-bar"'))
@@ -672,6 +678,12 @@ test('PlanningOverviewStage SSR renders Roadmap, Burndown, Workload stages, Back
             onEditMilestone: () => undefined
         })
     )
+    assert.ok(burndownHtml.includes('aria-label="Select burndown milestone"'))
+    assert.equal(burndownHtml.includes('>Target<'), false)
+    assert.equal(burndownHtml.includes('>Actual<'), false)
+    assert.equal(burndownHtml.includes('>Guides<'), false)
+    assert.equal(burndownHtml.includes('>Actions<'), false)
+    assert.equal(burndownHtml.includes('app-toolbar-dropdown'), false)
     assert.ok(burndownHtml.includes('Milestone'))
     assert.ok(burndownHtml.includes('Remaining / Total'))
     assert.ok(burndownHtml.includes('>1 / 2<'))
@@ -694,6 +706,7 @@ test('PlanningOverviewStage SSR renders Roadmap, Burndown, Workload stages, Back
         })
     )
     assert.ok(burndownEmptyHtml.includes('No milestone available'))
+    assert.equal(burndownEmptyHtml.includes('app-toolbar-separator'), false)
 
     // 4) Workload stage
     const workloadHtml = renderWithRouter(
@@ -713,6 +726,10 @@ test('PlanningOverviewStage SSR renders Roadmap, Burndown, Workload stages, Back
     assert.ok(workloadHtml.includes('aria-label="Select issue overview scope"'))
     assert.ok(workloadHtml.includes('All issues'))
     assert.ok(workloadHtml.includes('Backlog (Unscheduled)'))
+    assert.equal(workloadHtml.includes('title="Hide assignee workload chart"'), false)
+    assert.equal(workloadHtml.includes('>Late Issues<'), false)
+    assert.equal(workloadHtml.includes('>Actions<'), false)
+    assert.equal(workloadHtml.includes('app-toolbar-dropdown'), false)
 
     const workloadEmptyHtml = renderWithRouter(
         React.createElement(PlanningOverviewStage, {

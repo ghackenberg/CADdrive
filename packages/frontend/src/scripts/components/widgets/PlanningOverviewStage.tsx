@@ -1,5 +1,4 @@
 import * as React from 'react'
-import { useState } from 'react'
 
 import { CommentRead, IssueRead, MemberRead, MilestoneRead } from 'productboard-common'
 
@@ -10,8 +9,7 @@ import { OverviewChartStage, OverviewKpiItem } from './OverviewChartStage'
 import { calculateActual } from '../../functions/burndown'
 import {
     computeIssuesOverviewData,
-    computeMilestoneRoadmapData,
-    MilestoneRoadmapFilter
+    computeMilestoneRoadmapData
 } from '../../functions/overviewCharts'
 import {
     PlanningScope,
@@ -23,7 +21,7 @@ import { formatDate } from '../../functions/time'
 import { useUsersMap } from '../../hooks/map'
 import { IssueIcon, MilestoneIcon } from '../icons/EditorIcons'
 import { SignatureTabs, SignatureTabItem } from '../tabs/SignatureTabs'
-import { ToolbarButton, ToolbarDropdownItem, ToolbarGroup, ToolbarSelect, ToolbarSeparator } from '../toolbar/Toolbar'
+import { ToolbarSelect, ToolbarSeparator } from '../toolbar/Toolbar'
 
 export interface PlanningOverviewStageProps {
     milestones: MilestoneRead[]
@@ -36,8 +34,6 @@ export interface PlanningOverviewStageProps {
     onStageModeChange: (mode: PlanningStageMode) => void
     onSelectIssue?: (issue: IssueRead) => void
     onEditMilestone?: (milestone: MilestoneRead) => void
-    toolbarActions?: ToolbarDropdownItem[]
-    actionsMenuOpen?: boolean
     now?: number
 }
 
@@ -58,20 +54,8 @@ export const PlanningOverviewStage: React.FC<PlanningOverviewStageProps> = ({
     onStageModeChange,
     onSelectIssue,
     onEditMilestone,
-    toolbarActions = [],
-    actionsMenuOpen = false,
     now
 }) => {
-    const [roadmapFilter, setRoadmapFilter] = useState<MilestoneRoadmapFilter>('all')
-    const [showNowGuide, setShowNowGuide] = useState(true)
-    const [showIssueBars, setShowIssueBars] = useState(true)
-
-    const [showTarget, setShowTarget] = useState(true)
-    const [showActual, setShowActual] = useState(true)
-    const [showMarkers, setShowMarkers] = useState(true)
-
-    const [showWorkload, setShowWorkload] = useState(true)
-    const [showLateList, setShowLateList] = useState(true)
 
     const activeMilestones = React.useMemo(
         () => milestones.filter(milestone => !milestone.deleted),
@@ -99,7 +83,7 @@ export const PlanningOverviewStage: React.FC<PlanningOverviewStageProps> = ({
 
     const usersById = useUsersMap(userIds)
 
-    const roadmapModel = computeMilestoneRoadmapData(activeMilestones, activeIssues, roadmapFilter, now)
+    const roadmapModel = computeMilestoneRoadmapData(activeMilestones, activeIssues, 'all', now)
     const backlogSummary = resolveBacklogSummary(activeMilestones, activeIssues)
 
     const burndownMilestone = resolveBurndownMilestone(scope, activeMilestones, activeIssues, now)
@@ -124,22 +108,6 @@ export const PlanningOverviewStage: React.FC<PlanningOverviewStageProps> = ({
         now
     })
 
-    function handleResetView() {
-        if (stageMode === 'roadmap') {
-            setRoadmapFilter('all')
-            setShowNowGuide(true)
-            setShowIssueBars(true)
-        } else if (stageMode === 'burndown') {
-            setShowTarget(true)
-            setShowActual(true)
-            setShowMarkers(true)
-        } else {
-            onSelectScope('all')
-            setShowWorkload(true)
-            setShowLateList(true)
-        }
-    }
-
     const stageSwitcher = (
         <div className='planning-stage-tabs'>
             <SignatureTabs
@@ -163,48 +131,6 @@ export const PlanningOverviewStage: React.FC<PlanningOverviewStageProps> = ({
 
     if (stageMode === 'roadmap') {
         stageClassName = 'planning_overview_stage milestone_roadmap_chart'
-        contextControls = (
-            <>
-                <ToolbarGroup label='Milestone filter'>
-                    <ToolbarButton
-                        label='All'
-                        active={roadmapFilter === 'all'}
-                        pressed={roadmapFilter === 'all'}
-                        title='Show all milestones'
-                        onClick={() => setRoadmapFilter('all')}
-                    />
-                    <ToolbarButton
-                        label='Active'
-                        active={roadmapFilter === 'active'}
-                        pressed={roadmapFilter === 'active'}
-                        title='Show active, upcoming and overdue milestones'
-                        onClick={() => setRoadmapFilter('active')}
-                    />
-                    <ToolbarButton
-                        label='Completed'
-                        active={roadmapFilter === 'completed'}
-                        pressed={roadmapFilter === 'completed'}
-                        title='Show completed milestones'
-                        onClick={() => setRoadmapFilter('completed')}
-                    />
-                </ToolbarGroup>
-                <ToolbarSeparator/>
-                <ToolbarButton
-                    label='Today'
-                    active={showNowGuide}
-                    pressed={showNowGuide}
-                    title={showNowGuide ? 'Hide today reference line' : 'Show today reference line'}
-                    onClick={() => setShowNowGuide(prev => !prev)}
-                />
-                <ToolbarButton
-                    label='Issue Bars'
-                    active={showIssueBars}
-                    pressed={showIssueBars}
-                    title={showIssueBars ? 'Hide issue distribution chart' : 'Show issue distribution chart'}
-                    onClick={() => setShowIssueBars(prev => !prev)}
-                />
-            </>
-        )
         kpis = buildRoadmapKpis(roadmapModel, backlogSummary)
 
         const hasAnyPlanningItems = activeMilestones.length > 0 || backlogSummary.totalCount > 0
@@ -226,10 +152,9 @@ export const PlanningOverviewStage: React.FC<PlanningOverviewStageProps> = ({
                         model={roadmapModel}
                         backlog={backlogSummary}
                         showBacklogRow={true}
-                        showNowGuide={showNowGuide}
-                        showIssueBars={showIssueBars}
+                        showNowGuide={true}
+                        showIssueBars={true}
                         selectedScope={scope}
-                        onResetFilter={() => setRoadmapFilter('all')}
                         onSelectMilestone={milestone => onSelectScope(milestone.milestoneId)}
                         onSelectBacklog={() => onSelectScope('unscheduled')}
                         onOpenBurndown={milestone => {
@@ -242,50 +167,25 @@ export const PlanningOverviewStage: React.FC<PlanningOverviewStageProps> = ({
         }
     } else if (stageMode === 'burndown') {
         stageClassName = 'planning_overview_stage'
-        contextControls = (
-            <>
-                {activeMilestones.length > 0 && (
-                    <ToolbarSelect
-                        value={burndownMilestone ? burndownMilestone.milestoneId : ''}
-                        ariaLabel='Select burndown milestone'
-                        title='Select milestone for burndown chart'
-                        onChange={event => {
-                            const nextId = event.currentTarget.value
-                            if (nextId) {
-                                onSelectScope(nextId)
-                            }
-                        }}
-                    >
-                        {activeMilestones.map(milestone => (
-                            <option key={milestone.milestoneId} value={milestone.milestoneId}>
-                                {milestone.label}
-                            </option>
-                        ))}
-                    </ToolbarSelect>
-                )}
-                <ToolbarButton
-                    label='Target'
-                    active={showTarget}
-                    pressed={showTarget}
-                    title={showTarget ? 'Hide target burndown line' : 'Show target burndown line'}
-                    onClick={() => setShowTarget(prev => !prev)}
-                />
-                <ToolbarButton
-                    label='Actual'
-                    active={showActual}
-                    pressed={showActual}
-                    title={showActual ? 'Hide actual burndown line' : 'Show actual burndown line'}
-                    onClick={() => setShowActual(prev => !prev)}
-                />
-                <ToolbarButton
-                    label='Guides'
-                    active={showMarkers}
-                    pressed={showMarkers}
-                    title={showMarkers ? 'Hide milestone guide lines' : 'Show milestone guide lines'}
-                    onClick={() => setShowMarkers(prev => !prev)}
-                />
-            </>
-        )
+        contextControls = activeMilestones.length > 0 ? (
+            <ToolbarSelect
+                value={burndownMilestone ? burndownMilestone.milestoneId : ''}
+                ariaLabel='Select burndown milestone'
+                title='Select milestone for burndown chart'
+                onChange={event => {
+                    const nextId = event.currentTarget.value
+                    if (nextId) {
+                        onSelectScope(nextId)
+                    }
+                }}
+            >
+                {activeMilestones.map(milestone => (
+                    <option key={milestone.milestoneId} value={milestone.milestoneId}>
+                        {milestone.label}
+                    </option>
+                ))}
+            </ToolbarSelect>
+        ) : null
 
         if (!burndownMilestone) {
             emptyState = {
@@ -347,9 +247,9 @@ export const PlanningOverviewStage: React.FC<PlanningOverviewStageProps> = ({
                                 end={burndownMilestone.end}
                                 total={totalCount}
                                 actual={burndownActual}
-                                showTarget={showTarget}
-                                showActual={showActual}
-                                showMarkers={showMarkers}
+                                showTarget={true}
+                                showActual={true}
+                                showMarkers={true}
                                 now={now}
                             />
                         </div>
@@ -360,36 +260,20 @@ export const PlanningOverviewStage: React.FC<PlanningOverviewStageProps> = ({
     } else {
         stageClassName = 'planning_overview_stage issues_overview_chart'
         contextControls = (
-            <>
-                <ToolbarSelect
-                    value={scope}
-                    ariaLabel='Select issue overview scope'
-                    title='Filter issue statistics by milestone scope'
-                    onChange={event => onSelectScope(event.currentTarget.value)}
-                >
-                    <option value='all'>All issues</option>
-                    <option value='unscheduled'>Backlog (Unscheduled)</option>
-                    {activeMilestones.map(milestone => (
-                        <option key={milestone.milestoneId} value={milestone.milestoneId}>
-                            {milestone.label}
-                        </option>
-                    ))}
-                </ToolbarSelect>
-                <ToolbarButton
-                    label='Workload'
-                    active={showWorkload}
-                    pressed={showWorkload}
-                    title={showWorkload ? 'Hide assignee workload chart' : 'Show assignee workload chart'}
-                    onClick={() => setShowWorkload(prev => !prev)}
-                />
-                <ToolbarButton
-                    label='Late Issues'
-                    active={showLateList}
-                    pressed={showLateList}
-                    title={showLateList ? 'Hide late issues panel' : 'Show late issues panel'}
-                    onClick={() => setShowLateList(prev => !prev)}
-                />
-            </>
+            <ToolbarSelect
+                value={scope}
+                ariaLabel='Select issue overview scope'
+                title='Filter issue statistics by milestone scope'
+                onChange={event => onSelectScope(event.currentTarget.value)}
+            >
+                <option value='all'>All issues</option>
+                <option value='unscheduled'>Backlog (Unscheduled)</option>
+                {activeMilestones.map(milestone => (
+                    <option key={milestone.milestoneId} value={milestone.milestoneId}>
+                        {milestone.label}
+                    </option>
+                ))}
+            </ToolbarSelect>
         )
         kpis = buildIssuesOverviewKpis(overviewModel)
         if (activeIssues.length === 0) {
@@ -403,8 +287,8 @@ export const PlanningOverviewStage: React.FC<PlanningOverviewStageProps> = ({
                 <IssuesOverviewContent
                     model={overviewModel}
                     scope={scope}
-                    showWorkload={showWorkload}
-                    showLateList={showLateList}
+                    showWorkload={true}
+                    showLateList={true}
                     onSelectIssue={onSelectIssue}
                 />
             )
@@ -414,8 +298,12 @@ export const PlanningOverviewStage: React.FC<PlanningOverviewStageProps> = ({
     const toolbarControls = (
         <>
             {stageSwitcher}
-            <ToolbarSeparator/>
-            {contextControls}
+            {contextControls ? (
+                <>
+                    <ToolbarSeparator/>
+                    {contextControls}
+                </>
+            ) : null}
         </>
     )
 
@@ -424,10 +312,6 @@ export const PlanningOverviewStage: React.FC<PlanningOverviewStageProps> = ({
             className={stageClassName}
             toolbarLabel='Planning overview toolbar'
             toolbarControls={toolbarControls}
-            toolbarActions={toolbarActions}
-            actionsMenuOpen={actionsMenuOpen}
-            resetLabel='Reset stage view'
-            onResetView={handleResetView}
             kpis={kpis}
             emptyState={emptyState}
         >

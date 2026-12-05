@@ -11,17 +11,21 @@ import {
 } from '../../functions/overviewCharts'
 import { useAuthorizedFileUrls, useUsersMap } from '../../hooks/map'
 import { MembersIcon } from '../icons/EditorIcons'
-import { ToolbarButton, ToolbarDropdownItem, ToolbarGroup, ToolbarSelect, ToolbarSeparator } from '../toolbar/Toolbar'
+import { SignatureTabs, SignatureTabItem } from '../tabs/SignatureTabs'
+import { ToolbarButton, ToolbarSelect, ToolbarSeparator } from '../toolbar/Toolbar'
 
 export interface MembersCircleChartProps {
     productId: string
     members: MemberRead[]
     issues: IssueRead[]
-    toolbarActions?: ToolbarDropdownItem[]
     toolbarLabel?: string
-    actionsMenuOpen?: boolean
     onSelectMember?: (member: MemberRead) => void
 }
+
+const METRIC_TAB_ITEMS: SignatureTabItem[] = [
+    { id: 'all', label: 'All Issues', title: 'Scale member circles by all assigned issues' },
+    { id: 'open', label: 'Open Issues', title: 'Scale member circles by open assigned issues' }
+]
 
 function sanitizeClipId(value: string): string {
     return value.replace(/[^a-zA-Z0-9_-]/g, '_')
@@ -31,14 +35,11 @@ export const MembersCircleChart: React.FC<MembersCircleChartProps> = ({
     productId,
     members,
     issues,
-    toolbarActions = [],
     toolbarLabel = 'Team members chart toolbar',
-    actionsMenuOpen = false,
     onSelectMember
 }) => {
     const [metric, setMetric] = useState<MembersCircleMetric>('all')
     const [roleFilter, setRoleFilter] = useState<'all' | MemberRole>('all')
-    const [showLabels, setShowLabels] = useState(true)
     const [focusedUserId, setFocusedUserId] = useState<string>()
 
     const memberUserIds = React.useMemo(
@@ -68,13 +69,6 @@ export const MembersCircleChart: React.FC<MembersCircleChartProps> = ({
         metric,
         roleFilter
     })
-
-    function handleResetView() {
-        setMetric('all')
-        setRoleFilter('all')
-        setShowLabels(true)
-        setFocusedUserId(undefined)
-    }
 
     const activeNode: MembersCircleNode | undefined = (
         model.nodes.find(node => node.userId === focusedUserId) ||
@@ -116,22 +110,18 @@ export const MembersCircleChart: React.FC<MembersCircleChartProps> = ({
 
     const toolbarControls = (
         <>
-            <ToolbarGroup label='Circle scale metric'>
-                <ToolbarButton
-                    label='All Issues'
-                    active={metric === 'all'}
-                    pressed={metric === 'all'}
-                    title='Scale member circles by all assigned issues'
-                    onClick={() => setMetric('all')}
+            <div className='members-metric-tabs'>
+                <SignatureTabs
+                    items={METRIC_TAB_ITEMS}
+                    activeId={metric}
+                    onChange={id => setMetric(id as MembersCircleMetric)}
+                    ariaLabel='Circle scale metric'
+                    mode='filter'
+                    variant='segmented'
+                    size='sm'
+                    overflow='stretch'
                 />
-                <ToolbarButton
-                    label='Open Issues'
-                    active={metric === 'open'}
-                    pressed={metric === 'open'}
-                    title='Scale member circles by open assigned issues'
-                    onClick={() => setMetric('open')}
-                />
-            </ToolbarGroup>
+            </div>
             <ToolbarSeparator/>
             <ToolbarSelect
                 value={roleFilter}
@@ -144,13 +134,6 @@ export const MembersCircleChart: React.FC<MembersCircleChartProps> = ({
                 <option value='engineer'>Engineers</option>
                 <option value='customer'>Customers</option>
             </ToolbarSelect>
-            <ToolbarButton
-                label='Labels'
-                active={showLabels}
-                pressed={showLabels}
-                title={showLabels ? 'Hide member name and role labels' : 'Show member name and role labels'}
-                onClick={() => setShowLabels(prev => !prev)}
-            />
         </>
     )
 
@@ -159,10 +142,6 @@ export const MembersCircleChart: React.FC<MembersCircleChartProps> = ({
             className='members_circle_chart'
             toolbarLabel={toolbarLabel}
             toolbarControls={toolbarControls}
-            toolbarActions={toolbarActions}
-            actionsMenuOpen={actionsMenuOpen}
-            resetLabel='Reset team view'
-            onResetView={handleResetView}
             kpis={kpis}
             emptyState={summary.totalMembers === 0 ? {
                 icon: <MembersIcon size={32}/>,
@@ -359,35 +338,33 @@ export const MembersCircleChart: React.FC<MembersCircleChartProps> = ({
                                             {node.metricCount}
                                         </text>
 
-                                        {showLabels && (
-                                            <g className='member-node-labels'>
-                                                <text
-                                                    className='member-node-name'
-                                                    x={node.x}
-                                                    y={nameY}
-                                                    textAnchor='middle'
-                                                >
-                                                    {node.shortName}
-                                                </text>
-                                                <rect
-                                                    x={Number((node.x - 28).toFixed(1))}
-                                                    y={rolePillY}
-                                                    width={56}
-                                                    height={14}
-                                                    rx={7}
-                                                    fill={node.roleVisual.badgeBg}
-                                                />
-                                                <text
-                                                    className='member-node-role-text'
-                                                    x={node.x}
-                                                    y={rolePillY + 10.5}
-                                                    textAnchor='middle'
-                                                    fill={node.roleVisual.badgeText}
-                                                >
-                                                    {node.roleVisual.shortLabel}
-                                                </text>
-                                            </g>
-                                        )}
+                                        <g className='member-node-labels'>
+                                            <text
+                                                className='member-node-name'
+                                                x={node.x}
+                                                y={nameY}
+                                                textAnchor='middle'
+                                            >
+                                                {node.shortName}
+                                            </text>
+                                            <rect
+                                                x={Number((node.x - 28).toFixed(1))}
+                                                y={rolePillY}
+                                                width={56}
+                                                height={14}
+                                                rx={7}
+                                                fill={node.roleVisual.badgeBg}
+                                            />
+                                            <text
+                                                className='member-node-role-text'
+                                                x={node.x}
+                                                y={rolePillY + 10.5}
+                                                textAnchor='middle'
+                                                fill={node.roleVisual.badgeText}
+                                            >
+                                                {node.roleVisual.shortLabel}
+                                            </text>
+                                        </g>
                                     </g>
                                 )
                             })}

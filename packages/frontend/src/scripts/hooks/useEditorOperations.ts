@@ -7,6 +7,7 @@ import { AbstractOperation, getOriginalMaterial, isEditableModelObject, isShared
 
 import { createScene, disposeReplayGroup, disposeTransientMaterials, yieldToMainThread } from '../functions/editor'
 import { isGhostMaterial, resolveNonGhostMaterial } from '../functions/femOverlay'
+import { resolveVersionColorHSL } from '../functions/operationSummary'
 import { render } from '../functions/render'
 import { computeNextSemVer, formatSemVer, SemVer, SemVerBump } from '../functions/semver'
 import {
@@ -63,21 +64,7 @@ export function getVersionHSL(
     color: { [versionId: string]: number },
     versions: VersionRead[] | undefined
 ): string {
-    if (versionId == null) {
-        return 'black'
-    }
-    const parts = versionId.split('.')
-    if (parts.length !== 3) {
-        return 'gray'
-    }
-    const major = Number(parts[0])
-    const minor = Number(parts[1])
-    const patch = Number(parts[2])
-    const matched = (versions || []).find(
-        version => version.major === major && version.minor === minor && version.patch === patch
-    )
-    const hue = matched ? color[matched.versionId] : undefined
-    return hue !== undefined ? `hsl(${hue}, 50%, 50%)` : 'gray'
+    return resolveVersionColorHSL(versionId, color, versions)
 }
 
 function isSelectionEmissiveClone(material: Material): boolean {

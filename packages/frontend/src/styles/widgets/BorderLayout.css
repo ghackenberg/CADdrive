@@ -151,6 +151,10 @@ main.view.border-layout .border-layout-sidebar-inner {
     overflow: visible;
 }
 
+main.view.border-layout > .border-layout-middle > div {
+    padding: 0;
+}
+
 main.view.border-layout .border-layout-backdrop {
     display: none;
 }

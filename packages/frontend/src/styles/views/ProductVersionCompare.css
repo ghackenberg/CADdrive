@@ -1,27 +1,5 @@
 /* Fullscreen BorderLayout styles for ProductVersionCompareView */
 
-main.view.product-version-compare .compare-toolbar-meta,
-main.view.product-version-compare .compare-toolbar-actions {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-sm);
-    min-width: 0;
-}
-
-main.view.product-version-compare .compare-toolbar-title {
-    font-size: var(--font-size-md);
-    font-weight: 700;
-    color: #0f172a;
-    white-space: nowrap;
-}
-
-main.view.product-version-compare .compare-toolbar-vs {
-    font-size: var(--font-size-xs);
-    font-weight: 600;
-    color: #64748b;
-}
-
 main.view.product-version-compare .compare-toolbar-btn {
     display: inline-flex;
     align-items: center;
@@ -43,12 +21,6 @@ main.view.product-version-compare .compare-toolbar-btn {
 main.view.product-version-compare .compare-toolbar-btn:hover {
     background: #f1f5f9;
     border-color: #94a3b8;
-}
-
-main.view.product-version-compare .compare-toolbar-btn svg.editor-icon {
-    width: 1rem;
-    height: 1rem;
-    flex: 0 0 auto;
 }
 
 /* Viewport + Full-Bleed Split Slider Stage */
@@ -155,10 +127,11 @@ main.view.product-version-compare .compare-sidebar-panel {
 main.view.product-version-compare .compare-sidebar-header {
     flex: 0 0 auto;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-sm);
-    padding: var(--space-sm) var(--space-lg);
+    padding: var(--space-sm);
     border-bottom: 1px solid #e2e8f0;
     background: #f8fafc;
 }
@@ -170,6 +143,14 @@ main.view.product-version-compare .compare-sidebar-header h3 {
     color: #0f172a;
 }
 
+main.view.product-version-compare .compare-sidebar-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    min-width: 0;
+}
+
 main.view.product-version-compare .compare-slot-tabs {
     display: inline-flex;
     align-items: center;
@@ -177,6 +158,10 @@ main.view.product-version-compare .compare-slot-tabs {
 }
 
 main.view.product-version-compare .compare-slot-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-sm);
     min-height: 2rem;
     padding: var(--space-sm);
     border: 1px solid #cbd5e1;
@@ -187,6 +172,18 @@ main.view.product-version-compare .compare-slot-btn {
     font-weight: 600;
     cursor: pointer;
     white-space: nowrap;
+    box-sizing: border-box;
+}
+
+main.view.product-version-compare .compare-slot-btn:not(.active):hover {
+    background: #f1f5f9;
+    border-color: #94a3b8;
+}
+
+main.view.product-version-compare .compare-slot-btn svg.editor-icon {
+    width: 0.875rem;
+    height: 0.875rem;
+    flex: 0 0 auto;
 }
 
 main.view.product-version-compare .compare-slot-btn.active.slot-a {
@@ -411,7 +408,8 @@ main.view.product-version-compare .compare-empty-card p {
 }
 
 @media screen and (max-width: 1023px), screen and (max-height: 500px) and (orientation: landscape) {
-    main.view.product-version-compare .compare-toolbar-btn {
+    main.view.product-version-compare .compare-toolbar-btn,
+    main.view.product-version-compare .compare-slot-btn {
         min-height: 44px;
     }
 

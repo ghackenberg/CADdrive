@@ -148,6 +148,26 @@ test('BorderLayout: matches fullscreen workbench routes and renders 5 regions wi
         )
     )
     assert.equal(compactClosedHtml.includes('border-layout-backdrop'), false)
+
+    const noTopHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(
+            BorderLayout,
+            {
+                className: 'no-top-workbench',
+                isCompact: false,
+                leftOpen: true,
+                rightOpen: false,
+                leftSidebar: React.createElement('div', null, 'Left'),
+                bottomBar: React.createElement('span', null, 'Bottom'),
+                children: React.createElement('div', null, 'Center')
+            }
+        )
+    )
+    assert.ok(noTopHtml.includes('class="view border-layout desktop no-top-workbench"'))
+    assert.equal(noTopHtml.includes('border-layout-top'), false)
+    assert.equal(noTopHtml.includes('border-layout-close-btn'), false)
+    assert.ok(noTopHtml.includes('class="border-layout-middle"'))
+    assert.ok(noTopHtml.includes('class="border-layout-bottom"'))
 })
 
 test('ProductVersionCompareContent: helpers & SSR markup for desktop, compact, and <2 versions guard', () => {
@@ -195,6 +215,9 @@ test('ProductVersionCompareContent: helpers & SSR markup for desktop, compact, a
     assert.ok(guardHtml.includes('At least two non-deleted versions in product prod-1 are required to compare 3D models.'))
     assert.ok(guardHtml.includes('Back to Versions'))
     assert.equal(guardHtml.includes('version-split-divider'), false)
+    assert.equal(guardHtml.includes('border-layout-top'), false)
+    assert.equal(guardHtml.includes('border-layout-close-btn'), false)
+    assert.equal(guardHtml.includes('compare-toolbar'), false)
 
     const desktopHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(ProductVersionCompareContent, {
@@ -209,12 +232,35 @@ test('ProductVersionCompareContent: helpers & SSR markup for desktop, compact, a
         })
     )
     assert.ok(desktopHtml.includes('class="view border-layout desktop product-version-compare"'))
+    assert.equal(desktopHtml.includes('border-layout-top'), false)
+    assert.equal(desktopHtml.includes('border-layout-close-btn'), false)
+    assert.equal(desktopHtml.includes('compare-toolbar-meta'), false)
+    assert.equal(desktopHtml.includes('Compare Models'), false)
+    assert.equal(desktopHtml.includes('Swap A ↔ B'), false)
     assert.ok(desktopHtml.includes('A: v0.3.0'))
     assert.ok(desktopHtml.includes('B: v0.1.0'))
-    assert.ok(desktopHtml.includes('Swap A ↔ B'))
-    assert.ok(desktopHtml.includes('aria-label="Close comparison"'))
     assert.ok(desktopHtml.includes('Pick A'))
     assert.ok(desktopHtml.includes('Pick B'))
+
+    const leftSidebarStart = desktopHtml.indexOf('aria-label="Models sidebar"')
+    const leftVersionListStart = desktopHtml.indexOf('class="compare-version-list"')
+    assert.ok(leftSidebarStart > -1 && leftVersionListStart > leftSidebarStart)
+    const leftSidebarHeaderHtml = desktopHtml.slice(leftSidebarStart, leftVersionListStart)
+    assert.ok(leftSidebarHeaderHtml.includes('<h3>Models</h3>'))
+    assert.ok(leftSidebarHeaderHtml.includes('role="tablist" aria-label="Target compare slot"'))
+    assert.ok(leftSidebarHeaderHtml.includes('class="compare-slot-btn compare-swap-btn"'))
+    assert.ok(leftSidebarHeaderHtml.includes('title="Swap model A and model B"'))
+    assert.ok(leftSidebarHeaderHtml.includes('>Swap<'))
+    const tablistStart = leftSidebarHeaderHtml.indexOf('role="tablist"')
+    const tablistEnd = leftSidebarHeaderHtml.indexOf('</div>', tablistStart)
+    const swapBtnIdx = leftSidebarHeaderHtml.indexOf('compare-swap-btn')
+    assert.ok(tablistStart > -1 && tablistEnd > tablistStart && swapBtnIdx > tablistEnd, 'Swap button sits beside target slot tablist in left sidebar header')
+
+    const rightSidebarStart = desktopHtml.indexOf('aria-label="Details sidebar"')
+    assert.ok(rightSidebarStart > leftVersionListStart)
+    const rightSidebarHtml = desktopHtml.slice(rightSidebarStart)
+    assert.equal(rightSidebarHtml.includes('compare-swap-btn'), false)
+
     const idx3 = desktopHtml.indexOf('>v0.3.0<')
     const idx2 = desktopHtml.indexOf('>v0.2.0<')
     const idx1 = desktopHtml.indexOf('>v0.1.0<')
@@ -240,6 +286,9 @@ test('ProductVersionCompareContent: helpers & SSR markup for desktop, compact, a
         })
     )
     assert.ok(compactHtml.includes('class="view border-layout compact product-version-compare"'))
+    assert.equal(compactHtml.includes('border-layout-top'), false)
+    assert.equal(compactHtml.includes('border-layout-close-btn'), false)
+    assert.ok(compactHtml.includes('class="compare-slot-btn compare-swap-btn"'))
     assert.ok(compactHtml.includes('aria-expanded="false" title="Toggle Models sidebar"'))
     assert.ok(compactHtml.includes('aria-expanded="false" title="Toggle Details sidebar"'))
     assert.equal(compactHtml.includes('border-layout-backdrop'), false)
@@ -378,6 +427,7 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     const historyDrawerTsx = resolveFrontendSrcFile('scripts', 'components', 'editor', 'HistoryTreeDrawer.tsx')
     const paletteDrawerTsx = resolveFrontendSrcFile('scripts', 'components', 'editor', 'PartPaletteDrawer.tsx')
     const editorTsx = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionEditor.tsx')
+    const compareContentTsx = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionCompareContent.tsx')
     const mergeTsx = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionMerge.tsx')
 
     const rootCss = resolveFrontendSrcFile('styles', 'root.css')
@@ -418,13 +468,25 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     assert.equal(mergeTsx.includes('workbench-landscape-rail'), false)
     assert.equal(mergeTsx.includes('merge-preview-hud'), false)
 
+    // Compare omits redundant BorderLayout topBar and integrates Swap in left sidebar header
+    assert.equal(compareContentTsx.includes('topBar='), false)
+    assert.equal(compareContentTsx.includes('compare-toolbar-meta'), false)
+    assert.ok(compareContentTsx.includes("className='compare-slot-btn compare-swap-btn'"))
+    assert.ok(compareContentTsx.includes('onClick={handleSwap}'))
+
     // CSS contracts: far-right Close button, compact overlays, >=44px touch targets, wrapping toolbars
     assert.ok(/\.border-layout-close-btn\s*\{[^}]*margin-left:\s*auto;/s.test(borderCss))
     assert.ok(/\.border-layout-top-content\s*\{[^}]*flex-wrap:\s*wrap;/s.test(borderCss))
     assert.ok(/\.border-layout-bottom\s*\{[^}]*flex-wrap:\s*wrap;/s.test(borderCss))
     assert.ok(/\.border-layout-sidebar\.collapsed\s*\{[^}]*width:\s*0;[^}]*visibility:\s*hidden;/s.test(borderCss))
     assert.ok(/\.border-layout-close-btn,\s*\n\s*main\.view\.border-layout \.border-layout-toggle-btn\s*\{[^}]*min-width:\s*44px;\s*\n\s*min-height:\s*44px;/s.test(borderCss))
+    assert.ok(borderCss.includes('main.view.border-layout > .border-layout-middle > div'))
     assert.ok(compareCss.includes('.version-split-divider'))
+    assert.ok(compareCss.includes('.compare-sidebar-actions'))
+    assert.equal(compareCss.includes('.compare-toolbar-meta'), false)
+    assert.equal(compareCss.includes('.compare-toolbar-title'), false)
+    assert.equal(compareCss.includes('.compare-toolbar-vs'), false)
+    assert.equal(compareCss.includes('.compare-toolbar-actions'), false)
     assert.ok(editorCss.includes('.editor-drawer.docked'))
     assert.equal(editorCss.includes('.editor-bottom-sheet'), false)
     assert.equal(editorCss.includes('.editor-landscape-rail'), false)

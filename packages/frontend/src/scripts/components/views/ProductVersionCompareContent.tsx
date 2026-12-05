@@ -202,19 +202,9 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
         return (
             <BorderLayout
                 className='product-version-compare'
-                topClassName='compare-toolbar'
-                topAriaLabel='Compare toolbar'
-                closeTitle='Close comparison'
-                closeAriaLabel='Close comparison'
                 isCompact={isCompact}
                 leftOpen={false}
                 rightOpen={false}
-                onClose={onClose}
-                topBar={(
-                    <div className='compare-toolbar-meta'>
-                        <span className='compare-toolbar-title'>Compare Models</span>
-                    </div>
-                )}
             >
                 <div className='compare-empty-state'>
                     <div className='compare-empty-card'>
@@ -265,58 +255,39 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     const detailCounts = countModelParts(detailGroup)
     const detailHue = versionColors[detailVersion.versionId] ?? 240
 
-    const topBar = (
-        <>
-            <div className='compare-toolbar-meta'>
-                <span className='compare-toolbar-title'>Compare Models</span>
-                <span className='badge blue'>A: {formatVersionTag(versionA)}</span>
-                <span className='compare-toolbar-vs'>vs</span>
-                <span className='badge green'>B: {formatVersionTag(versionB)}</span>
-            </div>
-            <div className='compare-toolbar-actions'>
-                <button
-                    type='button'
-                    className='compare-toolbar-btn'
-                    onClick={handleSwap}
-                    title='Swap model A and model B'
-                >
-                    <RotateIcon/>
-                    <span>Swap A ↔ B</span>
-                </button>
-                <button
-                    type='button'
-                    className='compare-toolbar-btn'
-                    onClick={handleResetSplit}
-                    title='Reset split position to 50%'
-                >
-                    50%
-                </button>
-            </div>
-        </>
-    )
-
     const leftSidebar = (
         <div className='compare-sidebar-panel'>
             <div className='compare-sidebar-header'>
                 <h3>Models</h3>
-                <div className='compare-slot-tabs' role='tablist' aria-label='Target compare slot'>
+                <div className='compare-sidebar-actions'>
+                    <div className='compare-slot-tabs' role='tablist' aria-label='Target compare slot'>
+                        <button
+                            type='button'
+                            role='tab'
+                            aria-selected={activeSlot === 'A'}
+                            className={`compare-slot-btn${activeSlot === 'A' ? ' active slot-a' : ''}`}
+                            onClick={() => setActiveSlot('A')}
+                        >
+                            Pick A
+                        </button>
+                        <button
+                            type='button'
+                            role='tab'
+                            aria-selected={activeSlot === 'B'}
+                            className={`compare-slot-btn${activeSlot === 'B' ? ' active slot-b' : ''}`}
+                            onClick={() => setActiveSlot('B')}
+                        >
+                            Pick B
+                        </button>
+                    </div>
                     <button
                         type='button'
-                        role='tab'
-                        aria-selected={activeSlot === 'A'}
-                        className={`compare-slot-btn${activeSlot === 'A' ? ' active slot-a' : ''}`}
-                        onClick={() => setActiveSlot('A')}
+                        className='compare-slot-btn compare-swap-btn'
+                        onClick={handleSwap}
+                        title='Swap model A and model B'
                     >
-                        Pick A
-                    </button>
-                    <button
-                        type='button'
-                        role='tab'
-                        aria-selected={activeSlot === 'B'}
-                        className={`compare-slot-btn${activeSlot === 'B' ? ' active slot-b' : ''}`}
-                        onClick={() => setActiveSlot('B')}
-                    >
-                        Pick B
+                        <RotateIcon/>
+                        <span>Swap</span>
                     </button>
                 </div>
             </div>
@@ -497,16 +468,11 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     return (
         <BorderLayout
             className='product-version-compare'
-            topClassName='compare-toolbar'
             bottomClassName='compare-bottom-bar'
-            topAriaLabel='Compare toolbar'
             bottomAriaLabel='Compare bottom toolbar'
             leftAriaLabel='Models sidebar'
             rightAriaLabel='Details sidebar'
             centerAriaLabel='3D split comparison viewport'
-            closeTitle='Close comparison'
-            closeAriaLabel='Close comparison'
-            topBar={topBar}
             bottomBar={bottomBar}
             leftSidebar={leftSidebar}
             rightSidebar={rightSidebar}
@@ -514,7 +480,6 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
             rightOpen={rightOpen}
             isCompact={isCompact}
             onBackdropClick={handleCloseOverlays}
-            onClose={onClose}
         >
             <div className='compare-viewport'>
                 {renderViewport ? (

@@ -48,8 +48,8 @@ export interface BorderLayoutProps {
     centerAriaLabel?: string
     closeTitle?: string
     closeAriaLabel?: string
-    onClose: () => void
-    topBar: React.ReactNode
+    onClose?: () => void
+    topBar?: React.ReactNode
     bottomBar?: React.ReactNode
     leftSidebar?: React.ReactNode
     rightSidebar?: React.ReactNode
@@ -88,6 +88,7 @@ export const BorderLayout: React.FC<BorderLayoutProps> = ({
     overlay,
     children
 }) => {
+    const hasTop = topBar !== undefined && topBar !== null && topBar !== false
     const hasLeft = leftSidebar !== undefined && leftSidebar !== null && leftSidebar !== false
     const hasRight = rightSidebar !== undefined && rightSidebar !== null && rightSidebar !== false
     const showBackdrop = isCompact && ((hasLeft && leftOpen) || (hasRight && rightOpen))
@@ -97,22 +98,26 @@ export const BorderLayout: React.FC<BorderLayoutProps> = ({
             className={`view border-layout ${isCompact ? 'compact' : 'desktop'} ${className ?? ''}`.trim()}
             onKeyDown={onKeyDown}
         >
-            <header
-                className={`border-layout-top ${topClassName ?? ''}`.trim()}
-                role='toolbar'
-                aria-label={topAriaLabel}
-            >
-                <div className='border-layout-top-content'>{topBar}</div>
-                <button
-                    type='button'
-                    className='border-layout-close-btn'
-                    title={closeTitle}
-                    aria-label={closeAriaLabel}
-                    onClick={onClose}
+            {hasTop && (
+                <header
+                    className={`border-layout-top ${topClassName ?? ''}`.trim()}
+                    role='toolbar'
+                    aria-label={topAriaLabel}
                 >
-                    <CloseIcon/>
-                </button>
-            </header>
+                    <div className='border-layout-top-content'>{topBar}</div>
+                    {onClose && (
+                        <button
+                            type='button'
+                            className='border-layout-close-btn'
+                            title={closeTitle}
+                            aria-label={closeAriaLabel}
+                            onClick={onClose}
+                        >
+                            <CloseIcon/>
+                        </button>
+                    )}
+                </header>
+            )}
 
             <div className='border-layout-middle'>
                 {hasLeft && (

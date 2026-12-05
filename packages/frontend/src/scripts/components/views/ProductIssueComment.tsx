@@ -1,12 +1,14 @@
 import * as React from 'react'
-import { useCallback, useContext, useMemo, useRef, useState } from 'react'
-import { Redirect, useParams } from 'react-router'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { Redirect, useHistory, useParams } from 'react-router'
 
 import type { Group, Object3D } from 'three'
 
+import { CommentClient, IssueClient } from 'productboard-client'
 import { CommentRead, VersionRead } from 'productboard-common'
 
 import { LoadingView } from './Loading'
+import { buildIssueStageContextActions, IssueDetailToolbar } from './ProductIssueCommentContent'
 import { CommentContext } from '../../contexts/Comment'
 import { useDisplayLocation } from '../../contexts/DisplayLocation'
 import { UserContext } from '../../contexts/User'
@@ -24,10 +26,9 @@ import { useIssue, useProduct } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
 import { useComments, useMembers, useVersions } from '../../hooks/list'
 import { useModalRoute } from '../../hooks/useModalRoute'
-import { EditIcon, IssueIcon } from '../icons/EditorIcons'
+import { ConfirmDialog } from '../modal/ConfirmDialog'
 import { LegalFooter } from '../snippets/LegalFooter'
 import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
-import { Toolbar, ToolbarButton, ToolbarDropdownItem } from '../toolbar/Toolbar'
 import { MilestoneName } from '../values/MilestoneName'
 import { ProductUserName } from '../values/ProductUserName'
 import { ProductUserPicture } from '../values/ProductUserPicture'
@@ -37,8 +38,12 @@ import { ProductView3D } from '../widgets/ProductView3D'
 import LeftIcon from '/src/images/comment.png'
 import RightIcon from '/src/images/part.png'
 
+export { buildIssueStageContextActions, IssueDetailToolbar } from './ProductIssueCommentContent'
+export type { BuildIssueStageContextActionsOptions, IssueDetailToolbarProps } from './ProductIssueCommentContent'
+
 export const ProductIssueCommentView = () => {
     const { push } = useAsyncHistory()
+    const history = useHistory()
     const { contextUser } = useContext(UserContext)
     const { contextVersion, setContextVersion } = useContext(VersionContext)
     const { hash, search } = useDisplayLocation()
@@ -62,6 +67,26 @@ export const ProductIssueCommentView = () => {
     const [loadedVersion, setLoadedVersion] = useState<VersionRead | undefined>(undefined)
     const [partReferenceDragMode, setPartReferenceDragMode] = useState(false)
     const [contextComment, setContextComment] = useState<CommentRead>()
+    const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
+    const [deleting, setDeleting] = useState(false)
+    const [deleteError, setDeleteError] = useState<string>()
+    const [toggleAction, setToggleAction] = useState<'close' | 'reopen'>()
+    const [toggling, setToggling] = useState(false)
+    const [toggleError, setToggleError] = useState<string>()
+
+    const mountedRef = useRef(true)
+    useEffect(() => () => {
+        mountedRef.current = false
+    }, [])
+
+    useEffect(() => {
+        setDeleteConfirmOpen(false)
+        setDeleting(false)
+        setDeleteError(undefined)
+        setToggleAction(undefined)
+        setToggling(false)
+        setToggleError(undefined)
+    }, [productId, issueId])
 
     const activeVersion = useMemo(() => {
         if (contextVersion) {
@@ -158,79 +183,99 @@ export const ProductIssueCommentView = () => {
         { text: 'Model view', image: RightIcon, hash: '#model' }
     ]
 
-    const stageContextActions: ToolbarDropdownItem[] = [
-        contextUser ? (
-            canEdit ? {
-                key: 'edit-issue',
-                label: 'Edit issue',
-                icon: <EditIcon size={16}/>,
-                onSelect: () => openModal(`/products/${productId}/issues/${issueId}/settings`)
-            } : {
-                key: 'edit-issue',
-                label: 'Edit issue (requires role)',
-                icon: <EditIcon size={16}/>,
-                disabled: true,
-                title: 'Requires project member role'
-            }
-        ) : {
-            key: 'edit-issue',
-            label: 'Edit issue (requires login)',
-            icon: <EditIcon size={16}/>,
-            to: '/auth/email'
-        },
-        backMilestoneScope ? {
-            key: 'all-issues',
-            label: 'Milestone issues',
-            icon: <IssueIcon size={16}/>,
-            to: `/products/${productId}/issues?scope=${encodeURIComponent(backMilestoneScope)}`
-        } : {
-            key: 'all-issues',
-            label: 'All issues',
-            icon: <IssueIcon size={16}/>,
-            to: `/products/${productId}/issues`
+    const issuesListPath = `/products/${productId}/issues`
+    const editIssueModalPath = `/products/${productId}/issues/${issueId}/settings`
+    const issueBusy = deleting || toggling
+
+    async function handleConfirmDelete() {
+        if (!issue || deleting) {
+            return
         }
-    ]
+        setDeleting(true)
+        setDeleteError(undefined)
+        try {
+            await IssueClient.deleteIssue(productId, issue.issueId)
+            if (mountedRef.current) {
+                setDeleteConfirmOpen(false)
+                setDeleting(false)
+                history.replace(issuesListPath)
+            }
+        } catch (error) {
+            if (mountedRef.current) {
+                setDeleteError(error instanceof Error ? error.message : 'Failed to delete issue.')
+                setDeleting(false)
+            }
+        }
+    }
+
+    async function handleConfirmToggle() {
+        if (!issue || !toggleAction || toggling) {
+            return
+        }
+        setToggling(true)
+        setToggleError(undefined)
+        try {
+            await CommentClient.addComment(productId, issue.issueId, {
+                action: toggleAction,
+                text: ''
+            })
+            if (mountedRef.current) {
+                setToggleAction(undefined)
+            }
+        } catch (error) {
+            if (mountedRef.current) {
+                setToggleError(error instanceof Error ? error.message : 'Failed to update issue status.')
+            }
+        } finally {
+            if (mountedRef.current) {
+                setToggling(false)
+            }
+        }
+    }
+
+    const stageContextActions = buildIssueStageContextActions({
+        productId,
+        issue,
+        hasUser: Boolean(contextUser),
+        canEdit,
+        busy: issueBusy,
+        backMilestoneScope,
+        onEditIssue: () => openModal(editIssueModalPath),
+        onRequestToggle: action => {
+            setToggleError(undefined)
+            setToggleAction(action)
+        },
+        onRequestDelete: () => {
+            setDeleteError(undefined)
+            setDeleteConfirmOpen(true)
+        }
+    })
 
     return (
         ((issueId == 'new' || issue) && product) ? (
-            (issue && issue.deleted) ? (
-                <Redirect to='/' />
+            product.deleted ? (
+                <Redirect to='/'/>
+            ) : (issue && issue.deleted) ? (
+                <Redirect to={issuesListPath}/>
             ) : (
                 <CommentContext.Provider value={{ contextComment, setContextComment }}>
                     <main className={`view product-issue-comment sidebar ${!hash ? 'hidden' : 'visible'}`}>
                         <div>
-                            <Toolbar label='Issue toolbar'>
-                                {contextUser ? (
-                                    canEdit ? (
-                                        <ToolbarButton
-                                            variant='subtle'
-                                            icon={<EditIcon size={16}/>}
-                                            to={modalLink(`/products/${productId}/issues/${issueId}/settings`)}
-                                            label={<><strong>Edit</strong> issue</>}
-                                        />
-                                    ) : (
-                                        <ToolbarButton
-                                            variant='subtle'
-                                            icon={<EditIcon size={16}/>}
-                                            disabled={true}
-                                            title='Requires project member role'
-                                            label={<><strong>Edit</strong> issue</>}
-                                        >
-                                            <span className='badge'>requires role</span>
-                                        </ToolbarButton>
-                                    )
-                                ) : (
-                                    <ToolbarButton
-                                        variant='subtle'
-                                        icon={<EditIcon size={16}/>}
-                                        to='/auth/email'
-                                        title='Sign in to edit this issue'
-                                        label={<><strong>Edit</strong> issue</>}
-                                    >
-                                        <span className='badge'>requires login</span>
-                                    </ToolbarButton>
-                                )}
-                            </Toolbar>
+                            <IssueDetailToolbar
+                                issue={issue}
+                                hasUser={Boolean(contextUser)}
+                                canEdit={canEdit}
+                                editTo={modalLink(editIssueModalPath)}
+                                busy={issueBusy}
+                                onRequestToggle={action => {
+                                    setToggleError(undefined)
+                                    setToggleAction(action)
+                                }}
+                                onRequestDelete={() => {
+                                    setDeleteError(undefined)
+                                    setDeleteConfirmOpen(true)
+                                }}
+                            />
                             <div className='header'>
                                 <h1>
                                     <span className='number'>{issue.number}</span> {issue.label}
@@ -305,6 +350,46 @@ export const ProductIssueCommentView = () => {
                         </div>
                     </main>
                     <ProductFooter items={items}/>
+                    <ConfirmDialog
+                        open={deleteConfirmOpen}
+                        onClose={() => {
+                            if (!deleting) {
+                                setDeleteConfirmOpen(false)
+                                setDeleteError(undefined)
+                            }
+                        }}
+                        onClearError={() => setDeleteError(undefined)}
+                        onConfirm={handleConfirmDelete}
+                        title='Delete issue?'
+                        subtitle={issue ? `#${issue.number} · ${issue.label}` : undefined}
+                        message='This issue and its comments will be deleted. This action cannot be undone.'
+                        confirmLabel={deleting ? 'Deleting...' : 'Delete'}
+                        tone='danger'
+                        busy={deleting}
+                        errorMessage={deleteError}
+                    />
+                    <ConfirmDialog
+                        open={Boolean(toggleAction)}
+                        onClose={() => {
+                            if (!toggling) {
+                                setToggleAction(undefined)
+                                setToggleError(undefined)
+                            }
+                        }}
+                        onClearError={() => setToggleError(undefined)}
+                        onConfirm={handleConfirmToggle}
+                        title={toggleAction === 'close' ? 'Close issue?' : 'Re-open issue?'}
+                        subtitle={issue ? `#${issue.number} · ${issue.label}` : undefined}
+                        message={toggleAction === 'close'
+                            ? 'Close this issue without adding a comment?'
+                            : 'Re-open this issue without adding a comment?'}
+                        confirmLabel={toggling
+                            ? 'Updating...'
+                            : (toggleAction === 'close' ? 'Close issue' : 'Re-open issue')}
+                        tone='primary'
+                        busy={toggling}
+                        errorMessage={toggleError}
+                    />
                 </CommentContext.Provider>
             )
         ) : (

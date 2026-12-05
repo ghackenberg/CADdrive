@@ -7,7 +7,7 @@ import * as React from 'react'
 import * as ReactDOMServer from 'react-dom/server'
 import { StaticRouter } from 'react-router-dom'
 
-import { UserRead, VersionRead } from 'productboard-common'
+import { IssueRead, UserRead, VersionRead } from 'productboard-common'
 
 import { EditIcon, IssueIcon, MilestoneIcon, PlusIcon } from '../src/scripts/components/icons/EditorIcons'
 import {
@@ -21,6 +21,7 @@ import {
     ToolbarSpacer
 } from '../src/scripts/components/toolbar/Toolbar'
 import { ProductView } from '../src/scripts/components/views/Product'
+import { buildIssueStageContextActions, IssueDetailToolbar } from '../src/scripts/components/views/ProductIssueCommentContent'
 import { ProductVersionPane } from '../src/scripts/components/views/ProductVersionContent'
 import { BurndownChartWidget } from '../src/scripts/components/widgets/BurndownChart'
 import {
@@ -532,7 +533,7 @@ test('Overview top toolbars: ProductView, ProductVersionPane, CSS sticky/badge r
     const overviewViews = [
         { file: 'ProductIssue.tsx', label: 'Issues toolbar', keepHeader: false },
         { file: 'ProductMember.tsx', label: 'Members toolbar', keepHeader: false },
-        { file: 'ProductIssueComment.tsx', label: 'Issue toolbar', keepHeader: true }
+        { file: 'ProductIssueCommentContent.tsx', label: 'Issue toolbar', keepHeader: true }
     ]
     for (const view of overviewViews) {
         const src = resolveFrontendSrcFile('scripts', 'components', 'views', view.file)
@@ -544,4 +545,166 @@ test('Overview top toolbars: ProductView, ProductVersionPane, CSS sticky/badge r
             assert.equal(src.includes("<div className='header'>"), false, `Unexpected empty header wrapper in ${view.file}`)
         }
     }
+    const issueCommentViewSrc = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductIssueComment.tsx')
+    assert.ok(issueCommentViewSrc.includes('<IssueDetailToolbar'), 'Expected <IssueDetailToolbar> in ProductIssueComment.tsx')
+    assert.ok(issueCommentViewSrc.includes("<div className='header'>"), 'Expected header wrapper in ProductIssueComment.tsx')
+    assert.equal(issueCommentViewSrc.includes('NavLink'), false, 'Unexpected legacy NavLink in ProductIssueComment.tsx')
+    assert.equal(issueCommentViewSrc.includes("className='button"), false, 'Unexpected legacy button link in ProductIssueComment.tsx')
+})
+
+function makeIssue(overrides: Partial<IssueRead> = {}): IssueRead {
+    return {
+        userId: 'user-1',
+        productId: 'prod-1',
+        issueId: 'issue-7',
+        created: 1700000000000,
+        updated: 1700000000000,
+        deleted: 0,
+        number: 7,
+        label: 'Steering gear clearance',
+        milestoneId: '',
+        state: 'open',
+        assignedUserIds: [],
+        commentCount: 2,
+        ...overrides
+    }
+}
+
+test('IssueDetailToolbar and buildIssueStageContextActions expose Close/Re-open, Edit, and Delete issue actions by role and state', () => {
+    const openIssue = makeIssue({ state: 'open' })
+    const closedIssue = makeIssue({ state: 'closed' })
+
+    const openHtml = renderWithRouter(
+        React.createElement(IssueDetailToolbar, {
+            issue: openIssue,
+            hasUser: true,
+            canEdit: true,
+            editTo: '/products/prod-1/issues/issue-7/settings'
+        })
+    )
+    assert.ok(openHtml.includes('role="toolbar" aria-label="Issue toolbar"'))
+    assert.ok(openHtml.includes('aria-label="Close issue #7"'))
+    assert.ok(openHtml.includes('<strong>Close</strong> issue'))
+    assert.equal(openHtml.includes('Re-open'), false)
+    assert.ok(openHtml.includes('aria-label="Edit issue #7"'))
+    assert.ok(openHtml.includes('href="/products/prod-1/issues/issue-7/settings"'))
+    assert.ok(openHtml.includes('<div class="app-toolbar-spacer" aria-hidden="true"></div>'))
+    assert.ok(openHtml.includes('class="app-toolbar-btn danger"'))
+    assert.ok(openHtml.includes('aria-label="Delete issue #7"'))
+    assert.ok(openHtml.includes('<strong>Delete</strong> issue'))
+
+    const closedHtml = renderWithRouter(
+        React.createElement(IssueDetailToolbar, {
+            issue: closedIssue,
+            hasUser: true,
+            canEdit: true,
+            editTo: '/products/prod-1/issues/issue-7/settings'
+        })
+    )
+    assert.ok(closedHtml.includes('aria-label="Re-open issue #7"'))
+    assert.ok(closedHtml.includes('<strong>Re-open</strong> issue'))
+    assert.equal(closedHtml.includes('Close issue'), false)
+    assert.ok(closedHtml.includes('aria-label="Delete issue #7"'))
+
+    const busyHtml = renderWithRouter(
+        React.createElement(IssueDetailToolbar, {
+            issue: openIssue,
+            hasUser: true,
+            canEdit: true,
+            editTo: '/products/prod-1/issues/issue-7/settings',
+            busy: true
+        })
+    )
+    assert.ok(busyHtml.includes('disabled="" class="app-toolbar-btn subtle" title="Close issue"'))
+    assert.ok(busyHtml.includes('disabled="" class="app-toolbar-btn danger" title="Delete issue"'))
+
+    const roleGatedHtml = renderWithRouter(
+        React.createElement(IssueDetailToolbar, {
+            issue: openIssue,
+            hasUser: true,
+            canEdit: false,
+            editTo: '/products/prod-1/issues/issue-7/settings'
+        })
+    )
+    assert.ok(roleGatedHtml.includes('disabled="" class="app-toolbar-btn subtle" title="Requires project member role"'))
+    assert.ok(roleGatedHtml.includes('<span class="badge">requires role</span>'))
+    assert.equal(roleGatedHtml.includes('Close issue'), false)
+    assert.equal(roleGatedHtml.includes('Delete issue'), false)
+
+    const anonHtml = renderWithRouter(
+        React.createElement(IssueDetailToolbar, {
+            issue: openIssue,
+            hasUser: false,
+            canEdit: false,
+            editTo: '/products/prod-1/issues/issue-7/settings'
+        })
+    )
+    assert.ok(anonHtml.includes('href="/auth/email"'))
+    assert.ok(anonHtml.includes('<span class="badge">requires login</span>'))
+    assert.equal(anonHtml.includes('Close issue'), false)
+    assert.equal(anonHtml.includes('Delete issue'), false)
+
+    const events: string[] = []
+    const openContextActions = buildIssueStageContextActions({
+        productId: 'prod-1',
+        issue: openIssue,
+        hasUser: true,
+        canEdit: true,
+        backMilestoneScope: 'ms-2',
+        onEditIssue: () => events.push('edit'),
+        onRequestToggle: action => events.push(`toggle:${action}`),
+        onRequestDelete: () => events.push('delete')
+    })
+    assert.deepEqual(
+        openContextActions.map(item => item.key),
+        ['toggle-issue', 'edit-issue', 'delete-issue', 'issue-actions-sep', 'all-issues']
+    )
+    const openToggleItem = openContextActions[0]
+    const editItem = openContextActions[1]
+    const deleteItem = openContextActions[2]
+    const milestoneListItem = openContextActions[4]
+    assert.ok(openToggleItem.kind !== 'separator' && openToggleItem.label === 'Close issue')
+    assert.ok(editItem.kind !== 'separator' && editItem.label === 'Edit issue')
+    assert.ok(deleteItem.kind !== 'separator' && deleteItem.label === 'Delete issue' && deleteItem.tone === 'danger')
+    assert.ok(milestoneListItem.kind !== 'separator' && milestoneListItem.label === 'Milestone issues' && milestoneListItem.to === '/products/prod-1/issues?scope=ms-2')
+    openToggleItem.onSelect?.()
+    editItem.onSelect?.()
+    deleteItem.onSelect?.()
+    assert.deepEqual(events, ['toggle:close', 'edit', 'delete'])
+
+    const closedContextActions = buildIssueStageContextActions({
+        productId: 'prod-1',
+        issue: closedIssue,
+        hasUser: true,
+        canEdit: true,
+        onEditIssue: () => events.push('edit-2'),
+        onRequestToggle: action => events.push(`toggle:${action}`),
+        onRequestDelete: () => events.push('delete-2')
+    })
+    const closedToggleItem = closedContextActions[0]
+    const allIssuesItem = closedContextActions[4]
+    assert.ok(closedToggleItem.kind !== 'separator' && closedToggleItem.label === 'Re-open issue')
+    assert.ok(allIssuesItem.kind !== 'separator' && allIssuesItem.label === 'All issues' && allIssuesItem.to === '/products/prod-1/issues')
+    closedToggleItem.onSelect?.()
+    assert.equal(events[events.length - 1], 'toggle:reopen')
+
+    const roleGatedContextActions = buildIssueStageContextActions({
+        productId: 'prod-1',
+        issue: openIssue,
+        hasUser: true,
+        canEdit: false,
+        onEditIssue: () => {}
+    })
+    assert.deepEqual(roleGatedContextActions.map(item => item.key), ['edit-issue', 'issue-actions-sep', 'all-issues'])
+    assert.ok(roleGatedContextActions[0].kind !== 'separator' && roleGatedContextActions[0].disabled === true)
+
+    const anonContextActions = buildIssueStageContextActions({
+        productId: 'prod-1',
+        issue: openIssue,
+        hasUser: false,
+        canEdit: false,
+        onEditIssue: () => {}
+    })
+    assert.deepEqual(anonContextActions.map(item => item.key), ['edit-issue', 'issue-actions-sep', 'all-issues'])
+    assert.ok(anonContextActions[0].kind !== 'separator' && anonContextActions[0].to === '/auth/email')
 })

@@ -2,7 +2,7 @@ import * as React from 'react'
 import { useState, useContext } from 'react'
 import { Redirect, useHistory, useParams } from 'react-router'
 
-import { CommentClient, IssueClient, MilestoneClient } from 'productboard-client'
+import { MilestoneClient } from 'productboard-client'
 import { IssueRead, MilestoneRead } from 'productboard-common'
 
 import { LoadingView } from './Loading'
@@ -26,7 +26,7 @@ import { useIssuesComments, useUsersMap } from '../../hooks/map'
 import { useModalRoute } from '../../hooks/useModalRoute'
 import { useIssueStateFilter } from '../../hooks/useTableState'
 import { PartCount } from '../counts/Parts'
-import { CheckIcon, DeleteIcon, EditIcon, MilestoneIcon, PlusIcon, RotateIcon } from '../icons/EditorIcons'
+import { DeleteIcon, EditIcon, MilestoneIcon, PlusIcon } from '../icons/EditorIcons'
 import { ConfirmDialog } from '../modal/ConfirmDialog'
 import { LegalFooter } from '../snippets/LegalFooter'
 import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
@@ -117,14 +117,6 @@ export const ProductIssueView = () => {
 
     // STATES
 
-    const [deleteTarget, setDeleteTarget] = useState<IssueRead>()
-    const [deleting, setDeleting] = useState(false)
-    const [deleteError, setDeleteError] = useState<string>()
-
-    const [toggleTarget, setToggleTarget] = useState<{ issue: IssueRead; action: 'close' | 'reopen' }>()
-    const [toggling, setToggling] = useState(false)
-    const [toggleError, setToggleError] = useState<string>()
-
     const [deleteMilestoneTarget, setDeleteMilestoneTarget] = useState<MilestoneRead>()
     const [deletingMilestone, setDeletingMilestone] = useState(false)
     const [deleteMilestoneError, setDeleteMilestoneError] = useState<string>()
@@ -183,53 +175,6 @@ export const ProductIssueView = () => {
 
     function getIssueCommentsPath(issue: IssueRead): string {
         return `/products/${productId}/issues/${issue.issueId}/comments`
-    }
-
-    async function handleConfirmDelete() {
-        if (!deleteTarget || deleting) {
-            return
-        }
-        setDeleting(true)
-        setDeleteError(undefined)
-        try {
-            await IssueClient.deleteIssue(productId, deleteTarget.issueId)
-            if (mountedRef.current) {
-                setDeleteTarget(undefined)
-            }
-        } catch (error) {
-            if (mountedRef.current) {
-                setDeleteError(error instanceof Error ? error.message : 'Failed to delete issue.')
-            }
-        } finally {
-            if (mountedRef.current) {
-                setDeleting(false)
-            }
-        }
-    }
-
-    async function handleConfirmToggle() {
-        if (!toggleTarget || toggling) {
-            return
-        }
-        setToggling(true)
-        setToggleError(undefined)
-        try {
-            await CommentClient.addComment(productId, toggleTarget.issue.issueId, {
-                action: toggleTarget.action,
-                text: ''
-            })
-            if (mountedRef.current) {
-                setToggleTarget(undefined)
-            }
-        } catch (error) {
-            if (mountedRef.current) {
-                setToggleError(error instanceof Error ? error.message : 'Failed to update issue status.')
-            }
-        } finally {
-            if (mountedRef.current) {
-                setToggling(false)
-            }
-        }
     }
 
     async function handleConfirmDeleteMilestone() {
@@ -354,74 +299,6 @@ export const ProductIssueView = () => {
                 <span className='badge'>
                     <PartCount productId={productId} issueId={issue.issueId}/>
                 </span>
-            )
-        },
-        {
-            id: 'actions',
-            label: '🛠️',
-            class: 'center',
-            dataType: 'none',
-            sortable: false,
-            filterable: false,
-            content: issue => (
-                canEdit ? (
-                    <div className='table-row-actions'>
-                        {issue.state == 'open' ? (
-                            <button
-                                type='button'
-                                className='table-row-action-btn'
-                                title='Close issue'
-                                aria-label={`Close issue #${issue.number}`}
-                                onClick={event => {
-                                    event.stopPropagation()
-                                    setToggleError(undefined)
-                                    setToggleTarget({ issue, action: 'close' })
-                                }}
-                            >
-                                <CheckIcon size={16}/>
-                            </button>
-                        ) : (
-                            <button
-                                type='button'
-                                className='table-row-action-btn'
-                                title='Re-open issue'
-                                aria-label={`Re-open issue #${issue.number}`}
-                                onClick={event => {
-                                    event.stopPropagation()
-                                    setToggleError(undefined)
-                                    setToggleTarget({ issue, action: 'reopen' })
-                                }}
-                            >
-                                <RotateIcon size={16}/>
-                            </button>
-                        )}
-                        <button
-                            type='button'
-                            className='table-row-action-btn'
-                            title='Edit issue'
-                            aria-label={`Edit issue #${issue.number}`}
-                            onClick={event => {
-                                event.stopPropagation()
-                                openModal(`/products/${productId}/issues/${issue.issueId}/settings`)
-                            }}
-                        >
-                            <EditIcon size={16}/>
-                        </button>
-                        <button
-                            type='button'
-                            className='table-row-action-btn is-danger'
-                            title='Delete issue'
-                            aria-label={`Delete issue #${issue.number}`}
-                            onClick={event => {
-                                event.stopPropagation()
-                                setDeleteError(undefined)
-                                setDeleteTarget(issue)
-                            }}
-                        >
-                            <DeleteIcon size={16}/>
-                        </button>
-                    </div>
-                ) : null
             )
         }
     ]
@@ -664,44 +541,6 @@ export const ProductIssueView = () => {
                         </div>
                     </main>
                     <ProductFooter items={footerItems}/>
-                    <ConfirmDialog
-                        open={Boolean(deleteTarget)}
-                        onClose={() => {
-                            if (!deleting) {
-                                setDeleteTarget(undefined)
-                                setDeleteError(undefined)
-                            }
-                        }}
-                        onConfirm={handleConfirmDelete}
-                        title='Delete issue?'
-                        subtitle={deleteTarget ? `#${deleteTarget.number} · ${deleteTarget.label}` : undefined}
-                        message='This issue and its comments will be deleted. This action cannot be undone.'
-                        confirmLabel={deleting ? 'Deleting...' : 'Delete'}
-                        tone='danger'
-                        busy={deleting}
-                        errorMessage={deleteError}
-                    />
-                    <ConfirmDialog
-                        open={Boolean(toggleTarget)}
-                        onClose={() => {
-                            if (!toggling) {
-                                setToggleTarget(undefined)
-                                setToggleError(undefined)
-                            }
-                        }}
-                        onConfirm={handleConfirmToggle}
-                        title={toggleTarget?.action === 'close' ? 'Close issue?' : 'Re-open issue?'}
-                        subtitle={toggleTarget ? `#${toggleTarget.issue.number} · ${toggleTarget.issue.label}` : undefined}
-                        message={toggleTarget?.action === 'close'
-                            ? 'Close this issue without adding a comment?'
-                            : 'Re-open this issue without adding a comment?'}
-                        confirmLabel={toggling
-                            ? 'Updating...'
-                            : (toggleTarget?.action === 'close' ? 'Close issue' : 'Re-open issue')}
-                        tone='primary'
-                        busy={toggling}
-                        errorMessage={toggleError}
-                    />
                     <ConfirmDialog
                         open={Boolean(deleteMilestoneTarget)}
                         onClose={() => {

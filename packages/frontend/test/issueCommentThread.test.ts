@@ -609,12 +609,25 @@ test('IssueThreadWorkspace SSR: date pills, collapsed/expanded composer, reply b
 })
 
 test('ProductIssueComment & IssueThread.css satisfy view and styling contracts', () => {
+    const toolbarContentSrc = resolveFrontendFile('src', 'scripts', 'components', 'views', 'ProductIssueCommentContent.tsx')
+    assert.ok(toolbarContentSrc.includes("<Toolbar label='Issue toolbar'>"), 'ProductIssueCommentContent.tsx keeps Issue toolbar')
+    assert.ok(toolbarContentSrc.includes('<ToolbarButton'), 'ProductIssueCommentContent.tsx uses ToolbarButton')
+    assert.ok(toolbarContentSrc.includes('<ToolbarSpacer/>'), 'ProductIssueCommentContent.tsx places spacer before Delete issue')
+
     for (const viewFile of [
         'ProductIssueComment.tsx'
     ]) {
         const src = resolveFrontendFile('src', 'scripts', 'components', 'views', viewFile)
-        assert.ok(src.includes("label='Issue toolbar'"), `${viewFile} keeps Issue toolbar`)
-        assert.ok(src.includes('<ToolbarButton'), `${viewFile} uses ToolbarButton`)
+        assert.ok(src.includes('<IssueDetailToolbar'), `${viewFile} renders IssueDetailToolbar`)
+        assert.ok(src.includes('buildIssueStageContextActions('), `${viewFile} builds stage context actions`)
+        assert.ok(src.includes('<ConfirmDialog'), `${viewFile} renders ConfirmDialog for issue actions`)
+        assert.ok(src.includes("title='Delete issue?'"), `${viewFile} includes Delete issue confirm dialog`)
+        assert.ok(src.includes('IssueClient.deleteIssue('), `${viewFile} calls IssueClient.deleteIssue`)
+        assert.ok(src.includes('CommentClient.addComment('), `${viewFile} calls CommentClient.addComment for close/reopen`)
+        assert.ok(src.includes('history.replace(issuesListPath)'), `${viewFile} redirects to issues list after deleting issue`)
+        assert.ok(src.includes('product.deleted ? (') && src.includes('<Redirect to={issuesListPath}/>'), `${viewFile} redirects deleted issue to issues list and deleted product to root`)
+        assert.ok(src.includes('onClearError={() => setDeleteError(undefined)}'), `${viewFile} wires delete ConfirmDialog onClearError`)
+        assert.ok(src.includes('onClearError={() => setToggleError(undefined)}'), `${viewFile} wires toggle ConfirmDialog onClearError`)
         assert.ok(src.includes("<div className='header'>"), `${viewFile} preserves header`)
         assert.ok(src.includes('<IssueThreadWorkspace'), `${viewFile} renders IssueThreadWorkspace`)
         assert.ok(src.includes('<ProductView3D'), `${viewFile} renders ProductView3D`)

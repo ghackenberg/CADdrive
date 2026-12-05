@@ -15,6 +15,7 @@ import {
     Vec3Tuple
 } from '../../functions/modelTreeDiff'
 import { ChevronDownIcon, ChevronRightIcon } from '../icons/EditorIcons'
+import { SignatureTabs } from '../tabs/SignatureTabs'
 import { formatVersionTag } from '../views/ProductVersionContent'
 
 import BoneIcon from '/src/images/types/Bone.png'
@@ -291,24 +292,21 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
             </div>
 
             <div className='model-tree-diff-toolbar'>
-                <div className='model-tree-diff-filter-group' role='group' aria-label='Filter model tree diff nodes'>
-                    <button
-                        type='button'
-                        className={`model-tree-diff-tool-btn${filterMode === 'all' ? ' active' : ''}`}
-                        aria-pressed={filterMode === 'all'}
-                        onClick={() => setFilterMode('all')}
-                    >
-                        All
-                    </button>
-                    <button
-                        type='button'
-                        className={`model-tree-diff-tool-btn${filterMode === 'diff' ? ' active' : ''}`}
-                        aria-pressed={filterMode === 'diff'}
-                        onClick={() => setFilterMode('diff')}
-                    >
-                        Changes only
-                    </button>
-                </div>
+                <SignatureTabs
+                    mode='filter'
+                    variant='segmented'
+                    size='sm'
+                    overflow='stretch'
+                    ariaLabel='Filter model tree diff nodes'
+                    idPrefix='model-tree-diff-filter'
+                    className='model-tree-diff-filter-group'
+                    items={[
+                        { id: 'all', label: 'All' },
+                        { id: 'diff', label: 'Changes only' }
+                    ]}
+                    activeId={filterMode}
+                    onChange={id => setFilterMode(id as TreeDiffFilterMode)}
+                />
 
                 <div className='model-tree-diff-expand-group'>
                     <button

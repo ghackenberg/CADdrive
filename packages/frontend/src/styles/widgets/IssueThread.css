@@ -754,30 +754,7 @@ div.widget.issue_thread.issue-thread-workspace {
 
 .composer-drop-mode-switch,
 .wysiwyg-part-mode-switch {
-    display: inline-flex;
-    align-items: center;
-    border: 1px solid var(--border-control);
-    border-radius: var(--radius-pill);
-    overflow: hidden;
-    background-color: var(--surface-card);
-}
-
-.composer-mode-pill,
-.wysiwyg-mode-pill {
-    border: none;
-    background: transparent;
-    padding: 0 var(--space-sm);
-    height: 1.5rem;
-    font-size: var(--font-size-xs);
-    font-weight: 600;
-    color: var(--ink-secondary);
-    cursor: pointer;
-}
-
-.composer-mode-pill.is-active,
-.wysiwyg-mode-pill.is-active {
-    background-color: var(--accent-focus);
-    color: var(--ink-inverse);
+    flex: 0 0 auto;
 }
 
 .composer-attachments-list {

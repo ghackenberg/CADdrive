@@ -2866,38 +2866,6 @@ main.view.product-version-editor .fem-color-mode-active {
     color: var(--accent-info-ink);
 }
 
-main.view.product-version-editor .fem-color-mode-group {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--space-sm);
-}
-
-main.view.product-version-editor .fem-color-mode-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    padding: var(--space-sm) var(--space-lg);
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border-control);
-    background: var(--surface-card);
-    color: var(--ink-label);
-    font-size: var(--font-size-xs);
-    font-weight: 600;
-    cursor: pointer;
-    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
-}
-
-main.view.product-version-editor .fem-color-mode-btn:hover {
-    background: var(--surface-hover);
-    border-color: var(--border-control-hover);
-}
-
-main.view.product-version-editor .fem-color-mode-btn.active {
-    background: var(--accent-focus);
-    border-color: var(--accent-info-ink);
-    color: var(--surface-card);
-}
-
 main.view.product-version-editor .fem-color-legend {
     display: flex;
     flex-direction: column;
@@ -3883,7 +3851,6 @@ main.view.product-version-editor .fem-comments-submit-btn {
 
     main.view.product-version-editor .fem-gravity-segment,
     main.view.product-version-editor .fem-choice-card,
-    main.view.product-version-editor .fem-color-mode-btn,
     main.view.product-version-editor .fem-pin-selected-btn,
     main.view.product-version-editor .fem-picker-toggle,
     main.view.product-version-editor .fem-part-chip,

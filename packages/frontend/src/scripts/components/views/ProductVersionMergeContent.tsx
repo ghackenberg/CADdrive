@@ -711,7 +711,7 @@ export const ProductVersionMergeContent: React.FC<ProductVersionMergeContentProp
                         <SignatureTabs
                             idPrefix='merge-stage'
                             mode='tabs'
-                            variant='pill'
+                            variant='segmented'
                             size='sm'
                             overflow='scroll'
                             ariaLabel='Combine progress'
@@ -977,7 +977,7 @@ export const ProductVersionMergeContent: React.FC<ProductVersionMergeContentProp
                 <SignatureTabs
                     idPrefix='merge-ref'
                     mode='tabs'
-                    variant='pill'
+                    variant='segmented'
                     size='sm'
                     overflow='scroll'
                     ariaLabel='Compare result against'
@@ -985,7 +985,6 @@ export const ProductVersionMergeContent: React.FC<ProductVersionMergeContentProp
                     activeId={activeReferenceKey}
                     onChange={id => onReferenceKeyChange?.(id as MergeReferenceKey)}
                     className='merge-reference-picker'
-                    tabClassName='merge-chip'
                     activeTabClassName='active'
                 />
             )}

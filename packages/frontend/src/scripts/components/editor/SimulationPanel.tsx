@@ -449,22 +449,21 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
                                     {FEM_COLOR_MODES.find(mode => mode.id === colorMode)?.label ?? 'Traffic Light'}
                                 </span>
                             </div>
-                            <div className='fem-color-mode-group' role='group' aria-label='Choose color mode'>
-                                {FEM_COLOR_MODES.map(mode => {
-                                    const active = colorMode === mode.id
-                                    return (
-                                        <button
-                                            key={mode.id}
-                                            type='button'
-                                            className={`fem-color-mode-btn ${active ? 'active' : ''}`}
-                                            aria-pressed={active}
-                                            onClick={() => setColorMode(mode.id)}
-                                        >
-                                            {mode.label}
-                                        </button>
-                                    )
-                                })}
-                            </div>
+                            <SignatureTabs
+                                mode='filter'
+                                variant='segmented'
+                                size='sm'
+                                overflow='stretch'
+                                ariaLabel='Choose color mode'
+                                idPrefix='fem-color-mode'
+                                className='fem-color-mode-group'
+                                items={FEM_COLOR_MODES.map(mode => ({
+                                    id: mode.id,
+                                    label: mode.label
+                                }))}
+                                activeId={colorMode}
+                                onChange={id => setColorMode(id as typeof colorMode)}
+                            />
                             <div className='fem-color-legend' aria-live='polite'>
                                 {colorMode === 'displacement' && (
                                     <>

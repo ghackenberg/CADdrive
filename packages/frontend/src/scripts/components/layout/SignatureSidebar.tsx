@@ -7,7 +7,13 @@ import {
     CloseIcon,
     SearchIcon
 } from '../icons/EditorIcons'
-import { SignatureTabItem, SignatureTabs, SignatureTabsOverflow } from '../tabs/SignatureTabs'
+import {
+    SignatureTabItem,
+    SignatureTabs,
+    SignatureTabsOverflow,
+    SignatureTabsSize,
+    SignatureTabsVariant
+} from '../tabs/SignatureTabs'
 
 export type SignatureSidebarSide = 'left' | 'right'
 export type SignatureSidebarMode = 'docked' | 'floating' | 'sheet'
@@ -43,6 +49,8 @@ export interface SignatureSidebarProps {
     onTabChange?: (tabId: string) => void
     tabsAriaLabel?: string
     tabsIdPrefix?: string
+    tabsVariant?: SignatureTabsVariant
+    tabsSize?: SignatureTabsSize
     tabsOverflow?: SignatureTabsOverflow
     tabsClassName?: string
     tabClassName?: string
@@ -82,6 +90,8 @@ export const SignatureSidebar: React.FC<SignatureSidebarProps> = ({
     onTabChange,
     tabsAriaLabel = 'Panel tabs',
     tabsIdPrefix,
+    tabsVariant = 'segmented',
+    tabsSize = 'sm',
     tabsOverflow = 'scroll',
     tabsClassName,
     tabClassName,
@@ -125,7 +135,8 @@ export const SignatureSidebar: React.FC<SignatureSidebarProps> = ({
         return (
             <SignatureTabs
                 mode='tabs'
-                variant='underline'
+                variant={tabsVariant}
+                size={tabsSize}
                 overflow={tabsOverflow}
                 ariaLabel={tabsAriaLabel}
                 idPrefix={tabsIdPrefix}

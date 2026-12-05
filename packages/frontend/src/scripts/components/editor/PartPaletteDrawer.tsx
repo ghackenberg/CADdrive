@@ -465,7 +465,7 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
 
             <SignatureTabs
                 mode='filter'
-                variant='pill'
+                variant='segmented'
                 size='sm'
                 overflow='scroll'
                 ariaLabel='Brick categories'

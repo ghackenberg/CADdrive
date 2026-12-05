@@ -181,6 +181,32 @@ test('SignatureSidebar and BorderLayout: support anti-stacking header, subcompon
     assert.ok(tabsOnlyHtml.includes('sig-sidebar-header--tabs-only'))
     assert.ok(tabsOnlyHtml.includes('sig-sidebar-close-btn'))
     assert.ok(tabsOnlyHtml.includes('sig-sidebar-body is-fixed'))
+    assert.ok(tabsOnlyHtml.includes('sig-tabs--segmented'))
+    assert.ok(tabsOnlyHtml.includes('sig-tabs--size-sm'))
+
+    const underlineTabsHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(
+            SignatureSidebar,
+            {
+                side: 'left',
+                mode: 'docked',
+                ariaLabel: 'Underline sidebar',
+                tabs: [
+                    { id: 'a', label: 'A' },
+                    { id: 'b', label: 'B' }
+                ],
+                activeTab: 'a',
+                tabsAriaLabel: 'Underline tabs',
+                tabsIdPrefix: 'sb-underline',
+                tabsVariant: 'underline',
+                tabsSize: 'md'
+            },
+            React.createElement('div', null, 'Body')
+        )
+    )
+    assert.ok(underlineTabsHtml.includes('sig-tabs--underline'))
+    assert.ok(underlineTabsHtml.includes('sig-tabs--size-md'))
+    assert.equal(underlineTabsHtml.includes('sig-tabs--segmented'), false)
 
     const titledHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(
@@ -256,7 +282,11 @@ test('SignatureSidebar and BorderLayout: support anti-stacking header, subcompon
     const tabsCss = resolveFrontendSrcFile('styles', 'components', 'signature-tabs.css')
     const sidebarCss = resolveFrontendSrcFile('styles', 'components', 'signature-sidebar.css')
     assert.match(tabsCss, /max-width:\s*1023px[^@]*\.sig-tab\s*\{[^}]*min-height:\s*44px;\s*\n\s*min-width:\s*44px;/s)
+    assert.ok(tabsCss.includes('.sig-tabs--segmented.sig-tabs--overflow-scroll .sig-tab'))
+    assert.ok(tabsCss.includes('.sig-tabs--segmented .sig-tab:hover:not(:disabled):not(.is-disabled):not(.is-active):not(.is-done)'))
+    assert.ok(tabsCss.includes('.sig-tabs--segmented .sig-tab.is-done:not(.is-active)'))
     assert.ok(sidebarCss.includes('overflow: visible;'))
+    assert.match(sidebarCss, /\.sig-sidebar-tabs-bar\s*\{[^}]*padding:\s*var\(--space-sm\);/s)
 })
 
 test('ProductFooter renders bottom-bar SignatureTabs with real hash hrefs, active state, and deep-link replace semantics', () => {
@@ -323,7 +353,16 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.ok(partPaletteSrc.includes('<SignatureSidebar'))
     assert.ok(partPaletteSrc.includes('<SignatureSidebarSearch'))
     assert.ok(partPaletteSrc.includes('<SignatureTabs'))
+    assert.ok(partPaletteSrc.includes("variant='segmented'"))
+    assert.equal(partPaletteSrc.includes("variant='pill'"), false)
     assert.ok(partPaletteSrc.includes('<SignatureSidebarEmpty'))
+
+    const simHistorySrc = resolveFrontendSrcFile('scripts', 'components', 'editor', 'SimulationHistoryList.tsx')
+    assert.ok(simHistorySrc.includes('<SignatureTabs'))
+    assert.ok(simHistorySrc.includes("idPrefix='fem-history-filter'"))
+    assert.ok(simHistorySrc.includes("variant='segmented'"))
+    assert.ok(simHistorySrc.includes("overflow='scroll'"))
+    assert.equal(simHistorySrc.includes("variant='pill'"), false)
 
     const uvrEditorSrc = resolveFrontendSrcFile('scripts', 'components', 'uvr', 'UvrEditorPanel.tsx')
     assert.ok(uvrEditorSrc.includes('<SignatureTabs'))
@@ -340,12 +379,16 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.ok(simulationSrc.includes("label: 'Simulations'"))
     assert.ok(simulationSrc.includes('Run Strength Test'))
     assert.ok(simulationSrc.includes("className='fem-gravity-segmented'"))
+    assert.ok(simulationSrc.includes("idPrefix='fem-color-mode'"))
+    assert.ok(simulationSrc.includes("className='fem-color-mode-group'"))
+    assert.equal(simulationSrc.includes('fem-color-mode-btn'), false)
     assert.ok(simulationSrc.includes("role='group'"))
     assert.ok(simulationSrc.includes("aria-label='Gravity pull strength'"))
     assert.ok(simulationSrc.includes("aria-label='Top push weight'"))
     assert.equal(simulationSrc.includes('Will it hold?'), false)
 
     const editorCssSrc = resolveFrontendSrcFile('styles', 'views', 'ProductVersionEditor.css')
+    assert.equal(editorCssSrc.includes('.fem-color-mode-btn'), false)
     assert.ok(editorCssSrc.includes('main.view.product-version-editor .fem-gravity-segmented'))
     assert.ok(editorCssSrc.includes('background: var(--surface-muted);'))
     assert.ok(editorCssSrc.includes('border-top: 3px solid var(--accent-warning);'))
@@ -361,9 +404,17 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     const mergeContentSrc = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionMergeContent.tsx')
     assert.ok(mergeContentSrc.includes('<SignatureSidebar'))
     assert.ok(mergeContentSrc.includes('<SignatureTabs'))
+    assert.ok(mergeContentSrc.includes("idPrefix='merge-stage'"))
+    assert.ok(mergeContentSrc.includes("idPrefix='merge-ref'"))
+    assert.ok(mergeContentSrc.includes("variant='segmented'"))
+    assert.equal(mergeContentSrc.includes("variant='pill'"), false)
+    assert.equal(mergeContentSrc.includes("tabClassName='merge-chip'"), false)
     assert.ok(mergeContentSrc.includes('<SignatureTabPanel'))
     assert.ok(mergeContentSrc.includes('<SignatureSidebarSearch'))
     assert.ok(mergeContentSrc.includes('<SignatureSidebarEmpty'))
+
+    const mergeCssSrc = resolveFrontendSrcFile('styles', 'views', 'ProductVersionMerge.css')
+    assert.ok(mergeCssSrc.includes('.merge-chip:not(.sig-tab)'))
 
     const mergeCardsSrc = resolveFrontendSrcFile('scripts', 'components', 'merge', 'MergeCards.tsx')
     assert.ok(mergeCardsSrc.includes('aria-pressed={isFocused}'))
@@ -459,4 +510,33 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.ok(mainCss.includes('var(--surface-subtle)'))
     assert.ok(mainCss.includes('var(--ink-primary)'))
     assert.ok(mainCss.includes('var(--border-default)'))
+
+    // Unified segmented tabs across ModelTreeDiff, IssueThreadWorkspace, and WysiwygCommentEditor
+    const modelTreeDiffSrc = resolveFrontendSrcFile('scripts', 'components', 'widgets', 'ModelTreeDiff.tsx')
+    assert.ok(modelTreeDiffSrc.includes('<SignatureTabs'))
+    assert.ok(modelTreeDiffSrc.includes("idPrefix='model-tree-diff-filter'"))
+    assert.ok(modelTreeDiffSrc.includes("variant='segmented'"))
+    assert.ok(modelTreeDiffSrc.includes("className='model-tree-diff-filter-group'"))
+    const compareCssSrc = resolveFrontendSrcFile('styles', 'views', 'ProductVersionCompare.css')
+    assert.equal(compareCssSrc.includes('.model-tree-diff-filter-group'), false)
+
+    const issueThreadSrc = resolveFrontendSrcFile('scripts', 'components', 'widgets', 'IssueThreadWorkspace.tsx')
+    assert.ok(issueThreadSrc.includes('<SignatureTabs'))
+    assert.ok(issueThreadSrc.includes("idPrefix='composer-drop-mode'"))
+    assert.ok(issueThreadSrc.includes("variant='segmented'"))
+    assert.ok(issueThreadSrc.includes("className='composer-drop-mode-switch'"))
+    assert.equal(issueThreadSrc.includes('composer-mode-pill'), false)
+
+    const wysiwygSrc = resolveFrontendSrcFile('scripts', 'components', 'widgets', 'WysiwygCommentEditor.tsx')
+    assert.ok(wysiwygSrc.includes('<SignatureTabs'))
+    assert.ok(wysiwygSrc.includes("idPrefix='wysiwyg-part-mode'"))
+    assert.ok(wysiwygSrc.includes("variant='segmented'"))
+    assert.ok(wysiwygSrc.includes("className='wysiwyg-part-mode-switch'"))
+    assert.equal(wysiwygSrc.includes('wysiwyg-mode-pill'), false)
+
+    const issueThreadCss = resolveFrontendSrcFile('styles', 'widgets', 'IssueThread.css')
+    assert.equal(issueThreadCss.includes('.composer-mode-pill'), false)
+    assert.equal(issueThreadCss.includes('.wysiwyg-mode-pill'), false)
+    assert.ok(issueThreadCss.includes('.composer-drop-mode-switch'))
+    assert.ok(issueThreadCss.includes('.wysiwyg-part-mode-switch'))
 })

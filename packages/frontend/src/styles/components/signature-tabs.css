@@ -212,12 +212,27 @@
     color: var(--ink-secondary);
 }
 
+.sig-tabs--segmented.sig-tabs--overflow-scroll .sig-tab {
+    flex: 1 0 auto;
+}
+
+.sig-tabs--segmented .sig-tab:hover:not(:disabled):not(.is-disabled):not(.is-active):not(.is-done) {
+    background-color: var(--surface-card);
+    color: var(--ink-strong);
+}
+
 .sig-tabs--segmented .sig-tab.is-active {
     background-color: var(--surface-card);
     border-color: var(--border-control);
     color: var(--accent-info-ink);
     font-weight: 600;
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+.sig-tabs--segmented .sig-tab.is-done:not(.is-active) {
+    background-color: var(--accent-primary-tint);
+    border-color: var(--accent-primary);
+    color: var(--accent-primary-hover);
 }
 
 .sig-tabs--segmented .sig-tab--tone-focus.is-active {

@@ -219,7 +219,7 @@
 
 .sig-sidebar-tabs-bar {
     flex: 0 0 auto;
-    padding: 0 var(--space-sm);
+    padding: var(--space-sm);
     background-color: var(--surface-subtle);
     border-bottom: 1px solid var(--border-subtle);
     overflow: visible;

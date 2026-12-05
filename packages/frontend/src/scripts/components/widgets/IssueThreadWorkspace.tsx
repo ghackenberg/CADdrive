@@ -36,6 +36,7 @@ import {
     SendIcon
 } from '../icons/EditorIcons'
 import { NoticeDialog } from '../modal/NoticeDialog'
+import { SignatureTabs } from '../tabs/SignatureTabs'
 
 export interface IssueThreadWorkspaceHandle {
     handleObject3DClick: (version: VersionRead, object: Object3D) => void
@@ -870,24 +871,21 @@ export const IssueThreadWorkspace = React.forwardRef<IssueThreadWorkspaceHandle,
                                     <span className='composer-tray-hint'>
                                         Drop 3D parts or files here
                                     </span>
-                                    <div className='composer-drop-mode-switch' role='group' aria-label='Drop mode toggle'>
-                                        <button
-                                            type='button'
-                                            className={`composer-mode-pill ${dropDefaultMode === 'inline' ? 'is-active' : ''}`}
-                                            aria-pressed={dropDefaultMode === 'inline'}
-                                            onClick={() => setDropDefaultMode('inline')}
-                                        >
-                                            Inline
-                                        </button>
-                                        <button
-                                            type='button'
-                                            className={`composer-mode-pill ${dropDefaultMode === 'attachment' ? 'is-active' : ''}`}
-                                            aria-pressed={dropDefaultMode === 'attachment'}
-                                            onClick={() => setDropDefaultMode('attachment')}
-                                        >
-                                            Attach
-                                        </button>
-                                    </div>
+                                    <SignatureTabs
+                                        mode='filter'
+                                        variant='segmented'
+                                        size='sm'
+                                        overflow='stretch'
+                                        ariaLabel='Drop mode toggle'
+                                        idPrefix='composer-drop-mode'
+                                        className='composer-drop-mode-switch'
+                                        items={[
+                                            { id: 'inline', label: 'Inline' },
+                                            { id: 'attachment', label: 'Attach' }
+                                        ]}
+                                        activeId={dropDefaultMode}
+                                        onChange={id => setDropDefaultMode(id as 'attachment' | 'inline')}
+                                    />
                                 </div>
 
                                 {composerPartAttachments.length > 0 || composerFileAttachments.length > 0 ? (

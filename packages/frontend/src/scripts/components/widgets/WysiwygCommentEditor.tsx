@@ -31,6 +31,7 @@ import {
     QuoteIcon,
     SearchIcon
 } from '../icons/EditorIcons'
+import { SignatureTabs } from '../tabs/SignatureTabs'
 
 export interface WysiwygCommentEditorHandle {
     insertPartBadge: (part: Part, atPoint?: { x: number; y: number }) => void
@@ -917,22 +918,21 @@ export const WysiwygCommentEditor = React.forwardRef<WysiwygCommentEditorHandle,
                                     autoFocus
                                 />
                             </div>
-                            <div className='wysiwyg-part-mode-switch' role='group' aria-label='Part reference insertion mode'>
-                                <button
-                                    type='button'
-                                    className={`wysiwyg-mode-pill ${partInsertMode === 'inline' ? 'is-active' : ''}`}
-                                    onClick={() => setPartInsertMode('inline')}
-                                >
-                                    Inline Badge
-                                </button>
-                                <button
-                                    type='button'
-                                    className={`wysiwyg-mode-pill ${partInsertMode === 'attachment' ? 'is-active' : ''}`}
-                                    onClick={() => setPartInsertMode('attachment')}
-                                >
-                                    Attachment
-                                </button>
-                            </div>
+                            <SignatureTabs
+                                mode='filter'
+                                variant='segmented'
+                                size='sm'
+                                overflow='stretch'
+                                ariaLabel='Part reference insertion mode'
+                                idPrefix='wysiwyg-part-mode'
+                                className='wysiwyg-part-mode-switch'
+                                items={[
+                                    { id: 'inline', label: 'Inline Badge' },
+                                    { id: 'attachment', label: 'Attachment' }
+                                ]}
+                                activeId={partInsertMode}
+                                onChange={id => setPartInsertMode(id as 'inline' | 'attachment')}
+                            />
                             <button
                                 type='button'
                                 className='wysiwyg-popover-close'

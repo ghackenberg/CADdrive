@@ -114,9 +114,9 @@ export const SimulationHistoryList: React.FC<SimulationHistoryListProps> = ({
         <div className='fem-history-view'>
             <SignatureTabs
                 mode='filter'
-                variant='pill'
+                variant='segmented'
                 size='sm'
-                overflow='wrap'
+                overflow='scroll'
                 ariaLabel='Filter saved simulations'
                 idPrefix='fem-history-filter'
                 className='fem-history-filters'

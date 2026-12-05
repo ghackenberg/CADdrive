@@ -613,6 +613,7 @@ test('EditorToolbar: renders shared Toolbar, Save status, Undo/Redo, extraAction
     assert.ok(standaloneHtml.includes('✓ Auto-saved'))
     assert.ok(standaloneHtml.includes('aria-label="Undo"'))
     assert.ok(standaloneHtml.includes('disabled="" class="app-toolbar-btn" title="Redo next operation (Ctrl+Y)" aria-label="Redo"'))
+    assert.ok(standaloneHtml.includes('class="app-toolbar-spacer"'))
     assert.ok(standaloneHtml.includes('class="app-toolbar-group editor-extra-actions"'))
     assert.ok(standaloneHtml.includes('class="extra-sim-btn">Simulate</button>'))
     assert.equal(standaloneHtml.includes('Leave editor'), false)
@@ -632,6 +633,8 @@ test('EditorToolbar: renders shared Toolbar, Save status, Undo/Redo, extraAction
     assert.equal(embeddedHtml.includes('role="toolbar"'), false)
     assert.equal(embeddedHtml.includes('editor-autosave-pill'), false)
     assert.equal(embeddedHtml.includes('editor-count-badge'), false)
+    assert.equal(embeddedHtml.includes('app-toolbar-spacer'), false)
+    assert.equal(embeddedHtml.includes('editor-extra-actions'), false)
 })
 
 test('EditorBottomToolbar: renders shared Toolbar with Steps, Grid/Camera controls, Placement pill, Bricks & BorderLayout embedding', () => {
@@ -720,6 +723,8 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     const historyDrawerTsx = resolveFrontendSrcFile('scripts', 'components', 'editor', 'HistoryTreeDrawer.tsx')
     const paletteDrawerTsx = resolveFrontendSrcFile('scripts', 'components', 'editor', 'PartPaletteDrawer.tsx')
     const editorTsx = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionEditor.tsx')
+    const editorUvrTsx = resolveFrontendSrcFile('scripts', 'components', 'uvr', 'ProductVersionEditorWithUvr.tsx')
+    const simulationPanelTsx = resolveFrontendSrcFile('scripts', 'components', 'editor', 'SimulationPanel.tsx')
     const compareContentTsx = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionCompareContent.tsx')
     const mergeTsx = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionMerge.tsx')
 
@@ -747,12 +752,30 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     assert.ok(paletteDrawerTsx.includes('if (!isOpen && !embeddedInSheet && !docked)'))
     assert.ok(paletteDrawerTsx.includes("${docked ? 'docked' : ''}"))
 
-    // Editor & Merge migrated to BorderLayout and cleaned up legacy HUD/rail/sheet/footer
+    // Editor & Merge migrated to BorderLayout, moved top toolbar into AppHeader portal, and cleaned up legacy HUD/rail/sheet/footer
     assert.ok(editorTsx.includes('<BorderLayout'))
     assert.ok(editorTsx.includes('useCompactLayout()'))
     assert.ok(editorTsx.includes('rightPassthrough={isDraggingNewPart}'))
     assert.equal(editorTsx.includes('editor-bottom-sheet'), false)
     assert.equal(editorTsx.includes('editor-landscape-rail'), false)
+    assert.equal(editorTsx.includes('topBar='), false)
+    assert.equal(editorTsx.includes('topClassName='), false)
+    assert.equal(editorTsx.includes('topAriaLabel='), false)
+    assert.equal(editorTsx.includes('onClose={handleAbort}'), false)
+    assert.equal(editorTsx.includes('handleAbort'), false)
+    assert.equal(editorTsx.includes('closeTitle='), false)
+    assert.equal(editorTsx.includes('closeAriaLabel='), false)
+    assert.ok(editorTsx.includes('createPortal'))
+    assert.ok(editorTsx.includes('useOptionalHeaderWorkbench'))
+    assert.ok(editorTsx.includes('editor-header-toolbar'))
+
+    assert.equal(editorUvrTsx.includes('extraToolbarActions'), false)
+    assert.equal(editorUvrTsx.includes('uvr-toolbar-switch'), false)
+    assert.equal(editorUvrTsx.includes('Show All'), false)
+
+    assert.equal(simulationPanelTsx.includes('extraToolbarActions'), false)
+    assert.equal(simulationPanelTsx.includes('fem-toolbar-btn'), false)
+    assert.equal(simulationPanelTsx.includes('fem-toolbar-dot'), false)
 
     const mergeContentTsx = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionMergeContent.tsx')
     assert.ok(mergeTsx.includes('<ProductVersionMergeContent'))
@@ -816,8 +839,13 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     assert.equal(compareCss.includes('.compare-toolbar-vs'), false)
     assert.equal(compareCss.includes('.compare-toolbar-actions'), false)
     assert.ok(editorCss.includes('.editor-drawer.docked'))
+    assert.ok(editorCss.includes('header.app-header .editor-header-toolbar'))
     assert.equal(editorCss.includes('.editor-bottom-sheet'), false)
     assert.equal(editorCss.includes('.editor-landscape-rail'), false)
+    assert.equal(editorCss.includes('.uvr-toolbar-switch'), false)
+    assert.equal(editorCss.includes('.fem-toolbar-dot'), false)
+    assert.equal(editorCss.includes('.fem-toolbar-btn'), false)
+    assert.equal(editorCss.includes('.editor-toolbar'), false)
     assert.ok(mergeCss.includes('.merge-left-panel'))
     assert.ok(mergeCss.includes('.merge-bottom-stepper'))
     assert.ok(mergeCss.includes('.merge-viewport'))

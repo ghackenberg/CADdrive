@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { useContext } from 'react'
-import { unstable_batchedUpdates } from 'react-dom'
+import { createPortal, unstable_batchedUpdates } from 'react-dom'
 import { useLocation, useParams } from 'react-router'
 import { NavLink } from 'react-router-dom'
 
@@ -42,6 +42,7 @@ import {
 } from 'productboard-ldraw'
 
 import { LoadingView } from './Loading'
+import { useOptionalHeaderWorkbench } from '../../contexts/HeaderWorkbench'
 import { UserContext } from '../../contexts/User'
 import { VersionContext } from '../../contexts/Version'
 import { COLOR_S, COLOR_X, COLOR_Y, COLOR_Z, createScene, disposeReplayGroup, serializeCustomLDrawGroup } from '../../functions/editor'
@@ -2666,16 +2667,48 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         void goBack()
     }, [goBack, productId, push])
 
-    const handleAbort = React.useCallback(() => {
+    const workbench = useOptionalHeaderWorkbench()
+    const setHasCenterContent = workbench?.setHasCenterContent
+    const registerLeaveGuard = workbench?.registerLeaveGuard
+    const centerSlotEl = workbench?.centerSlotEl ?? null
+    const pendingLeaveProceedRef = React.useRef<(() => void) | null>(null)
+    const leaveGuardRef = React.useRef<(proceed: () => void) => void>(proceed => {
+        proceed()
+    })
+
+    leaveGuardRef.current = (proceed: () => void) => {
         if (!isReadOnly && totalPendingCount > 0) {
+            pendingLeaveProceedRef.current = proceed
             setConfirmLeaveOpen(true)
             return
         }
-        navigateAway()
-    }, [isReadOnly, navigateAway, totalPendingCount])
+        pendingLeaveProceedRef.current = null
+        proceed()
+    }
+
+    React.useEffect(() => {
+        setHasCenterContent?.(isAllowedModel)
+        return () => {
+            setHasCenterContent?.(false)
+        }
+    }, [setHasCenterContent, isAllowedModel])
+
+    React.useEffect(() => {
+        registerLeaveGuard?.(proceed => leaveGuardRef.current(proceed))
+        return () => {
+            registerLeaveGuard?.(null)
+            pendingLeaveProceedRef.current = null
+        }
+    }, [registerLeaveGuard])
 
     const handleConfirmLeave = React.useCallback(() => {
         setConfirmLeaveOpen(false)
+        const proceed = pendingLeaveProceedRef.current
+        pendingLeaveProceedRef.current = null
+        if (proceed) {
+            proceed()
+            return
+        }
         navigateAway()
     }, [navigateAway])
 
@@ -2687,9 +2720,10 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     const selectedLabel = selection.part?.name ? getPlainPartLabel(selection.part.name) : undefined
     const displayLevel = Math.abs(gridHeight) < 1e-6 ? 0 : Math.round(gridHeight * 100) / 100
 
-    const topBar = (
+    const headerToolbar = (
         <EditorToolbar
             embedded={true}
+            className='editor-header-toolbar'
             canUndo={canUndo}
             canRedo={canRedo}
             canSave={!isReadOnly}
@@ -2794,7 +2828,10 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             />
             <ConfirmDialog
                 open={confirmLeaveOpen}
-                onClose={() => setConfirmLeaveOpen(false)}
+                onClose={() => {
+                    pendingLeaveProceedRef.current = null
+                    setConfirmLeaveOpen(false)
+                }}
                 onConfirm={handleConfirmLeave}
                 tone='danger'
                 title='Leave 3D editor?'
@@ -2802,21 +2839,18 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                 confirmLabel='Leave anyway'
                 cancelLabel='Stay'
             />
+            {centerSlotEl ? createPortal(headerToolbar, centerSlotEl) : null}
         </>
     )
 
     return (
         <BorderLayout
             className='product-version-editor'
-            topClassName='editor-toolbar'
             bottomClassName='editor-bottom-bar'
-            topAriaLabel='Model editor toolbar'
             bottomAriaLabel='Model editor bottom toolbar'
             leftAriaLabel='Steps and model parts sidebar'
             rightAriaLabel='Bricks palette sidebar'
             centerAriaLabel='3D model editor viewport'
-            closeTitle='Leave editor'
-            closeAriaLabel='Leave editor'
             isCompact={isCompactLayout}
             leftOpen={isHistoryOpen}
             rightOpen={isPaletteOpen}
@@ -2825,9 +2859,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                 setIsHistoryOpen(false)
                 setIsPaletteOpen(false)
             }}
-            onClose={handleAbort}
             onKeyDown={onKeyDown}
-            topBar={topBar}
             leftSidebar={leftSidebar}
             rightSidebar={rightSidebar}
             bottomBar={bottomBar}
@@ -2982,12 +3014,7 @@ const ProductVersionEditorWithDefaultFem: React.FC<ProductVersionEditorProps> = 
         const femBundle = buildFemEditorSlotBundle(bridge, femSimulation)
         return {
             extraHistoryTabs: femBundle.extraHistoryTabs,
-            extraToolbarActions: (
-                <>
-                    {femBundle.extraToolbarActions}
-                    {extraToolbarActions}
-                </>
-            ),
+            extraToolbarActions,
             extraSelectionActions: (femBundle.extraSelectionActions || extraSelectionActions) ? (
                 <>
                     {femBundle.extraSelectionActions}

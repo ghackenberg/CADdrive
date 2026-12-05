@@ -239,10 +239,7 @@ export function useNavigationStack() {
     const { pathname, search, hash } = useDisplayLocation()
     const { go, replace } = useAsyncHistory()
 
-    async function navigate(event: React.MouseEvent<HTMLAnchorElement>) {
-        event.preventDefault()
-        const fallbackSearch = search || (typeof window !== 'undefined' ? window.location?.search : '')
-        const nextTarget = resolveNavigationTarget(event.currentTarget, fallbackSearch)
+    async function navigateTo(nextTarget: string) {
         const products6 = PRODUCTS_6.exec(pathname)
         if (products6) {
             if (products6[5] != 'new' && products6[6] == 'settings') {
@@ -258,5 +255,12 @@ export function useNavigationStack() {
         await replace(nextTarget)
     }
 
-    return { navigate }
+    async function navigate(event: React.MouseEvent<HTMLAnchorElement>) {
+        event.preventDefault()
+        const fallbackSearch = search || (typeof window !== 'undefined' ? window.location?.search : '')
+        const nextTarget = resolveNavigationTarget(event.currentTarget, fallbackSearch)
+        await navigateTo(nextTarget)
+    }
+
+    return { navigate, navigateTo }
 }

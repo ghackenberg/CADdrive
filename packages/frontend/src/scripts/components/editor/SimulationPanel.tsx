@@ -594,7 +594,6 @@ export function buildFemEditorSlotBundle(
     bridge: EditorSlotBridge,
     simulation: UseFemSimulationResult
 ): EditorSlotBundle {
-    const isOpen = bridge.activeInspectorTab === FEM_SIMULATION_TAB_ID
     const statusLevel = simulation.status === 'done' && simulation.feedback
         ? simulation.feedback.level
         : undefined
@@ -620,23 +619,6 @@ export function buildFemEditorSlotBundle(
                 )
             }
         ],
-        extraToolbarActions: (
-            <ToolbarButton
-                label='Will it hold?'
-                icon={<StabilityTestIcon/>}
-                active={isOpen}
-                activeTone='compare'
-                pressed={isOpen}
-                className='fem-toolbar-btn'
-                title='Will it hold? Run strength test'
-                ariaLabel='Will it hold?'
-                onClick={() => bridge.toggleInspectorTab(FEM_SIMULATION_TAB_ID)}
-            >
-                {statusLevel && (
-                    <span className={`fem-toolbar-dot level-${statusLevel}`} aria-hidden='true'/>
-                )}
-            </ToolbarButton>
-        ),
         extraSelectionActions: selectedIds.length > 0 ? (
             <ToolbarButton
                 label={isSelectionPinned ? 'Pinned ✓' : 'Pin Brick'}

@@ -4,13 +4,6 @@ main.view.product-version-editor {
 
 /* Toolbar */
 
-main.view.product-version-editor .editor-toolbar {
-    position: relative;
-    z-index: 28;
-    background: rgba(255, 255, 255, 0.98);
-    border-bottom: 1px solid #d7dce2;
-}
-
 main.view.product-version-editor .editor-icon-btn {
     display: inline-flex;
     align-items: center;
@@ -35,7 +28,8 @@ main.view.product-version-editor .editor-icon-btn svg.editor-icon {
 }
 
 main.view.product-version-editor .editor-count-badge,
-main.view.product-version-editor .editor-tab-badge {
+main.view.product-version-editor .editor-tab-badge,
+header.app-header .editor-header-toolbar .editor-count-badge {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -90,7 +84,8 @@ main.view.product-version-editor .editor-pill-close {
     padding: 0;
 }
 
-main.view.product-version-editor .editor-autosave-pill {
+main.view.product-version-editor .editor-autosave-pill,
+header.app-header .editor-header-toolbar .editor-autosave-pill {
     display: inline-flex;
     align-items: center;
     padding: var(--space-sm) var(--space-sm);
@@ -103,20 +98,23 @@ main.view.product-version-editor .editor-autosave-pill {
     white-space: nowrap;
 }
 
-main.view.product-version-editor .editor-autosave-pill.status-saving {
+main.view.product-version-editor .editor-autosave-pill.status-saving,
+header.app-header .editor-header-toolbar .editor-autosave-pill.status-saving {
     background: #eff6ff;
     border-color: #bfdbfe;
     color: #1d4ed8;
 }
 
-main.view.product-version-editor .editor-autosave-pill.status-restored {
+main.view.product-version-editor .editor-autosave-pill.status-restored,
+header.app-header .editor-header-toolbar .editor-autosave-pill.status-restored {
     background: #eef2ff;
     border-color: #c7d2fe;
     color: #3730a3;
 }
 
 main.view.product-version-editor .editor-bottom-toolbar .app-toolbar-group,
-main.view.product-version-editor .editor-top-toolbar .app-toolbar-group {
+main.view.product-version-editor .editor-top-toolbar .app-toolbar-group,
+header.app-header .editor-header-toolbar .app-toolbar-group {
     max-width: 100%;
 }
 
@@ -1124,10 +1122,6 @@ main.view.product-version-editor .editor-empty-hint {
 }
 
 @media screen and (max-width: 639px) {
-    main.view.product-version-editor .editor-toolbar .app-toolbar-btn:has(> svg.editor-icon) .app-toolbar-btn-label {
-        display: none;
-    }
-
     main.view.product-version-editor .editor-stage-status-pill {
         top: var(--space-sm);
         font-size: var(--font-size-xs);
@@ -1181,17 +1175,6 @@ main.view.product-version-editor .editor-extra-tab-panel {
     display: flex;
     flex-direction: column;
     overflow: hidden;
-}
-
-main.view.product-version-editor .uvr-toolbar-switch > svg.editor-icon {
-    width: 1rem;
-    height: 1rem;
-    color: var(--accent-info-ink);
-    flex: 0 0 auto;
-}
-
-main.view.product-version-editor .uvr-toolbar-switch > .app-toolbar-select {
-    max-width: 12rem;
 }
 
 main.view.product-version-editor .uvr-selection-tier {
@@ -1768,10 +1751,6 @@ main.view.product-version-editor .uvr-global-info code {
 
 /* Playful Kid-Friendly FEM Stability Simulation Panel */
 
-main.view.product-version-editor .fem-toolbar-btn {
-    position: relative;
-}
-
 main.view.product-version-editor .fem-panel .button.fill.blue {
     background-color: #2563eb;
     background-image: none;
@@ -1832,26 +1811,6 @@ main.view.product-version-editor .fem-panel .button.fill.gray {
     background-image: none;
     border-color: #334155;
     color: #ffffff;
-}
-
-main.view.product-version-editor .fem-toolbar-dot {
-    width: 0.55rem;
-    height: 0.55rem;
-    border-radius: var(--radius-pill);
-    flex: 0 0 auto;
-    border: 1.5px solid #ffffff;
-}
-
-main.view.product-version-editor .fem-toolbar-dot.level-green {
-    background: #22c55e;
-}
-
-main.view.product-version-editor .fem-toolbar-dot.level-yellow {
-    background: #facc15;
-}
-
-main.view.product-version-editor .fem-toolbar-dot.level-red {
-    background: #ef4444;
 }
 
 main.view.product-version-editor .fem-panel {

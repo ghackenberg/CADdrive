@@ -122,7 +122,7 @@ export const AppNavDrawer: React.FC<AppNavDrawerProps> = ({
                                 exact={true}
                                 className='app-nav-drawer-item'
                                 activeClassName='active'
-                                onClick={onClose}
+                                onClick={handleLinkClick}
                             >
                                 <PartIcon size={16} className='app-nav-drawer-icon'/>
                                 <span>Products</span>
@@ -135,7 +135,7 @@ export const AppNavDrawer: React.FC<AppNavDrawerProps> = ({
                                     exact={true}
                                     className='app-nav-drawer-item'
                                     activeClassName='active'
-                                    onClick={onClose}
+                                    onClick={handleLinkClick}
                                 >
                                     <MembersIcon size={16} className='app-nav-drawer-icon'/>
                                     <span>Users</span>
@@ -251,7 +251,7 @@ export const AppNavDrawer: React.FC<AppNavDrawerProps> = ({
                                 <NavLink
                                     to='/auth/email'
                                     className='app-nav-drawer-item'
-                                    onClick={onClose}
+                                    onClick={handleLinkClick}
                                 >
                                     <UserIcon size={16} className='app-nav-drawer-icon'/>
                                     <span>Sign in</span>

@@ -11,6 +11,7 @@ import { MissingView } from './views/Missing'
 import { AuthContext } from '../contexts/Auth'
 import { CommentContext } from '../contexts/Comment'
 import { DisplayLocationContext } from '../contexts/DisplayLocation'
+import { HeaderWorkbenchContext, useHeaderWorkbenchState } from '../contexts/HeaderWorkbench'
 import { IssueContext } from '../contexts/Issue'
 import { MemberContext } from '../contexts/Member'
 import { MilestoneContext } from '../contexts/Milestone'
@@ -54,6 +55,7 @@ const Root = () => {
     const [contextComment, setContextComment] = React.useState<CommentRead>()
     const [contextMilestone, setContextMilestone] = React.useState<MilestoneRead>()
     const [initialized, setInitialized] = React.useState(false)
+    const headerWorkbench = useHeaderWorkbenchState()
 
     // EFFECTS
 
@@ -132,30 +134,32 @@ const Root = () => {
                                 <CommentContext.Provider value={{ contextComment, setContextComment }}>
                                     <MilestoneContext.Provider value={{ contextMilestone, setContextMilestone }}>
                                         <DisplayLocationContext.Provider value={displayLocation}>
-                                            <AppHeader/>
-                                            {initialized ? (
-                                                <React.Suspense fallback={<LoadingView/>}>
-                                                    <Switch location={displayLocation}>
-                                                        <Route path="/auth" component={AuthRouter}/>
-                                                        <Route path="/users" component={UsersRouter}/>
-                                                        <Route path="/products" component={ProductsRouter}/>
-                                                        <Redirect
-                                                            path="/"
-                                                            exact
-                                                            to={{
-                                                                pathname: '/products',
-                                                                search: displayLocation.search,
-                                                                hash: displayLocation.hash
-                                                            }}
-                                                            push={false}
-                                                        />
-                                                        <Route component={MissingView}/>
-                                                    </Switch>
-                                                </React.Suspense>
-                                            ) : (
-                                                <LoadingView/>
-                                            )}
-                                            {initialized && modalOpen && <ModalRouter/>}
+                                            <HeaderWorkbenchContext.Provider value={headerWorkbench}>
+                                                <AppHeader/>
+                                                {initialized ? (
+                                                    <React.Suspense fallback={<LoadingView/>}>
+                                                        <Switch location={displayLocation}>
+                                                            <Route path="/auth" component={AuthRouter}/>
+                                                            <Route path="/users" component={UsersRouter}/>
+                                                            <Route path="/products" component={ProductsRouter}/>
+                                                            <Redirect
+                                                                path="/"
+                                                                exact
+                                                                to={{
+                                                                    pathname: '/products',
+                                                                    search: displayLocation.search,
+                                                                    hash: displayLocation.hash
+                                                                }}
+                                                                push={false}
+                                                            />
+                                                            <Route component={MissingView}/>
+                                                        </Switch>
+                                                    </React.Suspense>
+                                                ) : (
+                                                    <LoadingView/>
+                                                )}
+                                                {initialized && modalOpen && <ModalRouter/>}
+                                            </HeaderWorkbenchContext.Provider>
                                         </DisplayLocationContext.Provider>
                                     </MilestoneContext.Provider>
                                 </CommentContext.Provider>

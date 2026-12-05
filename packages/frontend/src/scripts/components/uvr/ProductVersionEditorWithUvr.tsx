@@ -16,8 +16,8 @@ import { serializeCustomLDrawGroup } from '../../functions/editor'
 import { humanizeUvrIdentifier } from '../../functions/plainLabels'
 import { useFemSimulation } from '../../hooks/useFemSimulation'
 import { buildFemEditorSlotBundle } from '../editor/SimulationPanel'
-import { PartIcon, VariantsIcon } from '../icons/EditorIcons'
-import { ToolbarButton, ToolbarGroup, ToolbarSelect, ToolbarSeparator } from '../toolbar/Toolbar'
+import { VariantsIcon } from '../icons/EditorIcons'
+import { ToolbarButton } from '../toolbar/Toolbar'
 import { EditorSlotBridge, EditorSlotBundle, ProductVersionEditorView } from '../views/ProductVersionEditor'
 
 const EMPTY_DOC: CustomLDrawDocument = { version: 2, parts: [], submodels: [] }
@@ -166,9 +166,6 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             }
         ]
 
-        const isVariantsOpen = bridge.activeInspectorTab === 'variants'
-        const isSimOpen = bridge.activeInspectorTab === 'simulation'
-        const isBuildMode = !isVariantsOpen && !isSimOpen
         const activePreviewCfg = previewConfigId
             ? uvrModel.configurations.find(c => c.id === previewConfigId)
             : undefined
@@ -193,61 +190,6 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
                 )}
             </div>
         ) : undefined
-
-        const extraToolbarActions = (
-            <>
-                <ToolbarGroup label='Workspace modes' className='editor-mode-switcher'>
-                    <ToolbarButton
-                        label='Build'
-                        icon={<PartIcon/>}
-                        active={isBuildMode}
-                        activeTone='compare'
-                        pressed={isBuildMode}
-                        title='Build bricks in 3D'
-                        ariaLabel='Build'
-                        onClick={() => bridge.closeInspector()}
-                    />
-                    <ToolbarButton
-                        label='Variants'
-                        icon={<VariantsIcon/>}
-                        active={isVariantsOpen}
-                        activeTone='compare'
-                        pressed={isVariantsOpen}
-                        title='Mix & Match Variants'
-                        ariaLabel='Variants'
-                        onClick={() => bridge.toggleInspectorTab('variants')}
-                    />
-                    {femBundle.extraToolbarActions}
-                </ToolbarGroup>
-                {uvrModel.isUvrModel && (
-                    <>
-                        <ToolbarSeparator/>
-                        <ToolbarGroup label='Design variant preview' className='uvr-toolbar-switch'>
-                            <VariantsIcon/>
-                            <ToolbarSelect
-                                ariaLabel='Design variant preview'
-                                value={previewConfigId || ''}
-                                onChange={event => handlePreviewChange(event.currentTarget.value || null)}
-                            >
-                                <option value=''>Full Kit (All Parts)</option>
-                                {uvrModel.configurations.map(cfg => (
-                                    <option key={cfg.id} value={cfg.id}>
-                                        {humanizeUvrIdentifier(cfg.name)}
-                                    </option>
-                                ))}
-                            </ToolbarSelect>
-                            {previewConfigId && (
-                                <ToolbarButton
-                                    label='Show All'
-                                    variant='subtle'
-                                    onClick={() => handlePreviewChange(null)}
-                                />
-                            )}
-                        </ToolbarGroup>
-                    </>
-                )}
-            </>
-        )
 
         const tierInfo = findSelectionTierTag(bridge.selection.part)
         const uvrSelectionActions = tierInfo ? (
@@ -281,7 +223,6 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
                 ...extraHistoryTabs,
                 ...(femBundle.extraHistoryTabs || [])
             ],
-            extraToolbarActions,
             extraSelectionActions,
             highlightedPaths,
             stageStatusPill,

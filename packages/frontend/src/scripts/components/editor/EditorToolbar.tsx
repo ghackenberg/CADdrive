@@ -104,12 +104,13 @@ export const EditorToolbar: React.FC<EditorToolbarProps> = ({
             />
         </ToolbarGroup>
 
-        <ToolbarSpacer/>
-
         {extraActions && (
-            <ToolbarGroup label='Editor modes and tools' className='editor-extra-actions'>
-                {extraActions}
-            </ToolbarGroup>
+            <>
+                <ToolbarSpacer/>
+                <ToolbarGroup label='Editor modes and tools' className='editor-extra-actions'>
+                    {extraActions}
+                </ToolbarGroup>
+            </>
         )}
     </Toolbar>
 )

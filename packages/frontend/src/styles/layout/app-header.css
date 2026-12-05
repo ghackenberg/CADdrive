@@ -42,6 +42,46 @@ header.app-header.has-product-tabs {
     position: relative;
 }
 
+.app-header:not(.has-center-slot) .app-header-center {
+    display: none;
+}
+
+.app-header-center {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+}
+
+header.app-header.has-center-slot .app-header-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-sm);
+}
+
+header.app-header.has-center-slot .app-header-left {
+    grid-column: 1;
+    min-width: 0;
+}
+
+header.app-header.has-center-slot .app-header-center {
+    grid-column: 2;
+    justify-self: center;
+    max-width: 100%;
+}
+
+header.app-header.has-center-slot .app-header-right {
+    grid-column: 3;
+    justify-self: end;
+}
+
+header.app-header .editor-header-toolbar {
+    width: auto;
+    flex: 0 1 auto;
+    justify-content: center;
+}
+
 .app-header-leading-slot {
     display: inline-flex;
     align-items: center;
@@ -627,6 +667,38 @@ nav.product-nav-tabs {
     .product-nav-tabs-inner {
         padding: 0 var(--space-sm);
     }
+
+    header.app-header.has-center-slot .app-header-row {
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+            "left right"
+            "center center";
+        row-gap: var(--space-sm);
+    }
+
+    header.app-header.has-center-slot .app-header-left {
+        grid-area: left;
+        grid-column: auto;
+    }
+
+    header.app-header.has-center-slot .app-header-right {
+        grid-area: right;
+        grid-column: auto;
+    }
+
+    header.app-header.has-center-slot .app-header-center {
+        grid-area: center;
+        grid-column: auto;
+        width: 100%;
+        justify-content: center;
+        border-top: 1px solid var(--header-border);
+        padding-top: var(--space-sm);
+    }
+
+    header.app-header.has-center-slot .app-header-center .app-toolbar-btn {
+        min-width: 44px;
+        min-height: 44px;
+    }
 }
 
 /* Landscape Workbench Isolation */
@@ -634,6 +706,38 @@ nav.product-nav-tabs {
 @media screen and (max-height: 500px) and (orientation: landscape) {
     body:has(main.view.persistent-split) header.app-header,
     body:has(main.view.persistent-split) nav.product-nav-tabs {
+        display: none;
+    }
+
+    header.app-header.has-center-slot .app-header-row {
+        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+        grid-template-areas: none;
+        min-height: 2.75rem;
+        padding-top: var(--space-sm);
+        padding-bottom: var(--space-sm);
+    }
+
+    header.app-header.has-center-slot .app-header-left {
+        grid-area: auto;
+        grid-column: 1;
+    }
+
+    header.app-header.has-center-slot .app-header-center {
+        grid-area: auto;
+        grid-column: 2;
+        width: auto;
+        border-top: 0;
+        padding-top: 0;
+    }
+
+    header.app-header.has-center-slot .app-header-right {
+        grid-area: auto;
+        grid-column: 3;
+    }
+}
+
+@media screen and (max-width: 639px) and (max-height: 500px) and (orientation: landscape) {
+    header.app-header .editor-save-btn .app-toolbar-btn-label {
         display: none;
     }
 }

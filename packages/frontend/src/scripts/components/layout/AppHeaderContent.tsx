@@ -17,8 +17,12 @@ export interface AppHeaderContentProps {
     product?: ProductRead
     user: UserRead | null | undefined
     logo?: React.ReactNode
+    centerContent?: React.ReactNode
+    hasCenterSlot?: boolean
+    centerSlotRef?: React.Ref<HTMLDivElement>
     onBack?: () => void
     onNavigate?: (event: React.MouseEvent<HTMLAnchorElement>) => void
+    onBrandNavigate?: (event: React.MouseEvent<HTMLAnchorElement>) => void
     onSignOut?: () => Promise<void> | void
     renderAvatar?: (user: UserRead) => React.ReactNode
 }
@@ -29,8 +33,12 @@ export const AppHeaderContent: React.FC<AppHeaderContentProps> = ({
     product,
     user,
     logo,
+    centerContent,
+    hasCenterSlot = false,
+    centerSlotRef,
     onBack,
     onNavigate,
+    onBrandNavigate,
     onSignOut,
     renderAvatar
 }) => {
@@ -40,10 +48,12 @@ export const AppHeaderContent: React.FC<AppHeaderContentProps> = ({
     const authOrLegal = isAuthOrLegalRoute(pathname)
     const backTarget = getBackTarget(crumbs)
     const hasProductTabs = Boolean(matchProductId(pathname)) && !isFullscreenRoute(pathname)
+    const showCenterSlot = Boolean(centerContent || hasCenterSlot)
+    const renderCenterSlot = Boolean(centerContent || centerSlotRef)
 
     return (
         <>
-            <header className={`app-header ${hasProductTabs ? 'has-product-tabs' : ''}`.trim()}>
+            <header className={['app-header', hasProductTabs ? 'has-product-tabs' : '', showCenterSlot ? 'has-center-slot' : ''].filter(Boolean).join(' ')}>
                 <div className='app-header-row'>
                     <div className='app-header-left'>
                         <button
@@ -93,6 +103,7 @@ export const AppHeaderContent: React.FC<AppHeaderContentProps> = ({
                         <NavLink
                             to='/products'
                             replace={true}
+                            onClick={onBrandNavigate ?? onNavigate}
                             className='app-header-brand'
                             aria-label='CADdrive Products'
                         >
@@ -105,6 +116,12 @@ export const AppHeaderContent: React.FC<AppHeaderContentProps> = ({
                             onNavigate={onNavigate}
                         />
                     </div>
+
+                    {renderCenterSlot && (
+                        <div className='app-header-center' ref={centerSlotRef}>
+                            {centerContent}
+                        </div>
+                    )}
 
                     {!authOrLegal && (
                         <div className='app-header-right'>

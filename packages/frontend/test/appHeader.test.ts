@@ -416,3 +416,83 @@ test('AppHeaderLegal integrates compact copyright and legal links into gray topb
     assert.match(css, /@media screen and \(max-width:\s*767px\)[\s\S]*\.app-header-legal-inline\s*\{\s*display:\s*none;\s*\}/s)
     assert.match(css, /@media screen and \(max-width:\s*767px\)[\s\S]*\.app-header-legal-trigger\s*\{[^}]*display:\s*inline-flex;[^}]*width:\s*44px;[^}]*height:\s*44px;/s)
 })
+
+test('AppHeaderContent center slot, leave-guard wiring, and 3-column/mobile/landscape CSS contracts', () => {
+    const product = makeProduct()
+    const user = makeUser(true)
+    const editorPath = '/products/prod-1/versions/v1/editor'
+    const crumbs = buildBreadcrumbs(editorPath, {
+        productName: product.name,
+        productPublic: product.public,
+        versionTag: 'v0.2.0'
+    })
+
+    const defaultHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(StaticRouter, { location: editorPath },
+            React.createElement(AppHeaderContent, {
+                pathname: editorPath,
+                crumbs,
+                product,
+                user
+            })
+        )
+    )
+    assert.equal(defaultHtml.includes('has-center-slot'), false)
+    assert.equal(defaultHtml.includes('app-header-center'), false)
+
+    const centerHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(StaticRouter, { location: editorPath },
+            React.createElement(AppHeaderContent, {
+                pathname: editorPath,
+                crumbs,
+                product,
+                user,
+                hasCenterSlot: true,
+                centerContent: React.createElement('div', { className: 'editor-header-toolbar' }, 'Save Snapshot')
+            })
+        )
+    )
+    assert.ok(centerHtml.includes('<header class="app-header has-center-slot">'))
+    assert.ok(centerHtml.includes('<div class="app-header-center"><div class="editor-header-toolbar">Save Snapshot</div></div>'))
+
+    const portalTargetRef = React.createRef<HTMLDivElement>()
+    const portalSlotHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(StaticRouter, { location: editorPath },
+            React.createElement(AppHeaderContent, {
+                pathname: editorPath,
+                crumbs,
+                product,
+                user,
+                hasCenterSlot: true,
+                centerSlotRef: portalTargetRef,
+                onBrandNavigate: () => {}
+            })
+        )
+    )
+    assert.ok(portalSlotHtml.includes('<header class="app-header has-center-slot">'))
+    assert.ok(portalSlotHtml.includes('<div class="app-header-center"></div>'))
+    assert.ok(portalSlotHtml.includes('app-header-brand'))
+    assert.ok(portalSlotHtml.includes('aria-label="CADdrive Products"'))
+
+    const appHeaderContentSrc = resolveFrontendSrcFile('scripts', 'components', 'layout', 'AppHeaderContent.tsx')
+    assert.ok(appHeaderContentSrc.includes('onClick={onBrandNavigate ?? onNavigate}'))
+
+    const appHeaderSrc = resolveFrontendSrcFile('scripts', 'components', 'layout', 'AppHeader.tsx')
+    assert.ok(appHeaderSrc.includes('useOptionalHeaderWorkbench'))
+    assert.ok(appHeaderSrc.includes('workbench.requestLeave'))
+    assert.ok(appHeaderSrc.includes('hasCenterSlot={workbench?.hasCenterContent}'))
+    assert.ok(appHeaderSrc.includes('centerSlotRef={workbench?.setCenterSlotEl}'))
+    assert.ok(appHeaderSrc.includes('onBack={handleBack}'))
+    assert.ok(appHeaderSrc.includes('onNavigate={handleNavigate}'))
+
+    const navDrawerSrc = resolveFrontendSrcFile('scripts', 'components', 'layout', 'AppNavDrawer.tsx')
+    assert.ok(navDrawerSrc.includes('handleLinkClick'))
+
+    const css = resolveFrontendSrcFile('styles', 'layout', 'app-header.css')
+    assert.match(css, /\.app-header:not\(\.has-center-slot\) \.app-header-center\s*\{\s*display:\s*none;\s*\}/)
+    assert.match(css, /header\.app-header\.has-center-slot \.app-header-row\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto\s+minmax\(0,\s*1fr\);/s)
+    assert.match(css, /@media screen and \(max-width:\s*767px\)[\s\S]*header\.app-header\.has-center-slot \.app-header-row\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto;[^}]*grid-template-areas:\s*"left right"\s*"center center";/s)
+    assert.match(css, /@media screen and \(max-width:\s*767px\)[\s\S]*header\.app-header\.has-center-slot \.app-header-center \.app-toolbar-btn\s*\{[^}]*min-width:\s*44px;[^}]*min-height:\s*44px;/s)
+    assert.match(css, /@media screen and \(max-height:\s*500px\) and \(orientation:\s*landscape\)[\s\S]*header\.app-header\.has-center-slot \.app-header-row\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto\s+minmax\(0,\s*1fr\);[^}]*grid-template-areas:\s*none;/s)
+    assert.match(css, /@media screen and \(max-width:\s*639px\) and \(max-height:\s*500px\) and \(orientation:\s*landscape\)[\s\S]*header\.app-header \.editor-save-btn \.app-toolbar-btn-label\s*\{\s*display:\s*none;\s*\}/s)
+})

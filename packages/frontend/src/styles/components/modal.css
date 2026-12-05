@@ -936,6 +936,143 @@
     outline-offset: 2px;
 }
 
+/* Merge Target Selection Modal */
+
+.merge-modal-source-card {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-lg);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background-color: var(--surface-muted);
+    min-width: 0;
+}
+
+.merge-modal-target-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    max-height: 16rem;
+    overflow-y: auto;
+    padding: var(--space-sm);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background-color: var(--surface-subtle);
+}
+
+.merge-modal-target-option {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: var(--space-sm) var(--space-lg);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    background-color: var(--surface-card);
+    cursor: pointer;
+    min-width: 0;
+    transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+}
+
+.merge-modal-target-option:hover {
+    border-color: var(--border-control-hover);
+    background-color: var(--surface-hover);
+}
+
+.merge-modal-target-option:focus-within {
+    border-color: var(--accent-focus);
+    box-shadow: 0 0 0 3px var(--accent-focus-ring);
+}
+
+.merge-modal-target-option.is-selected {
+    border-color: var(--accent-primary);
+    background-color: var(--accent-primary-tint);
+}
+
+.merge-modal-target-radio {
+    flex: 0 0 auto;
+    margin: 0;
+    accent-color: var(--accent-primary);
+}
+
+.merge-modal-thumb,
+.merge-modal-thumb-fallback {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    flex: 0 0 auto;
+    border-radius: var(--radius-sm);
+    background-color: var(--border-subtle);
+    object-fit: contain;
+    color: var(--ink-secondary);
+}
+
+.merge-modal-card-body {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+}
+
+.merge-modal-target-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    min-width: 0;
+}
+
+.merge-modal-target-badge,
+.merge-modal-version-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    padding: 0 var(--space-sm);
+    height: 1.5rem;
+    line-height: 1;
+    border-radius: var(--radius-sm);
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+    color: #ffffff;
+    text-shadow: 0 1px 1px rgba(15, 23, 42, 0.28);
+    white-space: nowrap;
+}
+
+.merge-modal-target-relation {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 var(--space-sm);
+    height: 1.35rem;
+    border: 1px solid var(--accent-info-border);
+    border-radius: var(--radius-pill);
+    background-color: var(--accent-info-bg);
+    color: var(--accent-info-ink);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.merge-modal-target-desc {
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    color: var(--ink-strong);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.merge-modal-target-meta {
+    margin-left: auto;
+    font-size: var(--font-size-xs);
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
 /* Mobile & Touch Breakpoints */
 
 @media screen and (max-width: 1023px), screen and (max-height: 500px) and (orientation: landscape) {
@@ -946,6 +1083,7 @@
     .app-modal-input,
     .app-modal-select,
     .app-modal-file-picker,
+    .merge-modal-target-option,
     .table-row-action-btn {
         min-height: 44px;
     }

@@ -21,6 +21,10 @@ import {
     ProductVersionStageToolbar,
     ProductVersionStageToolbarProps
 } from '../src/scripts/components/views/ProductVersionContent'
+import {
+    ProductVersionMergeModal,
+    ProductVersionMergeModalProps
+} from '../src/scripts/components/views/ProductVersionMergeModal'
 import { formatDateHourMinute } from '../src/scripts/functions/time'
 import {
     arrangeVariantCollageGroups,
@@ -211,7 +215,18 @@ test('Calm Version Tree: renders branch-colored badges, aligned SVG nodes, selec
     assertNoLegalFooter(emptyHtml)
 })
 
-test('ProductVersionPane Compare & Merge selection modes: renders banners, A/B & 1/2 badges, and disabled state', () => {
+test('ProductVersionPane Compare selection mode: renders banner, A/B badges, and Cancel/Done actions without merge-pick artifacts', () => {
+    const compareIdleHtml = renderPane({
+        selectionMode: 'compare',
+        compareIds: [],
+        onCancelMode: () => {}
+    })
+    assert.ok(compareIdleHtml.includes('class="version-mode-banner mode-compare"'))
+    assert.ok(compareIdleHtml.includes('Tap two models to compare in 3D.'))
+    assert.ok(compareIdleHtml.includes('version-mode-cancel-btn">Cancel</button>'))
+    assert.equal(compareIdleHtml.includes('mode-merge'), false)
+    assert.equal(compareIdleHtml.includes('version-mode-start-btn'), false)
+
     const compareOneHtml = renderPane({
         selectionMode: 'compare',
         compareIds: ['ver-3'],
@@ -223,8 +238,15 @@ test('ProductVersionPane Compare & Merge selection modes: renders banners, A/B &
     assert.ok(compareOneHtml.includes('class="badge version-pick-badge pick-a">A</span>'))
     assert.ok(compareOneHtml.includes('version-mode-cancel-btn">Cancel</button>'))
     assert.equal(compareOneHtml.includes('version-mode-start-btn'), false)
+    assert.equal(compareOneHtml.includes('merge-picked'), false)
+    assert.equal(compareOneHtml.includes('merge-disabled'), false)
 
+    const versionsWithStep = [
+        ...makeSampleVersions(),
+        makeVersion('ver-step', 1, 0, 0, 1700010800000, [], 'STEP enclosure', 'stp', null)
+    ]
     const compareTwoHtml = renderPane({
+        versions: versionsWithStep,
         selectionMode: 'compare',
         compareIds: ['ver-3', 'ver-2'],
         onCancelMode: () => {}
@@ -235,30 +257,15 @@ test('ProductVersionPane Compare & Merge selection modes: renders banners, A/B &
     assert.ok(compareTwoHtml.includes('class="badge version-pick-badge pick-a">A</span>'))
     assert.ok(compareTwoHtml.includes('class="badge version-pick-badge pick-b">B</span>'))
     assert.ok(compareTwoHtml.includes('version-mode-cancel-btn">Done</button>'))
+    assert.equal(compareTwoHtml.includes('mode-merge'), false)
+    assert.equal(compareTwoHtml.includes('merge-picked'), false)
+    assert.equal(compareTwoHtml.includes('merge-disabled'), false)
+    assert.equal(compareTwoHtml.includes('version-merge-unavailable'), false)
+    assert.equal(compareTwoHtml.includes('Not mergeable'), false)
+    assert.equal(compareTwoHtml.includes('pick-1'), false)
+    assert.equal(compareTwoHtml.includes('pick-2'), false)
+    assert.equal(/\bbuild(s)?\b/i.test(compareTwoHtml), false)
     assertNoLegalFooter(compareTwoHtml)
-
-    const versionsWithStep = [
-        ...makeSampleVersions(),
-        makeVersion('ver-step', 1, 0, 0, 1700010800000, [], 'STEP enclosure', 'stp', null)
-    ]
-    const mergeHtml = renderPane({
-        versions: versionsWithStep,
-        selectionMode: 'merge',
-        mergeIds: ['ver-3', 'ver-2'],
-        onCancelMode: () => {},
-        onStartMerge: () => {}
-    })
-    assert.ok(mergeHtml.includes('class="version-mode-banner mode-merge"'))
-    assert.ok(mergeHtml.includes('Ready to combine v0.3.0 + v0.2.0.'))
-    assert.ok(mergeHtml.includes('version-mode-start-btn">Start Merge (v0.3.0 + v0.2.0) →</button>'))
-    assert.ok(mergeHtml.includes('class="version selected merge-picked"'))
-    assert.ok(mergeHtml.includes('class="badge version-pick-badge pick-1">1</span>'))
-    assert.ok(mergeHtml.includes('class="badge version-pick-badge pick-2">2</span>'))
-    assert.ok(mergeHtml.includes('class="version merge-disabled"'))
-    assert.ok(mergeHtml.includes('aria-disabled="true"'))
-    assert.ok(mergeHtml.includes('class="version-merge-unavailable">Not mergeable</span>'))
-    assert.equal(/\bbuild(s)?\b/i.test(mergeHtml), false)
-    assertNoLegalFooter(mergeHtml)
 })
 
 test('ProductVersionStageToolbar (LDraw): renders Actions dropdown (Edit, Compare, Merge, Download) and Settings button without Model Tree or Variants', () => {
@@ -306,6 +313,111 @@ test('ProductVersionStageToolbar (LDraw): renders Actions dropdown (Edit, Compar
     assertNoLegalFooter(toolbarHtml)
 })
 
+test('ProductVersionMergeModal SSR: renders fixed source card, filters targets, preselects direct base partner & handles edge cases', () => {
+    const renderModal = (overrides: Partial<ProductVersionMergeModalProps> = {}): string => {
+        const versions = makeSampleVersions()
+        const props: ProductVersionMergeModalProps = {
+            isOpen: true,
+            sourceVersion: versions.find(v => v.versionId === 'ver-3'),
+            versions,
+            portal: false,
+            onConfirm: () => {},
+            onClose: () => {},
+            ...overrides
+        }
+        return ReactDOMServer.renderToStaticMarkup(
+            React.createElement(ProductVersionMergeModal, props)
+        )
+    }
+
+    assert.equal(renderModal({ isOpen: false }), '')
+
+    const baseVersions = makeSampleVersions()
+    const deletedVersion: VersionRead = {
+        ...makeVersion('ver-del', 0, 4, 0, 1700009000000, ['ver-3'], 'Deleted model'),
+        deleted: 1700009500000
+    }
+    const stepVersion = makeVersion('ver-step', 1, 0, 0, 1700010800000, [], 'STEP enclosure', 'stp', null)
+    const allVersions = [...baseVersions, deletedVersion, stepVersion]
+
+    const modalHtml = renderModal({
+        versions: allVersions,
+        sourceVersion: baseVersions.find(v => v.versionId === 'ver-3')
+    })
+
+    assert.ok(modalHtml.includes('class="app-modal app-modal--dialog app-modal--md merge-target-modal app-modal--form app-modal--tone-primary"'))
+    assert.ok(modalHtml.includes('>Merge Models<'))
+    assert.ok(modalHtml.includes('Choose the target brick model to merge with the active model.'))
+    assert.ok(modalHtml.includes('aria-label="Cancel merge model selection"'))
+    assert.ok(modalHtml.includes('class="badge merge-modal-version-badge"'))
+    assert.ok(modalHtml.includes('>Source model (active)<'))
+    assert.ok(modalHtml.includes('class="merge-modal-source-card"'))
+    assert.ok(modalHtml.includes('Long range battery bay'))
+    assert.ok(modalHtml.includes('>Target model to merge<'))
+    assert.ok(modalHtml.includes('class="merge-modal-target-list" role="radiogroup" aria-labelledby="merge-target-group-label"'))
+    assert.ok(modalHtml.includes('class="merge-modal-thumb-fallback"'))
+
+    // Source, deleted, and non-LDraw versions must not appear as target radio candidates
+    assert.equal(modalHtml.includes('value="ver-3"'), false)
+    assert.equal(modalHtml.includes('value="ver-del"'), false)
+    assert.equal(modalHtml.includes('value="ver-step"'), false)
+    assert.equal(modalHtml.includes('Deleted model'), false)
+    assert.equal(modalHtml.includes('STEP enclosure'), false)
+
+    // Preselects direct base partner (ver-2) and marks only direct base relationship with "Base model"
+    assert.ok(modalHtml.includes('value="ver-2" checked=""'))
+    assert.ok(modalHtml.includes('value="ver-1"'))
+    assert.equal((modalHtml.match(/class="merge-modal-target-option is-selected"/g) || []).length, 1)
+    assert.equal((modalHtml.match(/class="merge-modal-target-relation">Base model<\/span>/g) || []).length, 1)
+    assert.ok(modalHtml.includes('>Cancel<'))
+    assert.ok(modalHtml.includes('>Start Merge<'))
+    assert.equal(/<button type="submit"[^>]*disabled=""/.test(modalHtml), false)
+    assert.equal(/\bbuild(s)?\b/i.test(modalHtml), false)
+
+    // Custom confirmLabel + renderThumb + child base-partner badge when starting from root (ver-1)
+    const customHtml = renderModal({
+        versions: [
+            makeVersion('ver-1', 0, 1, 0, 1700000000000, [], 'Initial base chassis'),
+            makeVersion('ver-2', 0, 2, 0, 1700003600000, ['ver-1'], 'Child branch')
+        ],
+        sourceVersion: makeVersion('ver-1', 0, 1, 0, 1700000000000, [], 'Initial base chassis'),
+        confirmLabel: 'Open Merge',
+        renderThumb: version => React.createElement('span', { className: 'custom-merge-thumb' }, version.versionId)
+    })
+    assert.ok(customHtml.includes('class="custom-merge-thumb">ver-1</span>'))
+    assert.ok(customHtml.includes('class="custom-merge-thumb">ver-2</span>'))
+    assert.equal(customHtml.includes('merge-modal-thumb-fallback'), false)
+    assert.ok(customHtml.includes('>Base model<'))
+    assert.ok(customHtml.includes('>Open Merge<'))
+
+    // Non-mergeable sourceVersion falls back to first mergeable version (ver-3)
+    const fallbackSourceHtml = renderModal({
+        versions: allVersions,
+        sourceVersion: stepVersion
+    })
+    assert.ok(fallbackSourceHtml.includes('Long range battery bay'))
+    assert.equal(fallbackSourceHtml.includes('value="ver-3"'), false)
+    assert.ok(fallbackSourceHtml.includes('value="ver-2" checked=""'))
+
+    // Single mergeable version -> shows empty target hint & disables submit
+    const singleMergeableHtml = renderModal({
+        versions: [baseVersions[1], stepVersion],
+        sourceVersion: baseVersions[1]
+    })
+    assert.ok(singleMergeableHtml.includes('No compatible brick models are available to merge with this model.'))
+    assert.equal(singleMergeableHtml.includes('role="radiogroup"'), false)
+    assert.ok(/<button type="submit"[^>]*disabled=""/.test(singleMergeableHtml))
+
+    // Zero mergeable versions -> shows both empty hints & disables submit
+    const noneMergeableHtml = renderModal({
+        versions: [stepVersion],
+        sourceVersion: undefined
+    })
+    assert.ok(noneMergeableHtml.includes('No brick model created with the 3D editor is selected.'))
+    assert.ok(noneMergeableHtml.includes('No compatible brick models are available to merge with this model.'))
+    assert.ok(/<button type="submit"[^>]*disabled=""/.test(noneMergeableHtml))
+})
+
 test('ProductVersionStageToolbar (non-LDraw): uses View 3D in Actions menu, omits Merge, Model Tree & Variants, and keeps Download & Settings', () => {
     const stepVersion = makeVersion('ver-step', 1, 0, 0, 1700010000000, [], 'STEP enclosure', 'stp', null)
     const toolbarHtml = renderStageToolbar({
@@ -335,6 +447,111 @@ test('ProductVersionStageToolbar (non-LDraw): uses View 3D in Actions menu, omit
     assert.equal(toolbarHtml.includes('/settings"'), false)
 
     assertNoLegalFooter(toolbarHtml)
+})
+
+test('ProductVersionMergeModal SSR: renders fixed source card, filters targets, preselects direct base partner & handles edge cases', () => {
+    const renderModal = (overrides: Partial<ProductVersionMergeModalProps> = {}): string => {
+        const versions = makeSampleVersions()
+        const props: ProductVersionMergeModalProps = {
+            isOpen: true,
+            sourceVersion: versions.find(v => v.versionId === 'ver-3'),
+            versions,
+            portal: false,
+            onConfirm: () => {},
+            onClose: () => {},
+            ...overrides
+        }
+        return ReactDOMServer.renderToStaticMarkup(
+            React.createElement(ProductVersionMergeModal, props)
+        )
+    }
+
+    assert.equal(renderModal({ isOpen: false }), '')
+
+    const baseVersions = makeSampleVersions()
+    const deletedVersion: VersionRead = {
+        ...makeVersion('ver-del', 0, 4, 0, 1700009000000, ['ver-3'], 'Deleted model'),
+        deleted: 1700009500000
+    }
+    const stepVersion = makeVersion('ver-step', 1, 0, 0, 1700010800000, [], 'STEP enclosure', 'stp', null)
+    const allVersions = [...baseVersions, deletedVersion, stepVersion]
+
+    const modalHtml = renderModal({
+        versions: allVersions,
+        sourceVersion: baseVersions.find(v => v.versionId === 'ver-3')
+    })
+
+    assert.ok(modalHtml.includes('class="app-modal app-modal--dialog app-modal--md merge-target-modal app-modal--form app-modal--tone-primary"'))
+    assert.ok(modalHtml.includes('>Merge Models<'))
+    assert.ok(modalHtml.includes('Choose the target brick model to merge with the active model.'))
+    assert.ok(modalHtml.includes('aria-label="Cancel merge model selection"'))
+    assert.ok(modalHtml.includes('class="badge merge-modal-version-badge"'))
+    assert.ok(modalHtml.includes('>Source model (active)<'))
+    assert.ok(modalHtml.includes('class="merge-modal-source-card"'))
+    assert.ok(modalHtml.includes('Long range battery bay'))
+    assert.ok(modalHtml.includes('>Target model to merge<'))
+    assert.ok(modalHtml.includes('class="merge-modal-target-list" role="radiogroup" aria-labelledby="merge-target-group-label"'))
+    assert.ok(modalHtml.includes('class="merge-modal-thumb-fallback"'))
+
+    // Source, deleted, and non-LDraw versions must not appear as target radio candidates
+    assert.equal(modalHtml.includes('value="ver-3"'), false)
+    assert.equal(modalHtml.includes('value="ver-del"'), false)
+    assert.equal(modalHtml.includes('value="ver-step"'), false)
+    assert.equal(modalHtml.includes('Deleted model'), false)
+    assert.equal(modalHtml.includes('STEP enclosure'), false)
+
+    // Preselects direct base partner (ver-2) and marks only direct base relationship with "Base model"
+    assert.ok(modalHtml.includes('value="ver-2" checked=""'))
+    assert.ok(modalHtml.includes('value="ver-1"'))
+    assert.equal((modalHtml.match(/class="merge-modal-target-option is-selected"/g) || []).length, 1)
+    assert.equal((modalHtml.match(/class="merge-modal-target-relation">Base model<\/span>/g) || []).length, 1)
+    assert.ok(modalHtml.includes('>Cancel<'))
+    assert.ok(modalHtml.includes('>Start Merge<'))
+    assert.equal(/<button type="submit"[^>]*disabled=""/.test(modalHtml), false)
+    assert.equal(/\bbuild(s)?\b/i.test(modalHtml), false)
+
+    // Custom confirmLabel + renderThumb + child base-partner badge when starting from root (ver-1)
+    const customHtml = renderModal({
+        versions: [
+            makeVersion('ver-1', 0, 1, 0, 1700000000000, [], 'Initial base chassis'),
+            makeVersion('ver-2', 0, 2, 0, 1700003600000, ['ver-1'], 'Child branch')
+        ],
+        sourceVersion: makeVersion('ver-1', 0, 1, 0, 1700000000000, [], 'Initial base chassis'),
+        confirmLabel: 'Open Merge',
+        renderThumb: version => React.createElement('span', { className: 'custom-merge-thumb' }, version.versionId)
+    })
+    assert.ok(customHtml.includes('class="custom-merge-thumb">ver-1</span>'))
+    assert.ok(customHtml.includes('class="custom-merge-thumb">ver-2</span>'))
+    assert.equal(customHtml.includes('merge-modal-thumb-fallback'), false)
+    assert.ok(customHtml.includes('>Base model<'))
+    assert.ok(customHtml.includes('>Open Merge<'))
+
+    // Non-mergeable sourceVersion falls back to first mergeable version (ver-3)
+    const fallbackSourceHtml = renderModal({
+        versions: allVersions,
+        sourceVersion: stepVersion
+    })
+    assert.ok(fallbackSourceHtml.includes('Long range battery bay'))
+    assert.equal(fallbackSourceHtml.includes('value="ver-3"'), false)
+    assert.ok(fallbackSourceHtml.includes('value="ver-2" checked=""'))
+
+    // Single mergeable version -> shows empty target hint & disables submit
+    const singleMergeableHtml = renderModal({
+        versions: [baseVersions[1], stepVersion],
+        sourceVersion: baseVersions[1]
+    })
+    assert.ok(singleMergeableHtml.includes('No compatible brick models are available to merge with this model.'))
+    assert.equal(singleMergeableHtml.includes('role="radiogroup"'), false)
+    assert.ok(/<button type="submit"[^>]*disabled=""/.test(singleMergeableHtml))
+
+    // Zero mergeable versions -> shows both empty hints & disables submit
+    const noneMergeableHtml = renderModal({
+        versions: [stepVersion],
+        sourceVersion: undefined
+    })
+    assert.ok(noneMergeableHtml.includes('No brick model created with the 3D editor is selected.'))
+    assert.ok(noneMergeableHtml.includes('No compatible brick models are available to merge with this model.'))
+    assert.ok(/<button type="submit"[^>]*disabled=""/.test(noneMergeableHtml))
 })
 
 test('ProductVersionPane single variant collage preview: uses uniform div.model for single and multi-variant versions without multi-tile collage markup', () => {
@@ -825,16 +1042,36 @@ test('VersionTree uniform preview CSS & modular toolbar/stage CSS: enforces fixe
     const treeCss = resolveStyle(path.join('widgets', 'VersionTree.css'))
     const productVersionCss = resolveStyle(path.join('views', 'ProductVersion.css'))
     const modelViewCss = resolveStyle(path.join('widgets', 'ModelView3D.css'))
+    const modalCss = resolveStyle(path.join('components', 'modal.css'))
     const toolbarCss = resolveStyle(path.join('components', 'toolbar.css'))
     const liveModelStageCss = resolveStyle(path.join('widgets', 'LiveModelStage.css'))
     const fileViewCss = resolveStyle(path.join('widgets', 'FileView3D.css'))
 
-    // Multi-tile collage CSS rules are completely removed
+    // Multi-tile collage CSS & obsolete tree merge-pick CSS rules are completely removed
     assert.equal(treeCss.includes('version-variant-collage'), false)
     assert.equal(treeCss.includes('has-variant-collage'), false)
+    assert.equal(treeCss.includes('.merge-picked'), false)
+    assert.equal(treeCss.includes('.merge-disabled'), false)
+    assert.equal(treeCss.includes('.pick-1'), false)
+    assert.equal(treeCss.includes('.pick-2'), false)
+    assert.equal(treeCss.includes('.version-merge-unavailable'), false)
 
-    // Obsolete stage toolbar, variant overlay & graph-open rules removed from ProductVersion.css
+    // Obsolete stage toolbar, variant overlay, graph-open & tree merge-pick rules removed from ProductVersion.css
+    assert.equal(productVersionCss.includes('.version-mode-banner.mode-merge'), false)
+    assert.equal(productVersionCss.includes('.version-mode-start-btn'), false)
     assert.equal(productVersionCss.includes('.version-stage-toolbar'), false)
+
+    // Merge Target Selection Modal CSS rules & 44px touch targets in modal.css
+    assert.ok(modalCss.includes('.merge-modal-source-card'))
+    assert.ok(modalCss.includes('.merge-modal-target-list'))
+    assert.ok(modalCss.includes('.merge-modal-target-option'))
+    assert.ok(modalCss.includes('.merge-modal-target-option.is-selected'))
+    assert.ok(modalCss.includes('.merge-modal-target-radio'))
+    assert.ok(modalCss.includes('.merge-modal-thumb-fallback'))
+    assert.ok(modalCss.includes('.merge-modal-target-badge'))
+    assert.ok(modalCss.includes('.merge-modal-version-badge'))
+    assert.ok(modalCss.includes('.merge-modal-target-relation'))
+    assert.ok(/max-width:\s*1023px[^@]*\.merge-modal-target-option[^}]*min-height:\s*44px;/s.test(modalCss))
     assert.equal(productVersionCss.includes('.version-stage-badge'), false)
     assert.equal(productVersionCss.includes('.version-stage-actions'), false)
     assert.equal(productVersionCss.includes('.version-action-btn'), false)
@@ -897,6 +1134,17 @@ test('ProductVersion source contracts: disables Model Tree in ProductVersion, re
     const productVersionSrc = readScript('components', 'views', 'ProductVersion.tsx')
     assert.ok(productVersionSrc.includes('hideGraph={true}'))
     assert.ok(productVersionSrc.includes('variantCollage={true}'))
+    assert.ok(productVersionSrc.includes('ProductVersionMergeModal'))
+    assert.ok(productVersionSrc.includes('pickMergeSourceVersion'))
+    assert.ok(productVersionSrc.includes('mergeModalOpen'))
+    assert.ok(productVersionSrc.includes('mergeSourceVersion'))
+    assert.ok(productVersionSrc.includes('handleToggleMerge'))
+    assert.ok(productVersionSrc.includes('handleConfirmMergeTarget'))
+    assert.ok(productVersionSrc.includes('/products/${productId}/versions/${source.versionId}+${target.versionId}/merge'))
+    assert.equal(productVersionSrc.includes('merge-pick'), false)
+    assert.equal(productVersionSrc.includes('mergeIds'), false)
+    assert.equal(productVersionSrc.includes('onStartMerge'), false)
+    assert.equal(productVersionSrc.includes('isMobilePortraitViewport'), false)
     assert.equal(productVersionSrc.includes('VariantOverlayPanel'), false)
     assert.equal(productVersionSrc.includes('VersionExtraActionContext'), false)
     assert.equal(productVersionSrc.includes('versionExtraActions'), false)
@@ -904,6 +1152,19 @@ test('ProductVersion source contracts: disables Model Tree in ProductVersion, re
     assert.equal(productVersionSrc.includes('graph-open'), false)
     assert.equal(productVersionSrc.includes('onToggleVariants'), false)
     assert.equal(productVersionSrc.includes('onToggleGraph'), false)
+
+    const productVersionContentSrc = readScript('components', 'views', 'ProductVersionContent.tsx')
+    assert.ok(productVersionContentSrc.includes("export type VersionTreeSelectionMode = 'single' | 'compare'"))
+    assert.equal(productVersionContentSrc.includes('mergeIds'), false)
+    assert.equal(productVersionContentSrc.includes('onStartMerge'), false)
+    assert.equal(productVersionContentSrc.includes('mergeSelectedVersions'), false)
+    assert.equal(productVersionContentSrc.includes('mode-merge'), false)
+    assert.equal(productVersionContentSrc.includes('version-mode-start-btn'), false)
+    assert.equal(productVersionContentSrc.includes('merge-picked'), false)
+    assert.equal(productVersionContentSrc.includes('merge-disabled'), false)
+    assert.equal(productVersionContentSrc.includes('Not mergeable'), false)
+    assert.equal(productVersionContentSrc.includes('pick-1'), false)
+    assert.equal(productVersionContentSrc.includes('pick-2'), false)
 
     assert.equal(
         fs.existsSync(path.join(frontendRoot, 'src', 'scripts', 'components', 'views', 'VariantOverlayPanel.tsx')),

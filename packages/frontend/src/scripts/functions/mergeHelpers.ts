@@ -1,5 +1,6 @@
 import { Object3D } from 'three'
 
+import { VersionRead } from 'productboard-common'
 import {
     AbstractOperation,
     applyOperationsToCustomDocument,
@@ -17,6 +18,7 @@ import {
     RotateOperation,
     UvrFeatureNode,
     validateUvrSelection,
+    validateVersionsForMerge,
     VersionLike
 } from 'productboard-ldraw'
 
@@ -26,6 +28,181 @@ import {
     humanizeUvrIdentifier,
     humanizeUvrViolation
 } from './plainLabels'
+
+export function isVersionMergeable(
+    version: Pick<VersionRead, 'modelType' | 'deltaType'> | null | undefined
+): boolean {
+    return Boolean(version && version.modelType === 'ldraw-model' && version.deltaType === 'ldraw-delta')
+}
+
+export function pickMergeSourceVersion<
+    T extends Pick<VersionRead, 'versionId' | 'modelType' | 'deltaType' | 'deleted'>
+>(
+    activeVersion: T | null | undefined,
+    orderedVersions: readonly T[]
+): T | undefined {
+    if (activeVersion && !activeVersion.deleted && isVersionMergeable(activeVersion)) {
+        return activeVersion
+    }
+    return orderedVersions.find(version => !version.deleted && isVersionMergeable(version))
+}
+
+export function getMergeableTargetCandidates<
+    T extends Pick<VersionRead, 'versionId' | 'modelType' | 'deltaType' | 'deleted'>
+>(
+    sourceVersion: Pick<VersionRead, 'versionId'> | null | undefined,
+    orderedVersions: readonly T[]
+): T[] {
+    if (!sourceVersion) {
+        return []
+    }
+    return orderedVersions.filter(
+        version => !version.deleted && isVersionMergeable(version) && version.versionId !== sourceVersion.versionId
+    )
+}
+
+export function pickDefaultMergeTarget<
+    T extends Pick<VersionRead, 'versionId' | 'baseVersionIds'>
+>(
+    sourceVersion: Pick<VersionRead, 'versionId' | 'baseVersionIds'> | null | undefined,
+    candidates: readonly T[]
+): T | undefined {
+    if (!sourceVersion || candidates.length === 0) {
+        return undefined
+    }
+    const candidateById = new Map(candidates.map(candidate => [candidate.versionId, candidate]))
+    for (const baseId of sourceVersion.baseVersionIds || []) {
+        const basePartner = candidateById.get(baseId)
+        if (basePartner) {
+            return basePartner
+        }
+    }
+    const childPartner = candidates.find(candidate =>
+        (candidate.baseVersionIds || []).includes(sourceVersion.versionId)
+    )
+    return childPartner ?? candidates[0]
+}
+
+export interface MergeUrlSelectionResult<T extends VersionRead = VersionRead> {
+    valid: boolean
+    isLoading: boolean
+    versionIds: string[]
+    selectedVersions: T[]
+    reason?: string
+    singleSourceCandidate?: T
+}
+
+export function resolveMergeUrlSelection<T extends VersionRead = VersionRead>(
+    versionIdParam: string | undefined,
+    versions: readonly T[] | null | undefined
+): MergeUrlSelectionResult<T> {
+    if (!versions) {
+        return {
+            valid: false,
+            isLoading: true,
+            versionIds: [],
+            selectedVersions: [],
+            reason: undefined
+        }
+    }
+
+    const visibleVersions = versions.filter(version => !version.deleted)
+    const mergeableVisibleVersions = visibleVersions.filter(version => isVersionMergeable(version))
+    const rawIds = (versionIdParam || '')
+        .split('+')
+        .map(part => part.trim())
+        .filter(Boolean)
+
+    const uniqueIds: string[] = []
+    const seenIds = new Set<string>()
+    for (const id of rawIds) {
+        if (!seenIds.has(id)) {
+            seenIds.add(id)
+            uniqueIds.push(id)
+        }
+    }
+    const hasDuplicateIds = uniqueIds.length !== rawIds.length
+
+    if (rawIds.length === 0) {
+        return {
+            valid: false,
+            isLoading: false,
+            versionIds: [],
+            selectedVersions: [],
+            reason: 'Select two brick models created with the 3D editor to combine them.'
+        }
+    }
+
+    const visibleById = new Map(visibleVersions.map(version => [version.versionId, version]))
+    const selectedVersions = uniqueIds
+        .map(id => visibleById.get(id))
+        .filter((version): version is T => Boolean(version))
+
+    if (selectedVersions.length !== uniqueIds.length) {
+        return {
+            valid: false,
+            isLoading: false,
+            versionIds: uniqueIds,
+            selectedVersions,
+            reason: 'One or more selected models could not be found in this product.'
+        }
+    }
+
+    const singleCandidate = (
+        selectedVersions.length === 1 &&
+        isVersionMergeable(selectedVersions[0]) &&
+        mergeableVisibleVersions.length >= 2
+    )
+        ? selectedVersions[0]
+        : undefined
+
+    if (hasDuplicateIds) {
+        return {
+            valid: false,
+            isLoading: false,
+            versionIds: uniqueIds,
+            selectedVersions,
+            reason: 'Select two different brick models to combine.',
+            singleSourceCandidate: singleCandidate
+        }
+    }
+
+    if (selectedVersions.length === 1 && !isVersionMergeable(selectedVersions[0])) {
+        const nonMergeable = selectedVersions[0]
+        return {
+            valid: false,
+            isLoading: false,
+            versionIds: uniqueIds,
+            selectedVersions,
+            reason: `Only versions created with the 3D editor (ldraw-delta) can be merged. Incompatible: ${formatSemVer(nonMergeable)} (${nonMergeable.modelType || 'unknown'})`
+        }
+    }
+
+    const validation = validateVersionsForMerge(selectedVersions)
+    if (!validation.valid) {
+        const reason = selectedVersions.length === 1
+            ? (singleCandidate
+                ? 'Choose a target brick model created with the 3D editor to combine with this model.'
+                : 'Create at least two brick models with the 3D editor to combine them.')
+            : (validation.reason || 'Select two brick models created with the 3D editor to combine them.')
+
+        return {
+            valid: false,
+            isLoading: false,
+            versionIds: uniqueIds,
+            selectedVersions,
+            reason,
+            singleSourceCandidate: singleCandidate
+        }
+    }
+
+    return {
+        valid: true,
+        isLoading: false,
+        versionIds: uniqueIds,
+        selectedVersions
+    }
+}
 
 export interface MergeSaveGateState {
     allowed: boolean

@@ -110,7 +110,7 @@ main.view.product-version .version-stage-pane > div.widget.product_view_3d {
     min-height: 0;
 }
 
-/* Tree Selection Mode Banner (Compare & Merge) */
+/* Tree Selection Mode Banner (Compare) */
 
 main.view.product-version .version-mode-banner {
     flex: 0 0 auto;
@@ -134,12 +134,6 @@ main.view.product-version .version-mode-banner.mode-compare {
     color: #1e3a8a;
 }
 
-main.view.product-version .version-mode-banner.mode-merge {
-    border-color: #c7d2fe;
-    background: #eef2ff;
-    color: #312e81;
-}
-
 main.view.product-version .version-mode-text {
     flex: 1 1 12rem;
     min-width: 0;
@@ -155,18 +149,6 @@ main.view.product-version .version-mode-actions {
     gap: var(--space-sm);
     flex: 0 0 auto;
     max-width: 100%;
-}
-
-main.view.product-version .version-mode-start-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-height: 2.25rem;
-    font-size: var(--font-size-sm);
-    font-weight: 700;
-    cursor: pointer;
-    white-space: normal;
-    text-align: center;
 }
 
 main.view.product-version .version-mini-btn {
@@ -326,8 +308,7 @@ main.view.product-version .version-hud-close {
     }
 
     main.view.product-version > div.version-list-pane > div.header > a.button,
-    main.view.product-version .version-mini-btn,
-    main.view.product-version .version-mode-start-btn {
+    main.view.product-version .version-mini-btn {
         min-height: 44px;
     }
 
@@ -396,8 +377,7 @@ main.view.product-version .version-hud-close {
         padding-top: 0;
     }
 
-    main.view.product-version .version-mini-btn,
-    main.view.product-version .version-mode-start-btn {
+    main.view.product-version .version-mini-btn {
         min-height: 44px;
     }
 

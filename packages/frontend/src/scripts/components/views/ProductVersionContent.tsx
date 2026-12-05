@@ -58,7 +58,7 @@ function renderBetweenSegment(key: string, x1: number, x3: number, stroke: strin
     )
 }
 
-export type VersionTreeSelectionMode = 'single' | 'compare' | 'merge'
+export type VersionTreeSelectionMode = 'single' | 'compare'
 
 export function hsl(hue: number, saturation = 50, level = 50): string {
     return `hsl(${hue}, ${saturation}%, ${level}%)`
@@ -97,7 +97,6 @@ export interface ProductVersionPaneProps {
     contextVersionId?: string
     selectionMode?: VersionTreeSelectionMode
     compareIds?: string[]
-    mergeIds?: string[]
     uvrSummaries?: Record<string, VersionUvrSummaryLike>
     emptyStateIcon?: React.ReactNode
     renderAuthor: (version: VersionRead) => React.ReactNode
@@ -105,7 +104,6 @@ export interface ProductVersionPaneProps {
     renderVariantCollagePreview?: (version: VersionRead, variantNames: string[]) => React.ReactNode
     onSelectVersion: (version: VersionRead) => void
     onCancelMode?: () => void
-    onStartMerge?: () => void
 }
 
 export interface ProductVersionStageToolbarProps {
@@ -224,15 +222,13 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
     contextVersionId,
     selectionMode = 'single',
     compareIds = [],
-    mergeIds = [],
     uvrSummaries,
     emptyStateIcon,
     renderAuthor,
     renderPreview,
     renderVariantCollagePreview,
     onSelectVersion,
-    onCancelMode,
-    onStartMerge
+    onCancelMode
 }) => {
     const { modalLink } = useModalRoute()
     const chronologicalVersions = useMemo(
@@ -266,18 +262,6 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
             : undefined),
         [selectionMode, compareIds, orderedVersions]
     )
-    const mergeSelectedVersions = useMemo(() => {
-        if (selectionMode !== 'merge') {
-            return []
-        }
-        return mergeIds
-            .map(id => orderedVersions.find(v => v.versionId === id))
-            .filter((v): v is VersionRead => Boolean(v && isVersionMergeable(v)))
-    }, [selectionMode, mergeIds, orderedVersions])
-
-    const mergeVersion1 = mergeSelectedVersions[0]
-    const mergeVersion2 = mergeSelectedVersions[1]
-    const canStartMerge = Boolean(mergeVersion1 && mergeVersion2 && onStartMerge)
 
     return (
         <div className='version-list-pane'>
@@ -304,40 +288,23 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
                 )}
             </div>
 
-            {selectionMode !== 'single' && orderedVersions.length > 0 && (
-                <div className={`version-mode-banner mode-${selectionMode}`} role='status'>
+            {selectionMode === 'compare' && orderedVersions.length > 0 && (
+                <div className='version-mode-banner mode-compare' role='status'>
                     <span className='version-mode-text'>
-                        {selectionMode === 'compare' ? (
-                            compareVersionA && compareVersionB
-                                ? `Comparing A (${formatVersionTag(compareVersionA)}) ↔ B (${formatVersionTag(compareVersionB)}) — tap another model to switch B.`
-                                : compareVersionA
-                                    ? `Model A (${formatVersionTag(compareVersionA)}) selected — tap a second model to compare.`
-                                    : 'Tap two models to compare in 3D.'
-                        ) : (
-                            mergeVersion1 && mergeVersion2
-                                ? `Ready to combine ${formatVersionTag(mergeVersion1)} + ${formatVersionTag(mergeVersion2)}.`
-                                : mergeVersion1
-                                    ? `1 / 2 selected (${formatVersionTag(mergeVersion1)}) — tap a second brick model.`
-                                    : 'Pick 2 brick models to combine (0 / 2).'
-                        )}
+                        {compareVersionA && compareVersionB
+                            ? `Comparing A (${formatVersionTag(compareVersionA)}) ↔ B (${formatVersionTag(compareVersionB)}) — tap another model to switch B.`
+                            : compareVersionA
+                                ? `Model A (${formatVersionTag(compareVersionA)}) selected — tap a second model to compare.`
+                                : 'Tap two models to compare in 3D.'}
                     </span>
                     <div className='version-mode-actions'>
-                        {selectionMode === 'merge' && canStartMerge && mergeVersion1 && mergeVersion2 && (
-                            <button
-                                type='button'
-                                className='button fill green version-mode-start-btn'
-                                onClick={onStartMerge}
-                            >
-                                Start Merge ({formatVersionTag(mergeVersion1)} + {formatVersionTag(mergeVersion2)}) →
-                            </button>
-                        )}
                         {onCancelMode && (
                             <button
                                 type='button'
                                 className='version-mini-btn version-mode-cancel-btn'
                                 onClick={onCancelMode}
                             >
-                                {selectionMode === 'compare' && compareVersionA && compareVersionB ? 'Done' : 'Cancel'}
+                                {compareVersionA && compareVersionB ? 'Done' : 'Cancel'}
                             </button>
                         )}
                     </div>
@@ -357,30 +324,20 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
                         {orderedVersions.map((curVers, curVersIdx) => {
                             const versionHue = color[curVers.versionId] ?? 240
                             const compareSlot = selectionMode === 'compare' ? compareIds.indexOf(curVers.versionId) : -1
-                            const mergeSlot = selectionMode === 'merge' ? mergeIds.indexOf(curVers.versionId) : -1
-                            const isMergeDisabled = selectionMode === 'merge' && !isVersionMergeable(curVers)
                             const isSelected = selectionMode === 'single'
                                 ? contextVersionId === curVers.versionId
-                                : (compareSlot >= 0 || mergeSlot >= 0)
+                                : compareSlot >= 0
                             const cardClasses = [
                                 'version',
                                 isSelected ? 'selected' : '',
                                 compareSlot === 0 ? 'compare-a' : '',
-                                compareSlot === 1 ? 'compare-b' : '',
-                                mergeSlot >= 0 ? 'merge-picked' : '',
-                                isMergeDisabled ? 'merge-disabled' : ''
+                                compareSlot === 1 ? 'compare-b' : ''
                             ].filter(Boolean).join(' ')
                             const slotLabel = compareSlot === 0
                                 ? ' (Compare A)'
                                 : compareSlot === 1
                                     ? ' (Compare B)'
-                                    : mergeSlot === 0
-                                        ? ' (Merge 1)'
-                                        : mergeSlot === 1
-                                            ? ' (Merge 2)'
-                                            : isMergeDisabled
-                                                ? ' (Not mergeable)'
-                                                : ''
+                                    : ''
 
                             const summary = uvrSummaries?.[curVers.versionId]
                             const variantNames = summary?.isUvr
@@ -451,16 +408,11 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
                                         role='button'
                                         tabIndex={0}
                                         aria-pressed={isSelected}
-                                        aria-disabled={isMergeDisabled || undefined}
                                         aria-label={`Select model ${formatVersionTag(curVers)}${slotLabel}`}
                                         className={cardClasses}
-                                        onClick={() => {
-                                            if (!isMergeDisabled) {
-                                                onSelectVersion(curVers)
-                                            }
-                                        }}
+                                        onClick={() => onSelectVersion(curVers)}
                                         onKeyDown={event => {
-                                            if (!isMergeDisabled && (event.key === 'Enter' || event.key === ' ')) {
+                                            if (event.key === 'Enter' || event.key === ' ') {
                                                 event.preventDefault()
                                                 onSelectVersion(curVers)
                                             }
@@ -506,15 +458,6 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
                                                     )}
                                                     {compareSlot === 1 && (
                                                         <span className='badge version-pick-badge pick-b'>B</span>
-                                                    )}
-                                                    {mergeSlot === 0 && (
-                                                        <span className='badge version-pick-badge pick-1'>1</span>
-                                                    )}
-                                                    {mergeSlot === 1 && (
-                                                        <span className='badge version-pick-badge pick-2'>2</span>
-                                                    )}
-                                                    {isMergeDisabled && (
-                                                        <span className='version-merge-unavailable'>Not mergeable</span>
                                                     )}
                                                 </span>
                                                 <span className='version-timestamp'>

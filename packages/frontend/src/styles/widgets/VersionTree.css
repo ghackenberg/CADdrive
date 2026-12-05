@@ -66,20 +66,6 @@ div.widget.version_tree > div.version.compare-b {
 div.widget.version_tree > div.version.compare-b:hover {
     background-color: #d1fae5;
 }
-div.widget.version_tree > div.version.merge-picked {
-    background-color: #eef2ff;
-    box-shadow: inset 3px 0 0 #4f46e5;
-}
-div.widget.version_tree > div.version.merge-picked:hover {
-    background-color: #e0e7ff;
-}
-div.widget.version_tree > div.version.merge-disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-}
-div.widget.version_tree > div.version.merge-disabled:hover {
-    background-color: rgb(245, 245, 245);
-}
 div.widget.version_tree > div.version:first-child {
     border-top-left-radius: var(--radius-lg);
     border-top-right-radius: var(--radius-lg);
@@ -205,24 +191,6 @@ div.widget.version_tree > div.version > div.text > div.version-card-header > spa
 
 div.widget.version_tree > div.version > div.text > div.version-card-header > span.version-number > span.badge.version-pick-badge.pick-b {
     background-color: #16a34a;
-}
-
-div.widget.version_tree > div.version > div.text > div.version-card-header > span.version-number > span.badge.version-pick-badge.pick-1,
-div.widget.version_tree > div.version > div.text > div.version-card-header > span.version-number > span.badge.version-pick-badge.pick-2 {
-    background-color: #4f46e5;
-}
-
-div.widget.version_tree > div.version > div.text > div.version-card-header > span.version-number > span.version-merge-unavailable {
-    display: inline-flex;
-    align-items: center;
-    height: 1.5rem;
-    line-height: 1;
-    padding: 0 var(--space-sm);
-    border-radius: var(--radius-sm);
-    background-color: #e2e8f0;
-    color: #475569;
-    font-size: var(--font-size-xs);
-    font-weight: 600;
 }
 
 div.widget.version_tree > div.version > div.text > div.version-card-body {

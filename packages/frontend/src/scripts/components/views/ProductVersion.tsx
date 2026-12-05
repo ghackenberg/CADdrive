@@ -15,9 +15,11 @@ import {
     ProductVersionStageToolbar,
     VersionTreeSelectionMode
 } from './ProductVersionContent'
+import { ProductVersionMergeModal } from './ProductVersionMergeModal'
 import { useDisplayLocation } from '../../contexts/DisplayLocation'
 import { UserContext } from '../../contexts/User'
 import { VersionContext } from '../../contexts/Version'
+import { pickMergeSourceVersion } from '../../functions/mergeHelpers'
 import { humanizeUvrIdentifier } from '../../functions/plainLabels'
 import { buildVersionVariantCollagePreview } from '../../functions/variantCollage'
 import { useProduct } from '../../hooks/entity'
@@ -97,7 +99,6 @@ const AuthorizedVersionImage = ({ fileId }: { fileId: string }) => {
 export type VersionStageMode =
     | { kind: 'view' }
     | { kind: 'compare'; ids: [string] | [string, string] }
-    | { kind: 'merge-pick'; ids: string[] }
 
 export interface ProductVersionProps {
     uvrSummaries?: Record<string, UvrVersionSummary>
@@ -105,14 +106,6 @@ export interface ProductVersionProps {
 
 function clampSplitRatio(ratio: number): number {
     return Math.min(0.95, Math.max(0.05, ratio))
-}
-
-function isMobilePortraitViewport(): boolean {
-    return (
-        typeof window !== 'undefined' &&
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia('(max-width: 1023px) and (orientation: portrait)').matches
-    )
 }
 
 export const ProductVersionView: React.FC<ProductVersionProps> = ({
@@ -133,6 +126,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
     const splitStageRef = useRef<HTMLDivElement>(null)
 
     const [stageMode, setStageMode] = useState<VersionStageMode>({ kind: 'view' })
+    const [mergeModalOpen, setMergeModalOpen] = useState(false)
     const [splitRatio, setSplitRatio] = useState(0.5)
     const [isDraggingSplit, setIsDraggingSplit] = useState(false)
     const [variantCollagePreviews, setVariantCollagePreviews] = useState<Record<string, string>>({})
@@ -140,6 +134,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
 
     useEffect(() => {
         setStageMode({ kind: 'view' })
+        setMergeModalOpen(false)
         setSplitRatio(0.5)
         setIsDraggingSplit(false)
         setVariantCollagePreviews({})
@@ -196,9 +191,10 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
         () => (stageMode.kind === 'compare' ? stageMode.ids : []),
         [stageMode]
     )
-    const mergeIds = useMemo(
-        () => (stageMode.kind === 'merge-pick' ? stageMode.ids : []),
-        [stageMode]
+
+    const mergeSourceVersion = useMemo(
+        () => pickMergeSourceVersion(activeVersion, orderedVersions),
+        [activeVersion, orderedVersions]
     )
 
     const compareVersionA = useMemo(
@@ -211,15 +207,6 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
     )
     const compareSplitReady = Boolean(stageMode.kind === 'compare' && compareVersionA && compareVersionB)
 
-    const selectedMergeVersions = useMemo(() => {
-        if (!visibleVersions || stageMode.kind !== 'merge-pick') {
-            return []
-        }
-        return stageMode.ids
-            .map(id => visibleVersions.find(v => v.versionId === id))
-            .filter((v): v is VersionRead => Boolean(v && isVersionMergeable(v)))
-    }, [visibleVersions, stageMode])
-
     useEffect(() => {
         if (stageMode.kind === 'compare' && compareVersionA && contextVersion?.versionId !== compareVersionA.versionId) {
             setContextVersion(compareVersionA)
@@ -229,6 +216,9 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
     useEffect(() => {
         if (!visibleVersions) {
             return
+        }
+        if (mergeableCount < 2) {
+            setMergeModalOpen(false)
         }
         if (stageMode.kind === 'compare') {
             if (orderedVersions.length < 2) {
@@ -242,15 +232,6 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                 setStageMode(fallback ? { kind: 'compare', ids: [fallback.versionId] } : { kind: 'view' })
             } else if (validIds.length !== stageMode.ids.length) {
                 setStageMode({ kind: 'compare', ids: [firstValidId] })
-            }
-        } else if (stageMode.kind === 'merge-pick') {
-            if (mergeableCount < 2) {
-                setStageMode({ kind: 'view' })
-                return
-            }
-            const validIds = stageMode.ids.filter(id => visibleVersions.some(v => v.versionId === id && isVersionMergeable(v)))
-            if (validIds.length !== stageMode.ids.length) {
-                setStageMode({ kind: 'merge-pick', ids: validIds })
             }
         }
     }, [visibleVersions, orderedVersions, mergeableCount, stageMode])
@@ -346,23 +327,6 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
             return
         }
 
-        if (stageMode.kind === 'merge-pick') {
-            if (!isVersionMergeable(version)) {
-                return
-            }
-            setContextVersion(version)
-            const currentIds = stageMode.ids
-            const firstId = currentIds[0]
-            if (currentIds.includes(version.versionId)) {
-                setStageMode({ kind: 'merge-pick', ids: currentIds.filter(id => id !== version.versionId) })
-            } else if (currentIds.length < 2 || !firstId) {
-                setStageMode({ kind: 'merge-pick', ids: [...currentIds, version.versionId] })
-            } else {
-                setStageMode({ kind: 'merge-pick', ids: [firstId, version.versionId] })
-            }
-            return
-        }
-
         setContextVersion(version)
     }
 
@@ -389,24 +353,17 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
         if (mergeableCount < 2) {
             return
         }
-        if (stageMode.kind === 'merge-pick') {
-            setStageMode({ kind: 'view' })
+        const candidate = pickMergeSourceVersion(version ?? activeVersion, orderedVersions)
+        if (!candidate) {
             return
         }
-        const candidate = (version && isVersionMergeable(version))
-            ? version
-            : (activeVersion && isVersionMergeable(activeVersion) ? activeVersion : undefined)
-        setStageMode({ kind: 'merge-pick', ids: candidate ? [candidate.versionId] : [] })
-        if (hash === '#model' && isMobilePortraitViewport()) {
-            void push(modelListUrl)
-        }
+        setContextVersion(candidate)
+        setMergeModalOpen(true)
     }
 
-    function handleStartMerge() {
-        if (selectedMergeVersions.length !== 2) {
-            return
-        }
-        void push(`/products/${productId}/versions/${selectedMergeVersions.map(v => v.versionId).join('+')}/merge`)
+    function handleConfirmMergeTarget(source: VersionRead, target: VersionRead) {
+        setMergeModalOpen(false)
+        void push(`/products/${productId}/versions/${source.versionId}+${target.versionId}/merge`)
     }
 
     function handleCancelMode() {
@@ -444,9 +401,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
     const selectionMode: VersionTreeSelectionMode =
         stageMode.kind === 'compare'
             ? 'compare'
-            : stageMode.kind === 'merge-pick'
-                ? 'merge'
-                : 'single'
+            : 'single'
 
     const items: ProductFooterItem[] = [
         { text: 'Models view', image: VersionIcon, hash: '' },
@@ -527,7 +482,6 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                             contextVersionId={activeVersion?.versionId}
                             selectionMode={selectionMode}
                             compareIds={compareIds}
-                            mergeIds={mergeIds}
                             uvrSummaries={resolvedUvrSummaries}
                             emptyStateIcon={<img src={VersionIcon} alt='No models'/>}
                             renderAuthor={version => (
@@ -569,7 +523,6 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                             }}
                             onSelectVersion={handleSelectVersion}
                             onCancelMode={handleCancelMode}
-                            onStartMerge={handleStartMerge}
                         />
                         <div className='version-stage-pane'>
                             <ProductView3D
@@ -587,7 +540,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                                         versionCount={orderedVersions.length}
                                         mergeableCount={mergeableCount}
                                         compareActive={stageMode.kind === 'compare'}
-                                        mergeActive={stageMode.kind === 'merge-pick'}
+                                        mergeActive={mergeModalOpen}
                                         onFocus3D={handleFocus3D}
                                         onToggleCompare={handleToggleCompare}
                                         onToggleMerge={handleToggleMerge}
@@ -630,7 +583,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                             </button>
                             <button
                                 type='button'
-                                className={`workbench-rail-btn ${stageMode.kind === 'merge-pick' ? 'active' : ''}`.trim()}
+                                className={`workbench-rail-btn ${mergeModalOpen ? 'active' : ''}`.trim()}
                                 title={mergeableCount >= 2 ? 'Combine two models' : 'Create at least 2 brick models to combine'}
                                 disabled={mergeableCount < 2}
                                 onClick={() => handleToggleMerge()}
@@ -649,6 +602,13 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                         </nav>
                     </main>
                     <ProductFooter items={items}/>
+                    <ProductVersionMergeModal
+                        isOpen={mergeModalOpen}
+                        sourceVersion={mergeSourceVersion}
+                        versions={visibleVersions}
+                        onConfirm={handleConfirmMergeTarget}
+                        onClose={() => setMergeModalOpen(false)}
+                    />
                 </>
             )
         ) : (

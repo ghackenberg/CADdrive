@@ -23,11 +23,12 @@ import {
     renderPreparation,
     resolveMergeConflict,
     toggleMergeStep,
-    updateGrid,
-    validateVersionsForMerge
+    updateGrid
 } from 'productboard-ldraw'
 
 import { LoadingView } from './Loading'
+import { orderVersionsChronological } from './ProductVersionContent'
+import { ProductVersionMergeModal } from './ProductVersionMergeModal'
 import { UserContext } from '../../contexts/User'
 import { VersionContext } from '../../contexts/Version'
 import {
@@ -52,6 +53,7 @@ import {
     MergeDecisionHistory,
     pushMergeSnapshot,
     redoMergeSnapshot,
+    resolveMergeUrlSelection,
     resolveOperationPlainSummary,
     undoMergeSnapshot
 } from '../../functions/mergeHelpers'
@@ -78,6 +80,7 @@ import {
     EditorOperationIcon,
     HideIcon,
     HistoryIcon,
+    MergeIcon,
     PartIcon,
     RedoIcon,
     ResetCameraIcon,
@@ -209,7 +212,7 @@ const LazyObservedBlock: React.FC<LazyObservedCardProps> = ({
 export const ProductVersionMergeView: React.FC = () => {
     const { search } = useLocation()
     const { productId, versionId } = useParams<{ productId: string; versionId: string }>()
-    const { goBack, push } = useAsyncHistory()
+    const { goBack, push, replace } = useAsyncHistory()
     const isCompact = useCompactLayout()
 
     const initialGuided = React.useMemo(
@@ -223,36 +226,27 @@ export const ProductVersionMergeView: React.FC = () => {
 
     const viewRef = React.useRef<ModelView3D>(null)
 
-    const versionIds = React.useMemo(
-        () => (versionId || '').split('+').filter(Boolean),
-        [versionId]
+    const visibleVersions = React.useMemo(
+        () => (versions ? versions.filter(v => !v.deleted) : []),
+        [versions]
     )
 
-    const selectedVersions = React.useMemo(() => {
-        if (!versions) {
-            return []
-        }
-        return versionIds
-            .map(id => versions.find(v => v.versionId === id))
-            .filter((v): v is VersionRead => Boolean(v))
-    }, [versions, versionIds])
+    const chronologicalVersions = React.useMemo(
+        () => orderVersionsChronological(visibleVersions),
+        [visibleVersions]
+    )
 
-    const versionValidation = React.useMemo(() => {
-        if (!versions) {
-            return { valid: false as const, reason: undefined }
-        }
-        if (selectedVersions.length !== versionIds.length) {
-            return {
-                valid: false as const,
-                reason: 'One or more selected models could not be found in this product.'
-            }
-        }
-        return validateVersionsForMerge(selectedVersions)
-    }, [versions, selectedVersions, versionIds])
+    const urlSelection = React.useMemo(
+        () => resolveMergeUrlSelection(versionId, versions),
+        [versionId, versions]
+    )
+
+    const versionIds = urlSelection.versionIds
+    const selectedVersions = urlSelection.selectedVersions
 
     const versionColors = React.useMemo(
-        () => (versions ? computeColor(versions) : {}),
-        [versions]
+        () => computeColor(chronologicalVersions),
+        [chronologicalVersions]
     )
 
     const [availableMaterials, setAvailableMaterials] = React.useState<Material[]>()
@@ -286,6 +280,7 @@ export const ProductVersionMergeView: React.FC = () => {
 
     const [saveOpen, setSaveOpen] = React.useState<boolean>(false)
     const [confirmLeaveOpen, setConfirmLeaveOpen] = React.useState<boolean>(false)
+    const [targetPickerOpen, setTargetPickerOpen] = React.useState<boolean>(false)
     const [bump, setBump] = React.useState<SemVerBump>('minor')
     const [description, setDescription] = React.useState<string>('')
     const [isSaving, setIsSaving] = React.useState<boolean>(false)
@@ -297,6 +292,10 @@ export const ProductVersionMergeView: React.FC = () => {
         setLeftOpen(!isCompact)
         setRightOpen(!isCompact)
     }, [isCompact])
+
+    React.useEffect(() => {
+        setTargetPickerOpen(false)
+    }, [versionId, urlSelection.valid])
 
     // Refs for cancellation-safe async queues
     const mountedRef = React.useRef<boolean>(true)
@@ -360,7 +359,7 @@ export const ProductVersionMergeView: React.FC = () => {
         if (!versions) {
             return undefined
         }
-        if (!versionValidation.valid) {
+        if (!urlSelection.valid) {
             setIsLoading(false)
             setMergePlan(null)
             setDecisionHistory(null)
@@ -466,7 +465,7 @@ export const ProductVersionMergeView: React.FC = () => {
         return () => {
             exec = false
         }
-    }, [versions, versionValidation.valid, versionId, reloadToken, productId])
+    }, [versions, urlSelection.valid, versionId, reloadToken, productId])
 
     // Auto-request thumbnails for all operations inside the currently focused conflict
     React.useEffect(() => {
@@ -997,7 +996,8 @@ export const ProductVersionMergeView: React.FC = () => {
         return <LoadingView/>
     }
 
-    if (!versionValidation.valid) {
+    if (!urlSelection.valid) {
+        const singleSource = urlSelection.singleSourceCandidate
         return (
             <BorderLayout
                 className='product-version-merge merge-guard-view'
@@ -1014,19 +1014,45 @@ export const ProductVersionMergeView: React.FC = () => {
                         <span className='merge-toolbar-title'>Combine Models</span>
                     </div>
                 )}
+                overlay={singleSource ? (
+                    <ProductVersionMergeModal
+                        isOpen={targetPickerOpen}
+                        sourceVersion={singleSource}
+                        versions={visibleVersions}
+                        onConfirm={(source, target) => {
+                            setTargetPickerOpen(false)
+                            void replace(`/products/${productId}/versions/${source.versionId}+${target.versionId}/merge`)
+                        }}
+                        onClose={() => setTargetPickerOpen(false)}
+                    />
+                ) : undefined}
             >
                 <div className='merge-guard-card' role='alert'>
                     <ConflictIcon size={36}/>
-                    <h2>Cannot Combine Selected Models</h2>
+                    <h2>{singleSource ? 'Select Target Model to Merge' : 'Cannot Combine Selected Models'}</h2>
                     <p>
-                        {selectedVersions.length !== versionIds.length
-                            ? 'One or more selected models could not be found in this product.'
-                            : 'Select at least two brick models created with the 3D editor to combine them.'}
+                        {urlSelection.reason || 'Select two brick models created with the 3D editor to combine them.'}
                     </p>
-                    <button type='button' className='button fill green editor-icon-btn' onClick={handleLeave}>
-                        <BackIcon/>
-                        <span>Back to models</span>
-                    </button>
+                    <div className='merge-guard-actions'>
+                        {singleSource && (
+                            <button
+                                type='button'
+                                className='button fill green editor-icon-btn'
+                                onClick={() => setTargetPickerOpen(true)}
+                            >
+                                <MergeIcon/>
+                                <span>Choose Target Model</span>
+                            </button>
+                        )}
+                        <button
+                            type='button'
+                            className={singleSource ? 'button stroke gray editor-icon-btn' : 'button fill green editor-icon-btn'}
+                            onClick={handleLeave}
+                        >
+                            <BackIcon/>
+                            <span>Back to models</span>
+                        </button>
+                    </div>
                 </div>
             </BorderLayout>
         )

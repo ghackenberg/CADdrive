@@ -42,6 +42,13 @@ main.view.product-version-merge .merge-guard-card p {
     font-size: var(--font-size-md);
 }
 
+main.view.product-version-merge .merge-guard-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-sm);
+}
+
 main.view.product-version-merge .merge-left-panel {
     flex: 1 1 auto;
     display: flex;

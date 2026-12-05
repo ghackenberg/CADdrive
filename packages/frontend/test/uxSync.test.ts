@@ -26,9 +26,13 @@ import {
     evaluateMergePlanUvrStatus,
     evaluateMergeUvrStatus,
     formatVersionSemVerLabel,
+    getMergeableTargetCandidates,
     getMergeSaveGateState,
+    pickDefaultMergeTarget,
+    pickMergeSourceVersion,
     pushMergeSnapshot,
     redoMergeSnapshot,
+    resolveMergeUrlSelection,
     resolveOperationDeltaDetail,
     resolveOperationPlainSummary,
     undoMergeSnapshot
@@ -391,4 +395,120 @@ test('mergeHelpers: evaluates Merge x UVR status and catches broken variant cons
     assert.equal(planStatus.totalVariants, 3)
     assert.equal(planStatus.validVariants, 1)
     assert.equal(planStatus.allValid, false)
+})
+
+test('mergeHelpers: picks source/target merge candidates, resolves base partner defaults & validates merge URL selections', () => {
+    const v1 = makeVersion('v1', 0, 1, 0, [], 'Base')
+    const v2 = makeVersion('v2', 0, 2, 0, ['v1'], 'Branch A')
+    const v3 = makeVersion('v3', 0, 3, 0, ['v1'], 'Branch B')
+    const v4 = makeVersion('v4', 0, 4, 0, ['v3', 'v2'], 'Merged child')
+    const vDeleted: VersionRead = {
+        ...makeVersion('v-del', 0, 5, 0, ['v3'], 'Deleted'),
+        deleted: 1700000000000
+    }
+    const vStep: VersionRead = {
+        ...makeVersion('v-step', 1, 0, 0, [], 'STEP export'),
+        modelType: 'stp',
+        deltaType: null
+    }
+    const vLdr: VersionRead = {
+        ...makeVersion('v-ldr', 1, 1, 0, [], 'Uploaded LDR'),
+        modelType: 'ldr',
+        deltaType: null
+    }
+
+    const ordered = [vDeleted, vStep, v4, v3, v2, v1, vLdr]
+
+    // pickMergeSourceVersion
+    assert.equal(pickMergeSourceVersion(v2, ordered)?.versionId, 'v2')
+    assert.equal(pickMergeSourceVersion(vDeleted, ordered)?.versionId, 'v4')
+    assert.equal(pickMergeSourceVersion(vStep, ordered)?.versionId, 'v4')
+    assert.equal(pickMergeSourceVersion(undefined, [vDeleted, vStep, vLdr]), undefined)
+
+    // getMergeableTargetCandidates
+    assert.deepEqual(getMergeableTargetCandidates(undefined, ordered), [])
+    assert.deepEqual(
+        getMergeableTargetCandidates(v4, ordered).map(v => v.versionId),
+        ['v3', 'v2', 'v1']
+    )
+
+    // pickDefaultMergeTarget: base parent order > direct child > first candidate
+    assert.equal(pickDefaultMergeTarget(undefined, [v1, v2]), undefined)
+    assert.equal(pickDefaultMergeTarget(v4, []), undefined)
+    assert.equal(pickDefaultMergeTarget(v4, [v2, v3, v1])?.versionId, 'v3')
+    assert.equal(pickDefaultMergeTarget(v4, [v1, v2])?.versionId, 'v2')
+    assert.equal(pickDefaultMergeTarget(v1, [v3, v2])?.versionId, 'v3')
+    assert.equal(pickDefaultMergeTarget(v2, [v3, v1])?.versionId, 'v1')
+    assert.equal(pickDefaultMergeTarget(v2, [v3])?.versionId, 'v3')
+
+    // resolveMergeUrlSelection
+    const loadingSel = resolveMergeUrlSelection('v2+v3', undefined)
+    assert.equal(loadingSel.valid, false)
+    assert.equal(loadingSel.isLoading, true)
+    assert.deepEqual(loadingSel.versionIds, [])
+
+    const emptySel = resolveMergeUrlSelection('  + ', ordered)
+    assert.equal(emptySel.valid, false)
+    assert.equal(emptySel.isLoading, false)
+    assert.equal(emptySel.reason, 'Select two brick models created with the 3D editor to combine them.')
+    assert.equal(emptySel.singleSourceCandidate, undefined)
+
+    const missingSel = resolveMergeUrlSelection('v2+missing', ordered)
+    assert.equal(missingSel.valid, false)
+    assert.equal(missingSel.reason, 'One or more selected models could not be found in this product.')
+    assert.equal(missingSel.singleSourceCandidate, undefined)
+
+    const deletedSel = resolveMergeUrlSelection('v2+v-del', ordered)
+    assert.equal(deletedSel.valid, false)
+    assert.equal(deletedSel.reason, 'One or more selected models could not be found in this product.')
+
+    const dupSingleCandidateSel = resolveMergeUrlSelection('v2+v2', ordered)
+    assert.equal(dupSingleCandidateSel.valid, false)
+    assert.equal(dupSingleCandidateSel.reason, 'Select two different brick models to combine.')
+    assert.equal(dupSingleCandidateSel.singleSourceCandidate?.versionId, 'v2')
+
+    const dupOnlyOneMergeableSel = resolveMergeUrlSelection('v1+v1', [v1, vStep])
+    assert.equal(dupOnlyOneMergeableSel.valid, false)
+    assert.equal(dupOnlyOneMergeableSel.reason, 'Select two different brick models to combine.')
+    assert.equal(dupOnlyOneMergeableSel.singleSourceCandidate, undefined)
+
+    const dupNonMergeableSel = resolveMergeUrlSelection('v-step+v-step', ordered)
+    assert.equal(dupNonMergeableSel.valid, false)
+    assert.equal(dupNonMergeableSel.reason, 'Select two different brick models to combine.')
+    assert.equal(dupNonMergeableSel.singleSourceCandidate, undefined)
+
+    const singleNonMergeableSel = resolveMergeUrlSelection('v-step', ordered)
+    assert.equal(singleNonMergeableSel.valid, false)
+    assert.equal(singleNonMergeableSel.singleSourceCandidate, undefined)
+    assert.ok(singleNonMergeableSel.reason?.includes('Only versions created with the 3D editor (ldraw-delta) can be merged.'))
+    assert.ok(singleNonMergeableSel.reason?.includes('1.0.0 (stp)'))
+
+    const singleMergeableSel = resolveMergeUrlSelection('v3', ordered)
+    assert.equal(singleMergeableSel.valid, false)
+    assert.equal(singleMergeableSel.singleSourceCandidate?.versionId, 'v3')
+    assert.equal(
+        singleMergeableSel.reason,
+        'Choose a target brick model created with the 3D editor to combine with this model.'
+    )
+
+    const singleMergeableInsufficientSel = resolveMergeUrlSelection('v1', [v1, vDeleted, vStep])
+    assert.equal(singleMergeableInsufficientSel.valid, false)
+    assert.equal(singleMergeableInsufficientSel.singleSourceCandidate, undefined)
+    assert.equal(
+        singleMergeableInsufficientSel.reason,
+        'Create at least two brick models with the 3D editor to combine them.'
+    )
+
+    const incompatiblePairSel = resolveMergeUrlSelection('v2+v-step', ordered)
+    assert.equal(incompatiblePairSel.valid, false)
+    assert.equal(incompatiblePairSel.singleSourceCandidate, undefined)
+    assert.ok(incompatiblePairSel.reason?.includes('Incompatible:'))
+
+    const validSel = resolveMergeUrlSelection('v3+v2', ordered)
+    assert.equal(validSel.valid, true)
+    assert.equal(validSel.isLoading, false)
+    assert.deepEqual(validSel.versionIds, ['v3', 'v2'])
+    assert.deepEqual(validSel.selectedVersions.map(v => v.versionId), ['v3', 'v2'])
+    assert.equal(validSel.singleSourceCandidate, undefined)
+    assert.equal(validSel.reason, undefined)
 })

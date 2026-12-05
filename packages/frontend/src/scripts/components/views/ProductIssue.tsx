@@ -31,7 +31,6 @@ import { CheckIcon, DeleteIcon, EditIcon, MilestoneIcon, PlusIcon, RotateIcon } 
 import { ConfirmDialog } from '../modal/ConfirmDialog'
 import { LegalFooter } from '../snippets/LegalFooter'
 import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
-import { SignatureTabItem, SignatureTabs } from '../tabs/SignatureTabs'
 import { Toolbar, ToolbarButton, ToolbarDropdownItem, ToolbarGroup, ToolbarSpacer } from '../toolbar/Toolbar'
 import { MilestoneName } from '../values/MilestoneName'
 import { ProductUserName } from '../values/ProductUserName'
@@ -484,31 +483,7 @@ export const ProductIssueView = () => {
         ? allColumns
         : allColumns.filter(column => column.id !== 'milestone')
 
-    // SCOPE STRIP & TABLE GROUPS
-
-    const scopeTabItems: SignatureTabItem[] = [
-        {
-            id: 'all',
-            label: 'All',
-            badge: activeIssues.length,
-            title: 'Show all issues across milestones and backlog'
-        },
-        {
-            id: 'unscheduled',
-            label: 'Backlog',
-            badge: backlogSummary.totalCount,
-            title: 'Show unscheduled backlog issues'
-        },
-        ...planningSections
-            .filter(section => section.kind === 'milestone')
-            .map<SignatureTabItem>(section => ({
-                id: section.id,
-                label: section.label,
-                badge: section.openCount,
-                tone: section.status === 'overdue' ? 'danger' : (section.status === 'active' ? 'focus' : undefined),
-                title: `${section.label} (${section.openCount} open, ${section.closedCount} closed)`
-            }))
-    ]
+    // TABLE GROUPS
 
     const tableGroups: TableGroup<IssueRead>[] | undefined = isGroupedMode
         ? planningSections.map(section => {
@@ -730,25 +705,6 @@ export const ProductIssueView = () => {
                                     </ToolbarGroup>
                                 )}
                             </Toolbar>
-
-                            <div className='planning-scope-bar'>
-                                <SignatureTabs
-                                    items={scopeTabItems}
-                                    activeId={effectiveScope}
-                                    onChange={nextScope => {
-                                        const nextStage = isMilestoneScope(nextScope)
-                                            ? (effectiveStageMode === 'workload' ? 'workload' : 'burndown')
-                                            : (effectiveStageMode === 'burndown' ? 'roadmap' : effectiveStageMode)
-                                        updatePlanningQuery({ scope: nextScope, stage: nextStage })
-                                    }}
-                                    ariaLabel='Planning scope'
-                                    mode='filter'
-                                    variant='pill'
-                                    size='sm'
-                                    overflow='scroll'
-                                    className='planning-scope-strip'
-                                />
-                            </div>
 
                             {selectedMilestone && selectedMilestoneCounts && (
                                 <section className='planning-milestone-banner' aria-label='Selected milestone summary'>

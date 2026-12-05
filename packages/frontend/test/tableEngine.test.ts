@@ -551,6 +551,12 @@ test('Issue view removes Open/Closed header buttons, wires Status column, groupe
     assert.ok(productIssueSrc.includes('useIssueStateFilter('), 'ProductIssue.tsx should wire useIssueStateFilter')
     assert.ok(productIssueSrc.includes('items={scopedIssues}'), 'ProductIssue.tsx should pass scopedIssues to Table')
     assert.ok(productIssueSrc.includes('groups={tableGroups}'), 'ProductIssue.tsx should pass groups to Table')
+    assert.ok(productIssueSrc.includes('buildMilestoneIssueGroups('), 'ProductIssue.tsx should build milestone & backlog table groups')
+    assert.ok(productIssueSrc.includes("className: 'is-backlog-group'"), 'ProductIssue.tsx should keep Backlog table group')
+    assert.equal(productIssueSrc.includes('planning-scope-bar'), false, 'ProductIssue.tsx should not render filter chips bar above the table')
+    assert.equal(productIssueSrc.includes('planning-scope-strip'), false, 'ProductIssue.tsx should not render filter chip strip above the table')
+    assert.equal(productIssueSrc.includes('scopeTabItems'), false, 'ProductIssue.tsx should not define scope filter chip items')
+    assert.equal(productIssueSrc.includes('<SignatureTabs'), false, 'ProductIssue.tsx should not render SignatureTabs filter chips above the table')
     assert.ok(productIssueSrc.includes("className='table-assignees-list'"), 'ProductIssue.tsx should wrap assignees cleanly')
     assert.equal(productIssueSrc.includes("class: 'left nowrap assignees'"), false, 'ProductIssue.tsx should allow assignees to wrap')
 
@@ -599,4 +605,6 @@ test('Issue view removes Open/Closed header buttons, wires Status column, groupe
 
     const productIssueCss = fs.readFileSync(path.join(root, 'src', 'styles', 'views', 'ProductIssue.css'), 'utf8')
     assert.ok(productIssueCss.includes('td.assignees .user-avatar'))
+    assert.equal(productIssueCss.includes('.planning-scope-bar'), false, 'ProductIssue.css should remove .planning-scope-bar')
+    assert.equal(productIssueCss.includes('.planning-scope-strip'), false, 'ProductIssue.css should remove .planning-scope-strip')
 })

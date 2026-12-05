@@ -8,17 +8,6 @@ main.view.product-issue td.assignees .table-assignees-list .user-avatar {
     margin-left: 0;
 }
 
-.planning-scope-bar {
-    padding-top: var(--space-sm);
-    padding-bottom: calc(var(--space-sm) - 2px);
-    border-bottom: 1px solid var(--border-subtle);
-    background-color: var(--surface-card);
-}
-
-.planning-scope-strip {
-    width: 100%;
-}
-
 .planning-milestone-banner {
     margin: var(--space-sm) var(--space-lg) 0;
     padding: var(--space-sm) var(--space-lg);

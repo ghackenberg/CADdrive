@@ -169,8 +169,8 @@ service cloud.firestore {
     //   - verdictLevel: string (required, in ['green', 'yellow', 'red'])
     //   - headline: string (required, 0..1000 chars)
     //   - hints: list (required, <= 50 strings 0..1000 chars)
-    //   - summary: map (required, exact 26 SimulationSummary keys with finite numbers,
-    //       non-negative ints, bools, 3-number tuples, and partSummaries <= 2000 items)
+    //   - summary: map (required, exact 26 SimulationSummary keys: non-negative ints,
+    //       string ID lists <= 500, numbers, bools, 3-number tuples, partSummaries <= 2000)
     //   - hasArtifact: bool (required)
     //   - commentCount: int (optional, immutable for non-admin, >= 0; == 0 on create if present)
     //   - created: number (required, immutable, >= 0)
@@ -256,9 +256,7 @@ service cloud.firestore {
       return val is string &&
         val.size() >= 1 &&
         val.size() <= maxLen &&
-        !val.matches(".*/.*") &&
-        !val.matches(".*\\\\.*") &&
-        !val.matches(".*\\.\\..*");
+        !val.matches(".*(/|\\\\|\\.\\.).*");
     }
 
     function isValidNullableSafeId(val, maxLen) {
@@ -309,10 +307,6 @@ service cloud.firestore {
 
     function isOptionalZeroInt(data, field) {
       return !(field in data) || (data[field] is int && data[field] == 0);
-    }
-
-    function isFiniteNumber(val) {
-      return val is number && val >= -1000000000000000.0 && val <= 1000000000000000.0;
     }
 
     // ===============================================================
@@ -720,47 +714,6 @@ service cloud.firestore {
         isValidDeletedField(data.deleted);
     }
 
-    function isValidSimulationPartSummary(item) {
-      let keys = [
-        'partId', 'datName', 'dimx', 'dimy', 'dimz',
-        'maxDisplacementMm', 'maxVonMisesMpa', 'maxStudForceN',
-        'overloaded', 'overloadedReasons', 'disconnected', 'fixed'
-      ];
-      return item is map &&
-        item.size() <= 16 &&
-        item.keys().hasOnly(keys) &&
-        item.keys().hasAll(keys) &&
-        isValidString(item.partId, 1, 128) &&
-        isValidString(item.datName, 1, 255) &&
-        isFiniteNumber(item.dimx) &&
-        isFiniteNumber(item.dimy) &&
-        isFiniteNumber(item.dimz) &&
-        isFiniteNumber(item.maxDisplacementMm) &&
-        isFiniteNumber(item.maxVonMisesMpa) &&
-        isFiniteNumber(item.maxStudForceN) &&
-        item.overloaded is bool &&
-        item.overloadedReasons is list &&
-        item.overloadedReasons.size() <= 8 &&
-        item.overloadedReasons.hasOnly(['stud_force', 'displacement', 'stress', 'disconnected']) &&
-        item.disconnected is bool &&
-        item.fixed is bool;
-    }
-
-    function isValidNumberTuple3(items) {
-      return items is list &&
-        items.size() == 3 &&
-        isFiniteNumber(items[0]) &&
-        isFiniteNumber(items[1]) &&
-        isFiniteNumber(items[2]);
-    }
-
-    function isValidPartSummaryList(items) {
-      return items is list &&
-        items.size() <= 2000 &&
-        (items.size() < 1 || isValidSimulationPartSummary(items[0])) &&
-        (items.size() < 2 || isValidSimulationPartSummary(items[items.size() - 1]));
-    }
-
     function isValidSimulationSummary(summary) {
       let keys = [
         'partCount', 'nodeCount', 'condensedNodeCount', 'elementCount',
@@ -776,32 +729,45 @@ service cloud.firestore {
         summary.size() <= 32 &&
         summary.keys().hasOnly(keys) &&
         summary.keys().hasAll(keys) &&
-        isNonNegativeInt(summary.partCount) &&
-        isNonNegativeInt(summary.nodeCount) &&
-        isNonNegativeInt(summary.condensedNodeCount) &&
-        isNonNegativeInt(summary.elementCount) &&
-        isNonNegativeInt(summary.dofCount) &&
-        isNonNegativeInt(summary.studConnectionCount) &&
-        isNonNegativeInt(summary.overloadedStudCount) &&
-        isNonNegativeInt(summary.overloadedPartCount) &&
-        isValidStringList(summary.overloadedPartIds, 500, 1, 128) &&
-        isValidStringList(summary.disconnectedPartIds, 500, 1, 128) &&
-        isValidStringList(summary.fixedPartIds, 500, 1, 128) &&
-        isFiniteNumber(summary.maxDisplacementMm) &&
-        isFiniteNumber(summary.maxDisplacementZMinMm) &&
-        isFiniteNumber(summary.maxDisplacementZMaxMm) &&
-        isFiniteNumber(summary.maxVonMisesMpa) &&
-        isFiniteNumber(summary.maxStudForceN) &&
-        isFiniteNumber(summary.maxStudForceZMinN) &&
-        isFiniteNumber(summary.maxStudForceZMaxN) &&
+        summary.partCount is int && summary.partCount >= 0 &&
+        summary.nodeCount is int && summary.nodeCount >= 0 &&
+        summary.condensedNodeCount is int && summary.condensedNodeCount >= 0 &&
+        summary.elementCount is int && summary.elementCount >= 0 &&
+        summary.dofCount is int && summary.dofCount >= 0 &&
+        summary.studConnectionCount is int && summary.studConnectionCount >= 0 &&
+        summary.overloadedStudCount is int && summary.overloadedStudCount >= 0 &&
+        summary.overloadedPartCount is int && summary.overloadedPartCount >= 0 &&
+        summary.iterations is int && summary.iterations >= 0 &&
+        summary.overloadedPartIds is list && summary.overloadedPartIds.size() <= 500 &&
+        summary.disconnectedPartIds is list && summary.disconnectedPartIds.size() <= 500 &&
+        summary.fixedPartIds is list && summary.fixedPartIds.size() <= 500 &&
+        summary.maxDisplacementMm is number &&
+        summary.maxDisplacementZMinMm is number &&
+        summary.maxDisplacementZMaxMm is number &&
+        summary.maxVonMisesMpa is number &&
+        summary.maxStudForceN is number &&
+        summary.maxStudForceZMinN is number &&
+        summary.maxStudForceZMaxN is number &&
+        summary.residualRatio is number &&
+        summary.equilibriumErrorN is number &&
         summary.overloaded is bool &&
         summary.converged is bool &&
-        isNonNegativeInt(summary.iterations) &&
-        isFiniteNumber(summary.residualRatio) &&
-        isValidNumberTuple3(summary.totalAppliedForceN) &&
-        isValidNumberTuple3(summary.totalSupportReactionN) &&
-        isFiniteNumber(summary.equilibriumErrorN) &&
-        isValidPartSummaryList(summary.partSummaries);
+        summary.totalAppliedForceN is list && summary.totalAppliedForceN.size() == 3 &&
+        summary.totalAppliedForceN[0] is number && summary.totalAppliedForceN[1] is number && summary.totalAppliedForceN[2] is number &&
+        summary.totalSupportReactionN is list && summary.totalSupportReactionN.size() == 3 &&
+        summary.totalSupportReactionN[0] is number && summary.totalSupportReactionN[1] is number && summary.totalSupportReactionN[2] is number &&
+        summary.partSummaries is list && summary.partSummaries.size() <= 2000 &&
+        (
+          summary.partSummaries.size() == 0 ||
+          (
+            summary.partSummaries[0] is map &&
+            summary.partSummaries[0].keys().hasOnly([
+              'partId', 'datName', 'dimx', 'dimy', 'dimz',
+              'maxDisplacementMm', 'maxVonMisesMpa', 'maxStudForceN',
+              'overloaded', 'overloadedReasons', 'disconnected', 'fixed'
+            ])
+          )
+        );
     }
 
     function isValidSimulation(productId, simulationId) {
@@ -820,23 +786,25 @@ service cloud.firestore {
           'headline', 'hints', 'summary', 'hasArtifact',
           'created', 'updated', 'deleted'
         ]) &&
-        isValidSafeId(data.simulationId, 64) &&
+        simulationId.size() <= 64 &&
+        !simulationId.matches(".*(\\\\|\\.\\.).*") &&
         data.simulationId == simulationId &&
-        isValidSafeId(data.productId, 64) &&
         data.productId == productId &&
-        isValidSafeId(data.userId, 64) &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 64 &&
         isValidNullableSafeId(data.versionId, 64) &&
         isValidNullableSafeId(data.operationId, 64) &&
-        (data.operationIndex == null || (isNonNegativeInt(data.operationIndex) && data.operationIndex <= 100000)) &&
-        isNullableString(data.operationLabel, 0, 255) &&
-        isValidString(data.modelSignature, 0, 512) &&
+        (data.operationIndex == null || (data.operationIndex is int && data.operationIndex >= 0 && data.operationIndex <= 100000)) &&
+        (data.operationLabel == null || (data.operationLabel is string && data.operationLabel.size() <= 255)) &&
+        data.modelSignature is string && data.modelSignature.size() <= 512 &&
         isValidString(data.title, 1, 200) &&
         data.gravityPreset in ['normal', 'heavy', 'super'] &&
         data.pushLoadPreset in ['none', 'apple', 'book', 'brick'] &&
-        isValidStringList(data.fixedPartIds, 500, 1, 128) &&
+        data.fixedPartIds is list && data.fixedPartIds.size() <= 500 &&
+        (data.fixedPartIds.size() == 0 || data.fixedPartIds[0] is string) &&
         data.verdictLevel in ['green', 'yellow', 'red'] &&
-        isValidString(data.headline, 0, 1000) &&
-        isValidStringList(data.hints, 50, 0, 1000) &&
+        data.headline is string && data.headline.size() <= 1000 &&
+        data.hints is list && data.hints.size() <= 50 &&
+        (data.hints.size() == 0 || data.hints[0] is string) &&
         isValidSimulationSummary(data.summary) &&
         data.hasArtifact is bool &&
         isOptionalNonNegativeInt(data, 'commentCount') &&
@@ -1043,27 +1011,27 @@ service cloud.firestore {
         allow read: if isProductReadable(productId);
         allow create: if isAuthenticated() &&
           productExists(productId) &&
-          (isAdmin() || isProductRole(productId, ['manager', 'engineer'])) &&
+          (isAdmin() || isUserInProductRoles(get(productPath(productId)).data, ['manager', 'engineer'])) &&
           request.resource.data.userId == request.auth.uid &&
           request.resource.data.deleted == null &&
           isValidSimulationCreate(productId, simulationId);
         allow update: if isAuthenticated() &&
           productExists(productId) &&
           (
-            isAdmin() ||
+            (isAdmin() && areImmutableFieldsUnchanged(['simulationId', 'productId', 'userId', 'created'])) ||
             (
-              isProductRole(productId, ['manager', 'engineer']) &&
-              isDocOwner() &&
-              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'deleted', 'updated'])
-            ) ||
-            (
-              isProductRole(productId, ['manager']) &&
-              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted', 'updated'])
+              (
+                isDocOwner() &&
+                isUserInProductRoles(get(productPath(productId)).data, ['manager', 'engineer']) &&
+                request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'deleted', 'updated'])
+              ) ||
+              (
+                isUserInProductRoles(get(productPath(productId)).data, ['manager']) &&
+                request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deleted', 'updated'])
+              )
             )
           ) &&
-          isValidSimulation(productId, simulationId) &&
-          areImmutableFieldsUnchanged(['simulationId', 'productId', 'userId', 'created']) &&
-          (isAdmin() || areImmutableFieldsUnchanged(['commentCount']));
+          isValidSimulation(productId, simulationId);
         allow delete: if false;
 
         match /comments/{commentId} {

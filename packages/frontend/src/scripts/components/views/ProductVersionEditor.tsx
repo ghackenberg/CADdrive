@@ -75,6 +75,7 @@ import { buildFemEditorSlotBundle, FEM_SIMULATION_TAB_ID } from '../editor/Simul
 import { CloseIcon, ConflictIcon } from '../icons/EditorIcons'
 import { BorderLayout, useCompactLayout } from '../layout/BorderLayout'
 import { ConfirmDialog } from '../modal/ConfirmDialog'
+import { ModelGraphGroupTarget } from '../widgets/ModelGraph'
 import { ModelView3D } from '../widgets/ModelView3D'
 
 import LoadIcon from '/src/images/load.png'
@@ -124,6 +125,9 @@ export interface EditorModelState {
     modelRevision: number
     hasUnsavedChanges: boolean
     canCreateSimulation: boolean
+    versions?: VersionRead[]
+    requestedVariantPreset?: string | null
+    requestedVariantView?: string | null
 }
 
 export interface EditorSlotBundle {
@@ -137,7 +141,21 @@ export interface EditorSlotBundle {
     compareModel?: Group
     splitRatio?: number
     resolveInsertParent?: (hoveredObject?: Object3D | null, activeModel?: Group) => DropInsertTargetResult | null
-    onPartInsertedIntoSubmodel?: (details: { part: Object3D; parentGroup: Group; submodelName?: string }) => void
+    onPartInsertedIntoSubmodel?: (details: {
+        part: Object3D
+        parentGroup: Group
+        submodelName?: string
+        resolvedTarget?: DropInsertTargetResult
+    }) => void
+    isDrawerExpanded?: boolean
+    showDesignRules?: boolean
+    onShowDesignRulesChange?: (show: boolean) => void
+    onReparentParts?: (partIds: string[], targetSubmodelName: string | null) => void
+    onMoveSelectionToGroup?: (targetSubmodelName: string | null) => void
+    partGroupTargets?: ModelGraphGroupTarget[]
+    focusedPartModuleId?: string | null
+    onRevealInVariants?: (targetId: string, tier?: 'feature' | 'part' | 'configuration') => void
+    onInspectUvrFeature?: (featureId: string) => void
     simulations?: SimulationListItem[]
     onSelectSimulation?: (item: SimulationListItem) => void
     onPrepareSave?: () => void
@@ -325,14 +343,18 @@ function hasSelectionHighlight(part: Object3D): boolean {
     return highlighted
 }
 
-function buildGraphProxyTree(sourceModel: Group | undefined): Group | undefined {
+export function buildGraphProxyTree(sourceModel: Group | undefined): Group | undefined {
     if (!sourceModel) {
         return undefined
     }
     const cloneProxyNode = (node: Object3D): Object3D => {
         const proxy = node instanceof Group ? new Group() : new Object3D()
         proxy.name = node.name
-        proxy.userData = { id: node.userData['id'], isSubmodel: node.userData['isSubmodel'] }
+        proxy.userData = {
+            id: node.userData['id'],
+            isSubmodel: node.userData['isSubmodel'],
+            submodel: node.userData['submodel']
+        }
         if (node.userData['isSubmodel']) {
             for (const child of node.children) {
                 if (isEditableModelObject(child)) {
@@ -1543,7 +1565,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     function resolveTargetGroupForDrop(
         activeModel: Group,
         hoveredObject?: Object3D | null
-    ): { targetGroup: Group; submodelName?: string } {
+    ): { targetGroup: Group; submodelName?: string; resolvedTarget?: DropInsertTargetResult } {
         const validHovered = hoveredObject && isObjectDescendantOrSelf(hoveredObject, activeModel)
             ? hoveredObject
             : null
@@ -1561,9 +1583,9 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             const submodelName = resolved?.submodelName
                 || (typeof rawSub === 'string' && rawSub.trim().length > 0 ? rawSub.trim() : undefined)
                 || (candidateGroup.name || undefined)
-            return { targetGroup: candidateGroup, submodelName }
+            return { targetGroup: candidateGroup, submodelName, resolvedTarget: resolved ?? undefined }
         }
-        return { targetGroup: activeModel, submodelName: undefined }
+        return { targetGroup: activeModel, submodelName: undefined, resolvedTarget: resolved ?? undefined }
     }
 
     function positionNewDraggedPart(pos: Vector3, finalizeDrop: boolean, hoveredObject?: Object3D) {
@@ -1664,16 +1686,23 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             })
             addOperations(ops)
             for (const part of current.parts) {
-                if (part.parent && part.parent !== activeModel) {
-                    const parentGroup = part.parent as Group
-                    const rawSub = parentGroup.userData?.['submodel']
+                const isSubmodelParent = Boolean(part.parent && part.parent !== activeModel)
+                if (
+                    isSubmodelParent
+                    || resolvedTarget.resolvedTarget?.needsAutoPartModuleForFeatureId
+                    || resolvedTarget.resolvedTarget?.pinnedTargetHiddenFallback
+                ) {
+                    const parentGroup = isSubmodelParent ? (part.parent as Group) : activeModel
+                    const rawSub = isSubmodelParent ? parentGroup.userData?.['submodel'] : undefined
                     const submodelName = (typeof rawSub === 'string' && rawSub.trim().length > 0 ? rawSub.trim() : undefined)
                         || resolvedTarget.submodelName
-                        || (parentGroup.name || undefined)
+                        || resolvedTarget.resolvedTarget?.submodelName
+                        || (isSubmodelParent ? (parentGroup.name || undefined) : undefined)
                     slotBundleRef.current?.onPartInsertedIntoSubmodel?.({
                         part,
                         parentGroup,
-                        submodelName
+                        submodelName,
+                        resolvedTarget: resolvedTarget.resolvedTarget
                     })
                 }
             }
@@ -1803,15 +1832,22 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                 )
             )
             addOperations(ops)
-            if (targetGroup !== activeModel) {
-                const rawSub = targetGroup.userData?.['submodel']
+            const isSubmodelParent = targetGroup !== activeModel
+            if (
+                isSubmodelParent
+                || resolvedTarget.resolvedTarget?.needsAutoPartModuleForFeatureId
+                || resolvedTarget.resolvedTarget?.pinnedTargetHiddenFallback
+            ) {
+                const rawSub = isSubmodelParent ? targetGroup.userData?.['submodel'] : undefined
                 const submodelName = (typeof rawSub === 'string' && rawSub.trim().length > 0 ? rawSub.trim() : undefined)
                     || resolvedTarget.submodelName
-                    || (targetGroup.name || undefined)
+                    || resolvedTarget.resolvedTarget?.submodelName
+                    || (isSubmodelParent ? (targetGroup.name || undefined) : undefined)
                 slotBundleRef.current?.onPartInsertedIntoSubmodel?.({
                     part: newPart,
                     parentGroup: targetGroup,
-                    submodelName
+                    submodelName,
+                    resolvedTarget: resolvedTarget.resolvedTarget
                 })
             }
         }).catch(err => {
@@ -2628,9 +2664,24 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             revision,
             modelRevision,
             hasUnsavedChanges,
-            canCreateSimulation: hasEditPermission
+            canCreateSimulation: hasEditPermission,
+            versions,
+            requestedVariantPreset: urlQuery.preset,
+            requestedVariantView: urlQuery.view
         })
-    }, [hasEditPermission, hasUnsavedChanges, model, modelRevision, onModelStateChange, productId, revision, versionId])
+    }, [
+        hasEditPermission,
+        hasUnsavedChanges,
+        model,
+        modelRevision,
+        onModelStateChange,
+        productId,
+        revision,
+        urlQuery.preset,
+        urlQuery.view,
+        versionId,
+        versions
+    ])
 
     const handleSelectOperationFromBridge = React.useCallback((index: number) => {
         void handleJumpToOperation(index)
@@ -3055,6 +3106,16 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             simulations={slotBundle?.simulations}
             currentVersionId={versionId}
             onSelectSimulation={handleSelectSimulationFromDrawer}
+            isDrawerExpanded={slotBundle?.isDrawerExpanded}
+            readOnly={isReadOnly}
+            showDesignRules={slotBundle?.showDesignRules}
+            onShowDesignRulesChange={slotBundle?.onShowDesignRulesChange}
+            onReparentParts={slotBundle?.onReparentParts}
+            onMoveSelectionToGroup={slotBundle?.onMoveSelectionToGroup}
+            partGroupTargets={slotBundle?.partGroupTargets}
+            focusedPartModuleId={slotBundle?.focusedPartModuleId}
+            onRevealInVariants={slotBundle?.onRevealInVariants}
+            onInspectUvrFeature={slotBundle?.onInspectUvrFeature}
         />
     )
 

@@ -163,6 +163,9 @@ main.view.product-version-editor .editor-stage-status-pill {
     left: 50%;
     transform: translateX(-50%);
     z-index: 14;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-sm);
     max-width: calc(100% - 1rem);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -178,6 +181,48 @@ main.view.product-version-editor .editor-stage-status-pill {
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
     pointer-events: none;
     box-sizing: border-box;
+}
+
+main.view.product-version-editor .editor-stage-pill-target {
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--space-sm) - 2px);
+    color: #1d4ed8;
+}
+
+main.view.product-version-editor .editor-stage-pill-clear {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(37, 99, 235, 0.14);
+    color: #1e40af;
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+    flex: 0 0 auto;
+}
+
+main.view.product-version-editor .editor-stage-pill-clear:hover {
+    background: rgba(37, 99, 235, 0.24);
+}
+
+main.view.product-version-editor .editor-stage-pill-notice {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 var(--space-sm);
+    border-radius: var(--radius-pill);
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1d4ed8;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
 }
 
 main.view.product-version-editor .editor-stage {
@@ -321,6 +366,13 @@ main.view.product-version-editor .editor-contextual-bar {
 main.view.product-version-editor .editor-contextual-bar .app-toolbar-group {
     justify-content: center;
     max-width: 100%;
+}
+
+main.view.product-version-editor .editor-contextual-bar .app-toolbar-menu {
+    top: auto;
+    bottom: 100%;
+    margin-top: 0;
+    margin-bottom: var(--space-sm);
 }
 
 main.view.product-version-editor .editor-selection-badge {

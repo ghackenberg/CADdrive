@@ -255,10 +255,13 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             extraSelectionActions,
             highlightedPaths,
             stageStatusPill,
+            simulations: femBundle.simulations,
+            onSelectSimulation: femBundle.onSelectSimulation,
             onPrepareSave: () => {
                 handlePrepareSave()
                 femBundle.onPrepareSave?.()
             },
+            onVersionSaved: femBundle.onVersionSaved,
             onDisposeOverlay: femBundle.onDisposeOverlay
         }
     }, [activeTierTab, editorState.model, femSimulation, getUvrForBridge, highlightedIds, modelSimulations, previewConfigId])

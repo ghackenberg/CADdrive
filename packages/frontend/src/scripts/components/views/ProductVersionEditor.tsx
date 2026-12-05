@@ -63,14 +63,14 @@ import { useAsyncHistory } from '../../hooks/history'
 import { useMembers, useVersions } from '../../hooks/list'
 import { computeNextSemVer, EditorSelection, SemVerBump, useEditorOperations } from '../../hooks/useEditorOperations'
 import { useFemSimulation } from '../../hooks/useFemSimulation'
-import { useModelSimulations } from '../../hooks/useModelSimulations'
+import { SimulationListItem, useModelSimulations } from '../../hooks/useModelSimulations'
 import { getMaterials, getObjectMaterialCode, LDRAW_LOADER, loadMaterials, parseLDrawModel, pauseLoadLDrawPath } from '../../loaders/ldraw'
 import { ContextualSelectionBar } from '../editor/ContextualSelectionBar'
 import { EditorSaveModal } from '../editor/EditorSaveModal'
 import { EditorAutoSaveStatus, EditorBottomToolbar, EditorToolbar } from '../editor/EditorToolbar'
 import { EditorDrawerTab, HistoryTreeDrawer } from '../editor/HistoryTreeDrawer'
 import { PartPaletteDrawer } from '../editor/PartPaletteDrawer'
-import { buildFemEditorSlotBundle } from '../editor/SimulationPanel'
+import { buildFemEditorSlotBundle, FEM_SIMULATION_TAB_ID } from '../editor/SimulationPanel'
 import { CloseIcon, ConflictIcon } from '../icons/EditorIcons'
 import { BorderLayout, useCompactLayout } from '../layout/BorderLayout'
 import { ConfirmDialog } from '../modal/ConfirmDialog'
@@ -109,6 +109,7 @@ export interface EditorSlotBridge {
     resetCamera: () => void
     onSelectOperation?: (index: number) => void
     onOpenSnapshot?: (versionId: string) => void
+    requestedSimulation?: { simulationId: string; nonce: number } | null
 }
 
 export interface EditorModelState {
@@ -128,7 +129,10 @@ export interface EditorSlotBundle {
     stageStatusPill?: React.ReactNode
     highlightedPaths?: string[]
     markedPaths?: string[]
+    simulations?: SimulationListItem[]
+    onSelectSimulation?: (item: SimulationListItem) => void
     onPrepareSave?: () => void
+    onVersionSaved?: (version: VersionRead) => Promise<void> | void
     onDisposeOverlay?: () => void
 }
 
@@ -446,6 +450,8 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     const [isPaletteOpen, setIsPaletteOpen] = React.useState<boolean>(() => !isCompactLayout)
     const [isHistoryOpen, setIsHistoryOpen] = React.useState<boolean>(() => !isCompactLayout)
     const [historyTab, setHistoryTab] = React.useState<string>('history')
+    const [requestedSimulation, setRequestedSimulation] = React.useState<{ simulationId: string; nonce: number } | null>(null)
+    const simulationRequestNonceRef = React.useRef<number>(0)
 
     // Save Modal State
     const [saveOpen, setSaveOpen] = React.useState<boolean>(false)
@@ -2473,6 +2479,23 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         })
     }, [productId, push, versionId])
 
+    const handleSelectSimulationFromDrawer = React.useCallback((item: SimulationListItem) => {
+        simulationRequestNonceRef.current += 1
+        setRequestedSimulation({ simulationId: item.id, nonce: simulationRequestNonceRef.current })
+        openInspectorTab(FEM_SIMULATION_TAB_ID)
+        slotBundleRef.current?.onSelectSimulation?.(item)
+    }, [openInspectorTab])
+
+    React.useEffect(() => {
+        setRequestedSimulation(null)
+    }, [productId])
+
+    React.useEffect(() => {
+        if (historyTab !== FEM_SIMULATION_TAB_ID) {
+            setRequestedSimulation(null)
+        }
+    }, [historyTab])
+
     const isInspectorOpen = isHistoryOpen
     const activeInspectorTab = isInspectorOpen ? historyTab : null
 
@@ -2506,7 +2529,8 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         closeInspector,
         resetCamera: resetEditorCamera,
         onSelectOperation: handleSelectOperationFromBridge,
-        onOpenSnapshot: handleOpenSnapshot
+        onOpenSnapshot: handleOpenSnapshot,
+        requestedSimulation
     }), [
         productId,
         versionId,
@@ -2537,7 +2561,8 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         closeInspector,
         resetEditorCamera,
         handleSelectOperationFromBridge,
-        handleOpenSnapshot
+        handleOpenSnapshot,
+        requestedSimulation
     ])
 
     const slotBundle = slotProvider ? slotProvider(slotBridge) : undefined
@@ -2585,6 +2610,11 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                 delta: deltaBlob,
                 image: imageBlob
             })
+            try {
+                await slotBundleRef.current?.onVersionSaved?.(newVers)
+            } catch {
+                // version snapshot already saved; keep simulation draft sync non-fatal
+            }
             try {
                 localStorage.removeItem(draftKey)
             } catch {
@@ -2850,6 +2880,9 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                 void restoreBranchedTimeline(id)
             }}
             onDismissBranch={dismissBranchedTimeline}
+            simulations={slotBundle?.simulations}
+            currentVersionId={versionId}
+            onSelectSimulation={handleSelectSimulationFromDrawer}
         />
     )
 
@@ -3133,7 +3166,10 @@ const ProductVersionEditorWithDefaultFem: React.FC<ProductVersionEditorProps> = 
                 </>
             ) : undefined,
             highlightedPaths: femBundle.highlightedPaths,
+            simulations: femBundle.simulations,
+            onSelectSimulation: femBundle.onSelectSimulation,
             onPrepareSave: femBundle.onPrepareSave,
+            onVersionSaved: femBundle.onVersionSaved,
             onDisposeOverlay: femBundle.onDisposeOverlay
         }
     }, [extraSelectionActions, extraToolbarActions, femSimulation, modelSimulations])

@@ -62,6 +62,7 @@ export interface SimulationPanelProps {
     onSelectOperation?: (index: number) => void
     onOpenSnapshot?: (versionId: string) => void
     modelSimulations?: UseModelSimulationsResult
+    requestedSimulation?: { simulationId: string; nonce: number } | null
 }
 
 export interface FemEditorSlotBridge extends EditorSlotBridge {
@@ -139,15 +140,23 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
     currentUserId,
     onSelectOperation,
     onOpenSnapshot,
-    modelSimulations
+    modelSimulations,
+    requestedSimulation
 }) => {
-    const [activeSubTab, setActiveSubTab] = React.useState<SimulationSubTab>('new')
+    const [activeSubTab, setActiveSubTab] = React.useState<SimulationSubTab>(() => (
+        requestedSimulation ? 'history' : 'new'
+    ))
     const [showPartPicker, setShowPartPicker] = React.useState(false)
-    const [selectedHistoryId, setSelectedHistoryId] = React.useState<string | null>(null)
+    const [selectedHistoryId, setSelectedHistoryId] = React.useState<string | null>(() => (
+        requestedSimulation?.simulationId ?? null
+    ))
     const [saveTitle, setSaveTitle] = React.useState('')
     const [lastSavedItem, setLastSavedItem] = React.useState<SimulationListItem | null>(null)
     const pendingAppliedItemRef = React.useRef<SimulationListItem | null>(null)
+    const prevProductIdRef = React.useRef(productId)
+    const lastHandledRequestNonceRef = React.useRef<number | null>(requestedSimulation?.nonce ?? null)
     const panelRef = React.useRef<HTMLDivElement>(null)
+    const clearSimulationErrors = modelSimulations?.clearErrors
 
     const {
         descriptors,
@@ -192,10 +201,25 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
     } = simulation
 
     React.useEffect(() => {
+        if (prevProductIdRef.current === productId) {
+            return
+        }
+        prevProductIdRef.current = productId
+        lastHandledRequestNonceRef.current = null
         setSelectedHistoryId(null)
         setLastSavedItem(null)
         setSaveTitle('')
     }, [productId])
+
+    React.useEffect(() => {
+        if (!requestedSimulation || requestedSimulation.nonce === lastHandledRequestNonceRef.current) {
+            return
+        }
+        lastHandledRequestNonceRef.current = requestedSimulation.nonce
+        clearSimulationErrors?.()
+        setSelectedHistoryId(requestedSimulation.simulationId)
+        setActiveSubTab('history')
+    }, [clearSimulationErrors, requestedSimulation])
 
     React.useEffect(() => {
         if (pendingAppliedItemRef.current && result) {
@@ -1007,11 +1031,18 @@ export function buildFemEditorSlotBundle(
                         onSelectOperation={bridge.onSelectOperation}
                         onOpenSnapshot={bridge.onOpenSnapshot}
                         modelSimulations={modelSimulations}
+                        requestedSimulation={bridge.requestedSimulation}
                         historyCount={modelSimulations?.simulations.length ?? 0}
                     />
                 )
             }
         ],
+        simulations: modelSimulations?.simulations,
+        onVersionSaved: modelSimulations
+            ? async (savedVersion: VersionRead) => {
+                await modelSimulations.commitDraftsToVersion(savedVersion.versionId)
+            }
+            : undefined,
         extraSelectionActions: selectedIds.length > 0 ? (
             <ToolbarButton
                 label={isSelectionPinned ? 'Pinned ✓' : 'Pin Brick'}

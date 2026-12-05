@@ -2,11 +2,12 @@ import * as React from 'react'
 
 import { Group, Object3D } from 'three'
 
-import { VersionRead } from 'productboard-common'
+import { SimulationVerdictLevel, VersionRead } from 'productboard-common'
 import { AbstractOperation } from 'productboard-ldraw'
 
 import { humanizeOperationType } from '../../functions/plainLabels'
 import { getVersionHSL, OperationThumbnailMap, TimeTravelBranch } from '../../hooks/useEditorOperations'
+import { SimulationListItem } from '../../hooks/useModelSimulations'
 import { EditorOperationIcon, HistoryIcon, TreeIcon } from '../icons/EditorIcons'
 import { SignatureSidebar, SignatureSidebarEmpty, SignatureSidebarTab } from '../layout/SignatureSidebar'
 import { SignatureTabPanel } from '../tabs/SignatureTabs'
@@ -42,6 +43,84 @@ export interface HistoryTreeDrawerProps {
     branchedTimelines?: TimeTravelBranch<AbstractOperation>[]
     onRestoreBranch?: (branchId: string) => void
     onDismissBranch?: (branchId: string) => void
+    simulations?: SimulationListItem[]
+    currentVersionId?: string
+    onSelectSimulation?: (item: SimulationListItem) => void
+}
+
+function normalizeVersionId(versionId: string | null | undefined): string | null {
+    if (!versionId || versionId === 'new') {
+        return null
+    }
+    return versionId
+}
+
+export function formatSimulationVerdictLabel(level: SimulationVerdictLevel): 'Pass' | 'Close' | 'Issue' {
+    if (level === 'green') {
+        return 'Pass'
+    }
+    if (level === 'yellow') {
+        return 'Close'
+    }
+    return 'Issue'
+}
+
+export function resolveOperationSimulationsMap(
+    operations: AbstractOperation[],
+    simulations: SimulationListItem[] | undefined,
+    currentVersionId?: string
+): Map<number, SimulationListItem[]> {
+    const result = new Map<number, SimulationListItem[]>()
+    if (!simulations || simulations.length === 0 || operations.length === 0) {
+        return result
+    }
+
+    const opIndexById = new Map<string, number>()
+    for (let index = 0; index < operations.length; index++) {
+        const opId = operations[index]?.operationId
+        if (opId && !opIndexById.has(opId)) {
+            opIndexById.set(opId, index)
+        }
+    }
+
+    const hasVersionContext = currentVersionId !== undefined
+    const normalizedCurrentVersionId = hasVersionContext ? normalizeVersionId(currentVersionId) : null
+
+    for (const sim of simulations) {
+        let matchedIndex = -1
+        const idIndex = sim.operationId ? opIndexById.get(sim.operationId) : undefined
+        if (idIndex !== undefined) {
+            matchedIndex = idIndex
+        } else if (
+            typeof sim.operationIndex === 'number'
+            && sim.operationIndex >= 0
+            && sim.operationIndex < operations.length
+        ) {
+            const matchesSameSnapshot = hasVersionContext
+                ? (sim.versionId ?? null) === normalizedCurrentVersionId
+                : !sim.operationId && (sim.versionId ?? null) === null
+            if (matchesSameSnapshot) {
+                matchedIndex = sim.operationIndex
+            }
+        }
+
+        if (matchedIndex >= 0) {
+            const bucket = result.get(matchedIndex)
+            if (bucket) {
+                bucket.push(sim)
+            } else {
+                result.set(matchedIndex, [sim])
+            }
+        }
+    }
+
+    for (const bucket of result.values()) {
+        if (bucket.length > 1) {
+            bucket.sort((a, b) => (b.created - a.created) || (b.updated - a.updated))
+        }
+    }
+
+    return result
 }
 
 export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
@@ -64,7 +143,10 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
     extraTabs = [],
     branchedTimelines = [],
     onRestoreBranch,
-    onDismissBranch
+    onDismissBranch,
+    simulations,
+    currentVersionId,
+    onSelectSimulation
 }) => {
     const visibleOperations = React.useMemo(() => {
         const result: { operation: AbstractOperation; index: number }[] = []
@@ -76,6 +158,11 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
         }
         return result
     }, [operations])
+
+    const operationSimulationsMap = React.useMemo(
+        () => resolveOperationSimulationsMap(operations, simulations, currentVersionId),
+        [currentVersionId, operations, simulations]
+    )
 
     const drawerTabs = React.useMemo<SignatureSidebarTab[]>(() => [
         {
@@ -193,6 +280,9 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                                     const thumbnailUrl = thumbnails[operation.operationId]
                                     const isSelected = effectiveOperationIndex === index
                                     const friendlyType = humanizeOperationType(operation.type)
+                                    const matchedSims = operationSimulationsMap.get(index)
+                                    const latestSim = matchedSims?.[0]
+                                    const verdictLabel = latestSim ? formatSimulationVerdictLabel(latestSim.verdictLevel) : null
                                     return (
                                         <React.Fragment key={operation.operationId || `op-${index}`}>
                                             {listIdx > 0 && prevOp && prevOp.versionId !== operation.versionId && (
@@ -213,6 +303,9 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                                                 title={friendlyType}
                                                 onClick={() => onSelectOperation(index)}
                                                 onKeyDown={event => {
+                                                    if (event.target !== event.currentTarget) {
+                                                        return
+                                                    }
                                                     if (event.key === 'Enter' || event.key === ' ') {
                                                         event.preventDefault()
                                                         onSelectOperation(index)
@@ -236,6 +329,33 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                                                         <EditorOperationIcon type={operation.type}/>
                                                     </span>
                                                     <UserPictureWidget userId={operation.userId} class='user picture'/>
+                                                    {latestSim && verdictLabel && (
+                                                        <button
+                                                            type='button'
+                                                            className={`editor-op-sim-badge level-${latestSim.verdictLevel}`}
+                                                            title={latestSim.title ? `${verdictLabel}: ${latestSim.title}` : verdictLabel}
+                                                            aria-label={`Open ${verdictLabel} strength test (${latestSim.title})`}
+                                                            onClick={event => {
+                                                                event.stopPropagation()
+                                                                if (onSelectSimulation) {
+                                                                    onSelectSimulation(latestSim)
+                                                                } else {
+                                                                    onTabChange('simulation')
+                                                                }
+                                                            }}
+                                                            onKeyDown={event => {
+                                                                if (event.key === 'Enter' || event.key === ' ') {
+                                                                    event.stopPropagation()
+                                                                }
+                                                            }}
+                                                        >
+                                                            <span className={`editor-op-sim-dot level-${latestSim.verdictLevel}`} aria-hidden='true'/>
+                                                            <span className='editor-op-sim-label'>{verdictLabel}</span>
+                                                            {matchedSims && matchedSims.length > 1 && (
+                                                                <span className='editor-op-sim-count'>×{matchedSims.length}</span>
+                                                            )}
+                                                        </button>
+                                                    )}
                                                 </div>
                                             </li>
                                             {listIdx === arr.length - 1 && (

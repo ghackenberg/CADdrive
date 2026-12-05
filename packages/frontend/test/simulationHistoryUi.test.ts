@@ -26,6 +26,11 @@ import {
 import { FemPartInput, FemSimulationResult } from 'productboard-fem'
 import { InsertOperation, MoveOperation } from 'productboard-ldraw'
 
+import {
+    formatSimulationVerdictLabel,
+    HistoryTreeDrawer,
+    resolveOperationSimulationsMap
+} from '../src/scripts/components/editor/HistoryTreeDrawer'
 import { SimulationCommentsThread } from '../src/scripts/components/editor/SimulationCommentsThread'
 import { SimulationDetailView } from '../src/scripts/components/editor/SimulationDetailView'
 import { SimulationHistoryList } from '../src/scripts/components/editor/SimulationHistoryList'
@@ -1126,4 +1131,190 @@ test('ProductVersionEditor and ProductVersionEditorWithUvr wire EditorSlotBridge
     assert.equal(editorUvrTsx.includes('extraToolbarActions'), false)
     assert.equal(editorUvrTsx.includes('uvr-toolbar-switch'), false)
     assert.equal(editorUvrTsx.includes('Show All'), false)
+})
+
+test('HistoryTreeDrawer resolveOperationSimulationsMap and SSR render operation traffic-light badges with cross-snapshot guard', () => {
+    const ops = makeOps()
+    const versions = [
+        makeVersion('ver-1', 0, 1, 0, 1700000000000),
+        makeVersion('ver-2', 0, 2, 0, 1700002000000)
+    ]
+
+    // op-1 has 2 runs (older red, newer green -> green/Pass wins with count ×2)
+    // op-2 has 1 cross-snapshot run matched by operationId -> Close
+    // foreign run with unknown operationId on ver-2 must NOT match op index 0 when viewing ver-1
+    // local same-snapshot run with unknown operationId on ver-1 DOES fall back to operationIndex 1 (wait: use op-2 only via fallback on a 3rd op or test both!)
+    const olderRed = makeSimulationItem({
+        id: 'sim-old-red',
+        versionId: 'ver-1',
+        operationId: 'op-1',
+        operationIndex: 0,
+        verdictLevel: 'red',
+        title: 'Early fail',
+        created: 1700000500000
+    })
+    const newerGreen = makeSimulationItem({
+        id: 'sim-new-green',
+        versionId: 'ver-1',
+        operationId: 'op-1',
+        operationIndex: 0,
+        verdictLevel: 'green',
+        title: 'Fixed pass',
+        created: 1700002500000
+    })
+    const crossSnapshotById = makeSimulationItem({
+        id: 'sim-cross-op2',
+        versionId: 'ver-2',
+        operationId: 'op-2',
+        operationIndex: 99,
+        verdictLevel: 'yellow',
+        title: 'Cross-snapshot step 2',
+        created: 1700001500000
+    })
+    const foreignSnapshotOrphan = makeSimulationItem({
+        id: 'sim-foreign-orphan',
+        versionId: 'ver-2',
+        operationId: 'op-deleted',
+        operationIndex: 0,
+        verdictLevel: 'red',
+        title: 'Foreign snapshot orphan',
+        created: 1700009000000
+    })
+
+    const mapForVer1 = resolveOperationSimulationsMap(
+        ops,
+        [olderRed, newerGreen, crossSnapshotById, foreignSnapshotOrphan],
+        'ver-1'
+    )
+    assert.equal(mapForVer1.size, 2)
+    assert.deepEqual(mapForVer1.get(0)?.map(s => s.id), ['sim-new-green', 'sim-old-red'])
+    assert.deepEqual(mapForVer1.get(1)?.map(s => s.id), ['sim-cross-op2'])
+
+    // Same-snapshot fallback by operationIndex matches when viewing ver-2
+    const mapForVer2 = resolveOperationSimulationsMap(
+        ops,
+        [foreignSnapshotOrphan],
+        'ver-2'
+    )
+    assert.deepEqual(mapForVer2.get(0)?.map(s => s.id), ['sim-foreign-orphan'])
+
+    // Unsaved ('new' -> null) snapshot fallback and omitted currentVersionId guard
+    const unsavedNoIdSim = makeSimulationItem({
+        id: 'sim-unsaved',
+        versionId: null,
+        operationId: null,
+        operationIndex: 1,
+        verdictLevel: 'red',
+        title: 'Unsaved local step 2'
+    })
+    const mapForNew = resolveOperationSimulationsMap(ops, [unsavedNoIdSim, foreignSnapshotOrphan], 'new')
+    assert.deepEqual(mapForNew.get(1)?.map(s => s.id), ['sim-unsaved'])
+    assert.equal(mapForNew.has(0), false)
+
+    const mapNoVersionArg = resolveOperationSimulationsMap(ops, [unsavedNoIdSim, foreignSnapshotOrphan])
+    assert.deepEqual(mapNoVersionArg.get(1)?.map(s => s.id), ['sim-unsaved'])
+    assert.equal(mapNoVersionArg.has(0), false)
+
+    assert.equal(formatSimulationVerdictLabel('green'), 'Pass')
+    assert.equal(formatSimulationVerdictLabel('yellow'), 'Close')
+    assert.equal(formatSimulationVerdictLabel('red'), 'Issue')
+
+    const drawerHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(HistoryTreeDrawer, {
+            isOpen: true,
+            docked: true,
+            activeTab: 'history',
+            onTabChange: () => {},
+            operations: ops,
+            effectiveOperationIndex: 0,
+            thumbnails: {},
+            thumbnailsGenerating: false,
+            versions,
+            versionColors: {},
+            onSelectOperation: () => {},
+            graphModel: undefined,
+            selectedGraphPaths: [],
+            onSelectGraphObject: () => {},
+            simulations: [olderRed, newerGreen, crossSnapshotById, foreignSnapshotOrphan],
+            currentVersionId: 'ver-1',
+            onSelectSimulation: () => {}
+        })
+    )
+    assert.ok(drawerHtml.includes('class="editor-op-sim-badge level-green"'))
+    assert.ok(drawerHtml.includes('class="editor-op-sim-dot level-green"'))
+    assert.ok(drawerHtml.includes('<span class="editor-op-sim-label">Pass</span>'))
+    assert.ok(drawerHtml.includes('<span class="editor-op-sim-count">×2</span>'))
+    assert.ok(drawerHtml.includes('class="editor-op-sim-badge level-yellow"'))
+    assert.ok(drawerHtml.includes('<span class="editor-op-sim-label">Close</span>'))
+    assert.equal(drawerHtml.includes('Foreign snapshot orphan'), false)
+    assert.equal(drawerHtml.includes('×1'), false)
+})
+
+test('SimulationPanel requestedSimulation SSR opens directly in History Detail View', () => {
+    const ops = makeOps()
+    const savedItems = [
+        makeSimulationItem({ id: 'sim-1', title: 'First Run', headline: 'All good' }),
+        makeSimulationItem({
+            id: 'sim-2',
+            title: 'Target Step Run',
+            headline: 'Yellow stress at overhang',
+            verdictLevel: 'yellow'
+        })
+    ]
+
+    const html = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(SimulationPanel, {
+            simulation: makeFemSimulationStub({ status: 'idle', result: null, feedback: null }),
+            selectedObjects: [],
+            productId: 'prod-1',
+            versionId: 'ver-1',
+            operations: ops,
+            effectiveOperationIndex: 1,
+            modelSimulations: makeModelSimulationsStub({ simulations: savedItems }),
+            requestedSimulation: { simulationId: 'sim-2', nonce: 1 }
+        })
+    )
+
+    assert.ok(html.includes('Target Step Run'))
+    assert.ok(html.includes('Yellow stress at overhang'))
+    assert.ok(html.includes('fem-detail-view'))
+    assert.ok(html.includes('fem-detail-back-btn'))
+})
+
+test('Draft auto-commit, HistoryTreeDrawer navigation, requestedSimulation guards, and CSS token contracts hold', () => {
+    const editorTsx = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionEditor.tsx')
+    const editorUvrTsx = resolveFrontendSrcFile('scripts', 'components', 'uvr', 'ProductVersionEditorWithUvr.tsx')
+    const simPanelTsx = resolveFrontendSrcFile('scripts', 'components', 'editor', 'SimulationPanel.tsx')
+    const historyDrawerTsx = resolveFrontendSrcFile('scripts', 'components', 'editor', 'HistoryTreeDrawer.tsx')
+    const editorCss = resolveFrontendSrcFile('styles', 'views', 'ProductVersionEditor.css')
+
+    // Teil 1: Draft auto-commit on version save
+    assert.ok(editorTsx.includes('simulations?: SimulationListItem[]'))
+    assert.ok(editorTsx.includes('onSelectSimulation?: (item: SimulationListItem) => void'))
+    assert.ok(editorTsx.includes('onVersionSaved?: (version: VersionRead) => Promise<void> | void'))
+    assert.match(editorTsx, /VersionClient\.addVersion\([\s\S]*await slotBundleRef\.current\?\.onVersionSaved\?\.\(newVers\)/)
+    assert.ok(simPanelTsx.includes('modelSimulations.commitDraftsToVersion(savedVersion.versionId)'))
+    assert.ok(editorTsx.includes('onVersionSaved: femBundle.onVersionSaved'))
+    assert.ok(editorUvrTsx.includes('onVersionSaved: femBundle.onVersionSaved'))
+    assert.ok(editorTsx.includes('simulations: femBundle.simulations'))
+    assert.ok(editorUvrTsx.includes('simulations: femBundle.simulations'))
+
+    // Teil 2: HistoryTreeDrawer badge + ProductVersionEditorCore requestedSimulation + SimulationPanel guards
+    assert.ok(editorTsx.includes('requestedSimulation?: { simulationId: string; nonce: number } | null'))
+    assert.ok(editorTsx.includes('handleSelectSimulationFromDrawer'))
+    assert.ok(editorTsx.includes('openInspectorTab(FEM_SIMULATION_TAB_ID)'))
+    assert.ok(editorTsx.includes('currentVersionId={versionId}'))
+    assert.ok(editorTsx.includes('simulations={slotBundle?.simulations}'))
+    assert.ok(editorTsx.includes('onSelectSimulation={handleSelectSimulationFromDrawer}'))
+    assert.ok(simPanelTsx.includes('requestedSimulation={bridge.requestedSimulation}'))
+    assert.ok(simPanelTsx.includes('prevProductIdRef'))
+    assert.ok(simPanelTsx.includes('lastHandledRequestNonceRef'))
+    assert.ok(simPanelTsx.includes('const clearSimulationErrors = modelSimulations?.clearErrors'))
+    assert.ok(historyDrawerTsx.includes('if (event.target !== event.currentTarget)'))
+
+    // CSS tokens & no disallowed calc(... - 3px)
+    assert.ok(editorCss.includes('.editor-op-sim-badge'))
+    assert.ok(editorCss.includes('.editor-op-sim-dot'))
+    assert.ok(editorCss.includes('.editor-op-sim-count'))
+    assert.equal(editorCss.includes('- 3px'), false)
 })

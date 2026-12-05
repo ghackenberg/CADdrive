@@ -893,6 +893,87 @@ main.view.product-version-editor ul.OperationList li.editor-op-item .user.pictur
     border: 1px solid rgba(255, 255, 255, 0.85);
 }
 
+main.view.product-version-editor ul.OperationList li.editor-op-item .editor-op-sim-badge {
+    position: absolute;
+    right: var(--space-sm);
+    bottom: var(--space-sm);
+    max-width: calc(100% - var(--space-lg));
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--space-sm) - 2px);
+    padding: calc(var(--space-sm) - 2px) var(--space-sm);
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border-control);
+    background: var(--surface-card);
+    color: var(--ink-strong);
+    font-family: inherit;
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+    line-height: 1.2;
+    cursor: pointer;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+    z-index: 1;
+    transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
+}
+
+main.view.product-version-editor ul.OperationList li.editor-op-item .editor-op-sim-badge.level-green {
+    border-color: var(--accent-primary);
+    background: var(--accent-primary-tint);
+    color: var(--accent-primary-hover);
+}
+
+main.view.product-version-editor ul.OperationList li.editor-op-item .editor-op-sim-badge.level-yellow {
+    border-color: var(--accent-warning-border);
+    background: var(--accent-warning-bg);
+    color: var(--accent-warning-ink);
+}
+
+main.view.product-version-editor ul.OperationList li.editor-op-item .editor-op-sim-badge.level-red {
+    border-color: var(--accent-danger-border);
+    background: var(--accent-danger-bg);
+    color: var(--accent-danger-ink);
+}
+
+main.view.product-version-editor ul.OperationList li.editor-op-item .editor-op-sim-badge:hover {
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+}
+
+main.view.product-version-editor ul.OperationList li.editor-op-item .editor-op-sim-badge:focus-visible {
+    outline: 2px solid var(--accent-focus);
+    outline-offset: 2px;
+}
+
+main.view.product-version-editor ul.OperationList li.editor-op-item .editor-op-sim-dot {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: var(--radius-pill);
+    flex: 0 0 auto;
+    background: var(--border-default);
+}
+
+main.view.product-version-editor ul.OperationList li.editor-op-item .editor-op-sim-dot.level-green {
+    background: var(--accent-primary);
+}
+
+main.view.product-version-editor ul.OperationList li.editor-op-item .editor-op-sim-dot.level-yellow {
+    background: var(--accent-warning);
+}
+
+main.view.product-version-editor ul.OperationList li.editor-op-item .editor-op-sim-dot.level-red {
+    background: var(--accent-danger);
+}
+
+main.view.product-version-editor ul.OperationList li.editor-op-item .editor-op-sim-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+main.view.product-version-editor ul.OperationList li.editor-op-item .editor-op-sim-count {
+    opacity: 0.85;
+    flex: 0 0 auto;
+}
+
 main.view.product-version-editor .editor-tree-panel div.widget.model_graph {
     padding: var(--space-lg);
 }

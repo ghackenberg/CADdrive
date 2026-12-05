@@ -94,6 +94,7 @@
 @import url(./layout/nav-drawer.css);
 @import url(./components/modal.css);
 @import url(./components/toolbar.css);
+@import url(./components/toggle-switch.css);
 
 /* Class specific styles */
 

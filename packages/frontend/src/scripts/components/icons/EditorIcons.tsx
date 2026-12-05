@@ -487,6 +487,23 @@ export const FilterIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
     <polygon points='22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3'/>
 )
 
+export const GlobeIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <circle cx='12' cy='12' r='10'/>
+        <line x1='2' y1='12' x2='22' y2='12'/>
+        <path d='M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z'/>
+    </>
+)
+
+export const LockIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <rect x='3' y='11' width='18' height='11' rx='2' ry='2'/>
+        <path d='M7 11V7a5 5 0 0 1 10 0v4'/>
+    </>
+)
+
 export const OPERATION_ICON_COMPONENTS: { [type: string]: React.FC<EditorIconProps> } = {
     insert: PlusIcon,
     delete: MinusIcon,

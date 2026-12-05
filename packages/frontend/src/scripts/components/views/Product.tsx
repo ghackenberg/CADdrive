@@ -1,5 +1,6 @@
 import * as React from 'react'
-import { useEffect, useContext } from 'react'
+import { useContext, useEffect } from 'react'
+import { useHistory } from 'react-router'
 import { NavLink } from 'react-router-dom'
 
 import { LoadingView } from './Loading'
@@ -8,6 +9,8 @@ import { UserContext } from '../../contexts/User'
 import { VersionContext } from '../../contexts/Version'
 import { useProducts } from '../../hooks/list'
 import { useModalRoute } from '../../hooks/useModalRoute'
+import { ToggleSwitch } from '../controls/ToggleSwitch'
+import { GlobeIcon, LockIcon } from '../icons/EditorIcons'
 import { LegalFooter } from '../snippets/LegalFooter'
 import { ProductUserName } from '../values/ProductUserName'
 import { ProductUserPicture } from '../values/ProductUserPicture'
@@ -15,21 +18,38 @@ import { ProductImageWidget } from '../widgets/ProductImage'
 
 import ProductIcon from '/src/images/product.png'
 
+export function resolvePublicFilterFromSearch(search?: string | null): 'true' | 'false' {
+    return new URLSearchParams(search || '').get('public') === 'false' ? 'false' : 'true'
+}
+
+export function buildPublicFilterSearch(
+    currentSearch: string | undefined | null,
+    showPrivate: boolean
+): string {
+    const params = new URLSearchParams(currentSearch || '')
+    params.set('public', showPrivate ? 'false' : 'true')
+    const serialized = params.toString()
+    return serialized ? `?${serialized}` : ''
+}
+
 export const ProductView = () => {
-    
+
     // CONTEXTS
-    
-    const { contextUser } = useContext(UserContext)
-    const { setContextVersion } = useContext(VersionContext)
 
-    // LOCATION
+    const userContext = useContext(UserContext)
+    const contextUser = userContext?.contextUser
+    const versionContext = useContext(VersionContext)
+    const setContextVersion = versionContext?.setContextVersion
 
-    const { search } = useDisplayLocation()
+    // LOCATION & HISTORY
+
+    const history = useHistory()
+    const { pathname, search, hash, state } = useDisplayLocation()
     const { modalLink } = useModalRoute()
 
     // QUERY
 
-    const _public = new URLSearchParams(search).get('public') == 'false' ? 'false' : 'true'
+    const _public = resolvePublicFilterFromSearch(search)
 
     // ENTITIES
 
@@ -37,7 +57,25 @@ export const ProductView = () => {
 
     // EFFECTS
 
-    useEffect(() => { setContextVersion(undefined) })
+    useEffect(() => {
+        if (setContextVersion) {
+            setContextVersion(undefined)
+        }
+    })
+
+    // HANDLERS
+
+    const handleVisibilityChange = React.useCallback((showPrivate: boolean) => {
+        const nextSearch = buildPublicFilterSearch(search, showPrivate)
+        if (nextSearch !== (search || '')) {
+            history.replace({
+                pathname: pathname || '/products',
+                search: nextSearch,
+                hash,
+                state
+            })
+        }
+    }, [hash, history, pathname, search, state])
 
     // RETURN
 
@@ -45,21 +83,28 @@ export const ProductView = () => {
         <main className="view product">
             <div>
                 <div className='header'>
-                    {contextUser ? (
-                        <NavLink to={modalLink(`/products/new/settings?public=${_public}`)} className='button fill green block-when-responsive'>
-                            <strong>New</strong> product
-                        </NavLink>
-                    ) : (
-                        <NavLink to='/auth/email' className='button fill green block-when-responsive'>
-                            <strong>New</strong> product <span className='badge'>requires login</span>
-                        </NavLink>
-                    )}
-                    <NavLink to='/products?public=true' replace={true} className={`button ${_public == 'true' ? 'fill' : 'stroke'} blue`}>
-                        <strong>Public</strong> products{/* <span className='badge'><ProductCount public='true'/></span>*/}
-                    </NavLink>
-                    <NavLink to='/products?public=false' replace={true} className={`button ${_public == 'false' ? 'fill' : 'stroke'} blue`}>
-                        <strong>Private</strong> products{/* <span className='badge'><ProductCount public='false'/></span>*/}
-                    </NavLink>
+                    <div className='product-header-actions'>
+                        {contextUser ? (
+                            <NavLink to={modalLink(`/products/new/settings?public=${_public}`)} className='button fill green block-when-responsive'>
+                                <strong>New</strong> product
+                            </NavLink>
+                        ) : (
+                            <NavLink to='/auth/email' className='button fill green block-when-responsive'>
+                                <strong>New</strong> product <span className='badge'>requires login</span>
+                            </NavLink>
+                        )}
+                        <ToggleSwitch
+                            checked={_public === 'false'}
+                            onChange={handleVisibilityChange}
+                            offLabel='Public products'
+                            onLabel='Private products'
+                            offIcon={<GlobeIcon size={15}/>}
+                            onIcon={<LockIcon size={15}/>}
+                            tone='dual'
+                            surface='pill'
+                            ariaLabel='Product visibility filter'
+                        />
+                    </div>
                     <p className='product-intro'>
                         Easy brick-based 3D design for beginners, kids, and teams — build ideas, test if they hold, and try variants with zero CAD jargon.
                     </p>

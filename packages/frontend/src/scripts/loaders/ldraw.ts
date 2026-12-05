@@ -5,6 +5,10 @@ import { LDrawLoader } from 'three/examples/jsm/loaders/LDrawLoader'
 import { CacheAPI, ensureFirebase, ensureLDrawIndex, getFirebaseRuntimeSync, hasLDrawIndexLoaded, resolveLDrawPartUrl, resolveLDrawPartUrlSync } from 'productboard-client'
 import { getOriginalMaterial, Model, parseLDrawSnippet, Parser, wrapPartGroup } from "productboard-ldraw"
 
+import { getMaterialColor } from '../functions/materialColor'
+
+export { getMaterialColor }
+
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const empty = (_part: string, _loaded: number, _total: number) => {/**/}
 
@@ -39,17 +43,6 @@ export function loadMaterials(): Promise<void> {
 export async function getMaterials() {
     await loadMaterials()
     return LDRAW_LOADER.materials
-}
-
-export function getMaterialColor(material: THREE.Material) {
-    if ('color' in material && material.color instanceof THREE.Color) {
-        const r = Math.round(material.color.r * 255)
-        const g = Math.round(material.color.g * 255)
-        const b = Math.round(material.color.b * 255)
-        return `rgb(${r},${g},${b})`
-    } else {
-        throw 'Material type not supported!'
-    }
 }
 
 function readMaterialCode(material: THREE.Material | THREE.Material[] | null | undefined): string | undefined {

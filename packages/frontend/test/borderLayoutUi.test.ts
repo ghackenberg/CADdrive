@@ -9,11 +9,17 @@ import { BoxGeometry, Group, Mesh, MeshBasicMaterial } from 'three'
 
 import { VersionRead } from 'productboard-common'
 
+import {
+    ColorSwatchPopover,
+    ContextualSelectionBar
+} from '../src/scripts/components/editor/ContextualSelectionBar'
 import { EditorBottomToolbar, EditorToolbar } from '../src/scripts/components/editor/EditorToolbar'
+import { PinIcon, VariantsIcon } from '../src/scripts/components/icons/EditorIcons'
 import {
     BorderLayout,
     isFullscreenWorkbenchPath
 } from '../src/scripts/components/layout/BorderLayout'
+import { ToolbarButton } from '../src/scripts/components/toolbar/Toolbar'
 import {
     clampSplitRatio,
     countModelParts,
@@ -573,4 +579,123 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     assert.ok(mergeCss.includes('.merge-bottom-stepper'))
     assert.ok(/main\.view\.product-version-merge\s+\.merge-guard-actions\s*\{[^}]*display:\s*flex;[^}]*flex-wrap:\s*wrap;[^}]*justify-content:\s*center;/s.test(mergeCss))
     assert.equal(mergeCss.includes('.merge-preview-hud'), false)
+})
+
+test('ContextualSelectionBar & ColorSwatchPopover: use shared Toolbar primitives and non-wrapping overlay CSS contracts', () => {
+    const emptyHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ContextualSelectionBar, {
+            selectedCount: 0,
+            onSelectColor: () => {},
+            onDuplicate: () => {},
+            onDelete: () => {},
+            onClearSelection: () => {}
+        })
+    )
+    assert.equal(emptyHtml, '')
+
+    const redMaterial = new MeshBasicMaterial({ color: 0xdc2626 })
+    redMaterial.name = 'Bright Red'
+
+    const singleHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ContextualSelectionBar, {
+            selectedCount: 1,
+            selectedPartLabel: '2x4 Brick',
+            availableMaterials: [redMaterial],
+            selectedMaterial: redMaterial,
+            onSelectColor: () => {},
+            onDuplicate: () => {},
+            onDelete: () => {},
+            onClearSelection: () => {}
+        })
+    )
+
+    assert.ok(singleHtml.startsWith('<div class="app-toolbar editor-contextual-bar" role="toolbar" aria-label="Selected part actions">'))
+    assert.ok(singleHtml.includes('class="app-toolbar-group editor-selection-summary-group" role="group" aria-label="Selected part"'))
+    assert.ok(singleHtml.includes('class="editor-selection-badge" title="2x4 Brick">2x4 Brick</span>'))
+    assert.ok(singleHtml.includes('class="app-toolbar-separator editor-selection-summary-separator" role="separator" aria-orientation="vertical"'))
+    assert.ok(singleHtml.includes('class="app-toolbar-group" role="group" aria-label="Part editing actions"'))
+    assert.ok(singleHtml.includes('class="app-toolbar-btn editor-swatch-trigger" title="Change selected part color: Bright Red" aria-expanded="false" aria-haspopup="dialog"'))
+    assert.ok(singleHtml.includes('class="editor-swatch-dot" style="background-color:rgb(220,38,38)"'))
+    assert.ok(singleHtml.includes('<span class="app-toolbar-btn-label">Color</span>'))
+    assert.ok(singleHtml.includes('class="app-toolbar-btn info" title="Duplicate selection (Ctrl+C / Ctrl+V)" aria-label="Duplicate selection"'))
+    assert.ok(singleHtml.includes('<span class="app-toolbar-btn-label">Duplicate</span>'))
+    assert.ok(singleHtml.includes('class="app-toolbar-btn danger" title="Delete selection (Del)" aria-label="Delete selection"'))
+    assert.ok(singleHtml.includes('<span class="app-toolbar-btn-label">Delete</span>'))
+    assert.equal(singleHtml.includes('editor-contextual-extra-actions'), false)
+    assert.ok(singleHtml.includes('class="app-toolbar-group" role="group" aria-label="Selection controls"'))
+    assert.ok(singleHtml.includes('class="app-toolbar-btn subtle" title="Clear selection (Esc)" aria-label="Clear selection"'))
+
+    const withExtrasHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ContextualSelectionBar, {
+            selectedCount: 2,
+            selectedMaterial: redMaterial,
+            onSelectColor: () => {},
+            onDuplicate: () => {},
+            onDelete: () => {},
+            onClearSelection: () => {},
+            extraActions: React.createElement(
+                React.Fragment,
+                null,
+                React.createElement(ToolbarButton, {
+                    label: 'Pinned ✓',
+                    icon: React.createElement(PinIcon),
+                    active: true,
+                    activeTone: 'compare',
+                    pressed: true,
+                    className: 'fem-selection-pin-btn',
+                    title: 'Unpin brick for strength test',
+                    ariaLabel: 'Pinned ✓',
+                    onClick: () => {}
+                }),
+                React.createElement(ToolbarButton, {
+                    label: 'Make Brick Group',
+                    icon: React.createElement(VariantsIcon),
+                    variant: 'info',
+                    className: 'uvr-selection-wrap-btn',
+                    title: 'Group selected bricks into a reusable Brick Group',
+                    ariaLabel: 'Make Brick Group',
+                    onClick: () => {}
+                })
+            )
+        })
+    )
+
+    assert.ok(withExtrasHtml.includes('class="editor-selection-badge" title="2 selected">2 selected</span>'))
+    assert.ok(withExtrasHtml.includes('class="app-toolbar-group editor-contextual-extra-actions" role="group" aria-label="Context actions"'))
+    assert.ok(withExtrasHtml.includes('class="app-toolbar-btn selected-compare fem-selection-pin-btn" title="Unpin brick for strength test" aria-label="Pinned ✓" aria-pressed="true"'))
+    assert.ok(withExtrasHtml.includes('<span class="app-toolbar-btn-label">Pinned ✓</span>'))
+    assert.ok(withExtrasHtml.includes('class="app-toolbar-btn info uvr-selection-wrap-btn" title="Group selected bricks into a reusable Brick Group" aria-label="Make Brick Group"'))
+    assert.ok(withExtrasHtml.includes('<span class="app-toolbar-btn-label">Make Brick Group</span>'))
+
+    const drawerPopoverHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ColorSwatchPopover, {
+            selectedMaterial: redMaterial,
+            onSelectMaterial: () => {},
+            title: 'More colors',
+            placement: 'bottom',
+            align: 'right'
+        })
+    )
+    assert.ok(drawerPopoverHtml.includes('class="app-toolbar-btn editor-swatch-trigger" title="More colors: Bright Red" aria-label="More colors: Bright Red" aria-expanded="false" aria-haspopup="dialog"'))
+    assert.equal(drawerPopoverHtml.includes('app-toolbar-btn-label'), false)
+
+    const contextualBarTsx = resolveFrontendSrcFile('scripts', 'components', 'editor', 'ContextualSelectionBar.tsx')
+    const simulationPanelTsx = resolveFrontendSrcFile('scripts', 'components', 'editor', 'SimulationPanel.tsx')
+    const editorUvrTsx = resolveFrontendSrcFile('scripts', 'components', 'uvr', 'ProductVersionEditorWithUvr.tsx')
+    const toolbarCss = resolveFrontendSrcFile('styles', 'components', 'toolbar.css')
+    const editorCss = resolveFrontendSrcFile('styles', 'views', 'ProductVersionEditor.css')
+
+    assert.ok(contextualBarTsx.includes("<Toolbar label='Selected part actions' className='editor-contextual-bar'>"))
+    assert.equal(contextualBarTsx.includes('editor-icon-btn'), false)
+    assert.equal(contextualBarTsx.includes('editor-btn-label'), false)
+    assert.equal(contextualBarTsx.includes('editor-swatch-label'), false)
+    assert.equal(/<button[^>]*fem-selection-pin-btn/.test(simulationPanelTsx), false)
+    assert.equal(/<button[^>]*uvr-selection-wrap-btn/.test(editorUvrTsx), false)
+    assert.ok(simulationPanelTsx.includes("className='fem-selection-pin-btn'"))
+    assert.ok(editorUvrTsx.includes("className='uvr-selection-wrap-btn'"))
+
+    assert.ok(/\.app-toolbar-btn\s*\{[^}]*white-space:\s*nowrap;[^}]*flex:\s*0 0 auto;/s.test(toolbarCss))
+    assert.ok(/\.app-toolbar-btn-label\s*\{[^}]*white-space:\s*nowrap;/s.test(toolbarCss))
+    assert.ok(/main\.view\.product-version-editor\s+\.editor-contextual-bar\s*\{[^}]*flex-wrap:\s*wrap;[^}]*justify-content:\s*center;[^}]*width:\s*max-content;[^}]*max-width:\s*calc\(100% - var\(--space-lg\)\);/s.test(editorCss))
+    assert.ok(/main\.view\.product-version-editor\s+\.editor-contextual-bar\s+\.app-toolbar-group\s*\{[^}]*justify-content:\s*center;[^}]*max-width:\s*100%;/s.test(editorCss))
 })

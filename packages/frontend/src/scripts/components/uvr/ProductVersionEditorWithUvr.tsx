@@ -255,18 +255,18 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
                 {tierInfo.tierLabel}: {tierInfo.friendlyName}
             </span>
         ) : bridge.selection.parts.length > 0 ? (
-            <button
-                type='button'
-                className='button stroke blue uvr-selection-wrap-btn'
+            <ToolbarButton
+                label='Make Brick Group'
+                icon={<VariantsIcon/>}
+                variant='info'
+                className='uvr-selection-wrap-btn'
                 title='Group selected bricks into a reusable Brick Group'
+                ariaLabel='Make Brick Group'
                 onClick={() => {
                     setActiveTierTab('parts')
                     bridge.openInspectorTab('variants')
                 }}
-            >
-                <VariantsIcon/>
-                <span>Make Brick Group</span>
-            </button>
+            />
         ) : null
 
         const extraSelectionActions = (femBundle.extraSelectionActions || uvrSelectionActions) ? (

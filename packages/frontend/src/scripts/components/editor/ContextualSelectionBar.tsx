@@ -2,8 +2,9 @@ import * as React from 'react'
 
 import { Material } from 'three'
 
-import { getMaterialColor } from '../../loaders/ldraw'
+import { getMaterialColor } from '../../functions/materialColor'
 import { CheckIcon, CloseIcon, ColorChangeIcon, DeleteIcon, DuplicateIcon } from '../icons/EditorIcons'
+import { Toolbar, ToolbarButton, ToolbarGroup, ToolbarSeparator } from '../toolbar/Toolbar'
 
 export interface ColorSwatchPopoverProps {
     availableMaterials?: Material[]
@@ -80,21 +81,25 @@ export const ColorSwatchPopover: React.FC<ColorSwatchPopoverProps> = ({
 
     return (
         <div className='editor-swatch-wrapper' ref={containerRef}>
-            <button
-                type='button'
-                className={`button fill white editor-icon-btn editor-swatch-trigger ${open ? 'active' : ''}`}
+            <ToolbarButton
+                icon={(
+                    <>
+                        <span className='editor-swatch-dot' style={{ backgroundColor: activeColor }}/>
+                        <ColorChangeIcon/>
+                    </>
+                )}
+                label={label}
+                active={open}
+                expanded={open}
+                ariaHaspopup='dialog'
                 title={`${title}: ${activeName}`}
-                aria-expanded={open}
-                aria-haspopup='dialog'
+                ariaLabel={label ? undefined : `${title}: ${activeName}`}
+                className='editor-swatch-trigger'
                 onClick={event => {
                     event.stopPropagation()
                     setOpen(prev => !prev)
                 }}
-            >
-                <span className='editor-swatch-dot' style={{ backgroundColor: activeColor }}/>
-                <ColorChangeIcon/>
-                {label && <span className='editor-swatch-label'>{label}</span>}
-            </button>
+            />
 
             {open && (
                 <div
@@ -202,54 +207,65 @@ export const ContextualSelectionBar: React.FC<ContextualSelectionBarProps> = ({
         : `${selectedCount} selected`
 
     return (
-        <div className='editor-contextual-bar' role='toolbar' aria-label='Selected part actions'>
-            <span className='editor-selection-badge' title={summary}>
-                {summary}
-            </span>
+        <Toolbar label='Selected part actions' className='editor-contextual-bar'>
+            <ToolbarGroup label='Selected part' className='editor-selection-summary-group'>
+                <span className='editor-selection-badge' title={summary}>
+                    {summary}
+                </span>
+            </ToolbarGroup>
 
-            <ColorSwatchPopover
-                availableMaterials={availableMaterials}
-                selectedMaterial={selectedMaterial}
-                onSelectMaterial={onSelectColor}
-                label='Color'
-                title='Change selected part color'
-                placement='top'
-                align='center'
-            />
+            <ToolbarSeparator className='editor-selection-summary-separator'/>
 
-            <button
-                type='button'
-                className='button fill blue editor-icon-btn'
-                title='Duplicate selection (Ctrl+C / Ctrl+V)'
-                aria-label='Duplicate selection'
-                onClick={onDuplicate}
-            >
-                <DuplicateIcon/>
-                <span className='editor-btn-label'>Duplicate</span>
-            </button>
+            <ToolbarGroup label='Part editing actions'>
+                <ColorSwatchPopover
+                    availableMaterials={availableMaterials}
+                    selectedMaterial={selectedMaterial}
+                    onSelectMaterial={onSelectColor}
+                    label='Color'
+                    title='Change selected part color'
+                    placement='top'
+                    align='center'
+                />
 
-            <button
-                type='button'
-                className='button fill red editor-icon-btn'
-                title='Delete selection (Del)'
-                aria-label='Delete selection'
-                onClick={onDelete}
-            >
-                <DeleteIcon/>
-                <span className='editor-btn-label'>Delete</span>
-            </button>
+                <ToolbarButton
+                    icon={<DuplicateIcon/>}
+                    label='Duplicate'
+                    variant='info'
+                    title='Duplicate selection (Ctrl+C / Ctrl+V)'
+                    ariaLabel='Duplicate selection'
+                    onClick={onDuplicate}
+                />
 
-            {extraActions}
+                <ToolbarButton
+                    icon={<DeleteIcon/>}
+                    label='Delete'
+                    variant='danger'
+                    title='Delete selection (Del)'
+                    ariaLabel='Delete selection'
+                    onClick={onDelete}
+                />
+            </ToolbarGroup>
 
-            <button
-                type='button'
-                className='button fill lightgray editor-icon-btn'
-                title='Clear selection (Esc)'
-                aria-label='Clear selection'
-                onClick={onClearSelection}
-            >
-                <CloseIcon/>
-            </button>
-        </div>
+            {extraActions && (
+                <>
+                    <ToolbarSeparator/>
+                    <ToolbarGroup label='Context actions' className='editor-contextual-extra-actions'>
+                        {extraActions}
+                    </ToolbarGroup>
+                </>
+            )}
+
+            <ToolbarSeparator/>
+
+            <ToolbarGroup label='Selection controls'>
+                <ToolbarButton
+                    icon={<CloseIcon/>}
+                    variant='subtle'
+                    title='Clear selection (Esc)'
+                    ariaLabel='Clear selection'
+                    onClick={onClearSelection}
+                />
+            </ToolbarGroup>
+        </Toolbar>
     )
 }

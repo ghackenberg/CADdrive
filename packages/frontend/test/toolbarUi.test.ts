@@ -116,6 +116,19 @@ test('Toolbar primitives & ToolbarDropdown: renders semantic toolbar, button ton
                     active: true,
                     activeTone: 'accent',
                     pressed: true
+                }),
+                React.createElement(ToolbarButton, {
+                    label: 'Duplicate',
+                    variant: 'info'
+                }),
+                React.createElement(ToolbarButton, {
+                    label: 'Delete',
+                    variant: 'danger'
+                }),
+                React.createElement(ToolbarButton, {
+                    label: 'Color',
+                    expanded: false,
+                    ariaHaspopup: 'dialog'
                 })
             ),
             React.createElement(ToolbarSpacer),
@@ -135,6 +148,10 @@ test('Toolbar primitives & ToolbarDropdown: renders semantic toolbar, button ton
     assert.ok(openHtml.includes('class="app-toolbar-separator" role="separator" aria-orientation="vertical"'))
     assert.ok(openHtml.includes('class="app-toolbar-btn selected-compare" aria-pressed="true"'))
     assert.ok(openHtml.includes('class="app-toolbar-btn selected" aria-pressed="true"'))
+    assert.ok(openHtml.includes('class="app-toolbar-btn info"'))
+    assert.ok(openHtml.includes('class="app-toolbar-btn danger"'))
+    assert.ok(openHtml.includes('aria-expanded="false" aria-haspopup="dialog"'))
+    assert.ok(openHtml.includes('<span class="app-toolbar-btn-label">Color</span>'))
     assert.ok(openHtml.includes('class="app-toolbar-spacer" aria-hidden="true"'))
     assert.ok(openHtml.includes('class="app-toolbar-btn app-toolbar-dropdown-trigger primary is-open"'))
     assert.ok(openHtml.includes('class="app-toolbar-menu align-right" role="menu"'))

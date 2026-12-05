@@ -638,16 +638,17 @@ export function buildFemEditorSlotBundle(
             </ToolbarButton>
         ),
         extraSelectionActions: selectedIds.length > 0 ? (
-            <button
-                type='button'
-                className={`button ${isSelectionPinned ? 'fill blue' : 'stroke blue'} fem-selection-pin-btn`}
+            <ToolbarButton
+                label={isSelectionPinned ? 'Pinned ✓' : 'Pin Brick'}
+                icon={<PinIcon/>}
+                active={isSelectionPinned}
+                activeTone='compare'
+                pressed={isSelectionPinned}
+                className='fem-selection-pin-btn'
                 title={isSelectionPinned ? 'Unpin brick for strength test' : 'Pin brick in place for strength test'}
-                aria-pressed={isSelectionPinned}
+                ariaLabel={isSelectionPinned ? 'Pinned ✓' : 'Pin Brick'}
                 onClick={() => simulation.toggleFixedForObjects(bridge.selection.parts)}
-            >
-                <PinIcon/>
-                <span>{isSelectionPinned ? 'Pinned ✓' : 'Pin Brick'}</span>
-            </button>
+            />
         ) : undefined,
         highlightedPaths: hoveredPaths,
         onPrepareSave: simulation.prepareSave,

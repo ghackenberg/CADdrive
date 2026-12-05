@@ -78,11 +78,12 @@ export interface ToolbarButtonProps {
     label?: React.ReactNode
     children?: React.ReactNode
     icon?: React.ReactNode
-    variant?: 'default' | 'primary' | 'success' | 'subtle'
+    variant?: 'default' | 'primary' | 'success' | 'subtle' | 'info' | 'danger'
     active?: boolean
     activeTone?: 'default' | 'compare' | 'accent'
     pressed?: boolean
     expanded?: boolean
+    ariaHaspopup?: React.AriaAttributes['aria-haspopup']
     disabled?: boolean
     to?: ToolbarRouteTarget
     href?: string
@@ -104,6 +105,7 @@ export const ToolbarButton: React.FC<ToolbarButtonProps> = ({
     activeTone = 'default',
     pressed,
     expanded,
+    ariaHaspopup,
     disabled = false,
     to,
     href,
@@ -179,6 +181,7 @@ export const ToolbarButton: React.FC<ToolbarButtonProps> = ({
             aria-label={ariaLabel}
             aria-pressed={pressed}
             aria-expanded={expanded}
+            aria-haspopup={ariaHaspopup}
             onClick={onClick as React.MouseEventHandler<HTMLButtonElement>}
         >
             {content}

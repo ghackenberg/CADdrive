@@ -123,6 +123,33 @@
     color: var(--ink-strong);
 }
 
+.app-toolbar-btn.info {
+    background-color: var(--accent-info-bg);
+    border-color: var(--accent-info-border);
+    color: var(--accent-info-ink);
+}
+
+.app-toolbar-btn.info:hover:not(:disabled) {
+    background-color: #dbeafe;
+    border-color: var(--accent-focus);
+}
+
+.app-toolbar-btn.danger {
+    background-color: var(--accent-danger-bg);
+    border-color: var(--accent-danger-border);
+    color: var(--accent-danger-ink);
+}
+
+.app-toolbar-btn.danger:hover:not(:disabled) {
+    background-color: #fee2e2;
+    border-color: var(--accent-danger);
+    color: var(--accent-danger-hover);
+}
+
+.app-toolbar-btn-label {
+    white-space: nowrap;
+}
+
 .app-toolbar-btn.is-active {
     background-color: var(--accent-info-bg);
     border-color: var(--accent-focus);

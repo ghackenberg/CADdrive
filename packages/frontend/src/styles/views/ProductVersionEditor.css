@@ -34,11 +34,6 @@ main.view.product-version-editor .editor-icon-btn svg.editor-icon {
     flex: 0 0 auto;
 }
 
-main.view.product-version-editor .editor-btn-label {
-    font-size: var(--font-size-md);
-    font-weight: 600;
-}
-
 main.view.product-version-editor .editor-count-badge,
 main.view.product-version-editor .editor-tab-badge {
     display: inline-flex;
@@ -310,15 +305,24 @@ main.view.product-version-editor .editor-contextual-bar {
     transform: translateX(-50%);
     z-index: 15;
     display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     align-items: center;
     gap: var(--space-sm);
+    width: max-content;
+    max-width: calc(100% - var(--space-lg));
     padding: var(--space-sm) var(--space-lg);
-    max-width: calc(100% - 1.5rem);
-    border-radius: var(--radius-pill);
+    border-radius: var(--radius-md);
     background: rgba(255, 255, 255, 0.96);
     backdrop-filter: blur(8px);
-    border: 1px solid #d1d5db;
+    border: 1px solid var(--border-control);
     box-shadow: 0 0.4rem 1.5rem rgba(0, 0, 0, 0.18);
+    box-sizing: border-box;
+}
+
+main.view.product-version-editor .editor-contextual-bar .app-toolbar-group {
+    justify-content: center;
+    max-width: 100%;
 }
 
 main.view.product-version-editor .editor-selection-badge {
@@ -344,11 +348,6 @@ main.view.product-version-editor .editor-swatch-dot {
     border-radius: 50%;
     border: 1px solid rgba(0, 0, 0, 0.25);
     flex: 0 0 auto;
-}
-
-main.view.product-version-editor .editor-swatch-label {
-    font-size: var(--font-size-sm);
-    font-weight: 600;
 }
 
 main.view.product-version-editor .editor-swatch-popover {
@@ -1125,7 +1124,6 @@ main.view.product-version-editor .editor-empty-hint {
 }
 
 @media screen and (max-width: 639px) {
-    main.view.product-version-editor .editor-btn-label,
     main.view.product-version-editor .editor-toolbar .app-toolbar-btn:has(> svg.editor-icon) .app-toolbar-btn-label {
         display: none;
     }
@@ -1137,7 +1135,19 @@ main.view.product-version-editor .editor-empty-hint {
         max-width: calc(100% - 1rem);
     }
 
-    main.view.product-version-editor .editor-selection-badge {
+    main.view.product-version-editor .editor-contextual-bar {
+        bottom: var(--space-sm);
+        padding: var(--space-sm);
+    }
+
+    main.view.product-version-editor .editor-contextual-bar .editor-swatch-popover.align-center {
+        left: 0;
+        transform: none;
+    }
+
+    main.view.product-version-editor .editor-selection-badge,
+    main.view.product-version-editor .editor-selection-summary-group,
+    main.view.product-version-editor .editor-selection-summary-separator {
         display: none;
     }
 }
@@ -1191,20 +1201,10 @@ main.view.product-version-editor .uvr-selection-tier {
     color: #3730a3;
     font-size: var(--font-size-xs);
     font-weight: 700;
+    max-width: 12rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
-}
-
-main.view.product-version-editor .uvr-selection-wrap-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-sm);
-    font-size: var(--font-size-sm);
-    cursor: pointer;
-}
-
-main.view.product-version-editor .uvr-selection-wrap-btn svg.editor-icon {
-    width: 0.95rem;
-    height: 0.95rem;
 }
 
 main.view.product-version-editor .uvr-editor-panel {
@@ -1772,7 +1772,6 @@ main.view.product-version-editor .fem-toolbar-btn {
     position: relative;
 }
 
-main.view.product-version-editor .fem-selection-pin-btn.button.fill.blue,
 main.view.product-version-editor .fem-panel .button.fill.blue {
     background-color: #2563eb;
     background-image: none;
@@ -1780,13 +1779,11 @@ main.view.product-version-editor .fem-panel .button.fill.blue {
     color: #ffffff;
 }
 
-main.view.product-version-editor .fem-selection-pin-btn.button.fill.blue:hover:not(:disabled),
 main.view.product-version-editor .fem-panel .button.fill.blue:hover:not(:disabled) {
     background-color: #1d4ed8;
     background-image: none;
 }
 
-main.view.product-version-editor .fem-selection-pin-btn.button.stroke.blue,
 main.view.product-version-editor .fem-panel .button.stroke.blue {
     background-color: #ffffff;
     background-image: none;
@@ -1794,7 +1791,6 @@ main.view.product-version-editor .fem-panel .button.stroke.blue {
     color: #1d4ed8;
 }
 
-main.view.product-version-editor .fem-selection-pin-btn.button.stroke.blue:hover:not(:disabled),
 main.view.product-version-editor .fem-panel .button.stroke.blue:hover:not(:disabled) {
     background-color: #eff6ff;
     background-image: none;
@@ -1856,20 +1852,6 @@ main.view.product-version-editor .fem-toolbar-dot.level-yellow {
 
 main.view.product-version-editor .fem-toolbar-dot.level-red {
     background: #ef4444;
-}
-
-main.view.product-version-editor .fem-selection-pin-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-sm);
-    min-height: 2.15rem;
-    font-size: var(--font-size-sm);
-    font-weight: 600;
-}
-
-main.view.product-version-editor .fem-selection-pin-btn svg.editor-icon {
-    width: 0.95rem;
-    height: 0.95rem;
 }
 
 main.view.product-version-editor .fem-panel {
@@ -2614,7 +2596,6 @@ main.view.product-version-editor .fem-wiggle-btn {
     main.view.product-version-editor .fem-picker-toggle,
     main.view.product-version-editor .fem-part-chip,
     main.view.product-version-editor .fem-toggle-btn,
-    main.view.product-version-editor .fem-selection-pin-btn,
     main.view.product-version-editor .fem-link-btn,
     main.view.product-version-editor .fem-reset-link,
     main.view.product-version-editor .fem-warp-control input[type='range'] {

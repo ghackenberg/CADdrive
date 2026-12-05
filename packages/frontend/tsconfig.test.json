@@ -13,6 +13,7 @@
         "src/scripts/functions/femOverlay.ts",
         "src/scripts/functions/mergeHelpers.ts",
         "src/scripts/functions/modelFraming.ts",
+        "src/scripts/functions/modelGrid.ts",
         "src/scripts/functions/modelTreeDiff.ts",
         "src/scripts/functions/partClone.ts",
         "src/scripts/functions/plainLabels.ts",

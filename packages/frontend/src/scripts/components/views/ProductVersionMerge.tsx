@@ -22,8 +22,7 @@ import {
     parseCustomLDrawDelta,
     renderPreparation,
     resolveMergeConflict,
-    toggleMergeStep,
-    updateGrid
+    toggleMergeStep
 } from 'productboard-ldraw'
 
 import { LoadingView } from './Loading'
@@ -150,7 +149,6 @@ async function replayMergePlanIntoGroup(
     if (box) {
         box.visible = false
     }
-    updateGrid(targetModel)
 }
 
 function findFirstChangedStepIndex(prevSteps: MergeStep[], nextSteps: MergeStep[]): number {
@@ -2238,6 +2236,7 @@ export const ProductVersionMergeView: React.FC = () => {
                         ref={viewRef}
                         model={mergedModel}
                         update={modelLoadVersion}
+                        gridRevision={sceneTick}
                         highlighted={highlightedPaths}
                         selected={selectedPaths}
                     />

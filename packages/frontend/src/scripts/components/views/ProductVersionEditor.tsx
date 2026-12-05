@@ -5,7 +5,7 @@ import { useLocation, useParams } from 'react-router'
 import { NavLink } from 'react-router-dom'
 
 import shortid from 'shortid'
-import { Box3, BoxHelper, Euler, Event, GridHelper, Group, Intersection, LineBasicMaterial, LineSegments, Material, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion, Vector3 } from 'three'
+import { Box3, BoxHelper, Euler, Event, Group, Intersection, LineBasicMaterial, LineSegments, Material, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion, Vector3 } from 'three'
 
 import { CacheAPI, VersionClient } from 'productboard-client'
 import { VersionRead } from 'productboard-common'
@@ -46,7 +46,6 @@ import { UserContext } from '../../contexts/User'
 import { VersionContext } from '../../contexts/Version'
 import { COLOR_S, COLOR_X, COLOR_Y, COLOR_Z, createScene, disposeReplayGroup, serializeCustomLDrawGroup } from '../../functions/editor'
 import { getGhostBaseMaterial, isGhostMaterial, markGhostMaterial, removeExistingFemOverlays, resolveNonGhostMaterial } from '../../functions/femOverlay'
-import { computeExpectedEditorGridSpec, stabilizeEditorGridHelper } from '../../functions/modelFraming'
 import {
     cloneCleanEditableObject,
     collectMaterialsIntoSet,
@@ -398,6 +397,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     const [total, setTotal] = React.useState<number>()
     const [isModelReady, setIsModelReady] = React.useState<boolean>(false)
     const [cameraResetKey, setCameraResetKey] = React.useState<number>(0)
+    const [gridRevision, setGridRevision] = React.useState<number>(0)
     const [loadError, setLoadError] = React.useState<string>()
 
     const [selection, setSelection] = React.useState<EditorSelection>({ part: undefined, parts: [] })
@@ -471,49 +471,16 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         setSelection(next)
     }, [])
 
-    const updateGridHeight = React.useCallback((updatingModel: Group | undefined = modelRef.current, height = gridHeightRef.current) => {
-        if (!updatingModel) {
-            return
-        }
-        const grid = updatingModel.children.find(child => child instanceof GridHelper)
-        if (grid) {
-            grid.position.y = -height * GRIDLOCK.y
-        }
-    }, [])
-
     const updateEditorGrid = React.useCallback((updatingModel: Group | undefined = modelRef.current) => {
         if (!updatingModel) {
             return
         }
-        const { size, divisions } = computeExpectedEditorGridSpec(updatingModel)
-        const existingGrids = updatingModel.children.filter((child): child is GridHelper => child instanceof GridHelper)
-        if (existingGrids.length === 1) {
-            const existing = existingGrids[0]
-            if (
-                existing.userData['gridSize'] === size &&
-                existing.userData['gridDivisions'] === divisions
-            ) {
-                stabilizeEditorGridHelper(existing)
-                updateGridHeight(updatingModel)
-                return
-            }
+        if (viewRef.current) {
+            viewRef.current.refreshBackgroundGrid()
+        } else {
+            setGridRevision(prev => prev + 1)
         }
-        for (const oldGrid of existingGrids) {
-            updatingModel.remove(oldGrid)
-            oldGrid.geometry?.dispose()
-            if (Array.isArray(oldGrid.material)) {
-                oldGrid.material.forEach(mat => mat?.dispose())
-            } else {
-                oldGrid.material?.dispose()
-            }
-        }
-        const nextGrid = new GridHelper(size, divisions, '#000', '#333')
-        nextGrid.userData['gridSize'] = size
-        nextGrid.userData['gridDivisions'] = divisions
-        stabilizeEditorGridHelper(nextGrid)
-        updatingModel.add(nextGrid)
-        updateGridHeight(updatingModel)
-    }, [updateGridHeight])
+    }, [])
 
     const updateOffsetFromSelection = React.useCallback((sel: EditorSelection = selectionRef.current) => {
         if (sel.part) {
@@ -1106,10 +1073,6 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             updateEditorGrid(model)
         }
     }, [model, updateEditorGrid])
-
-    React.useEffect(() => {
-        updateGridHeight()
-    }, [gridHeight, updateGridHeight])
 
     // Unselect helper (immutable state update + Three.js cleanup)
     const unselect = React.useCallback(() => {
@@ -2921,6 +2884,8 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                             ref={viewRef}
                             model={model}
                             update={cameraResetKey}
+                            gridRevision={gridRevision}
+                            gridWorldY={gridHeight * GRIDLOCK.y}
                             highlighted={slotBundle?.highlightedPaths}
                             marked={slotBundle?.markedPaths}
                             placementActive={Boolean(activePlacementBlock)}

@@ -3,6 +3,7 @@ import { BoxGeometry, BoxHelper, CircleGeometry, CylinderGeometry, GridHelper, G
 
 import { CustomLDrawDocument, CustomLDrawModel, CustomLDrawModelPart, CustomLDrawSubmodel, extractLDrawOrientation, getOriginalMaterial, isConditionalLineMaterial, isEditableModelObject, isSharedLDrawGeometry, isSharedLDrawMaterial } from 'productboard-ldraw'
 
+import { isDynamicGridObject } from './modelFraming'
 import { getObjectMaterialCode, LDRAW_LOADER } from '../loaders/ldraw'
 
 const ARROW_BASE_RADIUS = 2
@@ -249,7 +250,7 @@ function collectLocalProtectedMaterials(object: Object3D, globalShared: Set<Mate
 export function disposeTransientMaterials(root: Object3D, sharedMaterials: Material[]): void {
         const sharedSet = buildSharedMaterialSet(sharedMaterials)
         root.traverse(object => {
-                if (object instanceof GridHelper || object instanceof BoxHelper) {
+                if (isDynamicGridObject(object) || object instanceof GridHelper || object instanceof BoxHelper) {
                         return
                 }
                 if (object instanceof Mesh || object instanceof LineSegments) {
@@ -285,7 +286,7 @@ export function disposeReplayGroup(root: Object3D, sharedMaterials: Material[]):
                         if (geometry && !isSharedLDrawGeometry(geometry) && typeof (geometry as { dispose?: unknown }).dispose === 'function') {
                                 geometry.dispose()
                         }
-                        if (object instanceof GridHelper || object instanceof BoxHelper) {
+                        if (isDynamicGridObject(object) || object instanceof GridHelper || object instanceof BoxHelper) {
                                 const mat = object.material
                                 if (Array.isArray(mat)) {
                                         mat.forEach(item => {

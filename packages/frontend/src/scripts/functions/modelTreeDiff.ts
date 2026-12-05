@@ -16,6 +16,7 @@ import {
 import { getOriginalMaterial } from 'productboard-ldraw'
 
 import { FEM_OVERLAY_GROUP_NAME } from './femOverlay'
+import { isDynamicGridObject } from './modelFraming'
 import { formatModelGraphNodeName } from './plainLabels'
 import { isVariantCollageOverlay, VARIANT_COLLAGE_OVERLAY_NAME } from './variantCollageLayout'
 
@@ -140,7 +141,7 @@ export function isIgnoredDiffObject(node: Object3D | null | undefined): boolean 
     if (!node) {
         return true
     }
-    if (node instanceof GridHelper || node instanceof BoxHelper) {
+    if (isDynamicGridObject(node) || node instanceof GridHelper || node instanceof BoxHelper) {
         return true
     }
     if (node.name === 'box' || node.name === 'manipulator') {
@@ -288,7 +289,7 @@ function extractOwnGeometryAndColors(
             for (const hex of hexes) {
                 pushUnique(meshColorHexes, hex)
             }
-        } else if (node instanceof LineSegments && !(node instanceof GridHelper || node instanceof BoxHelper)) {
+        } else if (node instanceof LineSegments && !(node instanceof GridHelper || node instanceof BoxHelper || isDynamicGridObject(node))) {
             const resolvedMat = getOriginalMaterial(node) ?? node.material
             const { codes } = readMaterialColors(resolvedMat)
             for (const code of codes) {

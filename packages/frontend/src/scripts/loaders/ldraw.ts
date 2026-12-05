@@ -6,6 +6,7 @@ import { CacheAPI, ensureFirebase, ensureLDrawIndex, getFirebaseRuntimeSync, has
 import { getOriginalMaterial, Model, parseLDrawSnippet, Parser, wrapPartGroup } from "productboard-ldraw"
 
 import { getMaterialColor } from '../functions/materialColor'
+import { isDynamicGridObject } from '../functions/modelFraming'
 
 export { getMaterialColor }
 
@@ -79,7 +80,7 @@ export function getObjectMaterialCode(object: THREE.Object3D): string {
         if (found !== undefined) {
             return
         }
-        if (node instanceof THREE.LineSegments && !(node instanceof THREE.GridHelper || node instanceof THREE.BoxHelper)) {
+        if (node instanceof THREE.LineSegments && !(node instanceof THREE.GridHelper || node instanceof THREE.BoxHelper || isDynamicGridObject(node))) {
             found =
                 readMaterialCode(getOriginalMaterial(node)) ??
                 readMaterialCode(node.material)

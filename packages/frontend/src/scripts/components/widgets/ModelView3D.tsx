@@ -9,10 +9,12 @@ import { FEM_OVERLAY_GROUP_NAME, getGhostBaseMaterial, isGhostMaterial, resolveN
 import {
     applyCameraResetToBox,
     computeModelContentBox,
+    isDynamicGridObject,
     isFiniteBox,
     resetOrbitControls,
     stabilizeModelGridHelpers
 } from '../../functions/modelFraming'
+import { buildDynamicGridGroup, computeDynamicGridSpec, disposeDynamicGridGroup } from '../../functions/modelGrid'
 import { comparePath } from '../../functions/path'
 import { initializeCamera, initializeOrbit, initializeRenderer, initializeScene } from '../../functions/render'
 import {
@@ -41,6 +43,9 @@ interface Props {
     compareModel?: Group
     splitRatio?: number
     update?: number
+    gridRevision?: number
+    gridWorldY?: number
+    showBackgroundGrid?: boolean
     highlighted?: string[]
     marked?: string[]
     selected?: string[]
@@ -88,9 +93,15 @@ export class ModelView3D extends React.Component<Props> {
     private modelAnchor?: Group
     private mountedModel?: Group
     private modelVariantOverlay?: Group
+    private modelGridGroup?: Group
     private compareAnchor?: Group
     private mountedCompareModel?: Group
     private compareVariantOverlay?: Group
+    private compareGridGroup?: Group
+    private modelGridWorldY = 0
+    private lastGridRevision?: number
+    private lastGridWorldY?: number
+    private lastShowBackgroundGrid?: boolean
     private ownedMaterials = new WeakSet<Material>()
 
     private modelLabelsLayerRef = React.createRef<HTMLDivElement>()
@@ -224,6 +235,10 @@ export class ModelView3D extends React.Component<Props> {
             disposeVariantCollageOverlay(this.modelVariantOverlay)
             this.modelVariantOverlay = undefined
         }
+        if (this.modelGridGroup) {
+            disposeDynamicGridGroup(this.modelGridGroup)
+            this.modelGridGroup = undefined
+        }
         if (this.mountedModel && this.modelAnchor) {
             this.modelAnchor.remove(this.mountedModel)
         }
@@ -231,6 +246,10 @@ export class ModelView3D extends React.Component<Props> {
         if (this.compareVariantOverlay) {
             disposeVariantCollageOverlay(this.compareVariantOverlay)
             this.compareVariantOverlay = undefined
+        }
+        if (this.compareGridGroup) {
+            disposeDynamicGridGroup(this.compareGridGroup)
+            this.compareGridGroup = undefined
         }
         if (this.mountedCompareModel && this.compareAnchor) {
             this.compareAnchor.remove(this.mountedCompareModel)
@@ -325,6 +344,11 @@ export class ModelView3D extends React.Component<Props> {
 
     focus() {
         this.div.current?.focus()
+    }
+
+    refreshBackgroundGrid() {
+        this.rebuildBackgroundGrids()
+        this.paint()
     }
 
     getGridPositionAt(clientX: number, clientY: number): Vector3 | null {
@@ -426,6 +450,11 @@ export class ModelView3D extends React.Component<Props> {
         const hasModelChanged = this.mountedModel !== this.props.model
         const hasCompareChanged = this.mountedCompareModel !== this.props.compareModel
         const sceneChanged = hasModelChanged || hasCompareChanged || this.update !== this.props.update
+        const gridChanged =
+            sceneChanged ||
+            this.lastGridRevision !== this.props.gridRevision ||
+            this.lastGridWorldY !== this.props.gridWorldY ||
+            this.lastShowBackgroundGrid !== this.props.showBackgroundGrid
         if (sceneChanged) {
             // Update
             this.update = this.props.update
@@ -486,6 +515,12 @@ export class ModelView3D extends React.Component<Props> {
             this.hasUserInteractedWithCamera = false
             this.resetCamera()
         }
+        if (gridChanged) {
+            this.lastGridRevision = this.props.gridRevision
+            this.lastGridWorldY = this.props.gridWorldY
+            this.lastShowBackgroundGrid = this.props.showBackgroundGrid
+            this.rebuildBackgroundGrids()
+        }
         // Setting highlight and select
         if (this.props.model && ((this.props.highlighted && this.props.highlighted.length > 0) || (this.props.marked && this.props.marked.length > 0))) {
             this.highlight_cache = {}
@@ -501,11 +536,53 @@ export class ModelView3D extends React.Component<Props> {
         this.lastSplitRatio = this.props.splitRatio
         // Resize
         const resized = this.resize()
-        if (!resized && (sceneChanged || hadHighlight || hasHighlight || hadSelect || hasSelect || hasSplitChanged)) {
+        if (!resized && (sceneChanged || gridChanged || hadHighlight || hasHighlight || hadSelect || hasSelect || hasSplitChanged)) {
             this.paint()
             return true
         }
         return resized
+    }
+
+    private rebuildBackgroundGrids() {
+        if (this.modelGridGroup) {
+            disposeDynamicGridGroup(this.modelGridGroup)
+            this.modelGridGroup = undefined
+        }
+        if (this.compareGridGroup) {
+            disposeDynamicGridGroup(this.compareGridGroup)
+            this.compareGridGroup = undefined
+        }
+        if (this.props.showBackgroundGrid === false) {
+            this.modelGridWorldY = typeof this.props.gridWorldY === 'number' && Number.isFinite(this.props.gridWorldY)
+                ? this.props.gridWorldY
+                : 0
+            return
+        }
+        if (this.mountedModel) {
+            const spec = computeDynamicGridSpec(this.mountedModel, {
+                gridWorldY: this.props.gridWorldY
+            })
+            this.modelGridWorldY = spec.worldY
+            const gridGroup = buildDynamicGridGroup(spec)
+            if (this.modelAnchor) {
+                this.modelAnchor.add(gridGroup)
+            } else {
+                this.scene.add(gridGroup)
+            }
+            this.modelGridGroup = gridGroup
+        } else {
+            this.modelGridWorldY = typeof this.props.gridWorldY === 'number' && Number.isFinite(this.props.gridWorldY)
+                ? this.props.gridWorldY
+                : 0
+        }
+        if (this.mountedCompareModel && this.compareAnchor) {
+            const compareSpec = computeDynamicGridSpec(this.mountedCompareModel, {
+                gridWorldY: this.props.gridWorldY
+            })
+            const compareGrid = buildDynamicGridGroup(compareSpec)
+            this.compareAnchor.add(compareGrid)
+            this.compareGridGroup = compareGrid
+        }
     }
 
     private resize(): boolean {
@@ -731,7 +808,7 @@ export class ModelView3D extends React.Component<Props> {
     }
 
     private isProtectedOverlayObject(object: Object3D | null | undefined): boolean {
-        return this.isFemOverlayObject(object) || isVariantCollageOverlay(object)
+        return this.isFemOverlayObject(object) || isVariantCollageOverlay(object) || isDynamicGridObject(object)
     }
 
     private trackOwnedMaterial(material: Material | Material[] | undefined) {
@@ -969,8 +1046,14 @@ export class ModelView3D extends React.Component<Props> {
     }
 
     private getGridPosition(clientX: number, clientY: number): Vector3 {
+        if (typeof this.props.gridWorldY === 'number' && Number.isFinite(this.props.gridWorldY)) {
+            return this.unprojectXZ(clientX, clientY, -this.props.gridWorldY)
+        }
         const grid = this.props.model?.children.find(child => child instanceof GridHelper)
-        return this.unprojectXZ(clientX, clientY, grid ? grid.position.y : 0)
+        if (grid) {
+            return this.unprojectXZ(clientX, clientY, grid.position.y)
+        }
+        return this.unprojectXZ(clientX, clientY, -this.modelGridWorldY)
     }
 
     private emitPlacementHover(clientX: number, clientY: number) {
@@ -1312,7 +1395,8 @@ export class ModelView3D extends React.Component<Props> {
 
             const hitObject = intersection.object
             const isSelectableGeometry =
-                !isVariantCollageOverlay(hitObject) && (
+                !isVariantCollageOverlay(hitObject) &&
+                !isDynamicGridObject(hitObject) && (
                     hitObject instanceof Mesh ||
                     (
                         hitObject instanceof LineSegments &&

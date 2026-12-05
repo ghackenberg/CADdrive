@@ -24,6 +24,7 @@ import { isVariantCollageOverlay, VARIANT_COLLAGE_OVERLAY_NAME } from './variant
 export const EDITOR_GRID_Y_OFFSET = 0.08
 export const EDITOR_GRID_OPACITY = 0.78
 export const DEFAULT_EMPTY_GRID_SPEC = { size: 240, divisions: 12 } as const
+export const DYNAMIC_GRID_GROUP_NAME = '__dynamic_grid__'
 
 export const DEFAULT_CAMERA_VIEW_DIRECTION = new Vector3(-2.3, 1, 2).normalize()
 export const DEFAULT_EMPTY_CAMERA_TARGET: [number, number, number] = [0, 0, 0]
@@ -86,10 +87,26 @@ export function isFiniteBox(box: Box3 | null | undefined): box is Box3 {
 }
 
 /**
+ * Returns true for dynamic background grid containers and their child fill/line meshes.
+ */
+export function isDynamicGridObject(node: Object3D | null | undefined): boolean {
+    return Boolean(
+        node && (
+            node.name === DYNAMIC_GRID_GROUP_NAME ||
+            node.userData?.['isDynamicGrid'] ||
+            node.userData?.['isBackgroundGrid']
+        )
+    )
+}
+
+/**
  * Returns true for helper, gizmo, overlay, or hidden nodes that must not affect camera framing.
  */
 export function isIgnoredFramingObject(node: Object3D): boolean {
     if (!node.visible) {
+        return true
+    }
+    if (isDynamicGridObject(node)) {
         return true
     }
     if (node instanceof GridHelper || node instanceof BoxHelper) {

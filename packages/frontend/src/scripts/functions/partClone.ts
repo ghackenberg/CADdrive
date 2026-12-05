@@ -12,13 +12,14 @@ import {
 } from 'productboard-ldraw'
 
 import { FEM_OVERLAY_GROUP_NAME, getGhostBaseMaterial, isGhostMaterial, markGhostMaterial, resolveNonGhostMaterial } from './femOverlay'
+import { isDynamicGridObject } from './modelFraming'
 
 export function isFemOverlayNode(node: Object3D | null | undefined): boolean {
     return Boolean(node && (node.name === FEM_OVERLAY_GROUP_NAME || node.userData?.['isFemOverlay']))
 }
 
 export function traversePartNodes(root: Object3D, fn: (node: Object3D) => void): void {
-    if (isFemOverlayNode(root) || root instanceof GridHelper || root instanceof BoxHelper) {
+    if (isFemOverlayNode(root) || isDynamicGridObject(root) || root instanceof GridHelper || root instanceof BoxHelper) {
         return
     }
     fn(root)
@@ -350,7 +351,7 @@ export function cloneCleanEditableObject(source: Object3D, regenerateIds: boolea
             if (!dstChild) {
                 continue
             }
-            if (isFemOverlayNode(dstChild)) {
+            if (isFemOverlayNode(dstChild) || isDynamicGridObject(dstChild)) {
                 dst.remove(dstChild)
                 continue
             }

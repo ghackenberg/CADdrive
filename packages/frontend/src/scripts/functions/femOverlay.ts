@@ -37,6 +37,8 @@ import {
     setOriginalMaterial
 } from 'productboard-ldraw'
 
+import { isDynamicGridObject } from './modelFraming'
+
 export const FEM_OVERLAY_GROUP_NAME = '__fem_overlay__'
 export const FEM_STUD_MARKERS_GROUP_NAME = '__fem_stud_markers__'
 export const FEM_SUPPORT_HINT_GROUP_NAME = '__fem_support_hint__'
@@ -1283,7 +1285,7 @@ export function createFemOverlay(
                 continue
             }
             child.traverse(node => {
-                if (node.name === FEM_OVERLAY_GROUP_NAME || node.userData?.['isFemOverlay']) {
+                if (node.name === FEM_OVERLAY_GROUP_NAME || node.userData?.['isFemOverlay'] || isDynamicGridObject(node)) {
                     return
                 }
                 if (node instanceof Mesh) {
@@ -1306,7 +1308,7 @@ export function createFemOverlay(
                     ghostEntries.set(node, entry)
                     ACTIVE_GHOST_ENTRIES.set(node, entry)
                     node.material = ghost
-                } else if (node instanceof LineSegments && !(node instanceof GridHelper || node instanceof BoxHelper)) {
+                } else if (node instanceof LineSegments && !(node instanceof GridHelper || node instanceof BoxHelper || isDynamicGridObject(node))) {
                     const current = node.material
                     if (isConditionalLineSegments(node) || hasGhostableLineMaterial(current)) {
                         const prev = isGhostMaterial(current) ? (resolveNonGhostMaterial(node) ?? current) : current

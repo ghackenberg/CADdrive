@@ -15,10 +15,11 @@ import { collectUvrSubmodelPaths, UvrEditorPanel, UvrTierTab } from './UvrEditor
 import { serializeCustomLDrawGroup } from '../../functions/editor'
 import { humanizeUvrIdentifier } from '../../functions/plainLabels'
 import { useFemSimulation } from '../../hooks/useFemSimulation'
+import { useModelSimulations } from '../../hooks/useModelSimulations'
 import { buildFemEditorSlotBundle } from '../editor/SimulationPanel'
 import { VariantsIcon } from '../icons/EditorIcons'
 import { ToolbarButton } from '../toolbar/Toolbar'
-import { EditorSlotBridge, EditorSlotBundle, ProductVersionEditorView } from '../views/ProductVersionEditor'
+import { EditorModelState, EditorSlotBridge, EditorSlotBundle, ProductVersionEditorView } from '../views/ProductVersionEditor'
 
 const EMPTY_DOC: CustomLDrawDocument = { version: 2, parts: [], submodels: [] }
 
@@ -73,22 +74,50 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
     const [activeTierTab, setActiveTierTab] = React.useState<UvrTierTab>('configs')
     const [previewConfigId, setPreviewConfigId] = React.useState<string | null>(null)
     const [highlightedIds, setHighlightedIds] = React.useState<string[]>([])
-    const [editorState, setEditorState] = React.useState<{ model: Group | undefined; modelRevision: number }>({
+    const [editorState, setEditorState] = React.useState<{
+        productId: string
+        versionId: string
+        model: Group | undefined
+        modelRevision: number
+        hasUnsavedChanges: boolean
+        canCreateSimulation: boolean
+    }>({
+        productId: '',
+        versionId: '',
         model: undefined,
-        modelRevision: 0
+        modelRevision: 0,
+        hasUnsavedChanges: false,
+        canCreateSimulation: false
     })
 
-    const handleModelStateChange = React.useCallback((next: { model: Group | undefined; revision: number; modelRevision: number }) => {
+    const handleModelStateChange = React.useCallback((next: EditorModelState) => {
         setEditorState(prev => (
-            prev.model === next.model && prev.modelRevision === next.modelRevision
+            prev.productId === next.productId
+            && prev.versionId === next.versionId
+            && prev.model === next.model
+            && prev.modelRevision === next.modelRevision
+            && prev.hasUnsavedChanges === next.hasUnsavedChanges
+            && prev.canCreateSimulation === next.canCreateSimulation
                 ? prev
-                : { model: next.model, modelRevision: next.modelRevision }
+                : {
+                    productId: next.productId,
+                    versionId: next.versionId,
+                    model: next.model,
+                    modelRevision: next.modelRevision,
+                    hasUnsavedChanges: next.hasUnsavedChanges,
+                    canCreateSimulation: next.canCreateSimulation
+                }
         ))
     }, [])
 
     const femSimulation = useFemSimulation({
         model: editorState.model,
         revision: editorState.modelRevision
+    })
+
+    const modelSimulations = useModelSimulations(editorState.productId, editorState.versionId, {
+        hasUnsavedModelChanges: editorState.hasUnsavedChanges,
+        canCreateSimulation: editorState.canCreateSimulation
     })
 
     const parsedCacheRef = React.useRef<{ model: Group | undefined; revision: number; uvr: UvrModel }>({
@@ -138,7 +167,7 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             }
         }
 
-        const femBundle = buildFemEditorSlotBundle(bridge, femSimulation)
+        const femBundle = buildFemEditorSlotBundle(bridge, femSimulation, modelSimulations)
 
         const uvrHighlightedPaths = collectUvrSubmodelPaths(bridge.model, highlightedIds)
         const femHighlightedPaths = femBundle.highlightedPaths ?? []
@@ -232,7 +261,7 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             },
             onDisposeOverlay: femBundle.onDisposeOverlay
         }
-    }, [activeTierTab, femSimulation, getUvrForBridge, highlightedIds, previewConfigId])
+    }, [activeTierTab, editorState.model, femSimulation, getUvrForBridge, highlightedIds, modelSimulations, previewConfigId])
 
     return <ProductVersionEditorView slotProvider={slotProvider} onModelStateChange={handleModelStateChange}/>
 }

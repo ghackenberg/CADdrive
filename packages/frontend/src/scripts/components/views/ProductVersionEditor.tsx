@@ -63,6 +63,7 @@ import { useAsyncHistory } from '../../hooks/history'
 import { useMembers, useVersions } from '../../hooks/list'
 import { computeNextSemVer, EditorSelection, SemVerBump, useEditorOperations } from '../../hooks/useEditorOperations'
 import { useFemSimulation } from '../../hooks/useFemSimulation'
+import { useModelSimulations } from '../../hooks/useModelSimulations'
 import { getMaterials, getObjectMaterialCode, LDRAW_LOADER, loadMaterials, parseLDrawModel, pauseLoadLDrawPath } from '../../loaders/ldraw'
 import { ContextualSelectionBar } from '../editor/ContextualSelectionBar'
 import { EditorSaveModal } from '../editor/EditorSaveModal'
@@ -90,6 +91,14 @@ export interface EditorSlotBridge {
     isInspectorOpen: boolean
     isCompactLayout: boolean
     isReadOnly: boolean
+    versions?: VersionRead[]
+    operations?: AbstractOperation[]
+    effectiveOperationIndex?: number
+    hasUnsavedChanges?: boolean
+    canCreateSimulation?: boolean
+    canComment?: boolean
+    canModerateComments?: boolean
+    currentUserId?: string
     applyDocument: (doc: CustomLDrawDocument, options?: { resetCamera?: boolean; markModified?: boolean }) => Promise<void>
     mutateModel: (mutator: (activeModel: Group) => boolean | void) => void
     clearSelection: () => void
@@ -98,6 +107,18 @@ export interface EditorSlotBridge {
     toggleInspectorTab: (tabId: string) => void
     closeInspector: () => void
     resetCamera: () => void
+    onSelectOperation?: (index: number) => void
+    onOpenSnapshot?: (versionId: string) => void
+}
+
+export interface EditorModelState {
+    productId: string
+    versionId: string
+    model: Group | undefined
+    revision: number
+    modelRevision: number
+    hasUnsavedChanges: boolean
+    canCreateSimulation: boolean
 }
 
 export interface EditorSlotBundle {
@@ -116,7 +137,7 @@ export interface ProductVersionEditorProps {
     extraToolbarActions?: React.ReactNode
     extraSelectionActions?: React.ReactNode
     slotProvider?: (bridge: EditorSlotBridge) => EditorSlotBundle
-    onModelStateChange?: (state: { model: Group | undefined; revision: number; modelRevision: number }) => void
+    onModelStateChange?: (state: EditorModelState) => void
 }
 
 const GRIDLOCK = new Vector3(20, 8, 20)
@@ -374,6 +395,20 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         contextUser && (
             contextUser.admin ||
             members?.some(m => m.userId === contextUser.userId && (m.role === 'manager' || m.role === 'engineer'))
+        )
+    )
+    const canModerateComments = Boolean(
+        contextUser && (
+            contextUser.admin ||
+            members?.some(m => m.userId === contextUser.userId && m.role === 'manager')
+        )
+    )
+    const canComment = Boolean(
+        contextUser && (
+            contextUser.admin ||
+            members?.some(m => m.userId === contextUser.userId && (
+                m.role === 'manager' || m.role === 'engineer' || m.role === 'customer'
+            ))
         )
     )
     const isPermissionResolved = !contextUser || Boolean(contextUser.admin) || members !== undefined
@@ -2405,9 +2440,38 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         return prev.modelRevision
     }, [effectiveOperationIndex, externalEditCount, model, operations, revision])
 
+    const totalPendingCount = pendingOperationsCount + externalEditCount
+    const hasUnsavedChanges = !isReadOnly && totalPendingCount > 0
+
+    const pendingLeaveProceedRef = React.useRef<(() => void) | null>(null)
+    const leaveGuardRef = React.useRef<(proceed: () => void) => void>(proceed => {
+        proceed()
+    })
+
     React.useEffect(() => {
-        onModelStateChange?.({ model, revision, modelRevision })
-    }, [model, modelRevision, onModelStateChange, revision])
+        onModelStateChange?.({
+            productId,
+            versionId,
+            model,
+            revision,
+            modelRevision,
+            hasUnsavedChanges,
+            canCreateSimulation: hasEditPermission
+        })
+    }, [hasEditPermission, hasUnsavedChanges, model, modelRevision, onModelStateChange, productId, revision, versionId])
+
+    const handleSelectOperationFromBridge = React.useCallback((index: number) => {
+        void handleJumpToOperation(index)
+    }, [handleJumpToOperation])
+
+    const handleOpenSnapshot = React.useCallback((targetVersionId: string) => {
+        if (!targetVersionId || targetVersionId === versionId) {
+            return
+        }
+        leaveGuardRef.current(() => {
+            void push(`/products/${productId}/versions/${targetVersionId}/editor`)
+        })
+    }, [productId, push, versionId])
 
     const isInspectorOpen = isHistoryOpen
     const activeInspectorTab = isInspectorOpen ? historyTab : null
@@ -2425,6 +2489,14 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         isInspectorOpen,
         isCompactLayout,
         isReadOnly,
+        versions,
+        operations,
+        effectiveOperationIndex,
+        hasUnsavedChanges,
+        canCreateSimulation: hasEditPermission,
+        canComment,
+        canModerateComments,
+        currentUserId: contextUser?.userId,
         applyDocument,
         mutateModel,
         clearSelection: unselect,
@@ -2432,7 +2504,9 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         openInspectorTab,
         toggleInspectorTab,
         closeInspector,
-        resetCamera: resetEditorCamera
+        resetCamera: resetEditorCamera,
+        onSelectOperation: handleSelectOperationFromBridge,
+        onOpenSnapshot: handleOpenSnapshot
     }), [
         productId,
         versionId,
@@ -2446,6 +2520,14 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         isInspectorOpen,
         isCompactLayout,
         isReadOnly,
+        versions,
+        operations,
+        effectiveOperationIndex,
+        hasUnsavedChanges,
+        hasEditPermission,
+        canComment,
+        canModerateComments,
+        contextUser?.userId,
         applyDocument,
         mutateModel,
         unselect,
@@ -2453,7 +2535,9 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         openInspectorTab,
         toggleInspectorTab,
         closeInspector,
-        resetEditorCamera
+        resetEditorCamera,
+        handleSelectOperationFromBridge,
+        handleOpenSnapshot
     ])
 
     const slotBundle = slotProvider ? slotProvider(slotBridge) : undefined
@@ -2577,7 +2661,6 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     const isAllowedModel = versionId === 'new' || (version && (version.modelType === 'ldr' || version.modelType === 'mpd' || version.modelType === 'ldraw-model'))
 
     const visibleOpsCount = operations.filter(op => op.type !== 'select').length
-    const totalPendingCount = pendingOperationsCount + externalEditCount
     const draftKey = `caddrive_editor_draft_${productId}_${versionId}`
 
     React.useEffect(() => {
@@ -2674,10 +2757,6 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     const setHasCenterContent = workbench?.setHasCenterContent
     const registerLeaveGuard = workbench?.registerLeaveGuard
     const centerSlotEl = workbench?.centerSlotEl ?? null
-    const pendingLeaveProceedRef = React.useRef<(() => void) | null>(null)
-    const leaveGuardRef = React.useRef<(proceed: () => void) => void>(proceed => {
-        proceed()
-    })
 
     leaveGuardRef.current = (proceed: () => void) => {
         if (!isReadOnly && totalPendingCount > 0) {
@@ -2994,16 +3073,39 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
 }
 
 const ProductVersionEditorWithDefaultFem: React.FC<ProductVersionEditorProps> = props => {
-    const [editorState, setEditorState] = React.useState<{ model: Group | undefined; modelRevision: number }>({
+    const [editorState, setEditorState] = React.useState<{
+        productId: string
+        versionId: string
+        model: Group | undefined
+        modelRevision: number
+        hasUnsavedChanges: boolean
+        canCreateSimulation: boolean
+    }>({
+        productId: '',
+        versionId: '',
         model: undefined,
-        modelRevision: 0
+        modelRevision: 0,
+        hasUnsavedChanges: false,
+        canCreateSimulation: false
     })
 
-    const handleModelStateChange = React.useCallback((next: { model: Group | undefined; revision: number; modelRevision: number }) => {
+    const handleModelStateChange = React.useCallback((next: EditorModelState) => {
         setEditorState(prev => (
-            prev.model === next.model && prev.modelRevision === next.modelRevision
+            prev.productId === next.productId
+            && prev.versionId === next.versionId
+            && prev.model === next.model
+            && prev.modelRevision === next.modelRevision
+            && prev.hasUnsavedChanges === next.hasUnsavedChanges
+            && prev.canCreateSimulation === next.canCreateSimulation
                 ? prev
-                : { model: next.model, modelRevision: next.modelRevision }
+                : {
+                    productId: next.productId,
+                    versionId: next.versionId,
+                    model: next.model,
+                    modelRevision: next.modelRevision,
+                    hasUnsavedChanges: next.hasUnsavedChanges,
+                    canCreateSimulation: next.canCreateSimulation
+                }
         ))
     }, [])
 
@@ -3012,10 +3114,15 @@ const ProductVersionEditorWithDefaultFem: React.FC<ProductVersionEditorProps> = 
         revision: editorState.modelRevision
     })
 
+    const modelSimulations = useModelSimulations(editorState.productId, editorState.versionId, {
+        hasUnsavedModelChanges: editorState.hasUnsavedChanges,
+        canCreateSimulation: editorState.canCreateSimulation
+    })
+
     const { extraToolbarActions, extraSelectionActions, onModelStateChange } = props
 
     const defaultSlotProvider = React.useCallback((bridge: EditorSlotBridge): EditorSlotBundle => {
-        const femBundle = buildFemEditorSlotBundle(bridge, femSimulation)
+        const femBundle = buildFemEditorSlotBundle(bridge, femSimulation, modelSimulations)
         return {
             extraHistoryTabs: femBundle.extraHistoryTabs,
             extraToolbarActions,
@@ -3025,12 +3132,13 @@ const ProductVersionEditorWithDefaultFem: React.FC<ProductVersionEditorProps> = 
                     {extraSelectionActions}
                 </>
             ) : undefined,
+            highlightedPaths: femBundle.highlightedPaths,
             onPrepareSave: femBundle.onPrepareSave,
             onDisposeOverlay: femBundle.onDisposeOverlay
         }
-    }, [extraSelectionActions, extraToolbarActions, femSimulation])
+    }, [extraSelectionActions, extraToolbarActions, femSimulation, modelSimulations])
 
-    const handleCombinedStateChange = React.useCallback((next: { model: Group | undefined; revision: number; modelRevision: number }) => {
+    const handleCombinedStateChange = React.useCallback((next: EditorModelState) => {
         handleModelStateChange(next)
         onModelStateChange?.(next)
     }, [handleModelStateChange, onModelStateChange])

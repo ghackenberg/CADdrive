@@ -45,7 +45,7 @@ div.widget.version_tree > div.version {
     overflow: hidden;
 }
 div.widget.version_tree > div.version:focus-visible {
-    outline: 2px solid #2563eb;
+    outline: 2px solid var(--accent-focus);
     outline-offset: -2px;
 }
 div.widget.version_tree > div.version.selected,
@@ -53,18 +53,18 @@ div.widget.version_tree > div.version:hover {
     background-color: rgb(232, 238, 248);
 }
 div.widget.version_tree > div.version.compare-a {
-    background-color: #eff6ff;
-    box-shadow: inset 3px 0 0 #2563eb;
+    background-color: var(--accent-info-bg);
+    box-shadow: inset 3px 0 0 var(--accent-focus);
 }
 div.widget.version_tree > div.version.compare-a:hover {
-    background-color: #dbeafe;
+    background-color: var(--accent-info-bg-hover);
 }
 div.widget.version_tree > div.version.compare-b {
-    background-color: #ecfdf5;
-    box-shadow: inset 3px 0 0 #16a34a;
+    background-color: var(--accent-primary-soft);
+    box-shadow: inset 3px 0 0 var(--accent-primary);
 }
 div.widget.version_tree > div.version.compare-b:hover {
-    background-color: #d1fae5;
+    background-color: var(--accent-primary-tint-hover);
 }
 div.widget.version_tree > div.version:first-child {
     border-top-left-radius: var(--radius-lg);
@@ -165,7 +165,7 @@ div.widget.version_tree > div.version > div.text > div.version-card-header > spa
     border-radius: var(--radius-sm);
     font-size: var(--font-size-xs);
     font-weight: 700;
-    color: #ffffff;
+    color: var(--ink-inverse);
     text-shadow: 0 1px 1px rgba(15, 23, 42, 0.28);
 }
 
@@ -181,16 +181,16 @@ div.widget.version_tree > div.version > div.text > div.version-card-header > spa
     border-radius: var(--radius-pill);
     font-size: var(--font-size-xs);
     font-weight: 800;
-    color: #ffffff;
+    color: var(--ink-inverse);
     box-sizing: border-box;
 }
 
 div.widget.version_tree > div.version > div.text > div.version-card-header > span.version-number > span.badge.version-pick-badge.pick-a {
-    background-color: #2563eb;
+    background-color: var(--accent-focus);
 }
 
 div.widget.version_tree > div.version > div.text > div.version-card-header > span.version-number > span.badge.version-pick-badge.pick-b {
-    background-color: #16a34a;
+    background-color: var(--accent-primary);
 }
 
 div.widget.version_tree > div.version > div.text > div.version-card-body {
@@ -201,7 +201,7 @@ div.widget.version_tree > div.version > div.text > div.version-card-body > span.
     display: block;
     font-size: var(--font-size-md);
     line-height: 1.42;
-    color: #1e293b;
+    color: var(--ink-strong-hover);
     overflow-wrap: anywhere;
 }
 

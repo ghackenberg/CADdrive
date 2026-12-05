@@ -1,5 +1,5 @@
 main.view.product-version-editor {
-    background: #eef1f5;
+    background: var(--surface-canvas);
 }
 
 /* Toolbar */
@@ -49,7 +49,7 @@ main.view.product-version-editor .editor-grid-readout {
     gap: var(--space-sm);
     padding: 0 var(--space-sm);
     font-size: var(--font-size-sm);
-    color: #374151;
+    color: var(--ink-label);
     white-space: nowrap;
 }
 
@@ -59,8 +59,8 @@ main.view.product-version-editor .editor-placement-pill {
     gap: var(--space-sm);
     padding: var(--space-sm) var(--space-sm) var(--space-sm) var(--space-lg);
     border-radius: var(--radius-pill);
-    background: #dbeafe;
-    color: #1e40af;
+    background: var(--accent-info-bg-hover);
+    color: var(--accent-info-ink-strong);
     font-size: var(--font-size-sm);
     font-weight: 600;
 }
@@ -79,7 +79,7 @@ main.view.product-version-editor .editor-pill-close {
     border: 0;
     border-radius: 50%;
     background: rgba(30, 64, 175, 0.14);
-    color: #1e40af;
+    color: var(--accent-info-ink-strong);
     cursor: pointer;
     padding: 0;
 }
@@ -92,24 +92,24 @@ header.app-header .editor-header-toolbar .editor-autosave-pill {
     border-radius: var(--radius-pill);
     font-size: var(--font-size-xs);
     font-weight: 700;
-    background: #ecfdf5;
-    border: 1px solid #a7f3d0;
-    color: #065f46;
+    background: var(--accent-primary-soft);
+    border: 1px solid var(--accent-primary-border);
+    color: var(--accent-primary-ink);
     white-space: nowrap;
 }
 
 main.view.product-version-editor .editor-autosave-pill.status-saving,
 header.app-header .editor-header-toolbar .editor-autosave-pill.status-saving {
-    background: #eff6ff;
-    border-color: #bfdbfe;
-    color: #1d4ed8;
+    background: var(--accent-info-bg);
+    border-color: var(--accent-info-border);
+    color: var(--accent-info-ink);
 }
 
 main.view.product-version-editor .editor-autosave-pill.status-restored,
 header.app-header .editor-header-toolbar .editor-autosave-pill.status-restored {
-    background: #eef2ff;
-    border-color: #c7d2fe;
-    color: #3730a3;
+    background: var(--accent-indigo-bg);
+    border-color: var(--accent-indigo-border);
+    color: var(--accent-indigo-ink);
 }
 
 main.view.product-version-editor .editor-bottom-toolbar .app-toolbar-group,
@@ -137,9 +137,9 @@ main.view.product-version-editor .editor-draft-banner {
     flex-wrap: wrap;
     gap: var(--space-sm) var(--space-lg);
     padding: var(--space-sm) var(--space-lg);
-    background: #fefce8;
-    border-bottom: 1px solid #fde047;
-    color: #713f12;
+    background: var(--accent-warning-bg);
+    border-bottom: 1px solid var(--accent-warning-border);
+    color: var(--accent-warning-ink);
     font-size: var(--font-size-sm);
     font-weight: 600;
     z-index: 16;
@@ -174,8 +174,8 @@ main.view.product-version-editor .editor-stage-status-pill {
     border-radius: var(--radius-pill);
     background: rgba(255, 255, 255, 0.92);
     backdrop-filter: blur(8px);
-    border: 1px solid #d1d5db;
-    color: #1f2937;
+    border: 1px solid var(--border-control);
+    color: var(--ink-primary);
     font-size: var(--font-size-sm);
     font-weight: 700;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
@@ -187,7 +187,7 @@ main.view.product-version-editor .editor-stage-pill-target {
     display: inline-flex;
     align-items: center;
     gap: calc(var(--space-sm) - 2px);
-    color: #1d4ed8;
+    color: var(--accent-info-ink);
 }
 
 main.view.product-version-editor .editor-stage-pill-clear {
@@ -201,7 +201,7 @@ main.view.product-version-editor .editor-stage-pill-clear {
     border: 0;
     border-radius: 50%;
     background: rgba(37, 99, 235, 0.14);
-    color: #1e40af;
+    color: var(--accent-info-ink-strong);
     font-size: var(--font-size-xs);
     font-weight: 700;
     line-height: 1;
@@ -218,9 +218,9 @@ main.view.product-version-editor .editor-stage-pill-notice {
     align-items: center;
     padding: 0 var(--space-sm);
     border-radius: var(--radius-pill);
-    background: #eff6ff;
-    border: 1px solid #bfdbfe;
-    color: #1d4ed8;
+    background: var(--accent-info-bg);
+    border: 1px solid var(--accent-info-border);
+    color: var(--accent-info-ink);
     font-size: var(--font-size-xs);
     font-weight: 600;
 }
@@ -244,7 +244,7 @@ main.view.product-version-editor .editor-stage-loading {
     justify-content: center;
     gap: var(--space-sm);
     background-color: rgb(215, 215, 215);
-    color: #374151;
+    color: var(--ink-label);
     font-size: var(--font-size-md);
     font-weight: 600;
 }
@@ -294,9 +294,9 @@ main.view.product-version-editor .editor-load-error {
     max-width: min(34rem, calc(100% - 2rem));
     padding: var(--space-lg) var(--space-lg);
     border-radius: var(--radius-md);
-    background: #fef2f2;
-    border: 1px solid #fecaca;
-    color: #b91c1c;
+    background: var(--accent-danger-bg);
+    border: 1px solid var(--accent-danger-border);
+    color: var(--accent-danger-hover);
     box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.14);
 }
 
@@ -325,9 +325,9 @@ main.view.product-version-editor .editor-auth-banner {
     flex-wrap: wrap;
     gap: var(--space-sm) var(--space-lg);
     padding: var(--space-sm) var(--space-lg);
-    background: #eff6ff;
-    border-bottom: 1px solid #bfdbfe;
-    color: #1e3a8a;
+    background: var(--accent-info-bg);
+    border-bottom: 1px solid var(--accent-info-border);
+    color: var(--accent-info-ink-strong);
     font-size: var(--font-size-md);
     font-weight: 600;
     z-index: 16;
@@ -379,7 +379,7 @@ main.view.product-version-editor .editor-selection-badge {
     padding: 0 var(--space-sm);
     font-size: var(--font-size-sm);
     font-weight: 700;
-    color: #1f2937;
+    color: var(--ink-primary);
     max-width: 10rem;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -405,8 +405,8 @@ main.view.product-version-editor .editor-swatch-popover {
     z-index: 30;
     width: 17.5rem;
     max-width: calc(100vw - 2rem);
-    background: #ffffff;
-    border: 1px solid #d1d5db;
+    background: var(--surface-card);
+    border: 1px solid var(--border-control);
     border-radius: var(--radius-md);
     box-shadow: 0 0.75rem 2rem rgba(0, 0, 0, 0.22);
     padding: var(--space-lg);
@@ -446,7 +446,7 @@ main.view.product-version-editor .editor-swatch-popover-head {
 main.view.product-version-editor .editor-swatch-popover-title {
     font-size: var(--font-size-md);
     font-weight: 700;
-    color: #111827;
+    color: var(--ink-strong);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -476,7 +476,7 @@ main.view.product-version-editor .editor-swatch-search input {
     width: 100%;
     box-sizing: border-box;
     padding: var(--space-sm) var(--space-sm);
-    border: 1px solid #d1d5db;
+    border: 1px solid var(--border-control);
     border-radius: var(--radius-sm);
     font-size: var(--font-size-md);
 }
@@ -500,12 +500,12 @@ main.view.product-version-editor .editor-swatch-cell {
     border-radius: var(--radius-sm);
     cursor: pointer;
     padding: 0;
-    color: #ffffff;
+    color: var(--ink-inverse);
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
 }
 
 main.view.product-version-editor .editor-swatch-cell.selected {
-    outline: 2px solid #2563eb;
+    outline: 2px solid var(--accent-focus);
     outline-offset: 1px;
 }
 
@@ -643,7 +643,7 @@ main.view.product-version-editor .editor-touch-drag-ghost {
     padding: var(--space-sm) var(--space-sm);
     border-radius: var(--radius-md);
     background: rgba(255, 255, 255, 0.96);
-    border: 2px solid #2563eb;
+    border: 2px solid var(--accent-focus);
     box-shadow: 0 0.5rem 1.25rem rgba(0, 0, 0, 0.25);
 }
 
@@ -656,7 +656,7 @@ main.view.product-version-editor .editor-touch-drag-ghost img {
 main.view.product-version-editor .editor-touch-drag-ghost span {
     font-size: var(--font-size-xs);
     font-weight: 700;
-    color: #1e40af;
+    color: var(--accent-info-ink-strong);
 }
 
 main.view.product-version-editor .editor-part-group-title {
@@ -665,7 +665,7 @@ main.view.product-version-editor .editor-part-group-title {
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    color: #6b7280;
+    color: var(--ink-muted);
 }
 
 main.view.product-version-editor .editor-part-grid {
@@ -682,26 +682,26 @@ main.view.product-version-editor .editor-part-tile {
     justify-content: center;
     gap: var(--space-sm);
     padding: var(--space-sm);
-    border: 1px solid #e5e7eb;
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-sm);
-    background: #f3f4f6;
+    background: var(--surface-hover);
     cursor: pointer;
     min-height: 4.5rem;
     transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 main.view.product-version-editor .editor-part-tile:hover {
-    background: #e5e7eb;
+    background: var(--border-subtle);
 }
 
 main.view.product-version-editor .editor-part-tile.selected {
-    background: #dbeafe;
-    border-color: #60a5fa;
+    background: var(--accent-info-bg-hover);
+    border-color: var(--accent-info-border-strong);
 }
 
 main.view.product-version-editor .editor-part-tile.placement-active {
-    background: #bfdbfe;
-    border-color: #2563eb;
+    background: var(--accent-info-border);
+    border-color: var(--accent-focus);
     box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.25);
 }
 
@@ -719,7 +719,7 @@ main.view.product-version-editor .editor-part-fallback-icon {
     justify-content: center;
     width: 3.5rem;
     height: 3.5rem;
-    color: #6b7280;
+    color: var(--ink-muted);
     pointer-events: none;
 }
 
@@ -731,7 +731,7 @@ main.view.product-version-editor .editor-part-fallback-icon svg {
 main.view.product-version-editor .editor-part-code {
     font-size: var(--font-size-xs);
     font-weight: 600;
-    color: #1f2937;
+    color: var(--ink-primary);
 }
 
 main.view.product-version-editor .editor-part-place-badge {
@@ -744,8 +744,8 @@ main.view.product-version-editor .editor-part-place-badge {
     width: 1.25rem;
     height: 1.25rem;
     border-radius: 50%;
-    background: #2563eb;
-    color: #ffffff;
+    background: var(--accent-focus);
+    color: var(--ink-inverse);
 }
 
 main.view.product-version-editor .editor-part-place-badge svg.editor-icon {
@@ -773,9 +773,9 @@ main.view.product-version-editor .editor-history-status {
     flex: 0 0 auto;
     padding: var(--space-sm) var(--space-lg);
     font-size: var(--font-size-xs);
-    color: #1d4ed8;
-    background: #eff6ff;
-    border-bottom: 1px solid #dbeafe;
+    color: var(--accent-info-ink);
+    background: var(--accent-info-bg);
+    border-bottom: 1px solid var(--accent-info-bg-hover);
 }
 
 main.view.product-version-editor .editor-branch-list {
@@ -784,8 +784,8 @@ main.view.product-version-editor .editor-branch-list {
     flex-direction: column;
     gap: var(--space-sm);
     padding: var(--space-sm) var(--space-lg);
-    background: #f5f3ff;
-    border-bottom: 1px solid #ddd6fe;
+    background: var(--accent-purple-bg);
+    border-bottom: 1px solid var(--accent-purple-border);
 }
 
 main.view.product-version-editor .editor-branch-banner {
@@ -795,8 +795,8 @@ main.view.product-version-editor .editor-branch-banner {
     gap: var(--space-sm);
     padding: var(--space-sm) var(--space-sm);
     border-radius: var(--radius-sm);
-    background: #ffffff;
-    border: 1px solid #c4b5fd;
+    background: var(--surface-card);
+    border: 1px solid var(--accent-purple-border-strong);
 }
 
 main.view.product-version-editor .editor-branch-info {
@@ -808,7 +808,7 @@ main.view.product-version-editor .editor-branch-info {
 
 main.view.product-version-editor .editor-branch-info strong {
     font-size: var(--font-size-xs);
-    color: #4c1d95;
+    color: var(--accent-purple-ink);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -816,7 +816,7 @@ main.view.product-version-editor .editor-branch-info strong {
 
 main.view.product-version-editor .editor-branch-info span {
     font-size: var(--font-size-xs);
-    color: #6b7280;
+    color: var(--ink-muted);
 }
 
 main.view.product-version-editor .editor-branch-actions {
@@ -836,10 +836,10 @@ main.view.product-version-editor .editor-branch-restore-btn {
 main.view.product-version-editor .editor-branch-dismiss-btn {
     width: 1.65rem;
     height: 1.65rem;
-    border: 1px solid #e5e7eb;
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-sm);
-    background: #f9fafb;
-    color: #4b5563;
+    background: var(--surface-muted);
+    color: var(--ink-secondary);
     font-weight: 700;
     cursor: pointer;
     padding: 0;
@@ -903,7 +903,7 @@ main.view.product-version-editor .history-version-badge {
     flex: 0 0 auto;
     padding: 0 calc(var(--space-sm) - 2px);
     border-radius: var(--radius-pill);
-    color: #ffffff;
+    color: var(--ink-inverse);
     font-size: var(--font-size-xs);
     font-weight: 700;
     line-height: 1.45;
@@ -1127,7 +1127,7 @@ main.view.product-version-editor ul.OperationList li.editor-op-item .history-op-
 
 main.view.product-version-editor ul.OperationList li.editor-op-item .history-op-status.is-current {
     background: var(--accent-focus);
-    color: #ffffff;
+    color: var(--ink-inverse);
 }
 
 main.view.product-version-editor ul.OperationList li.editor-op-item .history-op-status.is-undone {
@@ -1276,7 +1276,7 @@ main.view.product-version-editor .editor-empty-hint {
     padding: var(--space-lg);
     text-align: center;
     font-size: var(--font-size-md);
-    color: #6b7280;
+    color: var(--ink-muted);
 }
 
 /* Tablet & Mobile & Short Landscape: Touch Targets & Zero Horizontal Overflow */
@@ -1403,8 +1403,8 @@ main.view.product-version-editor .editor-extra-tab-panel {
 main.view.product-version-editor .uvr-selection-tier {
     padding: calc(var(--space-sm) - 2px) var(--space-sm);
     border-radius: var(--radius-pill);
-    background: #eef2ff;
-    color: #3730a3;
+    background: var(--accent-indigo-bg);
+    color: var(--accent-indigo-ink);
     font-size: var(--font-size-xs);
     font-weight: 700;
     max-width: 12rem;

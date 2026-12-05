@@ -176,8 +176,8 @@ div.widget.issue_thread.issue-thread-workspace {
 }
 
 .chat-message-row.is-self .chat-bubble {
-    background-color: #e7f8ee;
-    border-color: #b7e4c7;
+    background-color: var(--accent-primary-soft);
+    border-color: var(--accent-primary-border);
     border-top-right-radius: 0;
 }
 
@@ -189,9 +189,9 @@ div.widget.issue_thread.issue-thread-workspace {
     right: calc(-1 * var(--space-sm));
     width: 0.5rem;
     height: 0.625rem;
-    background-color: #e7f8ee;
-    border-top: 1px solid #b7e4c7;
-    border-right: 1px solid #b7e4c7;
+    background-color: var(--accent-primary-soft);
+    border-top: 1px solid var(--accent-primary-border);
+    border-right: 1px solid var(--accent-primary-border);
     clip-path: polygon(0 0, 100% 0, 0 100%);
 }
 
@@ -200,7 +200,7 @@ div.widget.issue_thread.issue-thread-workspace {
 @keyframes chatRefFlash {
     0% {
         box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.45);
-        background-color: #dbeafe;
+        background-color: var(--accent-info-bg-hover);
     }
     100% {
         box-shadow: 0 0 0 0 rgba(37, 99, 235, 0);
@@ -377,8 +377,8 @@ div.widget.issue_thread.issue-thread-workspace {
     margin: 0;
     padding: var(--space-sm) var(--space-lg);
     border-radius: var(--radius-sm);
-    background-color: #0f172a;
-    color: #f8fafc;
+    background-color: var(--ink-strong);
+    color: var(--ink-inverse);
     font-size: var(--font-size-xs);
     overflow-x: auto;
 }
@@ -492,7 +492,7 @@ div.widget.issue_thread.issue-thread-workspace {
 .chat-action-badge.action-close {
     background-color: var(--accent-primary-tint);
     color: var(--accent-primary-hover);
-    border: 1px solid #bbf7d0;
+    border: 1px solid var(--accent-primary-border);
 }
 
 .chat-action-badge.action-reopen {
@@ -626,19 +626,19 @@ div.widget.issue_thread.issue-thread-workspace {
 .composer-btn-primary {
     background-color: var(--accent-focus);
     border-color: var(--accent-focus);
-    color: #ffffff;
+    color: var(--ink-inverse);
 }
 
 .composer-btn-close {
     background-color: var(--accent-primary);
     border-color: var(--accent-primary);
-    color: #ffffff;
+    color: var(--ink-inverse);
 }
 
 .composer-btn-reopen {
     background-color: var(--accent-danger);
     border-color: var(--accent-danger);
-    color: #ffffff;
+    color: var(--ink-inverse);
 }
 
 .composer-btn:disabled,
@@ -777,7 +777,7 @@ div.widget.issue_thread.issue-thread-workspace {
 .composer-mode-pill.is-active,
 .wysiwyg-mode-pill.is-active {
     background-color: var(--accent-focus);
-    color: #ffffff;
+    color: var(--ink-inverse);
 }
 
 .composer-attachments-list {
@@ -963,7 +963,7 @@ div.widget.issue_thread.issue-thread-workspace {
     border: 1px solid var(--accent-focus);
     border-radius: var(--radius-sm);
     background-color: var(--accent-focus);
-    color: #ffffff;
+    color: var(--ink-inverse);
     font-size: var(--font-size-xs);
     font-weight: 600;
     cursor: pointer;
@@ -1079,8 +1079,8 @@ div.widget.issue_thread.issue-thread-workspace {
     margin: 0 0 var(--space-sm) 0;
     padding: var(--space-sm);
     border-radius: var(--radius-sm);
-    background-color: #0f172a;
-    color: #f8fafc;
+    background-color: var(--ink-strong);
+    color: var(--ink-inverse);
     font-size: var(--font-size-xs);
     overflow-x: auto;
 }
@@ -1153,7 +1153,7 @@ div.widget.issue_thread.issue-thread-workspace {
     padding: var(--space-sm) var(--space-lg);
     border-radius: var(--radius-pill);
     background-color: var(--ink-strong);
-    color: #ffffff;
+    color: var(--ink-inverse);
     font-size: var(--font-size-xs);
     font-weight: 600;
     box-shadow: 0 8px 24px rgba(15, 23, 42, 0.28);

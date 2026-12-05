@@ -730,7 +730,7 @@ svg.members-circle-svg .member-node-role-text {
 svg.members-circle-svg .member-count-text {
     font-size: var(--font-size-xs);
     font-weight: 700;
-    fill: #ffffff;
+    fill: var(--ink-inverse);
 }
 
 div.members-circle-footer {
@@ -767,18 +767,18 @@ span.members-role-ring-sample {
 }
 
 span.members-role-ring-sample.role-manager {
-    border: 3px solid #dc2626;
-    background-color: #fef2f2;
+    border: 3px solid var(--accent-danger);
+    background-color: var(--accent-danger-bg);
 }
 
 span.members-role-ring-sample.role-engineer {
-    border: 2px solid #16a34a;
-    background-color: #f0fdf4;
+    border: 2px solid var(--accent-primary);
+    background-color: var(--accent-primary-tint);
 }
 
 span.members-role-ring-sample.role-customer {
-    border: 2px dashed #2563eb;
-    background-color: #eff6ff;
+    border: 2px dashed var(--accent-focus);
+    background-color: var(--accent-info-bg);
 }
 
 div.members-selected-pill {

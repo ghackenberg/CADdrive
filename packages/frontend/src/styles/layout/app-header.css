@@ -366,7 +366,7 @@ span.app-header-logo-slot:hover {
     padding: 0 var(--space-lg);
     border: 1px solid var(--header-border);
     border-radius: var(--radius-sm);
-    background-color: #ffffff;
+    background-color: var(--surface-card);
     color: var(--header-ink);
     font-size: var(--font-size-sm);
     font-weight: 600;
@@ -429,7 +429,7 @@ span.app-header-logo-slot:hover {
     width: 100%;
     height: 100%;
     background-color: var(--header-ink);
-    color: #ffffff;
+    color: var(--ink-inverse);
     font-size: var(--font-size-xs);
     font-weight: 700;
 }
@@ -446,7 +446,7 @@ span.app-header-logo-slot:hover {
     margin-top: var(--space-sm);
     min-width: 14rem;
     max-width: 18rem;
-    background-color: #ffffff;
+    background-color: var(--surface-card);
     border: 1px solid var(--header-border);
     border-radius: var(--radius-md);
     box-shadow: 0 8px 24px rgba(31, 35, 40, 0.14);

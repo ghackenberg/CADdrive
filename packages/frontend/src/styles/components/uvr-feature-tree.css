@@ -355,9 +355,9 @@ button.uvr-ft-logic-pill:hover {
 }
 
 .uvr-ft-logic-pill.tone-purple {
-    background: #f5f3ff;
-    border-color: #ddd6fe;
-    color: #5b21b6;
+    background: var(--accent-purple-bg);
+    border-color: var(--accent-purple-border);
+    color: var(--accent-purple-ink);
 }
 
 .uvr-ft-logic-pill.tone-gray {
@@ -684,9 +684,9 @@ button.uvr-ft-logic-pill:hover {
 }
 
 .uvr-ft-gate-bar.gate-xor {
-    background: #f5f3ff;
-    border: 1px solid #ddd6fe;
-    color: #5b21b6;
+    background: var(--accent-purple-bg);
+    border: 1px solid var(--accent-purple-border);
+    color: var(--accent-purple-ink);
 }
 
 .uvr-ft-gate-bar.gate-or {

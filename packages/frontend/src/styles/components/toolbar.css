@@ -92,18 +92,18 @@
 .app-toolbar-btn.primary {
     border-color: var(--ink-strong);
     background-color: var(--ink-strong);
-    color: #ffffff;
+    color: var(--ink-inverse);
 }
 
 .app-toolbar-btn.primary:hover:not(:disabled) {
-    background-color: #1e293b;
-    border-color: #1e293b;
+    background-color: var(--ink-strong-hover);
+    border-color: var(--ink-strong-hover);
 }
 
 .app-toolbar-btn.success {
     border-color: var(--accent-primary-hover);
     background-color: var(--accent-primary);
-    color: #ffffff;
+    color: var(--ink-inverse);
 }
 
 .app-toolbar-btn.success:hover:not(:disabled) {
@@ -130,7 +130,7 @@
 }
 
 .app-toolbar-btn.info:hover:not(:disabled) {
-    background-color: #dbeafe;
+    background-color: var(--accent-info-bg-hover);
     border-color: var(--accent-focus);
 }
 
@@ -141,7 +141,7 @@
 }
 
 .app-toolbar-btn.danger:hover:not(:disabled) {
-    background-color: #fee2e2;
+    background-color: var(--accent-danger-tint-hover);
     border-color: var(--accent-danger);
     color: var(--accent-danger-hover);
 }
@@ -157,30 +157,30 @@
 }
 
 .app-toolbar-btn.is-active:hover:not(:disabled) {
-    background-color: #dbeafe;
+    background-color: var(--accent-info-bg-hover);
     border-color: var(--accent-focus);
 }
 
 .app-toolbar-btn.selected-compare {
-    background-color: #2563eb;
-    border-color: #1d4ed8;
-    color: #ffffff;
+    background-color: var(--accent-focus);
+    border-color: var(--accent-info-ink);
+    color: var(--ink-inverse);
 }
 
 .app-toolbar-btn.selected-compare:hover:not(:disabled) {
-    background-color: #1d4ed8;
-    border-color: #1e40af;
+    background-color: var(--accent-info-ink);
+    border-color: var(--accent-info-ink-strong);
 }
 
 .app-toolbar-btn.selected {
-    background-color: #4f46e5;
-    border-color: #4338ca;
-    color: #ffffff;
+    background-color: var(--accent-indigo);
+    border-color: var(--accent-indigo-hover);
+    color: var(--ink-inverse);
 }
 
 .app-toolbar-btn.selected:hover:not(:disabled) {
-    background-color: #4338ca;
-    border-color: #3730a3;
+    background-color: var(--accent-indigo-hover);
+    border-color: var(--accent-indigo-ink);
 }
 
 .app-toolbar-btn > svg.editor-icon,
@@ -196,7 +196,7 @@
 .app-toolbar-btn.success > svg.editor-icon,
 .app-toolbar-btn.selected-compare > svg.editor-icon,
 .app-toolbar-btn.selected > svg.editor-icon {
-    color: #ffffff;
+    color: var(--ink-inverse);
 }
 
 .app-toolbar-caret {

@@ -18,7 +18,7 @@ main.view.product-version .version-timestamp {
     font-weight: 500;
     line-height: 1.25rem;
     font-variant-numeric: tabular-nums;
-    color: #64748b;
+    color: var(--ink-muted);
     white-space: nowrap;
 }
 
@@ -30,7 +30,7 @@ main.view.product-version .version-maker {
     font-weight: 600;
     font-size: var(--font-size-sm);
     line-height: 1.25rem;
-    color: #334155;
+    color: var(--ink-label);
     white-space: nowrap;
 }
 
@@ -54,7 +54,7 @@ main.view.product-version .version-preview-fallback {
     justify-content: center;
     width: 100%;
     height: 100%;
-    color: #64748b;
+    color: var(--ink-muted);
 }
 
 main.view.product-version .version-preview-fallback svg {
@@ -66,7 +66,7 @@ main.view.product-version .version-empty-icon {
     width: 4.5rem;
     height: 4.5rem;
     margin: var(--space-lg);
-    color: #94a3b8;
+    color: var(--border-control-hover);
 }
 
 /* Stage Pane & Overlays */
@@ -97,17 +97,17 @@ main.view.product-version .version-mode-banner {
     gap: var(--space-sm);
     margin: var(--space-sm) var(--space-lg);
     padding: var(--space-sm) var(--space-lg);
-    border: 1px solid #cbd5e1;
+    border: 1px solid var(--border-control);
     border-radius: var(--radius-md);
-    background: #f8fafc;
-    color: #1e293b;
+    background: var(--surface-muted);
+    color: var(--ink-strong-hover);
     box-sizing: border-box;
 }
 
 main.view.product-version .version-mode-banner.mode-compare {
-    border-color: #93c5fd;
-    background: #eff6ff;
-    color: #1e3a8a;
+    border-color: var(--accent-info-border-strong);
+    background: var(--accent-info-bg);
+    color: var(--accent-info-ink-strong);
 }
 
 main.view.product-version .version-mode-text {
@@ -133,18 +133,18 @@ main.view.product-version .version-mini-btn {
     justify-content: center;
     min-height: 2.25rem;
     padding: var(--space-sm) var(--space-lg);
-    border: 1px solid #cbd5e1;
+    border: 1px solid var(--border-control);
     border-radius: var(--radius-sm);
-    background: #ffffff;
-    color: #0f172a;
+    background: var(--surface-card);
+    color: var(--ink-strong);
     font-size: var(--font-size-sm);
     font-weight: 600;
     cursor: pointer;
 }
 
 main.view.product-version .version-mini-btn:hover {
-    background: #f1f5f9;
-    border-color: #94a3b8;
+    background: var(--surface-hover);
+    border-color: var(--border-control-hover);
 }
 
 /* Interactive Swipe Split & Compare HUD */
@@ -203,9 +203,9 @@ main.view.product-version .version-split-handle {
     min-width: 44px;
     min-height: 44px;
     border-radius: var(--radius-pill);
-    background: #2563eb;
-    border: 2px solid #ffffff;
-    color: #ffffff;
+    background: var(--accent-focus);
+    border: 2px solid var(--surface-card);
+    color: var(--ink-inverse);
     font-size: var(--font-size-md);
     font-weight: 800;
     line-height: 1;
@@ -215,7 +215,7 @@ main.view.product-version .version-split-handle {
 
 main.view.product-version .version-split-divider:focus-visible .version-split-handle,
 main.view.product-version .version-split-divider.dragging .version-split-handle {
-    background: #1d4ed8;
+    background: var(--accent-info-ink);
     box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.35), 0 4px 12px rgba(15, 23, 42, 0.3);
 }
 
@@ -232,7 +232,7 @@ main.view.product-version .version-compare-hud {
     padding: var(--space-sm) var(--space-lg);
     border-radius: var(--radius-pill);
     background: rgba(15, 23, 42, 0.88);
-    color: #f8fafc;
+    color: var(--ink-inverse);
     box-shadow: 0 8px 20px rgba(15, 23, 42, 0.24);
     box-sizing: border-box;
     white-space: nowrap;
@@ -241,7 +241,7 @@ main.view.product-version .version-compare-hud {
 
 main.view.product-version .version-compare-hud input[type='range'] {
     width: clamp(70px, 16vw, 150px);
-    accent-color: #60a5fa;
+    accent-color: var(--accent-info-border-strong);
 }
 
 main.view.product-version .version-compare-hud .badge {
@@ -258,7 +258,7 @@ main.view.product-version .version-hud-close {
     border: 0;
     border-radius: 50%;
     background: rgba(255, 255, 255, 0.16);
-    color: #ffffff;
+    color: var(--ink-inverse);
     font-size: var(--font-size-lg);
     cursor: pointer;
     flex: 0 0 auto;

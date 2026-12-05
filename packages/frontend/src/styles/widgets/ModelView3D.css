@@ -38,7 +38,7 @@ div.widget.model_view_3d > div.model-variant-labels > span.model-variant-label {
     border-radius: var(--radius-pill);
     border: 1px solid rgba(37, 99, 235, 0.45);
     background: rgba(255, 255, 255, 0.92);
-    color: #1e3a8a;
+    color: var(--accent-info-ink-strong);
     font-size: var(--font-size-xs);
     font-weight: 700;
     white-space: nowrap;

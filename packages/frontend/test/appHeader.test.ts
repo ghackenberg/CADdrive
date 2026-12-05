@@ -11,6 +11,7 @@ import { ProductRead, UserRead } from 'productboard-common'
 
 import { AppHeaderBoot } from '../src/scripts/components/layout/AppHeaderBoot'
 import { AppHeaderContent } from '../src/scripts/components/layout/AppHeaderContent'
+import { AppHeaderLegal } from '../src/scripts/components/layout/AppHeaderLegal'
 import { AppNavDrawer } from '../src/scripts/components/layout/AppNavDrawer'
 import { ProductNavTabsContent } from '../src/scripts/components/layout/ProductNavTabsContent'
 import { ProfileMenu } from '../src/scripts/components/layout/ProfileMenu'
@@ -98,6 +99,16 @@ test('AppHeaderContent unifies gray header badges, leading logo/back slot, and f
         assert.ok(homeHtml.includes('>Products<'))
         assert.ok(homeHtml.includes('Sign in'))
         assert.equal(homeHtml.includes('app-header-back-btn'), false)
+        assert.ok(homeHtml.includes('class="app-header-legal"'))
+        assert.ok(homeHtml.includes('© 2023 FHOOE'))
+        assert.ok(homeHtml.includes('href="https://caddrive.org/"'))
+        assert.ok(homeHtml.includes('href="https://caddrive.org/en/terms/"'))
+        assert.ok(homeHtml.includes('href="https://caddrive.org/en/privacy/"'))
+        assert.ok(homeHtml.includes('href="https://caddrive.org/en/imprint/"'))
+        assert.ok(homeHtml.includes('>About<'))
+        assert.ok(homeHtml.includes('>Terms<'))
+        assert.ok(homeHtml.includes('>Privacy<'))
+        assert.ok(homeHtml.includes('>Imprint<'))
     }
 
     // Produktdetail (/products/:id/versions): Back slot instead of cube logo, CADdrive wordmark, ONLY product name page badge (no public/Versions)
@@ -127,6 +138,7 @@ test('AppHeaderContent unifies gray header badges, leading logo/back slot, and f
     assert.equal(productVersionsHtml.includes('>public<'), false)
     assert.equal(productVersionsHtml.includes('>Versions<'), false)
     assert.equal(productVersionsHtml.includes('>Products<'), false)
+    assert.equal(productVersionsHtml.includes('app-header-legal'), false)
     assert.ok(productVersionsHtml.includes('Account menu (Alice Builder)'))
 
     // Fullscreen routes (3D editor, comparison editor, merge editor): gray header WITH CADdrive, product name badge only, back button to versions, NO product tabs
@@ -369,4 +381,38 @@ test('AppHeader renders high-contrast UserPictureWidget avatar without gray back
 
     const appHeaderCss = resolveFrontendSrcFile('styles', 'layout', 'app-header.css')
     assert.ok(appHeaderCss.includes('.app-header-avatar > .user-avatar.icon'))
+})
+
+test('AppHeaderLegal integrates compact copyright and legal links into gray topbar and drawer without bottom footer', () => {
+    const html = ReactDOMServer.renderToStaticMarkup(React.createElement(AppHeaderLegal))
+    assert.ok(html.includes('class="app-header-legal"'))
+    assert.ok(html.includes('aria-label="Legal and copyright"'))
+    assert.ok(html.includes('class="app-header-legal-inline"'))
+    assert.ok(html.includes('class="app-header-legal-copy">© 2023 FHOOE</span>'))
+    assert.ok(html.includes('rel="noopener noreferrer"'))
+    assert.ok(html.includes('target="_blank"'))
+    assert.ok(html.includes('app-header-legal-trigger'))
+    assert.ok(html.includes('aria-label="Legal and copyright information"'))
+    assert.equal(html.includes('class="footer"'), false)
+
+    const drawerHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(StaticRouter, { location: '/products' },
+            React.createElement(AppNavDrawer, {
+                open: true,
+                onClose: () => {},
+                crumbs: buildBreadcrumbs('/products'),
+                user: null
+            })
+        )
+    )
+    assert.ok(drawerHtml.includes('app-nav-drawer-legal'))
+    assert.ok(drawerHtml.includes('© 2023 FHOOE'))
+    assert.ok(drawerHtml.includes('https://caddrive.org/en/imprint/'))
+
+    const css = resolveFrontendSrcFile('styles', 'layout', 'app-header.css')
+    assert.match(css, /\.app-header-legal\s*\{[^}]*border-right:\s*1px solid var\(--header-border\);/s)
+    assert.match(css, /\.app-header-legal-inline\s*\{[^}]*font-size:\s*var\(--font-size-xs\);[^}]*color:\s*var\(--header-ink-muted\);/s)
+    assert.match(css, /\.app-header-legal-trigger\s*\{[^}]*display:\s*none;/s)
+    assert.match(css, /@media screen and \(max-width:\s*767px\)[\s\S]*\.app-header-legal-inline\s*\{\s*display:\s*none;\s*\}/s)
+    assert.match(css, /@media screen and \(max-width:\s*767px\)[\s\S]*\.app-header-legal-trigger\s*\{[^}]*display:\s*inline-flex;[^}]*width:\s*44px;[^}]*height:\s*44px;/s)
 })

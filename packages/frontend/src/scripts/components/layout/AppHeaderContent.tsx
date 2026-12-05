@@ -3,6 +3,7 @@ import { NavLink } from 'react-router-dom'
 
 import { ProductRead, UserRead } from 'productboard-common'
 
+import { AppHeaderLegal } from './AppHeaderLegal'
 import { AppNavDrawer } from './AppNavDrawer'
 import { Breadcrumbs } from './Breadcrumbs'
 import { ProfileMenu } from './ProfileMenu'
@@ -107,6 +108,7 @@ export const AppHeaderContent: React.FC<AppHeaderContentProps> = ({
 
                     {!authOrLegal && (
                         <div className='app-header-right'>
+                            {home && <AppHeaderLegal/>}
                             <ProfileMenu
                                 user={user}
                                 onSignOut={onSignOut}

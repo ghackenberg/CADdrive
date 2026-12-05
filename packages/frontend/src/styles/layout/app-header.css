@@ -37,6 +37,7 @@ header.app-header.has-product-tabs {
 .app-header-right {
     display: flex;
     align-items: center;
+    gap: var(--space-sm);
     flex: 0 0 auto;
     position: relative;
 }
@@ -217,6 +218,70 @@ span.app-header-logo-slot:hover {
     color: var(--header-ink-muted);
     font-weight: 500;
     font-size: var(--font-size-xs);
+}
+
+/* Compact Legal & Copyright Cluster (Home Topbar) */
+
+.app-header-legal {
+    display: inline-flex;
+    align-items: center;
+    flex: 0 0 auto;
+    position: relative;
+    padding-right: var(--space-sm);
+    border-right: 1px solid var(--header-border);
+}
+
+.app-header-legal-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-sm);
+    font-size: var(--font-size-xs);
+    line-height: 1.4;
+    color: var(--header-ink-muted);
+    white-space: nowrap;
+}
+
+.app-header-legal-copy {
+    font-weight: 500;
+    user-select: none;
+}
+
+.app-header-legal-sep {
+    color: var(--header-border);
+    user-select: none;
+}
+
+.app-header-legal-links {
+    display: inline-flex;
+    align-items: center;
+    gap: 0;
+}
+
+.app-header-legal-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 1.75rem;
+    padding: 0 var(--space-sm);
+    border-radius: var(--radius-sm);
+    color: var(--header-ink-muted);
+    font-weight: 500;
+    text-decoration: none;
+    box-sizing: border-box;
+    transition: color 120ms ease, background-color 120ms ease;
+}
+
+.app-header-legal-link:hover,
+.app-header-legal-link:focus-visible {
+    color: var(--header-ink);
+    background-color: var(--header-hover-bg);
+}
+
+.app-header-legal-trigger {
+    display: none;
+}
+
+.app-header-legal-trigger[aria-expanded='true'] {
+    background-color: var(--header-hover-bg);
 }
 
 /* Profile Menu & Auth Controls */
@@ -540,6 +605,23 @@ nav.product-nav-tabs {
     .app-header-signin-btn {
         min-width: 44px;
         min-height: 44px;
+    }
+
+    .app-header-legal {
+        padding-right: 0;
+        border-right: 0;
+    }
+
+    .app-header-legal-inline {
+        display: none;
+    }
+
+    .app-header-legal-trigger {
+        display: inline-flex;
+        min-width: 44px;
+        min-height: 44px;
+        width: 44px;
+        height: 44px;
     }
 
     .product-nav-tabs-inner {

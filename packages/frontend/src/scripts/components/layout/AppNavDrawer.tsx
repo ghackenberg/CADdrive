@@ -17,6 +17,7 @@ import {
     UserIcon
 } from '../icons/EditorIcons'
 import { Modal } from '../modal/Modal'
+import { LEGAL_COPYRIGHT, LEGAL_LINKS } from '../snippets/LegalFooter'
 
 export interface AppNavDrawerProps {
     open: boolean
@@ -261,6 +262,25 @@ export const AppNavDrawer: React.FC<AppNavDrawerProps> = ({
                                 <span className='app-nav-drawer-item is-static'>Loading account...</span>
                             </li>
                         )}
+                    </ul>
+                </section>
+
+                <section className='app-nav-drawer-section app-nav-drawer-legal'>
+                    <h3 className='app-nav-drawer-heading'>{LEGAL_COPYRIGHT}</h3>
+                    <ul className='app-nav-drawer-list app-nav-drawer-legal-list'>
+                        {LEGAL_LINKS.map(link => (
+                            <li key={link.href}>
+                                <a
+                                    href={link.href}
+                                    target='_blank'
+                                    rel='noopener noreferrer'
+                                    className='app-nav-drawer-item'
+                                    onClick={onClose}
+                                >
+                                    <span>{link.label}</span>
+                                </a>
+                            </li>
+                        ))}
                     </ul>
                 </section>
             </nav>

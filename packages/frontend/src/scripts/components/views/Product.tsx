@@ -11,7 +11,6 @@ import { useProducts } from '../../hooks/list'
 import { useModalRoute } from '../../hooks/useModalRoute'
 import { ToggleSwitch } from '../controls/ToggleSwitch'
 import { GlobeIcon, LockIcon } from '../icons/EditorIcons'
-import { LegalFooter } from '../snippets/LegalFooter'
 import { ProductUserName } from '../values/ProductUserName'
 import { ProductUserPicture } from '../values/ProductUserPicture'
 import { ProductImageWidget } from '../widgets/ProductImage'
@@ -146,7 +145,6 @@ export const ProductView = () => {
                 ) : (
                     <LoadingView/>
                 ) }
-                <LegalFooter/>
             </div>
         </main>
     )

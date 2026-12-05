@@ -10,7 +10,8 @@ import { VersionContext } from '../../contexts/Version'
 import { useProducts } from '../../hooks/list'
 import { useModalRoute } from '../../hooks/useModalRoute'
 import { ToggleSwitch } from '../controls/ToggleSwitch'
-import { GlobeIcon, LockIcon } from '../icons/EditorIcons'
+import { GlobeIcon, LockIcon, PlusIcon } from '../icons/EditorIcons'
+import { Toolbar, ToolbarButton, ToolbarSpacer } from '../toolbar/Toolbar'
 import { ProductUserName } from '../values/ProductUserName'
 import { ProductUserPicture } from '../values/ProductUserPicture'
 import { ProductImageWidget } from '../widgets/ProductImage'
@@ -81,30 +82,38 @@ export const ProductView = () => {
     return (
         <main className="view product">
             <div>
-                <div className='header'>
-                    <div className='product-header-actions'>
-                        {contextUser ? (
-                            <NavLink to={modalLink(`/products/new/settings?public=${_public}`)} className='button fill green block-when-responsive'>
-                                <strong>New</strong> product
-                            </NavLink>
-                        ) : (
-                            <NavLink to='/auth/email' className='button fill green block-when-responsive'>
-                                <strong>New</strong> product <span className='badge'>requires login</span>
-                            </NavLink>
-                        )}
-                        <ToggleSwitch
-                            checked={_public === 'false'}
-                            onChange={handleVisibilityChange}
-                            offLabel='Public products'
-                            onLabel='Private products'
-                            offIcon={<GlobeIcon size={15}/>}
-                            onIcon={<LockIcon size={15}/>}
-                            tone='dual'
-                            surface='pill'
-                            ariaLabel='Product visibility filter'
+                <Toolbar label='Products toolbar'>
+                    {contextUser ? (
+                        <ToolbarButton
+                            variant='success'
+                            icon={<PlusIcon size={16}/>}
+                            to={modalLink(`/products/new/settings?public=${_public}`)}
+                            label={<><strong>New</strong> product</>}
                         />
-                    </div>
-                </div>
+                    ) : (
+                        <ToolbarButton
+                            variant='success'
+                            icon={<PlusIcon size={16}/>}
+                            to='/auth/email'
+                            title='Sign in to create a product'
+                            label={<><strong>New</strong> product</>}
+                        >
+                            <span className='badge'>requires login</span>
+                        </ToolbarButton>
+                    )}
+                    <ToolbarSpacer/>
+                    <ToggleSwitch
+                        checked={_public === 'false'}
+                        onChange={handleVisibilityChange}
+                        offLabel='Public products'
+                        onLabel='Private products'
+                        offIcon={<GlobeIcon size={15}/>}
+                        onIcon={<LockIcon size={15}/>}
+                        tone='dual'
+                        surface='pill'
+                        ariaLabel='Product visibility filter'
+                    />
+                </Toolbar>
                 { products ? (
                     products.length == 0 ? (
                         <div className='main center'>

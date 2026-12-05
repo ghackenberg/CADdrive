@@ -7,7 +7,7 @@ import * as React from 'react'
 import * as ReactDOMServer from 'react-dom/server'
 import { StaticRouter } from 'react-router-dom'
 
-import { VersionRead } from 'productboard-common'
+import { UserRead, VersionRead } from 'productboard-common'
 
 import { EditIcon, IssueIcon, MilestoneIcon, PlusIcon } from '../src/scripts/components/icons/EditorIcons'
 import {
@@ -20,6 +20,8 @@ import {
     ToolbarSeparator,
     ToolbarSpacer
 } from '../src/scripts/components/toolbar/Toolbar'
+import { ProductView } from '../src/scripts/components/views/Product'
+import { ProductVersionPane } from '../src/scripts/components/views/ProductVersionContent'
 import { BurndownChartWidget } from '../src/scripts/components/widgets/BurndownChart'
 import {
     downloadVersionFile,
@@ -29,6 +31,35 @@ import {
     LiveModelStage,
     LiveModelStageToolbar
 } from '../src/scripts/components/widgets/LiveModelStage'
+import { UserContext } from '../src/scripts/contexts/User'
+
+function resolveFrontendSrcFile(...segments: string[]): string {
+    const candidates = [
+        path.resolve(__dirname, '..', '..', '..', 'src', ...segments),
+        path.resolve(__dirname, '..', 'src', ...segments)
+    ]
+    for (const candidate of candidates) {
+        if (fs.existsSync(candidate)) {
+            return fs.readFileSync(candidate, 'utf8')
+        }
+    }
+    throw new Error(`Could not locate src/${segments.join('/')} from ${__dirname}`)
+}
+
+function makeUser(): UserRead {
+    return {
+        userId: 'user-1',
+        created: 1700000000000,
+        updated: 1700000000000,
+        deleted: 0,
+        email: 'maker@example.test',
+        name: 'Alice Maker',
+        pictureId: 'pic-1',
+        emailNotification: true,
+        consent: true,
+        admin: false
+    }
+}
 
 function makeVersion(overrides: Partial<VersionRead> = {}): VersionRead {
     return {
@@ -394,19 +425,126 @@ test('BurndownChartWidget: hides toolbar by default for modal compactness and re
     assert.ok(toolbarHtml.includes('href="/products/prod-1/milestones"'))
     assert.ok(toolbarHtml.includes('>All milestones<'))
 
-    const resolveStyle = (rel: string): string => {
-        const candidates = [
-            path.resolve(__dirname, '..', '..', '..', 'src', 'styles', rel),
-            path.resolve(__dirname, '..', 'src', 'styles', rel)
-        ]
-        for (const candidate of candidates) {
-            if (fs.existsSync(candidate)) {
-                return fs.readFileSync(candidate, 'utf8')
-            }
-        }
-        throw new Error(`Could not locate CSS file ${rel} from ${__dirname}`)
-    }
-    const burndownCss = resolveStyle(path.join('widgets', 'BurndownChart.css'))
+    const burndownCss = resolveFrontendSrcFile('styles', 'widgets', 'BurndownChart.css')
     assert.ok(/div\.widget\.burndown_chart\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;/s.test(burndownCss))
     assert.ok(/div\.widget\.burndown_chart\s*>\s*div\.burndown-chart-canvas\s*\{[^}]*flex:\s*1 1 auto;[^}]*min-height:\s*0;/s.test(burndownCss))
+})
+
+test('Overview top toolbars: ProductView, ProductVersionPane, CSS sticky/badge rules, and overview view contracts', () => {
+    const anonProductHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(
+            StaticRouter,
+            { location: '/products?public=true' },
+            React.createElement(ProductView)
+        )
+    )
+    assert.ok(anonProductHtml.includes('<div class="app-toolbar" role="toolbar" aria-label="Products toolbar">'))
+    assert.ok(anonProductHtml.includes('class="app-toolbar-btn success" title="Sign in to create a product" href="/auth/email"'))
+    assert.ok(anonProductHtml.includes('<strong>New</strong> product'))
+    assert.ok(anonProductHtml.includes('<span class="badge">requires login</span>'))
+    assert.ok(anonProductHtml.includes('<div class="app-toolbar-spacer" aria-hidden="true"></div>'))
+    assert.ok(anonProductHtml.includes('role="switch"'))
+
+    const authedProductHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(
+            StaticRouter,
+            { location: '/products?public=false' },
+            React.createElement(
+                UserContext.Provider,
+                { value: { contextUser: makeUser(), setContextUser: () => {} } },
+                React.createElement(ProductView)
+            )
+        )
+    )
+    assert.ok(authedProductHtml.includes('role="toolbar" aria-label="Products toolbar"'))
+    assert.ok(authedProductHtml.includes('href="/products/new/settings?public=false"'))
+    assert.equal(authedProductHtml.includes('requires login'), false)
+
+    const renderAuthor = (v: VersionRead) => React.createElement('span', { className: 'test-author' }, `Maker-${v.userId}`)
+    const renderPreview = (v: VersionRead) => React.createElement('img', { className: 'image', src: `/thumb/${v.versionId}.png`, alt: v.versionId })
+
+    const authorPaneHtml = renderWithRouter(
+        React.createElement(ProductVersionPane, {
+            productId: 'prod-1',
+            versions: [makeVersion({ versionId: 'ver-1', major: 0, minor: 1, patch: 0 })],
+            hasUser: true,
+            canAuthor: true,
+            contextVersionId: 'ver-1',
+            renderAuthor,
+            renderPreview,
+            onSelectVersion: () => {}
+        })
+    )
+    assert.ok(authorPaneHtml.includes('role="toolbar" aria-label="Models toolbar"'))
+    assert.ok(authorPaneHtml.includes('class="app-toolbar-btn success" href="/products/prod-1/versions/new/editor"'))
+    assert.ok(authorPaneHtml.includes('<strong>New</strong> model'))
+    assert.ok(authorPaneHtml.includes('class="app-toolbar-btn" href="/products/prod-1/versions/new/settings"'))
+    assert.ok(authorPaneHtml.includes('<strong>Upload</strong> model'))
+    assert.equal(/\bbuild(s)?\b/i.test(authorPaneHtml), false)
+
+    const roleGatedPaneHtml = renderWithRouter(
+        React.createElement(ProductVersionPane, {
+            productId: 'prod-1',
+            versions: [],
+            hasUser: true,
+            canAuthor: false,
+            renderAuthor,
+            renderPreview,
+            onSelectVersion: () => {}
+        })
+    )
+    assert.ok(roleGatedPaneHtml.includes('role="toolbar" aria-label="Models toolbar"'))
+    assert.ok(roleGatedPaneHtml.includes('disabled="" class="app-toolbar-btn success" title="Requires project member role"'))
+    assert.ok(roleGatedPaneHtml.includes('<span class="badge">requires role</span>'))
+    assert.equal(/\bbuild(s)?\b/i.test(roleGatedPaneHtml), false)
+
+    const anonPaneHtml = renderWithRouter(
+        React.createElement(ProductVersionPane, {
+            productId: 'prod-1',
+            versions: [],
+            hasUser: false,
+            canAuthor: false,
+            renderAuthor,
+            renderPreview,
+            onSelectVersion: () => {}
+        })
+    )
+    assert.ok(anonPaneHtml.includes('role="toolbar" aria-label="Models toolbar"'))
+    assert.ok(anonPaneHtml.includes('class="app-toolbar-btn success" title="Sign in to create a model" href="/auth/email"'))
+    assert.ok(anonPaneHtml.includes('<span class="badge">requires login</span>'))
+    assert.equal(/\bbuild(s)?\b/i.test(anonPaneHtml), false)
+
+    const mainCss = resolveFrontendSrcFile('styles', 'elements', 'main.css')
+    assert.ok(mainCss.includes('main.view > div:nth-child(1) > div:not(.app-toolbar)'))
+    assert.ok(/main\.view\s*>\s*div:nth-child\(1\)\s*>\s*\.app-toolbar\s*\{[^}]*position:\s*sticky;[^}]*top:\s*0;/s.test(mainCss))
+    assert.ok(/main\.view\s*>\s*div:nth-child\(1\)\s*>\s*\.app-toolbar\s*\+\s*div\.header\s*\{[^}]*padding-top:\s*var\(--space-sm\);/s.test(mainCss))
+    assert.equal(mainCss.includes('div.header > a.button'), false)
+
+    const badgeCss = resolveFrontendSrcFile('styles', 'classes', 'badge.css')
+    assert.ok(badgeCss.includes('.app-toolbar-btn span.badge'))
+    assert.ok(/\.app-toolbar-btn\.success\s+span\.badge[^{]*\{[^}]*color:\s*#ffffff;/s.test(badgeCss))
+
+    const productCss = resolveFrontendSrcFile('styles', 'views', 'Product.css')
+    const productVersionCss = resolveFrontendSrcFile('styles', 'views', 'ProductVersion.css')
+    assert.equal(productCss.includes('product-header-actions'), false)
+    assert.equal(productVersionCss.includes('div.header > a.button'), false)
+
+    const overviewViews = [
+        { file: 'ProductIssue.tsx', label: 'Issues toolbar', keepHeader: false },
+        { file: 'ProductMilestone.tsx', label: 'Milestones toolbar', keepHeader: false },
+        { file: 'ProductMember.tsx', label: 'Members toolbar', keepHeader: false },
+        { file: 'ProductMilestoneIssue.tsx', label: 'Milestone issues toolbar', keepHeader: true },
+        { file: 'ProductIssueComment.tsx', label: 'Issue toolbar', keepHeader: true },
+        { file: 'ProductMilestoneIssueComment.tsx', label: 'Issue toolbar', keepHeader: true }
+    ]
+    for (const view of overviewViews) {
+        const src = resolveFrontendSrcFile('scripts', 'components', 'views', view.file)
+        assert.ok(src.includes(`<Toolbar label='${view.label}'>`), `Expected <Toolbar> in ${view.file}`)
+        assert.ok(src.includes('<ToolbarButton'), `Expected <ToolbarButton> in ${view.file}`)
+        assert.equal(src.includes('NavLink'), false, `Unexpected legacy NavLink in ${view.file}`)
+        assert.equal(src.includes("className='button"), false, `Unexpected legacy button link in ${view.file}`)
+        if (!view.keepHeader) {
+            assert.equal(src.includes("<div className='header'>"), false, `Unexpected empty header wrapper in ${view.file}`)
+        }
+    }
 })

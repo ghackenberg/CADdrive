@@ -1,7 +1,6 @@
 import * as React from 'react'
 import { useState, useEffect, useContext } from 'react'
 import { Redirect, useParams } from 'react-router'
-import { NavLink } from 'react-router-dom'
 
 import { CommentClient } from 'productboard-client'
 import { IssueRead } from 'productboard-common'
@@ -24,7 +23,7 @@ import { CheckIcon, EditIcon, MilestoneIcon, PlusIcon, RotateIcon } from '../ico
 import { ConfirmDialog } from '../modal/ConfirmDialog'
 import { LegalFooter } from '../snippets/LegalFooter'
 import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
-import { ToolbarDropdownItem } from '../toolbar/Toolbar'
+import { Toolbar, ToolbarButton, ToolbarDropdownItem, ToolbarSpacer } from '../toolbar/Toolbar'
 import { ProductUserName } from '../values/ProductUserName'
 import { ProductUserPicture } from '../values/ProductUserPicture'
 import { BurndownChartWidget } from '../widgets/BurndownChart'
@@ -393,22 +392,70 @@ export const ProductMilestoneIssueView = () => {
                 <>
                     <main className= {`view product-milestone-issue sidebar ${!hash ? 'hidden' : 'visible'}`}>
                         <div>
-                            <div className='header'>
+                            <Toolbar label='Milestone issues toolbar'>
                                 {contextUser ? (
-                                    canManage ? (
-                                        <NavLink to={modalLink(`/products/${productId}/milestones/${milestoneId}/settings`)} className='button fill gray right'>
-                                            <strong>Edit</strong> milestone
-                                        </NavLink>
+                                    canEditIssue ? (
+                                        <ToolbarButton
+                                            variant='success'
+                                            icon={<PlusIcon size={16}/>}
+                                            to={modalLink(`/products/${productId}/milestones/${milestoneId}/issues/new/settings`)}
+                                            label={<><strong>New</strong> issue</>}
+                                        />
                                     ) : (
-                                        <a className='button fill gray right'>
-                                            <strong>Edit</strong> milestone <span className='badge'>requires role</span>
-                                        </a>
+                                        <ToolbarButton
+                                            variant='success'
+                                            icon={<PlusIcon size={16}/>}
+                                            disabled={true}
+                                            title='Requires project member role'
+                                            label={<><strong>New</strong> issue</>}
+                                        >
+                                            <span className='badge'>requires role</span>
+                                        </ToolbarButton>
                                     )
                                 ) : (
-                                    <NavLink to='/auth/email' className='button fill gray right'>
-                                        <strong>Edit</strong> milestone <span className='badge'>requires login</span>
-                                    </NavLink>
+                                    <ToolbarButton
+                                        variant='success'
+                                        icon={<PlusIcon size={16}/>}
+                                        to='/auth/email'
+                                        title='Sign in to create an issue'
+                                        label={<><strong>New</strong> issue</>}
+                                    >
+                                        <span className='badge'>requires login</span>
+                                    </ToolbarButton>
                                 )}
+                                <ToolbarSpacer/>
+                                {contextUser ? (
+                                    canManage ? (
+                                        <ToolbarButton
+                                            variant='subtle'
+                                            icon={<EditIcon size={16}/>}
+                                            to={modalLink(`/products/${productId}/milestones/${milestoneId}/settings`)}
+                                            label={<><strong>Edit</strong> milestone</>}
+                                        />
+                                    ) : (
+                                        <ToolbarButton
+                                            variant='subtle'
+                                            icon={<EditIcon size={16}/>}
+                                            disabled={true}
+                                            title='Requires manager role'
+                                            label={<><strong>Edit</strong> milestone</>}
+                                        >
+                                            <span className='badge'>requires role</span>
+                                        </ToolbarButton>
+                                    )
+                                ) : (
+                                    <ToolbarButton
+                                        variant='subtle'
+                                        icon={<EditIcon size={16}/>}
+                                        to='/auth/email'
+                                        title='Sign in to edit this milestone'
+                                        label={<><strong>Edit</strong> milestone</>}
+                                    >
+                                        <span className='badge'>requires login</span>
+                                    </ToolbarButton>
+                                )}
+                            </Toolbar>
+                            <div className='header'>
                                 <h1>
                                     {milestone.label}
                                 </h1>
@@ -429,21 +476,6 @@ export const ProductMilestoneIssueView = () => {
                                         {formatDateHourMinute(new Date(milestone.end))}
                                     </span>
                                 </p>
-                                {contextUser ? (
-                                    canEditIssue ? (
-                                        <NavLink to={modalLink(`/products/${productId}/milestones/${milestoneId}/issues/new/settings`)} className='button fill green block-when-responsive'>
-                                            <strong>New</strong> issue
-                                        </NavLink>
-                                    ) : (
-                                        <a className='button fill green block-when-responsive'>
-                                            <strong>New</strong> issue <span className='badge'>requires role</span>
-                                        </a>
-                                    )
-                                ) : (
-                                    <NavLink to='/auth/email' className='button fill green block-when-responsive'>
-                                        <strong>New</strong> issue <span className='badge'>requires login</span>
-                                    </NavLink>
-                                )}
                             </div>
                             { issues.length == 0 ? (
                                 <div className='main center'>

@@ -1,6 +1,5 @@
 import * as React from 'react'
 import { Fragment, useMemo } from 'react'
-import { NavLink } from 'react-router-dom'
 
 import { VersionRead } from 'productboard-common'
 
@@ -12,8 +11,10 @@ import {
     EditIcon,
     MergeIcon,
     PartIcon,
+    PlusIcon,
     SettingsIcon,
-    ShowIcon
+    ShowIcon,
+    UploadIcon
 } from '../icons/EditorIcons'
 import {
     Toolbar,
@@ -265,28 +266,46 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
 
     return (
         <div className='version-list-pane'>
-            <div className='header'>
+            <Toolbar label='Models toolbar'>
                 {hasUser ? (
                     canAuthor ? (
                         <>
-                            <NavLink to={`/products/${productId}/versions/new/editor`} className='button green fill'>
-                                <strong>New</strong> model
-                            </NavLink>
-                            <NavLink to={modalLink(`/products/${productId}/versions/new/settings`)} className='button green stroke'>
-                                <strong>Upload</strong> model
-                            </NavLink>
+                            <ToolbarButton
+                                variant='success'
+                                icon={<PlusIcon size={16}/>}
+                                to={`/products/${productId}/versions/new/editor`}
+                                label={<><strong>New</strong> model</>}
+                            />
+                            <ToolbarButton
+                                variant='default'
+                                icon={<UploadIcon size={16}/>}
+                                to={modalLink(`/products/${productId}/versions/new/settings`)}
+                                label={<><strong>Upload</strong> model</>}
+                            />
                         </>
                     ) : (
-                        <a className='button green fill'>
-                            <strong>New</strong> model <span className='badge'>requires role</span>
-                        </a>
+                        <ToolbarButton
+                            variant='success'
+                            icon={<PlusIcon size={16}/>}
+                            disabled={true}
+                            title='Requires project member role'
+                            label={<><strong>New</strong> model</>}
+                        >
+                            <span className='badge'>requires role</span>
+                        </ToolbarButton>
                     )
                 ) : (
-                    <NavLink to='/auth/email' className='button green fill'>
-                        <strong>New</strong> model <span className='badge'>requires login</span>
-                    </NavLink>
+                    <ToolbarButton
+                        variant='success'
+                        icon={<PlusIcon size={16}/>}
+                        to='/auth/email'
+                        title='Sign in to create a model'
+                        label={<><strong>New</strong> model</>}
+                    >
+                        <span className='badge'>requires login</span>
+                    </ToolbarButton>
                 )}
-            </div>
+            </Toolbar>
 
             {selectionMode === 'compare' && orderedVersions.length > 0 && (
                 <div className='version-mode-banner mode-compare' role='status'>

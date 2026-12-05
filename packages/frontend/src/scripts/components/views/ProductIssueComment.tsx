@@ -1,7 +1,6 @@
 import * as React from 'react'
 import { useState, useContext, useRef } from 'react'
 import { Redirect, useParams } from 'react-router'
-import { NavLink } from 'react-router-dom'
 
 import { Object3D } from 'three'
 
@@ -22,7 +21,7 @@ import { useModalRoute } from '../../hooks/useModalRoute'
 import { EditIcon, IssueIcon } from '../icons/EditorIcons'
 import { LegalFooter } from '../snippets/LegalFooter'
 import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
-import { ToolbarDropdownItem } from '../toolbar/Toolbar'
+import { Toolbar, ToolbarButton, ToolbarDropdownItem } from '../toolbar/Toolbar'
 import { MilestoneName } from '../values/MilestoneName'
 import { ProductUserName } from '../values/ProductUserName'
 import { ProductUserPicture } from '../values/ProductUserPicture'
@@ -202,8 +201,7 @@ export const ProductIssueCommentView = () => {
             key: 'edit-issue',
             label: 'Edit issue (requires login)',
             icon: <EditIcon size={16}/>,
-            disabled: true,
-            title: 'Requires login'
+            to: '/auth/email'
         },
         {
             key: 'all-issues',
@@ -225,22 +223,39 @@ export const ProductIssueCommentView = () => {
                 <CommentContext.Provider value={{ contextComment, setContextComment }}>
                     <main className={`view product-issue-comment sidebar ${!hash ? 'hidden' : 'visible'}`}>
                         <div>
-                            <div className='header'>
+                            <Toolbar label='Issue toolbar'>
                                 {contextUser ? (
-                                    contextUser.admin || members.filter(member => member.userId == contextUser.userId).length == 1 ? (
-                                        <NavLink to={modalLink(`/products/${productId}/issues/${issueId}/settings`)} className='button fill gray right'>
-                                            <strong>Edit</strong> issue
-                                        </NavLink>
+                                    canEdit ? (
+                                        <ToolbarButton
+                                            variant='subtle'
+                                            icon={<EditIcon size={16}/>}
+                                            to={modalLink(`/products/${productId}/issues/${issueId}/settings`)}
+                                            label={<><strong>Edit</strong> issue</>}
+                                        />
                                     ) : (
-                                        <a className='button fill gray right'>
-                                            <strong>Edit</strong> issue <span className='badge'>requires role</span>
-                                        </a>
+                                        <ToolbarButton
+                                            variant='subtle'
+                                            icon={<EditIcon size={16}/>}
+                                            disabled={true}
+                                            title='Requires project member role'
+                                            label={<><strong>Edit</strong> issue</>}
+                                        >
+                                            <span className='badge'>requires role</span>
+                                        </ToolbarButton>
                                     )
                                 ) : (
-                                    <a className='button fill gray right'>
-                                        <strong>Edit</strong> issue <span className='badge'>requires login</span>
-                                    </a>
+                                    <ToolbarButton
+                                        variant='subtle'
+                                        icon={<EditIcon size={16}/>}
+                                        to='/auth/email'
+                                        title='Sign in to edit this issue'
+                                        label={<><strong>Edit</strong> issue</>}
+                                    >
+                                        <span className='badge'>requires login</span>
+                                    </ToolbarButton>
                                 )}
+                            </Toolbar>
+                            <div className='header'>
                                 <h1>
                                     <span className='number'>{issue.number}</span> {issue.label}
                                 </h1>

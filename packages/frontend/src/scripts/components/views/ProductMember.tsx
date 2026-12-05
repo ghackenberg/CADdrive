@@ -1,7 +1,6 @@
 import * as React from 'react'
 import { useContext, useState } from 'react'
 import { Redirect, useParams } from 'react-router'
-import { NavLink } from 'react-router-dom'
 
 import { MemberClient } from 'productboard-client'
 import { MemberRead } from 'productboard-common'
@@ -13,11 +12,11 @@ import { useProduct } from '../../hooks/entity'
 import { useIssues, useMembers } from '../../hooks/list'
 import { useUsersMap } from '../../hooks/map'
 import { useModalRoute } from '../../hooks/useModalRoute'
-import { DeleteIcon, MembersIcon, SettingsIcon } from '../icons/EditorIcons'
+import { DeleteIcon, MembersIcon, PlusIcon, SettingsIcon } from '../icons/EditorIcons'
 import { ConfirmDialog } from '../modal/ConfirmDialog'
 import { LegalFooter } from '../snippets/LegalFooter'
 import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
-import { ToolbarDropdownItem } from '../toolbar/Toolbar'
+import { Toolbar, ToolbarButton, ToolbarDropdownItem } from '../toolbar/Toolbar'
 import { ProductUserName } from '../values/ProductUserName'
 import { ProductUserPicture } from '../values/ProductUserPicture'
 import { MembersCircleChart } from '../widgets/MembersCircleChart'
@@ -205,23 +204,38 @@ export const ProductMemberView = () => {
                 <>
                     <main className={`view product-member sidebar ${!hash ? 'hidden' : 'visible'}` }>
                         <div>
-                            <div className='header'>
+                            <Toolbar label='Members toolbar'>
                                 {contextUser ? (
                                     canManage ? (
-                                        <NavLink to={modalLink(`/products/${productId}/members/new/settings`)} className='button fill green'>
-                                            <strong>New</strong> member
-                                        </NavLink>
+                                        <ToolbarButton
+                                            variant='success'
+                                            icon={<PlusIcon size={16}/>}
+                                            to={modalLink(`/products/${productId}/members/new/settings`)}
+                                            label={<><strong>New</strong> member</>}
+                                        />
                                     ) : (
-                                        <a className='button fill green'>
-                                            <strong>New</strong> member <span className='badge'>requires role</span>
-                                        </a>
+                                        <ToolbarButton
+                                            variant='success'
+                                            icon={<PlusIcon size={16}/>}
+                                            disabled={true}
+                                            title='Requires manager role'
+                                            label={<><strong>New</strong> member</>}
+                                        >
+                                            <span className='badge'>requires role</span>
+                                        </ToolbarButton>
                                     )
                                 ) : (
-                                    <NavLink to='/auth/email' className='button fill green'>
-                                        <strong>New</strong> member <span className='badge'>requires login</span>
-                                    </NavLink>
+                                    <ToolbarButton
+                                        variant='success'
+                                        icon={<PlusIcon size={16}/>}
+                                        to='/auth/email'
+                                        title='Sign in to add a member'
+                                        label={<><strong>New</strong> member</>}
+                                    >
+                                        <span className='badge'>requires login</span>
+                                    </ToolbarButton>
                                 )}
-                            </div>
+                            </Toolbar>
                             { members.length == 0 ? (
                                 <div className='main center'>
                                     <div>

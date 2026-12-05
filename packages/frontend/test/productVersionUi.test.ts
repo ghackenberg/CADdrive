@@ -180,7 +180,8 @@ test('Calm Version Tree: renders branch-colored badges, aligned SVG nodes, selec
     assert.equal(html.includes('version-bottom-bar'), false)
     assert.equal(html.includes('version-action-btn'), false)
 
-    // Consistent Model terminology & zero Build strings
+    // Consistent Model terminology, semantic Toolbar & zero Build strings
+    assert.ok(html.includes('role="toolbar" aria-label="Models toolbar"'))
     assert.ok(html.includes('<strong>New</strong> model'))
     assert.ok(html.includes('<strong>Upload</strong> model'))
     assert.equal(/\bbuild(s)?\b/i.test(html), false)
@@ -205,13 +206,24 @@ test('Calm Version Tree: renders branch-colored badges, aligned SVG nodes, selec
     assert.equal(html.includes('>Settings<'), false)
     assert.equal(html.includes('>Compare<'), false)
 
-    // Empty & auth-gated states also use Model terminology
+    // Role-gated & auth-gated states also use Toolbar and Model terminology
+    const roleGatedHtml = renderPane({ hasUser: true, canAuthor: false })
+    assert.ok(roleGatedHtml.includes('role="toolbar" aria-label="Models toolbar"'))
+    assert.ok(roleGatedHtml.includes('disabled=""'))
+    assert.ok(roleGatedHtml.includes('<span class="badge">requires role</span>'))
+    assert.ok(roleGatedHtml.includes('<strong>New</strong> model'))
+    assert.equal(/\bbuild(s)?\b/i.test(roleGatedHtml), false)
+
     const emptyHtml = renderPane({ versions: [], hasUser: false, canAuthor: false })
+    assert.ok(emptyHtml.includes('role="toolbar" aria-label="Models toolbar"'))
+    assert.ok(emptyHtml.includes('href="/auth/email"'))
+    assert.ok(emptyHtml.includes('<span class="badge">requires login</span>'))
     assert.ok(emptyHtml.includes('No models yet. Start a new 3D brick model above!'))
     assert.ok(emptyHtml.includes('<strong>New</strong> model'))
     assert.equal(/\bbuild(s)?\b/i.test(emptyHtml), false)
 
     assertNoLegalFooter(html)
+    assertNoLegalFooter(roleGatedHtml)
     assertNoLegalFooter(emptyHtml)
 })
 

@@ -277,7 +277,10 @@ test('ProductView replaces legacy Public/Private NavLink buttons with ToggleSwit
     }
 
     const publicAnonHtml = renderProductPage('/products?public=true', false)
-    assert.ok(publicAnonHtml.includes('class="product-header-actions"'))
+    assert.ok(publicAnonHtml.includes('<div class="app-toolbar" role="toolbar" aria-label="Products toolbar">'))
+    assert.ok(publicAnonHtml.includes('class="app-toolbar-btn success"'))
+    assert.ok(publicAnonHtml.includes('<strong>New</strong> product'))
+    assert.equal(publicAnonHtml.includes('product-header-actions'), false)
     assert.ok(publicAnonHtml.includes('role="switch"'))
     assert.ok(publicAnonHtml.includes('aria-checked="false"'))
     assert.ok(publicAnonHtml.includes('aria-label="Product visibility filter"'))
@@ -293,7 +296,6 @@ test('ProductView replaces legacy Public/Private NavLink buttons with ToggleSwit
     assert.equal(publicAnonHtml.includes('© 2023 FHOOE'), false)
     assert.equal(publicAnonHtml.includes('caddrive.org'), false)
     assert.equal(/\b(About|Terms|Privacy|Imprint)\b/.test(publicAnonHtml), false)
-    assert.equal(publicAnonHtml.includes('<div class="header"><div class="product-header-actions">'), true)
     assert.equal(publicAnonHtml.includes('</div></div><main class="view loading">'), true)
     assert.equal(publicAnonHtml.endsWith('</main></div></main>'), true)
 

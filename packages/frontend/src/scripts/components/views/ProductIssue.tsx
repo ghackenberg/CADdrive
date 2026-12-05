@@ -1,7 +1,6 @@
 import * as React from 'react'
 import { useState, useContext } from 'react'
 import { Redirect, useParams } from 'react-router'
-import { NavLink } from 'react-router-dom'
 
 import { IssueClient } from 'productboard-client'
 import { IssueRead } from 'productboard-common'
@@ -22,7 +21,7 @@ import { DeleteIcon, EditIcon, MilestoneIcon, PlusIcon } from '../icons/EditorIc
 import { ConfirmDialog } from '../modal/ConfirmDialog'
 import { LegalFooter } from '../snippets/LegalFooter'
 import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
-import { ToolbarDropdownItem } from '../toolbar/Toolbar'
+import { Toolbar, ToolbarButton, ToolbarDropdownItem } from '../toolbar/Toolbar'
 import { MilestoneName } from '../values/MilestoneName'
 import { ProductUserPicture } from '../values/ProductUserPicture'
 import { IssuesOverviewChart } from '../widgets/IssuesOverviewChart'
@@ -332,23 +331,38 @@ export const ProductIssueView = () => {
                 <>
                     <main className={`view product-issue sidebar ${!hash ? 'hidden' : 'visible'}`}>
                         <div>
-                            <div className='header'>
+                            <Toolbar label='Issues toolbar'>
                                 {contextUser ? (
                                     canEdit ? (
-                                        <NavLink to={modalLink(`/products/${productId}/issues/new/settings`)} className='button fill green button block-when-responsive'>
-                                            <strong>New</strong> issue
-                                        </NavLink>
+                                        <ToolbarButton
+                                            variant='success'
+                                            icon={<PlusIcon size={16}/>}
+                                            to={modalLink(`/products/${productId}/issues/new/settings`)}
+                                            label={<><strong>New</strong> issue</>}
+                                        />
                                     ) : (
-                                        <a className='button fill green block-when-responsive'>
-                                            <strong>New</strong> issue <span className='badge'>requires role</span>
-                                        </a>
+                                        <ToolbarButton
+                                            variant='success'
+                                            icon={<PlusIcon size={16}/>}
+                                            disabled={true}
+                                            title='Requires project member role'
+                                            label={<><strong>New</strong> issue</>}
+                                        >
+                                            <span className='badge'>requires role</span>
+                                        </ToolbarButton>
                                     )
                                 ) : (
-                                    <NavLink to='/auth/email' className='button fill green block-when-responsive'>
-                                        <strong>New</strong> issue <span className='badge'>requires login</span>
-                                    </NavLink>
+                                    <ToolbarButton
+                                        variant='success'
+                                        icon={<PlusIcon size={16}/>}
+                                        to='/auth/email'
+                                        title='Sign in to create an issue'
+                                        label={<><strong>New</strong> issue</>}
+                                    >
+                                        <span className='badge'>requires login</span>
+                                    </ToolbarButton>
                                 )}
-                            </div>
+                            </Toolbar>
                             { issues.length == 0 ? (
                                 <div className='main center'>
                                     <div>

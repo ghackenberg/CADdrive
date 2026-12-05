@@ -30,6 +30,7 @@ import {
     VariantsIcon
 } from '../icons/EditorIcons'
 import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
+import { SignatureTabItem, SignatureTabs } from '../tabs/SignatureTabs'
 import { ModelView3D } from '../widgets/ModelView3D'
 
 import PartIcon from '/src/images/part.png'
@@ -136,6 +137,20 @@ export const ProductVersionVariantView: React.FC = () => {
         { text: '3D focus', image: PartIcon, hash: '#model' }
     ]
 
+    const variantModeItems = React.useMemo<SignatureTabItem[]>(() => [
+        { id: '100', label: 'My Design' },
+        { id: '150-ghost', label: 'Ghost Preview' },
+        { id: '150-all', label: 'All Parts' }
+    ], [])
+
+    const railItems = React.useMemo<SignatureTabItem[]>(() => [
+        { id: 'back', label: 'Back', icon: <BackIcon/>, title: 'Back to models', active: false },
+        { id: 'design', label: 'Design', icon: <VariantsIcon/>, title: 'Show only selected design', active: displayMode === '100' },
+        { id: 'ghost', label: 'Ghost', icon: <ShowIcon/>, title: 'Show translucent ghost options', active: displayMode === '150-ghost' },
+        { id: 'compare', label: 'Compare', icon: <ShowIcon/>, title: 'Compare A vs. B in 3D split', active: compareActive },
+        { id: 'save', label: 'Save', icon: <SaveIcon/>, title: 'Save My Design', disabled: !validation?.valid, active: false }
+    ], [displayMode, compareActive, validation?.valid])
+
     if (!version || isLoading) {
         return <LoadingView/>
     }
@@ -218,29 +233,20 @@ export const ProductVersionVariantView: React.FC = () => {
                             </span>
                         </div>
 
-                        <div className='variant-mode-switch' role='group' aria-label='3D preview mode'>
-                            <button
-                                type='button'
-                                className={`variant-mode-btn ${displayMode === '100' ? 'active' : ''}`}
-                                onClick={() => setDisplayMode('100')}
-                            >
-                                My Design
-                            </button>
-                            <button
-                                type='button'
-                                className={`variant-mode-btn ${displayMode === '150-ghost' ? 'active' : ''}`}
-                                onClick={() => setDisplayMode('150-ghost')}
-                            >
-                                Ghost Preview
-                            </button>
-                            <button
-                                type='button'
-                                className={`variant-mode-btn ${displayMode === '150-all' ? 'active' : ''}`}
-                                onClick={() => setDisplayMode('150-all')}
-                            >
-                                All Parts
-                            </button>
-                        </div>
+                        <SignatureTabs
+                            idPrefix='variant-mode'
+                            mode='filter'
+                            variant='segmented'
+                            overflow='stretch'
+                            size='sm'
+                            ariaLabel='3D preview mode'
+                            items={variantModeItems}
+                            activeId={displayMode}
+                            onChange={id => setDisplayMode(id as '100' | '150-ghost' | '150-all')}
+                            className='variant-mode-switch'
+                            tabClassName='variant-mode-btn'
+                            activeTabClassName='active'
+                        />
 
                         <div className='variant-toolbar-actions'>
                             {uvrModel.configurations.length > 0 && (
@@ -675,56 +681,31 @@ export const ProductVersionVariantView: React.FC = () => {
                     </div>
                 </div>
 
-                <nav className='workbench-landscape-rail' aria-label='Variant Studio navigation'>
-                    <button
-                        type='button'
-                        className='workbench-rail-btn'
-                        title='Back to models'
-                        onClick={() => {
+                <SignatureTabs
+                    idPrefix='variant-rail'
+                    mode='nav'
+                    variant='rail'
+                    orientation='vertical'
+                    overflow='scroll'
+                    ariaLabel='Variant Studio navigation'
+                    items={railItems}
+                    className='workbench-landscape-rail'
+                    tabClassName='workbench-rail-btn'
+                    activeTabClassName='active'
+                    onChange={id => {
+                        if (id === 'back') {
                             void goBack()
-                        }}
-                    >
-                        <BackIcon/>
-                        <span>Back</span>
-                    </button>
-                    <button
-                        type='button'
-                        className={`workbench-rail-btn ${displayMode === '100' ? 'active' : ''}`}
-                        title='Show only selected design'
-                        onClick={() => setDisplayMode('100')}
-                    >
-                        <VariantsIcon/>
-                        <span>Design</span>
-                    </button>
-                    <button
-                        type='button'
-                        className={`workbench-rail-btn ${displayMode === '150-ghost' ? 'active' : ''}`}
-                        title='Show translucent ghost options'
-                        onClick={() => setDisplayMode('150-ghost')}
-                    >
-                        <ShowIcon/>
-                        <span>Ghost</span>
-                    </button>
-                    <button
-                        type='button'
-                        className={`workbench-rail-btn ${compareActive ? 'active' : ''}`}
-                        title='Compare A vs. B in 3D split'
-                        onClick={() => setCompareActive(prev => !prev)}
-                    >
-                        <ShowIcon/>
-                        <span>Compare</span>
-                    </button>
-                    <button
-                        type='button'
-                        className='workbench-rail-btn'
-                        disabled={!validation?.valid}
-                        title='Save My Design'
-                        onClick={() => openSaveModal('derive-100')}
-                    >
-                        <SaveIcon/>
-                        <span>Save</span>
-                    </button>
-                </nav>
+                        } else if (id === 'design') {
+                            setDisplayMode('100')
+                        } else if (id === 'ghost') {
+                            setDisplayMode('150-ghost')
+                        } else if (id === 'compare') {
+                            setCompareActive(prev => !prev)
+                        } else if (id === 'save') {
+                            openSaveModal('derive-100')
+                        }
+                    }}
+                />
             </main>
             <EditorSaveModal
                 isOpen={saveOpen}

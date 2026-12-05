@@ -88,15 +88,15 @@ main.view > div:nth-child(1) > div.footer {
 
     font-size: var(--font-size-xs);
 
-    color: rgb(128,128,128);
+    color: var(--ink-muted);
 }
 main.view > div:nth-child(1) > div.footer > a {
     margin-left: var(--space-sm);
 
-    color: rgb(192,192,192);
+    color: var(--ink-secondary);
 }
 main.view > div:nth-child(1) > div.footer > a:hover {
-    color: black;
+    color: var(--ink-strong);
 }
 
 main.view > nav.workbench-landscape-rail {
@@ -136,7 +136,7 @@ main.view > div:nth-child(2) {
         min-height: 180px;
         max-height: 46dvh;
         width: 100%;
-        border-bottom: 1px solid rgb(215, 215, 215);
+        border-bottom: 1px solid var(--border-default);
     }
 
     main.view.sidebar.persistent-split:not(.visible) > div:nth-child(1) {
@@ -162,42 +162,18 @@ main.view > div:nth-child(2) {
     main.view.sidebar.persistent-split > nav.workbench-landscape-rail {
         order: 0;
         flex: 0 0 4.75rem;
-        display: flex;
-        flex-direction: column;
-        align-items: stretch;
-        justify-content: flex-start;
-        gap: var(--space-sm);
-        padding: var(--space-sm) max(var(--space-sm), env(safe-area-inset-left)) var(--space-sm) max(var(--space-sm), env(safe-area-inset-left));
-        background: #0f172a;
-        color: #f8fafc;
-        overflow-y: auto;
+        width: 4.75rem;
+        padding: var(--space-sm) max(calc(var(--space-sm) - 2px), env(safe-area-inset-left));
+        background-color: var(--surface-subtle);
+        color: var(--ink-primary);
+        border-right: 1px solid var(--border-default);
         box-sizing: border-box;
     }
 
     main.view.sidebar.persistent-split > nav.workbench-landscape-rail .workbench-rail-btn {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: var(--space-sm);
-        min-height: 44px;
-        padding: var(--space-sm) 0;
-        border: 1px solid transparent;
-        border-radius: var(--radius-sm);
-        background: rgba(255, 255, 255, 0.08);
-        color: #e2e8f0;
-        font-size: var(--font-size-xs);
-        font-weight: 700;
+        font-weight: 600;
         line-height: 1.1;
         text-align: center;
-        text-decoration: none;
-        cursor: pointer;
-    }
-
-    main.view.sidebar.persistent-split > nav.workbench-landscape-rail .workbench-rail-btn.active {
-        background: #2563eb;
-        border-color: #60a5fa;
-        color: #ffffff;
     }
 
     main.view.sidebar.persistent-split > nav.workbench-landscape-rail .workbench-rail-btn svg,
@@ -205,10 +181,6 @@ main.view > div:nth-child(2) {
         width: 1rem;
         height: 1rem;
         flex: 0 0 auto;
-    }
-
-    main.view.sidebar.persistent-split > nav.workbench-landscape-rail .workbench-rail-btn img {
-        filter: invert(1);
     }
 
     main.view.sidebar.persistent-split > div:nth-child(2),
@@ -232,6 +204,6 @@ main.view > div:nth-child(2) {
         width: clamp(260px, 36vw, 320px);
         height: 100%;
         min-height: 0;
-        border-left: 1px solid rgb(215, 215, 215);
+        border-left: 1px solid var(--border-default);
     }
 }

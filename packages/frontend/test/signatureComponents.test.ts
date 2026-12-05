@@ -15,12 +15,14 @@ import {
     SignatureSidebarSearch,
     SignatureSidebarSection
 } from '../src/scripts/components/layout/SignatureSidebar'
+import { ProductFooter } from '../src/scripts/components/snippets/ProductFooter'
 import {
     getSignatureTabId,
     getSignatureTabPanelId,
     SignatureTabPanel,
     SignatureTabs
 } from '../src/scripts/components/tabs/SignatureTabs'
+import { DisplayLocationContext } from '../src/scripts/contexts/DisplayLocation'
 
 function resolveFrontendSrcFile(...segments: string[]): string {
     const candidates = [
@@ -255,4 +257,136 @@ test('SignatureSidebar and BorderLayout: support anti-stacking header, subcompon
     const sidebarCss = resolveFrontendSrcFile('styles', 'components', 'signature-sidebar.css')
     assert.match(tabsCss, /max-width:\s*1023px[^@]*\.sig-tab\s*\{[^}]*min-height:\s*44px;\s*\n\s*min-width:\s*44px;/s)
     assert.ok(sidebarCss.includes('overflow: visible;'))
+})
+
+test('ProductFooter renders bottom-bar SignatureTabs with real hash hrefs, active state, and deep-link replace semantics', () => {
+    const footerItems = [
+        { text: 'Models view', image: '/img/version.png', hash: '' },
+        { text: '3D focus', image: '/img/part.png', hash: '#model' }
+    ]
+
+    const listActiveHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(
+            StaticRouter,
+            { location: '/products/p1/versions?tab=open' },
+            React.createElement(
+                DisplayLocationContext.Provider,
+                { value: { pathname: '/products/p1/versions', search: '?tab=open', hash: '', state: undefined } },
+                React.createElement(ProductFooter, { items: footerItems })
+            )
+        )
+    )
+    assert.ok(listActiveHtml.includes('<footer class="page">'))
+    assert.ok(listActiveHtml.includes('sig-tabs sig-tabs--bottom-bar sig-tabs--mode-nav'))
+    assert.ok(listActiveHtml.includes('aria-label="View switcher"'))
+    assert.ok(listActiveHtml.includes('href="/products/p1/versions?tab=open"'))
+    assert.ok(listActiveHtml.includes('href="/products/p1/versions?tab=open#model"'))
+    assert.match(listActiveHtml, /id="product-footer-tab-base-0"[^>]*class="[^"]*is-active active[^"]*"[^>]*aria-current="page"/)
+    assert.equal(listActiveHtml.includes('id="product-footer-tab--model"[^>]*aria-current="page"'), false)
+
+    const modelActiveHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(
+            StaticRouter,
+            { location: '/products/p1/versions?tab=open#model' },
+            React.createElement(
+                DisplayLocationContext.Provider,
+                { value: { pathname: '/products/p1/versions', search: '?tab=open', hash: '#model', state: undefined } },
+                React.createElement(ProductFooter, { items: footerItems })
+            )
+        )
+    )
+    assert.match(modelActiveHtml, /id="product-footer-tab--model"[^>]*class="[^"]*is-active active[^"]*"[^>]*aria-current="page"/)
+    assert.equal(/id="product-footer-tab-base-0"[^>]*aria-current="page"/.test(modelActiveHtml), false)
+
+    const footerSrc = resolveFrontendSrcFile('scripts', 'components', 'snippets', 'ProductFooter.tsx')
+    assert.equal(footerSrc.includes('goBack'), false)
+    assert.ok(footerSrc.includes('await replace(baseUrl)'))
+})
+
+test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), and B3 (Navigation/Split/3D)', () => {
+    // B1: Editor drawers, UVR tabs, and FEM simulation groups
+    const historyDrawerSrc = resolveFrontendSrcFile('scripts', 'components', 'editor', 'HistoryTreeDrawer.tsx')
+    assert.ok(historyDrawerSrc.includes('<SignatureSidebar'))
+    assert.ok(historyDrawerSrc.includes('<SignatureTabPanel'))
+    assert.ok(historyDrawerSrc.includes('<SignatureSidebarEmpty'))
+
+    const partPaletteSrc = resolveFrontendSrcFile('scripts', 'components', 'editor', 'PartPaletteDrawer.tsx')
+    assert.ok(partPaletteSrc.includes('<SignatureSidebar'))
+    assert.ok(partPaletteSrc.includes('<SignatureSidebarSearch'))
+    assert.ok(partPaletteSrc.includes('<SignatureTabs'))
+    assert.ok(partPaletteSrc.includes('<SignatureSidebarEmpty'))
+
+    const uvrEditorSrc = resolveFrontendSrcFile('scripts', 'components', 'uvr', 'UvrEditorPanel.tsx')
+    assert.ok(uvrEditorSrc.includes('<SignatureTabs'))
+    assert.ok(uvrEditorSrc.includes('<SignatureTabPanel'))
+
+    const simulationSrc = resolveFrontendSrcFile('scripts', 'components', 'editor', 'SimulationPanel.tsx')
+    assert.ok(simulationSrc.includes("role='group'"))
+    assert.ok(simulationSrc.includes("aria-label='Gravity pull strength'"))
+    assert.ok(simulationSrc.includes("aria-label='Top push weight'"))
+
+    // B2: Compare, Merge, and MergeCards keyboard/a11y parity
+    const compareContentSrc = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionCompareContent.tsx')
+    assert.ok(compareContentSrc.includes('<SignatureSidebar'))
+    assert.ok(compareContentSrc.includes('<SignatureTabs'))
+    assert.ok(compareContentSrc.includes('<SignatureSidebarSearch'))
+    assert.ok(compareContentSrc.includes('<SignatureSidebarEmpty'))
+
+    const mergeContentSrc = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionMergeContent.tsx')
+    assert.ok(mergeContentSrc.includes('<SignatureSidebar'))
+    assert.ok(mergeContentSrc.includes('<SignatureTabs'))
+    assert.ok(mergeContentSrc.includes('<SignatureTabPanel'))
+    assert.ok(mergeContentSrc.includes('<SignatureSidebarSearch'))
+    assert.ok(mergeContentSrc.includes('<SignatureSidebarEmpty'))
+
+    const mergeCardsSrc = resolveFrontendSrcFile('scripts', 'components', 'merge', 'MergeCards.tsx')
+    assert.ok(mergeCardsSrc.includes('aria-pressed={isFocused}'))
+    assert.ok(mergeCardsSrc.includes('aria-pressed={inspectedOpId === op.operationId}'))
+    assert.ok(mergeCardsSrc.includes('aria-pressed={isSelected}'))
+
+    // B3: Footer, ProductNav, Landscape Rails, FileView3D & CSS tokenization
+    const footerSrc = resolveFrontendSrcFile('scripts', 'components', 'snippets', 'ProductFooter.tsx')
+    assert.ok(footerSrc.includes('<SignatureTabs'))
+    assert.ok(footerSrc.includes("variant='bottom-bar'"))
+
+    const navTabsSrc = resolveFrontendSrcFile('scripts', 'components', 'layout', 'ProductNavTabsContent.tsx')
+    assert.ok(navTabsSrc.includes('<SignatureTabs'))
+    assert.ok(navTabsSrc.includes("variant='underline'"))
+    assert.ok(navTabsSrc.includes("tone='accent-header'"))
+    assert.ok(navTabsSrc.includes("containerAs='div'"))
+
+    const productVersionSrc = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersion.tsx')
+    assert.ok(productVersionSrc.includes('<SignatureTabs'))
+    assert.ok(productVersionSrc.includes("idPrefix='models-rail'"))
+    assert.ok(productVersionSrc.includes("variant='rail'"))
+    assert.ok(productVersionSrc.includes("orientation='vertical'"))
+    assert.equal(productVersionSrc.includes('NavLink'), false)
+
+    const variantSrc = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionVariant.tsx')
+    assert.ok(variantSrc.includes('<SignatureTabs'))
+    assert.ok(variantSrc.includes("idPrefix='variant-mode'"))
+    assert.ok(variantSrc.includes("variant='segmented'"))
+    assert.ok(variantSrc.includes("idPrefix='variant-rail'"))
+    assert.ok(variantSrc.includes("variant='rail'"))
+
+    const fileViewSrc = resolveFrontendSrcFile('scripts', 'components', 'widgets', 'FileView3D.tsx')
+    assert.ok(fileViewSrc.includes('<SignatureSidebar'))
+    assert.ok(fileViewSrc.includes("className='file-view-graph-sidebar'"))
+    assert.ok(fileViewSrc.includes("className='file-view-graph-toggle'"))
+    assert.ok(fileViewSrc.includes('aria-expanded={effectiveGraphOpen}'))
+
+    const footerCss = resolveFrontendSrcFile('styles', 'elements', 'footer.css')
+    assert.equal(footerCss.includes('rgb(245, 245, 245)'), false)
+    assert.equal(footerCss.includes('rgb(215, 215, 215)'), false)
+    assert.equal(footerCss.includes('orange'), false)
+    assert.ok(footerCss.includes('body:has(main.view.persistent-split) footer.page'))
+
+    const mainCss = resolveFrontendSrcFile('styles', 'elements', 'main.css')
+    assert.equal(mainCss.includes('#0f172a'), false)
+    assert.equal(mainCss.includes('#2563eb'), false)
+    assert.equal(mainCss.includes('#ffffff'), false)
+    assert.equal(mainCss.includes('filter: invert(1)'), false)
+    assert.ok(mainCss.includes('var(--surface-subtle)'))
+    assert.ok(mainCss.includes('var(--ink-primary)'))
+    assert.ok(mainCss.includes('var(--border-default)'))
 })

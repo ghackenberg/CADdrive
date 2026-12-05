@@ -20,7 +20,8 @@ import { LDRAW_LOADER, loadMaterials, loadLDrawModel, pauseLoadLDrawPath, resume
 import { loadPLYModel } from '../../loaders/ply'
 import { loadSTEPModel } from '../../loaders/step'
 import { loadSTLModel } from '../../loaders/stl'
-import { ConflictIcon } from '../icons/EditorIcons'
+import { ConflictIcon, TreeIcon } from '../icons/EditorIcons'
+import { SignatureSidebar } from '../layout/SignatureSidebar'
 
 import LoadIcon from '/src/images/load.png'
 
@@ -530,13 +531,28 @@ export const FileView3D = (props: {
             {group ? (
                 <>
                     {showGraphPanel && (
-                        isAnyStreamLoading ? (
-                            <div className='widget model_graph'>
-                                Loading ...
-                            </div>
-                        ) : (
-                            <ModelGraph model={group} highlighted={props.highlighted} marked={props.marked} selected={selected} partDragMeta={props.partDragMeta} onPartDragStart={props.onPartTreeDragStart} over={over} out={out} click={props.click}/>
-                        )
+                        <SignatureSidebar
+                            side='right'
+                            mode='floating'
+                            size='compact'
+                            open={true}
+                            ariaLabel='Model Parts'
+                            title='Model Parts'
+                            titleIcon={<TreeIcon/>}
+                            className='file-view-graph-sidebar'
+                            onClose={isControlledGraph ? () => onGraphOpenChange?.(false) : (effectiveGraphOpen ? handleToggleGraph : undefined)}
+                            closeLabel='Close Model Parts'
+                            closeTitle='Close Model Parts'
+                            bodyScrollable={true}
+                        >
+                            {isAnyStreamLoading ? (
+                                <div className='widget model_graph'>
+                                    Loading ...
+                                </div>
+                            ) : (
+                                <ModelGraph model={group} highlighted={props.highlighted} marked={props.marked} selected={selected} partDragMeta={props.partDragMeta} onPartDragStart={props.onPartTreeDragStart} over={over} out={out} click={props.click}/>
+                            )}
+                        </SignatureSidebar>
                     )}
 
                     {isAnyStreamLoading ? (
@@ -570,9 +586,16 @@ export const FileView3D = (props: {
                     )}
 
                     {showInlineToggle && (
-                        <a onClick={handleToggleGraph} className='button fill lightgray'>
-                            <span/>
-                        </a>
+                        <button
+                            type='button'
+                            className='file-view-graph-toggle'
+                            aria-expanded={effectiveGraphOpen}
+                            aria-label={effectiveGraphOpen ? 'Close Model Parts' : 'Open Model Parts'}
+                            title={effectiveGraphOpen ? 'Close Model Parts' : 'Open Model Parts'}
+                            onClick={handleToggleGraph}
+                        >
+                            <TreeIcon/>
+                        </button>
                     )}
                 </>
             ) : error ? (

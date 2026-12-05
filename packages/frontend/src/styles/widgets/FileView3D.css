@@ -3,27 +3,47 @@ div.widget.file_view_3d {
 
     width: 100%;
     height: 100%;
-    
-    background-color: rgb(215,215,215);
+
+    background-color: var(--border-default);
 }
 
-div.widget.file_view_3d > div.widget.model_graph {
+div.widget.file_view_3d > aside.file-view-graph-sidebar {
     position: absolute;
 
     box-sizing: border-box;
-    
+
     top: 0;
     right: 0;
     bottom: 0;
 
     width: 20em;
     max-width: 100%;
+    height: auto;
 
-    background-color: white;
-    
-    overflow: auto;
+    border-top: 0;
+    border-right: 0;
+    border-bottom: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background-color: var(--surface-card);
 }
-div.widget.file_view_3d.toggle > div.widget.model_graph {
+
+div.widget.file_view_3d > aside.file-view-graph-sidebar div.widget.model_graph {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    background-color: transparent;
+}
+
+div.widget.file_view_3d.toggle > aside.file-view-graph-sidebar {
+    top: var(--space-sm);
+    right: var(--space-sm);
+    bottom: var(--space-sm);
+    max-width: calc(100% - 2 * var(--space-sm));
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-md);
+    background-color: rgba(255, 255, 255, 0.96);
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
     z-index: 2;
 }
 
@@ -43,7 +63,7 @@ div.widget.file_view_3d > div.widget.model_view_3d {
 
 div.widget.file_view_3d > div.progress_bar {
     position: absolute;
-    
+
     left: var(--space-lg);
     right: calc(20em + var(--space-lg));
     bottom: var(--space-lg);
@@ -51,32 +71,36 @@ div.widget.file_view_3d > div.progress_bar {
     border-radius: var(--radius-sm);
 
     overflow: hidden;
-    
-    background-color: white;
-    background-image: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,0.1));
+
+    background-color: var(--surface-card);
+    background-image: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.1));
 }
-div.widget.file_view_3d > div.progress_bar > div.indicator {    
+div.widget.file_view_3d > div.progress_bar > div.indicator {
     position: absolute;
 
     z-index: 0;
-    
+
     top: 0;
     left: 0;
     bottom: 0;
-    
-    background-color: orange;
-    background-image: linear-gradient(rgba(255,255,255,0.1), rgba(255,255,255,0));
+
+    background-color: var(--accent-warning);
+    background-image: linear-gradient(rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0));
 }
 div.widget.file_view_3d > div.progress_bar > div.text {
     position: relative;
-    
+
     z-index: 1;
 
     text-align: center;
 }
 
-div.widget.file_view_3d > a {
+div.widget.file_view_3d > button.file-view-graph-toggle {
+    appearance: none;
+    -webkit-appearance: none;
     display: none;
+    align-items: center;
+    justify-content: center;
 
     position: absolute;
 
@@ -85,26 +109,42 @@ div.widget.file_view_3d > a {
     top: var(--space-lg);
     right: var(--space-lg);
 
-    width: 2em;
-    height: 2em;
-
+    width: 2.25rem;
+    height: 2.25rem;
     padding: 0;
 
-    border-radius: var(--radius-lg);
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-pill);
+    background-color: var(--surface-card);
+    color: var(--ink-label);
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+    box-sizing: border-box;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
-div.widget.file_view_3d > a > span {
-    display: block;
 
-    width: 100%;
-    height: 100%;
-
-    background-image: url(../../images/tree.png);
-    background-repeat: no-repeat;
-    background-size: 1em 1em;
-    background-position: center center;
+div.widget.file_view_3d > button.file-view-graph-toggle:hover {
+    background-color: var(--surface-hover);
+    border-color: var(--border-control-hover);
+    color: var(--ink-strong);
 }
-div.widget.file_view_3d.toggle > a > span {
-    background-image: url(../../images/delete.png);
+
+div.widget.file_view_3d > button.file-view-graph-toggle:focus-visible {
+    outline: 2px solid var(--accent-focus);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 3px var(--accent-focus-ring);
+}
+
+div.widget.file_view_3d > button.file-view-graph-toggle > svg.editor-icon {
+    width: 1rem;
+    height: 1rem;
+    flex: 0 0 auto;
+    margin: 0;
+    padding: 0;
+}
+
+div.widget.file_view_3d.toggle > button.file-view-graph-toggle {
+    display: none;
 }
 
 div.widget.file_view_3d > div.file_view_error {
@@ -114,14 +154,17 @@ div.widget.file_view_3d > div.file_view_error {
 }
 
 @media screen and (max-width: 100em) {
+    div.widget.file_view_3d:not(.toggle):not(.graph-controlled) > aside.file-view-graph-sidebar {
+        display: none;
+    }
     div.widget.file_view_3d > div.widget.model_view_3d {
         right: 0;
     }
     div.widget.file_view_3d > div.progress_bar {
         right: var(--space-lg);
     }
-    div.widget.file_view_3d > a {
-        display: block;
+    div.widget.file_view_3d:not(.toggle) > button.file-view-graph-toggle {
+        display: inline-flex;
     }
 }
 
@@ -134,30 +177,43 @@ div.widget.file_view_3d.no-graph > div.progress_bar {
 }
 
 @media screen and (max-width: 70em) {
+    div.widget.file_view_3d:not(.toggle):not(.graph-controlled) > aside.file-view-graph-sidebar {
+        display: flex;
+    }
     div.widget.file_view_3d > div.widget.model_view_3d {
         right: 20em;
     }
     div.widget.file_view_3d > div.progress_bar {
         right: calc(20em + var(--space-lg));
     }
-    div.widget.file_view_3d > a {
+    div.widget.file_view_3d > button.file-view-graph-toggle {
         display: none;
     }
 }
 
 @media screen and (max-width: 50em) {
+    div.widget.file_view_3d:not(.toggle):not(.graph-controlled) > aside.file-view-graph-sidebar {
+        display: none;
+    }
     div.widget.file_view_3d > div.widget.model_view_3d {
         right: 0;
     }
     div.widget.file_view_3d > div.progress_bar {
         right: var(--space-lg);
     }
-    div.widget.file_view_3d > a {
-        display: block;
+    div.widget.file_view_3d:not(.toggle) > button.file-view-graph-toggle {
+        display: inline-flex;
     }
 }
 
-div.widget.file_view_3d.graph-controlled.graph-closed > div.widget.model_graph {
+@media screen and (max-width: 1023px), screen and (max-height: 500px) and (orientation: landscape) {
+    div.widget.file_view_3d > button.file-view-graph-toggle {
+        min-width: 44px;
+        min-height: 44px;
+    }
+}
+
+div.widget.file_view_3d.graph-controlled.graph-closed > aside.file-view-graph-sidebar {
     display: none;
 }
 
@@ -169,10 +225,16 @@ div.widget.file_view_3d.graph-controlled.graph-closed > div.progress_bar {
     right: var(--space-lg);
 }
 
-div.widget.file_view_3d.graph-controlled.graph-open > div.widget.model_graph {
+div.widget.file_view_3d.graph-controlled.graph-open > aside.file-view-graph-sidebar {
+    top: var(--space-sm);
+    right: var(--space-sm);
+    bottom: var(--space-sm);
+    max-width: calc(100% - 2 * var(--space-sm));
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-md);
+    background-color: rgba(255, 255, 255, 0.96);
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
     z-index: 2;
-    border-left: 1px solid var(--border-default);
-    box-shadow: -8px 0 24px rgba(15, 23, 42, 0.14);
 }
 
 div.widget.file_view_3d.graph-controlled.graph-open > div.widget.model_view_3d {
@@ -184,7 +246,15 @@ div.widget.file_view_3d.graph-controlled.graph-open > div.progress_bar {
 }
 
 @media screen and (min-width: 100.0625em) {
-    div.widget.file_view_3d.graph-controlled.graph-open > div.widget.model_graph {
+    div.widget.file_view_3d.graph-controlled.graph-open > aside.file-view-graph-sidebar {
+        top: 0;
+        right: 0;
+        bottom: 0;
+        max-width: 100%;
+        border: 0;
+        border-left: 1px solid var(--border-default);
+        border-radius: 0;
+        background-color: var(--surface-card);
         box-shadow: none;
     }
 

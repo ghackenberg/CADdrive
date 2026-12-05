@@ -1,7 +1,6 @@
 import * as React from 'react'
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Redirect, useParams } from 'react-router'
-import { NavLink } from 'react-router-dom'
 
 import { CacheAPI, UvrVersionSummary } from 'productboard-client'
 import { VersionRead } from 'productboard-common'
@@ -36,6 +35,7 @@ import {
     TreeIcon
 } from '../icons/EditorIcons'
 import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
+import { SignatureTabItem, SignatureTabs } from '../tabs/SignatureTabs'
 import { ProductUserName } from '../values/ProductUserName'
 import { ProductUserPicture } from '../values/ProductUserPicture'
 import { downloadVersionFile } from '../widgets/LiveModelStage'
@@ -408,6 +408,50 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
         { text: '3D focus', image: PartIconImg, hash: '#model' }
     ]
 
+    const railItems: SignatureTabItem[] = [
+        {
+            id: 'products',
+            label: 'Products',
+            icon: <BackIcon/>,
+            title: 'All Products',
+            to: '/products',
+            exact: true,
+            active: false
+        },
+        {
+            id: 'models',
+            label: 'Models',
+            icon: <TreeIcon/>,
+            title: 'Browse model history',
+            active: !hash && stageMode.kind === 'view'
+        },
+        {
+            id: 'compare',
+            label: 'Compare',
+            icon: <ShowIcon/>,
+            title: 'Compare two models in 3D',
+            disabled: orderedVersions.length < 2,
+            active: stageMode.kind === 'compare'
+        },
+        {
+            id: 'merge',
+            label: 'Merge',
+            icon: <MergeIcon/>,
+            title: mergeableCount >= 2 ? 'Combine two models' : 'Create at least 2 brick models to combine',
+            disabled: mergeableCount < 2,
+            active: mergeModalOpen
+        },
+        {
+            id: 'new-model',
+            label: 'New model',
+            icon: <PlusIcon/>,
+            title: 'Create new model',
+            to: canAuthor ? `/products/${productId}/versions/new/editor` : '/auth/email',
+            exact: true,
+            active: false
+        }
+    ]
+
     const stageOverlays = (
         <>
             {compareSplitReady && compareVersionA && compareVersionB && (
@@ -553,53 +597,29 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                                 stageOverlays={stageOverlays}
                             />
                         </div>
-                        <nav className='workbench-landscape-rail' aria-label='Models workspace rail'>
-                            <NavLink to='/products' className='workbench-rail-btn' title='All Products'>
-                                <BackIcon/>
-                                <span>Products</span>
-                            </NavLink>
-                            <button
-                                type='button'
-                                className={`workbench-rail-btn ${!hash && stageMode.kind === 'view' ? 'active' : ''}`.trim()}
-                                title='Browse model history'
-                                onClick={() => {
+                        <SignatureTabs
+                            idPrefix='models-rail'
+                            mode='nav'
+                            variant='rail'
+                            orientation='vertical'
+                            overflow='scroll'
+                            ariaLabel='Models workspace rail'
+                            items={railItems}
+                            className='workbench-landscape-rail'
+                            tabClassName='workbench-rail-btn'
+                            activeTabClassName='active'
+                            onChange={id => {
+                                if (id === 'models') {
                                     if (hash) {
                                         void push(modelListUrl)
                                     }
-                                }}
-                            >
-                                <TreeIcon/>
-                                <span>Models</span>
-                            </button>
-                            <button
-                                type='button'
-                                className={`workbench-rail-btn ${stageMode.kind === 'compare' ? 'active' : ''}`.trim()}
-                                title='Compare two models in 3D'
-                                disabled={orderedVersions.length < 2}
-                                onClick={() => handleToggleCompare()}
-                            >
-                                <ShowIcon/>
-                                <span>Compare</span>
-                            </button>
-                            <button
-                                type='button'
-                                className={`workbench-rail-btn ${mergeModalOpen ? 'active' : ''}`.trim()}
-                                title={mergeableCount >= 2 ? 'Combine two models' : 'Create at least 2 brick models to combine'}
-                                disabled={mergeableCount < 2}
-                                onClick={() => handleToggleMerge()}
-                            >
-                                <MergeIcon/>
-                                <span>Merge</span>
-                            </button>
-                            <NavLink
-                                to={canAuthor ? `/products/${productId}/versions/new/editor` : '/auth/email'}
-                                className='workbench-rail-btn'
-                                title='Create new model'
-                            >
-                                <PlusIcon/>
-                                <span>New model</span>
-                            </NavLink>
-                        </nav>
+                                } else if (id === 'compare') {
+                                    handleToggleCompare()
+                                } else if (id === 'merge') {
+                                    handleToggleMerge()
+                                }
+                            }}
+                        />
                     </main>
                     <ProductFooter items={items}/>
                     <ProductVersionMergeModal

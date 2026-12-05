@@ -1,46 +1,12 @@
 /* View footer */
 
 footer.page {
-    flex: 0;
+    flex: 0 0 auto;
 
     display: none;
-
-    background-color: rgb(245,245,245);
-
-    border-top-width: 1px;
-    border-top-style: solid;
-    border-top-color: rgb(215,215,215);
-    padding-bottom: env(safe-area-inset-bottom);
-}
-footer.page > div {
-    white-space: nowrap;
-
-    overflow-y: hidden;
-    overflow-x: auto;
-}
-footer.page > div > span > a {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-sm);
-    min-height: 44px;
-    box-sizing: border-box;
-    padding: 0 var(--space-lg);
-
-    color: black;
-}
-footer.page > div > span > a.active {
-    font-weight: bold;
-
-    border-top-width: 4px;
-    border-top-style: solid;
-    border-top-color: orange;
-
-    padding-top: 0;
-
-    margin-top: -1px;
 }
 
-@media screen and (max-width: 1023px) {
+@media screen and (max-width: 1023px), screen and (max-height: 500px) and (orientation: landscape) {
     footer.page {
         display: block;
     }

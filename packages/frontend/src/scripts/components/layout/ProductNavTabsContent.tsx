@@ -1,10 +1,10 @@
 import * as React from 'react'
-import { NavLink } from 'react-router-dom'
 
 import { ProductRead } from 'productboard-common'
 
 import { useModalRoute } from '../../hooks/useModalRoute'
 import { IssueIcon, MembersIcon, MilestoneIcon, SettingsIcon, TreeIcon } from '../icons/EditorIcons'
+import { SignatureTabItem, SignatureTabs } from '../tabs/SignatureTabs'
 
 export interface ProductNavTabsContentProps {
     productId: string
@@ -21,75 +21,94 @@ export const ProductNavTabsContent: React.FC<ProductNavTabsContentProps> = ({
 }) => {
     const { modalLink } = useModalRoute()
 
+    const navItems = React.useMemo<SignatureTabItem[]>(() => {
+        if (!productId) {
+            return []
+        }
+
+        const items: SignatureTabItem[] = []
+        if (product && productId !== 'new') {
+            items.push(
+                {
+                    id: 'versions',
+                    label: 'Versions',
+                    icon: <TreeIcon size={16} className='product-nav-tab-icon'/>,
+                    badge: product.versionCount,
+                    badgeClassName: 'product-nav-tab-count',
+                    to: `/products/${productId}/versions`,
+                    isNavActive: (match, loc) => Boolean(match) || loc.pathname === `/products/${productId}`
+                },
+                {
+                    id: 'issues',
+                    label: 'Issues',
+                    icon: <IssueIcon size={16} className='product-nav-tab-icon'/>,
+                    badge: product.openIssueCount,
+                    badgeClassName: 'product-nav-tab-count',
+                    to: `/products/${productId}/issues`
+                },
+                {
+                    id: 'milestones',
+                    label: 'Milestones',
+                    icon: <MilestoneIcon size={16} className='product-nav-tab-icon'/>,
+                    badge: product.openMilestoneCount,
+                    badgeClassName: 'product-nav-tab-count',
+                    to: `/products/${productId}/milestones`
+                },
+                {
+                    id: 'members',
+                    label: 'Members',
+                    icon: <MembersIcon size={16} className='product-nav-tab-icon'/>,
+                    badge: product.memberCount,
+                    badgeClassName: 'product-nav-tab-count',
+                    to: `/products/${productId}/members`
+                }
+            )
+        }
+
+        if (productId === 'new') {
+            items.push({
+                id: 'settings',
+                label: 'Settings',
+                icon: <SettingsIcon size={16} className='product-nav-tab-icon'/>,
+                active: true
+            })
+        } else {
+            items.push({
+                id: 'settings',
+                label: 'Settings',
+                icon: <SettingsIcon size={16} className='product-nav-tab-icon'/>,
+                to: modalLink(`/products/${productId}/settings`),
+                isNavActive: (_, loc) => (pathname || loc.pathname) === `/products/${productId}/settings`
+            })
+        }
+
+        return items
+    }, [productId, product, pathname, modalLink])
+
     if (!productId) {
         return null
     }
 
     return (
         <nav className='product-nav-tabs' aria-label='Product navigation'>
-            <div className='product-nav-tabs-inner'>
-                {product && productId !== 'new' && (
-                    <>
-                        <NavLink
-                            to={`/products/${productId}/versions`}
-                            onClick={onNavigate}
-                            className='product-nav-tab'
-                            activeClassName='active'
-                            isActive={(match, loc) => Boolean(match) || loc.pathname === `/products/${productId}`}
-                        >
-                            <TreeIcon size={16} className='product-nav-tab-icon'/>
-                            <span className='product-nav-tab-label'>Versions</span>
-                            <span className='product-nav-tab-count'>{product.versionCount}</span>
-                        </NavLink>
-                        <NavLink
-                            to={`/products/${productId}/issues`}
-                            onClick={onNavigate}
-                            className='product-nav-tab'
-                            activeClassName='active'
-                        >
-                            <IssueIcon size={16} className='product-nav-tab-icon'/>
-                            <span className='product-nav-tab-label'>Issues</span>
-                            <span className='product-nav-tab-count'>{product.openIssueCount}</span>
-                        </NavLink>
-                        <NavLink
-                            to={`/products/${productId}/milestones`}
-                            onClick={onNavigate}
-                            className='product-nav-tab'
-                            activeClassName='active'
-                        >
-                            <MilestoneIcon size={16} className='product-nav-tab-icon'/>
-                            <span className='product-nav-tab-label'>Milestones</span>
-                            <span className='product-nav-tab-count'>{product.openMilestoneCount}</span>
-                        </NavLink>
-                        <NavLink
-                            to={`/products/${productId}/members`}
-                            onClick={onNavigate}
-                            className='product-nav-tab'
-                            activeClassName='active'
-                        >
-                            <MembersIcon size={16} className='product-nav-tab-icon'/>
-                            <span className='product-nav-tab-label'>Members</span>
-                            <span className='product-nav-tab-count'>{product.memberCount}</span>
-                        </NavLink>
-                    </>
-                )}
-                {productId === 'new' ? (
-                    <span className='product-nav-tab active' aria-current='page'>
-                        <SettingsIcon size={16} className='product-nav-tab-icon'/>
-                        <span className='product-nav-tab-label'>Settings</span>
-                    </span>
-                ) : (
-                    <NavLink
-                        to={modalLink(`/products/${productId}/settings`)}
-                        className='product-nav-tab'
-                        activeClassName='active'
-                        isActive={(_, loc) => (pathname || loc.pathname) === `/products/${productId}/settings`}
-                    >
-                        <SettingsIcon size={16} className='product-nav-tab-icon'/>
-                        <span className='product-nav-tab-label'>Settings</span>
-                    </NavLink>
-                )}
-            </div>
+            <SignatureTabs
+                idPrefix='product-nav'
+                mode='nav'
+                variant='underline'
+                tone='accent-header'
+                containerAs='div'
+                overflow='scroll'
+                ariaLabel='Product sections'
+                items={navItems}
+                className='product-nav-tabs-inner'
+                tabClassName='product-nav-tab'
+                activeTabClassName='active'
+                onLinkClick={(event, item) => {
+                    if (item.id !== 'settings') {
+                        onNavigate?.(event as React.MouseEvent<HTMLAnchorElement>)
+                    }
+                }}
+            />
         </nav>
     )
 }

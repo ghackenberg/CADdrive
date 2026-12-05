@@ -44,7 +44,7 @@ main.view.product-version-variant .variant-guard-card h2 {
 
 main.view.product-version-variant .variant-guard-card p {
     margin: 0;
-    color: #4b5563;
+    color: var(--ink-secondary);
     font-size: var(--font-size-md);
     line-height: 1.45;
 }
@@ -63,8 +63,8 @@ main.view.product-version-variant > div.variantData {
     min-width: 0;
     min-height: 0;
     padding: 0;
-    background: #ffffff;
-    border-right: 1px solid #d7dce2;
+    background: var(--surface-card);
+    border-right: 1px solid var(--border-default);
     overflow: hidden;
 }
 
@@ -137,8 +137,8 @@ main.view.product-version-variant .variant-toolbar {
     justify-content: space-between;
     gap: var(--space-sm);
     padding: var(--space-sm) var(--space-lg);
-    background: rgba(255, 255, 255, 0.98);
-    border-bottom: 1px solid #d7dce2;
+    background: var(--surface-card);
+    border-bottom: 1px solid var(--border-default);
 }
 
 main.view.product-version-variant .variant-toolbar-group,
@@ -153,42 +153,19 @@ main.view.product-version-variant .variant-toolbar-actions {
 main.view.product-version-variant .variant-version-pill {
     padding: var(--space-sm) var(--space-sm);
     border-radius: var(--radius-pill);
-    background: #eef2ff;
-    color: #3730a3;
+    background: var(--accent-info-bg);
+    color: var(--accent-info-ink);
     font-size: var(--font-size-sm);
     font-weight: 700;
     white-space: nowrap;
 }
 
 main.view.product-version-variant .variant-mode-switch {
-    display: inline-flex;
-    flex-wrap: wrap;
     max-width: 100%;
-    box-sizing: border-box;
-    align-items: center;
-    border: 1px solid #d1d5db;
-    border-radius: var(--radius-sm);
-    background: #f3f4f6;
-    padding: var(--space-sm);
-    gap: var(--space-sm);
 }
 
 main.view.product-version-variant .variant-mode-btn {
-    border: 0;
-    background: transparent;
-    color: #4b5563;
-    font-size: var(--font-size-sm);
-    font-weight: 600;
-    padding: var(--space-sm) var(--space-lg);
-    border-radius: var(--radius-sm);
-    cursor: pointer;
     white-space: nowrap;
-}
-
-main.view.product-version-variant .variant-mode-btn.active {
-    background: #ffffff;
-    color: #1d4ed8;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
 }
 
 /* Scroll body */
@@ -704,7 +681,6 @@ main.view.product-version-variant .variant-hud-badge {
     }
 
     main.view.product-version-variant .editor-icon-btn,
-    main.view.product-version-variant .variant-mode-btn,
     main.view.product-version-variant .variant-preset-pill,
     main.view.product-version-variant .variant-option-item,
     main.view.product-version-variant .variant-bom-toggle,
@@ -721,12 +697,6 @@ main.view.product-version-variant .variant-hud-badge {
 
     main.view.product-version-variant .variant-mode-switch {
         width: 100%;
-    }
-
-    main.view.product-version-variant .variant-mode-btn {
-        flex: 1 1 auto;
-        padding: var(--space-sm) var(--space-sm);
-        text-align: center;
     }
 
     main.view.product-version-variant .variant-option-parts {
@@ -764,14 +734,6 @@ main.view.product-version-variant .variant-hud-badge {
         width: 100%;
     }
 
-    main.view.product-version-variant .variant-mode-btn {
-        flex: 1 1 auto;
-        padding: var(--space-sm) var(--space-sm);
-        font-size: var(--font-size-xs);
-        text-align: center;
-    }
-
-    main.view.product-version-variant .variant-mode-btn,
     main.view.product-version-variant .variant-preset-pill,
     main.view.product-version-variant .variant-option-item,
     main.view.product-version-variant .variant-autofix-btn {

@@ -1103,10 +1103,12 @@ test('VersionTree uniform preview CSS & modular toolbar/stage CSS: enforces fixe
     assert.ok(/div\.widget\.live_model_stage\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;/s.test(liveModelStageCss))
     assert.ok(/div\.widget\.live_model_stage\s*>\s*div\.live-model-stage-canvas\s*\{[^}]*flex:\s*1 1 auto;[^}]*overflow:\s*hidden;/s.test(liveModelStageCss))
 
-    assert.ok(/div\.widget\.file_view_3d\.graph-controlled\.graph-closed\s*>\s*div\.widget\.model_graph\s*\{[^}]*display:\s*none;/s.test(fileViewCss))
-    assert.ok(/div\.widget\.file_view_3d\.graph-controlled\.graph-open\s*>\s*div\.widget\.model_graph\s*\{[^}]*z-index:\s*2;/s.test(fileViewCss))
+    assert.ok(/div\.widget\.file_view_3d\.graph-controlled\.graph-closed\s*>\s*aside\.file-view-graph-sidebar\s*\{[^}]*display:\s*none;/s.test(fileViewCss))
+    assert.ok(/div\.widget\.file_view_3d\.graph-controlled\.graph-open\s*>\s*aside\.file-view-graph-sidebar\s*\{[^}]*z-index:\s*2;/s.test(fileViewCss))
+    assert.ok(/min-width:\s*100\.0625em[^@]*div\.widget\.file_view_3d\.graph-controlled\.graph-open\s*>\s*aside\.file-view-graph-sidebar\s*\{[^}]*background-color:\s*var\(--surface-card\);[^}]*box-shadow:\s*none;/s.test(fileViewCss))
     assert.ok(/min-width:\s*100\.0625em[^@]*div\.widget\.file_view_3d\.graph-controlled\.graph-open\s*>\s*div\.widget\.model_view_3d\s*\{[^}]*right:\s*20em;/s.test(fileViewCss))
     assert.ok(/min-width:\s*100\.0625em[^@]*div\.widget\.file_view_3d\.graph-controlled\.graph-open\s*>\s*div\.progress_bar\s*\{[^}]*right:\s*calc\(20em \+ var\(--space-lg\)\);/s.test(fileViewCss))
+    assert.ok(/max-width:\s*1023px[^@]*div\.widget\.file_view_3d\s*>\s*button\.file-view-graph-toggle\s*\{[^}]*min-width:\s*44px;\s*min-height:\s*44px;/s.test(fileViewCss))
 
     // Uniform fixed compact square preview box across all 4 breakpoints + object-fit: contain
     assert.ok(/div\.widget\.version_tree\s*>\s*div\.version\s*>\s*div\.model\s*\{[^}]*width:\s*7\.5rem;\s*height:\s*7\.5rem;\s*min-width:\s*7\.5rem;\s*min-height:\s*7\.5rem;\s*max-width:\s*7\.5rem;\s*max-height:\s*7\.5rem;/s.test(treeCss))
@@ -1207,4 +1209,11 @@ test('ProductVersion source contracts: disables Model Tree in ProductVersion, re
     assert.ok(productView3DSrc.includes('hideGraph?: boolean'))
     assert.ok(productView3DSrc.includes('hideGraph={props.hideGraph}'))
     assert.ok(productView3DSrc.includes('onGraphOpenChange={props.hideGraph ? undefined : handleGraphOpenChange}'))
+
+    const fileView3DSrc = readScript('components', 'widgets', 'FileView3D.tsx')
+    assert.ok(fileView3DSrc.includes('<SignatureSidebar'))
+    assert.ok(fileView3DSrc.includes("className='file-view-graph-sidebar'"))
+    assert.ok(fileView3DSrc.includes("className='file-view-graph-toggle'"))
+    assert.ok(fileView3DSrc.includes('aria-expanded={effectiveGraphOpen}'))
+    assert.equal(fileView3DSrc.includes('<a onClick={handleToggleGraph}>'), false)
 })

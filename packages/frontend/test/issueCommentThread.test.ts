@@ -608,10 +608,9 @@ test('IssueThreadWorkspace SSR: date pills, collapsed/expanded composer, reply b
     assert.ok(nonMemberHtml.includes('Project member role required to comment.'))
 })
 
-test('ProductIssueComment, ProductMilestoneIssueComment & IssueThread.css satisfy view and styling contracts', () => {
+test('ProductIssueComment & IssueThread.css satisfy view and styling contracts', () => {
     for (const viewFile of [
-        'ProductIssueComment.tsx',
-        'ProductMilestoneIssueComment.tsx'
+        'ProductIssueComment.tsx'
     ]) {
         const src = resolveFrontendFile('src', 'scripts', 'components', 'views', viewFile)
         assert.ok(src.includes("label='Issue toolbar'"), `${viewFile} keeps Issue toolbar`)

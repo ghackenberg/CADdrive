@@ -536,48 +536,34 @@ test('computeColumnPopoverPosition clamps to viewport edges and flips above anch
     assert.deepEqual(shortViewport, { left: 48, top: 32 })
 })
 
-test('Issue views remove Open/Closed header buttons, wire Status column, and enforce responsive laptop-fit table contracts', () => {
+test('Issue view removes Open/Closed header buttons, wires Status column, grouped planning & laptop-fit table contracts', () => {
     const root = resolveFrontendRoot()
     const productIssueSrc = fs.readFileSync(
         path.join(root, 'src', 'scripts', 'components', 'views', 'ProductIssue.tsx'),
         'utf8'
     )
-    const milestoneIssueSrc = fs.readFileSync(
-        path.join(root, 'src', 'scripts', 'components', 'views', 'ProductMilestoneIssue.tsx'),
-        'utf8'
-    )
-    const milestoneSrc = fs.readFileSync(
-        path.join(root, 'src', 'scripts', 'components', 'views', 'ProductMilestone.tsx'),
-        'utf8'
-    )
 
-    for (const [name, src] of [
-        ['ProductIssue.tsx', productIssueSrc],
-        ['ProductMilestoneIssue.tsx', milestoneIssueSrc]
-    ] as const) {
-        assert.equal(src.includes('?state=open'), false, `${name} should not contain ?state=open NavLink`)
-        assert.equal(src.includes('?state=closed'), false, `${name} should not contain ?state=closed NavLink`)
-        assert.equal(src.includes('issues.filter(issue => issue.state == state)'), false, `${name} should pass all issues to Table`)
-        assert.ok(src.includes("id: 'status'"), `${name} should define Status column`)
-        assert.ok(src.includes('filterOptions: buildIssueStatusFilterOptions'), `${name} should wire buildIssueStatusFilterOptions`)
-        assert.ok(src.includes('useIssueStateFilter('), `${name} should wire useIssueStateFilter`)
-        assert.ok(src.includes('items={issues}'), `${name} should pass unfiltered issues to Table`)
-        assert.ok(src.includes("className='table-assignees-list'"), `${name} should wrap assignees cleanly`)
-        assert.equal(src.includes("class: 'left nowrap assignees'"), false, `${name} should allow assignees to wrap`)
-    }
+    assert.equal(productIssueSrc.includes('?state=open'), false, 'ProductIssue.tsx should not contain ?state=open NavLink')
+    assert.equal(productIssueSrc.includes('?state=closed'), false, 'ProductIssue.tsx should not contain ?state=closed NavLink')
+    assert.equal(productIssueSrc.includes('issues.filter(issue => issue.state == state)'), false, 'ProductIssue.tsx should pass scoped issues to Table')
+    assert.ok(productIssueSrc.includes("id: 'status'"), 'ProductIssue.tsx should define Status column')
+    assert.ok(productIssueSrc.includes('filterOptions: buildIssueStatusFilterOptions'), 'ProductIssue.tsx should wire buildIssueStatusFilterOptions')
+    assert.ok(productIssueSrc.includes('useIssueStateFilter('), 'ProductIssue.tsx should wire useIssueStateFilter')
+    assert.ok(productIssueSrc.includes('items={scopedIssues}'), 'ProductIssue.tsx should pass scopedIssues to Table')
+    assert.ok(productIssueSrc.includes('groups={tableGroups}'), 'ProductIssue.tsx should pass groups to Table')
+    assert.ok(productIssueSrc.includes("className='table-assignees-list'"), 'ProductIssue.tsx should wrap assignees cleanly')
+    assert.equal(productIssueSrc.includes("class: 'left nowrap assignees'"), false, 'ProductIssue.tsx should allow assignees to wrap')
 
-    assert.ok(productIssueSrc.includes('<IssuesOverviewChart'))
+    assert.ok(productIssueSrc.includes('<PlanningOverviewStage'))
     assert.ok(productIssueSrc.includes("text: 'Chart view'"))
-    assert.ok(milestoneSrc.includes('title={formatDateHourMinute('))
-    assert.ok(milestoneSrc.includes('formatDate(new Date(milestone.start))'))
-    assert.ok(milestoneSrc.includes('formatDate(new Date(milestone.end))'))
+    assert.ok(productIssueSrc.includes('formatDateHourMinute(new Date(selectedMilestone.start))'))
+    assert.ok(productIssueSrc.includes('formatDate(new Date(milestone.start))'))
+    assert.ok(productIssueSrc.includes('formatDate(new Date(milestone.end))'))
 
     const cssPaths: string[][] = [
         ['styles', 'elements', 'table.css'],
         ['styles', 'views', 'ProductIssue.css'],
-        ['styles', 'views', 'ProductMilestoneIssue.css'],
         ['styles', 'views', 'ProductMember.css'],
-        ['styles', 'views', 'ProductMilestone.css'],
         ['styles', 'views', 'User.css']
     ]
     for (const segments of cssPaths) {
@@ -612,7 +598,5 @@ test('Issue views remove Open/Closed header buttons, wire Status column, and enf
     assert.ok(badgeCss.includes('text-overflow: ellipsis;'))
 
     const productIssueCss = fs.readFileSync(path.join(root, 'src', 'styles', 'views', 'ProductIssue.css'), 'utf8')
-    const milestoneIssueCss = fs.readFileSync(path.join(root, 'src', 'styles', 'views', 'ProductMilestoneIssue.css'), 'utf8')
     assert.ok(productIssueCss.includes('td.assignees .user-avatar'))
-    assert.ok(milestoneIssueCss.includes('td.assignees .user-avatar'))
 })

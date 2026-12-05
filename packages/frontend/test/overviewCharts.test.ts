@@ -554,6 +554,23 @@ test('MilestoneRoadmapChart SSR: renders roadmap bars, Today guide, KPIs, toolba
     assert.ok(html.includes('class="overview-status-pill status-overdue">Overdue</span>'))
     assert.ok(html.includes('Issues per Milestone'))
 
+    const backlogHtml = renderWithRouter(
+        React.createElement(MilestoneRoadmapChart, {
+            milestones: [msActive],
+            issues: [
+                makeIssue({ issueId: 'i1', milestoneId: 'ms-1', state: 'closed' }),
+                makeIssue({ issueId: 'i-backlog', milestoneId: undefined, state: 'open' })
+            ],
+            selectedScope: 'ms-1',
+            now: BASE_NOW,
+            onOpenBurndown: () => undefined
+        })
+    )
+    assert.ok(backlogHtml.includes('roadmap-row is-backlog'))
+    assert.ok(backlogHtml.includes('Backlog (Unscheduled)'))
+    assert.ok(backlogHtml.includes('class="roadmap-selection-bar"'))
+    assert.ok(backlogHtml.includes('>Open Burndown<'))
+
     const emptyHtml = renderWithRouter(
         React.createElement(MilestoneRoadmapChart, { milestones: [], issues: [], now: BASE_NOW })
     )
@@ -666,19 +683,13 @@ test('MembersCircleChart SSR: renders SVG team circle with clipped avatars, scal
 })
 
 test('STEER amend 1+2 wiring: overview views show charts while issue detail sidebars keep ProductView3D', () => {
-    const milestoneView = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductMilestone.tsx')
     const issueView = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductIssue.tsx')
     const memberView = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductMember.tsx')
     const issueCommentView = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductIssueComment.tsx')
-    const msIssueCommentView = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductMilestoneIssueComment.tsx')
     const rootCss = resolveFrontendSrcFile('styles', 'root.css')
     const overviewCss = resolveFrontendSrcFile('styles', 'widgets', 'OverviewCharts.css')
 
-    assert.ok(milestoneView.includes('<MilestoneRoadmapChart'))
-    assert.equal(milestoneView.includes('ProductView3D'), false)
-    assert.ok(milestoneView.includes("text: 'Chart view'"))
-
-    assert.ok(issueView.includes('<IssuesOverviewChart'))
+    assert.ok(issueView.includes('<PlanningOverviewStage'))
     assert.equal(issueView.includes('ProductView3D'), false)
     assert.ok(issueView.includes("text: 'Chart view'"))
 
@@ -689,8 +700,6 @@ test('STEER amend 1+2 wiring: overview views show charts while issue detail side
     // STEER amend 2: Issue detail views MUST keep 3D model sidebar!
     assert.ok(issueCommentView.includes('<ProductView3D'))
     assert.ok(issueCommentView.includes("text: 'Model view'"))
-    assert.ok(msIssueCommentView.includes('<ProductView3D'))
-    assert.ok(msIssueCommentView.includes("text: 'Model view'"))
 
     assert.ok(rootCss.includes('@import url(./widgets/OverviewCharts.css);'))
     assert.ok(overviewCss.includes('svg.members-circle-svg'))

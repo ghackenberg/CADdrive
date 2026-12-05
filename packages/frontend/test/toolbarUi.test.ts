@@ -531,11 +531,8 @@ test('Overview top toolbars: ProductView, ProductVersionPane, CSS sticky/badge r
 
     const overviewViews = [
         { file: 'ProductIssue.tsx', label: 'Issues toolbar', keepHeader: false },
-        { file: 'ProductMilestone.tsx', label: 'Milestones toolbar', keepHeader: false },
         { file: 'ProductMember.tsx', label: 'Members toolbar', keepHeader: false },
-        { file: 'ProductMilestoneIssue.tsx', label: 'Milestone issues toolbar', keepHeader: true },
-        { file: 'ProductIssueComment.tsx', label: 'Issue toolbar', keepHeader: true },
-        { file: 'ProductMilestoneIssueComment.tsx', label: 'Issue toolbar', keepHeader: true }
+        { file: 'ProductIssueComment.tsx', label: 'Issue toolbar', keepHeader: true }
     ]
     for (const view of overviewViews) {
         const src = resolveFrontendSrcFile('scripts', 'components', 'views', view.file)

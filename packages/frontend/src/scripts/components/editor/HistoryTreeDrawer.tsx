@@ -11,7 +11,7 @@ import { SimulationListItem } from '../../hooks/useModelSimulations'
 import { EditorOperationIcon, HistoryIcon, TreeIcon } from '../icons/EditorIcons'
 import { SignatureSidebar, SignatureSidebarEmpty, SignatureSidebarTab } from '../layout/SignatureSidebar'
 import { SignatureTabPanel } from '../tabs/SignatureTabs'
-import { ModelGraph } from '../widgets/ModelGraph'
+import { ModelGraph, ModelGraphGroupTarget } from '../widgets/ModelGraph'
 import { UserPictureWidget } from '../widgets/UserPicture'
 
 export interface EditorDrawerTab {
@@ -46,6 +46,16 @@ export interface HistoryTreeDrawerProps {
     simulations?: SimulationListItem[]
     currentVersionId?: string
     onSelectSimulation?: (item: SimulationListItem) => void
+    isDrawerExpanded?: boolean
+    readOnly?: boolean
+    showDesignRules?: boolean
+    onShowDesignRulesChange?: (show: boolean) => void
+    onReparentParts?: (partIds: string[], targetSubmodelName: string | null) => void
+    onMoveSelectionToGroup?: (targetSubmodelName: string | null) => void
+    partGroupTargets?: ModelGraphGroupTarget[]
+    focusedPartModuleId?: string | null
+    onRevealInVariants?: (targetId: string, tier?: 'feature' | 'part' | 'configuration') => void
+    onInspectUvrFeature?: (featureId: string) => void
 }
 
 function normalizeVersionId(versionId: string | null | undefined): string | null {
@@ -146,7 +156,17 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
     onDismissBranch,
     simulations,
     currentVersionId,
-    onSelectSimulation
+    onSelectSimulation,
+    isDrawerExpanded = false,
+    readOnly = false,
+    showDesignRules,
+    onShowDesignRulesChange,
+    onReparentParts,
+    onMoveSelectionToGroup,
+    partGroupTargets,
+    focusedPartModuleId,
+    onRevealInVariants,
+    onInspectUvrFeature
 }) => {
     const visibleOperations = React.useMemo(() => {
         const result: { operation: AbstractOperation; index: number }[] = []
@@ -200,7 +220,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
             open={isOpen || embeddedInSheet}
             keepMounted={docked}
             ariaLabel='Steps and parts'
-            className={`editor-drawer editor-history-drawer ${embeddedInSheet ? 'embedded' : ''} ${docked ? 'docked' : ''}`.trim()}
+            className={`editor-drawer editor-history-drawer ${embeddedInSheet ? 'embedded' : ''} ${docked ? 'docked' : ''} ${isDrawerExpanded ? 'is-expanded' : ''}`.trim()}
             tabs={embeddedInSheet ? undefined : drawerTabs}
             activeTab={resolvedTab}
             onTabChange={onTabChange}
@@ -228,6 +248,15 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                                 model={graphModel}
                                 selected={selectedGraphPaths}
                                 click={onSelectGraphObject}
+                                readOnly={readOnly}
+                                showDesignRules={showDesignRules}
+                                onShowDesignRulesChange={onShowDesignRulesChange}
+                                onReparentParts={onReparentParts}
+                                onMoveSelectionToGroup={onMoveSelectionToGroup}
+                                partGroupTargets={partGroupTargets}
+                                focusedPartModuleId={focusedPartModuleId}
+                                onRevealInVariants={onRevealInVariants}
+                                onInspectUvrFeature={onInspectUvrFeature}
                             />
                         ) : (
                             <SignatureSidebarEmpty className='editor-empty-state' title='No bricks in this model yet'/>

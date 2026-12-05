@@ -487,6 +487,15 @@ main.view.product-version-editor .editor-history-drawer {
     width: clamp(27.5rem, 30.5vw, 31.5rem);
 }
 
+main.view.product-version-editor .editor-history-drawer.is-expanded:not(.docked):not(.embedded) {
+    width: clamp(32rem, 42vw, 44rem);
+}
+
+main.view.product-version-editor aside.border-layout-sidebar:has(.editor-history-drawer.is-expanded) {
+    flex-basis: clamp(28rem, 38vw, 42rem);
+    width: clamp(28rem, 38vw, 42rem);
+}
+
 main.view.product-version-editor .editor-palette-drawer {
     right: var(--space-lg);
 }

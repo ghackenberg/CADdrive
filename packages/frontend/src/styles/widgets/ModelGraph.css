@@ -1,69 +1,295 @@
 div.widget.model_graph {
     padding: var(--space-lg);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
 }
+
+div.widget.model_graph .model-graph-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    padding-bottom: var(--space-sm);
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+div.widget.model_graph .model-graph-rules-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--space-sm) - 2px);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    color: var(--ink-secondary);
+    cursor: pointer;
+}
+
+div.widget.model_graph .model-graph-selection-move-select {
+    min-width: 0;
+    max-width: 100%;
+    padding: calc(var(--space-sm) - 2px) var(--space-sm);
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-sm);
+    background: var(--surface-card);
+    color: var(--ink-primary);
+    font-family: inherit;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+}
+
 div.widget.model_graph ul {
     list-style: none;
-    
     margin: 0;
     margin-left: calc(var(--space-sm) - 0.5px);
-    
     padding: 0;
-    
     white-space: nowrap;
 }
+
 div.widget.model_graph li {
     padding-left: calc(var(--space-lg) - 0.5px);
-    
-    border-left: 1px dashed black;
+    border-left: 1px dashed var(--border-control);
 }
+
 div.widget.model_graph li:last-child {
     border-left: 0;
 }
+
 div.widget.model_graph li::before {
     content: "";
-    
     display: block;
-    
     float: left;
-    
     width: calc(0.75em - 0.5px);
     height: calc(0.75em - 0.5px);
-    
     margin-left: calc(-1 * var(--space-lg) + 0.5px);
     margin-right: var(--space-sm);
-    
-    border-bottom: 1px dashed black;
+    border-bottom: 1px dashed var(--border-control);
 }
-div.widget.model_graph li:last-child::before {
-    border-left: 1px dashed black;
-}
-div.widget.model_graph a {
-    color: gray;
-}
-div.widget.model_graph a.selected {
-    color: lightgray;
 
+div.widget.model_graph li:last-child::before {
+    border-left: 1px dashed var(--border-control);
+}
+
+div.widget.model_graph .model-graph-node {
+    display: flex;
+    flex-direction: column;
+}
+
+div.widget.model_graph .model-graph-row {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: calc(var(--space-sm) - 2px);
+    padding: calc(var(--space-sm) - 2px) var(--space-sm);
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+div.widget.model_graph .model-graph-row:hover {
+    background: var(--surface-hover);
+}
+
+div.widget.model_graph .model-graph-row.is-focused-module {
+    background: var(--accent-info-bg);
+    border-color: var(--accent-info-border);
+}
+
+div.widget.model_graph .model-graph-row.is-drop-target {
+    background: var(--accent-primary-tint);
+    border-color: var(--accent-primary);
+}
+
+div.widget.model_graph .model-graph-toggle-btn,
+div.widget.model_graph .model-graph-toggle-spacer {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    flex: 0 0 auto;
+}
+
+div.widget.model_graph .model-graph-toggle-btn {
+    appearance: none;
+    -webkit-appearance: none;
+    padding: 0;
+    margin: 0;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--ink-muted);
+    cursor: pointer;
+}
+
+div.widget.model_graph .model-graph-toggle-btn:hover {
+    background: var(--surface-card);
+    border-color: var(--border-control);
+    color: var(--ink-strong);
+}
+
+div.widget.model_graph .model-graph-toggle-btn > svg.editor-icon {
+    width: 0.85rem;
+    height: 0.85rem;
+}
+
+div.widget.model_graph a {
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--space-sm) - 2px);
+    color: var(--ink-secondary);
+}
+
+div.widget.model_graph a.selected {
+    color: var(--ink-strong);
     font-weight: bold;
 }
+
 div.widget.model_graph a.marked {
     color: var(--green);
-    
     font-weight: bold;
 }
+
 div.widget.model_graph a.marked.selected {
     color: var(--green-alpha-50);
 }
+
 div.widget.model_graph a.highlighted {
     color: var(--red);
-    
     font-weight: bold;
 }
+
 div.widget.model_graph a.highlighted.selected {
     color: var(--red-alpha-50);
 }
+
 div.widget.model_graph a.marked.highlighted {
     color: var(--blue);
 }
+
 div.widget.model_graph a.marked.highlighted.selected {
     color: var(--blue-alpha-50);
+}
+
+div.widget.model_graph a.focused {
+    color: var(--accent-info-ink);
+    font-weight: 700;
+}
+
+div.widget.model_graph .model-graph-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 calc(var(--space-sm) - 2px);
+    border-radius: var(--radius-pill);
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+    line-height: 1.35;
+    flex: 0 0 auto;
+    border: 1px solid var(--border-subtle);
+    background: var(--surface-subtle);
+    color: var(--ink-label);
+}
+
+div.widget.model_graph .model-graph-badge.tier-choice {
+    background: var(--accent-info-bg);
+    border-color: var(--accent-info-border);
+    color: var(--accent-info-ink);
+}
+
+div.widget.model_graph .model-graph-badge.tier-group {
+    background: var(--accent-primary-tint);
+    border-color: var(--accent-primary);
+    color: var(--accent-primary-hover);
+}
+
+div.widget.model_graph .model-graph-badge.tier-design {
+    background: var(--surface-hover);
+    border-color: var(--border-control);
+    color: var(--ink-strong);
+}
+
+div.widget.model_graph .model-graph-badge.tier-rule {
+    background: var(--accent-warning-bg);
+    border-color: var(--accent-warning-border);
+    color: var(--accent-warning-ink);
+}
+
+div.widget.model_graph .model-graph-badge.tier-unassigned {
+    background: var(--accent-warning-bg);
+    border-color: var(--accent-warning-border);
+    color: var(--accent-warning-ink);
+}
+
+div.widget.model_graph .model-graph-count {
+    font-size: var(--font-size-xs);
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+    flex: 0 0 auto;
+}
+
+div.widget.model_graph .model-graph-inline-btn {
+    appearance: none;
+    -webkit-appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--space-sm) - 2px);
+    padding: 0 calc(var(--space-sm) - 2px);
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-sm);
+    background: var(--surface-card);
+    color: var(--ink-label);
+    font-family: inherit;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    cursor: pointer;
+    flex: 0 0 auto;
+}
+
+div.widget.model_graph .model-graph-inline-btn:hover,
+div.widget.model_graph .model-graph-inline-btn.active {
+    background: var(--accent-info-bg);
+    border-color: var(--accent-info-border);
+    color: var(--accent-info-ink);
+}
+
+div.widget.model_graph .model-graph-inline-btn > svg.editor-icon {
+    width: 0.75rem;
+    height: 0.75rem;
+}
+
+div.widget.model_graph .model-graph-move-menu {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: calc(var(--space-sm) - 2px);
+    margin: calc(var(--space-sm) - 2px) 0 var(--space-sm) var(--space-lg);
+    padding: calc(var(--space-sm) - 2px) var(--space-sm);
+    border: 1px solid var(--accent-info-border);
+    border-radius: var(--radius-sm);
+    background: var(--surface-subtle);
+}
+
+div.widget.model_graph .model-graph-move-option,
+div.widget.model_graph .model-graph-move-cancel {
+    appearance: none;
+    -webkit-appearance: none;
+    padding: calc(var(--space-sm) - 2px) var(--space-sm);
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-sm);
+    background: var(--surface-card);
+    color: var(--ink-primary);
+    font-family: inherit;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+div.widget.model_graph .model-graph-move-option:hover {
+    background: var(--accent-primary-tint);
+    border-color: var(--accent-primary);
+    color: var(--accent-primary-hover);
+}
+
+div.widget.model_graph .model-graph-move-cancel {
+    color: var(--ink-muted);
 }

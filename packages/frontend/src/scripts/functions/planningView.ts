@@ -307,20 +307,6 @@ export function applyOptimisticIssueMilestones(
     ))
 }
 
-export function buildIssueDropFeedbackLabel(
-    issue: IssueRead,
-    targetGroupId: string,
-    milestones: readonly MilestoneRead[]
-): string {
-    if (targetGroupId === UNSCHEDULED_GROUP_ID) {
-        return `Move #${issue.number} to Backlog (Unscheduled)`
-    }
-    const targetMilestone = milestones.find(milestone => !milestone.deleted && milestone.milestoneId === targetGroupId)
-    return targetMilestone
-        ? `Move #${issue.number} to ${targetMilestone.label}`
-        : `Move #${issue.number} here`
-}
-
 export function buildIssueMilestoneUpdatePayload(
     issue: IssueRead,
     targetMilestoneId: string | null

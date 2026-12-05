@@ -48,7 +48,6 @@ export interface TableGroupDragOptions<T> {
     enabled?: boolean
     canDragItem?: (item: T, sourceGroupId: string) => boolean
     canDropOnGroup?: (item: T, sourceGroupId: string, targetGroupId: string) => boolean
-    getDropFeedbackLabel?: (item: T, sourceGroupId: string, targetGroupId: string) => string
     getRowClassName?: (item: T, groupId: string) => string | undefined
     onDropItem?: (item: T, sourceGroupId: string, targetGroupId: string) => void
 }
@@ -920,9 +919,6 @@ export const Table = <T,>(props: TableProps<T>) => {
                                 canDropOnTargetGroup(activeDragItem.item, activeDragItem.sourceGroupId, group.id)
                             )
                             const isDropTargetGroup = Boolean(isEligibleDropGroup && dragOverGroupId === group.id)
-                            const dropHintText = isDropTargetGroup && activeDragItem
-                                ? (groupDrag?.getDropFeedbackLabel?.(activeDragItem.item, activeDragItem.sourceGroupId, group.id) || 'Drop here to move')
-                                : undefined
                             return (
                                 <tbody
                                     key={group.id}
@@ -1012,11 +1008,6 @@ export const Table = <T,>(props: TableProps<T>) => {
                                                 </button>
                                                 {group.meta ? <div className='table-group-meta'>{group.meta}</div> : null}
                                                 {group.progress ? <div className='table-group-progress'>{group.progress}</div> : null}
-                                                {isDropTargetGroup && dropHintText ? (
-                                                    <span className='table-group-drop-hint' role='status'>
-                                                        {dropHintText}
-                                                    </span>
-                                                ) : null}
                                                 {group.actions ? <div className='table-group-actions'>{group.actions}</div> : null}
                                             </div>
                                         </th>

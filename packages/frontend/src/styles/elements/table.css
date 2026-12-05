@@ -554,19 +554,6 @@ table > tbody.table-group-tbody.is-drop-target > tr.table-group-empty-row > td.t
     border-top-color: var(--accent-info-border-strong);
 }
 
-.table-group-drop-hint {
-    display: inline-flex;
-    align-items: center;
-    padding: calc(var(--space-sm) - 2px) var(--space-sm);
-    border: 1px solid var(--accent-info-border-strong);
-    border-radius: var(--radius-pill);
-    background-color: var(--surface-card);
-    color: var(--accent-info-ink);
-    font-size: var(--font-size-xs);
-    font-weight: 700;
-    white-space: nowrap;
-}
-
 table > tbody > tr:hover > td {
     background-color: rgb(245,245,245);
 }

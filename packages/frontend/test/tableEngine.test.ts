@@ -669,6 +669,11 @@ test('Issue view removes Open/Closed header buttons, wires Status column, groupe
     assert.ok(productIssueSrc.includes('planning-move-feedback is-error'), 'ProductIssue.tsx should render move error banner on failure')
     assert.equal(productIssueSrc.includes('buildIssueMovedStatusMessage'), false, 'ProductIssue.tsx should not show a success toast after drag-and-drop')
     assert.equal(productIssueSrc.includes("tone: 'success'"), false, 'ProductIssue.tsx should not trigger a success feedback banner after drag-and-drop')
+    assert.equal(productIssueSrc.includes('buildIssueDropFeedbackLabel'), false, 'ProductIssue.tsx should not wire buildIssueDropFeedbackLabel')
+    assert.equal(productIssueSrc.includes('getDropFeedbackLabel'), false, 'ProductIssue.tsx should not pass getDropFeedbackLabel to Table')
+
+    const planningViewSrc = fs.readFileSync(path.join(root, 'src', 'scripts', 'functions', 'planningView.ts'), 'utf8')
+    assert.equal(planningViewSrc.includes('buildIssueDropFeedbackLabel'), false, 'planningView.ts should remove buildIssueDropFeedbackLabel')
 
     const tableSrc = fs.readFileSync(path.join(root, 'src', 'scripts', 'components', 'widgets', 'Table.tsx'), 'utf8')
     for (const token of [
@@ -678,18 +683,20 @@ test('Issue view removes Open/Closed header buttons, wires Status column, groupe
         'onDragOver',
         'onDragLeave',
         'onDrop',
-        'onDragEnd',
-        'table-group-drop-hint'
+        'onDragEnd'
     ]) {
         assert.ok(tableSrc.includes(token), `Table.tsx should include ${token}`)
     }
+    assert.equal(tableSrc.includes('table-group-drop-hint'), false, 'Table.tsx should not render a drop-hint badge in group target rows')
+    assert.equal(tableSrc.includes('getDropFeedbackLabel'), false, 'Table.tsx should remove getDropFeedbackLabel from TableGroupDragOptions')
+    assert.equal(tableSrc.includes('Drop here to move'), false, 'Table.tsx should not render fallback drop-hint text')
     for (const token of [
         '.is-draggable-row',
         '.is-dragging-row',
         '.is-drop-eligible',
-        '.is-drop-target',
-        '.table-group-drop-hint'
+        '.is-drop-target'
     ]) {
         assert.ok(tableCss.includes(token), `table.css should include ${token}`)
     }
+    assert.equal(tableCss.includes('.table-group-drop-hint'), false, 'table.css should remove .table-group-drop-hint')
 })

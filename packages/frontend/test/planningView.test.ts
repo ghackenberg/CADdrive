@@ -16,7 +16,6 @@ import { UserContext } from '../src/scripts/contexts/User'
 import { DAY_MS } from '../src/scripts/functions/overviewCharts'
 import {
     applyOptimisticIssueMilestones,
-    buildIssueDropFeedbackLabel,
     buildIssueMilestoneUpdatePayload,
     buildMilestoneIssueGroups,
     buildPlanningSearch,
@@ -840,10 +839,6 @@ test('ProductIssue DnD helpers enforce Firestore update roles, resolve milestone
         milestoneId: null
     })
 
-    // Drop labels
-    assert.equal(buildIssueDropFeedbackLabel(issueInMs1, 'ms-2', milestones), 'Move #14 to Sprint 2')
-    assert.equal(buildIssueDropFeedbackLabel(issueInMs1, UNSCHEDULED_GROUP_ID, milestones), 'Move #14 to Backlog (Unscheduled)')
-
     // Optimistic milestone override updates milestone & backlog sections immediately
     const allIssues = [issueInMs1, issueInBacklog]
     const optimisticToBacklog = applyOptimisticIssueMilestones(allIssues, { 'i-1': null })
@@ -894,6 +889,7 @@ test('Table groupDrag renders draggable attributes when enabled and respects can
     assert.ok(enabledHtml.includes('class="is-draggable-row" draggable="true" data-row-key="i-1"'))
     assert.ok(enabledHtml.includes('class="is-saving-row" data-row-key="i-2"'))
     assert.equal(enabledHtml.includes('data-row-key="i-2" draggable="true"'), false)
+    assert.equal(enabledHtml.includes('table-group-drop-hint'), false)
 
     const disabledHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(Table<IssueRead>, {
@@ -997,6 +993,7 @@ test('ProductIssueView SSR wires drag handles & draggable rows for engineers/man
         assert.ok(handleIdx >= 0 && avatarIdx > handleIdx, 'Drag handle should appear before author avatar')
         assert.ok(engineerHtml.includes('Housing mount'))
         assert.ok(engineerHtml.includes('Unscheduled idea'))
+        assert.equal(engineerHtml.includes('table-group-drop-hint'), false)
 
         const customerHtml = renderIssueView(customerUser)
         assert.equal(customerHtml.includes('draggable="true"'), false)

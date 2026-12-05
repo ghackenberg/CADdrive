@@ -12,7 +12,6 @@ import { collectParts } from '../../functions/markdown'
 import { MilestoneRoadmapStatus } from '../../functions/overviewCharts'
 import {
     applyOptimisticIssueMilestones,
-    buildIssueDropFeedbackLabel,
     buildIssueMilestoneUpdatePayload,
     buildMilestoneIssueGroups,
     buildPlanningSearch,
@@ -640,8 +639,6 @@ export const ProductIssueView = () => {
                                             canDragItem: issue => !pendingMoveIds[issue.issueId],
                                             canDropOnGroup: (issue, _sourceGroupId, targetGroupId) =>
                                                 Boolean(resolveMilestoneMoveTarget(issue, targetGroupId, activeMilestones)),
-                                            getDropFeedbackLabel: (issue, _sourceGroupId, targetGroupId) =>
-                                                buildIssueDropFeedbackLabel(issue, targetGroupId, activeMilestones),
                                             getRowClassName: issue => (
                                                 pendingMoveIds[issue.issueId] ? 'is-saving-row' : undefined
                                             ),

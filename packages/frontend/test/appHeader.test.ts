@@ -340,12 +340,12 @@ test('AppNavDrawer marks only the current trail crumb active and keeps product v
     assert.equal(trailHtml.includes('badge public'), false)
     assert.ok(issuesDrawerHtml.includes('<span class="badge public">public</span>'))
 
-    const variantsDrawerHtml = ReactDOMServer.renderToStaticMarkup(
-        React.createElement(StaticRouter, { location: '/products/prod-1/versions/v1/variants' },
+    const settingsDrawerHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(StaticRouter, { location: '/products/prod-1/versions/v1/settings' },
             React.createElement(AppNavDrawer, {
                 open: true,
                 onClose: () => {},
-                crumbs: buildBreadcrumbs('/products/prod-1/versions/v1/variants', {
+                crumbs: buildBreadcrumbs('/products/prod-1/versions/v1/settings', {
                     productName: product.name,
                     productPublic: product.public,
                     versionTag: 'v0.2.0'
@@ -355,9 +355,30 @@ test('AppNavDrawer marks only the current trail crumb active and keeps product v
             })
         )
     )
-    const variantsTrail = (variantsDrawerHtml.match(/<ul class="app-nav-drawer-list app-nav-drawer-trail">([\s\S]*?)<\/ul>/) || [])[1] || ''
-    assert.equal((variantsTrail.match(/aria-current="page"/g) || []).length, 1)
-    assert.ok(variantsTrail.includes('class="app-nav-drawer-item active is-current-static" aria-current="page"'))
+    const settingsTrail = (settingsDrawerHtml.match(/<ul class="app-nav-drawer-list app-nav-drawer-trail">([\s\S]*?)<\/ul>/) || [])[1] || ''
+    assert.equal((settingsTrail.match(/aria-current="page"/g) || []).length, 1)
+    assert.ok(settingsTrail.includes('class="app-nav-drawer-item active is-current-static" aria-current="page"'))
+    assert.ok(settingsTrail.includes('>Settings<'))
+
+    const variantTabEditorPath = '/products/prod-1/versions/v1/editor'
+    const variantTabHeaderHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(StaticRouter, { location: `${variantTabEditorPath}?tab=variants` },
+            React.createElement(AppHeaderContent, {
+                pathname: variantTabEditorPath,
+                crumbs: buildBreadcrumbs(variantTabEditorPath, {
+                    productName: product.name,
+                    productPublic: product.public,
+                    versionTag: 'v0.2.0'
+                }),
+                product,
+                user
+            })
+        )
+    )
+    assert.equal(variantTabHeaderHtml.includes('has-product-tabs'), false)
+    assert.ok(variantTabHeaderHtml.includes('href="/products/prod-1/versions"'))
+    assert.ok(variantTabHeaderHtml.includes('>Quadcopter<'))
+    assert.equal(variantTabHeaderHtml.includes('>Variants<'), false)
 })
 
 test('AppHeader renders high-contrast UserPictureWidget avatar without gray background or user.png', () => {

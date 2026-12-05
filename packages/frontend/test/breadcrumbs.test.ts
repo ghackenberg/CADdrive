@@ -16,7 +16,7 @@ test('routes helpers match home, fullscreen, auth/legal, and product routes accu
     assert.equal(isFullscreenRoute('/products/p1/versions/v1/editor'), true)
     assert.equal(isFullscreenRoute('/products/p1/versions/v1+v2/compare'), true)
     assert.equal(isFullscreenRoute('/products/p1/versions/v1+v2/merge/'), true)
-    assert.equal(isFullscreenRoute('/products/p1/versions/v1/variants'), false)
+    assert.equal(isFullscreenRoute('/products/p1/versions/v1/variants'), false) // Legacy /variants redirects to /editor?tab=variants
     assert.equal(isFullscreenRoute('/products/p1/versions'), false)
     assert.equal(isFullscreenRoute(''), false)
     assert.equal(isFullscreenRoute(undefined), false)
@@ -119,13 +119,27 @@ test('buildBreadcrumbs & getBackTarget cover home, product detail, fullscreen ed
     assert.deepEqual(milestoneIssue.map(c => c.label), ['Quadcopter', 'Milestones', 'Beta 1', '#4 Add motor'])
     assert.equal(getBackTarget(milestoneIssue), '/products/p1/milestones/m1/issues')
 
-    const variants = buildBreadcrumbs('/products/p1/versions/v1/variants', {
+    const legacyVariants = buildBreadcrumbs('/products/p1/versions/v1/variants', {
         productName: 'Quadcopter',
         versionTag: 'v0.2.0'
     })
-    assert.deepEqual(variants.map(c => c.label), ['Quadcopter', 'Versions', 'v0.2.0', 'Variants'])
-    assert.equal(variants[3]?.mobilePrimary, true)
-    assert.equal(getBackTarget(variants), '/products/p1/versions')
+    assert.deepEqual(legacyVariants.map(c => c.label), ['Quadcopter', 'Versions', 'v0.2.0'])
+    assert.equal(getBackTarget(legacyVariants), '/products/p1/versions')
+
+    const versionSettings = buildBreadcrumbs('/products/p1/versions/v1/settings', {
+        productName: 'Quadcopter',
+        versionTag: 'v0.2.0'
+    })
+    assert.deepEqual(versionSettings.map(c => c.label), ['Quadcopter', 'Versions', 'v0.2.0', 'Settings'])
+    assert.equal(versionSettings[3]?.mobilePrimary, true)
+    assert.equal(getBackTarget(versionSettings), '/products/p1/versions')
+
+    const variantsTargetEditor = buildBreadcrumbs('/products/p1/versions/v1/editor', {
+        productName: 'Quadcopter',
+        versionTag: 'v0.2.0'
+    })
+    assert.deepEqual(variantsTargetEditor.map(c => c.label), ['Quadcopter'])
+    assert.equal(getBackTarget(variantsTargetEditor), '/products/p1/versions')
 
     const users = buildBreadcrumbs('/users')
     assert.deepEqual(users.map(c => c.label), ['Users'])

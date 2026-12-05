@@ -1184,6 +1184,24 @@ test('ProductVersion source contracts: disables Model Tree in ProductVersion, re
         fs.existsSync(path.join(frontendRoot, 'src', 'scripts', 'components', 'views', 'VariantOverlayPanel.tsx')),
         false
     )
+    assert.equal(
+        fs.existsSync(path.join(frontendRoot, 'src', 'scripts', 'components', 'views', 'ProductVersionVariant.tsx')),
+        false
+    )
+    assert.equal(
+        fs.existsSync(path.join(frontendRoot, 'src', 'styles', 'views', 'ProductVersionVariant.css')),
+        false
+    )
+    assert.equal(
+        fs.existsSync(path.join(frontendRoot, 'src', 'scripts', 'hooks', 'useVariantStudio.ts')),
+        false
+    )
+
+    const productRouterSrc = readScript('components', 'routers', 'Product.tsx')
+    assert.ok(productRouterSrc.includes('path="/products/:productId/versions/:versionId/variants"'))
+    assert.ok(productRouterSrc.includes("params.set('tab', 'variants')"))
+    assert.ok(productRouterSrc.includes('pathname: `/products/${match.params[\'productId\']}/versions/${match.params[\'versionId\']}/editor`'))
+    assert.ok(productRouterSrc.includes('component={ProductVersionEditorWithUvr}'))
 
     const uvrVersionSlotsSrc = readScript('components', 'uvr', 'UvrVersionSlots.tsx')
     assert.equal(uvrVersionSlotsSrc.includes('versionExtraActions'), false)

@@ -40,6 +40,8 @@ test('isModalRoute recognizes all settings modal paths and ignores regular pages
         '/products/p1/milestones/ms1/issues/i1/comments',
         '/products/p1/members',
         '/products/p1/versions/v1/editor',
+        '/products/p1/versions/v1+v2/compare',
+        '/products/p1/versions/v1+v2/merge',
         '/products/p1/versions/v1/variants',
         '/users',
         '/auth/email',
@@ -116,5 +118,11 @@ test('buildModalLinkState and resolveModalBackground guard against nested modal 
         pathname: '/products/new/settings',
         search: '?public=true',
         hash: '#draft'
+    })
+
+    assert.deepEqual(parseRouteTarget('/products/p1/versions/v1/editor?tab=variants&preset=ct_ultralight&view=150-ghost'), {
+        pathname: '/products/p1/versions/v1/editor',
+        search: '?tab=variants&preset=ct_ultralight&view=150-ghost',
+        hash: ''
     })
 })

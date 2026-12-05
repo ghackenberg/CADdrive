@@ -377,7 +377,7 @@ test('buildDynamicGridGroup & disposeDynamicGridGroup: layers strictly below wor
     assert.deepEqual(new Box3().copy(computeModelContentBox(model)).min.toArray(), baselineBox.min.toArray())
 })
 
-test('Source contracts: ModelView3D, Editor, Merge, FileView3D & Variant wire dynamic grid without live camera resets', () => {
+test('Source contracts: ModelView3D, Editor, EditorWithUvr, Merge & FileView3D wire dynamic grid without live camera resets', () => {
     const repoRoot = resolveRepoRoot()
     const readPkgFile = (...segments: string[]) => fs.readFileSync(path.join(repoRoot, 'packages', ...segments), 'utf8')
 
@@ -407,6 +407,15 @@ test('Source contracts: ModelView3D, Editor, Merge, FileView3D & Variant wire dy
     const fileViewSrc = readPkgFile('frontend', 'src', 'scripts', 'components', 'widgets', 'FileView3D.tsx')
     assert.ok(fileViewSrc.includes('<ModelView3D'))
 
-    const variantSrc = readPkgFile('frontend', 'src', 'scripts', 'components', 'views', 'ProductVersionVariant.tsx')
-    assert.ok(variantSrc.includes('<ModelView3D'))
+    assert.equal(
+        fs.existsSync(path.join(repoRoot, 'packages', 'frontend', 'src', 'scripts', 'components', 'views', 'ProductVersionVariant.tsx')),
+        false
+    )
+    const editorWithUvrSrc = readPkgFile('frontend', 'src', 'scripts', 'components', 'uvr', 'ProductVersionEditorWithUvr.tsx')
+    assert.equal(editorWithUvrSrc.includes('new GridHelper'), false)
+    assert.ok(editorWithUvrSrc.includes('compareModel: compareActive ? compareModel : undefined'))
+    assert.ok(editorWithUvrSrc.includes('splitRatio: compareActive && compareModel ? splitRatioPct / 100 : undefined'))
+    const productRouterSrc = readPkgFile('frontend', 'src', 'scripts', 'components', 'routers', 'Product.tsx')
+    assert.ok(productRouterSrc.includes('path="/products/:productId/versions/:versionId/variants"'))
+    assert.ok(productRouterSrc.includes("params.set('tab', 'variants')"))
 })

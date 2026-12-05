@@ -90,7 +90,8 @@ test('BorderLayout: matches fullscreen workbench routes and renders 5 regions wi
     assert.equal(isFullscreenWorkbenchPath('/products/p1/versions/v1+v2/merge/'), true)
     assert.equal(isFullscreenWorkbenchPath('/products/p1/versions'), false)
     assert.equal(isFullscreenWorkbenchPath('/products/p1/versions/v1/settings'), false)
-    assert.equal(isFullscreenWorkbenchPath('/products/p1/versions/v1/variants'), false)
+    assert.equal(isFullscreenWorkbenchPath('/products/p1/versions/v1/editor/'), true)
+    assert.equal(isFullscreenWorkbenchPath('/products/p1/versions/v1/variants'), false) // Legacy /variants redirects to /editor?tab=variants
     assert.equal(isFullscreenWorkbenchPath(undefined), false)
     assert.equal(isFullscreenWorkbenchPath(null), false)
 
@@ -766,9 +767,15 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     assert.equal(headerContentTsx.includes('if (isFullscreenRoute(pathname))'), false)
     assert.ok(productTsx.includes('!isFullscreenWorkbenchPath(pathname) && <ProductNavTabs/>'))
     assert.ok(productTsx.includes('/products/:productId/versions/:versionId/compare'))
+    assert.ok(productTsx.includes('path="/products/:productId/versions/:versionId/variants"'))
+    assert.ok(productTsx.includes("params.set('tab', 'variants')"))
+    assert.ok(productTsx.includes('component={ProductVersionEditorWithUvr}'))
+    assert.equal(productTsx.includes('ProductVersionVariant'), false)
     assert.match(borderCss, /main\.view\.border-layout\s*\{[^}]*flex:\s*1 1 0%;[^}]*min-height:\s*0;/s)
     assert.ok(rootCss.includes('@import url(./widgets/BorderLayout.css);'))
     assert.ok(rootCss.includes('@import url(./views/ProductVersionCompare.css);'))
+    assert.ok(rootCss.includes('@import url(./components/uvr-feature-tree.css);'))
+    assert.equal(rootCss.includes('ProductVersionVariant.css'), false)
 
     // Docked drawers stay DOM-mounted inside BorderLayout sidebars
     assert.ok(historyDrawerTsx.includes('docked?: boolean'))

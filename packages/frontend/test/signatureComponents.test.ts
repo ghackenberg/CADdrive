@@ -388,12 +388,56 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.ok(productVersionSrc.includes("orientation='vertical'"))
     assert.equal(productVersionSrc.includes('NavLink'), false)
 
-    const variantSrc = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionVariant.tsx')
-    assert.ok(variantSrc.includes('<SignatureTabs'))
-    assert.ok(variantSrc.includes("idPrefix='variant-mode'"))
-    assert.ok(variantSrc.includes("variant='segmented'"))
-    assert.ok(variantSrc.includes("idPrefix='variant-rail'"))
-    assert.ok(variantSrc.includes("variant='rail'"))
+    const legacyVariantFiles = [
+        ['scripts', 'components', 'views', 'ProductVersionVariant.tsx'],
+        ['styles', 'views', 'ProductVersionVariant.css'],
+        ['scripts', 'hooks', 'useVariantStudio.ts']
+    ]
+    for (const rel of legacyVariantFiles) {
+        assert.equal(
+            fs.existsSync(path.resolve(__dirname, '..', '..', '..', 'src', ...rel))
+                || fs.existsSync(path.resolve(__dirname, '..', 'src', ...rel)),
+            false,
+            `Legacy file should be removed: ${rel.join('/')}`
+        )
+    }
+
+    const productRouterSrc = resolveFrontendSrcFile('scripts', 'components', 'routers', 'Product.tsx')
+    assert.ok(productRouterSrc.includes('path="/products/:productId/versions/:versionId/variants"'))
+    assert.ok(productRouterSrc.includes("params.set('tab', 'variants')"))
+    assert.ok(productRouterSrc.includes('component={ProductVersionEditorWithUvr}'))
+
+    assert.ok(uvrEditorSrc.includes("idPrefix='uvr-mode'"))
+    assert.ok(uvrEditorSrc.includes("idPrefix='uvr-display'"))
+    assert.ok(uvrEditorSrc.includes("variant='segmented'"))
+    assert.ok(uvrEditorSrc.includes('<SignatureSidebarSearch'))
+    assert.ok(uvrEditorSrc.includes('<UvrFeatureTreeGraph'))
+
+    const editorWithUvrSrc = resolveFrontendSrcFile('scripts', 'components', 'uvr', 'ProductVersionEditorWithUvr.tsx')
+    assert.ok(editorWithUvrSrc.includes("id: 'variants'"))
+    assert.ok(editorWithUvrSrc.includes('onReparentParts: handleReparentParts'))
+    assert.ok(editorWithUvrSrc.includes('onMoveSelectionToGroup: handleMoveSelectionToGroup'))
+
+    const modelGraphSrc = resolveFrontendSrcFile('scripts', 'components', 'widgets', 'ModelGraph.tsx')
+    assert.ok(modelGraphSrc.includes('model-graph-variants-btn'))
+    assert.ok(modelGraphSrc.includes('model-graph-move-btn'))
+    assert.ok(modelGraphSrc.includes('Show Design Rules'))
+
+    const rootCss = resolveFrontendSrcFile('styles', 'root.css')
+    assert.ok(rootCss.includes('@import url(./components/uvr-feature-tree.css);'))
+    assert.equal(rootCss.includes('ProductVersionVariant.css'), false)
+
+    const uvrTreeCss = resolveFrontendSrcFile('styles', 'components', 'uvr-feature-tree.css')
+    assert.ok(uvrTreeCss.includes('.uvr-ft-graph'))
+    assert.ok(uvrTreeCss.includes('.uvr-ft-card'))
+    assert.ok(uvrTreeCss.includes('.uvr-ft-gate-bar'))
+    assert.ok(editorCssSrc.includes('.uvr-editor-panel'))
+    assert.ok(editorCssSrc.includes('.uvr-mode-panel'))
+    assert.ok(editorCssSrc.includes('.uvr-compare-panel'))
+
+    const modelGraphCss = resolveFrontendSrcFile('styles', 'widgets', 'ModelGraph.css')
+    assert.ok(modelGraphCss.includes('.model-graph-variants-btn'))
+    assert.ok(modelGraphCss.includes('.model-graph-move-btn.active'))
 
     const fileViewSrc = resolveFrontendSrcFile('scripts', 'components', 'widgets', 'FileView3D.tsx')
     assert.ok(fileViewSrc.includes('<SignatureSidebar'))

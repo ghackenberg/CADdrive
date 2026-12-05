@@ -85,6 +85,7 @@ export interface LiveModelStageToolbarProps {
     toolbarLabel?: string
     actionsMenuOpen?: boolean
     contextActions?: ToolbarDropdownItem[]
+    trailingControls?: React.ReactNode
     onSelectVersion?: (versionId: string) => void
     onToggleGraph?: () => void
     onOpenModelSettings?: () => void
@@ -101,6 +102,7 @@ export const LiveModelStageToolbar: React.FC<LiveModelStageToolbarProps> = ({
     toolbarLabel,
     actionsMenuOpen = false,
     contextActions = [],
+    trailingControls,
     onSelectVersion,
     onToggleGraph,
     onOpenModelSettings,
@@ -182,6 +184,8 @@ export const LiveModelStageToolbar: React.FC<LiveModelStageToolbarProps> = ({
                     onClick={onToggleGraph}
                 />
             )}
+
+            {trailingControls}
 
             <ToolbarSpacer/>
 

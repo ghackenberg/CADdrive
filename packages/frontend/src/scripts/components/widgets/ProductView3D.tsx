@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useEffect, useState, useContext } from 'react'
 
-import { Object3D } from 'three'
+import { Group, Object3D } from 'three'
 
 import { VersionRead } from 'productboard-common'
 
@@ -16,7 +16,8 @@ import { VersionContext } from '../../contexts/Version'
 import { collectParts } from '../../functions/markdown'
 import { useVersions, useComments } from '../../hooks/list'
 import { useModalRoute } from '../../hooks/useModalRoute'
-import { ToolbarDropdownItem } from '../toolbar/Toolbar'
+import { PartIcon } from '../icons/EditorIcons'
+import { ToolbarButton, ToolbarDropdownItem } from '../toolbar/Toolbar'
 
 import EmptyIcon from '/src/images/empty.png'
 import LoadIcon from '/src/images/load.png'
@@ -58,11 +59,18 @@ export const ProductView3D = (props: {
     marked?: Part[]
     selected?: Part[]
     preserveOriginalOnMarked?: boolean
+    enablePartDrag?: boolean
+    partReferenceDragMode?: boolean
+    onTogglePartReferenceDragMode?: () => void
+    onPartReferenceDragStart?: (version: VersionRead, object: Object3D, point: { clientX: number; clientY: number }) => void
+    onPartReferenceDragMove?: (version: VersionRead, object: Object3D, point: { clientX: number; clientY: number }) => void
+    onPartReferenceDragEnd?: (version: VersionRead, object: Object3D, point: { clientX: number; clientY: number }, cancelled: boolean) => void
+    onModelsLoaded?: (models: { model?: Group, compareModel?: Group, version?: VersionRead }) => void
     over?: (version: VersionRead, object: Object3D) => void
     out?: (version: VersionRead, object: Object3D) => void
     click?: (version: VersionRead, object: Object3D) => void
 }) => {
-    const { productId, issueId, onGraphOpenChange } = props
+    const { productId, issueId, onGraphOpenChange, onModelsLoaded } = props
 
     // CONTEXTS
 
@@ -177,7 +185,34 @@ export const ProductView3D = (props: {
         })
     }, [activeVersion, productId])
 
+    const handleModelsLoaded = React.useCallback((models: { model?: Group, compareModel?: Group }) => {
+        onModelsLoaded?.({ ...models, version: activeVersion })
+    }, [activeVersion, onModelsLoaded])
+
+    const partDragMeta = React.useMemo(() => {
+        if (!props.enablePartDrag || !activeVersion) {
+            return undefined
+        }
+        return {
+            productId,
+            versionId: activeVersion.versionId,
+            versionLabel: `${activeVersion.major}.${activeVersion.minor}.${activeVersion.patch}`
+        }
+    }, [activeVersion, productId, props.enablePartDrag])
+
     // RETURN
+
+    const dragPartToolbarToggle = props.onTogglePartReferenceDragMode ? (
+        <ToolbarButton
+            label='Pick/Drag part'
+            icon={<PartIcon size={16}/>}
+            active={Boolean(props.partReferenceDragMode)}
+            pressed={Boolean(props.partReferenceDragMode)}
+            disabled={!activeVersion}
+            title='Drag 3D parts into comment (or hold Shift while dragging)'
+            onClick={props.onTogglePartReferenceDragMode}
+        />
+    ) : undefined
 
     const toolbar = props.renderToolbar
         ? props.renderToolbar({
@@ -204,6 +239,7 @@ export const ProductView3D = (props: {
                 onOpenModelSettings={handleOpenModelSettings}
                 onDownloadModel={handleDownloadModel}
                 contextActions={props.contextActions}
+                trailingControls={dragPartToolbarToggle}
             />
         ) : undefined)
 
@@ -228,6 +264,13 @@ export const ProductView3D = (props: {
                             marked={marked}
                             selected={selected}
                             preserveOriginalOnMarked={props.preserveOriginalOnMarked}
+                            partDragMeta={partDragMeta}
+                            partReferenceDragEnabled={Boolean(props.enablePartDrag)}
+                            partReferenceDragMode={Boolean(props.partReferenceDragMode)}
+                            onPartReferenceDragStart={props.onPartReferenceDragStart && ((object, point) => props.onPartReferenceDragStart(activeVersion, object, point))}
+                            onPartReferenceDragMove={props.onPartReferenceDragMove && ((object, point) => props.onPartReferenceDragMove(activeVersion, object, point))}
+                            onPartReferenceDragEnd={props.onPartReferenceDragEnd && ((object, point, cancelled) => props.onPartReferenceDragEnd(activeVersion, object, point, cancelled))}
+                            onModelsLoaded={handleModelsLoaded}
                             over={props.over && (object => props.over(activeVersion, object))}
                             out={props.out && (object => props.out(activeVersion, object))}
                             click={props.click && (object => object && props.click(activeVersion, object))}

@@ -75,6 +75,12 @@ interface Props {
     placementActive?: boolean
     onPlacementHover?: (pos: Vector3, object?: Object3D, intersections?: Intersection<Object3D<Event>>[]) => void
     onPlacementTap?: (pos: Vector3, object?: Object3D, intersections?: Intersection<Object3D<Event>>[]) => boolean | void
+
+    partReferenceDragEnabled?: boolean
+    partReferenceDragMode?: boolean
+    onPartReferenceDragStart?: (object: Object3D, point: { clientX: number; clientY: number }) => void
+    onPartReferenceDragMove?: (object: Object3D, point: { clientX: number; clientY: number }) => void
+    onPartReferenceDragEnd?: (object: Object3D, point: { clientX: number; clientY: number }, cancelled: boolean) => void
 }
 
 export class ModelView3D extends React.Component<Props> {
@@ -130,6 +136,8 @@ export class ModelView3D extends React.Component<Props> {
 
     private intersections: Intersection<Object3D<Event>>[] = []
     private hovered: Object3D
+    private referenceDragCandidate: Object3D | null = null
+    private referenceDragActive = false
 
     // Constructor
 
@@ -1069,6 +1077,16 @@ export class ModelView3D extends React.Component<Props> {
     }
 
     private cancelActiveDrag() {
+        if (this.referenceDragCandidate && this.referenceDragActive) {
+            const dragged = this.referenceDragCandidate
+            const pt = this.position_end || this.position_start || { clientX: 0, clientY: 0 }
+            this.referenceDragCandidate = null
+            this.referenceDragActive = false
+            this.props.onPartReferenceDragEnd?.(dragged, { clientX: pt.clientX, clientY: pt.clientY }, true)
+        } else {
+            this.referenceDragCandidate = null
+            this.referenceDragActive = false
+        }
         if (this.drag && this.canDragHovered() && this.hovered) {
             if (this.isAxisObject(this.hovered)) {
                 if (this.props.onAxisDrop && this.position_end) {
@@ -1204,10 +1222,20 @@ export class ModelView3D extends React.Component<Props> {
         this.updateHovered({ clientX: event.clientX, clientY: event.clientY })
 
         const draggingTarget = this.canDragHovered()
+        const shouldReferenceDrag = Boolean(
+            !draggingTarget &&
+            !this.isPlacementActive() &&
+            this.hovered &&
+            !this.isAxisObject(this.hovered) &&
+            ((this.props.partReferenceDragEnabled && event.shiftKey) || this.props.partReferenceDragMode) &&
+            (this.props.onPartReferenceDragStart || this.props.onPartReferenceDragMove || this.props.onPartReferenceDragEnd)
+        )
+        this.referenceDragCandidate = shouldReferenceDrag ? this.hovered : null
+        this.referenceDragActive = false
         if (this.orbit) {
-            this.orbit.enabled = !draggingTarget
+            this.orbit.enabled = !(draggingTarget || shouldReferenceDrag)
         }
-        if (draggingTarget) {
+        if (draggingTarget || shouldReferenceDrag) {
             event.stopPropagation()
         } else {
             this.emitPlacementHover(event.clientX, event.clientY)
@@ -1237,6 +1265,20 @@ export class ModelView3D extends React.Component<Props> {
         }
         if (this.position_start && this.position_end) {
             this.position_end = { clientX: event.clientX, clientY: event.clientY }
+            if (this.referenceDragCandidate) {
+                if (!this.referenceDragActive && this.calculateDistance() > THRESHOLD) {
+                    this.referenceDragActive = true
+                    this.drag = true
+                    if (this.div.current) {
+                        this.div.current.style.cursor = 'grabbing'
+                    }
+                    this.props.onPartReferenceDragStart?.(this.referenceDragCandidate, { clientX: event.clientX, clientY: event.clientY })
+                }
+                if (this.referenceDragActive) {
+                    this.props.onPartReferenceDragMove?.(this.referenceDragCandidate, { clientX: event.clientX, clientY: event.clientY })
+                }
+                return
+            }
             if (this.canDragHovered()) {
                 this.handleDragMove()
             } else {
@@ -1273,6 +1315,26 @@ export class ModelView3D extends React.Component<Props> {
             return
         }
         this.activePointerId = null
+
+        if (this.referenceDragCandidate && this.referenceDragActive) {
+            const dragged = this.referenceDragCandidate
+            this.referenceDragCandidate = null
+            this.referenceDragActive = false
+            if (this.div.current) {
+                this.div.current.style.cursor = ''
+            }
+            this.props.onPartReferenceDragEnd?.(dragged, { clientX: event.clientX, clientY: event.clientY }, false)
+            this.resetPointerState()
+            if (event.pointerType === 'touch') {
+                this.clearHovered()
+            }
+            if (this.orbit) {
+                this.orbit.enabled = true
+            }
+            return
+        }
+        this.referenceDragCandidate = null
+        this.referenceDragActive = false
 
         if (this.position_start && this.position_end) {
             this.position_end = { clientX: event.clientX, clientY: event.clientY }

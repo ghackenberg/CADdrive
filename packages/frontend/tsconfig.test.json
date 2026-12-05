@@ -10,6 +10,7 @@
     },
     "include": [
         "src/scripts/index.d.ts",
+        "src/scripts/functions/commentContent.ts",
         "src/scripts/functions/femOverlay.ts",
         "src/scripts/functions/mergeHelpers.ts",
         "src/scripts/functions/modelFraming.ts",

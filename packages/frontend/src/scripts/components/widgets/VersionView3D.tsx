@@ -5,8 +5,34 @@ import { Group, Object3D } from 'three'
 import { VersionRead } from 'productboard-common'
 
 import { FileView3D } from './FileView3D'
+import { ModelGraphPartDragMeta } from './ModelGraph'
 
-export const VersionView3D = (props: { version: VersionRead, compareVersion?: VersionRead, splitRatio?: number, variantCollage?: boolean, hideGraph?: boolean, graphOpen?: boolean, onGraphOpenChange?: (open: boolean) => void, hideInlineGraphToggle?: boolean, mouse: boolean, highlighted?: string[], marked?: string[], selected?: string[], preserveOriginalOnMarked?: boolean, onModelsLoaded?: (models: { model?: Group, compareModel?: Group }) => void, over?: (object: Object3D) => void, out?: (object: Object3D) => void, click?: (object: Object3D) => void }) => {
+export const VersionView3D = (props: {
+    version: VersionRead
+    compareVersion?: VersionRead
+    splitRatio?: number
+    variantCollage?: boolean
+    hideGraph?: boolean
+    graphOpen?: boolean
+    onGraphOpenChange?: (open: boolean) => void
+    hideInlineGraphToggle?: boolean
+    mouse: boolean
+    highlighted?: string[]
+    marked?: string[]
+    selected?: string[]
+    preserveOriginalOnMarked?: boolean
+    partDragMeta?: ModelGraphPartDragMeta
+    onPartTreeDragStart?: (object: Object3D, path: string, event: React.DragEvent<HTMLAnchorElement>) => void
+    partReferenceDragEnabled?: boolean
+    partReferenceDragMode?: boolean
+    onPartReferenceDragStart?: (object: Object3D, point: { clientX: number; clientY: number }) => void
+    onPartReferenceDragMove?: (object: Object3D, point: { clientX: number; clientY: number }) => void
+    onPartReferenceDragEnd?: (object: Object3D, point: { clientX: number; clientY: number }, cancelled: boolean) => void
+    onModelsLoaded?: (models: { model?: Group, compareModel?: Group }) => void
+    over?: (object: Object3D) => void
+    out?: (object: Object3D) => void
+    click?: (object: Object3D) => void
+}) => {
     const version = props.version
     const versionId = version.versionId
     const modelType = version.modelType
@@ -14,7 +40,32 @@ export const VersionView3D = (props: { version: VersionRead, compareVersion?: Ve
     const comparePath = props.compareVersion ? `${props.compareVersion.versionId}.${props.compareVersion.modelType}` : undefined
     return (
         <div className="widget version_view_3d">
-            <FileView3D path={path} comparePath={comparePath} splitRatio={props.splitRatio} variantCollage={props.variantCollage} hideGraph={props.hideGraph} graphOpen={props.graphOpen} onGraphOpenChange={props.onGraphOpenChange} hideInlineGraphToggle={props.hideInlineGraphToggle} mouse={props.mouse} highlighted={props.highlighted} marked={props.marked} selected={props.selected} preserveOriginalOnMarked={props.preserveOriginalOnMarked} onModelsLoaded={props.onModelsLoaded} over={props.over} out={props.out} click={props.click}/>
+            <FileView3D
+                path={path}
+                comparePath={comparePath}
+                splitRatio={props.splitRatio}
+                variantCollage={props.variantCollage}
+                hideGraph={props.hideGraph}
+                graphOpen={props.graphOpen}
+                onGraphOpenChange={props.onGraphOpenChange}
+                hideInlineGraphToggle={props.hideInlineGraphToggle}
+                mouse={props.mouse}
+                highlighted={props.highlighted}
+                marked={props.marked}
+                selected={props.selected}
+                preserveOriginalOnMarked={props.preserveOriginalOnMarked}
+                partDragMeta={props.partDragMeta}
+                onPartTreeDragStart={props.onPartTreeDragStart}
+                partReferenceDragEnabled={props.partReferenceDragEnabled}
+                partReferenceDragMode={props.partReferenceDragMode}
+                onPartReferenceDragStart={props.onPartReferenceDragStart}
+                onPartReferenceDragMove={props.onPartReferenceDragMove}
+                onPartReferenceDragEnd={props.onPartReferenceDragEnd}
+                onModelsLoaded={props.onModelsLoaded}
+                over={props.over}
+                out={props.out}
+                click={props.click}
+            />
         </div>
     )
 }

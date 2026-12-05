@@ -7,7 +7,7 @@ import { GLTF } from 'three/examples/jsm/loaders/GLTFLoader'
 import { FileClient } from 'productboard-client'
 import { parseCustomLDrawModel } from 'productboard-ldraw'
 
-import { ModelGraph } from './ModelGraph'
+import { ModelGraph, ModelGraphPartDragMeta } from './ModelGraph'
 import { ModelView3D } from './ModelView3D'
 import { disposeReplayGroup } from '../../functions/editor'
 import { computePath } from '../../functions/path'
@@ -331,7 +331,32 @@ export function clearModel(path: string) {
     }
 }
 
-export const FileView3D = (props: { path: string, comparePath?: string, splitRatio?: number, variantCollage?: boolean, hideGraph?: boolean, graphOpen?: boolean, onGraphOpenChange?: (open: boolean) => void, hideInlineGraphToggle?: boolean, mouse: boolean, highlighted?: string[], marked?: string[], selected?: string[], preserveOriginalOnMarked?: boolean, onModelsLoaded?: (models: { model?: Group, compareModel?: Group }) => void, over?: (object: Object3D) => void, out?: (object: Object3D) => void, click?: (object: Object3D) => void }) => {
+export const FileView3D = (props: {
+    path: string
+    comparePath?: string
+    splitRatio?: number
+    variantCollage?: boolean
+    hideGraph?: boolean
+    graphOpen?: boolean
+    onGraphOpenChange?: (open: boolean) => void
+    hideInlineGraphToggle?: boolean
+    mouse: boolean
+    highlighted?: string[]
+    marked?: string[]
+    selected?: string[]
+    preserveOriginalOnMarked?: boolean
+    partDragMeta?: ModelGraphPartDragMeta
+    onPartTreeDragStart?: (object: Object3D, path: string, event: React.DragEvent<HTMLAnchorElement>) => void
+    partReferenceDragEnabled?: boolean
+    partReferenceDragMode?: boolean
+    onPartReferenceDragStart?: (object: Object3D, point: { clientX: number; clientY: number }) => void
+    onPartReferenceDragMove?: (object: Object3D, point: { clientX: number; clientY: number }) => void
+    onPartReferenceDragEnd?: (object: Object3D, point: { clientX: number; clientY: number }, cancelled: boolean) => void
+    onModelsLoaded?: (models: { model?: Group, compareModel?: Group }) => void
+    over?: (object: Object3D) => void
+    out?: (object: Object3D) => void
+    click?: (object: Object3D) => void
+}) => {
     const { hideGraph, graphOpen, onGraphOpenChange, hideInlineGraphToggle, onModelsLoaded } = props
 
     // CONSTANTS
@@ -510,14 +535,31 @@ export const FileView3D = (props: { path: string, comparePath?: string, splitRat
                                 Loading ...
                             </div>
                         ) : (
-                            <ModelGraph model={group} highlighted={props.highlighted} marked={props.marked} selected={selected} over={over} out={out} click={props.click}/>
+                            <ModelGraph model={group} highlighted={props.highlighted} marked={props.marked} selected={selected} partDragMeta={props.partDragMeta} onPartDragStart={props.onPartTreeDragStart} over={over} out={out} click={props.click}/>
                         )
                     )}
 
                     {isAnyStreamLoading ? (
                         <img src={LoadIcon} className='icon medium position center animation spin'/>
                     ) : (
-                        <ModelView3D model={group} compareModel={compareGroup} splitRatio={props.splitRatio} update={update} highlighted={props.highlighted} marked={props.marked} selected={selected} preserveOriginalOnMarked={props.preserveOriginalOnMarked} onMouseOver={over} onMouseOut={out} onClick={props.click}/>
+                        <ModelView3D
+                            model={group}
+                            compareModel={compareGroup}
+                            splitRatio={props.splitRatio}
+                            update={update}
+                            highlighted={props.highlighted}
+                            marked={props.marked}
+                            selected={selected}
+                            preserveOriginalOnMarked={props.preserveOriginalOnMarked}
+                            partReferenceDragEnabled={props.partReferenceDragEnabled}
+                            partReferenceDragMode={props.partReferenceDragMode}
+                            onPartReferenceDragStart={props.onPartReferenceDragStart}
+                            onPartReferenceDragMove={props.onPartReferenceDragMove}
+                            onPartReferenceDragEnd={props.onPartReferenceDragEnd}
+                            onMouseOver={over}
+                            onMouseOut={out}
+                            onClick={props.click}
+                        />
                     )}
 
                     {isAnyStreamLoading && (

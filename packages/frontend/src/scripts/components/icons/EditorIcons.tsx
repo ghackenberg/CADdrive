@@ -513,6 +513,92 @@ export const LockIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
     </>
 )
 
+export const BoldIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <path d='M6 4h8a4 4 0 0 1 4 4 4 4 0 0 1-4 4H6z'/>
+        <path d='M6 12h9a4 4 0 0 1 4 4 4 4 0 0 1-4 4H6z'/>
+    </>
+)
+
+export const ItalicIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <line x1='19' y1='4' x2='10' y2='4'/>
+        <line x1='14' y1='20' x2='5' y2='20'/>
+        <line x1='15' y1='4' x2='9' y2='20'/>
+    </>
+)
+
+export const CodeIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <polyline points='16 18 22 12 16 6'/>
+        <polyline points='8 6 2 12 8 18'/>
+    </>
+)
+
+export const ListBulletIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <line x1='8' y1='6' x2='21' y2='6'/>
+        <line x1='8' y1='12' x2='21' y2='12'/>
+        <line x1='8' y1='18' x2='21' y2='18'/>
+        <circle cx='4' cy='6' r='1' fill='currentColor' stroke='none'/>
+        <circle cx='4' cy='12' r='1' fill='currentColor' stroke='none'/>
+        <circle cx='4' cy='18' r='1' fill='currentColor' stroke='none'/>
+    </>
+)
+
+export const ListOrderedIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <line x1='10' y1='6' x2='21' y2='6'/>
+        <line x1='10' y1='12' x2='21' y2='12'/>
+        <line x1='10' y1='18' x2='21' y2='18'/>
+        <path d='M4 6h1v4'/>
+        <path d='M4 10h2'/>
+        <path d='M6 18H4c0-1 2-2 2-3s-1-1.5-2-1'/>
+    </>
+)
+
+export const QuoteIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <path d='M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z'/>
+        <path d='M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z'/>
+    </>
+)
+
+export const LinkIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <path d='M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71'/>
+        <path d='M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71'/>
+    </>
+)
+
+export const PaperclipIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <path d='M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48'/>
+)
+
+export const ReplyIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <polyline points='9 17 4 12 9 7'/>
+        <path d='M20 18v-2a4 4 0 0 0-4-4H4'/>
+    </>
+)
+
+export const SendIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <line x1='22' y1='2' x2='11' y2='13'/>
+        <polygon points='22 2 15 22 11 13 2 9 22 2'/>
+    </>
+)
+
 export const OPERATION_ICON_COMPONENTS: { [type: string]: React.FC<EditorIconProps> } = {
     insert: PlusIcon,
     delete: MinusIcon,

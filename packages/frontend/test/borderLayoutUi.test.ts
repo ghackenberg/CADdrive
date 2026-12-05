@@ -683,7 +683,7 @@ test('EditorBottomToolbar: renders shared Toolbar with Steps, Grid/Camera contro
     )
 
     assert.ok(standaloneHtml.startsWith('<div class="app-toolbar editor-bottom-toolbar" role="toolbar" aria-label="Model editor bottom toolbar">'))
-    assert.ok(standaloneHtml.includes('class="app-toolbar-btn selected-compare" title="Toggle Steps &amp; Model Parts drawer" aria-label="Toggle Steps &amp; Model Parts drawer" aria-expanded="true"'))
+    assert.ok(standaloneHtml.includes('class="app-toolbar-btn selected-compare" title="Toggle Steps &amp; Parts drawer" aria-label="Toggle Steps &amp; Parts drawer" aria-expanded="true"'))
     assert.ok(standaloneHtml.includes('>Steps<'))
     assert.ok(standaloneHtml.includes('class="editor-tab-badge">4</span>'))
     assert.ok(standaloneHtml.includes('class="app-toolbar-group editor-grid-group" role="group" aria-label="Grid and camera controls"'))
@@ -799,9 +799,16 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     assert.equal(editorUvrTsx.includes('uvr-toolbar-switch'), false)
     assert.equal(editorUvrTsx.includes('Show All'), false)
 
+    assert.ok(historyDrawerTsx.includes("label: 'Parts'"))
+    assert.ok(historyDrawerTsx.includes("ariaLabel='Steps and parts'"))
+    assert.ok(editorTsx.includes("leftAriaLabel='Steps and parts sidebar'"))
+
     assert.equal(simulationPanelTsx.includes('extraToolbarActions'), false)
     assert.equal(simulationPanelTsx.includes('fem-toolbar-btn'), false)
     assert.equal(simulationPanelTsx.includes('fem-toolbar-dot'), false)
+    assert.ok(simulationPanelTsx.includes("label: 'Simulations'"))
+    assert.ok(simulationPanelTsx.includes('Run Strength Test'))
+    assert.equal(simulationPanelTsx.includes('Will it hold?'), false)
 
     const mergeContentTsx = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionMergeContent.tsx')
     assert.ok(mergeTsx.includes('<ProductVersionMergeContent'))

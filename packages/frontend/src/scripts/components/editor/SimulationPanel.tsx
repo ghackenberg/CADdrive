@@ -22,43 +22,27 @@ import {
     StabilityTestIcon,
     StopIcon
 } from '../icons/EditorIcons'
+import { SignatureSidebarEmpty } from '../layout/SignatureSidebar'
+import { SignatureTabItem, SignatureTabPanel, SignatureTabs } from '../tabs/SignatureTabs'
 import { ToolbarButton } from '../toolbar/Toolbar'
 import type { EditorSlotBridge, EditorSlotBundle } from '../views/ProductVersionEditor'
 
 export const FEM_SIMULATION_TAB_ID = 'simulation'
 
+export type SimulationSubTab = 'new' | 'history'
+
 export interface SimulationPanelProps {
     simulation: UseFemSimulationResult
     selectedObjects: Object3D[]
     onSelectPartById?: (partId: string) => void
+    historyCount?: number
+    historyContent?: React.ReactNode
 }
 
-function GravityBadgeIcon({ preset }: { preset: GravityPreset }) {
-    if (preset === 'normal') {
-        return (
-            <svg className='fem-choice-svg' viewBox='0 0 32 32' aria-hidden='true'>
-                <circle cx='16' cy='16' r='11' fill='#dbeafe' stroke='#2563eb' strokeWidth='2'/>
-                <path d='M10 14c2-3 5-3 7-1s4 1 6-1' fill='none' stroke='#16a34a' strokeWidth='2.2' strokeLinecap='round'/>
-                <path d='M11 20c2 1 5 2 8 0' fill='none' stroke='#16a34a' strokeWidth='2.2' strokeLinecap='round'/>
-            </svg>
-        )
-    }
-    if (preset === 'heavy') {
-        return (
-            <svg className='fem-choice-svg' viewBox='0 0 32 32' aria-hidden='true'>
-                <path d='M12 10a4 4 0 0 1 8 0' fill='none' stroke='#475569' strokeWidth='2.5' strokeLinecap='round'/>
-                <path d='M8 12h16l2 14H6z' fill='#fde68a' stroke='#d97706' strokeWidth='2' strokeLinejoin='round'/>
-                <path d='M16 15v7M13 19l3 3 3-3' fill='none' stroke='#b45309' strokeWidth='2' strokeLinecap='round' strokeLinejoin='round'/>
-            </svg>
-        )
-    }
-    return (
-        <svg className='fem-choice-svg' viewBox='0 0 32 32' aria-hidden='true'>
-            <path d='M7 13h18l3 14H4z' fill='#fecaca' stroke='#dc2626' strokeWidth='2' strokeLinejoin='round'/>
-            <path d='M12 13V9a4 4 0 0 1 8 0v4' fill='none' stroke='#991b1b' strokeWidth='2.2'/>
-            <path d='M16 16v7M12.5 20l3.5 3.5L19.5 20' fill='none' stroke='#b91c1c' strokeWidth='2.2' strokeLinecap='round' strokeLinejoin='round'/>
-        </svg>
-    )
+const GRAVITY_SHORT_LABELS: Record<GravityPreset, string> = {
+    normal: '1× Earth',
+    heavy: '40× Heavy',
+    super: '200× Extreme'
 }
 
 function PushLoadBadgeIcon({ preset }: { preset: PushLoadPreset }) {
@@ -102,8 +86,11 @@ function PushLoadBadgeIcon({ preset }: { preset: PushLoadPreset }) {
 export const SimulationPanel: React.FC<SimulationPanelProps> = ({
     simulation,
     selectedObjects,
-    onSelectPartById
+    onSelectPartById,
+    historyCount = 0,
+    historyContent
 }) => {
+    const [activeSubTab, setActiveSubTab] = React.useState<SimulationSubTab>('new')
     const [showPartPicker, setShowPartPicker] = React.useState(false)
     const panelRef = React.useRef<HTMLDivElement>(null)
 
@@ -176,6 +163,12 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
     }, [descriptors])
 
     const showResultBannerTop = status === 'running' || status === 'error' || (status === 'done' && Boolean(feedback)) || (status === 'idle' && hasStaleResult)
+    const activeGravityOption = GRAVITY_PRESETS.find(option => option.id === gravityPreset) ?? GRAVITY_PRESETS[0]
+
+    const subNavItems = React.useMemo<SignatureTabItem[]>(() => [
+        { id: 'new', label: 'New Run' },
+        { id: 'history', label: 'History', badge: historyCount > 0 ? historyCount : undefined }
+    ], [historyCount])
 
     const renderActionOrResult = () => (
         <>
@@ -400,49 +393,73 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
     )
 
     return (
-        <div className='fem-panel' ref={panelRef}>
-            {!showResultBannerTop && (
-                <div className='fem-panel-intro'>
-                    <p className='fem-intro-text'>
-                        Check if your brick build holds! Traffic lights show Green, Yellow, or Red.
-                    </p>
-                </div>
-            )}
+        <div className='fem-panel'>
+            <div className='fem-subnav-bar'>
+                <SignatureTabs
+                    mode='tabs'
+                    variant='segmented'
+                    overflow='stretch'
+                    size='sm'
+                    ariaLabel='Simulation views'
+                    idPrefix='fem-subnav'
+                    className='fem-subnav'
+                    items={subNavItems}
+                    activeId={activeSubTab}
+                    onChange={id => setActiveSubTab(id as SimulationSubTab)}
+                />
+            </div>
 
-            {partCount === 0 ? (
-                <div className='fem-empty-card'>
-                    <StabilityTestIcon/>
-                    <div>
-                        <strong>No bricks yet!</strong>
-                        <p>Snap a few bricks together first, then test how strong your build is.</p>
-                    </div>
-                </div>
-            ) : (
-                <>
-                    {showResultBannerTop && renderActionOrResult()}
-
-                    <section className='fem-section' aria-label='Choose gravity pull'>
-                        <h4 className='fem-section-title'>1. How strong is gravity?</h4>
-                        <div className='fem-choice-grid cols-3' role='group' aria-label='Gravity pull strength'>
-                            {GRAVITY_PRESETS.map(option => {
-                                const active = gravityPreset === option.id
-                                return (
-                                    <button
-                                        key={option.id}
-                                        type='button'
-                                        className={`fem-choice-card ${active ? 'active' : ''}`}
-                                        aria-pressed={active}
-                                        disabled={isRunning}
-                                        onClick={() => setGravityPreset(option.id)}
-                                    >
-                                        <GravityBadgeIcon preset={option.id}/>
-                                        <span className='fem-choice-label'>{option.label}</span>
-                                        <span className='fem-choice-sub'>{option.subtitle}</span>
-                                    </button>
-                                )
-                            })}
+            <SignatureTabPanel
+                tabId='new'
+                activeId={activeSubTab}
+                idPrefix='fem-subnav'
+                className='fem-subpanel'
+            >
+                <div className='fem-panel-body' ref={panelRef}>
+                    {!showResultBannerTop && (
+                        <div className='fem-panel-intro'>
+                            <p className='fem-intro-text'>
+                                Test if your build holds under gravity &amp; top weight. Traffic lights show Green, Yellow, or Red.
+                            </p>
                         </div>
-                    </section>
+                    )}
+
+                    {partCount === 0 ? (
+                        <div className='fem-empty-card'>
+                            <StabilityTestIcon/>
+                            <div>
+                                <strong>No bricks yet!</strong>
+                                <p>Snap a few bricks together first, then test how strong your build is.</p>
+                            </div>
+                        </div>
+                    ) : (
+                        <>
+                            {showResultBannerTop && renderActionOrResult()}
+
+                            <section className='fem-section' aria-label='Choose gravity pull'>
+                                <h4 className='fem-section-title'>1. How strong is gravity?</h4>
+                                <div className='fem-gravity-segmented' role='group' aria-label='Gravity pull strength'>
+                                    {GRAVITY_PRESETS.map(option => {
+                                        const active = gravityPreset === option.id
+                                        return (
+                                            <button
+                                                key={option.id}
+                                                type='button'
+                                                className={`fem-gravity-segment ${active ? 'active' : ''}`}
+                                                aria-pressed={active}
+                                                title={`${option.label} — ${option.subtitle}`}
+                                                disabled={isRunning}
+                                                onClick={() => setGravityPreset(option.id)}
+                                            >
+                                                {GRAVITY_SHORT_LABELS[option.id]}
+                                            </button>
+                                        )
+                                    })}
+                                </div>
+                                <p className='fem-hint-note fem-gravity-hint'>
+                                    {activeGravityOption.label} — {activeGravityOption.subtitle}
+                                </p>
+                            </section>
 
                     <section className='fem-section' aria-label='Choose top push weight'>
                         <h4 className='fem-section-title'>2. What pushes down on top?</h4>
@@ -572,20 +589,50 @@ export const SimulationPanel: React.FC<SimulationPanelProps> = ({
                         )}
                     </section>
 
-                    {!isRunning && status !== 'done' && !hasStaleResult && (
-                        <div className='fem-action-bar'>
-                            <button
-                                type='button'
-                                className='button fill green fem-run-btn'
-                                onClick={startSimulation}
-                            >
-                                <PlayIcon/>
-                                <span>Will it hold? Let&apos;s Test!</span>
-                            </button>
-                        </div>
+                            {!isRunning && status !== 'done' && !hasStaleResult && (
+                                <div className='fem-action-bar'>
+                                    <button
+                                        type='button'
+                                        className='button fill green fem-run-btn'
+                                        onClick={startSimulation}
+                                    >
+                                        <PlayIcon/>
+                                        <span>Run Strength Test</span>
+                                    </button>
+                                </div>
+                            )}
+                        </>
                     )}
-                </>
-            )}
+                </div>
+            </SignatureTabPanel>
+
+            <SignatureTabPanel
+                tabId='history'
+                activeId={activeSubTab}
+                idPrefix='fem-subnav'
+                className='fem-subpanel'
+            >
+                <div className='fem-panel-body'>
+                    {historyContent ?? (
+                        <SignatureSidebarEmpty
+                            className='fem-history-empty'
+                            icon={<StabilityTestIcon/>}
+                            title='No saved simulations yet'
+                            description='Run a strength test and save it to compare builds over time.'
+                            action={
+                                <button
+                                    type='button'
+                                    className='button fill green fem-history-empty-cta'
+                                    onClick={() => setActiveSubTab('new')}
+                                >
+                                    <PlayIcon/>
+                                    <span>Go to New Run</span>
+                                </button>
+                            }
+                        />
+                    )}
+                </div>
+            </SignatureTabPanel>
         </div>
     )
 }
@@ -607,7 +654,7 @@ export function buildFemEditorSlotBundle(
         extraHistoryTabs: [
             {
                 id: FEM_SIMULATION_TAB_ID,
-                label: 'Will it hold?',
+                label: 'Simulations',
                 icon: <StabilityTestIcon/>,
                 badge: statusLevel === 'red' ? '!' : statusLevel === 'yellow' ? '•' : statusLevel === 'green' ? '✓' : undefined,
                 render: () => (

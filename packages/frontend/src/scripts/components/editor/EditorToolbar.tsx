@@ -162,8 +162,8 @@ export const EditorBottomToolbar: React.FC<EditorBottomToolbarProps> = ({
                 active={isHistoryOpen}
                 activeTone='compare'
                 expanded={isHistoryOpen}
-                title='Toggle Steps & Model Parts drawer'
-                ariaLabel='Toggle Steps & Model Parts drawer'
+                title='Toggle Steps & Parts drawer'
+                ariaLabel='Toggle Steps & Parts drawer'
                 onClick={onToggleHistory}
             >
                 {visibleOpsCount > 0 && (

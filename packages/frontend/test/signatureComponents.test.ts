@@ -50,7 +50,7 @@ test('SignatureTabs: renders WAI-ARIA tablist/tabpanel wiring, roving tabIndex, 
                 activeId: 'tree',
                 items: [
                     { id: 'history', label: 'Steps', icon: React.createElement(HistoryIcon), badge: 4 },
-                    { id: 'tree', label: 'Model Parts', icon: React.createElement(TreeIcon) },
+                    { id: 'tree', label: 'Parts', icon: React.createElement(TreeIcon) },
                     { id: 'locked', label: 'Locked', disabled: true }
                 ]
             }),
@@ -164,7 +164,7 @@ test('SignatureSidebar and BorderLayout: support anti-stacking header, subcompon
                 ariaLabel: 'Inspector sidebar',
                 tabs: [
                     { id: 'history', label: 'Steps' },
-                    { id: 'tree', label: 'Model Parts' }
+                    { id: 'tree', label: 'Parts' }
                 ],
                 activeTab: 'history',
                 tabsAriaLabel: 'Inspector tabs',
@@ -309,6 +309,15 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.ok(historyDrawerSrc.includes('<SignatureSidebar'))
     assert.ok(historyDrawerSrc.includes('<SignatureTabPanel'))
     assert.ok(historyDrawerSrc.includes('<SignatureSidebarEmpty'))
+    assert.ok(historyDrawerSrc.includes("label: 'Parts'"))
+    assert.ok(historyDrawerSrc.includes("ariaLabel='Steps and parts'"))
+
+    const editorToolbarSrc = resolveFrontendSrcFile('scripts', 'components', 'editor', 'EditorToolbar.tsx')
+    assert.ok(editorToolbarSrc.includes("title='Toggle Steps & Parts drawer'"))
+    assert.ok(editorToolbarSrc.includes("ariaLabel='Toggle Steps & Parts drawer'"))
+
+    const editorViewSrc = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionEditor.tsx')
+    assert.ok(editorViewSrc.includes("leftAriaLabel='Steps and parts sidebar'"))
 
     const partPaletteSrc = resolveFrontendSrcFile('scripts', 'components', 'editor', 'PartPaletteDrawer.tsx')
     assert.ok(partPaletteSrc.includes('<SignatureSidebar'))
@@ -321,9 +330,26 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.ok(uvrEditorSrc.includes('<SignatureTabPanel'))
 
     const simulationSrc = resolveFrontendSrcFile('scripts', 'components', 'editor', 'SimulationPanel.tsx')
+    assert.ok(simulationSrc.includes('<SignatureTabs'))
+    assert.ok(simulationSrc.includes("mode='tabs'"))
+    assert.ok(simulationSrc.includes("variant='segmented'"))
+    assert.ok(simulationSrc.includes('<SignatureTabPanel'))
+    assert.ok(simulationSrc.includes('<SignatureSidebarEmpty'))
+    assert.ok(simulationSrc.includes("label: 'New Run'"))
+    assert.ok(simulationSrc.includes("label: 'History'"))
+    assert.ok(simulationSrc.includes("label: 'Simulations'"))
+    assert.ok(simulationSrc.includes('Run Strength Test'))
+    assert.ok(simulationSrc.includes("className='fem-gravity-segmented'"))
     assert.ok(simulationSrc.includes("role='group'"))
     assert.ok(simulationSrc.includes("aria-label='Gravity pull strength'"))
     assert.ok(simulationSrc.includes("aria-label='Top push weight'"))
+    assert.equal(simulationSrc.includes('Will it hold?'), false)
+
+    const editorCssSrc = resolveFrontendSrcFile('styles', 'views', 'ProductVersionEditor.css')
+    assert.ok(editorCssSrc.includes('main.view.product-version-editor .fem-gravity-segmented'))
+    assert.ok(editorCssSrc.includes('background: var(--surface-muted);'))
+    assert.ok(editorCssSrc.includes('border-top: 3px solid var(--accent-warning);'))
+    assert.match(editorCssSrc, /main\.view\.product-version-editor\s+\.fem-gravity-segment,[^}]*min-height:\s*2\.75rem;/s)
 
     // B2: Compare, Merge, and MergeCards keyboard/a11y parity
     const compareContentSrc = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionCompareContent.tsx')

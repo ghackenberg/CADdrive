@@ -86,7 +86,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
         },
         {
             id: 'tree',
-            label: 'Model Parts',
+            label: 'Parts',
             icon: <TreeIcon/>
         },
         ...extraTabs.map(tab => ({
@@ -112,7 +112,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
             size={resolvedSize}
             open={isOpen || embeddedInSheet}
             keepMounted={docked}
-            ariaLabel='Steps and model parts'
+            ariaLabel='Steps and parts'
             className={`editor-drawer editor-history-drawer ${embeddedInSheet ? 'embedded' : ''} ${docked ? 'docked' : ''}`.trim()}
             tabs={embeddedInSheet ? undefined : drawerTabs}
             activeTab={resolvedTab}

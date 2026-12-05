@@ -19,7 +19,6 @@ import { ProductMilestoneIssueView } from '../views/ProductMilestoneIssue'
 import { ProductMilestoneIssueCommentView } from '../views/ProductMilestoneIssueComment'
 import { ProductVersionCompareView } from '../views/ProductVersionCompare'
 import { ProductVersionMergeView } from '../views/ProductVersionMerge'
-import { ProductVersionVariantView } from '../views/ProductVersionVariant'
 
 const RedirectToModal: React.FC<{ to: string }> = ({ to }) => {
     const target = parseRouteTarget(to)
@@ -63,7 +62,22 @@ const ProductRouter = () => {
 
                 <Route path="/products/:productId/versions/:versionId/merge" component={ProductVersionMergeView}/>
                 <Route path="/products/:productId/versions/:versionId/compare" component={ProductVersionCompareView}/>
-                <Route path="/products/:productId/versions/:versionId/variants" component={ProductVersionVariantView}/>
+                <Route
+                    path="/products/:productId/versions/:versionId/variants"
+                    render={({ match, location }) => {
+                        const params = new URLSearchParams(location.search || '')
+                        params.set('tab', 'variants')
+                        return (
+                            <Redirect
+                                to={{
+                                    pathname: `/products/${match.params['productId']}/versions/${match.params['versionId']}/editor`,
+                                    search: `?${params.toString()}`
+                                }}
+                                push={false}
+                            />
+                        )
+                    }}
+                />
                 <Route path="/products/:productId/versions/:versionId/editor" component={ProductVersionEditorWithUvr}/>
                 <Route
                     path="/products/:productId/versions/:versionId"

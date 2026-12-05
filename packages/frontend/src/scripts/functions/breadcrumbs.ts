@@ -310,13 +310,6 @@ export function buildBreadcrumbs(pathname: string, labels: CrumbLabels = {}): Cr
             return [...base, { key: 'version-new', label: 'New version', mobilePrimary: true }]
         }
         const versionLabel = formatVersionLabel(versionId, labels)
-        if (action === 'variants') {
-            return [
-                ...base,
-                { key: 'version', label: versionLabel },
-                { key: 'variants', label: 'Variants', backTo: versionsPath, mobilePrimary: true }
-            ]
-        }
         if (action === 'settings') {
             return [
                 ...base,

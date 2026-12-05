@@ -74,18 +74,18 @@ test('buildBreadcrumbs & getBackTarget cover home, product detail, fullscreen ed
         assert.equal(getBackTarget(crumbs), '/products/p1/versions')
     }
 
-    // Tab subpages keep active page badge and product name parent without public/private badge
+    // Top-level product tabs (Issues, Milestones alias, Members): product name only, no Issues/Members/public badge (analogous to Versions)
     const issuesTab = buildBreadcrumbs('/products/p1/issues', { productName: 'Quadcopter', productPublic: false })
-    assert.deepEqual(issuesTab.map(c => c.label), ['Quadcopter', 'Issues'])
+    assert.deepEqual(issuesTab.map(c => c.label), ['Quadcopter'])
     assert.equal(issuesTab[0]?.badge, undefined)
-    assert.equal(issuesTab[1]?.mobilePrimary, true)
-    assert.equal(getBackTarget(issuesTab), '/products/p1/versions')
+    assert.equal(issuesTab[0]?.mobilePrimary, true)
+    assert.equal(getBackTarget(issuesTab), '/products')
 
     const milestonesTab = buildBreadcrumbs('/products/p1/milestones', { productName: 'Quadcopter', productPublic: true })
-    assert.deepEqual(milestonesTab.map(c => c.label), ['Quadcopter', 'Issues'])
+    assert.deepEqual(milestonesTab.map(c => c.label), ['Quadcopter'])
     assert.equal(milestonesTab[0]?.badge, undefined)
-    assert.equal(milestonesTab[1]?.mobilePrimary, true)
-    assert.equal(getBackTarget(milestonesTab), '/products/p1/versions')
+    assert.equal(milestonesTab[0]?.mobilePrimary, true)
+    assert.equal(getBackTarget(milestonesTab), '/products')
 
     const scopedMilestoneTab = buildBreadcrumbs(
         '/products/p1/issues',
@@ -103,12 +103,14 @@ test('buildBreadcrumbs & getBackTarget cover home, product detail, fullscreen ed
     assert.equal(getBackTarget(scopedBacklogTab), '/products/p1/issues')
 
     const scopedAllTab = buildBreadcrumbs('/products/p1/issues', { productName: 'Quadcopter' }, '?scope=all')
-    assert.deepEqual(scopedAllTab.map(c => c.label), ['Quadcopter', 'Issues'])
+    assert.deepEqual(scopedAllTab.map(c => c.label), ['Quadcopter'])
+    assert.equal(getBackTarget(scopedAllTab), '/products')
 
     const membersTab = buildBreadcrumbs('/products/p1/members', { productName: 'Quadcopter' })
-    assert.deepEqual(membersTab.map(c => c.label), ['Quadcopter', 'Members'])
-    assert.equal(membersTab[1]?.mobilePrimary, true)
-    assert.equal(getBackTarget(membersTab), '/products/p1/versions')
+    assert.deepEqual(membersTab.map(c => c.label), ['Quadcopter'])
+    assert.equal(membersTab[0]?.badge, undefined)
+    assert.equal(membersTab[0]?.mobilePrimary, true)
+    assert.equal(getBackTarget(membersTab), '/products')
 
     const issueComments = buildBreadcrumbs('/products/p1/issues/i1/comments', {
         productName: 'Quadcopter',

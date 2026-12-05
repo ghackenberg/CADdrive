@@ -392,26 +392,18 @@ export function buildBreadcrumbs(pathname: string, labels: CrumbLabels = {}, sea
     if (productTabMatch) {
         const { productId, tab } = productTabMatch.params
         if (tab === 'milestones') {
-            return [
-                ...buildProductRootCrumbs(productId, labels, false),
-                {
-                    key: 'issues',
-                    label: 'Issues',
-                    to: `/products/${productId}/issues`,
-                    mobilePrimary: true
-                }
-            ]
-        }
-        const resolvedTab = tab && PRODUCT_TAB_LABELS[tab] ? tab : 'versions'
-        if (resolvedTab === 'versions') {
             return buildProductRootCrumbs(productId, labels, true, '/products')
         }
+        const resolvedTab = tab && PRODUCT_TAB_LABELS[tab] ? tab : 'versions'
         if (resolvedTab === 'issues' && activeScope) {
             return [
                 ...buildProductRootCrumbs(productId, labels, false),
                 { key: 'issues', label: 'Issues', to: `/products/${productId}/issues` },
                 buildScopeCrumb(productId, activeScope, labels, true)
             ]
+        }
+        if (resolvedTab === 'versions' || resolvedTab === 'issues' || resolvedTab === 'members') {
+            return buildProductRootCrumbs(productId, labels, true, '/products')
         }
         return [
             ...buildProductRootCrumbs(productId, labels, false),

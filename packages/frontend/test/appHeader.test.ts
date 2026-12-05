@@ -180,7 +180,7 @@ test('AppHeaderContent unifies gray header badges, leading logo/back slot, and f
         assert.ok(fsHtml.includes('Account menu (Alice Builder)'))
     }
 
-    // Tab subpages (Issues, Members): Back slot, CADdrive, parent product without public badge, active tab page badge
+    // Tab subpages (Issues, Members): Back slot to /products, CADdrive, ONLY product name page badge (no Issues/Members/public badge, analogous to Versions)
     for (const [tabPath, tabLabel] of [
         ['/products/prod-1/issues', 'Issues'],
         ['/products/prod-1/members', 'Members']
@@ -200,12 +200,13 @@ test('AppHeaderContent unifies gray header badges, leading logo/back slot, and f
         )
         assert.ok(tabHtml.includes('class="app-header has-product-tabs"'))
         assert.ok(tabHtml.includes('app-header-back-btn'))
+        assert.ok(tabHtml.includes('href="/products"'))
         assert.equal(tabHtml.includes('app-header-logo'), false)
         assert.ok(tabHtml.includes('CADdrive'))
-        assert.ok(tabHtml.includes('>Quadcopter<'))
-        assert.ok(tabHtml.includes(`app-header-page-badge"><span class="app-breadcrumbs-text">${tabLabel}</span>`))
+        assert.ok(tabHtml.includes('app-header-page-badge"><span class="app-breadcrumbs-text">Quadcopter</span>'))
         assert.ok(tabHtml.includes('is-mobile-primary'))
         assert.equal(tabHtml.includes('badge public'), false)
+        assert.equal(tabHtml.includes(`>${tabLabel}<`), false)
         assert.equal(tabHtml.includes('>Versions<'), false)
     }
 
@@ -304,6 +305,21 @@ test('ProductNavTabsContent and ProfileMenu render tabs, counts, loading, and gu
     assert.ok(tabsHtml.includes('>4<'))
     assert.ok(tabsHtml.includes('>2<'))
 
+    const membersTabsHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(StaticRouter, { location: '/products/prod-1/members' },
+            React.createElement(ProductNavTabsContent, {
+                productId: 'prod-1',
+                product,
+                pathname: '/products/prod-1/members'
+            })
+        )
+    )
+    assert.match(
+        membersTabsHtml,
+        /id="product-nav-tab-members"[^>]*class="[^"]*is-active active[^"]*"|class="[^"]*is-active active[^"]*"[^>]*id="product-nav-tab-members"/
+    )
+    assert.ok(membersTabsHtml.includes('aria-current="page"'))
+
     const legacyMilestoneTabsHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(StaticRouter, { location: '/products/prod-1/milestones/ms-1/issues' },
             React.createElement(ProductNavTabsContent, {
@@ -359,18 +375,39 @@ test('AppNavDrawer marks only the current trail crumb active and keeps product v
             })
         )
     )
-    const trailMatch = issuesDrawerHtml.match(/<ul class="app-nav-drawer-list app-nav-drawer-trail">([\s\S]*?)<\/ul>/)
+    assert.equal(issuesDrawerHtml.includes('app-nav-drawer-trail'), false)
+    assert.match(issuesDrawerHtml, /<a[^>]*class="app-nav-drawer-item active"[^>]*href="\/products\/prod-1\/issues"/)
+    assert.equal(issuesDrawerHtml.includes('/products/prod-1/milestones'), false)
+    assert.ok(issuesDrawerHtml.includes('<span class="badge public">public</span>'))
+
+    const scopedIssuesDrawerHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(StaticRouter, { location: '/products/prod-1/issues?scope=ms-1' },
+            React.createElement(AppNavDrawer, {
+                open: true,
+                onClose: () => {},
+                crumbs: buildBreadcrumbs('/products/prod-1/issues', {
+                    productName: 'ICED27 Bench: FPV Drone 150%',
+                    productPublic: true,
+                    milestoneLabel: 'Beta 1'
+                }, '?scope=ms-1'),
+                product,
+                user
+            })
+        )
+    )
+    const trailMatch = scopedIssuesDrawerHtml.match(/<ul class="app-nav-drawer-list app-nav-drawer-trail">([\s\S]*?)<\/ul>/)
     assert.ok(trailMatch, 'Expected current location trail list in drawer')
     const trailHtml = trailMatch[1] || ''
     const activeLinks = trailHtml.match(/class="app-nav-drawer-item active"/g) || []
     assert.equal(activeLinks.length, 1, 'Only current trail crumb should carry .active')
     assert.equal((trailHtml.match(/aria-current="page"/g) || []).length, 1, 'Only current trail crumb should carry aria-current')
     assert.match(trailHtml, /<a[^>]*class="app-nav-drawer-item"[^>]*href="\/products\/prod-1\/versions"|<a[^>]*href="\/products\/prod-1\/versions"[^>]*class="app-nav-drawer-item"/)
-    assert.match(trailHtml, /<a[^>]*class="app-nav-drawer-item active"[^>]*href="\/products\/prod-1\/issues"/)
+    assert.match(trailHtml, /<a[^>]*class="app-nav-drawer-item"[^>]*href="\/products\/prod-1\/issues"|<a[^>]*href="\/products\/prod-1\/issues"[^>]*class="app-nav-drawer-item"/)
+    assert.match(trailHtml, /<a[^>]*class="app-nav-drawer-item active"[^>]*href="\/products\/prod-1\/issues\?scope=ms-1"/)
     assert.ok(trailHtml.includes('<span class="app-nav-drawer-trail-label">ICED27 Bench: FPV Drone 150%</span>'))
     assert.equal(trailHtml.includes('badge public'), false)
-    assert.equal(issuesDrawerHtml.includes('/products/prod-1/milestones'), false)
-    assert.ok(issuesDrawerHtml.includes('<span class="badge public">public</span>'))
+    assert.equal(scopedIssuesDrawerHtml.includes('/products/prod-1/milestones'), false)
+    assert.ok(scopedIssuesDrawerHtml.includes('<span class="badge public">public</span>'))
 
     const legacyMilestoneDrawerHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(StaticRouter, { location: '/products/prod-1/milestones/ms-1/issues' },

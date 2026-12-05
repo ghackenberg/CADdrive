@@ -7,30 +7,6 @@ main.view.product-version > div.version-list-pane {
     min-height: 0;
 }
 
-main.view.product-version > div.version-list-pane > div.header {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-sm) var(--space-lg);
-    padding-top: var(--space-lg);
-    padding-bottom: var(--space-sm);
-}
-
-main.view.product-version > div.version-list-pane > div.header > a.button {
-    margin: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-sm);
-    min-height: 2.5rem;
-    white-space: nowrap;
-}
-
-main.view.product-version > div.version-list-pane > div.header > a.button > span.badge {
-    margin-top: 0;
-    margin-bottom: 0;
-}
-
 main.view.product-version > div.version-list-pane > div.main {
     flex: 1 0 auto;
 }
@@ -307,7 +283,6 @@ main.view.product-version .version-hud-close {
         padding-top: var(--space-lg);
     }
 
-    main.view.product-version > div.version-list-pane > div.header > a.button,
     main.view.product-version .version-mini-btn {
         min-height: 44px;
     }
@@ -334,16 +309,6 @@ main.view.product-version .version-hud-close {
 }
 
 @media screen and (max-width: 639px) {
-    main.view.product-version > div.version-list-pane > div.header {
-        gap: var(--space-sm);
-    }
-
-    main.view.product-version > div.version-list-pane > div.header > a.button {
-        flex: 1 1 auto;
-        min-width: 0;
-        text-align: center;
-    }
-
     main.view.product-version .version-mode-banner {
         padding: var(--space-sm);
     }
@@ -364,12 +329,6 @@ main.view.product-version .version-hud-close {
         min-height: 0;
         height: 100%;
         max-height: none;
-    }
-
-    main.view.product-version > div.version-list-pane > div.header {
-        padding-top: var(--space-sm);
-        padding-bottom: var(--space-sm);
-        gap: var(--space-sm);
     }
 
     main.view.product-version:not(.visible) .version-split-divider {

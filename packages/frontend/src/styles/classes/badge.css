@@ -97,6 +97,32 @@ span.badge.italic {
     background-color: var(--red-alpha-50);
 }
 
+.app-toolbar-btn span.badge {
+    margin-left: 0;
+
+    background-color: var(--border-subtle);
+
+    color: var(--ink-label);
+}
+.app-toolbar-btn.primary span.badge,
+.app-toolbar-btn.success span.badge,
+.app-toolbar-btn.selected-compare span.badge,
+.app-toolbar-btn.selected span.badge {
+    background-color: rgba(15, 23, 42, 0.28);
+
+    color: #ffffff;
+}
+.app-toolbar-btn.info span.badge {
+    background-color: rgba(29, 78, 216, 0.14);
+
+    color: var(--accent-info-ink);
+}
+.app-toolbar-btn.danger span.badge {
+    background-color: rgba(153, 27, 27, 0.14);
+
+    color: var(--accent-danger-ink);
+}
+
 table span.badge {
     max-width: 7em;
 

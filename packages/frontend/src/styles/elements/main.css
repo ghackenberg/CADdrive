@@ -22,30 +22,27 @@ main.view > div:nth-child(1) {
         
     overflow: auto;
 }
-main.view > div:nth-child(1) > div {
+main.view > div:nth-child(1) > div:not(.app-toolbar) {
     box-sizing: border-box;
 
     padding-left: var(--space-lg);
     padding-right: var(--space-lg);
 }
 
-main.view > div:nth-child(1) > div:first-child {
+main.view > div:nth-child(1) > div:not(.app-toolbar):first-child {
     padding-top: var(--space-sm);
 }
-main.view > div:nth-child(1) > div:last-child {    
+main.view > div:nth-child(1) > div:not(.app-toolbar):last-child {
     padding-bottom: var(--space-sm);
 }
 
-main.view > div:nth-child(1) > div.header > a.button {
-    margin-top: var(--space-sm);
-    margin-right: var(--space-lg);
-    margin-bottom: var(--space-sm);
+main.view > div:nth-child(1) > .app-toolbar {
+    position: sticky;
+    top: 0;
 }
-main.view > div:nth-child(1) > div.header > a.button.right {
-    float: right;
 
-    margin-left: var(--space-lg);
-    margin-right: 0;
+main.view > div:nth-child(1) > .app-toolbar + div.header {
+    padding-top: var(--space-sm);
 }
 
 main.view > div:nth-child(1) > div.main {

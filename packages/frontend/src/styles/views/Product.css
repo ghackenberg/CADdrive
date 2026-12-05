@@ -1,16 +1,3 @@
-main.view.product div.header > div.product-header-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-sm) var(--space-lg);
-    margin: var(--space-sm) 0;
-}
-
-main.view.product div.header > div.product-header-actions > a.button {
-    margin: 0;
-    flex: 0 0 auto;
-}
-
 @media screen and (max-width: 65em) {
     main.view.product table > tbody > tr > td > div.model {
         width: 5em;
@@ -27,15 +14,6 @@ main.view.product div.header > div.product-header-actions > a.button {
 }
 
 @media screen and (max-width: 45em) {
-    main.view.product div.header > div.product-header-actions {
-        flex-direction: column;
-        align-items: flex-start;
-    }
-
-    main.view.product div.header > div.product-header-actions > a.button.block-when-responsive {
-        margin-bottom: 0;
-    }
-
     main.view.product table > * > tr > *:nth-child(6) {
         display: none;
     }

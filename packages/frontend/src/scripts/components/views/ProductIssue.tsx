@@ -9,17 +9,16 @@ import { LoadingView } from './Loading'
 import { useDisplayLocation } from '../../contexts/DisplayLocation'
 import { UserContext } from '../../contexts/User'
 import { collectParts } from '../../functions/markdown'
-import { classifyMilestoneStatus, MilestoneRoadmapStatus } from '../../functions/overviewCharts'
+import { MilestoneRoadmapStatus } from '../../functions/overviewCharts'
 import {
     buildMilestoneIssueGroups,
     buildPlanningSearch,
-    isMilestoneScope,
     PlanningQueryState,
-    resolveBacklogSummary,
+    PlanningScope,
     resolvePlanningQueryFromSearch
 } from '../../functions/planningView'
 import { buildIssuePartCounts, buildIssueStatusFilterOptions } from '../../functions/tableEngine'
-import { formatDate, formatDateHourMinute } from '../../functions/time'
+import { formatDate } from '../../functions/time'
 import { useProduct } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
 import { useIssues, useMembers, useMilestones } from '../../hooks/list'
@@ -32,7 +31,6 @@ import { ConfirmDialog } from '../modal/ConfirmDialog'
 import { LegalFooter } from '../snippets/LegalFooter'
 import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
 import { Toolbar, ToolbarButton, ToolbarDropdownItem } from '../toolbar/Toolbar'
-import { ProductUserName } from '../values/ProductUserName'
 import { ProductUserPicture } from '../values/ProductUserPicture'
 import { MilestoneProgressWidget } from '../widgets/MilestoneProgress'
 import { PlanningOverviewStage } from '../widgets/PlanningOverviewStage'
@@ -72,9 +70,7 @@ export const ProductIssueView = () => {
     // QUERY & FILTER
 
     const planningQuery = resolvePlanningQueryFromSearch(search)
-    const { filters: issueFilters, onFiltersChange: handleIssueFiltersChange } = useIssueStateFilter(
-        `${productId}:${planningQuery.scope}`
-    )
+    const { filters: issueFilters, onFiltersChange: handleIssueFiltersChange } = useIssueStateFilter(productId)
 
     // ENTITIES
 
@@ -133,6 +129,12 @@ export const ProductIssueView = () => {
     const [deletingMilestone, setDeletingMilestone] = useState(false)
     const [deleteMilestoneError, setDeleteMilestoneError] = useState<string>()
 
+    const [stageScope, setStageScope] = useState<PlanningScope>('all')
+
+    React.useEffect(() => {
+        setStageScope('all')
+    }, [productId])
+
     const mountedRef = React.useRef(true)
     React.useEffect(() => () => {
         mountedRef.current = false
@@ -151,34 +153,12 @@ export const ProductIssueView = () => {
 
     // PLANNING DERIVATIONS
 
-    const selectedMilestone = isMilestoneScope(planningQuery.scope)
-        ? activeMilestones.find(milestone => milestone.milestoneId === planningQuery.scope)
-        : undefined
-    const effectiveScope = isMilestoneScope(planningQuery.scope) && milestones !== undefined && !selectedMilestone
-        ? 'all'
-        : planningQuery.scope
     const effectiveStageMode = planningQuery.stage
 
     const planningSections = React.useMemo(
         () => buildMilestoneIssueGroups(activeMilestones, activeIssues),
         [activeMilestones, activeIssues]
     )
-    const backlogSummary = React.useMemo(
-        () => resolveBacklogSummary(activeMilestones, activeIssues),
-        [activeMilestones, activeIssues]
-    )
-
-    const isGroupedMode = effectiveScope === 'all'
-
-    const scopedIssues = React.useMemo(() => {
-        if (effectiveScope === 'unscheduled') {
-            return backlogSummary.issues
-        }
-        if (isMilestoneScope(effectiveScope)) {
-            return activeIssues.filter(issue => issue.milestoneId === effectiveScope)
-        }
-        return activeIssues
-    }, [effectiveScope, activeIssues, backlogSummary.issues])
 
     const updatePlanningQuery = React.useCallback((patch: Partial<PlanningQueryState>) => {
         const nextSearch = buildPlanningSearch(search, patch)
@@ -202,9 +182,6 @@ export const ProductIssueView = () => {
     }
 
     function getIssueCommentsPath(issue: IssueRead): string {
-        if (isMilestoneScope(effectiveScope)) {
-            return `/products/${productId}/issues/${issue.issueId}/comments?scope=${encodeURIComponent(effectiveScope)}`
-        }
         return `/products/${productId}/issues/${issue.issueId}/comments`
     }
 
@@ -266,9 +243,7 @@ export const ProductIssueView = () => {
             await MilestoneClient.deleteMilestone(productId, targetId)
             if (mountedRef.current) {
                 setDeleteMilestoneTarget(undefined)
-                if (effectiveScope === targetId) {
-                    updatePlanningQuery({ scope: 'all', stage: 'roadmap' })
-                }
+                setStageScope(prev => (prev === targetId ? 'all' : prev))
             }
         } catch (error) {
             if (mountedRef.current) {
@@ -326,7 +301,7 @@ export const ProductIssueView = () => {
             dataType: 'enum',
             filterKind: 'select',
             filterShowCounts: true,
-            filterAllLabel: `All (${scopedIssues.length})`,
+            filterAllLabel: `All (${activeIssues.length})`,
             filterOptions: buildIssueStatusFilterOptions,
             content: issue => (
                 <span className={`state badge ${issue.state == 'open' ? 'red' : 'green'}`}>
@@ -453,50 +428,42 @@ export const ProductIssueView = () => {
 
     // TABLE GROUPS
 
-    const tableGroups: TableGroup<IssueRead>[] | undefined = isGroupedMode
-        ? planningSections.map(section => {
-            if (section.kind === 'milestone' && section.milestone && section.status) {
-                const milestone = section.milestone
-                const statusLabel = MILESTONE_STATUS_LABELS[section.status]
-                return {
-                    id: section.id,
-                    label: section.label,
-                    items: section.issues,
-                    ariaLabel: `Toggle milestone ${section.label}`,
-                    badge: (
-                        <span className={`overview-status-pill status-${section.status}`}>
-                            {statusLabel}
-                        </span>
-                    ),
-                    meta: (
-                        <span>
-                            {formatDate(new Date(milestone.start))} {'->'} {formatDate(new Date(milestone.end))} · {section.closedCount}/{section.totalCount} done · {section.openCount} open
-                        </span>
-                    ),
-                    progress: <MilestoneProgressWidget milestone={milestone}/>,
-                    emptyMessage: <em>No issues in this milestone yet.</em>,
-                    actions: (
-                        <>
+    const tableGroups: TableGroup<IssueRead>[] = planningSections.map(section => {
+        if (section.kind === 'milestone' && section.milestone && section.status) {
+            const milestone = section.milestone
+            const statusLabel = MILESTONE_STATUS_LABELS[section.status]
+            return {
+                id: section.id,
+                label: section.label,
+                items: section.issues,
+                ariaLabel: `Toggle milestone ${section.label}`,
+                badge: (
+                    <span className={`overview-status-pill status-${section.status}`}>
+                        {statusLabel}
+                    </span>
+                ),
+                meta: (
+                    <span>
+                        {formatDate(new Date(milestone.start))} {'->'} {formatDate(new Date(milestone.end))} · {section.closedCount}/{section.totalCount} done · {section.openCount} open
+                    </span>
+                ),
+                progress: <MilestoneProgressWidget milestone={milestone}/>,
+                emptyMessage: <em>No issues in this milestone yet.</em>,
+                actions: (canEdit || canManage) ? (
+                    <>
+                        {canEdit && (
                             <button
                                 type='button'
                                 className='planning-group-action-btn'
-                                title={`Focus on ${section.label}`}
-                                onClick={() => updatePlanningQuery({ scope: section.id, stage: 'burndown' })}
+                                title={`New issue in ${section.label}`}
+                                aria-label={`New issue in ${section.label}`}
+                                onClick={() => openModal(getNewIssueModalPath(section.id))}
                             >
-                                Focus
+                                <PlusIcon size={14}/>
                             </button>
-                            {canEdit && (
-                                <button
-                                    type='button'
-                                    className='planning-group-action-btn'
-                                    title={`New issue in ${section.label}`}
-                                    aria-label={`New issue in ${section.label}`}
-                                    onClick={() => openModal(getNewIssueModalPath(section.id))}
-                                >
-                                    <PlusIcon size={14}/>
-                                </button>
-                            )}
-                            {canManage && (
+                        )}
+                        {canManage && (
+                            <>
                                 <button
                                     type='button'
                                     className='planning-group-action-btn'
@@ -506,54 +473,53 @@ export const ProductIssueView = () => {
                                 >
                                     <EditIcon size={14}/>
                                 </button>
-                            )}
-                        </>
-                    )
-                }
-            }
-            return {
-                id: section.id,
-                label: section.label,
-                items: section.issues,
-                className: 'is-backlog-group',
-                ariaLabel: 'Toggle Backlog (Unscheduled)',
-                badge: <span className='overview-status-pill status-upcoming'>Unscheduled</span>,
-                meta: <span>{section.openCount} open · {section.closedCount} closed</span>,
-                emptyMessage: <em>No unscheduled backlog issues.</em>,
-                actions: (
-                    <>
-                        <button
-                            type='button'
-                            className='planning-group-action-btn'
-                            title='Focus on backlog'
-                            onClick={() => updatePlanningQuery({ scope: 'unscheduled' })}
-                        >
-                            Focus
-                        </button>
-                        {canEdit && (
-                            <button
-                                type='button'
-                                className='planning-group-action-btn'
-                                title='New backlog issue'
-                                aria-label='New backlog issue'
-                                onClick={() => openModal(getNewIssueModalPath())}
-                            >
-                                <PlusIcon size={14}/>
-                            </button>
+                                <button
+                                    type='button'
+                                    className='planning-group-action-btn is-danger'
+                                    title={`Delete ${section.label}`}
+                                    aria-label={`Delete milestone ${section.label}`}
+                                    onClick={() => {
+                                        setDeleteMilestoneError(undefined)
+                                        setDeleteMilestoneTarget(milestone)
+                                    }}
+                                >
+                                    <DeleteIcon size={14}/>
+                                </button>
+                            </>
                         )}
                     </>
-                )
+                ) : undefined
             }
-        })
-        : undefined
+        }
+        return {
+            id: section.id,
+            label: section.label,
+            items: section.issues,
+            className: 'is-backlog-group',
+            ariaLabel: 'Toggle Backlog (Unscheduled)',
+            badge: <span className='overview-status-pill status-upcoming'>Unscheduled</span>,
+            meta: <span>{section.openCount} open · {section.closedCount} closed</span>,
+            emptyMessage: <em>No unscheduled backlog issues.</em>,
+            actions: canEdit ? (
+                <button
+                    type='button'
+                    className='planning-group-action-btn'
+                    title='New backlog issue'
+                    aria-label='New backlog issue'
+                    onClick={() => openModal(getNewIssueModalPath())}
+                >
+                    <PlusIcon size={14}/>
+                </button>
+            ) : undefined
+        }
+    })
 
     const footerItems: ProductFooterItem[] = [
         { text: 'List view', image: LeftIcon, hash: '' },
         { text: 'Chart view', image: RightIcon, hash: '#model' }
     ]
 
-    const newIssuePresetId = isMilestoneScope(effectiveScope) ? effectiveScope : undefined
-    const newIssueModalPath = getNewIssueModalPath(newIssuePresetId)
+    const newIssueModalPath = getNewIssueModalPath()
 
     const stageContextActions: ToolbarDropdownItem[] = [
         contextUser ? (
@@ -583,26 +549,7 @@ export const ProductIssueView = () => {
         }] : [])
     ]
 
-    const selectedMilestoneCounts = React.useMemo(() => {
-        if (!selectedMilestone) {
-            return undefined
-        }
-        const milestoneIssues = activeIssues.filter(issue => issue.milestoneId === selectedMilestone.milestoneId)
-        const openCount = milestoneIssues.filter(issue => issue.state !== 'closed').length
-        const closedCount = milestoneIssues.length - openCount
-        const status = classifyMilestoneStatus(
-            selectedMilestone.start,
-            selectedMilestone.end,
-            openCount,
-            closedCount,
-            Date.now()
-        )
-        return { openCount, closedCount, totalCount: milestoneIssues.length, status }
-    }, [selectedMilestone, activeIssues])
-
-    const hasNoItemsInScope = isGroupedMode
-        ? activeIssues.length === 0 && activeMilestones.length === 0
-        : scopedIssues.length === 0
+    const hasNoItems = activeIssues.length === 0 && activeMilestones.length === 0
 
     // RETURN
 
@@ -655,69 +602,11 @@ export const ProductIssueView = () => {
                                 )}
                             </Toolbar>
 
-                            {selectedMilestone && selectedMilestoneCounts && (
-                                <section className='planning-milestone-banner' aria-label='Selected milestone summary'>
-                                    <div className='planning-milestone-banner-top'>
-                                        <div className='planning-milestone-banner-title'>
-                                            <h2>{selectedMilestone.label}</h2>
-                                            <span className={`overview-status-pill status-${selectedMilestoneCounts.status}`}>
-                                                {MILESTONE_STATUS_LABELS[selectedMilestoneCounts.status]}
-                                            </span>
-                                        </div>
-                                        {canManage && (
-                                            <div className='planning-milestone-banner-actions'>
-                                                <button
-                                                    type='button'
-                                                    className='planning-group-action-btn'
-                                                    onClick={() => openModal(`/products/${productId}/milestones/${selectedMilestone.milestoneId}/settings`)}
-                                                >
-                                                    <EditIcon size={14}/>
-                                                    <span>Edit milestone</span>
-                                                </button>
-                                                <button
-                                                    type='button'
-                                                    className='planning-group-action-btn is-danger'
-                                                    onClick={() => {
-                                                        setDeleteMilestoneError(undefined)
-                                                        setDeleteMilestoneTarget(selectedMilestone)
-                                                    }}
-                                                >
-                                                    <DeleteIcon size={14}/>
-                                                    <span>Delete milestone</span>
-                                                </button>
-                                            </div>
-                                        )}
-                                    </div>
-                                    <div className='planning-milestone-banner-meta'>
-                                        <span className='planning-milestone-creator'>
-                                            <ProductUserPicture productId={productId} userId={selectedMilestone.userId} class='icon small round'/>
-                                            <ProductUserName productId={productId} userId={selectedMilestone.userId}/>
-                                            <span>created on {formatDateHourMinute(new Date(selectedMilestone.created))}</span>
-                                        </span>
-                                        <span className='planning-milestone-dates'>
-                                            {formatDateHourMinute(new Date(selectedMilestone.start))} {'->'} {formatDateHourMinute(new Date(selectedMilestone.end))}
-                                        </span>
-                                    </div>
-                                    <div className='planning-milestone-banner-progress'>
-                                        <MilestoneProgressWidget milestone={selectedMilestone}/>
-                                        <span>
-                                            {selectedMilestoneCounts.closedCount}/{selectedMilestoneCounts.totalCount} closed · {selectedMilestoneCounts.openCount} open
-                                        </span>
-                                    </div>
-                                </section>
-                            )}
-
-                            {hasNoItemsInScope ? (
+                            {hasNoItems ? (
                                 <div className='main center'>
                                     <div>
                                         <img src={IssueIcon} alt=''/>
-                                        <p>
-                                            {effectiveScope === 'unscheduled'
-                                                ? 'No unscheduled issues in backlog.'
-                                                : (selectedMilestone
-                                                    ? 'No issues in this milestone yet.'
-                                                    : 'No issues found.')}
-                                        </p>
+                                        <p>No issues found.</p>
                                         {canEdit && (
                                             <div className='planning-empty-actions'>
                                                 <button
@@ -728,7 +617,7 @@ export const ProductIssueView = () => {
                                                     <PlusIcon size={14}/>
                                                     <span>New issue</span>
                                                 </button>
-                                                {canManage && effectiveScope === 'all' && activeMilestones.length === 0 && (
+                                                {canManage && activeMilestones.length === 0 && (
                                                     <button
                                                         type='button'
                                                         className='planning-group-action-btn'
@@ -746,7 +635,7 @@ export const ProductIssueView = () => {
                                 <div className='main'>
                                     <Table
                                         columns={columns}
-                                        items={scopedIssues}
+                                        items={activeIssues}
                                         groups={tableGroups}
                                         rowKey={issue => issue.issueId}
                                         filters={issueFilters}
@@ -764,9 +653,9 @@ export const ProductIssueView = () => {
                                 issues={issues}
                                 members={members}
                                 comments={comments}
-                                scope={effectiveScope}
+                                scope={stageScope}
                                 stageMode={effectiveStageMode}
-                                onSelectScope={nextScope => updatePlanningQuery({ scope: nextScope, stage: effectiveStageMode })}
+                                onSelectScope={setStageScope}
                                 onStageModeChange={nextStage => updatePlanningQuery({ stage: nextStage })}
                                 onSelectIssue={issue => push(getIssueCommentsPath(issue))}
                                 onEditMilestone={canManage ? (milestone => openModal(`/products/${productId}/milestones/${milestone.milestoneId}/settings`)) : undefined}

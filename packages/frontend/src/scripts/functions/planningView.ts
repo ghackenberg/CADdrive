@@ -8,7 +8,7 @@ export type PlanningGroupMode = 'milestone'
 export type PlanningStageMode = 'roadmap' | 'burndown' | 'workload'
 
 export interface PlanningQueryState {
-    scope: PlanningScope
+    scope: 'all'
     group: PlanningGroupMode
     stage: PlanningStageMode
 }
@@ -52,8 +52,7 @@ export function getDefaultStageForScope(scope: PlanningScope): PlanningStageMode
 
 export function resolvePlanningQueryFromSearch(search: string | undefined | null): PlanningQueryState {
     const params = new URLSearchParams(search || '')
-    const rawScope = (params.get('scope') || '').trim()
-    const scope: PlanningScope = rawScope || 'all'
+    const scope = 'all'
     const group: PlanningGroupMode = 'milestone'
     const rawStage = (params.get('stage') || '').trim()
     const stage: PlanningStageMode = (
@@ -70,21 +69,12 @@ export function buildPlanningSearch(
     patch: Partial<PlanningQueryState>
 ): string {
     const params = new URLSearchParams(currentSearch || '')
-    const current = resolvePlanningQueryFromSearch(currentSearch)
-    const nextScope = patch.scope !== undefined ? (patch.scope.trim() || 'all') : current.scope
 
+    params.delete('scope')
     params.delete('group')
 
-    if (patch.scope !== undefined) {
-        if (nextScope === 'all') {
-            params.delete('scope')
-        } else {
-            params.set('scope', nextScope)
-        }
-    }
-
     if (patch.stage !== undefined) {
-        const defaultStage = getDefaultStageForScope(nextScope)
+        const defaultStage = getDefaultStageForScope('all')
         if (patch.stage === defaultStage) {
             params.delete('stage')
         } else {

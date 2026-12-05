@@ -117,12 +117,12 @@ test('resolvePlanningQueryFromSearch & buildPlanningSearch preserve state/emulat
         stage: 'roadmap'
     })
     assert.deepEqual(resolvePlanningQueryFromSearch('?scope=ms-2'), {
-        scope: 'ms-2',
+        scope: 'all',
         group: 'milestone',
-        stage: 'burndown'
+        stage: 'roadmap'
     })
     assert.deepEqual(resolvePlanningQueryFromSearch('?scope=unscheduled&group=flat&stage=workload&state=closed'), {
-        scope: 'unscheduled',
+        scope: 'all',
         group: 'milestone',
         stage: 'workload'
     })
@@ -132,17 +132,16 @@ test('resolvePlanningQueryFromSearch & buildPlanningSearch preserve state/emulat
         stage: 'roadmap'
     })
 
-    // Preserves state & useEmulators while updating planning params and dropping legacy group=flat
-    const withPreserved = buildPlanningSearch('?state=closed&useEmulators=true&group=flat', {
-        scope: 'ms-1',
+    // Preserves state & useEmulators while updating stage and dropping legacy scope & group params
+    const withPreserved = buildPlanningSearch('?state=closed&useEmulators=true&scope=ms-1&group=flat', {
         stage: 'burndown'
     })
-    assert.equal(withPreserved, '?state=closed&useEmulators=true&scope=ms-1')
+    assert.equal(withPreserved, '?state=closed&useEmulators=true&stage=burndown')
 
     const toWorkload = buildPlanningSearch(withPreserved, {
         stage: 'workload'
     })
-    assert.equal(toWorkload, '?state=closed&useEmulators=true&scope=ms-1&stage=workload')
+    assert.equal(toWorkload, '?state=closed&useEmulators=true&stage=workload')
 
     // Deletes default values when resetting back to defaults
     const backToDefaults = buildPlanningSearch(toWorkload, {
@@ -161,7 +160,8 @@ test('resolvePlanningQueryFromSearch & buildPlanningSearch preserve state/emulat
         }),
         ''
     )
-    assert.equal(buildPlanningSearch('?group=flat', {}), '')
+    assert.equal(buildPlanningSearch('?scope=unscheduled&stage=burndown', {}), '?stage=burndown')
+    assert.equal(buildPlanningSearch('?scope=ms-1&group=flat', {}), '')
 })
 
 test('buildMilestoneIssueGroups, resolveBacklogSummary & resolveBurndownMilestone sort statuses and include orphaned issues in backlog', () => {

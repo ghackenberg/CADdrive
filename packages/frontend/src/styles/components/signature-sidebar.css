@@ -255,7 +255,21 @@
 .sig-sidebar-body.is-fixed {
     display: flex;
     flex-direction: column;
+    min-width: 0;
+    min-height: 0;
     overflow: hidden;
+    overscroll-behavior: contain;
+}
+
+.sig-sidebar-body.is-fixed > .sig-tab-panel.is-active {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+}
+
+.sig-sidebar--mode-floating .sig-sidebar-body.is-fixed {
+    border-bottom-left-radius: var(--radius-md);
+    border-bottom-right-radius: var(--radius-md);
 }
 
 .sig-sidebar-footer {

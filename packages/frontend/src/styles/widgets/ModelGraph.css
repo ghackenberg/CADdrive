@@ -257,6 +257,23 @@ div.widget.model_graph .model-graph-inline-btn > svg.editor-icon {
     height: 0.75rem;
 }
 
+div.widget.model_graph .model-graph-variants-btn {
+    border-color: var(--accent-info-border);
+    background: var(--accent-info-bg);
+    color: var(--accent-info-ink);
+}
+
+div.widget.model_graph .model-graph-variants-btn:hover {
+    border-color: var(--accent-focus);
+    color: var(--accent-info-ink);
+}
+
+div.widget.model_graph .model-graph-move-btn.active {
+    background: var(--accent-primary-tint);
+    border-color: var(--accent-primary);
+    color: var(--accent-primary-hover);
+}
+
 div.widget.model_graph .model-graph-move-menu {
     display: flex;
     flex-wrap: wrap;
@@ -292,4 +309,21 @@ div.widget.model_graph .model-graph-move-option:hover {
 
 div.widget.model_graph .model-graph-move-cancel {
     color: var(--ink-muted);
+}
+
+@media screen and (max-width: 1023px), screen and (max-height: 500px) and (orientation: landscape) {
+    div.widget.model_graph .model-graph-toggle-btn {
+        min-width: 2.75rem;
+        min-height: 2.75rem;
+    }
+
+    div.widget.model_graph .model-graph-inline-btn,
+    div.widget.model_graph .model-graph-move-btn,
+    div.widget.model_graph .model-graph-variants-btn,
+    div.widget.model_graph .model-graph-move-option,
+    div.widget.model_graph .model-graph-move-cancel,
+    div.widget.model_graph .model-graph-selection-move-select,
+    div.widget.model_graph .model-graph-rules-toggle {
+        min-height: 2.75rem;
+    }
 }

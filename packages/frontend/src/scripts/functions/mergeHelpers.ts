@@ -811,3 +811,121 @@ export function evaluateMergePlanUvrStatus(
     const resultingDoc = applyOperationsToCustomDocument(baseDocument, activeBranchOps)
     return evaluateMergeUvrStatus(resultingDoc)
 }
+
+export const MOVE_INSIDE_VERSIONS = false
+
+export type MergeStage = 'matching' | 'choices' | 'finish'
+
+export function deriveInitialMergeStage(conflictCount: number): MergeStage {
+    return conflictCount > 0 ? 'choices' : 'matching'
+}
+
+export function pickHighestSemVerVersion(selectedVersions: readonly VersionRead[]): VersionRead | undefined {
+    let highest: VersionRead | undefined
+    for (const version of selectedVersions) {
+        if (!highest) {
+            highest = version
+            continue
+        }
+        if (
+            version.major > highest.major ||
+            (version.major === highest.major && version.minor > highest.minor) ||
+            (version.major === highest.major && version.minor === highest.minor && version.patch > highest.patch)
+        ) {
+            highest = version
+        }
+    }
+    return highest
+}
+
+export function findFirstChangedStepIndex(prevSteps: readonly MergeStep[], nextSteps: readonly MergeStep[]): number {
+    const minLen = Math.min(prevSteps.length, nextSteps.length)
+    for (let i = 0; i < minLen; i++) {
+        const a = prevSteps[i]
+        const b = nextSteps[i]
+        if (!a || !b || a.operation.operationId !== b.operation.operationId || a.disabled !== b.disabled) {
+            return i
+        }
+    }
+    return minLen
+}
+
+export type MergeReferenceKey = 'start' | string
+
+export interface MergeReferenceOptions {
+    versions?: readonly VersionLike[]
+    operationVersionMap?: ReadonlyMap<string, string>
+}
+
+export function buildMergeReferenceSteps(
+    initialSteps: readonly MergeStep[],
+    key: MergeReferenceKey,
+    options?: MergeReferenceOptions
+): MergeStep[] {
+    if (key === 'start') {
+        return initialSteps
+            .filter(step => step.isBase)
+            .map(step => ({ ...step, disabled: false }))
+    }
+
+    const versionList = options?.versions ? [...options.versions] : undefined
+    return initialSteps
+        .filter(step => {
+            if (step.isBase) {
+                return true
+            }
+            if (options?.operationVersionMap?.get(step.operation.operationId) === key) {
+                return true
+            }
+            if (step.sourceVersionId === key) {
+                return true
+            }
+            if (versionList && versionList.length > 0) {
+                const matched = findVersionForOperation(step.sourceVersionId, versionList)
+                return matched?.versionId === key
+            }
+            return false
+        })
+        .map(step => ({ ...step, disabled: false }))
+}
+
+export function pickDefaultMergeReference(selected: readonly VersionRead[], baseCount: number): MergeReferenceKey {
+    if (selected.length >= 2 && selected[1]?.versionId) {
+        return selected[1].versionId
+    }
+    if (baseCount > 0) {
+        return 'start'
+    }
+    return selected[0]?.versionId || 'start'
+}
+
+export function getAdjacentConflictIndex(currentIndex: number, total: number, dir: -1 | 1): number {
+    if (total <= 0) {
+        return -1
+    }
+    if (dir === 1) {
+        return currentIndex < 0 || currentIndex >= total - 1 ? 0 : currentIndex + 1
+    }
+    return currentIndex <= 0 ? total - 1 : currentIndex - 1
+}
+
+export function canMoveMergeStep(
+    steps: readonly MergeStep[],
+    index: number,
+    dir: -1 | 1,
+    moveInsideVersions = MOVE_INSIDE_VERSIONS
+): boolean {
+    if (index < 0 || index >= steps.length) {
+        return false
+    }
+    const step = steps[index]
+    const targetIndex = index + dir
+    if (targetIndex < 0 || targetIndex >= steps.length) {
+        return false
+    }
+    const adjacent = steps[targetIndex]
+    if (!step || !adjacent || step.isBase || adjacent.isBase) {
+        return false
+    }
+    return moveInsideVersions || adjacent.sourceVersionId !== step.sourceVersionId
+}

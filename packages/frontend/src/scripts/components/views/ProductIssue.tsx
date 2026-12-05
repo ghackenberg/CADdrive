@@ -326,6 +326,7 @@ export const ProductIssueView = () => {
                 ),
                 progress: <MilestoneProgressWidget milestone={milestone}/>,
                 emptyMessage: <em>No issues in this milestone yet.</em>,
+                emptyFilteredMessage: <em>No matching issues in this milestone.</em>,
                 actions: (canEdit || canManage) ? (
                     <>
                         {canEdit && (
@@ -377,6 +378,7 @@ export const ProductIssueView = () => {
             badge: <span className='overview-status-pill status-upcoming'>Unscheduled</span>,
             meta: <span>{section.openCount} open · {section.closedCount} closed</span>,
             emptyMessage: <em>No unscheduled backlog issues.</em>,
+            emptyFilteredMessage: <em>No matching backlog issues.</em>,
             actions: canEdit ? (
                 <button
                     type='button'
@@ -514,6 +516,7 @@ export const ProductIssueView = () => {
                                         columns={columns}
                                         items={activeIssues}
                                         groups={tableGroups}
+                                        hideEmptyGroupsOnFilter={false}
                                         rowKey={issue => issue.issueId}
                                         filters={issueFilters}
                                         onFiltersChange={handleIssueFiltersChange}

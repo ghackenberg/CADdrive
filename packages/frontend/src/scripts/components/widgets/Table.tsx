@@ -39,6 +39,7 @@ export interface TableGroup<T> {
     progress?: React.ReactNode
     actions?: React.ReactNode
     emptyMessage?: React.ReactNode
+    emptyFilteredMessage?: React.ReactNode
     className?: string
     ariaLabel?: string
 }
@@ -799,7 +800,7 @@ export const Table = <T,>(props: TableProps<T>) => {
                                 </tbody>
                             )
                         }
-                        if (activeFilterCount > 0 && totalCount > 0 && stateFilteredCount === 0) {
+                        if (activeFilterCount > 0 && hideEmptyGroups && totalCount > 0 && stateFilteredCount === 0) {
                             return (
                                 <tbody>
                                     {renderEmptyFilteredRow()}
@@ -807,6 +808,7 @@ export const Table = <T,>(props: TableProps<T>) => {
                             )
                         }
 
+                        const showZeroMatchBanner = !hideEmptyGroups && activeFilterCount > 0 && totalCount > 0 && stateFilteredCount === 0
                         let hiddenGroupCount = 0
                         const renderedBodies = props.groups.map((group, groupIndex) => {
                             const groupState = groupedRows[groupIndex]
@@ -853,9 +855,17 @@ export const Table = <T,>(props: TableProps<T>) => {
                                     {!isCollapsed && groupRows.length === 0 && (
                                         <tr className='table-group-empty-row'>
                                             <td colSpan={props.columns.length} className='center table-group-empty-cell'>
-                                                {group.emptyMessage !== undefined
-                                                    ? group.emptyMessage
-                                                    : <em>No issues in this group.</em>}
+                                                {activeFilterCount > 0 && group.items.length > 0
+                                                    ? (group.emptyFilteredMessage !== undefined
+                                                        ? group.emptyFilteredMessage
+                                                        : (props.emptyFilteredMessage !== undefined
+                                                            ? (typeof props.emptyFilteredMessage === 'string'
+                                                                ? <em>{props.emptyFilteredMessage}</em>
+                                                                : props.emptyFilteredMessage)
+                                                            : <em>No matching entries in this group.</em>))
+                                                    : (group.emptyMessage !== undefined
+                                                        ? group.emptyMessage
+                                                        : <em>No issues in this group.</em>)}
                                             </td>
                                         </tr>
                                     )}
@@ -865,6 +875,11 @@ export const Table = <T,>(props: TableProps<T>) => {
 
                         return (
                             <>
+                                {showZeroMatchBanner && (
+                                    <tbody className='table-empty-filtered-tbody'>
+                                        {renderEmptyFilteredRow()}
+                                    </tbody>
+                                )}
                                 {renderedBodies}
                                 {hiddenGroupCount > 0 && (
                                     <tbody className='table-groups-hidden-tbody'>

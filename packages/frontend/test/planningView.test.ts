@@ -420,7 +420,7 @@ test('Table SSR grouped mode renders single table/thead, group tbodies, aria-exp
     assert.ok(!keepEmptyHtml.includes('table-groups-hidden-tbody'))
     assert.ok(keepEmptyHtml.includes('Empty Milestone'))
 
-    // 4) Filter matching zero rows across all groups shows empty filtered row
+    // 4) Filter matching zero rows across all groups shows empty filtered row when hiding empty groups
     const noMatchHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(Table<IssueRead>, {
             columns,
@@ -434,6 +434,146 @@ test('Table SSR grouped mode renders single table/thead, group tbodies, aria-exp
     assert.ok(noMatchHtml.includes('class="table-empty-filtered-row"'))
     assert.ok(noMatchHtml.includes('No matching issues.'))
     assert.ok(noMatchHtml.includes('>Reset filters<'))
+})
+
+test('ProductIssue grouped Table with hideEmptyGroupsOnFilter: false keeps all milestone sections visible across status and table filters', () => {
+    const columns: Column<IssueRead>[] = [
+        {
+            id: 'number',
+            label: '#',
+            field: 'number',
+            dataType: 'number',
+            content: issue => `#${issue.number}`
+        },
+        {
+            id: 'label',
+            label: 'Label',
+            field: 'label',
+            dataType: 'text',
+            content: issue => issue.label
+        },
+        {
+            id: 'status',
+            label: 'Status',
+            field: 'state',
+            dataType: 'enum',
+            filterKind: 'select',
+            content: issue => issue.state
+        }
+    ]
+
+    const openActive = makeIssue({ issueId: 'i-open-1', number: 1, label: 'Motor bracket', state: 'open', milestoneId: 'ms-active' })
+    const closedActive = makeIssue({ issueId: 'i-closed-1', number: 2, label: 'Legacy flange', state: 'closed', milestoneId: 'ms-active' })
+    const closedCompleted = makeIssue({ issueId: 'i-closed-2', number: 3, label: 'Initial frame', state: 'closed', milestoneId: 'ms-completed' })
+    const closedBacklog = makeIssue({ issueId: 'i-closed-3', number: 4, label: 'Old prototype', state: 'closed', milestoneId: undefined })
+    const allIssues = [openActive, closedActive, closedCompleted, closedBacklog]
+
+    const groups: TableGroup<IssueRead>[] = [
+        {
+            id: 'ms-active',
+            label: 'Active Sprint',
+            ariaLabel: 'Toggle milestone Active Sprint',
+            items: [openActive, closedActive],
+            emptyMessage: React.createElement('em', null, 'No issues in this milestone yet.'),
+            emptyFilteredMessage: React.createElement('em', null, 'No matching issues in this milestone.')
+        },
+        {
+            id: 'ms-completed',
+            label: 'Completed Sprint',
+            ariaLabel: 'Toggle milestone Completed Sprint',
+            items: [closedCompleted],
+            emptyMessage: React.createElement('em', null, 'No issues in this milestone yet.'),
+            emptyFilteredMessage: React.createElement('em', null, 'No matching issues in this milestone.')
+        },
+        {
+            id: 'ms-empty',
+            label: 'Empty Upcoming Sprint',
+            ariaLabel: 'Toggle milestone Empty Upcoming Sprint',
+            items: [],
+            emptyMessage: React.createElement('em', null, 'No issues in this milestone yet.'),
+            emptyFilteredMessage: React.createElement('em', null, 'No matching issues in this milestone.')
+        },
+        {
+            id: 'unscheduled',
+            label: 'Backlog (Unscheduled)',
+            className: 'is-backlog-group',
+            ariaLabel: 'Toggle Backlog (Unscheduled)',
+            items: [closedBacklog],
+            emptyMessage: React.createElement('em', null, 'No unscheduled backlog issues.'),
+            emptyFilteredMessage: React.createElement('em', null, 'No matching backlog issues.')
+        }
+    ]
+
+    // 1) Status filter = open keeps Completed Sprint, Empty Upcoming Sprint & Backlog visible
+    const openOnlyHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(Table<IssueRead>, {
+            columns,
+            items: allIssues,
+            groups,
+            hideEmptyGroupsOnFilter: false,
+            filters: { status: { kind: 'select', values: ['open'] } },
+            emptyFilteredMessage: 'No matching issues.',
+            rowKey: issue => issue.issueId
+        })
+    )
+    assert.equal((openOnlyHtml.match(/class="table-group-tbody/g) || []).length, 4)
+    assert.ok(!openOnlyHtml.includes('table-groups-hidden-tbody'))
+    assert.ok(!openOnlyHtml.includes('table-empty-filtered-row'))
+    assert.ok(openOnlyHtml.includes('Active Sprint'))
+    assert.ok(openOnlyHtml.includes('Motor bracket'))
+    assert.ok(!openOnlyHtml.includes('Legacy flange'))
+    assert.ok(openOnlyHtml.includes('Completed Sprint'))
+    assert.ok(openOnlyHtml.includes('Empty Upcoming Sprint'))
+    assert.ok(openOnlyHtml.includes('Backlog (Unscheduled)'))
+    assert.ok(openOnlyHtml.includes('No matching issues in this milestone.'))
+    assert.ok(openOnlyHtml.includes('No issues in this milestone yet.'))
+    assert.ok(openOnlyHtml.includes('No matching backlog issues.'))
+
+    // 2) Combined status + table text filter matching 0 issues across all groups still keeps ALL sections visible + shows Reset filters
+    const zeroMatchHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(Table<IssueRead>, {
+            columns,
+            items: allIssues,
+            groups,
+            hideEmptyGroupsOnFilter: false,
+            filters: {
+                status: { kind: 'select', values: ['open'] },
+                label: { kind: 'text', query: 'nonexistent' }
+            },
+            emptyFilteredMessage: 'No matching issues.',
+            rowKey: issue => issue.issueId
+        })
+    )
+    assert.equal((zeroMatchHtml.match(/class="table-group-tbody/g) || []).length, 4)
+    assert.ok(!zeroMatchHtml.includes('table-groups-hidden-tbody'))
+    assert.ok(zeroMatchHtml.includes('class="table-empty-filtered-tbody"'))
+    assert.ok(zeroMatchHtml.includes('class="table-empty-filtered-row"'))
+    assert.ok(zeroMatchHtml.includes('No matching issues.'))
+    assert.ok(zeroMatchHtml.includes('>Reset filters<'))
+    assert.ok(zeroMatchHtml.includes('Active Sprint'))
+    assert.ok(zeroMatchHtml.includes('Completed Sprint'))
+    assert.ok(zeroMatchHtml.includes('Empty Upcoming Sprint'))
+    assert.ok(zeroMatchHtml.includes('Backlog (Unscheduled)'))
+
+    // 3) Zero issues total with milestones present & default open status filter keeps all sections visible without zero-match banner
+    const emptyItemsGroups = groups.map(group => ({ ...group, items: [] }))
+    const noIssuesYetHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(Table<IssueRead>, {
+            columns,
+            items: [],
+            groups: emptyItemsGroups,
+            hideEmptyGroupsOnFilter: false,
+            filters: { status: { kind: 'select', values: ['open'] } },
+            emptyFilteredMessage: 'No matching issues.',
+            rowKey: issue => issue.issueId
+        })
+    )
+    assert.equal((noIssuesYetHtml.match(/class="table-group-tbody/g) || []).length, 4)
+    assert.ok(!noIssuesYetHtml.includes('table-groups-hidden-tbody'))
+    assert.ok(!noIssuesYetHtml.includes('table-empty-filtered-row'))
+    assert.ok(noIssuesYetHtml.includes('Active Sprint'))
+    assert.ok(noIssuesYetHtml.includes('No issues in this milestone yet.'))
+    assert.ok(noIssuesYetHtml.includes('No unscheduled backlog issues.'))
 })
 
 test('PlanningOverviewStage SSR renders Roadmap, Burndown, Workload stages, Backlog row, selection bar & empty states', () => {

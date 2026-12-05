@@ -78,12 +78,7 @@ export default {
             'path': false,
             'stream': false,
             'util': false,
-            'zlib': false,
-            '@nestjs/common': false,
-            '@nestjs/core': false,
-            '@nestjs/mapped-types': false,
-            '@nestjs/microservices': false,
-            '@nestjs/swagger': false
+            'zlib': false
         },
         extensions: ['.tsx', '.ts', '.mjs', '.js'],
     },

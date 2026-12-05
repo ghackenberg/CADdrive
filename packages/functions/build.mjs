@@ -1,5 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync } from 'fs'
-import { join } from 'path'
+import { mkdirSync } from 'fs'
 
 import { build } from 'esbuild'
 
@@ -21,19 +20,6 @@ await build({
         'nodemailer',
         'nodemailer-mjml',
         'shortid',
-        'mjml',
-        '@nestjs/*'
+        'mjml'
     ]
 })
-
-// Ensure MJML templates exist inside packages/functions/templates for self-contained Cloud Functions deployment
-const destTemplates = join('templates')
-const srcTemplates = join('..', 'backend', 'templates')
-if (!existsSync(destTemplates) && existsSync(srcTemplates)) {
-    mkdirSync(destTemplates, { recursive: true })
-    for (const file of readdirSync(srcTemplates)) {
-        if (file.endsWith('.mjml')) {
-            copyFileSync(join(srcTemplates, file), join(destTemplates, file))
-        }
-    }
-}

@@ -55,8 +55,8 @@ function parseArgs(argv) {
         renderParts: [],
         sourceSqlite: resolve(ROOT_DIR, 'database.sqlite'),
         sourcePg: process.env.DATABASE_URL || '',
-        uploadsDir: resolve(ROOT_DIR, 'packages', 'backend', 'uploads'),
-        ldrawDir: resolve(ROOT_DIR, 'packages', 'backend', 'assets', 'ldraw')
+        uploadsDir: resolve(ROOT_DIR, 'uploads'),
+        ldrawDir: resolve(ROOT_DIR, 'assets', 'ldraw')
     }
     for (let i = 0; i < argv.length; i++) {
         const arg = argv[i]

@@ -1492,8 +1492,7 @@ function resolveUniqueSubmodelName(
     buildName: (suffix: string) => string
 ): string {
     const others = doc.submodels.filter(s => s !== excludeSub)
-    let index = 1
-    while (true) {
+    for (let index = 1; index <= others.length + 1; index++) {
         const suffix = index === 1 ? '' : `_${index}`
         const candidate = buildName(suffix)
         const candidateId = canonicalizeUvrId(candidate)
@@ -1503,8 +1502,8 @@ function resolveUniqueSubmodelName(
         if (!collides) {
             return candidate
         }
-        index++
     }
+    return buildName(`_${others.length + 2}`)
 }
 
 function applySubmodelRenameAndPropagate(

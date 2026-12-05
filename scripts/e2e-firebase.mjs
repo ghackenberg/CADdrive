@@ -447,7 +447,7 @@ async function main() {
                 await page.waitForTimeout(2000)
             } else {
                 await page.goto(`${opts.baseUrl}/products/${privProductId}/versions/new/settings`, { waitUntil: 'domcontentloaded', timeout: 30000 })
-                const fcstdPath = resolve(ROOT_DIR, 'packages', 'backend', 'uploads', 'A4W2UulkN.FCStd')
+                const fcstdPath = resolve(ROOT_DIR, 'uploads', 'A4W2UulkN.FCStd')
                 await page.waitForSelector('main.view.product-version-setting input[type="file"]', { state: 'attached', timeout: 20000 })
                 await page.locator('main.view.product-version-setting input[type="file"]').first().setInputFiles(fcstdPath)
                 await page.waitForSelector('main.view.product-version-setting img[src^="data:image/png"]', { timeout: 60000 })

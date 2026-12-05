@@ -26,8 +26,8 @@ database.sqlite
 
 *.jwk
 
-packages/backend/assets/ldraw
-packages/backend/uploads/*
+assets/ldraw
+uploads/*
 
 manuscripts/*/main.aux
 manuscripts/*/main.bbl

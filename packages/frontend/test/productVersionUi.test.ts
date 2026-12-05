@@ -874,7 +874,7 @@ test('VersionTree uniform preview CSS & modular toolbar/stage CSS: enforces fixe
     assert.ok(/\.model-variant-labels\.compare-b\s*>\s*span\.model-variant-label\s*\{[^}]*color:\s*#14532d;/s.test(modelViewCss))
 })
 
-test('ProductVersion source contracts: disables Model Tree in ProductVersion, removes VariantOverlayPanel & versionExtraActions, and preserves ModelGraph in Compare', () => {
+test('ProductVersion source contracts: disables Model Tree in ProductVersion, removes VariantOverlayPanel & versionExtraActions, and integrates ModelTreeDiff in Compare', () => {
     const resolveFrontendRoot = (): string => {
         const candidates = [
             path.resolve(__dirname, '..', '..', '..'),
@@ -916,7 +916,14 @@ test('ProductVersion source contracts: disables Model Tree in ProductVersion, re
     assert.ok(uvrVersionSlotsSrc.includes('uvrSummaries={summaries}'))
 
     const compareSrc = readScript('components', 'views', 'ProductVersionCompare.tsx')
-    assert.ok(compareSrc.includes('renderModelGraph'))
+    assert.equal(compareSrc.includes('renderModelGraph'), false)
+    assert.equal(compareSrc.includes('ModelGraph'), false)
+
+    const compareContentSrc = readScript('components', 'views', 'ProductVersionCompareContent.tsx')
+    assert.ok(compareContentSrc.includes('ModelTreeDiff'))
+    assert.equal(compareContentSrc.includes('compare-detail-card'), false)
+    assert.equal(compareContentSrc.includes('activeDetailTab'), false)
+    assert.equal(compareContentSrc.includes('Parts / Meshes'), false)
 
     const productView3DSrc = readScript('components', 'widgets', 'ProductView3D.tsx')
     assert.ok(productView3DSrc.includes('hideGraph?: boolean'))

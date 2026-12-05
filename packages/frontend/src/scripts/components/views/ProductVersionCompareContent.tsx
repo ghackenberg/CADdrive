@@ -15,6 +15,7 @@ import { formatDateHourMinute } from '../../functions/time'
 import { computeColor } from '../../functions/tree'
 import { PartIcon, RotateIcon, TreeIcon } from '../icons/EditorIcons'
 import { BorderLayout } from '../layout/BorderLayout'
+import { ModelTreeDiff } from '../widgets/ModelTreeDiff'
 
 export function clampSplitRatio(value: number): number {
     if (!Number.isFinite(value)) {
@@ -82,7 +83,13 @@ export interface ProductVersionCompareContentProps {
         splitRatio: number
         onModelsLoaded: (models: { model?: Group; compareModel?: Group }) => void
     }) => React.ReactNode
-    renderModelGraph?: (model: Group) => React.ReactNode
+    initialModels?: { model?: Group; compareModel?: Group }
+    renderModelTreeDiff?: (params: {
+        modelA?: Group
+        modelB?: Group
+        versionA: VersionRead
+        versionB: VersionRead
+    }) => React.ReactNode
     onSelectVersionPair?: (versionA: VersionRead, versionB: VersionRead) => void
     onClose: () => void
 }
@@ -93,7 +100,8 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     versions,
     isCompact,
     renderViewport,
-    renderModelGraph,
+    initialModels,
+    renderModelTreeDiff,
     onSelectVersionPair,
     onClose
 }) => {
@@ -120,12 +128,15 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     )
 
     const [activeSlot, setActiveSlot] = useState<'A' | 'B'>('B')
-    const [activeDetailTab, setActiveDetailTab] = useState<'A' | 'B'>('A')
     const [splitRatio, setSplitRatio] = useState(0.5)
     const [isDraggingSplit, setIsDraggingSplit] = useState(false)
     const [leftOpen, setLeftOpen] = useState(() => !isCompact)
     const [rightOpen, setRightOpen] = useState(() => !isCompact)
-    const [loadedModels, setLoadedModels] = useState<{ model?: Group; compareModel?: Group }>({})
+    const [loadedModels, setLoadedModels] = useState<{ model?: Group; compareModel?: Group }>(
+        () => initialModels ?? {}
+    )
+    const pairKey = `${versionA?.versionId ?? ''}+${versionB?.versionId ?? ''}`
+    const prevPairKeyRef = useRef(pairKey)
     const splitStageRef = useRef<HTMLDivElement | null>(null)
 
     useEffect(() => {
@@ -134,8 +145,11 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     }, [isCompact])
 
     useEffect(() => {
-        setLoadedModels({})
-    }, [versionA?.versionId, versionB?.versionId])
+        if (prevPairKeyRef.current !== pairKey) {
+            prevPairKeyRef.current = pairKey
+            setLoadedModels({})
+        }
+    }, [pairKey])
 
     const updateSplitFromClientX = useCallback((clientX: number) => {
         const stageEl = splitStageRef.current
@@ -250,11 +264,6 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
         setSplitRatio(0.5)
     }
 
-    const detailVersion = activeDetailTab === 'A' ? versionA : versionB
-    const detailGroup = activeDetailTab === 'A' ? loadedModels.model : loadedModels.compareModel
-    const detailCounts = countModelParts(detailGroup)
-    const detailHue = versionColors[detailVersion.versionId] ?? 240
-
     const leftSidebar = (
         <div className='compare-sidebar-panel'>
             <div className='compare-sidebar-header'>
@@ -331,77 +340,28 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     const rightSidebar = (
         <div className='compare-sidebar-panel'>
             <div className='compare-sidebar-header'>
-                <h3>Details</h3>
-                <div className='compare-slot-tabs' role='tablist' aria-label='Inspect compared model details'>
-                    <button
-                        type='button'
-                        role='tab'
-                        aria-selected={activeDetailTab === 'A'}
-                        className={`compare-slot-btn${activeDetailTab === 'A' ? ' active slot-a' : ''}`}
-                        onClick={() => setActiveDetailTab('A')}
-                    >
-                        Model A
-                    </button>
-                    <button
-                        type='button'
-                        role='tab'
-                        aria-selected={activeDetailTab === 'B'}
-                        className={`compare-slot-btn${activeDetailTab === 'B' ? ' active slot-b' : ''}`}
-                        onClick={() => setActiveDetailTab('B')}
-                    >
-                        Model B
-                    </button>
+                <h3>Model Tree Diff</h3>
+                <div className='compare-diff-pair-badges'>
+                    <span className='badge blue'>A: {formatVersionTag(versionA)}</span>
+                    <span className='badge green'>B: {formatVersionTag(versionB)}</span>
                 </div>
             </div>
             <div className='compare-details-body'>
-                <div className='compare-detail-card'>
-                    <div className='compare-detail-card-head'>
-                        <span
-                            className='compare-version-dot'
-                            style={{ backgroundColor: hsl(detailHue) }}
-                            aria-hidden='true'
-                        />
-                        <span className={`badge ${activeDetailTab === 'A' ? 'blue' : 'green'}`}>
-                            {activeDetailTab}: {formatVersionTag(detailVersion)}
-                        </span>
-                    </div>
-                    <p className='compare-detail-description'>
-                        {detailVersion.description || 'No description provided.'}
-                    </p>
-                    <dl className='compare-detail-stats'>
-                        <div>
-                            <dt>Format</dt>
-                            <dd>{detailVersion.modelType}</dd>
-                        </div>
-                        <div>
-                            <dt>Created</dt>
-                            <dd>{formatDateHourMinute(new Date(detailVersion.created))}</dd>
-                        </div>
-                        <div>
-                            <dt>Parts / Meshes</dt>
-                            <dd>{detailGroup ? `${detailCounts.nodes} / ${detailCounts.meshes}` : 'Loading...'}</dd>
-                        </div>
-                    </dl>
-                </div>
-
-                <div className='compare-details-graph-section'>
-                    <h4>Model Hierarchy</h4>
-                    {detailGroup ? (
-                        <div className='compare-details-graph'>
-                            {renderModelGraph ? (
-                                renderModelGraph(detailGroup)
-                            ) : (
-                                <p className='compare-details-placeholder'>
-                                    {detailCounts.nodes} part(s) / {detailCounts.meshes} mesh(es)
-                                </p>
-                            )}
-                        </div>
-                    ) : (
-                        <p className='compare-details-placeholder'>
-                            Waiting for 3D geometry of {formatVersionTag(detailVersion)}...
-                        </p>
-                    )}
-                </div>
+                {renderModelTreeDiff ? (
+                    renderModelTreeDiff({
+                        modelA: loadedModels.model,
+                        modelB: loadedModels.compareModel,
+                        versionA,
+                        versionB
+                    })
+                ) : (
+                    <ModelTreeDiff
+                        modelA={loadedModels.model}
+                        modelB={loadedModels.compareModel}
+                        versionA={versionA}
+                        versionB={versionB}
+                    />
+                )}
             </div>
         </div>
     )

@@ -17,7 +17,6 @@ import { VersionContext } from '../../contexts/Version'
 import { useAsyncHistory } from '../../hooks/history'
 import { useVersions } from '../../hooks/list'
 import { useCompactLayout } from '../layout/BorderLayout'
-import { ModelGraph } from '../widgets/ModelGraph'
 import { VersionView3D } from '../widgets/VersionView3D'
 
 export {
@@ -88,7 +87,6 @@ export const ProductVersionCompareView: React.FC = () => {
                     onModelsLoaded={onModelsLoaded}
                 />
             )}
-            renderModelGraph={model => <ModelGraph model={model}/>}
             onSelectVersionPair={handleSelectVersionPair}
             onClose={handleClose}
         />

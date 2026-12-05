@@ -257,9 +257,24 @@ test('ProductVersionCompareContent: helpers & SSR markup for desktop, compact, a
     assert.ok(tablistStart > -1 && tablistEnd > tablistStart && swapBtnIdx > tablistEnd, 'Swap button sits beside target slot tablist in left sidebar header')
 
     const rightSidebarStart = desktopHtml.indexOf('aria-label="Details sidebar"')
-    assert.ok(rightSidebarStart > leftVersionListStart)
-    const rightSidebarHtml = desktopHtml.slice(rightSidebarStart)
+    const bottomBarStart = desktopHtml.indexOf('<footer class="border-layout-bottom')
+    assert.ok(rightSidebarStart > leftVersionListStart && bottomBarStart > rightSidebarStart)
+    const rightSidebarHtml = desktopHtml.slice(rightSidebarStart, bottomBarStart)
     assert.equal(rightSidebarHtml.includes('compare-swap-btn'), false)
+    assert.ok(rightSidebarHtml.includes('<h3>Model Tree Diff</h3>'))
+    assert.ok(rightSidebarHtml.includes('A: v0.3.0'))
+    assert.ok(rightSidebarHtml.includes('B: v0.1.0'))
+    assert.ok(rightSidebarHtml.includes('model-tree-diff-waiting'))
+    assert.ok(rightSidebarHtml.includes('Waiting for 3D geometry of both models...'))
+    assert.equal(rightSidebarHtml.includes('compare-detail-card'), false)
+    assert.equal(rightSidebarHtml.includes('Model Hierarchy'), false)
+    assert.equal(rightSidebarHtml.includes('Model A'), false)
+    assert.equal(rightSidebarHtml.includes('Model B'), false)
+    assert.equal(rightSidebarHtml.includes('Parts / Meshes'), false)
+    assert.equal(rightSidebarHtml.includes('Format'), false)
+    assert.equal(rightSidebarHtml.includes('Created'), false)
+    assert.equal(rightSidebarHtml.includes('Battery tray'), false)
+    assert.equal(rightSidebarHtml.includes('ldraw-model'), false)
 
     const idx3 = desktopHtml.indexOf('>v0.3.0<')
     const idx2 = desktopHtml.indexOf('>v0.2.0<')
@@ -269,12 +284,52 @@ test('ProductVersionCompareContent: helpers & SSR markup for desktop, compact, a
     assert.ok(desktopHtml.includes('aria-valuenow="50"'))
     assert.ok(desktopHtml.includes('left:50%'))
     assert.ok(desktopHtml.includes('class="stub-3d">ver-3:ver-1:0.5</div>'))
-    assert.ok(desktopHtml.includes('Model A'))
-    assert.ok(desktopHtml.includes('Model B'))
-    assert.ok(desktopHtml.includes('Model Hierarchy'))
     assert.ok(desktopHtml.includes('type="range"'))
     assert.ok(desktopHtml.includes('aria-expanded="true" title="Toggle Models sidebar"'))
     assert.ok(desktopHtml.includes('aria-expanded="true" title="Toggle Details sidebar"'))
+
+    const modelAGroup = new Group()
+    modelAGroup.name = 'Assembly'
+    const partA1 = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ color: 0x2563eb }))
+    partA1.name = '3001.dat'
+    partA1.userData['id'] = 'part-1'
+    const partAOnly = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ color: 0x111111 }))
+    partAOnly.name = '3004.dat'
+    partAOnly.userData['id'] = 'part-a-only'
+    modelAGroup.add(partA1, partAOnly)
+
+    const modelBGroup = new Group()
+    modelBGroup.name = 'Assembly'
+    const partB1 = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ color: 0x15803d }))
+    partB1.name = '3001.dat'
+    partB1.userData['id'] = 'part-1'
+    partB1.position.set(10, 0, 0)
+    const partBOnly = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ color: 0x222222 }))
+    partBOnly.name = '3005.dat'
+    partBOnly.userData['id'] = 'part-b-only'
+    modelBGroup.add(partB1, partBOnly)
+
+    const loadedHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionCompareContent, {
+            productId: 'prod-1',
+            versionIdParam: 'ver-3+ver-1',
+            versions: makeVersions(),
+            isCompact: false,
+            initialModels: { model: modelAGroup, compareModel: modelBGroup },
+            onClose: () => {}
+        })
+    )
+    const loadedRightStart = loadedHtml.indexOf('aria-label="Details sidebar"')
+    const loadedBottomStart = loadedHtml.indexOf('<footer class="border-layout-bottom')
+    assert.ok(loadedRightStart > -1 && loadedBottomStart > loadedRightStart)
+    const loadedRightHtml = loadedHtml.slice(loadedRightStart, loadedBottomStart)
+    assert.ok(loadedRightHtml.includes('A only: 1'))
+    assert.ok(loadedRightHtml.includes('B only: 1'))
+    assert.ok(loadedRightHtml.includes('Changed: 1'))
+    assert.ok(loadedRightHtml.includes('>Moved<'))
+    assert.ok(loadedRightHtml.includes('>Color<'))
+    assert.equal(loadedRightHtml.includes('compare-detail-card'), false)
+    assert.equal(loadedRightHtml.includes('Parts / Meshes'), false)
 
     const compactHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(ProductVersionCompareContent, {
@@ -468,9 +523,13 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     assert.equal(mergeTsx.includes('workbench-landscape-rail'), false)
     assert.equal(mergeTsx.includes('merge-preview-hud'), false)
 
-    // Compare omits redundant BorderLayout topBar and integrates Swap in left sidebar header
+    // Compare omits redundant BorderLayout topBar, integrates Swap in left sidebar header, and concentrates right sidebar on ModelTreeDiff
     assert.equal(compareContentTsx.includes('topBar='), false)
     assert.equal(compareContentTsx.includes('compare-toolbar-meta'), false)
+    assert.equal(compareContentTsx.includes('activeDetailTab'), false)
+    assert.equal(compareContentTsx.includes('compare-detail-card'), false)
+    assert.equal(compareContentTsx.includes('renderModelGraph'), false)
+    assert.ok(compareContentTsx.includes('<ModelTreeDiff'))
     assert.ok(compareContentTsx.includes("className='compare-slot-btn compare-swap-btn'"))
     assert.ok(compareContentTsx.includes('onClick={handleSwap}'))
 
@@ -483,6 +542,11 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     assert.ok(borderCss.includes('main.view.border-layout > .border-layout-middle > div'))
     assert.ok(compareCss.includes('.version-split-divider'))
     assert.ok(compareCss.includes('.compare-sidebar-actions'))
+    assert.ok(compareCss.includes('.compare-diff-pair-badges'))
+    assert.ok(compareCss.includes('.model-tree-diff'))
+    assert.equal(compareCss.includes('.compare-detail-card'), false)
+    assert.equal(compareCss.includes('.compare-detail-stats'), false)
+    assert.equal(compareCss.includes('.compare-details-graph'), false)
     assert.equal(compareCss.includes('.compare-toolbar-meta'), false)
     assert.equal(compareCss.includes('.compare-toolbar-title'), false)
     assert.equal(compareCss.includes('.compare-toolbar-vs'), false)

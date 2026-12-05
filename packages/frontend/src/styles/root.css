@@ -95,6 +95,8 @@
 @import url(./components/modal.css);
 @import url(./components/toolbar.css);
 @import url(./components/toggle-switch.css);
+@import url(./components/signature-tabs.css);
+@import url(./components/signature-sidebar.css);
 
 /* Class specific styles */
 

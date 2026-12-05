@@ -1,5 +1,6 @@
 import * as React from 'react'
 
+import { SignatureSidebarSize } from './SignatureSidebar'
 import { isFullscreenRoute } from '../../functions/routes'
 import { CloseIcon } from '../icons/EditorIcons'
 
@@ -55,6 +56,8 @@ export interface BorderLayoutProps {
     rightSidebar?: React.ReactNode
     leftOpen?: boolean
     rightOpen?: boolean
+    leftSize?: SignatureSidebarSize
+    rightSize?: SignatureSidebarSize
     isCompact?: boolean
     rightPassthrough?: boolean
     onBackdropClick?: () => void
@@ -81,6 +84,8 @@ export const BorderLayout: React.FC<BorderLayoutProps> = ({
     rightSidebar,
     leftOpen = true,
     rightOpen = true,
+    leftSize = 'standard',
+    rightSize = 'standard',
     isCompact = false,
     rightPassthrough = false,
     onBackdropClick,
@@ -92,11 +97,21 @@ export const BorderLayout: React.FC<BorderLayoutProps> = ({
     const hasLeft = leftSidebar !== undefined && leftSidebar !== null && leftSidebar !== false
     const hasRight = rightSidebar !== undefined && rightSidebar !== null && rightSidebar !== false
     const showBackdrop = isCompact && ((hasLeft && leftOpen) || (hasRight && rightOpen))
+    const leftSizeClass = leftSize !== 'standard' ? ` size-${leftSize}` : ''
+    const rightSizeClass = rightSize !== 'standard' ? ` size-${rightSize}` : ''
+
+    const handleRootKeyDown: React.KeyboardEventHandler<HTMLElement> = event => {
+        onKeyDown?.(event)
+        if (!event.defaultPrevented && event.key === 'Escape' && showBackdrop && onBackdropClick) {
+            event.preventDefault()
+            onBackdropClick()
+        }
+    }
 
     return (
         <main
             className={`view border-layout ${isCompact ? 'compact' : 'desktop'} ${className ?? ''}`.trim()}
-            onKeyDown={onKeyDown}
+            onKeyDown={handleRootKeyDown}
         >
             {hasTop && (
                 <header
@@ -122,7 +137,7 @@ export const BorderLayout: React.FC<BorderLayoutProps> = ({
             <div className='border-layout-middle'>
                 {hasLeft && (
                     <aside
-                        className={`border-layout-sidebar border-layout-left ${leftOpen ? 'open' : 'collapsed'}`}
+                        className={`border-layout-sidebar border-layout-left ${leftOpen ? 'open' : 'collapsed'}${leftSizeClass}`}
                         aria-label={leftAriaLabel}
                         aria-hidden={!leftOpen}
                     >
@@ -136,7 +151,7 @@ export const BorderLayout: React.FC<BorderLayoutProps> = ({
 
                 {hasRight && (
                     <aside
-                        className={`border-layout-sidebar border-layout-right ${rightOpen ? 'open' : 'collapsed'} ${rightPassthrough ? 'passthrough' : ''}`.trim()}
+                        className={`border-layout-sidebar border-layout-right ${rightOpen ? 'open' : 'collapsed'}${rightSizeClass} ${rightPassthrough ? 'passthrough' : ''}`.trim()}
                         aria-label={rightAriaLabel}
                         aria-hidden={!rightOpen}
                     >

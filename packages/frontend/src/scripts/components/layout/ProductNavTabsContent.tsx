@@ -3,7 +3,7 @@ import * as React from 'react'
 import { ProductRead } from 'productboard-common'
 
 import { useModalRoute } from '../../hooks/useModalRoute'
-import { IssueIcon, MembersIcon, MilestoneIcon, SettingsIcon, TreeIcon } from '../icons/EditorIcons'
+import { IssueIcon, MembersIcon, SettingsIcon, TreeIcon } from '../icons/EditorIcons'
 import { SignatureTabItem, SignatureTabs } from '../tabs/SignatureTabs'
 
 export interface ProductNavTabsContentProps {
@@ -44,15 +44,15 @@ export const ProductNavTabsContent: React.FC<ProductNavTabsContentProps> = ({
                     icon: <IssueIcon size={16} className='product-nav-tab-icon'/>,
                     badge: product.openIssueCount,
                     badgeClassName: 'product-nav-tab-count',
-                    to: `/products/${productId}/issues`
-                },
-                {
-                    id: 'milestones',
-                    label: 'Milestones',
-                    icon: <MilestoneIcon size={16} className='product-nav-tab-icon'/>,
-                    badge: product.openMilestoneCount,
-                    badgeClassName: 'product-nav-tab-count',
-                    to: `/products/${productId}/milestones`
+                    to: `/products/${productId}/issues`,
+                    isNavActive: (match, loc) => {
+                        const currentPath = pathname || loc.pathname
+                        return Boolean(match)
+                            || currentPath === `/products/${productId}/issues`
+                            || currentPath.startsWith(`/products/${productId}/issues/`)
+                            || currentPath === `/products/${productId}/milestones`
+                            || currentPath.startsWith(`/products/${productId}/milestones/`)
+                    }
                 },
                 {
                     id: 'members',

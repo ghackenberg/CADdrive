@@ -11,7 +11,7 @@ export interface UseBreadcrumbsResult {
     productId?: string
 }
 
-export function useBreadcrumbs(pathname: string): UseBreadcrumbsResult {
+export function useBreadcrumbs(pathname: string, search = ''): UseBreadcrumbsResult {
     const productMatch = matchPath<{ productId?: string }>(pathname, { path: '/products/:productId', exact: false })
     const versionMatch = matchPath<{ versionId?: string }>(pathname, { path: '/products/:productId/versions/:versionId', exact: false })
     const milestoneMatch = matchPath<{ milestoneId?: string }>(pathname, { path: '/products/:productId/milestones/:milestoneId', exact: false })
@@ -25,9 +25,14 @@ export function useBreadcrumbs(pathname: string): UseBreadcrumbsResult {
     const memberMatch = matchPath<{ memberId?: string }>(pathname, { path: '/products/:productId/members/:memberId', exact: false })
     const userMatch = matchPath<{ userId?: string }>(pathname, { path: '/users/:userId', exact: false })
 
+    const scopeParam = (new URLSearchParams(search || '').get('scope') || '').trim()
+    const scopeMilestoneId = scopeParam && scopeParam !== 'all' && scopeParam !== 'unscheduled'
+        ? scopeParam
+        : ''
+
     const productId = productMatch?.params.productId || ''
     const versionId = versionMatch?.params.versionId || ''
-    const milestoneId = milestoneMatch?.params.milestoneId || ''
+    const milestoneId = milestoneMatch?.params.milestoneId || scopeMilestoneId
     const issueId = issueMatch?.params.issueId || ''
     const memberId = memberMatch?.params.memberId || ''
     const userId = userMatch?.params.userId || ''
@@ -51,7 +56,7 @@ export function useBreadcrumbs(pathname: string): UseBreadcrumbsResult {
         versionTag,
         memberName: memberUser?.name,
         userName: routeUser?.name
-    })
+    }, search)
 
     return {
         crumbs,

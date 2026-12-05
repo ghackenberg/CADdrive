@@ -58,12 +58,12 @@ test('getModalBackgroundPath resolves canonical parent background routes', () =>
     assert.equal(getModalBackgroundPath('/products/p1/settings'), '/products/p1/versions')
     assert.equal(getModalBackgroundPath('/products/p1/members/new/settings'), '/products/p1/members')
     assert.equal(getModalBackgroundPath('/products/p1/members/m1/settings'), '/products/p1/members')
-    assert.equal(getModalBackgroundPath('/products/p1/milestones/new/settings'), '/products/p1/milestones')
-    assert.equal(getModalBackgroundPath('/products/p1/milestones/ms1/settings'), '/products/p1/milestones/ms1/issues')
-    assert.equal(getModalBackgroundPath('/products/p1/milestones/ms1/issues/new/settings'), '/products/p1/milestones/ms1/issues')
+    assert.equal(getModalBackgroundPath('/products/p1/milestones/new/settings'), '/products/p1/issues?stage=roadmap')
+    assert.equal(getModalBackgroundPath('/products/p1/milestones/ms1/settings'), '/products/p1/issues?scope=ms1')
+    assert.equal(getModalBackgroundPath('/products/p1/milestones/ms1/issues/new/settings'), '/products/p1/issues?scope=ms1')
     assert.equal(
         getModalBackgroundPath('/products/p1/milestones/ms1/issues/i1/settings'),
-        '/products/p1/milestones/ms1/issues/i1/comments'
+        '/products/p1/issues/i1/comments?scope=ms1'
     )
     assert.equal(getModalBackgroundPath('/products/p1/issues/new/settings'), '/products/p1/issues')
     assert.equal(getModalBackgroundPath('/products/p1/issues/i1/settings'), '/products/p1/issues/i1/comments')
@@ -111,6 +111,17 @@ test('buildModalLinkState and resolveModalBackground guard against nested modal 
     assert.deepEqual(fromOpenModalWithoutBg, {
         pathname: '/products/p1/versions',
         search: '',
+        hash: ''
+    })
+
+    assert.deepEqual(resolveModalBackground({ pathname: '/products/p1/milestones/ms1/settings' }), {
+        pathname: '/products/p1/issues',
+        search: '?scope=ms1',
+        hash: ''
+    })
+    assert.deepEqual(resolveModalBackground({ pathname: '/products/p1/milestones/new/settings' }), {
+        pathname: '/products/p1/issues',
+        search: '?stage=roadmap',
         hash: ''
     })
 

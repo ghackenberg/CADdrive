@@ -1,7 +1,7 @@
 import * as React from 'react'
 
 import { useDisplayLocation } from '../contexts/DisplayLocation'
-import { buildModalLinkState, getModalBackgroundPath, isModalRoute } from '../functions/routes'
+import { buildModalLinkState, getModalBackgroundPath, isModalRoute, parseRouteTarget } from '../functions/routes'
 import {
     AUTH_0,
     AUTH_1,
@@ -66,16 +66,23 @@ export function buildRootInitHistoryPlan(location: {
     const search = location.search || ''
     const hash = location.hash || ''
     const emulatorSearch = extractEmulatorSearch(search)
-    const withEmulator = (basePath: string) => `${basePath}${emulatorSearch}`
-    const modalStep = (modalPath: string, bgPath: string): RootInitHistoryStep => ({
-        method: 'push',
-        target: {
-            pathname: modalPath,
-            search,
-            hash,
-            state: buildModalLinkState({ pathname: bgPath, search: emulatorSearch })
+    const withEmulator = (baseTarget: string) => resolveNavigationTarget(parseRouteTarget(baseTarget), emulatorSearch)
+    const modalStep = (modalPath: string, bgTarget: string): RootInitHistoryStep => {
+        const parsedBg = parseRouteTarget(bgTarget)
+        return {
+            method: 'push',
+            target: {
+                pathname: modalPath,
+                search,
+                hash,
+                state: buildModalLinkState({
+                    pathname: parsedBg.pathname,
+                    search: mergeEmulatorSearch(parsedBg.search, emulatorSearch),
+                    hash: parsedBg.hash
+                })
+            }
         }
-    })
+    }
 
     const auth1 = AUTH_1.exec(path)
     if (auth1) {
@@ -127,6 +134,20 @@ export function buildRootInitHistoryPlan(location: {
     if (products6) {
         if (products6[4] == 'issues' && products6[6] == 'settings') {
             const bgPath = getModalBackgroundPath(path)
+            if (products6[2] === 'milestones') {
+                const steps: RootInitHistoryStep[] = [
+                    { method: 'replace', target: withEmulator('/products') }
+                ]
+                if (products6[5] != 'new') {
+                    steps.push({
+                        method: 'push',
+                        target: withEmulator(`/products/${products6[1]}/issues?scope=${encodeURIComponent(products6[3])}`)
+                    })
+                }
+                steps.push({ method: 'push', target: withEmulator(bgPath) })
+                steps.push(modalStep(path, bgPath))
+                return steps
+            }
             const steps: RootInitHistoryStep[] = [
                 { method: 'replace', target: withEmulator('/products') },
                 { method: 'push', target: withEmulator(`/products/${products6[1]}/${products6[2]}`) }
@@ -169,6 +190,17 @@ export function buildRootInitHistoryPlan(location: {
     if (products4) {
         if (isModalRoute(path)) {
             const bgPath = getModalBackgroundPath(path)
+            if (products4[2] === 'milestones') {
+                const steps: RootInitHistoryStep[] = [
+                    { method: 'replace', target: withEmulator('/products') }
+                ]
+                if (products4[3] !== 'new') {
+                    steps.push({ method: 'push', target: withEmulator(`/products/${products4[1]}/issues`) })
+                }
+                steps.push({ method: 'push', target: withEmulator(bgPath) })
+                steps.push(modalStep(path, bgPath))
+                return steps
+            }
             const tabPath = `/products/${products4[1]}/${products4[2]}`
             const steps: RootInitHistoryStep[] = [
                 { method: 'replace', target: withEmulator('/products') }

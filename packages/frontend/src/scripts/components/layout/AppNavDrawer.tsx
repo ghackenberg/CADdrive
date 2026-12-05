@@ -9,7 +9,6 @@ import { useModalRoute } from '../../hooks/useModalRoute'
 import {
     IssueIcon,
     MembersIcon,
-    MilestoneIcon,
     PartIcon,
     SettingsIcon,
     SignOutIcon,
@@ -170,6 +169,9 @@ export const AppNavDrawer: React.FC<AppNavDrawerProps> = ({
                             <li>
                                 <NavLink
                                     to={`/products/${product.productId}/issues`}
+                                    isActive={(match, loc) => Boolean(match)
+                                        || loc.pathname === `/products/${product.productId}/milestones`
+                                        || loc.pathname.startsWith(`/products/${product.productId}/milestones/`)}
                                     className='app-nav-drawer-item'
                                     activeClassName='active'
                                     onClick={handleLinkClick}
@@ -177,18 +179,6 @@ export const AppNavDrawer: React.FC<AppNavDrawerProps> = ({
                                     <IssueIcon size={16} className='app-nav-drawer-icon'/>
                                     <span>Issues</span>
                                     <span className='app-nav-drawer-count'>{product.openIssueCount}</span>
-                                </NavLink>
-                            </li>
-                            <li>
-                                <NavLink
-                                    to={`/products/${product.productId}/milestones`}
-                                    className='app-nav-drawer-item'
-                                    activeClassName='active'
-                                    onClick={handleLinkClick}
-                                >
-                                    <MilestoneIcon size={16} className='app-nav-drawer-icon'/>
-                                    <span>Milestones</span>
-                                    <span className='app-nav-drawer-count'>{product.openMilestoneCount}</span>
                                 </NavLink>
                             </li>
                             <li>

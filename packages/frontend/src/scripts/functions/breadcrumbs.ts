@@ -40,7 +40,6 @@ const LEGAL_LABELS: Record<string, string> = {
 const PRODUCT_TAB_LABELS: Record<string, string> = {
     versions: 'Versions',
     issues: 'Issues',
-    milestones: 'Milestones',
     members: 'Members',
     settings: 'Settings'
 }
@@ -90,8 +89,27 @@ function buildProductRootCrumbs(
     ]
 }
 
-export function buildBreadcrumbs(pathname: string, labels: CrumbLabels = {}): Crumb[] {
-    const path = normalizePath(pathname)
+function buildScopeCrumb(
+    productId: string,
+    scope: string,
+    labels: CrumbLabels,
+    mobilePrimary: boolean
+): Crumb {
+    return {
+        key: 'milestone',
+        label: scope === 'unscheduled' ? 'Backlog' : (labels.milestoneLabel || scope),
+        to: `/products/${productId}/issues?scope=${encodeURIComponent(scope)}`,
+        ...(mobilePrimary ? { mobilePrimary: true } : {})
+    }
+}
+
+export function buildBreadcrumbs(pathname: string, labels: CrumbLabels = {}, search?: string): Crumb[] {
+    const queryIdx = pathname.indexOf('?')
+    const rawPath = queryIdx >= 0 ? pathname.slice(0, queryIdx) : pathname
+    const resolvedSearch = search !== undefined ? search : (queryIdx >= 0 ? pathname.slice(queryIdx) : '')
+    const scopeParam = (new URLSearchParams(resolvedSearch).get('scope') || '').trim()
+    const activeScope = scopeParam && scopeParam !== 'all' ? scopeParam : undefined
+    const path = normalizePath(rawPath)
 
     if (path === '/' || path === '/products') {
         return [{ key: 'products', label: 'Products', to: '/products', mobilePrimary: true }]
@@ -156,19 +174,16 @@ export function buildBreadcrumbs(pathname: string, labels: CrumbLabels = {}): Cr
     })
     if (milestoneIssueActionMatch) {
         const { productId, milestoneId, issueId, action } = milestoneIssueActionMatch.params
+        const scopedListPath = `/products/${productId}/issues?scope=${encodeURIComponent(milestoneId)}`
         const base = [
             ...buildProductRootCrumbs(productId, labels, false),
-            { key: 'milestones', label: 'Milestones', to: `/products/${productId}/milestones` },
-            {
-                key: 'milestone',
-                label: labels.milestoneLabel || milestoneId,
-                to: `/products/${productId}/milestones/${milestoneId}/issues`
-            }
+            { key: 'issues', label: 'Issues', to: `/products/${productId}/issues` },
+            buildScopeCrumb(productId, milestoneId, labels, false)
         ]
         if (issueId === 'new' && action === 'settings') {
             return [...base, { key: 'issue-new', label: 'New issue', mobilePrimary: true }]
         }
-        const commentsPath = `/products/${productId}/milestones/${milestoneId}/issues/${issueId}/comments`
+        const commentsPath = `/products/${productId}/issues/${issueId}/comments?scope=${encodeURIComponent(milestoneId)}`
         const issueLabel = formatIssueLabel(issueId, labels)
         if (action === 'settings') {
             return [
@@ -177,7 +192,10 @@ export function buildBreadcrumbs(pathname: string, labels: CrumbLabels = {}): Cr
                 { key: 'settings', label: 'Settings', mobilePrimary: true }
             ]
         }
-        return [...base, { key: 'issue', label: issueLabel, to: commentsPath, mobilePrimary: true }]
+        return [
+            ...base,
+            { key: 'issue', label: issueLabel, to: commentsPath, backTo: scopedListPath, mobilePrimary: true }
+        ]
     }
 
     const milestoneIssueBaseMatch = matchPath<{ productId: string; milestoneId: string; issueId: string }>(path, {
@@ -186,18 +204,16 @@ export function buildBreadcrumbs(pathname: string, labels: CrumbLabels = {}): Cr
     })
     if (milestoneIssueBaseMatch) {
         const { productId, milestoneId, issueId } = milestoneIssueBaseMatch.params
+        const scopedListPath = `/products/${productId}/issues?scope=${encodeURIComponent(milestoneId)}`
         return [
             ...buildProductRootCrumbs(productId, labels, false),
-            { key: 'milestones', label: 'Milestones', to: `/products/${productId}/milestones` },
-            {
-                key: 'milestone',
-                label: labels.milestoneLabel || milestoneId,
-                to: `/products/${productId}/milestones/${milestoneId}/issues`
-            },
+            { key: 'issues', label: 'Issues', to: `/products/${productId}/issues` },
+            buildScopeCrumb(productId, milestoneId, labels, false),
             {
                 key: 'issue',
                 label: formatIssueLabel(issueId, labels),
-                to: `/products/${productId}/milestones/${milestoneId}/issues/${issueId}/comments`,
+                to: `/products/${productId}/issues/${issueId}/comments?scope=${encodeURIComponent(milestoneId)}`,
+                backTo: scopedListPath,
                 mobilePrimary: true
             }
         ]
@@ -212,21 +228,21 @@ export function buildBreadcrumbs(pathname: string, labels: CrumbLabels = {}): Cr
         const { productId, milestoneId, tab } = milestoneMatch.params
         const base = [
             ...buildProductRootCrumbs(productId, labels, false),
-            { key: 'milestones', label: 'Milestones', to: `/products/${productId}/milestones` }
+            { key: 'issues', label: 'Issues', to: `/products/${productId}/issues` }
         ]
         if (milestoneId === 'new') {
             return [...base, { key: 'milestone-new', label: 'New milestone', mobilePrimary: true }]
         }
-        const issuesPath = `/products/${productId}/milestones/${milestoneId}/issues`
+        const scopedIssuesPath = `/products/${productId}/issues?scope=${encodeURIComponent(milestoneId)}`
         const milestoneLabel = labels.milestoneLabel || milestoneId
         if (tab === 'settings') {
             return [
                 ...base,
-                { key: 'milestone', label: milestoneLabel, to: issuesPath },
+                { key: 'milestone', label: milestoneLabel, to: scopedIssuesPath },
                 { key: 'settings', label: 'Settings', mobilePrimary: true }
             ]
         }
-        return [...base, { key: 'milestone', label: milestoneLabel, to: issuesPath, mobilePrimary: true }]
+        return [...base, { key: 'milestone', label: milestoneLabel, to: scopedIssuesPath, mobilePrimary: true }]
     }
 
     // Issue routes
@@ -236,14 +252,20 @@ export function buildBreadcrumbs(pathname: string, labels: CrumbLabels = {}): Cr
     })
     if (issueActionMatch) {
         const { productId, issueId, action } = issueActionMatch.params
-        const base = [
+        const base: Crumb[] = [
             ...buildProductRootCrumbs(productId, labels, false),
             { key: 'issues', label: 'Issues', to: `/products/${productId}/issues` }
         ]
+        if (activeScope) {
+            base.push(buildScopeCrumb(productId, activeScope, labels, false))
+        }
         if (issueId === 'new' && action === 'settings') {
             return [...base, { key: 'issue-new', label: 'New issue', mobilePrimary: true }]
         }
-        const commentsPath = `/products/${productId}/issues/${issueId}/comments`
+        const scopedBackTo = activeScope ? `/products/${productId}/issues?scope=${encodeURIComponent(activeScope)}` : undefined
+        const commentsPath = activeScope
+            ? `/products/${productId}/issues/${issueId}/comments?scope=${encodeURIComponent(activeScope)}`
+            : `/products/${productId}/issues/${issueId}/comments`
         const issueLabel = formatIssueLabel(issueId, labels)
         if (action === 'settings') {
             return [
@@ -252,7 +274,16 @@ export function buildBreadcrumbs(pathname: string, labels: CrumbLabels = {}): Cr
                 { key: 'settings', label: 'Settings', mobilePrimary: true }
             ]
         }
-        return [...base, { key: 'issue', label: issueLabel, to: commentsPath, mobilePrimary: true }]
+        return [
+            ...base,
+            {
+                key: 'issue',
+                label: issueLabel,
+                to: commentsPath,
+                ...(scopedBackTo ? { backTo: scopedBackTo } : {}),
+                mobilePrimary: true
+            }
+        ]
     }
 
     const issueBaseMatch = matchPath<{ productId: string; issueId: string }>(path, {
@@ -261,13 +292,24 @@ export function buildBreadcrumbs(pathname: string, labels: CrumbLabels = {}): Cr
     })
     if (issueBaseMatch) {
         const { productId, issueId } = issueBaseMatch.params
-        return [
+        const base: Crumb[] = [
             ...buildProductRootCrumbs(productId, labels, false),
-            { key: 'issues', label: 'Issues', to: `/products/${productId}/issues` },
+            { key: 'issues', label: 'Issues', to: `/products/${productId}/issues` }
+        ]
+        if (activeScope) {
+            base.push(buildScopeCrumb(productId, activeScope, labels, false))
+        }
+        const scopedBackTo = activeScope ? `/products/${productId}/issues?scope=${encodeURIComponent(activeScope)}` : undefined
+        const commentsPath = activeScope
+            ? `/products/${productId}/issues/${issueId}/comments?scope=${encodeURIComponent(activeScope)}`
+            : `/products/${productId}/issues/${issueId}/comments`
+        return [
+            ...base,
             {
                 key: 'issue',
                 label: formatIssueLabel(issueId, labels),
-                to: `/products/${productId}/issues/${issueId}/comments`,
+                to: commentsPath,
+                ...(scopedBackTo ? { backTo: scopedBackTo } : {}),
                 mobilePrimary: true
             }
         ]
@@ -349,9 +391,27 @@ export function buildBreadcrumbs(pathname: string, labels: CrumbLabels = {}): Cr
     })
     if (productTabMatch) {
         const { productId, tab } = productTabMatch.params
+        if (tab === 'milestones') {
+            return [
+                ...buildProductRootCrumbs(productId, labels, false),
+                {
+                    key: 'issues',
+                    label: 'Issues',
+                    to: `/products/${productId}/issues`,
+                    mobilePrimary: true
+                }
+            ]
+        }
         const resolvedTab = tab && PRODUCT_TAB_LABELS[tab] ? tab : 'versions'
         if (resolvedTab === 'versions') {
             return buildProductRootCrumbs(productId, labels, true, '/products')
+        }
+        if (resolvedTab === 'issues' && activeScope) {
+            return [
+                ...buildProductRootCrumbs(productId, labels, false),
+                { key: 'issues', label: 'Issues', to: `/products/${productId}/issues` },
+                buildScopeCrumb(productId, activeScope, labels, true)
+            ]
         }
         return [
             ...buildProductRootCrumbs(productId, labels, false),

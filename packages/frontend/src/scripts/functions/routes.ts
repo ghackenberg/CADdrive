@@ -137,9 +137,9 @@ export function getModalBackgroundPath(pathname: string | undefined | null): str
     if (milestoneIssueSettings) {
         const { productId, milestoneId, issueId } = milestoneIssueSettings.params
         if (issueId === 'new') {
-            return `/products/${productId}/milestones/${milestoneId}/issues`
+            return `/products/${productId}/issues?scope=${encodeURIComponent(milestoneId)}`
         }
-        return `/products/${productId}/milestones/${milestoneId}/issues/${issueId}/comments`
+        return `/products/${productId}/issues/${issueId}/comments?scope=${encodeURIComponent(milestoneId)}`
     }
 
     const milestoneSettings = matchPath<{ productId: string; milestoneId: string }>(normalized, {
@@ -149,9 +149,9 @@ export function getModalBackgroundPath(pathname: string | undefined | null): str
     if (milestoneSettings) {
         const { productId, milestoneId } = milestoneSettings.params
         if (milestoneId === 'new') {
-            return `/products/${productId}/milestones`
+            return `/products/${productId}/issues?stage=roadmap`
         }
-        return `/products/${productId}/milestones/${milestoneId}/issues`
+        return `/products/${productId}/issues?scope=${encodeURIComponent(milestoneId)}`
     }
 
     const issueSettings = matchPath<{ productId: string; issueId: string }>(normalized, {
@@ -195,10 +195,11 @@ export function resolveModalBackground(location: LocationLike): ModalBackgroundL
         }
     }
     if (isModalRoute(location.pathname)) {
+        const bgTarget = parseRouteTarget(getModalBackgroundPath(location.pathname))
         return {
-            pathname: getModalBackgroundPath(location.pathname),
-            search: '',
-            hash: ''
+            pathname: bgTarget.pathname,
+            search: bgTarget.search,
+            hash: bgTarget.hash
         }
     }
     return {

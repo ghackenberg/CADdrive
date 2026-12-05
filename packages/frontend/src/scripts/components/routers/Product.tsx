@@ -14,21 +14,28 @@ import { ProductVersionWithUvr } from '../uvr/UvrVersionSlots'
 import { ProductIssueView } from '../views/ProductIssue'
 import { ProductIssueCommentView } from '../views/ProductIssueComment'
 import { ProductMemberView } from '../views/ProductMember'
-import { ProductMilestoneView } from '../views/ProductMilestone'
-import { ProductMilestoneIssueView } from '../views/ProductMilestoneIssue'
-import { ProductMilestoneIssueCommentView } from '../views/ProductMilestoneIssueComment'
 import { ProductVersionCompareView } from '../views/ProductVersionCompare'
 import { ProductVersionMergeView } from '../views/ProductVersionMerge'
 
+function buildLegacyRedirectSearch(currentSearch: string | undefined, updates: Record<string, string>): string {
+    const params = new URLSearchParams(currentSearch || '')
+    for (const [key, value] of Object.entries(updates)) {
+        params.set(key, value)
+    }
+    const serialized = params.toString()
+    return serialized ? `?${serialized}` : ''
+}
+
 const RedirectToModal: React.FC<{ to: string }> = ({ to }) => {
     const target = parseRouteTarget(to)
+    const background = parseRouteTarget(getModalBackgroundPath(target.pathname))
     return (
         <Redirect
             to={{
                 pathname: target.pathname,
                 search: target.search,
                 hash: target.hash,
-                state: buildModalLinkState({ pathname: getModalBackgroundPath(target.pathname) })
+                state: buildModalLinkState(background)
             }}
             push={false}
         />
@@ -51,10 +58,56 @@ const ProductRouter = () => {
                 />
                 <Route path="/products/:productId/members" component={ProductMemberView}/>
 
-                <Route path="/products/:productId/milestones/:milestoneId/issues/:issueId/comments" component={ProductMilestoneIssueCommentView}/>
-                <Route path="/products/:productId/milestones/:milestoneId/issues" component={ProductMilestoneIssueView}/>
-                <Redirect path="/products/:productId/milestones/:milestoneId" to="/products/:productId/milestones/:milestoneId/issues" push={false}/>
-                <Route path="/products/:productId/milestones" component={ProductMilestoneView}/>
+                <Route path="/products/:productId/milestones/:milestoneId/issues/:issueId/comments" component={ProductIssueCommentView}/>
+                <Route
+                    path="/products/:productId/milestones/:milestoneId/issues/:issueId"
+                    render={({ match, location }) => (
+                        <Redirect
+                            to={{
+                                pathname: `/products/${match.params['productId']}/issues/${match.params['issueId']}/comments`,
+                                search: buildLegacyRedirectSearch(location.search, {
+                                    scope: match.params['milestoneId']
+                                }),
+                                hash: location.hash
+                            }}
+                            push={false}
+                        />
+                    )}
+                />
+                <Route
+                    path={[
+                        '/products/:productId/milestones/:milestoneId/issues',
+                        '/products/:productId/milestones/:milestoneId'
+                    ]}
+                    render={({ match, location }) => (
+                        <Redirect
+                            to={{
+                                pathname: `/products/${match.params['productId']}/issues`,
+                                search: buildLegacyRedirectSearch(location.search, {
+                                    scope: match.params['milestoneId'],
+                                    stage: 'burndown'
+                                }),
+                                hash: location.hash
+                            }}
+                            push={false}
+                        />
+                    )}
+                />
+                <Route
+                    path="/products/:productId/milestones"
+                    render={({ match, location }) => (
+                        <Redirect
+                            to={{
+                                pathname: `/products/${match.params['productId']}/issues`,
+                                search: buildLegacyRedirectSearch(location.search, {
+                                    stage: 'roadmap'
+                                }),
+                                hash: location.hash
+                            }}
+                            push={false}
+                        />
+                    )}
+                />
 
                 <Route path="/products/:productId/issues/:issueId/comments" component={ProductIssueCommentView}/>
                 <Redirect path="/products/:productId/issues/:issueId" to="/products/:productId/issues/:issueId/comments" push={false}/>

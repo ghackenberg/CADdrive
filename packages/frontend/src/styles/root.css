@@ -132,8 +132,6 @@
 @import url(./views/ProductIssue.css);
 @import url(./views/ProductIssueComment.css);
 @import url(./views/ProductMember.css);
-@import url(./views/ProductMilestone.css);
-@import url(./views/ProductMilestoneIssue.css);
 @import url(./views/ProductVersion.css);
 @import url(./views/ProductVersionCompare.css);
 @import url(./views/ProductVersionEditor.css);

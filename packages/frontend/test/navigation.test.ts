@@ -131,6 +131,54 @@ test('buildRootInitHistoryPlan preserves search, hash, and useEmulators across a
     )
 
     assert.deepEqual(
+        buildRootInitHistoryPlan({ pathname: '/products/p1/milestones/ms1/settings', search: '?useEmulators=0', hash: '' }),
+        [
+            { method: 'replace', target: '/products?useEmulators=0' },
+            { method: 'push', target: '/products/p1/issues?useEmulators=0' },
+            { method: 'push', target: '/products/p1/issues?scope=ms1&useEmulators=0' },
+            {
+                method: 'push',
+                target: {
+                    pathname: '/products/p1/milestones/ms1/settings',
+                    search: '?useEmulators=0',
+                    hash: '',
+                    state: {
+                        background: {
+                            pathname: '/products/p1/issues',
+                            search: '?scope=ms1&useEmulators=0',
+                            hash: ''
+                        }
+                    }
+                }
+            }
+        ]
+    )
+
+    assert.deepEqual(
+        buildRootInitHistoryPlan({ pathname: '/products/p1/milestones/ms1/issues/i1/settings', search: '?useEmulators=0', hash: '' }),
+        [
+            { method: 'replace', target: '/products?useEmulators=0' },
+            { method: 'push', target: '/products/p1/issues?scope=ms1&useEmulators=0' },
+            { method: 'push', target: '/products/p1/issues/i1/comments?scope=ms1&useEmulators=0' },
+            {
+                method: 'push',
+                target: {
+                    pathname: '/products/p1/milestones/ms1/issues/i1/settings',
+                    search: '?useEmulators=0',
+                    hash: '',
+                    state: {
+                        background: {
+                            pathname: '/products/p1/issues/i1/comments',
+                            search: '?scope=ms1&useEmulators=0',
+                            hash: ''
+                        }
+                    }
+                }
+            }
+        ]
+    )
+
+    assert.deepEqual(
         buildRootInitHistoryPlan({ pathname: '/', search: '?public=false&useEmulators=0', hash: '#all' }),
         [
             { method: 'replace', target: '/products?public=false&useEmulators=0#all' }

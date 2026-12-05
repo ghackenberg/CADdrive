@@ -82,10 +82,28 @@ test('buildBreadcrumbs & getBackTarget cover home, product detail, fullscreen ed
     assert.equal(getBackTarget(issuesTab), '/products/p1/versions')
 
     const milestonesTab = buildBreadcrumbs('/products/p1/milestones', { productName: 'Quadcopter', productPublic: true })
-    assert.deepEqual(milestonesTab.map(c => c.label), ['Quadcopter', 'Milestones'])
+    assert.deepEqual(milestonesTab.map(c => c.label), ['Quadcopter', 'Issues'])
     assert.equal(milestonesTab[0]?.badge, undefined)
     assert.equal(milestonesTab[1]?.mobilePrimary, true)
     assert.equal(getBackTarget(milestonesTab), '/products/p1/versions')
+
+    const scopedMilestoneTab = buildBreadcrumbs(
+        '/products/p1/issues',
+        { productName: 'Quadcopter', milestoneLabel: 'Beta 1' },
+        '?scope=m1'
+    )
+    assert.deepEqual(scopedMilestoneTab.map(c => c.label), ['Quadcopter', 'Issues', 'Beta 1'])
+    assert.equal(scopedMilestoneTab[2]?.mobilePrimary, true)
+    assert.equal(scopedMilestoneTab[2]?.to, '/products/p1/issues?scope=m1')
+    assert.equal(getBackTarget(scopedMilestoneTab), '/products/p1/issues')
+
+    const scopedBacklogTab = buildBreadcrumbs('/products/p1/issues', { productName: 'Quadcopter' }, '?scope=unscheduled')
+    assert.deepEqual(scopedBacklogTab.map(c => c.label), ['Quadcopter', 'Issues', 'Backlog'])
+    assert.equal(scopedBacklogTab[2]?.to, '/products/p1/issues?scope=unscheduled')
+    assert.equal(getBackTarget(scopedBacklogTab), '/products/p1/issues')
+
+    const scopedAllTab = buildBreadcrumbs('/products/p1/issues', { productName: 'Quadcopter' }, '?scope=all')
+    assert.deepEqual(scopedAllTab.map(c => c.label), ['Quadcopter', 'Issues'])
 
     const membersTab = buildBreadcrumbs('/products/p1/members', { productName: 'Quadcopter' })
     assert.deepEqual(membersTab.map(c => c.label), ['Quadcopter', 'Members'])
@@ -110,14 +128,32 @@ test('buildBreadcrumbs & getBackTarget cover home, product detail, fullscreen ed
     assert.equal(issueSettings[3]?.mobilePrimary, true)
     assert.equal(getBackTarget(issueSettings), '/products/p1/issues/i1/comments')
 
+    const scopedIssueComments = buildBreadcrumbs('/products/p1/issues/i1/comments', {
+        productName: 'Quadcopter',
+        milestoneLabel: 'Beta 1',
+        issueNumber: 12,
+        issueLabel: 'Fix wing'
+    }, '?scope=m1')
+    assert.deepEqual(scopedIssueComments.map(c => c.label), ['Quadcopter', 'Issues', 'Beta 1', '#12 Fix wing'])
+    assert.equal(scopedIssueComments[3]?.mobilePrimary, true)
+    assert.equal(getBackTarget(scopedIssueComments), '/products/p1/issues?scope=m1')
+
+    const backlogIssueComments = buildBreadcrumbs('/products/p1/issues/i1/comments', {
+        productName: 'Quadcopter',
+        issueNumber: 12,
+        issueLabel: 'Fix wing'
+    }, '?scope=unscheduled')
+    assert.deepEqual(backlogIssueComments.map(c => c.label), ['Quadcopter', 'Issues', 'Backlog', '#12 Fix wing'])
+    assert.equal(getBackTarget(backlogIssueComments), '/products/p1/issues?scope=unscheduled')
+
     const milestoneIssue = buildBreadcrumbs('/products/p1/milestones/m1/issues/i2/comments', {
         productName: 'Quadcopter',
         milestoneLabel: 'Beta 1',
         issueNumber: 4,
         issueLabel: 'Add motor'
     })
-    assert.deepEqual(milestoneIssue.map(c => c.label), ['Quadcopter', 'Milestones', 'Beta 1', '#4 Add motor'])
-    assert.equal(getBackTarget(milestoneIssue), '/products/p1/milestones/m1/issues')
+    assert.deepEqual(milestoneIssue.map(c => c.label), ['Quadcopter', 'Issues', 'Beta 1', '#4 Add motor'])
+    assert.equal(getBackTarget(milestoneIssue), '/products/p1/issues?scope=m1')
 
     const legacyVariants = buildBreadcrumbs('/products/p1/versions/v1/variants', {
         productName: 'Quadcopter',

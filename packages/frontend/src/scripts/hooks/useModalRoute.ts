@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { useHistory, useLocation } from 'react-router'
 
+import { resolveNavigationTarget } from './navigation'
 import {
     buildModalLinkState,
     getModalBackgroundPath,
@@ -55,8 +56,10 @@ export function useModalRoute() {
             history.goBack()
             return
         }
-        history.replace(getModalBackgroundPath(location.pathname))
-    }, [history, location.pathname, location.state])
+        history.replace(
+            resolveNavigationTarget(parseRouteTarget(getModalBackgroundPath(location.pathname)), location.search)
+        )
+    }, [history, location.pathname, location.search, location.state])
 
     return {
         isModalOpen,

@@ -19,7 +19,7 @@ export type { AppHeaderContentProps } from './AppHeaderContent'
 export const AppHeader: React.FC = () => {
     const { pathname, search } = useDisplayLocation()
     const { contextUser, setContextUser } = React.useContext(UserContext)
-    const { crumbs, product } = useBreadcrumbs(pathname)
+    const { crumbs, product } = useBreadcrumbs(pathname, search)
     const { navigateTo } = useNavigationStack()
     const { goBack } = useAsyncHistory()
     const workbench = useOptionalHeaderWorkbench()

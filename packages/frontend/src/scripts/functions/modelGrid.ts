@@ -32,6 +32,7 @@ import {
     isIgnoredFramingObject
 } from './modelFraming'
 import { isVariantCollageGroup } from './variantCollageLayout'
+import { getInitialResolvedTheme, ResolvedTheme } from '../contexts/Theme'
 
 export { DYNAMIC_GRID_GROUP_NAME, isDynamicGridObject }
 
@@ -59,6 +60,40 @@ const BBOX_OUTLINE_COLOR = 0x475569
 const FOOTPRINT_INTERIOR_COLOR = 0x3b82f6
 const FOOTPRINT_CONTOUR_COLOR = 0x2563eb
 const CONTOUR_OUTLINE_COLOR = 0x1d4ed8
+
+export interface DynamicGridPalette {
+    gridLine: number
+    gridOriginLine: number
+    bboxCell: number
+    bboxOutline: number
+    footprintInterior: number
+    footprintContour: number
+    contourOutline: number
+}
+
+const LIGHT_DYNAMIC_GRID_PALETTE: DynamicGridPalette = {
+    gridLine: GRID_LINE_COLOR,
+    gridOriginLine: GRID_ORIGIN_LINE_COLOR,
+    bboxCell: BBOX_CELL_COLOR,
+    bboxOutline: BBOX_OUTLINE_COLOR,
+    footprintInterior: FOOTPRINT_INTERIOR_COLOR,
+    footprintContour: FOOTPRINT_CONTOUR_COLOR,
+    contourOutline: CONTOUR_OUTLINE_COLOR
+}
+
+const DARK_DYNAMIC_GRID_PALETTE: DynamicGridPalette = {
+    gridLine: 0x64748b,
+    gridOriginLine: 0xcbd5e1,
+    bboxCell: 0x94a3b8,
+    bboxOutline: 0x94a3b8,
+    footprintInterior: 0x60a5fa,
+    footprintContour: 0x3b82f6,
+    contourOutline: 0x60a5fa
+}
+
+export function getDynamicGridPalette(theme: ResolvedTheme = getInitialResolvedTheme()): DynamicGridPalette {
+    return theme === 'dark' ? DARK_DYNAMIC_GRID_PALETTE : LIGHT_DYNAMIC_GRID_PALETTE
+}
 
 const BBOX_CELL_OPACITY = 0.13
 const FOOTPRINT_INTERIOR_OPACITY = 0.17
@@ -1064,7 +1099,7 @@ function buildCellQuadMesh(
     return tagDynamicGridNode(new Mesh(geometry, material), name, renderOrder)
 }
 
-function buildGridLines(spec: DynamicGridSpec): LineSegments {
+function buildGridLines(spec: DynamicGridSpec, palette: DynamicGridPalette): LineSegments {
     const xLineCount = spec.cols + 1
     const zLineCount = spec.rows + 1
     const totalLines = xLineCount + zLineCount
@@ -1072,8 +1107,8 @@ function buildGridLines(spec: DynamicGridSpec): LineSegments {
     const colors = new Float32Array(totalLines * 6)
 
     const y = spec.worldY - spec.yOffset
-    const regularColor = new Color(GRID_LINE_COLOR)
-    const originColor = new Color(GRID_ORIGIN_LINE_COLOR)
+    const regularColor = new Color(palette.gridLine)
+    const originColor = new Color(palette.gridOriginLine)
 
     let offset = 0
     for (let cx = spec.gridMinCellX; cx <= spec.gridMaxCellX; cx++) {
@@ -1174,8 +1209,11 @@ function buildEdgeSegmentsLine(
  * Builds a self-contained world-space Three.js Group containing rectangular padded grid lines,
  * Level-1 bounding-box cell fills + frame, and Level-2 projected model footprint/contour cells + outline.
  */
-export function buildDynamicGridGroup(spec: DynamicGridSpec): Group {
+export function buildDynamicGridGroup(spec: DynamicGridSpec, options?: { theme?: ResolvedTheme }): Group {
+    const resolvedTheme = options?.theme ?? getInitialResolvedTheme()
+    const palette = getDynamicGridPalette(resolvedTheme)
     const group = tagDynamicGridNode(new Group(), DYNAMIC_GRID_GROUP_NAME, -1)
+    group.userData['theme'] = resolvedTheme
     group.userData['gridSpecSummary'] = {
         isEmpty: spec.isEmpty,
         isLDraw: spec.isLDraw,
@@ -1194,7 +1232,7 @@ export function buildDynamicGridGroup(spec: DynamicGridSpec): Group {
     const bboxMesh = buildCellQuadMesh(
         spec.bboxOnlyCells,
         spec.worldY - spec.yOffset * 1.4,
-        BBOX_CELL_COLOR,
+        palette.bboxCell,
         BBOX_CELL_OPACITY,
         DYNAMIC_GRID_BBOX_CELLS_NAME,
         -3
@@ -1206,7 +1244,7 @@ export function buildDynamicGridGroup(spec: DynamicGridSpec): Group {
     const footprintInteriorMesh = buildCellQuadMesh(
         spec.footprintInteriorCells,
         spec.worldY - spec.yOffset * 1.15,
-        FOOTPRINT_INTERIOR_COLOR,
+        palette.footprintInterior,
         FOOTPRINT_INTERIOR_OPACITY,
         DYNAMIC_GRID_FOOTPRINT_INTERIOR_NAME,
         -2
@@ -1218,7 +1256,7 @@ export function buildDynamicGridGroup(spec: DynamicGridSpec): Group {
     const footprintContourMesh = buildCellQuadMesh(
         spec.footprintContourCells,
         spec.worldY - spec.yOffset * 1.1,
-        FOOTPRINT_CONTOUR_COLOR,
+        palette.footprintContour,
         FOOTPRINT_CONTOUR_OPACITY,
         DYNAMIC_GRID_FOOTPRINT_CONTOUR_NAME,
         -2
@@ -1227,7 +1265,7 @@ export function buildDynamicGridGroup(spec: DynamicGridSpec): Group {
         group.add(footprintContourMesh)
     }
 
-    group.add(buildGridLines(spec))
+    group.add(buildGridLines(spec, palette))
 
     if (!spec.isEmpty && (spec.snapMaxX > spec.snapMinX || spec.snapMaxZ > spec.snapMinZ)) {
         const bboxEdges: DynamicGridEdgeSegment[] = [
@@ -1239,7 +1277,7 @@ export function buildDynamicGridGroup(spec: DynamicGridSpec): Group {
         const bboxOutline = buildEdgeSegmentsLine(
             bboxEdges,
             spec.worldY - spec.yOffset * 0.9,
-            BBOX_OUTLINE_COLOR,
+            palette.bboxOutline,
             BBOX_OUTLINE_OPACITY,
             DYNAMIC_GRID_BBOX_OUTLINE_NAME,
             -1
@@ -1252,7 +1290,7 @@ export function buildDynamicGridGroup(spec: DynamicGridSpec): Group {
     const contourOutline = buildEdgeSegmentsLine(
         spec.contourEdges,
         spec.worldY - spec.yOffset * 0.75,
-        CONTOUR_OUTLINE_COLOR,
+        palette.contourOutline,
         CONTOUR_OUTLINE_OPACITY,
         DYNAMIC_GRID_CONTOUR_OUTLINE_NAME,
         -1

@@ -5,7 +5,9 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls'
 
 import { getOriginalMaterial, isConditionalLineSegments, isEditableModelObject, isSharedLDrawMaterial, setOriginalMaterial } from 'productboard-ldraw'
 
-import { FEM_OVERLAY_GROUP_NAME, getGhostBaseMaterial, isGhostMaterial, resolveNonGhostMaterial } from '../../functions/femOverlay'
+import { getInitialResolvedTheme, ResolvedTheme } from '../../contexts/Theme'
+import { syncEditorSceneTheme } from '../../functions/editor'
+import { FEM_OVERLAY_GROUP_NAME, getGhostBaseMaterial, isGhostMaterial, resolveNonGhostMaterial, syncFemOverlayTheme } from '../../functions/femOverlay'
 import {
     applyCameraResetToBox,
     computeModelContentBox,
@@ -16,22 +18,40 @@ import {
 } from '../../functions/modelFraming'
 import { buildDynamicGridGroup, computeDynamicGridSpec, disposeDynamicGridGroup } from '../../functions/modelGrid'
 import { comparePath } from '../../functions/path'
-import { initializeCamera, initializeOrbit, initializeRenderer, initializeScene } from '../../functions/render'
+import { initializeCamera, initializeOrbit, initializeRenderer, initializeScene, syncSceneLightingTheme } from '../../functions/render'
 import {
     buildVariantCollageOverlay,
     computeCollageCameraPlacement,
     disposeVariantCollageOverlay,
     getVariantCollageBoxBounds,
+    getVariantCollageOverlayColor,
     isVariantCollageGroup,
     isVariantCollageOverlay,
     ProjectedVariantLabelInput,
     resolveVariantLabelPositions,
-    VARIANT_COLLAGE_BOX_COMPARE_COLOR,
-    VARIANT_COLLAGE_BOX_PRIMARY_COLOR,
+    updateVariantCollageOverlayColor,
     VariantCollageBoxBounds
 } from '../../functions/variantCollage'
+import { syncLoaderTheme } from '../../loaders/loaderTheme'
 
 const THRESHOLD = 3
+
+type HighlightRole = 'both' | 'highlighted' | 'marked' | 'ghost'
+
+const HIGHLIGHT_COLORS: Record<ResolvedTheme, Record<HighlightRole, number>> = {
+    light: {
+        both: 0x2563eb,
+        highlighted: 0xef4444,
+        marked: 0x16a34a,
+        ghost: 0xe2e8f0
+    },
+    dark: {
+        both: 0x60a5fa,
+        highlighted: 0xf87171,
+        marked: 0x4ade80,
+        ghost: 0x94a3b8
+    }
+}
 
 interface ClientPoint {
     clientX: number
@@ -96,6 +116,8 @@ export class ModelView3D extends React.Component<Props> {
     private orbit: OrbitControls
     private raycaster: Raycaster
     private resizeObserver?: ResizeObserver
+    private themeObserver?: MutationObserver
+    private currentTheme: ResolvedTheme = getInitialResolvedTheme()
     private modelAnchor?: Group
     private mountedModel?: Group
     private modelVariantOverlay?: Group
@@ -176,7 +198,8 @@ export class ModelView3D extends React.Component<Props> {
         const aspect = width > 0 && height > 0 ? width / height : 1
 
         // Scene
-        this.scene = initializeScene()
+        this.currentTheme = getInitialResolvedTheme()
+        this.scene = initializeScene(this.currentTheme)
         if (this.scene.children.length > 0) {
             const placeholder = this.scene.children[this.scene.children.length - 1]
             if (placeholder && placeholder.type === 'Object3D' && !(placeholder instanceof Mesh) && !placeholder.name) {
@@ -215,6 +238,18 @@ export class ModelView3D extends React.Component<Props> {
         if (typeof ResizeObserver !== 'undefined') {
             this.resizeObserver = new ResizeObserver(() => this.resize())
             this.resizeObserver.observe(container)
+        }
+        if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined' && document.documentElement) {
+            this.themeObserver = new MutationObserver(() => {
+                const nextTheme = getInitialResolvedTheme()
+                if (nextTheme !== this.currentTheme) {
+                    this.applyThemeUpdate(nextTheme)
+                }
+            })
+            this.themeObserver.observe(document.documentElement, {
+                attributes: true,
+                attributeFilter: ['data-theme']
+            })
         }
         // Reload
         const didPaint = this.reload()
@@ -275,6 +310,10 @@ export class ModelView3D extends React.Component<Props> {
         if (this.resizeObserver) {
             this.resizeObserver.disconnect()
             this.resizeObserver = undefined
+        }
+        if (this.themeObserver) {
+            this.themeObserver.disconnect()
+            this.themeObserver = undefined
         }
         this.activePointers.clear()
         this.activeTouchPointerIds.clear()
@@ -462,6 +501,13 @@ export class ModelView3D extends React.Component<Props> {
     // Core
 
     private reload(): boolean {
+        const latestTheme = getInitialResolvedTheme()
+        if (latestTheme !== this.currentTheme) {
+            this.currentTheme = latestTheme
+            if (this.scene) {
+                syncSceneLightingTheme(this.scene, latestTheme)
+            }
+        }
         const prevModel = this.mountedModel
         const hadSelect = Boolean(this.select_cache && prevModel)
         const hadHighlight = Boolean(this.highlight_cache && prevModel)
@@ -504,7 +550,7 @@ export class ModelView3D extends React.Component<Props> {
                     }
                     this.mountedModel = this.props.model
                     const overlay = buildVariantCollageOverlay(this.props.model, {
-                        color: VARIANT_COLLAGE_BOX_PRIMARY_COLOR
+                        color: getVariantCollageOverlayColor('primary', this.currentTheme)
                     })
                     if (overlay) {
                         if (this.modelAnchor) {
@@ -529,7 +575,7 @@ export class ModelView3D extends React.Component<Props> {
                     this.compareAnchor.add(this.props.compareModel)
                     this.mountedCompareModel = this.props.compareModel
                     const compareOverlay = buildVariantCollageOverlay(this.props.compareModel, {
-                        color: VARIANT_COLLAGE_BOX_COMPARE_COLOR
+                        color: getVariantCollageOverlayColor('compare', this.currentTheme)
                     })
                     if (compareOverlay) {
                         this.compareAnchor.add(compareOverlay)
@@ -539,6 +585,8 @@ export class ModelView3D extends React.Component<Props> {
             }
             stabilizeModelGridHelpers(this.mountedModel)
             stabilizeModelGridHelpers(this.mountedCompareModel)
+            this.syncModelTreeTheme(this.mountedModel, this.currentTheme)
+            this.syncModelTreeTheme(this.mountedCompareModel, this.currentTheme)
             // Orbit
             this.hasUserInteractedWithCamera = false
             this.resetCamera()
@@ -591,7 +639,7 @@ export class ModelView3D extends React.Component<Props> {
                 gridWorldY: this.props.gridWorldY
             })
             this.modelGridWorldY = spec.worldY
-            const gridGroup = buildDynamicGridGroup(spec)
+            const gridGroup = buildDynamicGridGroup(spec, { theme: this.currentTheme })
             if (this.modelAnchor) {
                 this.modelAnchor.add(gridGroup)
             } else {
@@ -607,9 +655,62 @@ export class ModelView3D extends React.Component<Props> {
             const compareSpec = computeDynamicGridSpec(this.mountedCompareModel, {
                 gridWorldY: this.props.gridWorldY
             })
-            const compareGrid = buildDynamicGridGroup(compareSpec)
+            const compareGrid = buildDynamicGridGroup(compareSpec, { theme: this.currentTheme })
             this.compareAnchor.add(compareGrid)
             this.compareGridGroup = compareGrid
+        }
+    }
+
+    private syncHighlightMaterialsTheme(root: Object3D | undefined, theme: ResolvedTheme) {
+        if (!root) {
+            return
+        }
+        const palette = HIGHLIGHT_COLORS[theme]
+        root.traverse(node => {
+            if (!(node instanceof Mesh)) {
+                return
+            }
+            const mats = Array.isArray(node.material) ? node.material : [node.material]
+            for (const mat of mats) {
+                if (mat instanceof MeshStandardMaterial && this.ownedMaterials.has(mat)) {
+                    const role = mat.userData?.['highlightRole'] as HighlightRole | undefined
+                    if (role && role in palette) {
+                        mat.color.setHex(palette[role])
+                        mat.needsUpdate = true
+                    }
+                }
+            }
+        })
+    }
+
+    private syncModelTreeTheme(root: Object3D | undefined, theme: ResolvedTheme) {
+        if (!root) {
+            return
+        }
+        syncFemOverlayTheme(root, theme)
+        syncEditorSceneTheme(root, theme)
+        syncLoaderTheme(root, theme)
+        this.syncHighlightMaterialsTheme(root, theme)
+    }
+
+    private applyThemeUpdate(nextTheme: ResolvedTheme) {
+        this.currentTheme = nextTheme
+        if (this.scene) {
+            syncSceneLightingTheme(this.scene, nextTheme)
+        }
+        this.rebuildBackgroundGrids()
+        updateVariantCollageOverlayColor(
+            this.modelVariantOverlay,
+            getVariantCollageOverlayColor('primary', nextTheme)
+        )
+        updateVariantCollageOverlayColor(
+            this.compareVariantOverlay,
+            getVariantCollageOverlayColor('compare', nextTheme)
+        )
+        this.syncModelTreeTheme(this.mountedModel, nextTheme)
+        this.syncModelTreeTheme(this.mountedCompareModel, nextTheme)
+        if (this.renderer && this.scene && this.camera && this.orbit) {
+            this.paint()
         }
     }
 
@@ -913,16 +1014,23 @@ export class ModelView3D extends React.Component<Props> {
                         // Preserve original LDraw colors on active parts while ghosting inactive parts.
                     } else {
                         const createHighlightMaterial = (): MeshStandardMaterial => {
+                            const palette = HIGHLIGHT_COLORS[this.currentTheme]
+                            let role: HighlightRole
                             let mat: MeshStandardMaterial
                             if (highlighted && marked) {
-                                mat = new MeshStandardMaterial({ color: 0x0000ff })
+                                role = 'both'
+                                mat = new MeshStandardMaterial({ color: palette.both })
                             } else if (highlighted) {
-                                mat = new MeshStandardMaterial({ color: 0xff0000 })
+                                role = 'highlighted'
+                                mat = new MeshStandardMaterial({ color: palette.highlighted })
                             } else if (marked) {
-                                mat = new MeshStandardMaterial({ color: 0x00ff00 })
+                                role = 'marked'
+                                mat = new MeshStandardMaterial({ color: palette.marked })
                             } else {
-                                mat = new MeshStandardMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.22, depthWrite: false })
+                                role = 'ghost'
+                                mat = new MeshStandardMaterial({ color: palette.ghost, transparent: true, opacity: 0.22, depthWrite: false })
                             }
+                            mat.userData['highlightRole'] = role
                             this.trackOwnedMaterial(mat)
                             return mat
                         }

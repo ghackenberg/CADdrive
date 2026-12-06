@@ -4,6 +4,7 @@ import { BoxGeometry, BoxHelper, CircleGeometry, CylinderGeometry, GridHelper, G
 import { CustomLDrawDocument, CustomLDrawModel, CustomLDrawModelPart, CustomLDrawSubmodel, extractLDrawOrientation, getOriginalMaterial, isConditionalLineMaterial, isEditableModelObject, isSharedLDrawGeometry, isSharedLDrawMaterial } from 'productboard-ldraw'
 
 import { isDynamicGridObject } from './modelFraming'
+import { getInitialResolvedTheme, ResolvedTheme } from '../contexts/Theme'
 import { getObjectMaterialCode, LDRAW_LOADER } from '../loaders/ldraw'
 
 const ARROW_BASE_RADIUS = 2
@@ -14,12 +15,42 @@ const ARROW_HEAD_LENGTH = 8
 
 const ARROW_OFFSET = ARROW_BASE_LENGTH / 2
 
-export const COLOR_X = 'green'
-export const COLOR_Y = 'red'
-export const COLOR_Z = 'blue'
-export const COLOR_S = 'yellow'
+export const COLOR_X = '#16a34a'
+export const COLOR_Y = '#dc2626'
+export const COLOR_Z = '#2563eb'
+export const COLOR_S = '#facc15'
 
-export function createScene() {
+const EDITOR_BOX_COLORS: Record<ResolvedTheme, number> = {
+    light: 0xd97706,
+    dark: 0xfacc15
+}
+
+export function getEditorBoxColor(theme: ResolvedTheme = getInitialResolvedTheme()): number {
+    return EDITOR_BOX_COLORS[theme]
+}
+
+export function syncEditorSceneTheme(
+    root: Object3D | null | undefined,
+    theme: ResolvedTheme = getInitialResolvedTheme()
+): void {
+    if (!root) {
+        return
+    }
+    const boxColor = getEditorBoxColor(theme)
+    root.traverse(node => {
+        if (node instanceof BoxHelper && node.name === 'box') {
+            const materials = Array.isArray(node.material) ? node.material : [node.material]
+            for (const mat of materials) {
+                if (mat instanceof LineBasicMaterial) {
+                    mat.color.setHex(boxColor)
+                    mat.needsUpdate = true
+                }
+            }
+        }
+    })
+}
+
+export function createScene(theme: ResolvedTheme = getInitialResolvedTheme()) {
         // translation (x-axis)
         const cyXB = new CylinderGeometry(ARROW_BASE_RADIUS, ARROW_BASE_RADIUS, ARROW_BASE_LENGTH)
         const maXB = new MeshBasicMaterial({ color: COLOR_X, depthTest: false })
@@ -118,7 +149,7 @@ export function createScene() {
         // Box
         const boxGeometry = new BoxGeometry()
         const boxMesh = new Mesh(boxGeometry)
-        const box = new BoxHelper(boxMesh)
+        const box = new BoxHelper(boxMesh, getEditorBoxColor(theme))
         box.name = 'box'
         box.visible = false
 

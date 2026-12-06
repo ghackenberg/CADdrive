@@ -3,7 +3,10 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader'
 
 import { CacheAPI } from 'productboard-client'
 
+import { getStepEdgeColor, STEP_EDGE_ROLE, syncStepEdgesTheme } from './loaderTheme'
 import { runWorkerTask } from '../worker'
+
+export { getStepEdgeColor, syncStepEdgesTheme }
 
 const TEXT_DECODER = new TextDecoder()
 
@@ -38,9 +41,10 @@ function postProcess(object: Object3D) {
         const geometry = object.geometry as BufferGeometry
 
         const edge_geometry = new EdgesGeometry(geometry.clone(), 45)
-        const edge_material = new LineBasicMaterial({ color: 'black' })
+        const edge_material = new LineBasicMaterial({ color: getStepEdgeColor() })
 
         const lines = new LineSegments(edge_geometry, edge_material)
+        lines.userData['themeEdgeRole'] = STEP_EDGE_ROLE
         lines.position.copy(object.position)
         lines.rotation.copy(object.rotation)
         lines.scale.copy(object.scale)

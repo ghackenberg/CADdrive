@@ -12,12 +12,13 @@ import {
     disposeVariantCollageOverlay,
     getCompactVariantLabelMetrics,
     getVariantCollageBoxBounds,
+    getVariantCollageOverlayColor,
     ProjectedVariantLabelInput,
     projectVariantBoxAnchors,
     ResolvedVariantLabelPosition,
-    resolveVariantLabelPositions,
-    VARIANT_COLLAGE_BOX_PRIMARY_COLOR
+    resolveVariantLabelPositions
 } from './variantCollageLayout'
+import { getInitialResolvedTheme, ResolvedTheme } from '../contexts/Theme'
 
 let offscreenContext: {
     scene: Scene
@@ -39,14 +40,47 @@ function getOffscreenContext() {
     return offscreenContext
 }
 
-export function initializeScene() {
-    const ambient_light = new AmbientLight(0xffffff, 0.125)
+const SCENE_LIGHTING_PRESETS: Record<ResolvedTheme, { ambient: number; key: number; fill: number }> = {
+    light: { ambient: 0.125, key: 1, fill: 0.25 },
+    dark: { ambient: 0.34, key: 1.05, fill: 0.45 }
+}
 
-    const directional_light = new DirectionalLight(0xffffff, 1)
+export function syncSceneLightingTheme(
+    scene: Scene | Object3D | null | undefined,
+    theme: ResolvedTheme = getInitialResolvedTheme()
+): void {
+    if (!scene) {
+        return
+    }
+    const preset = SCENE_LIGHTING_PRESETS[theme]
+    let directionalIdx = 0
+    scene.traverse(node => {
+        if (node instanceof AmbientLight) {
+            node.intensity = preset.ambient
+        } else if (node instanceof DirectionalLight) {
+            const role = node.userData?.['themeLightRole']
+            if (role === 'key' || (role === undefined && directionalIdx === 0)) {
+                node.intensity = preset.key
+            } else if (role === 'fill' || (role === undefined && directionalIdx === 1)) {
+                node.intensity = preset.fill
+            }
+            directionalIdx++
+        }
+    })
+}
+
+export function initializeScene(theme: ResolvedTheme = getInitialResolvedTheme()) {
+    const preset = SCENE_LIGHTING_PRESETS[theme]
+    const ambient_light = new AmbientLight(0xffffff, preset.ambient)
+    ambient_light.userData['themeLightRole'] = 'ambient'
+
+    const directional_light = new DirectionalLight(0xffffff, preset.key)
     directional_light.position.set(1, 1, 1)
+    directional_light.userData['themeLightRole'] = 'key'
 
-    const directional_light_2 = new DirectionalLight(0xffffff, 0.25)
+    const directional_light_2 = new DirectionalLight(0xffffff, preset.fill)
     directional_light_2.position.set(-1, -1, -1)
+    directional_light_2.userData['themeLightRole'] = 'fill'
 
     const scene = new Scene()
     scene.add(ambient_light)
@@ -92,6 +126,7 @@ export function render(model: Group, width: number, height: number): Promise<{ b
     const task = renderQueue.then(() => new Promise<{ blob: Blob, dataUrl: string }>((resolve, reject) => {
         try {
             const { scene, camera, renderer, orbit } = getOffscreenContext()
+            syncSceneLightingTheme(scene, getInitialResolvedTheme())
 
             // Scene
             scene.remove(scene.children[scene.children.length - 1])
@@ -324,13 +359,19 @@ function drawVariantLabelPill(
     ctx.restore()
 }
 
-export function renderVariantCollagePreview(collageGroup: Group, width = 480, height = 480): Promise<{ dataUrl: string }> {
+export function renderVariantCollagePreview(
+    collageGroup: Group,
+    width = 480,
+    height = 480,
+    theme: ResolvedTheme = getInitialResolvedTheme()
+): Promise<{ dataUrl: string }> {
     const task = renderQueue.then(() => new Promise<{ dataUrl: string }>((resolve, reject) => {
         const { scene, camera, renderer, orbit } = getOffscreenContext()
+        syncSceneLightingTheme(scene, theme)
         const prevPixelRatio = renderer.getPixelRatio()
         const wrapperGroup = new Group()
         const overlay = buildVariantCollageOverlay(collageGroup, {
-            color: VARIANT_COLLAGE_BOX_PRIMARY_COLOR,
+            color: getVariantCollageOverlayColor('primary', theme),
             opacity: 0.92
         })
 

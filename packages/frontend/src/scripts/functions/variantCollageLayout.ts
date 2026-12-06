@@ -8,12 +8,49 @@ import {
 } from 'productboard-ldraw'
 
 import { humanizeUvrIdentifier } from './plainLabels'
+import { getInitialResolvedTheme, ResolvedTheme } from '../contexts/Theme'
 
 export const VARIANT_COLLAGE_GROUP_FLAG = 'isVariantCollage'
 export const VARIANT_COLLAGE_OVERLAY_FLAG = 'isVariantCollageOverlay'
 export const VARIANT_COLLAGE_OVERLAY_NAME = '__variant_collage_overlay__'
 export const VARIANT_COLLAGE_BOX_PRIMARY_COLOR = 0x2563eb
 export const VARIANT_COLLAGE_BOX_COMPARE_COLOR = 0x16a34a
+export const VARIANT_COLLAGE_BOX_DARK_PRIMARY_COLOR = 0x60a5fa
+export const VARIANT_COLLAGE_BOX_DARK_COMPARE_COLOR = 0x4ade80
+
+export function getVariantCollageOverlayColor(
+    role: 'primary' | 'compare',
+    theme: ResolvedTheme = getInitialResolvedTheme()
+): number {
+    if (theme === 'dark') {
+        return role === 'compare' ? VARIANT_COLLAGE_BOX_DARK_COMPARE_COLOR : VARIANT_COLLAGE_BOX_DARK_PRIMARY_COLOR
+    }
+    return role === 'compare' ? VARIANT_COLLAGE_BOX_COMPARE_COLOR : VARIANT_COLLAGE_BOX_PRIMARY_COLOR
+}
+
+export function updateVariantCollageOverlayColor(
+    overlay: Object3D | null | undefined,
+    color: number
+): boolean {
+    if (!overlay) {
+        return false
+    }
+    let updated = false
+    const sharedMat = overlay.userData?.['sharedOverlayMaterial']
+    if (sharedMat instanceof LineBasicMaterial) {
+        sharedMat.color.setHex(color)
+        sharedMat.needsUpdate = true
+        updated = true
+    }
+    overlay.traverse(node => {
+        if (node instanceof LineSegments && node.material instanceof LineBasicMaterial && node.material !== sharedMat) {
+            node.material.color.setHex(color)
+            node.material.needsUpdate = true
+            updated = true
+        }
+    })
+    return updated
+}
 
 export interface VariantCollageBoxBounds extends PlacedVariantBounds {
     padMinX: number
@@ -387,14 +424,14 @@ const noopOverlayRaycast = () => {
 
 export function buildVariantCollageOverlay(
     model: Object3D | null | undefined,
-    options?: { color?: number; opacity?: number }
+    options?: { color?: number; opacity?: number; theme?: ResolvedTheme }
 ): Group | null {
     const boxes = getVariantCollageBoxBounds(model)
     if (boxes.length === 0) {
         return null
     }
 
-    const color = options?.color ?? VARIANT_COLLAGE_BOX_PRIMARY_COLOR
+    const color = options?.color ?? getVariantCollageOverlayColor('primary', options?.theme)
     const opacity = options?.opacity ?? 0.68
 
     const overlayGroup = new Group()

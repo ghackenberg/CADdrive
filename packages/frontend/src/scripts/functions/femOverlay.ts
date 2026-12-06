@@ -38,6 +38,7 @@ import {
 } from 'productboard-ldraw'
 
 import { isDynamicGridObject } from './modelFraming'
+import { getInitialResolvedTheme, ResolvedTheme } from '../contexts/Theme'
 
 export const FEM_OVERLAY_GROUP_NAME = '__fem_overlay__'
 export const FEM_STUD_MARKERS_GROUP_NAME = '__fem_stud_markers__'
@@ -58,6 +59,7 @@ export interface FemOverlayOptions {
     showOverlay?: boolean
     showSupportHint?: boolean
     colorMode?: FemColorMode
+    theme?: ResolvedTheme
 }
 
 export interface FemOverlayHandle {
@@ -68,6 +70,7 @@ export interface FemOverlayHandle {
     setVisible: (visible: boolean) => void
     setSupportHintVisible: (visible: boolean) => void
     setColorMode: (colorMode: FemColorMode) => void
+    setTheme: (theme: ResolvedTheme) => void
     dispose: () => void
 }
 
@@ -99,6 +102,40 @@ const TRAFFIC_MAIN_LINE_COLOR = new Color(0x0f172a).convertSRGBToLinear()
 
 const MARKER_OUTER_COLOR = new Color(0xdc2626).convertSRGBToLinear()
 const MARKER_INNER_COLOR = new Color(0xfef08a).convertSRGBToLinear()
+
+const SUPPORT_HINT_PALETTE: Record<ResolvedTheme, { fillColor: number; fillOpacity: number; dashColor: number }> = {
+    light: { fillColor: 0x3b82f6, fillOpacity: 0.22, dashColor: 0x1d4ed8 },
+    dark: { fillColor: 0x60a5fa, fillOpacity: 0.24, dashColor: 0x93c5fd }
+}
+
+export function getFemSupportHintPalette(theme: ResolvedTheme = getInitialResolvedTheme()): {
+    fillColor: number
+    fillOpacity: number
+    dashColor: number
+} {
+    return SUPPORT_HINT_PALETTE[theme]
+}
+
+export function syncFemOverlayTheme(
+    root: Object3D | null | undefined,
+    theme: ResolvedTheme = getInitialResolvedTheme()
+): void {
+    if (!root) {
+        return
+    }
+    const palette = getFemSupportHintPalette(theme)
+    root.traverse(node => {
+        const role = node.userData?.['femSupportRole']
+        if (role === 'fill' && node instanceof Mesh && node.material instanceof MeshBasicMaterial) {
+            node.material.color.setHex(palette.fillColor)
+            node.material.opacity = palette.fillOpacity
+            node.material.needsUpdate = true
+        } else if (role === 'dash' && node instanceof LineSegments && node.material instanceof LineDashedMaterial) {
+            node.material.color.setHex(palette.dashColor)
+            node.material.needsUpdate = true
+        }
+    })
+}
 
 const NOOP_RAYCAST = (): void => {
     // Overlay meshes must never block clicks or drags on real bricks underneath.
@@ -841,6 +878,7 @@ export function createFemOverlay(
     let isGhostEnabled = Boolean(options?.ghostMode)
     let isOverlayVisible = options?.showOverlay !== false
     let currentColorMode: FemColorMode = options?.colorMode ?? DEFAULT_FEM_COLOR_MODE
+    let currentTheme: ResolvedTheme = options?.theme ?? getInitialResolvedTheme()
     let isDisposed = false
 
     const overlayGroup = new Group()
@@ -1136,6 +1174,8 @@ export function createFemOverlay(
             const heightLdu = Math.max(20, floorY - hy)
             const centerY = hy + heightLdu * 0.5
 
+            const supportPalette = getFemSupportHintPalette(currentTheme)
+
             supportHintGroup = new Group()
             supportHintGroup.name = FEM_SUPPORT_HINT_GROUP_NAME
             supportHintGroup.userData['isFemOverlay'] = true
@@ -1143,9 +1183,9 @@ export function createFemOverlay(
 
             const boxGeo = new BoxGeometry(18, heightLdu, 18)
             const fillMat = new MeshBasicMaterial({
-                color: 0x3b82f6,
+                color: supportPalette.fillColor,
                 transparent: true,
-                opacity: 0.22,
+                opacity: supportPalette.fillOpacity,
                 depthWrite: false,
                 toneMapped: false
             })
@@ -1153,11 +1193,12 @@ export function createFemOverlay(
             pillarMesh.position.set(hx, centerY, hz)
             pillarMesh.renderOrder = 35
             pillarMesh.userData['isFemOverlay'] = true
+            pillarMesh.userData['femSupportRole'] = 'fill'
             pillarMesh.raycast = NOOP_RAYCAST
 
             const edgeGeo = new EdgesGeometry(boxGeo)
             const dashMat = new LineDashedMaterial({
-                color: 0x1d4ed8,
+                color: supportPalette.dashColor,
                 dashSize: 6,
                 gapSize: 4,
                 toneMapped: false
@@ -1167,6 +1208,7 @@ export function createFemOverlay(
             dashedEdges.position.set(hx, centerY, hz)
             dashedEdges.renderOrder = 36
             dashedEdges.userData['isFemOverlay'] = true
+            dashedEdges.userData['femSupportRole'] = 'dash'
             dashedEdges.raycast = NOOP_RAYCAST
 
             supportHintGroup.add(pillarMesh)
@@ -1387,6 +1429,13 @@ export function createFemOverlay(
             }
             currentColorMode = colorMode
             applyColorMode(colorMode)
+        },
+        setTheme(theme: ResolvedTheme) {
+            if (isDisposed || currentTheme === theme) {
+                return
+            }
+            currentTheme = theme
+            syncFemOverlayTheme(overlayGroup, theme)
         },
         dispose() {
             if (isDisposed) {

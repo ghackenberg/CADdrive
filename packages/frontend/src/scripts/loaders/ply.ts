@@ -1,7 +1,8 @@
-import { EdgesGeometry, Group, LineBasicMaterial, LineSegments, Mesh, MeshPhongMaterial } from 'three'
 import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader'
 
 import { CacheAPI } from 'productboard-client'
+
+import { buildThemedMeshGroup } from './loaderTheme'
 
 const TEXT_DECODER = new TextDecoder()
 
@@ -18,17 +19,5 @@ export async function parsePLYModel(data: string) {
     
     face_geometry.computeVertexNormals()
 
-    const face_material = new MeshPhongMaterial({ color: 'orange' })
-
-    const edge_geometry = new EdgesGeometry(face_geometry.clone(), 45)
-    const edge_material = new LineBasicMaterial({ color: 'yellow' })
-
-    const face_mesh = new Mesh(face_geometry, face_material)
-    const edge_mesh = new LineSegments(edge_geometry, edge_material)
-
-    const group = new Group()
-    group.add(edge_mesh)
-    group.add(face_mesh)
-
-    return group
+    return buildThemedMeshGroup(face_geometry)
 }

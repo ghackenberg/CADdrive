@@ -569,7 +569,7 @@ export const FileView3D = (props: {
                     )}
 
                     {isAnyStreamLoading ? (
-                        <img src={LoadIcon} className='icon medium position center animation spin'/>
+                        <img src={LoadIcon} className='icon medium position center animation spin app-mono-icon'/>
                     ) : (
                         <ModelView3D
                             model={group}
@@ -617,7 +617,7 @@ export const FileView3D = (props: {
                     <p>Unable to load 3D model.</p>
                 </div>
             ) : (
-                <img src={LoadIcon} className='icon medium position center animation spin'/>
+                <img src={LoadIcon} className='icon medium position center animation spin app-mono-icon'/>
             )}
         </div>
     )

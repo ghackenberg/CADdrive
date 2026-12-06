@@ -31,7 +31,7 @@ export const ProductFooter = (props: { items: ProductFooterItem[] }) => {
         return {
             id: itemHash || `base-${index}`,
             label: item.text,
-            icon: <img src={item.image} className='icon small' alt=''/>,
+            icon: <img src={item.image} className='icon small app-mono-icon' alt=''/>,
             href: `${baseUrl}${itemHash}`,
             active: normalizedHash === itemHash
         }

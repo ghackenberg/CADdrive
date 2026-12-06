@@ -118,7 +118,7 @@ export const ProductView = () => {
                     products.length == 0 ? (
                         <div className='main center'>
                             <div>
-                                <img src={ProductIcon}/>
+                                <img src={ProductIcon} className='app-mono-icon'/>
                                 <p>No <strong>{_public == 'true' ? 'public' : 'private'}</strong> products found.</p>
                             </div>
                         </div>

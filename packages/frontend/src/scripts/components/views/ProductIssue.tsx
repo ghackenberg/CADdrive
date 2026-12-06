@@ -672,7 +672,7 @@ export const ProductIssueView = () => {
                             {hasNoItems ? (
                                 <div className='main center'>
                                     <div>
-                                        <img src={IssueIcon} alt=''/>
+                                        <img src={IssueIcon} className='app-mono-icon' alt=''/>
                                         <p>No issues found.</p>
                                         {canEdit && (
                                             <div className='planning-empty-actions'>

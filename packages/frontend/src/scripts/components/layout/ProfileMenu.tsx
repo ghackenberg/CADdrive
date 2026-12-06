@@ -108,19 +108,6 @@ export const ProfileMenu: React.FC<ProfileMenuProps> = ({
                         {user.email ? <span className='app-profile-menu-email'>{user.email}</span> : null}
                     </div>
                     <div className='app-profile-menu-divider' role='separator'/>
-            <button
-                type='button'
-                role='menuitem'
-                className='app-profile-menu-item'
-                onClick={() => themeContext?.toggleTheme()}
-            >
-                {resolvedTheme === 'dark'
-                    ? <SunIcon size={16} className='app-profile-menu-icon'/>
-                    : <MoonIcon size={16} className='app-profile-menu-icon'/>
-                }
-                <span>{resolvedTheme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
-            </button>
-            <div className='app-profile-menu-divider' role='separator'/>
                 </>
             )}
             <NavLink

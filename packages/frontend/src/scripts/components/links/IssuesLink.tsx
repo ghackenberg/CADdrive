@@ -18,7 +18,7 @@ export const IssuesLink = (props: {product: ProductRead}) => {
     return (
         <span>
             <NavLink to={`/products/${props.product.productId}/issues`} onClick={navigate}>
-                <img src={IssueIcon} className='icon small'/>
+                <img src={IssueIcon} className='icon small app-mono-icon'/>
                 <span className='label'>Issues</span>
                 <span className='badge'>{props.product.openIssueCount}</span>
             </NavLink>

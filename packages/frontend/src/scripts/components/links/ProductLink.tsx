@@ -21,14 +21,14 @@ export const ProductLink = (props: {product?: ProductRead}) => {
         props.product ? (
             <span>
                 <NavLink to={`/products/${props.product.productId}/versions`} onClick={navigate}>
-                    <img src={ProductIcon} className='icon small'/>
+                    <img src={ProductIcon} className='icon small app-mono-icon'/>
                     <span>{props.product.name}</span>
                 </NavLink>
             </span>
         ) : (
             <span>
                 <NavLink to={modalLink('/products/new/settings')}>
-                    <img src={ProductIcon} className='icon small'/>
+                    <img src={ProductIcon} className='icon small app-mono-icon'/>
                     <span>New product</span>
                 </NavLink>
             </span>

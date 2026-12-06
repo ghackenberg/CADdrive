@@ -507,10 +507,6 @@ div.widget.issue_thread.issue-thread-workspace {
     height: 0.75rem;
 }
 
-:root[data-theme="dark"] .chat-action-badge img {
-    filter: invert(1);
-}
-
 /* Inline edit mode inside bubble */
 
 .chat-edit-panel {

@@ -12,7 +12,7 @@ const AuthorizedModelThumbnail = ({ fileId }: { fileId: string }) => {
         <div style={{ backgroundImage: `url("${objectUrl}")` }} className="model"/>
     ) : (
         <div className="model">
-            <img src={LoadIcon} className='icon small position center animation spin'/>
+            <img src={LoadIcon} className='icon small position center animation spin app-mono-icon'/>
         </div>
     )
 }
@@ -27,17 +27,17 @@ export const ProductImageWidget = (props: { productId: string }) => {
                     <AuthorizedModelThumbnail fileId={`${latest.versionId}.${latest.imageType}`}/>
                 ) : (
                     <div className="model">
-                        <img src={LoadIcon} className='icon small position center animation spin'/>
+                        <img src={LoadIcon} className='icon small position center animation spin app-mono-icon'/>
                     </div>
                 )
             ) : (
                 <div className="model" >
-                    <img src={EmptyIcon} className='icon medium position center'/>
+                    <img src={EmptyIcon} className='icon medium position center app-mono-icon'/>
                 </div>
             )
         ) : (
             <div className="model" >
-                <img src={LoadIcon} className='icon small position center animation spin'/>
+                <img src={LoadIcon} className='icon small position center animation spin app-mono-icon'/>
             </div>
         )
     )

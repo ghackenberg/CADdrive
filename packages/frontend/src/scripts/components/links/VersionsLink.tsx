@@ -18,7 +18,7 @@ export const VersionsLink = (props: {product: ProductRead}) => {
     return (
         <span>
             <NavLink to={`/products/${props.product.productId}/versions`} onClick={navigate}>
-                <img src={VersionIcon} className='icon small'/>
+                <img src={VersionIcon} className='icon small app-mono-icon'/>
                 <span className='label'>Versions</span>
                 <span className='badge'>{props.product.versionCount}</span>
             </NavLink>

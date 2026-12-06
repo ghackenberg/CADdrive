@@ -247,7 +247,7 @@ export const ProductView3D = (props: {
         <div className='widget product_view_3d'>
             <LiveModelStage toolbar={toolbar} overlays={props.stageOverlays}>
                 {props.productId != 'new' && (!sortedVersions || (sortedVersions.length > 0 && !activeVersion)) ? (
-                    <img src={LoadIcon} className='icon medium position center animation spin'/>
+                    <img src={LoadIcon} className='icon medium position center animation spin app-mono-icon'/>
                 ) : (
                     props.productId != 'new' && sortedVersions && sortedVersions.length > 0 && activeVersion ? (
                         <VersionView3D
@@ -276,7 +276,7 @@ export const ProductView3D = (props: {
                             click={props.click && (object => object && props.click(activeVersion, object))}
                         />
                     ) : (
-                        <img src={EmptyIcon} className='icon medium position center'/>
+                        <img src={EmptyIcon} className='icon medium position center app-mono-icon'/>
                     )
                 )}
             </LiveModelStage>

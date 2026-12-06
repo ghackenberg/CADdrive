@@ -94,7 +94,7 @@ const AuthorizedVersionImage = ({ fileId }: { fileId: string }) => {
             onError={() => setFailed(true)}
         />
     ) : (
-        <img src={LoadIcon} className='icon small animation spin' alt='Loading preview'/>
+        <img src={LoadIcon} className='icon small animation spin app-mono-icon' alt='Loading preview'/>
     )
 }
 
@@ -661,7 +661,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                             selectionMode={selectionMode}
                             compareIds={compareIds}
                             uvrSummaries={resolvedUvrSummaries}
-                            emptyStateIcon={<img src={VersionIcon} alt='No models'/>}
+                            emptyStateIcon={<img src={VersionIcon} className='app-mono-icon' alt='No models'/>}
                             renderAuthor={version => (
                                 <>
                                     <ProductUserPicture userId={version.userId} productId={productId} class='icon medium round middle'/>
@@ -695,7 +695,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                                 }
                                 return (
                                     <em>
-                                        <img src={LoadIcon} className='icon small animation spin' alt='Loading variants preview'/>
+                                        <img src={LoadIcon} className='icon small animation spin app-mono-icon' alt='Loading variants preview'/>
                                     </em>
                                 )
                             }}

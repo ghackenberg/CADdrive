@@ -6,6 +6,9 @@ import test from 'node:test'
 import * as React from 'react'
 import * as ReactDOMServer from 'react-dom/server'
 import { StaticRouter } from 'react-router-dom'
+import { Group } from 'three'
+
+import { createFpvDroneUvrDocument, parseUvrModel } from 'productboard-ldraw'
 
 import type { EditorDrawerTab } from '../src/scripts/components/editor/HistoryTreeDrawer'
 import { BurndownIcon, ChevronLeftIcon, ChevronRightIcon, HistoryIcon, PartIcon, TreeIcon, WorkloadIcon } from '../src/scripts/components/icons/EditorIcons'
@@ -24,6 +27,8 @@ import {
     SignatureTabPanel,
     SignatureTabs
 } from '../src/scripts/components/tabs/SignatureTabs'
+import { UvrEditorPanel } from '../src/scripts/components/uvr/UvrEditorPanel'
+import type { EditorSlotBridge } from '../src/scripts/components/views/ProductVersionEditor'
 import { DisplayLocationContext } from '../src/scripts/contexts/DisplayLocation'
 
 function resolveFrontendSrcFile(...segments: string[]): string {
@@ -496,8 +501,20 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
 
     const uvrEditorSrc = resolveFrontendSrcFile('scripts', 'components', 'uvr', 'UvrEditorPanel.tsx')
     assert.ok(uvrEditorSrc.includes('<SignatureTabs'))
-    assert.ok(uvrEditorSrc.includes('<SignatureTabPanel'))
+    assert.ok(uvrEditorSrc.includes('<SignatureSidebarEmpty'))
+    assert.ok(uvrEditorSrc.includes('uvr-variants-empty'))
+    assert.ok(uvrEditorSrc.includes('uvr-variants-body'))
+    assert.ok(uvrEditorSrc.includes('Named Variants'))
+    assert.ok(uvrEditorSrc.includes('Save Variant'))
     assert.equal(uvrEditorSrc.includes('uvr-expand-btn'), false)
+    assert.equal(uvrEditorSrc.includes('<SignatureTabPanel'), false)
+    assert.equal(uvrEditorSrc.includes('<SignatureSidebarSearch'), false)
+    assert.equal(uvrEditorSrc.includes('<UvrFeatureTreeGraph'), false)
+    assert.equal(uvrEditorSrc.includes('Compatibility Rules'), false)
+    assert.equal(uvrEditorSrc.includes('Brick Groups'), false)
+    assert.equal(uvrEditorSrc.includes('Ready Designs'), false)
+    assert.equal(uvrEditorSrc.includes('Structure'), false)
+    assert.equal(uvrEditorSrc.includes('Configure'), false)
 
     const simulationSrc = resolveFrontendSrcFile('scripts', 'components', 'editor', 'SimulationPanel.tsx')
     assert.ok(simulationSrc.includes('<SignatureTabs'))
@@ -599,29 +616,49 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.ok(productRouterSrc.includes("params.set('tab', 'variants')"))
     assert.ok(productRouterSrc.includes('component={ProductVersionEditorWithUvr}'))
 
-    assert.ok(uvrEditorSrc.includes("idPrefix='uvr-mode'"))
+    assert.equal(uvrEditorSrc.includes("idPrefix='uvr-mode'"), false)
     assert.ok(uvrEditorSrc.includes("idPrefix='uvr-display'"))
     assert.ok(uvrEditorSrc.includes("variant='segmented'"))
-    assert.ok(uvrEditorSrc.includes('<SignatureSidebarSearch'))
-    assert.ok(uvrEditorSrc.includes('<UvrFeatureTreeGraph'))
+    assert.equal(uvrEditorSrc.includes('<SignatureSidebarSearch'), false)
+    assert.equal(uvrEditorSrc.includes('<UvrFeatureTreeGraph'), false)
 
     const editorWithUvrSrc = resolveFrontendSrcFile('scripts', 'components', 'uvr', 'ProductVersionEditorWithUvr.tsx')
     assert.ok(editorWithUvrSrc.includes("id: 'variants'"))
     assert.ok(editorWithUvrSrc.includes('onReparentParts: handleReparentParts'))
     assert.equal(editorWithUvrSrc.includes('showDesignRules'), false)
     assert.equal(editorWithUvrSrc.includes('onMoveSelectionToGroup:'), false)
+    assert.equal(editorWithUvrSrc.includes('activeTierTab'), false)
+    assert.equal(editorWithUvrSrc.includes('panelMode'), false)
     assert.ok(editorWithUvrSrc.includes('handleMoveSelectionToGroup'))
     assert.ok(editorWithUvrSrc.includes('insertUvrHierarchyNode'))
     assert.ok(editorWithUvrSrc.includes('onInsertNode: !bridge.isReadOnly ? handleInsertHierarchyNode : undefined'))
+    assert.ok(editorWithUvrSrc.includes('uvrFeatureOptions'))
+    assert.ok(editorWithUvrSrc.includes('constraintViolations: validation?.violations'))
+    assert.ok(editorWithUvrSrc.includes('onInsertConstraint: uvrModel.isUvrModel && !bridge.isReadOnly ? handleInsertConstraint : undefined'))
+    assert.ok(editorWithUvrSrc.includes('onRemoveConstraint: uvrModel.isUvrModel && !bridge.isReadOnly ? handleRemoveConstraint : undefined'))
+    assert.ok(editorWithUvrSrc.includes('onFocusFeature: uvrModel.isUvrModel ? handleFocusFeatureFromGraph : undefined'))
+    assert.match(editorWithUvrSrc, /if \(tier === 'configuration'\)[\s\S]*?bridge\.openInspectorTab\('variants'\)/)
+    assert.match(editorWithUvrSrc, /if \(tier === 'part'\)[\s\S]*?bridge\.openInspectorTab\('tree'\)/)
+    assert.match(editorWithUvrSrc, /const handleMakeBrickGroup = \(\) => \{[\s\S]*?bridge\.openInspectorTab\('tree'\)/)
 
     assert.ok(historyDrawerSrc.includes('onInsertNode'))
     assert.ok(historyDrawerSrc.includes('(!readOnly && Boolean(onInsertNode))'))
     assert.ok(historyDrawerSrc.includes('uvrVariantSelectionEnabled={uvrVariantSelectionEnabled}'))
     assert.ok(historyDrawerSrc.includes('onToggleFeatureSelection={onToggleFeatureSelection}'))
+    assert.ok(historyDrawerSrc.includes('uvrFeatureOptions={uvrFeatureOptions}'))
+    assert.ok(historyDrawerSrc.includes('constraintViolations={constraintViolations}'))
+    assert.ok(historyDrawerSrc.includes('onInsertConstraint={onInsertConstraint}'))
+    assert.ok(historyDrawerSrc.includes('onRemoveConstraint={onRemoveConstraint}'))
+    assert.ok(historyDrawerSrc.includes('onFocusFeature={onFocusFeature}'))
 
     const productVersionEditorSrc = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionEditor.tsx')
     assert.ok(productVersionEditorSrc.includes('insertUvrHierarchyNode'))
     assert.ok(productVersionEditorSrc.includes('handleDefaultInsertHierarchyNode'))
+    assert.ok(productVersionEditorSrc.includes('uvrFeatureOptions={slotBundle?.uvrFeatureOptions}'))
+    assert.ok(productVersionEditorSrc.includes('constraintViolations={slotBundle?.constraintViolations}'))
+    assert.ok(productVersionEditorSrc.includes('onInsertConstraint={slotBundle?.onInsertConstraint}'))
+    assert.ok(productVersionEditorSrc.includes('onRemoveConstraint={slotBundle?.onRemoveConstraint}'))
+    assert.ok(productVersionEditorSrc.includes('onFocusFeature={slotBundle?.onFocusFeature}'))
 
     const modelGraphSrc = resolveFrontendSrcFile('scripts', 'components', 'widgets', 'ModelGraph.tsx')
     assert.equal(modelGraphSrc.includes('model-graph-variants-btn'), false)
@@ -639,6 +676,12 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.ok(modelGraphSrc.includes('VariantXorIcon'))
     assert.ok(modelGraphSrc.includes('VariantOrIcon'))
     assert.ok(modelGraphSrc.includes('VariantOptionalIcon'))
+    assert.ok(modelGraphSrc.includes('RequiresIcon'))
+    assert.ok(modelGraphSrc.includes('ExcludesIcon'))
+    assert.ok(modelGraphSrc.includes('ConstraintRow'))
+    assert.ok(modelGraphSrc.includes('constraint-requires'))
+    assert.ok(modelGraphSrc.includes('constraint-excludes'))
+    assert.ok(modelGraphSrc.includes('constraint-formula'))
     assert.ok(modelGraphSrc.includes('MODEL_GRAPH_BRICK_DRAG_MIME'))
     assert.ok(modelGraphSrc.includes('is-drop-eligible'))
     assert.ok(modelGraphSrc.includes('is-drop-target'))
@@ -668,7 +711,10 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.ok(uvrTreeCss.includes('.uvr-ft-card'))
     assert.ok(uvrTreeCss.includes('.uvr-ft-gate-bar'))
     assert.ok(editorCssSrc.includes('.uvr-editor-panel'))
-    assert.ok(editorCssSrc.includes('.uvr-mode-panel'))
+    assert.equal(editorCssSrc.includes('.uvr-mode-panel'), false)
+    assert.ok(editorCssSrc.includes('.uvr-variants-body'))
+    assert.ok(editorCssSrc.includes('.uvr-variants-empty'))
+    assert.ok(editorCssSrc.includes('.uvr-preset-delete'))
     assert.ok(editorCssSrc.includes('.uvr-compare-panel'))
 
     const modelGraphCss = resolveFrontendSrcFile('styles', 'widgets', 'ModelGraph.css')
@@ -680,6 +726,11 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.ok(modelGraphCss.includes('.type-choice-or'))
     assert.ok(modelGraphCss.includes('.type-choice-mandatory'))
     assert.ok(modelGraphCss.includes('.type-choice-optional'))
+    assert.ok(modelGraphCss.includes('.type-requires'))
+    assert.ok(modelGraphCss.includes('.type-excludes'))
+    assert.ok(modelGraphCss.includes('.model-graph-constraint-row'))
+    assert.ok(modelGraphCss.includes('.model-graph-row.is-violated'))
+    assert.ok(modelGraphCss.includes('.model-graph-constraint-remove-btn'))
     assert.ok(modelGraphCss.includes('.is-drop-eligible'))
     assert.ok(modelGraphCss.includes('.is-drop-target'))
     assert.ok(modelGraphCss.includes('.is-dragging-node'))
@@ -749,4 +800,78 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.equal(issueThreadCss.includes('.wysiwyg-mode-pill'), false)
     assert.ok(issueThreadCss.includes('.composer-drop-mode-switch'))
     assert.ok(issueThreadCss.includes('.wysiwyg-part-mode-switch'))
+})
+
+test('UvrEditorPanel: renders Named Variants workspace, BOM summary, and empty-variants state without legacy mode tabs', () => {
+    const droneDoc = createFpvDroneUvrDocument()
+    const droneUvr = parseUvrModel(droneDoc)
+
+    const createBridge = (isReadOnly: boolean): EditorSlotBridge => ({
+        productId: 'prod-uvr',
+        versionId: 'ver-1',
+        model: new Group(),
+        revision: 1,
+        modelRevision: 1,
+        selection: { parts: [], part: undefined },
+        availableMaterials: undefined,
+        selectedMaterial: undefined,
+        activeInspectorTab: 'variants',
+        isInspectorOpen: true,
+        isCompactLayout: false,
+        isReadOnly,
+        applyDocument: async () => {},
+        mutateModel: () => {},
+        clearSelection: () => {},
+        selectPartById: () => {},
+        openInspectorTab: () => {},
+        toggleInspectorTab: () => {},
+        closeInspector: () => {},
+        resetCamera: () => {},
+        currentUserId: 'eng-1'
+    })
+
+    const droneHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(UvrEditorPanel, {
+            bridge: createBridge(false),
+            uvrModel: droneUvr
+        })
+    )
+    assert.ok(droneHtml.includes('uvr-variants-body'))
+    assert.ok(droneHtml.includes('Named Variants'))
+    assert.ok(droneHtml.includes('Save Variant'))
+    assert.ok(droneHtml.includes('uvr-preset-delete'))
+    assert.ok(droneHtml.includes('Compare A⇄B'))
+    assert.ok(droneHtml.includes('Export .ldr'))
+    assert.ok(droneHtml.includes('Export .uvl'))
+    assert.ok(droneHtml.includes('Save Copy…'))
+    assert.ok(droneHtml.includes('Parts Used ('))
+    assert.equal(droneHtml.includes('Compatibility Rules'), false)
+    assert.equal(droneHtml.includes('Brick Groups'), false)
+    assert.equal(droneHtml.includes('Structure'), false)
+    assert.equal(droneHtml.includes('uvr-mode-'), false)
+
+    const emptyVariantsUvr: ReturnType<typeof parseUvrModel> = {
+        ...droneUvr,
+        configurations: []
+    }
+    const emptyVariantsHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(UvrEditorPanel, {
+            bridge: createBridge(false),
+            uvrModel: emptyVariantsUvr
+        })
+    )
+    assert.ok(emptyVariantsHtml.includes('uvr-variants-empty'))
+    assert.ok(emptyVariantsHtml.includes('No named variants yet'))
+    assert.ok(emptyVariantsHtml.includes('Save current mix as variant'))
+    assert.equal(emptyVariantsHtml.includes('uvr-preset-delete'), false)
+
+    const readOnlyDroneHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(UvrEditorPanel, {
+            bridge: createBridge(true),
+            uvrModel: droneUvr
+        })
+    )
+    assert.ok(readOnlyDroneHtml.includes('Named Variants'))
+    assert.equal(readOnlyDroneHtml.includes('Save Variant'), false)
+    assert.equal(readOnlyDroneHtml.includes('uvr-preset-delete'), false)
 })

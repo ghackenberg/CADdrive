@@ -11,6 +11,7 @@ import {
     deriveUvrVariant,
     ensureUvrPartModuleForFeature,
     findUvrConfiguration,
+    insertUvrHierarchyNode,
     isEditableModelObject,
     parseCustomLDrawModel,
     parseUvrModel,
@@ -42,7 +43,7 @@ import { CloseIcon, PartIcon, PinIcon, VariantsIcon } from '../icons/EditorIcons
 import { useCompactLayout } from '../layout/BorderLayout'
 import { ToolbarButton, ToolbarDropdown, ToolbarDropdownItem } from '../toolbar/Toolbar'
 import { EditorModelState, EditorSlotBridge, EditorSlotBundle, ProductVersionEditorView } from '../views/ProductVersionEditor'
-import { ModelGraphGroupTarget } from '../widgets/ModelGraph'
+import { ModelGraphGroupTarget, ModelGraphInsertNodeRequest } from '../widgets/ModelGraph'
 
 const EMPTY_DOC: CustomLDrawDocument = { version: 2, parts: [], submodels: [] }
 
@@ -723,6 +724,28 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             handleReparentParts(selectedIds, targetSubmodelName)
         }
 
+        const handleInsertHierarchyNode = async (request: ModelGraphInsertNodeRequest) => {
+            if (bridge.isReadOnly || !bridge.model) {
+                return
+            }
+            const doc = toCustomDocument(serializeCustomLDrawGroup(bridge.model))
+            const result = insertUvrHierarchyNode(doc, request)
+            const nodeLabel = humanizeUvrIdentifier(result.submodelName) || result.submodelName
+            const parentLabel = result.parentSubmodelName
+                ? (humanizeUvrIdentifier(result.parentSubmodelName) || result.parentSubmodelName)
+                : 'Build Root'
+            await bridge.applyDocument(result.document, { markModified: true })
+            if (result.submodelName.toLowerCase().startsWith('pt_')) {
+                setFocusedPartModuleId(result.canonicalId)
+            } else if (result.submodelName.toLowerCase().startsWith('ft_')) {
+                setFocusedFeatureId(result.canonicalId)
+                setFocusedPartModuleId(result.canonicalId)
+            } else {
+                setFocusedPartModuleId(null)
+            }
+            setStageNotice(`Added ${nodeLabel} under ${parentLabel}`)
+        }
+
         const handleInspectUvrFeature = (featureId: string) => {
             const canonical = canonicalizeUvrId(featureId)
             setFocusedFeatureId(canonical)
@@ -1081,6 +1104,7 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             onShowDesignRulesChange: setShowDesignRules,
             onReparentParts: handleReparentParts,
             onMoveSelectionToGroup: handleMoveSelectionToGroup,
+            onInsertNode: !bridge.isReadOnly ? handleInsertHierarchyNode : undefined,
             partGroupTargets,
             focusedPartModuleId,
             onRevealInVariants: handleRevealInVariants,

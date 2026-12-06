@@ -34,6 +34,7 @@ import {
     getOriginalMaterial,
     getVersionColorHSL,
     InsertOperation,
+    insertUvrHierarchyNode,
     instantiateWrappedPart,
     isConditionalLineSegments,
     isCustomLDrawDocument,
@@ -1747,4 +1748,126 @@ test('InsertOperation inserts into rotated/translated submodel via parentIds and
     assert.equal(restored.parent?.userData['id'], 'asm-1')
     assert.ok(restored.position.distanceTo(localPos) < 1e-6)
     assert.ok(Math.abs(restored.rotation.y - Math.PI / 4) < 1e-6)
+})
+
+test('insertUvrHierarchyNode inserts features, components, and groups with type-safe parents, unique names, no bricks, and Three.js roundtrip', async () => {
+    const { loader } = createRichMockLoader()
+
+    // 1. Start from an empty model [] and insert all 8 hierarchy node kinds without bricks
+    const emptyDoc: CustomLDrawDocument = { version: 2, rootName: 'drone.ldr', parts: [], submodels: [] }
+
+    const xorGroupRes = insertUvrHierarchyNode(emptyDoc, {
+        kind: 'group-xor',
+        name: 'Frame Size',
+        presence: 'mandatory'
+    }, () => 'id-xor')
+    assert.equal(xorGroupRes.submodelName, 'ft_ma_xor_Frame_Size.ldr')
+    assert.equal(xorGroupRes.canonicalId, 'ft_ma_xor_Frame_Size')
+    assert.equal(xorGroupRes.parentSubmodelName, null)
+    assert.equal(xorGroupRes.partId, 'id-xor')
+
+    const optOrRes = insertUvrHierarchyNode(xorGroupRes.document, {
+        kind: 'group-or',
+        name: 'Sensors',
+        presence: 'optional'
+    }, () => 'id-or')
+    assert.equal(optOrRes.submodelName, 'ft_oa_or_Sensors.ldr')
+    assert.equal(optOrRes.parentSubmodelName, null)
+
+    const featGroupRes = insertUvrHierarchyNode(optOrRes.document, {
+        kind: 'group-feature',
+        name: 'Avionics',
+        presence: 'mandatory'
+    }, () => 'id-fgroup')
+    assert.equal(featGroupRes.submodelName, 'ft_ma_Avionics.ldr')
+
+    const mandFeatRes = insertUvrHierarchyNode(featGroupRes.document, {
+        kind: 'feature-mandatory',
+        name: 'Flight Controller',
+        parentSubmodelName: featGroupRes.submodelName
+    }, () => 'id-fmc')
+    assert.equal(mandFeatRes.submodelName, 'ft_mc_Flight_Controller.ldr')
+    assert.equal(mandFeatRes.parentSubmodelName, 'ft_ma_Avionics.ldr')
+
+    const optFeatRes = insertUvrHierarchyNode(mandFeatRes.document, {
+        kind: 'feature-optional',
+        name: 'Enclosure',
+        parentSubmodelName: optOrRes.submodelName
+    }, () => 'id-foc')
+    assert.equal(optFeatRes.submodelName, 'ft_oc_Enclosure.ldr')
+    assert.equal(optFeatRes.parentSubmodelName, 'ft_oa_or_Sensors.ldr')
+
+    const choiceFeatRes = insertUvrHierarchyNode(optFeatRes.document, {
+        kind: 'feature-choice',
+        name: 'Small Frame',
+        parentSubmodelName: xorGroupRes.submodelName
+    }, () => 'id-fc')
+    assert.equal(choiceFeatRes.submodelName, 'ft_c_Small_Frame.ldr')
+    assert.equal(choiceFeatRes.parentSubmodelName, 'ft_ma_xor_Frame_Size.ldr')
+
+    // 2. Brick Group (pt_*) nested under Feature, plus Component nested under Brick Group
+    const brickGroupRes = insertUvrHierarchyNode(choiceFeatRes.document, {
+        kind: 'group-brick',
+        name: 'FC Board',
+        parentSubmodelName: mandFeatRes.submodelName
+    }, () => 'id-pt')
+    assert.equal(brickGroupRes.submodelName, 'pt_FC_Board.ldr')
+    assert.equal(brickGroupRes.parentSubmodelName, 'ft_mc_Flight_Controller.ldr')
+
+    // Component must strip .dat brick extension and UVR prefixes (ft_/pt_/ct_)
+    const compFromDatRes = insertUvrHierarchyNode(brickGroupRes.document, {
+        kind: 'component',
+        name: '3001.dat',
+        parentSubmodelName: brickGroupRes.submodelName
+    }, () => 'id-comp-dat')
+    assert.equal(compFromDatRes.submodelName, '3001.ldr')
+    assert.equal(compFromDatRes.parentSubmodelName, 'pt_FC_Board.ldr')
+
+    const compStrippedUvrRes = insertUvrHierarchyNode(compFromDatRes.document, {
+        kind: 'component',
+        name: 'ft_mc_pt_Wing_Assembly.ldr',
+        parentSubmodelName: compFromDatRes.submodelName
+    }, () => 'id-comp-wing')
+    assert.equal(compStrippedUvrRes.submodelName, 'Wing_Assembly.ldr')
+    assert.equal(compStrippedUvrRes.parentSubmodelName, '3001.ldr')
+    assert.equal(parseUvrSubmodelName(compStrippedUvrRes.submodelName).tier, 'other')
+
+    // 3. Type-safe parent guard: feature cannot be nested inside pt_* or component -> falls back to Build Root (null)
+    const guardedFeatRes = insertUvrHierarchyNode(compStrippedUvrRes.document, {
+        kind: 'feature-optional',
+        name: 'Standalone Telemetry',
+        parentSubmodelName: brickGroupRes.submodelName
+    }, () => 'id-guarded')
+    assert.equal(guardedFeatRes.parentSubmodelName, null)
+    assert.ok(guardedFeatRes.document.parts.some(p => p.submodel === guardedFeatRes.submodelName))
+
+    // 4. Uniqueness collision suffix & rootName collision guard
+    const dupGroupRes = insertUvrHierarchyNode(guardedFeatRes.document, {
+        kind: 'group-brick',
+        name: 'FC Board'
+    }, () => 'id-pt-2')
+    assert.equal(dupGroupRes.submodelName, 'pt_FC_Board_2.ldr')
+
+    const rootNameGuardRes = insertUvrHierarchyNode(dupGroupRes.document, {
+        kind: 'component',
+        name: 'drone'
+    }, () => 'id-root-guard')
+    assert.equal(rootNameGuardRes.submodelName, 'drone_2.ldr')
+
+    // 5. Verify UVR model & Three.js parseCustomLDrawModel roundtrip preserve empty submodels
+    const uvr = parseUvrModel(rootNameGuardRes.document)
+    assert.equal(uvr.isUvrModel, true)
+    assert.ok(uvr.features['ft_ma_Avionics']?.childFeatureIds.includes('ft_mc_Flight_Controller'))
+    assert.ok(uvr.features['ft_mc_Flight_Controller']?.partModuleRefs.some(r => r.moduleId === 'pt_FC_Board'))
+    assert.equal(uvr.parts['pt_FC_Board']?.leafPartCount, 0)
+
+    const scene = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(rootNameGuardRes.document))
+    const avionicsGroup = scene.children.find(c => c.userData['submodel'] === 'ft_ma_Avionics.ldr') as Group
+    assert.ok(avionicsGroup && avionicsGroup.userData['isSubmodel'])
+    const fcGroup = avionicsGroup.children.find(c => c.userData['submodel'] === 'ft_mc_Flight_Controller.ldr') as Group
+    assert.ok(fcGroup && fcGroup.userData['isSubmodel'])
+    const ptGroup = fcGroup.children.find(c => c.userData['submodel'] === 'pt_FC_Board.ldr') as Group
+    assert.ok(ptGroup && ptGroup.userData['isSubmodel'])
+    const compGroup = ptGroup.children.find(c => c.userData['submodel'] === '3001.ldr') as Group
+    assert.ok(compGroup && compGroup.userData['isSubmodel'])
 })

@@ -22,6 +22,123 @@ div.widget.model_graph .model-graph-toolbar {
     border-bottom: 1px solid var(--border-subtle);
 }
 
+div.widget.model_graph .model-graph-toolbar-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+}
+
+div.widget.model_graph .model-graph-add-trigger {
+    appearance: none;
+    -webkit-appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--space-sm) - 2px);
+    padding: calc(var(--space-sm) - 2px) var(--space-sm);
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-sm);
+    background: var(--surface-card);
+    color: var(--ink-primary);
+    font-family: inherit;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+div.widget.model_graph .model-graph-add-trigger:hover {
+    background: var(--surface-hover);
+    border-color: var(--border-control-hover);
+}
+
+div.widget.model_graph .model-graph-add-trigger.is-active {
+    background: var(--accent-primary-tint);
+    border-color: var(--accent-primary);
+    color: var(--accent-primary-ink);
+}
+
+div.widget.model_graph .model-graph-add-trigger > svg.editor-icon,
+div.widget.model_graph .model-graph-row-add-btn > svg.editor-icon {
+    width: 0.85rem;
+    height: 0.85rem;
+    flex: 0 0 auto;
+}
+
+.app-modal.model-graph-insert-modal .model-graph-insert-groups {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+}
+
+.app-modal.model-graph-insert-modal .model-graph-insert-group {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--space-sm) - 2px);
+}
+
+.app-modal.model-graph-insert-modal .model-graph-insert-group-label {
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    color: var(--ink-muted);
+}
+
+.app-modal.model-graph-insert-modal .model-graph-insert-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(var(--space-sm) - 2px);
+}
+
+.app-modal.model-graph-insert-modal .model-graph-insert-chip {
+    appearance: none;
+    -webkit-appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--space-sm) - 2px);
+    padding: calc(var(--space-sm) - 2px) var(--space-sm);
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-sm);
+    background: var(--surface-card);
+    color: var(--ink-secondary);
+    font-family: inherit;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.app-modal.model-graph-insert-modal .model-graph-insert-chip:hover:not(:disabled) {
+    background: var(--surface-hover);
+    border-color: var(--border-control-hover);
+    color: var(--ink-strong);
+}
+
+.app-modal.model-graph-insert-modal .model-graph-insert-chip.is-selected {
+    background: var(--accent-info-bg);
+    border-color: var(--accent-info-border-strong);
+    color: var(--accent-info-ink-strong);
+}
+
+.app-modal.model-graph-insert-modal .model-graph-insert-chip:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.app-modal.model-graph-insert-modal .model-graph-insert-chip:focus-visible {
+    outline: 2px solid var(--accent-focus);
+    outline-offset: 2px;
+}
+
+div.widget.model_graph .model-graph-empty-hint {
+    margin: 0;
+    padding: var(--space-sm);
+    border: 1px dashed var(--border-default);
+    border-radius: var(--radius-sm);
+    background: var(--surface-muted);
+    color: var(--ink-muted);
+    font-size: var(--font-size-xs);
+}
+
 div.widget.model_graph .model-graph-rules-toggle {
     display: inline-flex;
     align-items: center;
@@ -201,7 +318,9 @@ div.widget.model_graph .model-graph-node-btn {
 
 div.widget.model_graph .model-graph-node-btn:focus-visible,
 div.widget.model_graph .model-graph-toggle-btn:focus-visible,
-div.widget.model_graph .model-graph-selection-move-select:focus-visible {
+div.widget.model_graph .model-graph-selection-move-select:focus-visible,
+div.widget.model_graph .model-graph-add-trigger:focus-visible,
+div.widget.model_graph .model-graph-row-add-btn:focus-visible {
     outline: 2px solid var(--accent-focus);
     outline-offset: 2px;
 }
@@ -242,7 +361,8 @@ div.widget.model_graph .model-graph-node-btn.focused {
     font-weight: 700;
 }
 
-div.widget.model_graph .model-graph-type-icon {
+div.widget.model_graph .model-graph-type-icon,
+.app-modal.model-graph-insert-modal .model-graph-type-icon {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -252,44 +372,55 @@ div.widget.model_graph .model-graph-type-icon {
     color: var(--ink-secondary);
 }
 
-div.widget.model_graph .model-graph-type-icon > svg.editor-icon {
+div.widget.model_graph .model-graph-type-icon > svg.editor-icon,
+.app-modal.model-graph-insert-modal .model-graph-type-icon > svg.editor-icon {
     width: 1rem;
     height: 1rem;
 }
 
-div.widget.model_graph .model-graph-type-icon.type-root {
+div.widget.model_graph .model-graph-type-icon.type-root,
+.app-modal.model-graph-insert-modal .model-graph-type-icon.type-root {
     color: var(--ink-strong);
 }
 
-div.widget.model_graph .model-graph-type-icon.type-design {
+div.widget.model_graph .model-graph-type-icon.type-design,
+.app-modal.model-graph-insert-modal .model-graph-type-icon.type-design {
     color: var(--accent-indigo-ink);
 }
 
-div.widget.model_graph .model-graph-type-icon.type-rule {
+div.widget.model_graph .model-graph-type-icon.type-rule,
+.app-modal.model-graph-insert-modal .model-graph-type-icon.type-rule {
     color: var(--accent-warning-ink);
 }
 
 div.widget.model_graph .model-graph-type-icon.type-choice,
 div.widget.model_graph .model-graph-type-icon.type-choice-or,
 div.widget.model_graph .model-graph-type-icon.type-choice-mandatory,
-div.widget.model_graph .model-graph-type-icon.type-choice.is-or-option {
+div.widget.model_graph .model-graph-type-icon.type-choice.is-or-option,
+.app-modal.model-graph-insert-modal .model-graph-type-icon.type-choice,
+.app-modal.model-graph-insert-modal .model-graph-type-icon.type-choice-or,
+.app-modal.model-graph-insert-modal .model-graph-type-icon.type-choice-mandatory {
     color: var(--accent-info-ink);
 }
 
 div.widget.model_graph .model-graph-type-icon.type-choice-xor,
-div.widget.model_graph .model-graph-type-icon.type-choice.is-xor-option {
+div.widget.model_graph .model-graph-type-icon.type-choice.is-xor-option,
+.app-modal.model-graph-insert-modal .model-graph-type-icon.type-choice-xor {
     color: var(--accent-purple-ink);
 }
 
-div.widget.model_graph .model-graph-type-icon.type-choice-optional {
+div.widget.model_graph .model-graph-type-icon.type-choice-optional,
+.app-modal.model-graph-insert-modal .model-graph-type-icon.type-choice-optional {
     color: var(--ink-secondary);
 }
 
-div.widget.model_graph .model-graph-type-icon.type-group {
+div.widget.model_graph .model-graph-type-icon.type-group,
+.app-modal.model-graph-insert-modal .model-graph-type-icon.type-group {
     color: var(--accent-primary-hover);
 }
 
-div.widget.model_graph .model-graph-type-icon.type-submodel {
+div.widget.model_graph .model-graph-type-icon.type-submodel,
+.app-modal.model-graph-insert-modal .model-graph-type-icon.type-submodel {
     color: var(--accent-purple-ink);
 }
 
@@ -317,19 +448,54 @@ div.widget.model_graph .model-graph-count {
     flex: 0 0 auto;
 }
 
+div.widget.model_graph .model-graph-row-add-btn {
+    appearance: none;
+    -webkit-appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--model-graph-toggle-size);
+    height: var(--model-graph-toggle-size);
+    padding: 0;
+    margin: 0;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--ink-muted);
+    cursor: pointer;
+    opacity: 0.72;
+    flex: 0 0 auto;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, opacity 120ms ease;
+}
+
+div.widget.model_graph .model-graph-row:hover .model-graph-row-add-btn,
+div.widget.model_graph .model-graph-row-add-btn:focus-visible {
+    opacity: 1;
+}
+
+div.widget.model_graph .model-graph-row-add-btn:hover {
+    background: var(--surface-card);
+    border-color: var(--border-control);
+    color: var(--accent-primary-hover);
+    opacity: 1;
+}
+
 @media screen and (max-width: 1023px), screen and (max-height: 500px) and (orientation: landscape) {
     div.widget.model_graph {
         --model-graph-toggle-size: 2.75rem;
     }
 
-    div.widget.model_graph .model-graph-toggle-btn {
+    div.widget.model_graph .model-graph-toggle-btn,
+    div.widget.model_graph .model-graph-row-add-btn {
         min-width: 2.75rem;
         min-height: 2.75rem;
     }
 
     div.widget.model_graph .model-graph-node-btn,
     div.widget.model_graph .model-graph-selection-move-select,
-    div.widget.model_graph .model-graph-rules-toggle {
+    div.widget.model_graph .model-graph-rules-toggle,
+    div.widget.model_graph .model-graph-add-trigger,
+    .app-modal.model-graph-insert-modal .model-graph-insert-chip {
         min-height: 2.75rem;
     }
 }

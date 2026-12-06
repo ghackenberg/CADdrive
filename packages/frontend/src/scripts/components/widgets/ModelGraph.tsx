@@ -4,6 +4,7 @@ import { Group, Object3D } from 'three'
 
 import {
     canonicalizeUvrId,
+    ModelGraphInsertNodeKind,
     parseUvrSubmodelName,
     UvrFeatureNature,
     UvrFeaturePresence,
@@ -15,11 +16,13 @@ import { CADDRIVE_PART_MIME, formatPartMarkdown } from '../../functions/commentC
 import { comparePath } from '../../functions/path'
 import { formatModelGraphNodeName, humanizeUvrIdentifier } from '../../functions/plainLabels'
 import {
+    AbortIcon,
     BoneNodeIcon,
     CameraNodeIcon,
     ChevronDownIcon,
     ChevronRightIcon,
     ChoiceNodeIcon,
+    ConflictIcon,
     DesignConfigIcon,
     EditorIconProps,
     LineNodeIcon,
@@ -27,6 +30,7 @@ import {
     ObjectNodeIcon,
     PartGroupIcon,
     PartIcon,
+    PlusIcon,
     RuleConstraintIcon,
     SubmodelRefIcon,
     TreeIcon,
@@ -34,9 +38,11 @@ import {
     VariantOrIcon,
     VariantXorIcon
 } from '../icons/EditorIcons'
+import { Modal } from '../modal/Modal'
 import { UVR_PART_MODULE_DRAG_MIME } from '../uvr/UvrFeatureTreeGraph'
 
 export { isWideModelGraphViewport } from './LiveModelStage'
+export type { ModelGraphInsertNodeKind }
 
 export const MODEL_GRAPH_BRICK_DRAG_MIME = 'application/x-caddrive-model-graph-bricks'
 
@@ -78,6 +84,125 @@ const NODE_TYPE_META: Record<ModelGraphNodeKind, {
     object: { label: 'Object', Icon: ObjectNodeIcon }
 }
 
+export interface ModelGraphInsertNodeRequest {
+    kind: ModelGraphInsertNodeKind
+    name: string
+    parentSubmodelName: string | null
+    presence?: Extract<UvrFeaturePresence, 'mandatory' | 'optional'>
+}
+
+export interface ModelGraphInsertNodeOption {
+    kind: ModelGraphInsertNodeKind
+    section: 'features' | 'component' | 'groups'
+    sectionLabel: string
+    label: string
+    description: string
+    placeholder: string
+    nodeKind: ModelGraphNodeKind
+    Icon: React.FC<EditorIconProps>
+    supportsPresence?: boolean
+}
+
+export interface ModelGraphInsertParentOption {
+    submodelName: string | null
+    label: string
+    nodeKind: ModelGraphNodeKind
+    depth: number
+    path: string
+}
+
+export const MODEL_GRAPH_INSERT_NODE_OPTIONS: readonly ModelGraphInsertNodeOption[] = [
+    {
+        kind: 'feature-mandatory',
+        section: 'features',
+        sectionLabel: 'Features',
+        label: 'Required Feature',
+        description: 'Always included concrete feature',
+        placeholder: 'e.g. Controller',
+        nodeKind: 'choice-mandatory',
+        Icon: LockIcon
+    },
+    {
+        kind: 'feature-optional',
+        section: 'features',
+        sectionLabel: 'Features',
+        label: 'Optional Feature',
+        description: 'Toggleable concrete feature',
+        placeholder: 'e.g. Enclosure',
+        nodeKind: 'choice-optional',
+        Icon: VariantOptionalIcon
+    },
+    {
+        kind: 'feature-choice',
+        section: 'features',
+        sectionLabel: 'Features',
+        label: 'Choice Option',
+        description: 'Option inside a variant group',
+        placeholder: 'e.g. Carbon Frame',
+        nodeKind: 'choice',
+        Icon: ChoiceNodeIcon
+    },
+    {
+        kind: 'component',
+        section: 'component',
+        sectionLabel: 'Component',
+        label: 'Component',
+        description: 'Reusable subassembly (.ldr)',
+        placeholder: 'e.g. Wing Assembly',
+        nodeKind: 'submodel',
+        Icon: SubmodelRefIcon
+    },
+    {
+        kind: 'group-brick',
+        section: 'groups',
+        sectionLabel: 'Groups',
+        label: 'Brick Group',
+        description: 'Container for organizing bricks',
+        placeholder: 'e.g. Battery Tray',
+        nodeKind: 'group',
+        Icon: PartGroupIcon
+    },
+    {
+        kind: 'group-xor',
+        section: 'groups',
+        sectionLabel: 'Groups',
+        label: 'Pick 1 Group',
+        description: 'Exclusive variant group (XOR)',
+        placeholder: 'e.g. Frame Size',
+        nodeKind: 'choice-xor',
+        Icon: VariantXorIcon,
+        supportsPresence: true
+    },
+    {
+        kind: 'group-or',
+        section: 'groups',
+        sectionLabel: 'Groups',
+        label: 'Pick 1+ Group',
+        description: 'Multi-select variant group (OR)',
+        placeholder: 'e.g. Sensor Suite',
+        nodeKind: 'choice-or',
+        Icon: VariantOrIcon,
+        supportsPresence: true
+    },
+    {
+        kind: 'group-feature',
+        section: 'groups',
+        sectionLabel: 'Groups',
+        label: 'Feature Group',
+        description: 'Abstract feature grouping',
+        placeholder: 'e.g. Drivetrain',
+        nodeKind: 'choice',
+        Icon: ChoiceNodeIcon,
+        supportsPresence: true
+    }
+]
+
+const MODEL_GRAPH_INSERT_SECTIONS: readonly { id: ModelGraphInsertNodeOption['section']; label: string }[] = [
+    { id: 'features', label: 'Features' },
+    { id: 'component', label: 'Component' },
+    { id: 'groups', label: 'Groups' }
+]
+
 export interface ModelGraphPartDragMeta {
     productId: string
     versionId: string
@@ -105,6 +230,7 @@ export interface ModelGraphProps {
     onShowDesignRulesChange?: (show: boolean) => void
     onReparentParts?: (partIds: string[], targetSubmodelName: string | null) => void
     onMoveSelectionToGroup?: (targetSubmodelName: string | null) => void
+    onInsertNode?: (request: ModelGraphInsertNodeRequest) => Promise<void> | void
     partGroupTargets?: ModelGraphGroupTarget[]
     focusedPartModuleId?: string | null
     onRevealInVariants?: (targetId: string, tier?: 'feature' | 'part' | 'configuration') => void
@@ -140,6 +266,8 @@ interface TreeAnalysis {
     brickByPath: Map<string, { partId: string; parentSubmodelName: string | null }>
     derivedTargets: ModelGraphGroupTarget[]
     collapseKeysByPath: Map<string, string[]>
+    collapseKeysBySubmodelName: Map<string, string[]>
+    nodeMetaByPath: Map<string, { submodelName: string | null; nodeKind: ModelGraphNodeKind; parentPath: string | null }>
     pathsByCanonicalUvrId: Map<string, string[]>
 }
 
@@ -274,6 +402,8 @@ function analyzeModelTree(root: Group): TreeAnalysis {
     const brickByPath = new Map<string, { partId: string; parentSubmodelName: string | null }>()
     const targetByCanonId = new Map<string, ModelGraphGroupTarget>()
     const collapseKeysByPath = new Map<string, string[]>()
+    const collapseKeysBySubmodelName = new Map<string, string[]>()
+    const nodeMetaByPath = new Map<string, { submodelName: string | null; nodeKind: ModelGraphNodeKind; parentPath: string | null }>()
     const pathsByCanonicalUvrId = new Map<string, string[]>()
 
     const visit = (
@@ -281,14 +411,35 @@ function analyzeModelTree(root: Group): TreeAnalysis {
         path: string,
         isRoot: boolean,
         parentSubmodelName: string | null,
+        parentPath: string | null,
         ancestorCollapseKeys: string[]
     ) => {
         const currentKey = getNodeCollapseKey(node, path)
         collapseKeysByPath.set(path, ancestorCollapseKeys)
 
+        const nodeKind = resolveModelGraphNodeKind(node, isRoot)
+        const rawName = getRawNodeName(node)
+        const ownSubmodelName = isRoot ? null : (isGroupNode(node, false) ? (rawName || null) : null)
+        nodeMetaByPath.set(path, {
+            submodelName: ownSubmodelName,
+            nodeKind,
+            parentPath
+        })
+
         const tierInfo = resolveUvrTierInfo(node, isRoot)
         if (tierInfo.tier === 'configuration' || tierInfo.tier === 'constraint') {
             hasDesignRules = true
+        }
+
+        if (ownSubmodelName) {
+            const subKey = ownSubmodelName.toLowerCase()
+            const existing = collapseKeysBySubmodelName.get(subKey) || []
+            for (const key of [...ancestorCollapseKeys, currentKey]) {
+                if (!existing.includes(key)) {
+                    existing.push(key)
+                }
+            }
+            collapseKeysBySubmodelName.set(subKey, existing)
         }
 
         if (tierInfo.canonicalId) {
@@ -322,17 +473,19 @@ function analyzeModelTree(root: Group): TreeAnalysis {
             if (!child.name) {
                 return
             }
-            visit(child, `${path}-${idx}`, false, nextParentSubmodel, nextAncestors)
+            visit(child, `${path}-${idx}`, false, nextParentSubmodel, path, nextAncestors)
         })
     }
 
-    visit(root, '0', true, null, [])
+    visit(root, '0', true, null, null, [])
 
     return {
         hasDesignRules,
         brickByPath,
         derivedTargets: Array.from(targetByCanonId.values()).sort((a, b) => a.label.localeCompare(b.label)),
         collapseKeysByPath,
+        collapseKeysBySubmodelName,
+        nodeMetaByPath,
         pathsByCanonicalUvrId
     }
 }
@@ -396,6 +549,79 @@ export function resolveModelGraphNodeKind(object: Object3D, isRoot: boolean): Mo
         default:
             return 'part'
     }
+}
+
+export function canNodeHostInsertKind(
+    parentKind: ModelGraphNodeKind,
+    insertKind: ModelGraphInsertNodeKind
+): boolean {
+    if (parentKind === 'root') {
+        return true
+    }
+    if (
+        parentKind === 'choice'
+        || parentKind === 'choice-xor'
+        || parentKind === 'choice-or'
+        || parentKind === 'choice-mandatory'
+        || parentKind === 'choice-optional'
+    ) {
+        return true
+    }
+    if (parentKind === 'group' || parentKind === 'submodel') {
+        return insertKind === 'group-brick' || insertKind === 'component'
+    }
+    return false
+}
+
+export function canNodeHostAnyInsert(parentKind: ModelGraphNodeKind): boolean {
+    return MODEL_GRAPH_INSERT_NODE_OPTIONS.some(option => canNodeHostInsertKind(parentKind, option.kind))
+}
+
+export function getCompatibleInsertParents(
+    model: Group,
+    insertKind: ModelGraphInsertNodeKind
+): ModelGraphInsertParentOption[] {
+    const options: ModelGraphInsertParentOption[] = []
+    const seenSubmodels = new Set<string>()
+
+    const visit = (object: Object3D, path: string, isRoot: boolean, depth: number) => {
+        const nodeKind = resolveModelGraphNodeKind(object, isRoot)
+        if (isRoot) {
+            options.push({
+                submodelName: null,
+                label: 'Build Root (Top-level)',
+                nodeKind,
+                depth: 0,
+                path
+            })
+        } else if (isGroupNode(object, false) && canNodeHostInsertKind(nodeKind, insertKind)) {
+            const rawName = getRawNodeName(object)
+            const dedupeKey = rawName.toLowerCase()
+            if (rawName && !seenSubmodels.has(dedupeKey)) {
+                seenSubmodels.add(dedupeKey)
+                options.push({
+                    submodelName: rawName,
+                    label: formatModelGraphNodeName(rawName) || rawName,
+                    nodeKind,
+                    depth,
+                    path
+                })
+            }
+        }
+
+        if (!isGroupNode(object, isRoot)) {
+            return
+        }
+        object.children.forEach((child, idx) => {
+            if (!child.name) {
+                return
+            }
+            visit(child, `${path}-${idx}`, false, depth + 1)
+        })
+    }
+
+    visit(model, '0', true, 0)
+    return options
 }
 
 export function resolveModelGraphBrickDropTarget(
@@ -491,6 +717,8 @@ interface SharedNodeProps {
     collapsedKeys: Record<string, boolean>
     onToggleCollapse: (collapseKey: string) => void
     canReparent: boolean
+    canInsertNode: boolean
+    onOpenInsertForNode: (parentSubmodelName: string | null, parentKind: ModelGraphNodeKind) => void
     onMoveBricks: (partIds: string[], targetSubmodelName: string | null) => void
     activeDragRef: React.MutableRefObject<ModelGraphBrickDragState | null>
     activeDragState: ModelGraphBrickDragState | null
@@ -848,6 +1076,21 @@ const NodeItem: React.FC<{
                             {brickCount} {brickCount === 1 ? 'brick' : 'bricks'}
                         </span>
                     )}
+
+                    {!shared.readOnly && shared.canInsertNode && canNodeHostAnyInsert(dropTargetInfo.nodeKind) && (
+                        <button
+                            type='button'
+                            className='model-graph-row-add-btn'
+                            aria-label={`Add child node under ${displayName}`}
+                            title={`Add node under ${displayName}`}
+                            onClick={event => {
+                                event.stopPropagation()
+                                shared.onOpenInsertForNode(isRoot ? null : (rawName || null), dropTargetInfo.nodeKind)
+                            }}
+                        >
+                            <PlusIcon/>
+                        </button>
+                    )}
                 </div>
             </div>
 
@@ -871,16 +1114,224 @@ const NodeItem: React.FC<{
     )
 }
 
+export interface ModelGraphInsertDialogProps {
+    open: boolean
+    insertKind: ModelGraphInsertNodeKind
+    insertName: string
+    insertParent: string | null
+    insertPresence: Extract<UvrFeaturePresence, 'mandatory' | 'optional'>
+    compatibleParents: readonly ModelGraphInsertParentOption[]
+    isInserting?: boolean
+    error?: string | null
+    portal?: boolean
+    nameInputRef?: React.RefObject<HTMLInputElement>
+    onSelectKind: (kind: ModelGraphInsertNodeKind) => void
+    onChangeName: (name: string) => void
+    onChangeParent: (parentSubmodelName: string | null) => void
+    onChangePresence: (presence: Extract<UvrFeaturePresence, 'mandatory' | 'optional'>) => void
+    onSubmit: React.FormEventHandler<HTMLFormElement>
+    onClose: () => void
+}
+
+export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
+    open,
+    insertKind,
+    insertName,
+    insertParent,
+    insertPresence,
+    compatibleParents,
+    isInserting = false,
+    error,
+    portal = true,
+    nameInputRef,
+    onSelectKind,
+    onChangeName,
+    onChangeParent,
+    onChangePresence,
+    onSubmit,
+    onClose
+}) => {
+    const internalNameInputRef = React.useRef<HTMLInputElement>(null)
+    const resolvedNameInputRef = nameInputRef ?? internalNameInputRef
+    const activeInsertOption = React.useMemo(
+        () => MODEL_GRAPH_INSERT_NODE_OPTIONS.find(option => option.kind === insertKind) || MODEL_GRAPH_INSERT_NODE_OPTIONS[0],
+        [insertKind]
+    )
+
+    return (
+        <Modal
+            open={open}
+            onClose={onClose}
+            variant='dialog'
+            size='md'
+            surface='form'
+            tone='primary'
+            as='form'
+            onSubmit={onSubmit}
+            busy={isInserting}
+            portal={portal}
+            className='model-graph-insert-modal'
+            title='Add Node'
+            titleIcon={
+                <span className='app-confirm-header-icon app-confirm-header-icon--primary' aria-hidden='true'>
+                    <PlusIcon size={16}/>
+                </span>
+            }
+            subtitle='Insert a feature, component, or group into the parts tree.'
+            closeLabel='Cancel add node'
+            initialFocusRef={resolvedNameInputRef}
+            footer={
+                <>
+                    <button
+                        type='button'
+                        className='button stroke gray editor-icon-btn'
+                        onClick={onClose}
+                        disabled={isInserting}
+                    >
+                        <AbortIcon/>
+                        <span>Cancel</span>
+                    </button>
+                    <button
+                        type='submit'
+                        className='button fill green editor-icon-btn'
+                        disabled={isInserting || !insertName.trim()}
+                    >
+                        <PlusIcon/>
+                        <span>{isInserting ? 'Inserting…' : 'Insert Node'}</span>
+                    </button>
+                </>
+            }
+        >
+            <div className='app-modal-fields'>
+                <div className='app-modal-field'>
+                    <span className='app-modal-label'>Node type</span>
+                    <div className='model-graph-insert-groups' role='radiogroup' aria-label='Node type'>
+                        {MODEL_GRAPH_INSERT_SECTIONS.map(section => (
+                            <div key={section.id} className='model-graph-insert-group'>
+                                <span className='model-graph-insert-group-label'>{section.label}</span>
+                                <div className='model-graph-insert-chips'>
+                                    {MODEL_GRAPH_INSERT_NODE_OPTIONS.filter(option => option.section === section.id).map(option => {
+                                        const OptionIcon = option.Icon
+                                        const isSelected = insertKind === option.kind
+                                        return (
+                                            <button
+                                                key={option.kind}
+                                                type='button'
+                                                role='radio'
+                                                aria-checked={isSelected}
+                                                title={option.description}
+                                                disabled={isInserting}
+                                                className={`model-graph-insert-chip${isSelected ? ' is-selected' : ''}`}
+                                                onClick={() => onSelectKind(option.kind)}
+                                            >
+                                                <span
+                                                    className={`model-graph-type-icon type-${option.nodeKind}`}
+                                                    aria-hidden='true'
+                                                >
+                                                    <OptionIcon/>
+                                                </span>
+                                                <span>{option.label}</span>
+                                            </button>
+                                        )
+                                    })}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                    <p className='app-modal-hint'>{activeInsertOption.description}</p>
+                </div>
+
+                <div className='app-modal-field'>
+                    <label htmlFor='model-graph-insert-name'>Name</label>
+                    <input
+                        id='model-graph-insert-name'
+                        ref={resolvedNameInputRef}
+                        type='text'
+                        className='app-modal-input'
+                        aria-label='Node name'
+                        placeholder={activeInsertOption.placeholder}
+                        value={insertName}
+                        onChange={event => onChangeName(event.currentTarget.value)}
+                        disabled={isInserting}
+                    />
+                </div>
+
+                <div className={activeInsertOption.supportsPresence ? 'app-modal-grid-2' : undefined}>
+                    <div className='app-modal-field'>
+                        <label htmlFor='model-graph-insert-parent'>Parent</label>
+                        <select
+                            id='model-graph-insert-parent'
+                            className='app-modal-select'
+                            aria-label='Parent node'
+                            value={insertParent ?? '__ROOT__'}
+                            onChange={event => {
+                                const val = event.currentTarget.value
+                                onChangeParent(val === '__ROOT__' ? null : val)
+                            }}
+                            disabled={isInserting}
+                        >
+                            {compatibleParents.map(parentOption => (
+                                <option
+                                    key={parentOption.submodelName ?? '__ROOT__'}
+                                    value={parentOption.submodelName ?? '__ROOT__'}
+                                >
+                                    {parentOption.depth > 0
+                                        ? `${'\u00A0\u00A0'.repeat(Math.min(parentOption.depth, 4))}${parentOption.label}`
+                                        : parentOption.label}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+
+                    {activeInsertOption.supportsPresence && (
+                        <div className='app-modal-field'>
+                            <label htmlFor='model-graph-insert-presence'>Presence</label>
+                            <select
+                                id='model-graph-insert-presence'
+                                className='app-modal-select'
+                                aria-label='Group presence'
+                                value={insertPresence}
+                                onChange={event => {
+                                    onChangePresence(event.currentTarget.value === 'optional' ? 'optional' : 'mandatory')
+                                }}
+                                disabled={isInserting}
+                            >
+                                <option value='mandatory'>Always included</option>
+                                <option value='optional'>Optional</option>
+                            </select>
+                        </div>
+                    )}
+                </div>
+
+                {error && (
+                    <div className='app-modal-error' role='alert'>
+                        <ConflictIcon/>
+                        <span>{error}</span>
+                    </div>
+                )}
+            </div>
+        </Modal>
+    )
+}
+
 export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
     const [internalShowDesignRules, setInternalShowDesignRules] = React.useState(false)
     const [collapsedKeys, setCollapsedKeys] = React.useState<Record<string, boolean>>({})
     const [activeDragState, setActiveDragState] = React.useState<ModelGraphBrickDragState | null>(null)
     const [dropTargetPath, setDropTargetPath] = React.useState<string | null>(null)
+    const [isInsertOpen, setIsInsertOpen] = React.useState(false)
+    const [insertKind, setInsertKind] = React.useState<ModelGraphInsertNodeKind>('feature-mandatory')
+    const [insertPresence, setInsertPresence] = React.useState<'mandatory' | 'optional'>('mandatory')
+    const [insertName, setInsertName] = React.useState('')
+    const [insertParent, setInsertParent] = React.useState<string | null>(null)
+    const [isInserting, setIsInserting] = React.useState(false)
+    const [insertError, setInsertError] = React.useState<string | null>(null)
 
     const activeDragRef = React.useRef<ModelGraphBrickDragState | null>(null)
     const dragDepthByPathRef = React.useRef<Record<string, number>>({})
     const suppressClickUntilRef = React.useRef<number>(0)
     const focusedAnchorRef = React.useRef<HTMLDivElement | null>(null)
+    const insertNameInputRef = React.useRef<HTMLInputElement | null>(null)
 
     const isShowRulesControlled = props.showDesignRules !== undefined
     const effectiveShowDesignRules = isShowRulesControlled ? Boolean(props.showDesignRules) : internalShowDesignRules
@@ -1011,6 +1462,7 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
     }, [])
 
     const canReparent = Boolean(!props.readOnly && (props.onReparentParts || props.onMoveSelectionToGroup))
+    const canInsertNode = Boolean(!props.readOnly && props.onInsertNode)
 
     React.useEffect(() => {
         if (!canReparent) {
@@ -1020,6 +1472,160 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
             setDropTargetPath(null)
         }
     }, [canReparent])
+
+    React.useEffect(() => {
+        if (!canInsertNode && isInsertOpen) {
+            setIsInsertOpen(false)
+        }
+    }, [canInsertNode, isInsertOpen])
+
+    const compatibleInsertParents = React.useMemo(
+        () => getCompatibleInsertParents(props.model, insertKind),
+        [insertKind, props.model]
+    )
+
+    const effectiveInsertParent = React.useMemo(() => {
+        if (insertParent === null) {
+            return null
+        }
+        const match = compatibleInsertParents.find(
+            option => option.submodelName !== null && option.submodelName.toLowerCase() === insertParent.toLowerCase()
+        )
+        return match ? match.submodelName : null
+    }, [compatibleInsertParents, insertParent])
+
+    const activeInsertOption = React.useMemo(
+        () => MODEL_GRAPH_INSERT_NODE_OPTIONS.find(option => option.kind === insertKind) || MODEL_GRAPH_INSERT_NODE_OPTIONS[0],
+        [insertKind]
+    )
+
+    const resolveDefaultParentForKind = React.useCallback((targetKind: ModelGraphInsertNodeKind): string | null => {
+        const selectedPaths = props.selected || []
+        for (const selectedPath of selectedPaths) {
+            let cursor: string | null = selectedPath
+            while (cursor) {
+                const meta = analysis.nodeMetaByPath.get(cursor)
+                if (!meta) {
+                    break
+                }
+                if (canNodeHostInsertKind(meta.nodeKind, targetKind)) {
+                    return meta.submodelName
+                }
+                cursor = meta.parentPath
+            }
+        }
+        return null
+    }, [analysis.nodeMetaByPath, props.selected])
+
+    const handleToggleInsertFromToolbar = React.useCallback(() => {
+        if (!canInsertNode) {
+            return
+        }
+        setIsInsertOpen(prev => {
+            if (prev) {
+                return false
+            }
+            setInsertParent(resolveDefaultParentForKind(insertKind))
+            setInsertError(null)
+            return true
+        })
+    }, [canInsertNode, insertKind, resolveDefaultParentForKind])
+
+    const handleOpenInsertForNode = React.useCallback((parentSubmodelName: string | null, parentKind: ModelGraphNodeKind) => {
+        if (!canInsertNode) {
+            return
+        }
+        let nextKind = insertKind
+        if (!canNodeHostInsertKind(parentKind, nextKind)) {
+            const fallbackOption = MODEL_GRAPH_INSERT_NODE_OPTIONS.find(option => canNodeHostInsertKind(parentKind, option.kind))
+            if (!fallbackOption) {
+                return
+            }
+            nextKind = fallbackOption.kind
+            setInsertKind(nextKind)
+        }
+        setInsertParent(parentSubmodelName)
+        setInsertError(null)
+        setIsInsertOpen(true)
+    }, [canInsertNode, insertKind])
+
+    const handleSelectInsertKind = React.useCallback((nextKind: ModelGraphInsertNodeKind) => {
+        setInsertKind(nextKind)
+        setInsertError(null)
+        const nextParents = getCompatibleInsertParents(props.model, nextKind)
+        const keepsCurrentParent = insertParent === null || nextParents.some(
+            option => option.submodelName !== null && option.submodelName.toLowerCase() === insertParent.toLowerCase()
+        )
+        if (!keepsCurrentParent) {
+            setInsertParent(resolveDefaultParentForKind(nextKind))
+        }
+    }, [insertParent, props.model, resolveDefaultParentForKind])
+
+    const handleCloseComposer = React.useCallback(() => {
+        if (isInserting) {
+            return
+        }
+        setIsInsertOpen(false)
+        setInsertError(null)
+    }, [isInserting])
+
+    const handleInsertSubmit = React.useCallback(async (event: React.FormEvent<HTMLFormElement>) => {
+        event.preventDefault()
+        if (!props.onInsertNode || !canInsertNode || isInserting) {
+            return
+        }
+        const trimmedName = insertName.trim()
+        if (!trimmedName) {
+            setInsertError('Enter a node name.')
+            insertNameInputRef.current?.focus()
+            return
+        }
+
+        const keysToExpand = new Set<string>([getNodeCollapseKey(props.model, '0')])
+        if (effectiveInsertParent) {
+            for (const key of analysis.collapseKeysBySubmodelName.get(effectiveInsertParent.toLowerCase()) || []) {
+                keysToExpand.add(key)
+            }
+        }
+        setCollapsedKeys(prev => {
+            let changed = false
+            const next = { ...prev }
+            for (const key of keysToExpand) {
+                if (next[key]) {
+                    delete next[key]
+                    changed = true
+                }
+            }
+            return changed ? next : prev
+        })
+
+        setIsInserting(true)
+        setInsertError(null)
+        try {
+            await props.onInsertNode({
+                kind: insertKind,
+                name: trimmedName,
+                parentSubmodelName: effectiveInsertParent,
+                ...(activeInsertOption.supportsPresence ? { presence: insertPresence } : {})
+            })
+            setInsertName('')
+            setIsInsertOpen(false)
+        } catch (err) {
+            setInsertError(err instanceof Error ? err.message : 'Could not insert node.')
+        } finally {
+            setIsInserting(false)
+        }
+    }, [
+        activeInsertOption.supportsPresence,
+        analysis.collapseKeysBySubmodelName,
+        canInsertNode,
+        effectiveInsertParent,
+        insertKind,
+        insertName,
+        insertPresence,
+        isInserting,
+        props
+    ])
 
     const handleMoveBricks = React.useCallback((partIds: string[], targetSubmodelName: string | null) => {
         if (props.onReparentParts) {
@@ -1039,6 +1645,8 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         && (effectiveTargets.length > 0 || selectedBrickInfo.hasSelectedNonRootBrick)
     )
 
+    const hasChildrenOnRoot = props.model.children.some(child => Boolean(child.name))
+
     const shared: SharedNodeProps = {
         highlighted: props.highlighted,
         marked: props.marked,
@@ -1055,6 +1663,8 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         collapsedKeys,
         onToggleCollapse: handleToggleCollapse,
         canReparent,
+        canInsertNode,
+        onOpenInsertForNode: handleOpenInsertForNode,
         onMoveBricks: handleMoveBricks,
         activeDragRef,
         activeDragState,
@@ -1069,18 +1679,33 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
 
     return (
         <div className='widget model_graph'>
-            {(showRulesToggle || showSelectionMoveSelect) && (
+            {(showRulesToggle || canInsertNode || showSelectionMoveSelect) && (
                 <div className='model-graph-toolbar'>
-                    {showRulesToggle && (
-                        <label className='model-graph-rules-toggle'>
-                            <input
-                                type='checkbox'
-                                checked={effectiveShowDesignRules}
-                                onChange={event => handleToggleDesignRules(event.currentTarget.checked)}
-                            />
-                            <span>Show Design Rules</span>
-                        </label>
-                    )}
+                    <div className='model-graph-toolbar-actions'>
+                        {showRulesToggle && (
+                            <label className='model-graph-rules-toggle'>
+                                <input
+                                    type='checkbox'
+                                    checked={effectiveShowDesignRules}
+                                    onChange={event => handleToggleDesignRules(event.currentTarget.checked)}
+                                />
+                                <span>Show Design Rules</span>
+                            </label>
+                        )}
+
+                        {canInsertNode && (
+                            <button
+                                type='button'
+                                className={`model-graph-add-trigger${isInsertOpen ? ' is-active' : ''}`}
+                                aria-haspopup='dialog'
+                                aria-expanded={isInsertOpen}
+                                onClick={handleToggleInsertFromToolbar}
+                            >
+                                <PlusIcon/>
+                                <span>Add Node</span>
+                            </button>
+                        )}
+                    </div>
 
                     {showSelectionMoveSelect && (
                         <select
@@ -1116,11 +1741,42 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
                 </div>
             )}
 
+            {canInsertNode && !hasChildrenOnRoot && (
+                <p className='model-graph-empty-hint'>
+                    No nodes yet. Add a feature, component, or group to structure this model.
+                </p>
+            )}
+
             <NodeItem
                 path='0'
                 object={props.model}
                 parentSubmodelName={null}
                 shared={shared}
+            />
+
+            <ModelGraphInsertDialog
+                open={canInsertNode && isInsertOpen}
+                insertKind={insertKind}
+                insertName={insertName}
+                insertParent={effectiveInsertParent}
+                insertPresence={insertPresence}
+                compatibleParents={compatibleInsertParents}
+                isInserting={isInserting}
+                error={insertError}
+                nameInputRef={insertNameInputRef}
+                onSelectKind={handleSelectInsertKind}
+                onChangeName={value => {
+                    setInsertName(value)
+                    if (insertError) {
+                        setInsertError(null)
+                    }
+                }}
+                onChangeParent={setInsertParent}
+                onChangePresence={setInsertPresence}
+                onSubmit={event => {
+                    void handleInsertSubmit(event)
+                }}
+                onClose={handleCloseComposer}
             />
         </div>
     )

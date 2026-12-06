@@ -9,6 +9,7 @@ import type { LDrawLoader } from 'three/examples/jsm/loaders/LDrawLoader'
 import {
     createFpvDroneUvrDocument,
     CustomLDrawDocument,
+    insertUvrHierarchyNode,
     parseCustomLDrawModel,
     parseUvrModel,
     reparentPartsInDocument,
@@ -21,8 +22,13 @@ import {
 } from '../src/scripts/components/uvr/UvrFeatureTreeGraph'
 import {
     canAcceptModelGraphBrickDrop,
+    canNodeHostAnyInsert,
+    canNodeHostInsertKind,
+    getCompatibleInsertParents,
     MODEL_GRAPH_BRICK_DRAG_MIME,
+    MODEL_GRAPH_INSERT_NODE_OPTIONS,
     ModelGraph,
+    ModelGraphInsertDialog,
     resolveModelGraphBrickDropTarget,
     resolveModelGraphNodeKind
 } from '../src/scripts/components/widgets/ModelGraph'
@@ -787,4 +793,203 @@ test('ModelGraph brick DnD helpers enforce container targets, multi-select, same
     assert.equal(trayAfterRoot?.parts.length, 0)
     assert.ok(movedBackToRoot.parts.some(p => p.id === 'fc-gyro'))
     assert.ok(movedBackToRoot.parts.some(p => p.id === 'loose-1'))
+})
+
+test('ModelGraph insert node UI supports features, components, and groups without bricks, filters compatible parents, and keeps empty models editable', async () => {
+    const loader = createMockLDrawLoader()
+    const noop = () => { /* empty */ }
+
+    // 1. Insert option catalog exposes all 8 non-brick node kinds and strictly forbids bricks
+    const optionKinds = MODEL_GRAPH_INSERT_NODE_OPTIONS.map(opt => opt.kind)
+    assert.deepEqual(optionKinds, [
+        'feature-mandatory',
+        'feature-optional',
+        'feature-choice',
+        'component',
+        'group-brick',
+        'group-xor',
+        'group-or',
+        'group-feature'
+    ])
+    for (const option of MODEL_GRAPH_INSERT_NODE_OPTIONS) {
+        assert.notEqual(option.nodeKind, 'part')
+        assert.equal(option.label.toLowerCase().includes('brick '), option.kind === 'group-brick')
+    }
+
+    // 2. Container host rules enforce valid UVR / Three.js hierarchy
+    assert.equal(canNodeHostInsertKind('root', 'feature-mandatory'), true)
+    assert.equal(canNodeHostInsertKind('choice-xor', 'feature-choice'), true)
+    assert.equal(canNodeHostInsertKind('choice-mandatory', 'group-brick'), true)
+    assert.equal(canNodeHostInsertKind('group', 'group-brick'), true)
+    assert.equal(canNodeHostInsertKind('group', 'component'), true)
+    assert.equal(canNodeHostInsertKind('group', 'feature-mandatory'), false)
+    assert.equal(canNodeHostInsertKind('submodel', 'component'), true)
+    assert.equal(canNodeHostInsertKind('submodel', 'group-xor'), false)
+    assert.equal(canNodeHostAnyInsert('design'), false)
+    assert.equal(canNodeHostAnyInsert('rule'), false)
+    assert.equal(canNodeHostAnyInsert('part'), false)
+    assert.equal(canNodeHostAnyInsert('camera'), false)
+
+    // 3. Compatible parent filtering excludes ct_*, ft_cst_*, and leafs, and scopes pt_*/components
+    const root = new Group()
+    root.name = 'main.ldr'
+
+    const designNode = new Group()
+    designNode.name = 'ct_sport.ldr'
+    designNode.userData['submodel'] = 'ct_sport.ldr'
+    designNode.userData['isSubmodel'] = true
+
+    const ruleNode = new Group()
+    ruleNode.name = 'ft_cst_clearance.ldr'
+    ruleNode.userData['submodel'] = 'ft_cst_clearance.ldr'
+    ruleNode.userData['isSubmodel'] = true
+
+    const featNode = new Group()
+    featNode.name = 'ft_mc_frame.ldr'
+    featNode.userData['submodel'] = 'ft_mc_frame.ldr'
+    featNode.userData['isSubmodel'] = true
+
+    const partGroupNode = new Group()
+    partGroupNode.name = 'pt_tray.ldr'
+    partGroupNode.userData['submodel'] = 'pt_tray.ldr'
+    partGroupNode.userData['isSubmodel'] = true
+
+    const compNode = new Group()
+    compNode.name = 'arm_assembly.ldr'
+    compNode.userData['submodel'] = 'arm_assembly.ldr'
+    compNode.userData['isSubmodel'] = true
+
+    const datLeaf = new Group()
+    datLeaf.name = '3001.dat'
+    datLeaf.userData['id'] = 'leaf-1'
+
+    featNode.add(partGroupNode)
+    root.add(designNode, ruleNode, featNode, compNode, datLeaf)
+
+    const featureParents = getCompatibleInsertParents(root, 'feature-optional').map(p => p.submodelName)
+    assert.deepEqual(featureParents, [null, 'ft_mc_frame.ldr'])
+
+    const componentParents = getCompatibleInsertParents(root, 'component').map(p => p.submodelName)
+    assert.deepEqual(componentParents, [null, 'ft_mc_frame.ldr', 'pt_tray.ldr', 'arm_assembly.ldr'])
+
+    // 4. Empty model with onInsertNode renders Add Node modal trigger (no inline composer), empty hint, and root row "+" button
+    const emptyRoot = new Group()
+    emptyRoot.name = 'empty.ldr'
+    const emptyEditableHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraph, {
+            model: emptyRoot,
+            onInsertNode: noop
+        })
+    )
+    assert.ok(emptyEditableHtml.includes('model-graph-add-trigger'))
+    assert.ok(emptyEditableHtml.includes('aria-haspopup="dialog"'))
+    assert.ok(emptyEditableHtml.includes('Add Node'))
+    assert.ok(emptyEditableHtml.includes('model-graph-empty-hint'))
+    assert.ok(emptyEditableHtml.includes('model-graph-row-add-btn'))
+    assert.ok(emptyEditableHtml.includes('Add child node under empty.ldr') || emptyEditableHtml.includes('Add child node under Empty'))
+    assert.equal(emptyEditableHtml.includes('model-graph-insert-composer'), false)
+    assert.equal(emptyEditableHtml.includes('role="dialog"'), false)
+
+    // 5. readOnly suppresses all insert triggers even when onInsertNode is passed
+    const emptyReadOnlyHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraph, {
+            model: emptyRoot,
+            readOnly: true,
+            onInsertNode: noop
+        })
+    )
+    assert.equal(emptyReadOnlyHtml.includes('model-graph-add-trigger'), false)
+    assert.equal(emptyReadOnlyHtml.includes('model-graph-row-add-btn'), false)
+    assert.equal(emptyReadOnlyHtml.includes('model-graph-empty-hint'), false)
+
+    // 6. Editable FPV drone scene keeps count span adjacent to node button, places row "+" button after count, and keeps tree free of embedded composer
+    const baseDoc = createFpvDroneUvrDocument()
+    const insertedDocRes = insertUvrHierarchyNode(baseDoc, {
+        kind: 'component',
+        name: 'Payload Mount',
+        parentSubmodelName: 'ft_mc_flight_controller.ldr'
+    }, () => 'comp-payload')
+    const scene = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(insertedDocRes.document))
+    const editableSceneHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraph, {
+            model: scene,
+            showDesignRules: true,
+            onInsertNode: noop
+        })
+    )
+    assert.ok(editableSceneHtml.includes('Fc Board</span></button><span class="model-graph-count">2 bricks</span><button type="button" class="model-graph-row-add-btn"'))
+    assert.ok(editableSceneHtml.includes('<span>Payload Mount</span>'))
+    assert.ok(editableSceneHtml.includes('title="Submodel / Reference"'))
+    assert.equal(editableSceneHtml.includes('Add child node under Ultralight'), false)
+    assert.equal(editableSceneHtml.includes('Add child node under Lift Rule'), false)
+    assert.equal(editableSceneHtml.includes('model-graph-insert-composer'), false)
+    assert.equal(editableSceneHtml.includes('role="dialog"'), false)
+
+    // 7. Insert modal popup renders accessible Modal dialog with all 8 non-brick options, icons, compatible parents, Presence selector, and zero brick types
+    const xorDialogHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraphInsertDialog, {
+            open: true,
+            portal: false,
+            insertKind: 'group-xor',
+            insertName: 'Frame Size',
+            insertParent: 'ft_mc_frame.ldr',
+            insertPresence: 'optional',
+            compatibleParents: getCompatibleInsertParents(root, 'group-xor'),
+            error: 'Duplicate node name.',
+            onSelectKind: noop,
+            onChangeName: noop,
+            onChangeParent: noop,
+            onChangePresence: noop,
+            onSubmit: noop,
+            onClose: noop
+        })
+    )
+    assert.ok(xorDialogHtml.includes('role="dialog"'))
+    assert.ok(xorDialogHtml.includes('aria-modal="true"'))
+    assert.ok(xorDialogHtml.includes('app-modal app-modal--dialog app-modal--md model-graph-insert-modal app-modal--form app-modal--tone-primary'))
+    assert.ok(xorDialogHtml.includes('<h2 id="app-modal-title-'))
+    assert.ok(xorDialogHtml.includes('>Add Node</h2>'))
+    assert.ok(xorDialogHtml.includes('role="radiogroup"'))
+    assert.ok(xorDialogHtml.includes('Features'))
+    assert.ok(xorDialogHtml.includes('Component'))
+    assert.ok(xorDialogHtml.includes('Groups'))
+    for (const option of MODEL_GRAPH_INSERT_NODE_OPTIONS) {
+        assert.ok(xorDialogHtml.includes(`<span>${option.label}</span>`), `Missing option label ${option.label}`)
+        assert.ok(xorDialogHtml.includes(`model-graph-type-icon type-${option.nodeKind}`), `Missing option icon class for ${option.kind}`)
+    }
+    assert.equal(xorDialogHtml.includes('type-part'), false)
+    assert.equal(xorDialogHtml.includes('3001.dat'), false)
+    assert.ok(xorDialogHtml.includes('aria-label="Node name"'))
+    assert.ok(xorDialogHtml.includes('aria-label="Parent node"'))
+    assert.ok(xorDialogHtml.includes('value="ft_mc_frame.ldr"'))
+    assert.equal(xorDialogHtml.includes('ct_sport.ldr'), false)
+    assert.equal(xorDialogHtml.includes('ft_cst_clearance.ldr'), false)
+    assert.ok(xorDialogHtml.includes('aria-label="Group presence"'))
+    assert.ok(xorDialogHtml.includes('Always included'))
+    assert.ok(xorDialogHtml.includes('Optional'))
+    assert.ok(xorDialogHtml.includes('app-modal-error'))
+    assert.ok(xorDialogHtml.includes('role="alert"'))
+    assert.ok(xorDialogHtml.includes('Duplicate node name.'))
+    assert.ok(xorDialogHtml.includes('Insert Node'))
+    assert.ok(xorDialogHtml.includes('Cancel'))
+
+    const featureDialogHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraphInsertDialog, {
+            open: true,
+            portal: false,
+            insertKind: 'feature-mandatory',
+            insertName: '',
+            insertParent: null,
+            insertPresence: 'mandatory',
+            compatibleParents: getCompatibleInsertParents(root, 'feature-mandatory'),
+            onSelectKind: noop,
+            onChangeName: noop,
+            onChangeParent: noop,
+            onChangePresence: noop,
+            onSubmit: noop,
+            onClose: noop
+        })
+    )
+    assert.equal(featureDialogHtml.includes('aria-label="Group presence"'), false)
+    assert.match(featureDialogHtml, /<button type="submit"[^>]*disabled=""[^>]*>/)
 })

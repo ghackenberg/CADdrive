@@ -19,7 +19,7 @@ import { SignatureSidebar, SignatureSidebarEmpty, SignatureSidebarTab } from '..
 import { SignatureTabPanel } from '../tabs/SignatureTabs'
 import { ProductUserName } from '../values/ProductUserName'
 import { ProductUserPicture } from '../values/ProductUserPicture'
-import { ModelGraph, ModelGraphGroupTarget } from '../widgets/ModelGraph'
+import { ModelGraph, ModelGraphGroupTarget, ModelGraphInsertNodeRequest } from '../widgets/ModelGraph'
 import { UserPictureWidget } from '../widgets/UserPicture'
 
 export interface EditorDrawerTab {
@@ -64,6 +64,7 @@ export interface HistoryTreeDrawerProps {
     onShowDesignRulesChange?: (show: boolean) => void
     onReparentParts?: (partIds: string[], targetSubmodelName: string | null) => void
     onMoveSelectionToGroup?: (targetSubmodelName: string | null) => void
+    onInsertNode?: (request: ModelGraphInsertNodeRequest) => Promise<void> | void
     partGroupTargets?: ModelGraphGroupTarget[]
     focusedPartModuleId?: string | null
     onRevealInVariants?: (targetId: string, tier?: 'feature' | 'part' | 'configuration') => void
@@ -179,6 +180,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
     onShowDesignRulesChange,
     onReparentParts,
     onMoveSelectionToGroup,
+    onInsertNode,
     partGroupTargets,
     focusedPartModuleId,
     onRevealInVariants,
@@ -277,7 +279,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                     </div>
                 ) : resolvedTab === 'tree' ? (
                     <div className='editor-tree-panel'>
-                        {graphModel && graphModel.children.length > 0 ? (
+                        {graphModel && (graphModel.children.length > 0 || (!readOnly && Boolean(onInsertNode))) ? (
                             <ModelGraph
                                 model={graphModel}
                                 selected={selectedGraphPaths}
@@ -287,6 +289,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                                 onShowDesignRulesChange={onShowDesignRulesChange}
                                 onReparentParts={onReparentParts}
                                 onMoveSelectionToGroup={onMoveSelectionToGroup}
+                                onInsertNode={onInsertNode}
                                 partGroupTargets={partGroupTargets}
                                 focusedPartModuleId={focusedPartModuleId}
                                 onRevealInVariants={onRevealInVariants}

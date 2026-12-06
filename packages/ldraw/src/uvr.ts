@@ -1492,18 +1492,19 @@ function resolveUniqueSubmodelName(
     buildName: (suffix: string) => string
 ): string {
     const others = doc.submodels.filter(s => s !== excludeSub)
-    for (let index = 1; index <= others.length + 1; index++) {
+    const rootLower = doc.rootName?.trim().toLowerCase()
+    for (let index = 1; index <= others.length + 2; index++) {
         const suffix = index === 1 ? '' : `_${index}`
         const candidate = buildName(suffix)
         const candidateId = canonicalizeUvrId(candidate)
-        const collides = others.some(
+        const collides = (rootLower !== undefined && candidate.toLowerCase() === rootLower) || others.some(
             s => s.name === candidate || (candidateId.length > 0 && canonicalizeUvrId(s.name) === candidateId)
         )
         if (!collides) {
             return candidate
         }
     }
-    return buildName(`_${others.length + 2}`)
+    return buildName(`_${others.length + 3}`)
 }
 
 function applySubmodelRenameAndPropagate(
@@ -2289,6 +2290,151 @@ export function ensureUvrPartModuleForFeature(
     })
 
     return { document: doc, moduleSubmodelName, created: true }
+}
+
+export type ModelGraphInsertNodeKind =
+    | 'feature-mandatory'
+    | 'feature-optional'
+    | 'feature-choice'
+    | 'component'
+    | 'group-brick'
+    | 'group-xor'
+    | 'group-or'
+    | 'group-feature'
+
+export interface InsertHierarchyNodeOptions {
+    kind: ModelGraphInsertNodeKind
+    name: string
+    parentSubmodelName?: string | null
+    presence?: Extract<UvrFeaturePresence, 'mandatory' | 'optional'>
+}
+
+export interface InsertHierarchyNodeResult {
+    document: CustomLDrawDocument
+    submodelName: string
+    canonicalId: string
+    partId: string
+    parentSubmodelName: string | null
+}
+
+function isHierarchyFeatureKind(kind: ModelGraphInsertNodeKind): boolean {
+    return kind === 'feature-mandatory'
+        || kind === 'feature-optional'
+        || kind === 'feature-choice'
+        || kind === 'group-xor'
+        || kind === 'group-or'
+        || kind === 'group-feature'
+}
+
+function sanitizeHierarchyNodeBaseName(rawName: string, kind: ModelGraphInsertNodeKind): string {
+    let text = rawName.trim()
+    while (/\.(?:dat|ldr|mpd)$/i.test(text)) {
+        text = text.replace(/\.(?:dat|ldr|mpd)$/i, '').trim()
+    }
+    let prev = ''
+    while (text !== prev) {
+        prev = text
+        text = text
+            .replace(/^ft_cst_/i, '')
+            .replace(/^ft_(?:[mo][ac](?:_(?:xor|or))?|[ac](?:_(?:xor|or))?)_/i, '')
+            .replace(/^(?:ft|pt|ct)_/i, '')
+            .trim()
+    }
+    let cleaned = text
+        .replace(/[^a-zA-Z0-9_-]+/g, '_')
+        .replace(/^_+|_+$/g, '')
+
+    if (!cleaned) {
+        if (kind === 'component') {
+            cleaned = 'component'
+        } else if (kind === 'group-brick') {
+            cleaned = 'brick_group'
+        } else if (kind === 'group-xor' || kind === 'group-or' || kind === 'group-feature') {
+            cleaned = 'variant_group'
+        } else {
+            cleaned = 'feature'
+        }
+    }
+
+    if (kind === 'component' && /^(?:ft|pt|ct)_/i.test(cleaned)) {
+        cleaned = `comp_${cleaned}`
+    }
+
+    return cleaned
+}
+
+function canHierarchyParentHostKind(parentSubmodelName: string, kind: ModelGraphInsertNodeKind): boolean {
+    const parsedParent = parseUvrSubmodelName(parentSubmodelName)
+    if (isHierarchyFeatureKind(kind)) {
+        return parsedParent.tier === 'feature'
+    }
+    return parsedParent.tier === 'feature' || parsedParent.tier === 'part' || parsedParent.tier === 'other'
+}
+
+export function insertUvrHierarchyNode(
+    input: CustomLDrawModel,
+    options: InsertHierarchyNodeOptions,
+    createId: () => string = () => `uvr-${Math.random().toString(36).slice(2, 10)}`
+): InsertHierarchyNodeResult {
+    const doc = cloneDocument(normalizeCustomLDrawModel(input))
+    const cleanBase = sanitizeHierarchyNodeBaseName(options.name, options.kind)
+    const groupPresence: UvrFeaturePresence = options.presence === 'optional' ? 'optional' : 'mandatory'
+
+    const submodelName = resolveUniqueSubmodelName(doc, undefined, suffix => {
+        const desc = `${cleanBase}${suffix}`
+        switch (options.kind) {
+            case 'feature-mandatory':
+                return formatUvrFeatureName({ desc, presence: 'mandatory', nature: 'concrete', withExtension: true })
+            case 'feature-optional':
+                return formatUvrFeatureName({ desc, presence: 'optional', nature: 'concrete', withExtension: true })
+            case 'feature-choice':
+                return formatUvrFeatureName({ desc, presence: 'derived', nature: 'concrete', withExtension: true })
+            case 'group-xor':
+                return formatUvrFeatureName({ desc, presence: groupPresence, nature: 'abstract', groupLogic: 'xor', withExtension: true })
+            case 'group-or':
+                return formatUvrFeatureName({ desc, presence: groupPresence, nature: 'abstract', groupLogic: 'or', withExtension: true })
+            case 'group-feature':
+                return formatUvrFeatureName({ desc, presence: groupPresence, nature: 'abstract', groupLogic: 'none', withExtension: true })
+            case 'group-brick':
+                return `pt_${desc}.ldr`
+            case 'component':
+                return `${desc}.ldr`
+        }
+    })
+
+    let parentSub: CustomLDrawSubmodel | null = null
+    if (options.parentSubmodelName) {
+        const candidate = findSubmodelByNameOrId(doc, options.parentSubmodelName)
+        if (candidate && canHierarchyParentHostKind(candidate.name, options.kind)) {
+            parentSub = candidate
+        }
+    }
+
+    doc.submodels.push({ name: submodelName, parts: [] })
+
+    const partId = createId()
+    const refEntry: CustomLDrawModelPart = {
+        id: partId,
+        name: submodelName,
+        submodel: submodelName,
+        color: '16',
+        position: { x: 0, y: 0, z: 0 },
+        orientation: [...IDENTITY_ORIENTATION]
+    }
+
+    if (parentSub) {
+        parentSub.parts.push(refEntry)
+    } else {
+        doc.parts.push(refEntry)
+    }
+
+    return {
+        document: doc,
+        submodelName,
+        canonicalId: canonicalizeUvrId(submodelName),
+        partId,
+        parentSubmodelName: parentSub ? parentSub.name : null
+    }
 }
 
 export function exportUvrToUvl(model: UvrModel): string {

@@ -422,6 +422,9 @@ function tokenizeBooleanExpr(input: string): ExprToken[] {
         if (/[A-Za-z0-9_.-]/.test(ch)) {
             let end = index
             while (end < input.length && /[A-Za-z0-9_.-]/.test(input[end])) {
+                if (input[end] === '-' && input[end + 1] === '>') {
+                    break
+                }
                 end++
             }
             const ident = canonicalizeUvrId(input.slice(index, end))
@@ -567,6 +570,52 @@ export function validateBooleanExpression(expression: string): {
 export function evaluateBooleanExpression(expression: string, activeFeatures: Set<string>): boolean {
     const ast = parseBooleanExprAst(expression)
     return evaluateAst(ast, id => activeFeatures.has(id))
+}
+
+export interface UvrSimpleConstraint {
+    type: UvrLocalConstraintType
+    sourceId: string
+    targetId: string
+}
+
+/**
+ * Classifies simple global boolean constraints (`a -> b` as REQ, `a -> !b` or
+ * `!(a & b)` as EXCL). Complex formulas return `null`.
+ */
+export function classifyUvrConstraintExpression(expression: string): UvrSimpleConstraint | null {
+    const trimmed = expression.trim()
+    if (!trimmed) {
+        return null
+    }
+    try {
+        const ast = parseBooleanExprAst(trimmed)
+        if (ast.kind === 'binary' && ast.op === 'implies' && ast.left.kind === 'ident') {
+            if (ast.right.kind === 'ident') {
+                const sourceId = canonicalizeUvrId(ast.left.id)
+                const targetId = canonicalizeUvrId(ast.right.id)
+                return sourceId && targetId ? { type: 'REQ', sourceId, targetId } : null
+            }
+            if (ast.right.kind === 'not' && ast.right.inner.kind === 'ident') {
+                const sourceId = canonicalizeUvrId(ast.left.id)
+                const targetId = canonicalizeUvrId(ast.right.inner.id)
+                return sourceId && targetId ? { type: 'EXCL', sourceId, targetId } : null
+            }
+        }
+        if (
+            ast.kind === 'not'
+            && ast.inner.kind === 'binary'
+            && ast.inner.op === 'and'
+            && ast.inner.left.kind === 'ident'
+            && ast.inner.right.kind === 'ident'
+        ) {
+            const sourceId = canonicalizeUvrId(ast.inner.left.id)
+            const targetId = canonicalizeUvrId(ast.inner.right.id)
+            return sourceId && targetId ? { type: 'EXCL', sourceId, targetId } : null
+        }
+        return null
+    } catch {
+        return null
+    }
 }
 
 // ============================================================================
@@ -1314,6 +1363,63 @@ export function updateUvrFeatureConstraints(
         renameRefs(sub.parts)
     }
     return doc
+}
+
+/**
+ * Merges a canonicalized target feature into a feature's local constraints without duplicates.
+ */
+export function addUvrLocalConstraintTarget(
+    constraints: UvrLocalConstraint[],
+    type: UvrLocalConstraintType,
+    targetId: string
+): UvrLocalConstraint[] {
+    const cleanTarget = canonicalizeUvrId(targetId)
+    const merged = new Map<UvrLocalConstraintType, string[]>()
+    for (const cst of constraints) {
+        const list = merged.get(cst.type) ?? []
+        for (const raw of cst.targets) {
+            const clean = canonicalizeUvrId(raw)
+            if (clean && !list.includes(clean)) {
+                list.push(clean)
+            }
+        }
+        if (list.length > 0) {
+            merged.set(cst.type, list)
+        }
+    }
+    if (cleanTarget) {
+        const list = merged.get(type) ?? []
+        if (!list.includes(cleanTarget)) {
+            list.push(cleanTarget)
+        }
+        merged.set(type, list)
+    }
+    const result: UvrLocalConstraint[] = []
+    merged.forEach((targets, entryType) => {
+        if (targets.length > 0) {
+            result.push({ type: entryType, targets })
+        }
+    })
+    return result
+}
+
+/**
+ * Removes a canonicalized target feature from a specific local constraint type and prunes empty entries.
+ */
+export function removeUvrLocalConstraintTarget(
+    constraints: UvrLocalConstraint[],
+    type: UvrLocalConstraintType,
+    targetId: string
+): UvrLocalConstraint[] {
+    const cleanTarget = canonicalizeUvrId(targetId)
+    return constraints
+        .map(cst => ({
+            type: cst.type,
+            targets: cst.targets
+                .map(t => canonicalizeUvrId(t))
+                .filter((t, idx, arr) => Boolean(t) && arr.indexOf(t) === idx && !(cst.type === type && t === cleanTarget))
+        }))
+        .filter(cst => cst.targets.length > 0)
 }
 
 export function upsertUvrGlobalConstraint(

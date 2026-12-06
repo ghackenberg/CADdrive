@@ -2,6 +2,7 @@ import * as React from 'react'
 
 import {
     canonicalizeUvrId,
+    classifyUvrConstraintExpression,
     UvrFeatureNature,
     UvrFeatureNode,
     UvrFeaturePresence,
@@ -181,20 +182,9 @@ export function extractFeatureConstraintEdges(uvrModel: UvrModel): CrossTreeCons
     }
 
     for (const cst of uvrModel.globalConstraints) {
-        const expr = cst.expression.trim()
-        const impliesNotMatch = expr.match(/^(ft_[a-z0-9_]+)\s*->\s*!\s*(ft_[a-z0-9_]+)$/i)
-        if (impliesNotMatch) {
-            pushEdge(canonicalizeUvrId(impliesNotMatch[1]), canonicalizeUvrId(impliesNotMatch[2]), 'EXCL', 'global')
-            continue
-        }
-        const nandMatch = expr.match(/^!\s*\(\s*(ft_[a-z0-9_]+)\s*&\s*(ft_[a-z0-9_]+)\s*\)$/i)
-        if (nandMatch) {
-            pushEdge(canonicalizeUvrId(nandMatch[1]), canonicalizeUvrId(nandMatch[2]), 'EXCL', 'global')
-            continue
-        }
-        const impliesMatch = expr.match(/^(ft_[a-z0-9_]+)\s*->\s*(ft_[a-z0-9_]+)$/i)
-        if (impliesMatch) {
-            pushEdge(canonicalizeUvrId(impliesMatch[1]), canonicalizeUvrId(impliesMatch[2]), 'REQ', 'global')
+        const simple = classifyUvrConstraintExpression(cst.expression)
+        if (simple) {
+            pushEdge(simple.sourceId, simple.targetId, simple.type, 'global')
         }
     }
 

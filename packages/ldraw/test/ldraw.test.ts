@@ -6,9 +6,11 @@ import type { LDrawLoader } from 'three/examples/jsm/loaders/LDrawLoader'
 
 import {
     addUvrFeatureNode,
+    addUvrLocalConstraintTarget,
     applyOperationsToCustomDocument,
     applyStandardMaterial,
     assignPartModuleToFeature,
+    classifyUvrConstraintExpression,
     clearOriginalMaterial,
     ColorOperation,
     computeNextSemVer,
@@ -53,6 +55,7 @@ import {
     parseUvrModel,
     parseUvrSubmodelName,
     renameUvrSubmodel,
+    removeUvrLocalConstraintTarget,
     renderPreparation,
     reparentPartsInDocument,
     reparentUvrFeatureNode,
@@ -1870,4 +1873,98 @@ test('insertUvrHierarchyNode inserts features, components, and groups with type-
     assert.ok(ptGroup && ptGroup.userData['isSubmodel'])
     const compGroup = ptGroup.children.find(c => c.userData['submodel'] === '3001.ldr') as Group
     assert.ok(compGroup && compGroup.userData['isSubmodel'])
+})
+
+test('classifyUvrConstraintExpression classifies simple REQ/EXCL rules and rejects complex formulas', () => {
+    assert.deepEqual(
+        classifyUvrConstraintExpression('ft_c_frame_large -> ft_c_prop_large'),
+        { type: 'REQ', sourceId: 'ft_c_frame_large', targetId: 'ft_c_prop_large' }
+    )
+    assert.deepEqual(
+        classifyUvrConstraintExpression('ft_a->ft_b'),
+        { type: 'REQ', sourceId: 'ft_a', targetId: 'ft_b' }
+    )
+    assert.deepEqual(
+        classifyUvrConstraintExpression('(ft_a -> ft_b)'),
+        { type: 'REQ', sourceId: 'ft_a', targetId: 'ft_b' }
+    )
+    assert.deepEqual(
+        classifyUvrConstraintExpression('ft_a -> !ft_b'),
+        { type: 'EXCL', sourceId: 'ft_a', targetId: 'ft_b' }
+    )
+    assert.deepEqual(
+        classifyUvrConstraintExpression('!(ft_c_frame_small & ft_c_prop_large)'),
+        { type: 'EXCL', sourceId: 'ft_c_frame_small', targetId: 'ft_c_prop_large' }
+    )
+    assert.deepEqual(
+        classifyUvrConstraintExpression('!(ft_a && ft_b)'),
+        { type: 'EXCL', sourceId: 'ft_a', targetId: 'ft_b' }
+    )
+
+    for (const complexOrInvalid of [
+        '',
+        '   ',
+        'ft_a | ft_b',
+        'ft_a & ft_b',
+        'ft_a <-> ft_b',
+        '!(ft_a | ft_b)',
+        'ft_a -> (ft_b & ft_c)',
+        '(ft_a & ft_b) -> ft_c',
+        '!ft_a -> ft_b',
+        'ft_a -> ('
+    ]) {
+        assert.equal(classifyUvrConstraintExpression(complexOrInvalid), null, `Expected null for "${complexOrInvalid}"`)
+    }
+})
+
+test('addUvrLocalConstraintTarget and removeUvrLocalConstraintTarget merge, dedupe, prune, and roundtrip cleanly', () => {
+    const step1 = addUvrLocalConstraintTarget([], 'REQ', 'ft_c_cover_small.ldr')
+    assert.deepEqual(step1, [{ type: 'REQ', targets: ['ft_c_cover_small'] }])
+
+    const step2 = addUvrLocalConstraintTarget(step1, 'REQ', 'ft_c_cover_small')
+    assert.deepEqual(step2, [{ type: 'REQ', targets: ['ft_c_cover_small'] }])
+
+    const step3 = addUvrLocalConstraintTarget(
+        [{ type: 'REQ', targets: ['ft_a'] }, { type: 'REQ', targets: ['ft_b'] }],
+        'REQ',
+        'ft_c'
+    )
+    assert.deepEqual(step3, [{ type: 'REQ', targets: ['ft_a', 'ft_b', 'ft_c'] }])
+
+    const step4 = addUvrLocalConstraintTarget(step1, 'EXCL', 'ft_c_batt_large')
+    assert.deepEqual(step4, [
+        { type: 'REQ', targets: ['ft_c_cover_small'] },
+        { type: 'EXCL', targets: ['ft_c_batt_large'] }
+    ])
+
+    const afterRemoveOne = removeUvrLocalConstraintTarget(step4, 'REQ', 'ft_c_cover_small')
+    assert.deepEqual(afterRemoveOne, [{ type: 'EXCL', targets: ['ft_c_batt_large'] }])
+
+    const afterRemoveAll = removeUvrLocalConstraintTarget(afterRemoveOne, 'EXCL', 'ft_c_batt_large.ldr')
+    assert.deepEqual(afterRemoveAll, [])
+
+    const droneDoc = createFpvDroneUvrDocument()
+    const droneUvr = parseUvrModel(droneDoc)
+    const updatedConstraints = addUvrLocalConstraintTarget(
+        droneUvr.features['ft_c_batt_small'].localConstraints,
+        'REQ',
+        'ft_c_cover_small'
+    )
+    const updatedDoc = updateUvrFeatureConstraints(droneDoc, 'ft_c_batt_small', updatedConstraints)
+    const reparsed = parseUvrModel(updatedDoc)
+    assert.deepEqual(
+        reparsed.features['ft_c_batt_small'].localConstraints,
+        [{ type: 'REQ', targets: ['ft_c_cover_small'] }]
+    )
+    const invalidSelection = validateUvrSelection(reparsed, ['ft_c_frame_large', 'ft_c_cover_large', 'ft_c_batt_small', 'ft_c_prop_large'])
+    assert.ok(invalidSelection.violations.some(v => v.kind === 'local_req' && v.sourceFeatureId === 'ft_c_batt_small'))
+
+    // Backwards-compatibility snapshot counts on built-in 150% models
+    assert.equal(droneUvr.globalConstraints.length, 2)
+    assert.equal(droneUvr.features['ft_c_frame_small'].localConstraints.length, 2)
+    const cellUvr = parseUvrModel(createModularAutomationCellUvrDocument())
+    assert.equal(cellUvr.globalConstraints.length, 3)
+    assert.deepEqual(cellUvr.features['ft_c_gantry_compact']?.localConstraints, [
+        { type: 'EXCL', targets: ['ft_c_psu_48v'] }
+    ])
 })

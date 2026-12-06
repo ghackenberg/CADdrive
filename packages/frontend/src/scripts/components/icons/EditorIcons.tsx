@@ -656,6 +656,23 @@ export const RuleConstraintIcon: React.FC<EditorIconProps> = props => renderSvgI
     </>
 )
 
+export const RequiresIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <circle cx='5' cy='12' r='2'/>
+        <line x1='7' y1='12' x2='19' y2='12'/>
+        <polyline points='14 7 19 12 14 17'/>
+    </>
+)
+
+export const ExcludesIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <circle cx='12' cy='12' r='8.5'/>
+        <line x1='6' y1='18' x2='18' y2='6'/>
+    </>
+)
+
 export const ChoiceNodeIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
     props,
     <>

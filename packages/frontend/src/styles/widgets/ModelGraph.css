@@ -1,4 +1,11 @@
 div.widget.model_graph {
+    --model-graph-toggle-size: 1.25rem;
+    --model-graph-row-border: 1px;
+    --model-graph-line-offset: calc(
+        var(--model-graph-row-border) + var(--space-sm) + (var(--model-graph-toggle-size) / 2) - 0.5px
+    );
+    --model-graph-branch-indent: var(--space-lg);
+    --model-graph-branch-pull: calc(-1 * var(--model-graph-branch-indent));
     padding: var(--space-lg);
     display: flex;
     flex-direction: column;
@@ -41,38 +48,59 @@ div.widget.model_graph .model-graph-selection-move-select {
 div.widget.model_graph ul {
     list-style: none;
     margin: 0;
-    margin-left: calc(var(--space-sm) - 0.5px);
+    margin-left: var(--model-graph-line-offset);
     padding: 0;
     white-space: nowrap;
 }
 
 div.widget.model_graph li {
-    padding-left: calc(var(--space-lg) - 0.5px);
-    border-left: 1px dashed var(--border-control);
+    position: relative;
+    padding-left: var(--model-graph-branch-indent);
 }
 
-div.widget.model_graph li:last-child {
-    border-left: 0;
-}
-
-div.widget.model_graph li::before {
+div.widget.model_graph li:not(:last-child)::before {
     content: "";
-    display: block;
-    float: left;
-    width: calc(0.75em - 0.5px);
-    height: calc(0.75em - 0.5px);
-    margin-left: calc(-1 * var(--space-lg) + 0.5px);
-    margin-right: var(--space-sm);
-    border-bottom: 1px dashed var(--border-control);
-}
-
-div.widget.model_graph li:last-child::before {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 0;
     border-left: 1px dashed var(--border-control);
+    pointer-events: none;
 }
 
 div.widget.model_graph .model-graph-node {
     display: flex;
     flex-direction: column;
+}
+
+div.widget.model_graph .model-graph-row-wrap {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+}
+
+div.widget.model_graph li > .model-graph-node > .model-graph-row-wrap::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: var(--model-graph-branch-pull);
+    width: var(--model-graph-branch-indent);
+    height: 0;
+    border-top: 1px dashed var(--border-control);
+    transform: translateY(-50%);
+    pointer-events: none;
+}
+
+div.widget.model_graph li:last-child > .model-graph-node > .model-graph-row-wrap::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: var(--model-graph-branch-pull);
+    width: 0;
+    height: 50%;
+    border-left: 1px dashed var(--border-control);
+    pointer-events: none;
 }
 
 div.widget.model_graph .model-graph-row {
@@ -82,7 +110,8 @@ div.widget.model_graph .model-graph-row {
     gap: calc(var(--space-sm) - 2px);
     padding: calc(var(--space-sm) - 2px) var(--space-sm);
     border-radius: var(--radius-sm);
-    border: 1px solid transparent;
+    border: var(--model-graph-row-border) solid transparent;
+    box-sizing: border-box;
     transition: background-color 120ms ease, border-color 120ms ease;
 }
 
@@ -118,8 +147,9 @@ div.widget.model_graph .model-graph-toggle-spacer {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 1.25rem;
-    height: 1.25rem;
+    width: var(--model-graph-toggle-size);
+    height: var(--model-graph-toggle-size);
+    box-sizing: border-box;
     flex: 0 0 auto;
 }
 
@@ -142,8 +172,12 @@ div.widget.model_graph .model-graph-toggle-btn:hover {
 }
 
 div.widget.model_graph .model-graph-toggle-btn > svg.editor-icon {
+    display: block;
     width: 0.85rem;
     height: 0.85rem;
+    margin: 0;
+    padding: 0;
+    flex: 0 0 auto;
 }
 
 div.widget.model_graph .model-graph-node-btn {
@@ -314,6 +348,10 @@ div.widget.model_graph .model-graph-variants-btn:hover {
 }
 
 @media screen and (max-width: 1023px), screen and (max-height: 500px) and (orientation: landscape) {
+    div.widget.model_graph {
+        --model-graph-toggle-size: 2.75rem;
+    }
+
     div.widget.model_graph .model-graph-toggle-btn {
         min-width: 2.75rem;
         min-height: 2.75rem;

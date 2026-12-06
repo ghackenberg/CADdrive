@@ -688,108 +688,110 @@ const NodeItem: React.FC<{
 
     return (
         <div className='model-graph-node'>
-            <div
-                ref={isFocusedModule ? node => {
-                    if (node) {
-                        shared.focusedAnchorRef.current = node
-                    }
-                } : undefined}
-                className={[
-                    'model-graph-row',
-                    isFocusedModule ? 'is-focused-module' : '',
-                    isDraggingThisNode ? 'is-dragging-node' : '',
-                    isDropEligible ? 'is-drop-eligible' : '',
-                    isDropActive ? 'is-drop-target' : ''
-                ].filter(Boolean).join(' ')}
-                aria-current={isFocusedModule ? 'true' : undefined}
-                onDragEnter={dropTargetInfo.isDropContainer ? handleRowDragEnter : undefined}
-                onDragOver={dropTargetInfo.isDropContainer ? handleRowDragOver : undefined}
-                onDragLeave={dropTargetInfo.isDropContainer ? handleRowDragLeave : undefined}
-                onDrop={dropTargetInfo.isDropContainer ? handleRowDrop : undefined}
-            >
-                {hasChildren ? (
-                    <button
-                        type='button'
-                        className='model-graph-toggle-btn'
-                        aria-expanded={!isCollapsed}
-                        aria-label={isCollapsed ? `Expand ${displayName}` : `Collapse ${displayName}`}
-                        title={isCollapsed ? `Expand ${displayName}` : `Collapse ${displayName}`}
-                        onClick={event => {
-                            event.stopPropagation()
-                            shared.onToggleCollapse(collapseKey)
-                        }}
-                    >
-                        {isCollapsed ? <ChevronRightIcon/> : <ChevronDownIcon/>}
-                    </button>
-                ) : (
-                    isGroup ? <span className='model-graph-toggle-spacer' aria-hidden='true'/> : null
-                )}
-
-                <button
-                    type='button'
-                    onMouseOver={() => over(object)}
-                    onMouseOut={() => out(object)}
-                    onClick={() => {
-                        if (Date.now() < shared.suppressClickUntilRef.current) {
-                            return
+            <div className='model-graph-row-wrap'>
+                <div
+                    ref={isFocusedModule ? node => {
+                        if (node) {
+                            shared.focusedAnchorRef.current = node
                         }
-                        click(object)
-                    }}
-                    draggable={canDragNode || undefined}
-                    onDragStart={canDragNode ? handleDragStart : undefined}
-                    onDragEnd={canDragNode ? handleDragEnd : undefined}
-                    className={nodeButtonClasses}
+                    } : undefined}
+                    className={[
+                        'model-graph-row',
+                        isFocusedModule ? 'is-focused-module' : '',
+                        isDraggingThisNode ? 'is-dragging-node' : '',
+                        isDropEligible ? 'is-drop-eligible' : '',
+                        isDropActive ? 'is-drop-target' : ''
+                    ].filter(Boolean).join(' ')}
+                    aria-current={isFocusedModule ? 'true' : undefined}
+                    onDragEnter={dropTargetInfo.isDropContainer ? handleRowDragEnter : undefined}
+                    onDragOver={dropTargetInfo.isDropContainer ? handleRowDragOver : undefined}
+                    onDragLeave={dropTargetInfo.isDropContainer ? handleRowDragLeave : undefined}
+                    onDrop={dropTargetInfo.isDropContainer ? handleRowDrop : undefined}
                 >
-                    <span
-                        className={`model-graph-type-icon type-${dropTargetInfo.nodeKind}`}
-                        title={nodeMeta.label}
-                        aria-hidden='true'
-                    >
-                        <NodeTypeIcon/>
-                    </span>
-                    {object.name ? (
-                        <span>{displayName}</span>
+                    {hasChildren ? (
+                        <button
+                            type='button'
+                            className='model-graph-toggle-btn'
+                            aria-expanded={!isCollapsed}
+                            aria-label={isCollapsed ? `Expand ${displayName}` : `Collapse ${displayName}`}
+                            title={isCollapsed ? `Expand ${displayName}` : `Collapse ${displayName}`}
+                            onClick={event => {
+                                event.stopPropagation()
+                                shared.onToggleCollapse(collapseKey)
+                            }}
+                        >
+                            {isCollapsed ? <ChevronRightIcon/> : <ChevronDownIcon/>}
+                        </button>
                     ) : (
-                        object.parent && object.parent.type !== 'Scene' && !object.parent.userData?.['isModelAnchor'] ? (
-                            <em>Anonymous</em>
-                        ) : (
-                            <span>Model</span>
-                        )
+                        isGroup ? <span className='model-graph-toggle-spacer' aria-hidden='true'/> : null
                     )}
-                </button>
 
-                {isGroup && tierInfo.tier !== 'configuration' && tierInfo.tier !== 'constraint' && (
-                    <span className='model-graph-count'>
-                        {brickCount} {brickCount === 1 ? 'brick' : 'bricks'}
-                    </span>
-                )}
-
-                {canRevealInVariants && (
                     <button
                         type='button'
-                        className='model-graph-inline-btn model-graph-variants-btn'
-                        title={`Show ${displayName} in Variants`}
-                        aria-label={`Show ${displayName} in Variants`}
-                        onClick={event => {
-                            event.stopPropagation()
-                            const revealTier = tierInfo.tier === 'part'
-                                ? 'part'
-                                : tierInfo.tier === 'configuration'
-                                    ? 'configuration'
-                                    : 'feature'
-                            if (revealTier === 'feature' && shared.onInspectUvrFeature) {
-                                shared.onInspectUvrFeature(tierInfo.canonicalId)
-                            } else if (shared.onRevealInVariants) {
-                                shared.onRevealInVariants(tierInfo.canonicalId, revealTier)
-                            } else if (shared.onInspectUvrFeature) {
-                                shared.onInspectUvrFeature(tierInfo.canonicalId)
+                        onMouseOver={() => over(object)}
+                        onMouseOut={() => out(object)}
+                        onClick={() => {
+                            if (Date.now() < shared.suppressClickUntilRef.current) {
+                                return
                             }
+                            click(object)
                         }}
+                        draggable={canDragNode || undefined}
+                        onDragStart={canDragNode ? handleDragStart : undefined}
+                        onDragEnd={canDragNode ? handleDragEnd : undefined}
+                        className={nodeButtonClasses}
                     >
-                        <VariantsIcon/>
-                        <span>Variants</span>
+                        <span
+                            className={`model-graph-type-icon type-${dropTargetInfo.nodeKind}`}
+                            title={nodeMeta.label}
+                            aria-hidden='true'
+                        >
+                            <NodeTypeIcon/>
+                        </span>
+                        {object.name ? (
+                            <span>{displayName}</span>
+                        ) : (
+                            object.parent && object.parent.type !== 'Scene' && !object.parent.userData?.['isModelAnchor'] ? (
+                                <em>Anonymous</em>
+                            ) : (
+                                <span>Model</span>
+                            )
+                        )}
                     </button>
-                )}
+
+                    {isGroup && tierInfo.tier !== 'configuration' && tierInfo.tier !== 'constraint' && (
+                        <span className='model-graph-count'>
+                            {brickCount} {brickCount === 1 ? 'brick' : 'bricks'}
+                        </span>
+                    )}
+
+                    {canRevealInVariants && (
+                        <button
+                            type='button'
+                            className='model-graph-inline-btn model-graph-variants-btn'
+                            title={`Show ${displayName} in Variants`}
+                            aria-label={`Show ${displayName} in Variants`}
+                            onClick={event => {
+                                event.stopPropagation()
+                                const revealTier = tierInfo.tier === 'part'
+                                    ? 'part'
+                                    : tierInfo.tier === 'configuration'
+                                        ? 'configuration'
+                                        : 'feature'
+                                if (revealTier === 'feature' && shared.onInspectUvrFeature) {
+                                    shared.onInspectUvrFeature(tierInfo.canonicalId)
+                                } else if (shared.onRevealInVariants) {
+                                    shared.onRevealInVariants(tierInfo.canonicalId, revealTier)
+                                } else if (shared.onInspectUvrFeature) {
+                                    shared.onInspectUvrFeature(tierInfo.canonicalId)
+                                }
+                            }}
+                        >
+                            <VariantsIcon/>
+                            <span>Variants</span>
+                        </button>
+                    )}
+                </div>
             </div>
 
             {hasChildren && !isCollapsed && (

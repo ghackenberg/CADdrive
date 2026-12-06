@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { useContext, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { Redirect, useParams } from 'react-router'
 
 import { MemberClient } from 'productboard-client'
@@ -9,14 +9,17 @@ import { LoadingView } from './Loading'
 import { useDisplayLocation } from '../../contexts/DisplayLocation'
 import { UserContext } from '../../contexts/User'
 import { useProduct } from '../../hooks/entity'
+import { useAsyncHistory } from '../../hooks/history'
 import { useIssues, useMembers } from '../../hooks/list'
 import { useUsersMap } from '../../hooks/map'
 import { useModalRoute } from '../../hooks/useModalRoute'
-import { DeleteIcon, MembersIcon, PlusIcon } from '../icons/EditorIcons'
+import { ChevronLeftIcon, ChevronRightIcon, DeleteIcon, MembersIcon, PlusIcon } from '../icons/EditorIcons'
+import { BorderLayout, useCompactLayout } from '../layout/BorderLayout'
+import { SignatureSidebar } from '../layout/SignatureSidebar'
 import { ConfirmDialog } from '../modal/ConfirmDialog'
 import { LegalFooter } from '../snippets/LegalFooter'
 import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
-import { Toolbar, ToolbarButton } from '../toolbar/Toolbar'
+import { Toolbar, ToolbarButton, ToolbarSpacer } from '../toolbar/Toolbar'
 import { ProductUserName } from '../values/ProductUserName'
 import { ProductUserPicture } from '../values/ProductUserPicture'
 import { MembersCircleChart } from '../widgets/MembersCircleChart'
@@ -33,8 +36,10 @@ export const ProductMemberView = () => {
 
     // LOCATION
 
-    const { hash } = useDisplayLocation()
+    const { replace } = useAsyncHistory()
+    const { pathname, search, hash } = useDisplayLocation()
     const { modalLink, openModal } = useModalRoute()
+    const isCompactLayout = useCompactLayout()
 
     // PARAMS
 
@@ -57,11 +62,60 @@ export const ProductMemberView = () => {
     const [deleteTarget, setDeleteTarget] = useState<MemberRead>()
     const [deleting, setDeleting] = useState(false)
     const [deleteError, setDeleteError] = useState<string>()
+    const [isStageSidebarOpen, setIsStageSidebarOpen] = useState<boolean>(() => !isCompactLayout || hash === '#model')
+    const [isStageSidebarExpanded, setIsStageSidebarExpanded] = useState<boolean>(false)
+    const prevProductIdRef = useRef(productId)
+    const prevCompactRef = useRef(isCompactLayout)
+    const prevHashRef = useRef(hash)
 
     const mountedRef = React.useRef(true)
     React.useEffect(() => () => {
         mountedRef.current = false
     }, [])
+
+    useEffect(() => {
+        const productChanged = prevProductIdRef.current !== productId
+        const compactChanged = prevCompactRef.current !== isCompactLayout
+        const hashChanged = prevHashRef.current !== hash
+        prevProductIdRef.current = productId
+        prevCompactRef.current = isCompactLayout
+        prevHashRef.current = hash
+
+        if (productChanged) {
+            setIsStageSidebarOpen(!isCompactLayout || hash === '#model')
+            setIsStageSidebarExpanded(false)
+            return
+        }
+        if (compactChanged) {
+            setIsStageSidebarOpen(!isCompactLayout || hash === '#model')
+            if (isCompactLayout) {
+                setIsStageSidebarExpanded(false)
+            }
+            return
+        }
+        if (hashChanged) {
+            if (hash === '#model') {
+                setIsStageSidebarOpen(true)
+            } else if (isCompactLayout) {
+                setIsStageSidebarOpen(false)
+            }
+        }
+    }, [productId, isCompactLayout, hash])
+
+    const handleSetStageSidebarOpen = useCallback((nextOpen: boolean) => {
+        setIsStageSidebarOpen(nextOpen)
+        if (isCompactLayout) {
+            if (nextOpen && hash !== '#model') {
+                void replace(`${pathname}${search}#model`)
+            } else if (!nextOpen && hash === '#model') {
+                void replace(`${pathname}${search}`)
+            }
+        }
+    }, [isCompactLayout, hash, pathname, search, replace])
+
+    const handleToggleStageSidebar = useCallback(() => {
+        handleSetStageSidebarOpen(!isStageSidebarOpen)
+    }, [handleSetStageSidebarOpen, isStageSidebarOpen])
 
     const canManage = Boolean(
         contextUser && members && (
@@ -163,6 +217,40 @@ export const ProductMemberView = () => {
         { text: 'Chart view', image: RightIcon, hash: '#model' }
     ]
 
+    const rightSidebar = (
+        <SignatureSidebar
+            side='right'
+            mode='docked'
+            size={isStageSidebarExpanded ? 'wide' : 'standard'}
+            open={isStageSidebarOpen}
+            keepMounted={true}
+            bodyScrollable={false}
+            ariaLabel='Team overview sidebar'
+            title='Team Overview'
+            titleIcon={<MembersIcon/>}
+            onClose={() => handleSetStageSidebarOpen(false)}
+            headerActions={(
+                <button
+                    type='button'
+                    className={`sig-sidebar-icon-btn product-sidebar-expand-btn${isStageSidebarExpanded ? ' is-active' : ''}`}
+                    title={isStageSidebarExpanded ? 'Collapse sidebar' : 'Expand sidebar'}
+                    aria-label={isStageSidebarExpanded ? 'Collapse sidebar' : 'Expand sidebar'}
+                    aria-expanded={isStageSidebarExpanded}
+                    onClick={() => setIsStageSidebarExpanded(prev => !prev)}
+                >
+                    {isStageSidebarExpanded ? <ChevronRightIcon/> : <ChevronLeftIcon/>}
+                </button>
+            )}
+        >
+            <MembersCircleChart
+                productId={productId}
+                members={members || []}
+                issues={issues || []}
+                onSelectMember={member => openModal(`/products/${productId}/members/${member.memberId}/settings`)}
+            />
+        </SignatureSidebar>
+    )
+
     // RETURN
 
     return (
@@ -171,8 +259,17 @@ export const ProductMemberView = () => {
                 <Redirect to='/'/>
             ) : (
                 <>
-                    <main className={`view product-member sidebar ${!hash ? 'hidden' : 'visible'}` }>
-                        <div>
+                    <BorderLayout
+                        className={`product-member product-split-view${isStageSidebarExpanded ? ' is-sidebar-expanded' : ''}`}
+                        isCompact={isCompactLayout}
+                        centerAriaLabel='Members list'
+                        rightAriaLabel='Team overview sidebar'
+                        rightOpen={isStageSidebarOpen}
+                        rightSize={isStageSidebarExpanded ? 'wide' : 'standard'}
+                        rightSidebar={rightSidebar}
+                        onBackdropClick={() => handleSetStageSidebarOpen(false)}
+                    >
+                        <div className='product-split-center'>
                             <Toolbar label='Members toolbar'>
                                 {contextUser ? (
                                     canManage ? (
@@ -204,6 +301,17 @@ export const ProductMemberView = () => {
                                         <span className='badge'>requires login</span>
                                     </ToolbarButton>
                                 )}
+                                <ToolbarSpacer/>
+                                <ToolbarButton
+                                    label='Team Chart'
+                                    icon={<MembersIcon size={16}/>}
+                                    active={isStageSidebarOpen}
+                                    activeTone='compare'
+                                    expanded={isStageSidebarOpen}
+                                    title={isStageSidebarOpen ? 'Hide Team Overview sidebar' : 'Show Team Overview sidebar'}
+                                    ariaLabel='Toggle Team Overview sidebar'
+                                    onClick={handleToggleStageSidebar}
+                                />
                             </Toolbar>
                             { members.length == 0 ? (
                                 <div className='main center'>
@@ -225,15 +333,7 @@ export const ProductMemberView = () => {
                             ) }
                             <LegalFooter/>
                         </div>
-                        <div>
-                            <MembersCircleChart
-                                productId={productId}
-                                members={members}
-                                issues={issues || []}
-                                onSelectMember={member => openModal(`/products/${productId}/members/${member.memberId}/settings`)}
-                            />
-                        </div>
-                    </main>
+                    </BorderLayout>
                     <ProductFooter items={items}/>
                     <ConfirmDialog
                         open={Boolean(deleteTarget)}

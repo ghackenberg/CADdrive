@@ -11,6 +11,8 @@ import { BoxGeometry, Group, Intersection, LineBasicMaterial, LineSegments, Mesh
 import { VersionRead } from 'productboard-common'
 import { createFpvDroneUvrDocument } from 'productboard-ldraw'
 
+import { isFullscreenWorkbenchPath } from '../src/scripts/components/layout/BorderLayout'
+
 import {
     formatVersionTag,
     isVersionLDrawEditable,
@@ -1234,4 +1236,113 @@ test('ProductVersion source contracts: disables Model Tree in ProductVersion, re
     assert.ok(fileView3DSrc.includes("className='file-view-graph-toggle'"))
     assert.ok(fileView3DSrc.includes('aria-expanded={effectiveGraphOpen}'))
     assert.equal(fileView3DSrc.includes('<a onClick={handleToggleGraph}>'), false)
+})
+
+test('ProductVersionPane optional stage sidebar toggle & ProductVersion BorderLayout + SignatureSidebar + CSS contracts', () => {
+    const versions = [
+        makeVersion('ver-2', 0, 2, 0, 2000, ['ver-1'], 'Added bracket'),
+        makeVersion('ver-1', 0, 1, 0, 1000, [], 'Base chassis')
+    ]
+
+    const paneClosedHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(
+            StaticRouter,
+            { location: '/products/prod-1/versions' },
+            React.createElement(ProductVersionPane, {
+                productId: 'prod-1',
+                versions,
+                hasUser: true,
+                canAuthor: true,
+                contextVersionId: 'ver-2',
+                renderAuthor: () => React.createElement('span', null, 'Alice'),
+                renderPreview: () => React.createElement('span', null, 'Preview'),
+                onSelectVersion: () => {},
+                isStageSidebarOpen: false,
+                onToggleStageSidebar: () => {}
+            })
+        )
+    )
+    assert.ok(paneClosedHtml.includes('class="version-list-pane product-split-center"'))
+    assert.ok(paneClosedHtml.includes('aria-label="Toggle 3D Model sidebar"'))
+    assert.ok(paneClosedHtml.includes('aria-expanded="false"'))
+    assert.ok(paneClosedHtml.includes('>3D Model<'))
+    assert.equal(paneClosedHtml.includes('selected-compare'), false)
+
+    const paneOpenHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(
+            StaticRouter,
+            { location: '/products/prod-1/versions' },
+            React.createElement(ProductVersionPane, {
+                productId: 'prod-1',
+                versions,
+                hasUser: true,
+                canAuthor: true,
+                contextVersionId: 'ver-2',
+                renderAuthor: () => React.createElement('span', null, 'Alice'),
+                renderPreview: () => React.createElement('span', null, 'Preview'),
+                onSelectVersion: () => {},
+                isStageSidebarOpen: true,
+                onToggleStageSidebar: () => {}
+            })
+        )
+    )
+    assert.ok(paneOpenHtml.includes('aria-expanded="true"'))
+    assert.ok(paneOpenHtml.includes('selected-compare'))
+
+    assert.equal(isFullscreenWorkbenchPath('/products/prod-1/versions'), false)
+
+    const resolveFrontendRoot = (): string => {
+        const candidates = [
+            path.resolve(__dirname, '..', '..', '..'),
+            path.resolve(__dirname, '..')
+        ]
+        for (const candidate of candidates) {
+            if (fs.existsSync(path.join(candidate, 'src', 'styles', 'elements', 'main.css'))) {
+                return candidate
+            }
+        }
+        throw new Error(`Could not locate frontend root from ${__dirname}`)
+    }
+
+    const frontendRoot = resolveFrontendRoot()
+    const productVersionSrc = fs.readFileSync(path.join(frontendRoot, 'src', 'scripts', 'components', 'views', 'ProductVersion.tsx'), 'utf8')
+    const productVersionContentSrc = fs.readFileSync(path.join(frontendRoot, 'src', 'scripts', 'components', 'views', 'ProductVersionContent.tsx'), 'utf8')
+    const mainCss = fs.readFileSync(path.join(frontendRoot, 'src', 'styles', 'elements', 'main.css'), 'utf8')
+    const productVersionCss = fs.readFileSync(path.join(frontendRoot, 'src', 'styles', 'views', 'ProductVersion.css'), 'utf8')
+
+    for (const token of [
+        'useCompactLayout()',
+        '<BorderLayout',
+        'product-version product-split-view persistent-split',
+        'is-sidebar-expanded',
+        '<SignatureSidebar',
+        "side='right'",
+        "mode='docked'",
+        'keepMounted={true}',
+        'bodyScrollable={false}',
+        "ariaLabel='3D Model sidebar'",
+        "title='3D Model'",
+        'product-sidebar-expand-btn',
+        '<ChevronLeftIcon/>',
+        '<ChevronRightIcon/>',
+        'handleSetStageSidebarOpen',
+        'handleToggleStageSidebar',
+        "idPrefix='models-rail'",
+        "className='workbench-landscape-rail'",
+        'onToggleStageSidebar={handleToggleStageSidebar}'
+    ]) {
+        assert.ok(productVersionSrc.includes(token), `ProductVersion.tsx must include ${token}`)
+    }
+
+    assert.ok(productVersionContentSrc.includes('isStageSidebarOpen?: boolean'))
+    assert.ok(productVersionContentSrc.includes('onToggleStageSidebar?: () => void'))
+    assert.ok(productVersionContentSrc.includes("className='version-list-pane product-split-center'"))
+
+    assert.ok(mainCss.includes('main.view.border-layout.product-split-view'))
+    assert.ok(mainCss.includes('main.view.border-layout.product-split-view.is-sidebar-expanded > .border-layout-middle > aside.border-layout-right.open'))
+    assert.ok(mainCss.includes('main.view.border-layout.product-split-view .sig-sidebar .widget.overview_stage'))
+    assert.ok(mainCss.includes('main.view.border-layout.product-split-view .product-sidebar-expand-btn'))
+    assert.ok(productVersionCss.includes('main.view.product-version div.version-list-pane'))
+    assert.ok(productVersionCss.includes('main.view.border-layout.product-version.persistent-split > nav.workbench-landscape-rail'))
+    assert.equal(productVersionCss.includes('.sidebar.persistent-split > div.version-stage-pane'), false)
 })

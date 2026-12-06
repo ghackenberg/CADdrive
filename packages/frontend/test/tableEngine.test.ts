@@ -579,7 +579,7 @@ test('Issue view removes Open/Closed header buttons, wires Status column, groupe
     assert.equal(productIssueSrc.includes('planningQuery.group'), false, 'ProductIssue.tsx should not read planningQuery.group')
     assert.equal(productIssueSrc.includes('showMilestoneColumn'), false, 'ProductIssue.tsx should not restore flat-only milestone column toggle')
     assert.equal(productIssueSrc.includes('<ToolbarGroup'), false, 'ProductIssue.tsx should not render ToolbarGroup after removing grouping toggles')
-    assert.equal(productIssueSrc.includes('<ToolbarSpacer'), false, 'ProductIssue.tsx should not keep an orphaned ToolbarSpacer')
+    assert.ok(productIssueSrc.includes('<ToolbarSpacer/>'), 'ProductIssue.tsx should use ToolbarSpacer to right-align the Overview sidebar toggle')
     assert.equal(productIssueSrc.includes("group: 'flat'"), false, 'ProductIssue.tsx should not set flat group mode')
     assert.ok(productIssueSrc.includes('const tableGroups: TableGroup<IssueRead>[] = planningSections.map('), 'ProductIssue.tsx should permanently keep grouped tableGroups')
     assert.equal(productIssueSrc.includes('selectedMilestone'), false, 'ProductIssue.tsx should not track selectedMilestone')

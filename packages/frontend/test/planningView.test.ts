@@ -9,6 +9,7 @@ import * as ReactDOMServer from 'react-dom/server'
 import { CacheAPI } from 'productboard-client'
 import { CommentRead, IssueRead, MemberRead, MilestoneRead, ProductRead, UserRead } from 'productboard-common'
 
+import { isFullscreenWorkbenchPath } from '../src/scripts/components/layout/BorderLayout'
 import { ProductIssueView } from '../src/scripts/components/views/ProductIssue'
 import { PlanningOverviewStage } from '../src/scripts/components/widgets/PlanningOverviewStage'
 import { Column, Table, TableGroup } from '../src/scripts/components/widgets/Table'
@@ -1021,6 +1022,107 @@ test('ProductIssueView SSR wires drag handles & draggable rows for engineers/man
         assert.ok(customerHtml.includes('<th class="center nowrap planning-author-col" aria-sort="none">'))
         assert.ok(customerHtml.includes('<td class="center nowrap planning-author-col"><span '))
         assert.ok(customerHtml.includes('Housing mount'))
+    } finally {
+        CacheAPI.getProduct = origGetProduct
+        CacheAPI.getMembers = origGetMembers
+        CacheAPI.getIssues = origGetIssues
+        CacheAPI.getMilestones = origGetMilestones
+        CacheAPI.getUser = origGetUser
+        CacheAPI.getComments = origGetComments
+    }
+})
+
+test('ProductIssueView SSR renders BorderLayout, Planning Overview SignatureSidebar, Overview toggle, and PlanningOverviewStage stages', () => {
+    assert.equal(isFullscreenWorkbenchPath('/products/prod-1/issues'), false)
+
+    const product: ProductRead = {
+        userId: 'u-eng',
+        productId: 'prod-1',
+        created: BASE_NOW - 40 * DAY_MS,
+        updated: BASE_NOW - 10 * DAY_MS,
+        deleted: 0,
+        name: 'Gearbox',
+        description: 'Planetary gearbox',
+        versionCount: 1,
+        openIssueCount: 1,
+        closedIssueCount: 0,
+        openMilestoneCount: 1,
+        closedMilestoneCount: 0,
+        public: true
+    }
+    const members: MemberRead[] = [
+        makeMember({ memberId: 'm-eng', userId: 'u-eng', role: 'engineer' })
+    ]
+    const milestones: MilestoneRead[] = [
+        makeMilestone({ milestoneId: 'ms-1', label: 'Sprint 1', start: BASE_NOW - 5 * DAY_MS, end: BASE_NOW + 5 * DAY_MS })
+    ]
+    const issues: IssueRead[] = [
+        makeIssue({ issueId: 'i-1', number: 11, label: 'Housing mount', milestoneId: 'ms-1', state: 'open' })
+    ]
+    const engineerUser: UserRead = {
+        userId: 'u-eng',
+        email: 'eng@example.com',
+        name: 'Evan Engineer',
+        pictureId: '',
+        consent: true,
+        emailNotification: false,
+        admin: false,
+        created: BASE_NOW,
+        updated: BASE_NOW,
+        deleted: 0
+    }
+
+    const origGetProduct = CacheAPI.getProduct
+    const origGetMembers = CacheAPI.getMembers
+    const origGetIssues = CacheAPI.getIssues
+    const origGetMilestones = CacheAPI.getMilestones
+    const origGetUser = CacheAPI.getUser
+    const origGetComments = CacheAPI.getComments
+
+    try {
+        CacheAPI.getProduct = () => product
+        CacheAPI.getMembers = () => members
+        CacheAPI.getIssues = () => issues
+        CacheAPI.getMilestones = () => milestones
+        CacheAPI.getUser = () => engineerUser
+        CacheAPI.getComments = () => []
+
+        const renderAt = (location: string) => ReactDOMServer.renderToStaticMarkup(
+            React.createElement(
+                UserContext.Provider,
+                { value: { contextUser: engineerUser, setContextUser: () => undefined } },
+                React.createElement(
+                    StaticRouter,
+                    { location },
+                    React.createElement(Route, {
+                        path: '/products/:productId/issues',
+                        component: ProductIssueView
+                    })
+                )
+            )
+        )
+
+        const roadmapHtml = renderAt('/products/prod-1/issues?stage=roadmap')
+        assert.ok(roadmapHtml.includes('class="view border-layout desktop product-issue product-split-view"'))
+        assert.ok(roadmapHtml.includes('class="product-split-center"'))
+        assert.ok(roadmapHtml.includes('aria-label="Toggle Planning Overview sidebar"'))
+        assert.ok(roadmapHtml.includes('aria-expanded="true"'))
+        assert.ok(roadmapHtml.includes('>Overview<'))
+        assert.ok(roadmapHtml.includes('class="border-layout-sidebar border-layout-right open" aria-label="Planning overview sidebar" aria-hidden="false"'))
+        assert.ok(roadmapHtml.includes('<h3>Planning Overview</h3>'))
+        assert.ok(roadmapHtml.includes('<span class="sig-sidebar-subtitle">Roadmap</span>'))
+        assert.ok(roadmapHtml.includes('product-sidebar-expand-btn'))
+        assert.ok(roadmapHtml.includes('sig-sidebar-close-btn'))
+        assert.ok(roadmapHtml.includes('overview_stage'))
+        assert.ok(roadmapHtml.includes('>Roadmap<'))
+        assert.ok(roadmapHtml.includes('>Burndown<'))
+        assert.ok(roadmapHtml.includes('>Workload<'))
+
+        const burndownHtml = renderAt('/products/prod-1/issues?stage=burndown')
+        assert.ok(burndownHtml.includes('<span class="sig-sidebar-subtitle">Burndown Charts</span>'))
+
+        const workloadHtml = renderAt('/products/prod-1/issues?stage=workload')
+        assert.ok(workloadHtml.includes('<span class="sig-sidebar-subtitle">Workloads</span>'))
     } finally {
         CacheAPI.getProduct = origGetProduct
         CacheAPI.getMembers = origGetMembers

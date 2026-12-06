@@ -28,12 +28,16 @@ import { useModalRoute } from '../../hooks/useModalRoute'
 import { isLDrawVersionType, useProductUvrSummaries } from '../../hooks/useProductUvrSummaries'
 import {
     BackIcon,
+    ChevronLeftIcon,
+    ChevronRightIcon,
     MergeIcon,
     PartIcon,
     PlusIcon,
     ShowIcon,
     TreeIcon
 } from '../icons/EditorIcons'
+import { BorderLayout, useCompactLayout } from '../layout/BorderLayout'
+import { SignatureSidebar } from '../layout/SignatureSidebar'
 import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
 import { SignatureTabItem, SignatureTabs } from '../tabs/SignatureTabs'
 import { ProductUserName } from '../values/ProductUserName'
@@ -111,13 +115,14 @@ function clampSplitRatio(ratio: number): number {
 export const ProductVersionView: React.FC<ProductVersionProps> = ({
     uvrSummaries
 }) => {
-    const { push } = useAsyncHistory()
+    const { push, replace } = useAsyncHistory()
     const { openModal } = useModalRoute()
     const { contextUser } = useContext(UserContext)
     const { contextVersion, setContextVersion } = useContext(VersionContext)
     const { pathname, search, hash } = useDisplayLocation()
     const { productId } = useParams<{ productId: string }>()
     const modelListUrl = `${pathname}${search}`
+    const isCompactLayout = useCompactLayout()
 
     const product = useProduct(productId)
     const members = useMembers(productId)
@@ -131,6 +136,11 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
     const [isDraggingSplit, setIsDraggingSplit] = useState(false)
     const [variantCollagePreviews, setVariantCollagePreviews] = useState<Record<string, string>>({})
     const [settledCollagePreviews, setSettledCollagePreviews] = useState<Record<string, boolean>>({})
+    const [isStageSidebarOpen, setIsStageSidebarOpen] = useState<boolean>(() => !isCompactLayout || hash === '#model')
+    const [isStageSidebarExpanded, setIsStageSidebarExpanded] = useState<boolean>(false)
+    const prevProductIdRef = useRef(productId)
+    const prevCompactRef = useRef(isCompactLayout)
+    const prevHashRef = useRef(hash)
 
     useEffect(() => {
         setStageMode({ kind: 'view' })
@@ -140,6 +150,50 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
         setVariantCollagePreviews({})
         setSettledCollagePreviews({})
     }, [productId])
+
+    useEffect(() => {
+        const productChanged = prevProductIdRef.current !== productId
+        const compactChanged = prevCompactRef.current !== isCompactLayout
+        const hashChanged = prevHashRef.current !== hash
+        prevProductIdRef.current = productId
+        prevCompactRef.current = isCompactLayout
+        prevHashRef.current = hash
+
+        if (productChanged) {
+            setIsStageSidebarOpen(!isCompactLayout || hash === '#model')
+            setIsStageSidebarExpanded(false)
+            return
+        }
+        if (compactChanged) {
+            setIsStageSidebarOpen(!isCompactLayout || hash === '#model')
+            if (isCompactLayout) {
+                setIsStageSidebarExpanded(false)
+            }
+            return
+        }
+        if (hashChanged) {
+            if (hash === '#model') {
+                setIsStageSidebarOpen(true)
+            } else if (isCompactLayout) {
+                setIsStageSidebarOpen(false)
+            }
+        }
+    }, [productId, isCompactLayout, hash])
+
+    const handleSetStageSidebarOpen = useCallback((nextOpen: boolean) => {
+        setIsStageSidebarOpen(nextOpen)
+        if (isCompactLayout) {
+            if (nextOpen && hash !== '#model') {
+                void replace(`${pathname}${search}#model`)
+            } else if (!nextOpen && hash === '#model') {
+                void replace(`${pathname}${search}`)
+            }
+        }
+    }, [isCompactLayout, hash, pathname, search, replace])
+
+    const handleToggleStageSidebar = useCallback(() => {
+        handleSetStageSidebarOpen(!isStageSidebarOpen)
+    }, [handleSetStageSidebarOpen, isStageSidebarOpen])
 
     const canAuthor = Boolean(
         contextUser && members && (
@@ -377,9 +431,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
 
     function handleFocus3D(version: VersionRead) {
         setContextVersion(version)
-        if (!hash) {
-            void push('#model')
-        }
+        handleSetStageSidebarOpen(true)
     }
 
     async function handleDownloadVersion(version: VersionRead) {
@@ -423,7 +475,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
             label: 'Models',
             icon: <TreeIcon/>,
             title: 'Browse model history',
-            active: !hash && stageMode.kind === 'view'
+            active: (!isCompactLayout || !isStageSidebarOpen) && !hash && stageMode.kind === 'view'
         },
         {
             id: 'compare',
@@ -511,13 +563,105 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
         </>
     )
 
+    const rightSidebar = (
+        <SignatureSidebar
+            side='right'
+            mode='docked'
+            size={isStageSidebarExpanded ? 'wide' : 'standard'}
+            open={isStageSidebarOpen}
+            keepMounted={true}
+            bodyScrollable={false}
+            ariaLabel='3D Model sidebar'
+            title='3D Model'
+            titleIcon={<PartIcon/>}
+            onClose={() => handleSetStageSidebarOpen(false)}
+            headerActions={(
+                <button
+                    type='button'
+                    className={`sig-sidebar-icon-btn product-sidebar-expand-btn${isStageSidebarExpanded ? ' is-active' : ''}`}
+                    title={isStageSidebarExpanded ? 'Collapse sidebar' : 'Expand sidebar'}
+                    aria-label={isStageSidebarExpanded ? 'Collapse sidebar' : 'Expand sidebar'}
+                    aria-expanded={isStageSidebarExpanded}
+                    onClick={() => setIsStageSidebarExpanded(prev => !prev)}
+                >
+                    {isStageSidebarExpanded ? <ChevronRightIcon/> : <ChevronLeftIcon/>}
+                </button>
+            )}
+        >
+            <div className='version-stage-pane'>
+                <ProductView3D
+                    productId={productId}
+                    mouse={true}
+                    hideVersionSelect={true}
+                    variantCollage={true}
+                    hideGraph={true}
+                    compareVersion={compareSplitReady ? compareVersionB : undefined}
+                    splitRatio={compareSplitReady ? splitRatio : undefined}
+                    renderToolbar={() => (
+                        <ProductVersionStageToolbar
+                            productId={productId}
+                            activeVersion={activeVersion}
+                            versionCount={orderedVersions.length}
+                            mergeableCount={mergeableCount}
+                            compareActive={stageMode.kind === 'compare'}
+                            mergeActive={mergeModalOpen}
+                            onFocus3D={handleFocus3D}
+                            onToggleCompare={handleToggleCompare}
+                            onToggleMerge={handleToggleMerge}
+                            onOpenSettings={handleOpenSettings}
+                            onDownloadVersion={version => {
+                                void handleDownloadVersion(version)
+                            }}
+                        />
+                    )}
+                    stageOverlays={stageOverlays}
+                />
+            </div>
+        </SignatureSidebar>
+    )
+
     return (
         (product && members && visibleVersions) ? (
             product.deleted ? (
                 <Redirect to='/'/>
             ) : (
                 <>
-                    <main className={`view product-version sidebar persistent-split ${!hash ? 'hidden' : 'visible'}`}>
+                    <BorderLayout
+                        className={`product-version product-split-view persistent-split${isStageSidebarExpanded ? ' is-sidebar-expanded' : ''}`}
+                        isCompact={isCompactLayout}
+                        centerAriaLabel='Models list'
+                        rightAriaLabel='3D Model sidebar'
+                        rightOpen={isStageSidebarOpen}
+                        rightSize={isStageSidebarExpanded ? 'wide' : 'standard'}
+                        rightSidebar={rightSidebar}
+                        onBackdropClick={() => handleSetStageSidebarOpen(false)}
+                        overlay={(
+                            <SignatureTabs
+                                idPrefix='models-rail'
+                                mode='nav'
+                                variant='rail'
+                                orientation='vertical'
+                                overflow='scroll'
+                                ariaLabel='Models workspace rail'
+                                items={railItems}
+                                className='workbench-landscape-rail'
+                                tabClassName='workbench-rail-btn'
+                                activeTabClassName='active'
+                                onChange={id => {
+                                    if (id === 'models') {
+                                        handleSetStageSidebarOpen(false)
+                                        if (hash && !isCompactLayout) {
+                                            void push(modelListUrl)
+                                        }
+                                    } else if (id === 'compare') {
+                                        handleToggleCompare()
+                                    } else if (id === 'merge') {
+                                        handleToggleMerge()
+                                    }
+                                }}
+                            />
+                        )}
+                    >
                         <ProductVersionPane
                             productId={productId}
                             versions={visibleVersions}
@@ -567,60 +711,10 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                             }}
                             onSelectVersion={handleSelectVersion}
                             onCancelMode={handleCancelMode}
+                            isStageSidebarOpen={isStageSidebarOpen}
+                            onToggleStageSidebar={handleToggleStageSidebar}
                         />
-                        <div className='version-stage-pane'>
-                            <ProductView3D
-                                productId={productId}
-                                mouse={true}
-                                hideVersionSelect={true}
-                                variantCollage={true}
-                                hideGraph={true}
-                                compareVersion={compareSplitReady ? compareVersionB : undefined}
-                                splitRatio={compareSplitReady ? splitRatio : undefined}
-                                renderToolbar={() => (
-                                    <ProductVersionStageToolbar
-                                        productId={productId}
-                                        activeVersion={activeVersion}
-                                        versionCount={orderedVersions.length}
-                                        mergeableCount={mergeableCount}
-                                        compareActive={stageMode.kind === 'compare'}
-                                        mergeActive={mergeModalOpen}
-                                        onFocus3D={handleFocus3D}
-                                        onToggleCompare={handleToggleCompare}
-                                        onToggleMerge={handleToggleMerge}
-                                        onOpenSettings={handleOpenSettings}
-                                        onDownloadVersion={version => {
-                                            void handleDownloadVersion(version)
-                                        }}
-                                    />
-                                )}
-                                stageOverlays={stageOverlays}
-                            />
-                        </div>
-                        <SignatureTabs
-                            idPrefix='models-rail'
-                            mode='nav'
-                            variant='rail'
-                            orientation='vertical'
-                            overflow='scroll'
-                            ariaLabel='Models workspace rail'
-                            items={railItems}
-                            className='workbench-landscape-rail'
-                            tabClassName='workbench-rail-btn'
-                            activeTabClassName='active'
-                            onChange={id => {
-                                if (id === 'models') {
-                                    if (hash) {
-                                        void push(modelListUrl)
-                                    }
-                                } else if (id === 'compare') {
-                                    handleToggleCompare()
-                                } else if (id === 'merge') {
-                                    handleToggleMerge()
-                                }
-                            }}
-                        />
-                    </main>
+                    </BorderLayout>
                     <ProductFooter items={items}/>
                     <ProductVersionMergeModal
                         isOpen={mergeModalOpen}

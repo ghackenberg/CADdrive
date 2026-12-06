@@ -4,16 +4,20 @@ import * as path from 'node:path'
 import test from 'node:test'
 
 import * as React from 'react'
-import { StaticRouter } from 'react-router-dom'
+import { Route, StaticRouter } from 'react-router-dom'
 
 import * as ReactDOMServer from 'react-dom/server'
 
-import { CommentRead, IssueRead, MemberRead, MilestoneRead, UserRead } from 'productboard-common'
+import { CacheAPI } from 'productboard-client'
+import { CommentRead, IssueRead, MemberRead, MilestoneRead, ProductRead, UserRead } from 'productboard-common'
 
 import { EditIcon, IssueIcon } from '../src/scripts/components/icons/EditorIcons'
+import { isFullscreenWorkbenchPath } from '../src/scripts/components/layout/BorderLayout'
+import { ProductMemberView } from '../src/scripts/components/views/ProductMember'
 import { IssuesOverviewChart } from '../src/scripts/components/widgets/IssuesOverviewChart'
 import { MembersCircleChart } from '../src/scripts/components/widgets/MembersCircleChart'
 import { MilestoneRoadmapChart } from '../src/scripts/components/widgets/MilestoneRoadmapChart'
+import { UserContext } from '../src/scripts/contexts/User'
 import {
     classifyMilestoneStatus,
     computeIssuesOverviewData,
@@ -728,4 +732,97 @@ test('STEER amend 1+2 wiring: overview views show charts while issue detail side
     assert.ok(overviewCss.includes('flex-wrap: nowrap;'))
     assert.ok(/div\.widget\.overview_stage\s*>\s*\.app-toolbar\s*\{[^}]*flex-wrap:\s*nowrap;/s.test(overviewCss))
     assert.equal(/overview_stage\s*>\s*\.app-toolbar\s*\{[^}]*flex-wrap:\s*wrap;/s.test(overviewCss), false)
+})
+
+test('ProductMemberView SSR renders BorderLayout, Team Overview SignatureSidebar, Team Chart toggle, and MembersCircleChart metrics', () => {
+    assert.equal(isFullscreenWorkbenchPath('/products/prod-1/members'), false)
+
+    const product: ProductRead = {
+        userId: 'user-mgr',
+        productId: 'prod-1',
+        created: BASE_NOW - 40 * DAY_MS,
+        updated: BASE_NOW - 10 * DAY_MS,
+        deleted: 0,
+        name: 'Chassis',
+        description: 'Modular chassis',
+        versionCount: 1,
+        openIssueCount: 1,
+        closedIssueCount: 0,
+        openMilestoneCount: 0,
+        closedMilestoneCount: 0,
+        public: true
+    }
+    const members: MemberRead[] = [
+        makeMember({ memberId: 'm-mgr', userId: 'user-mgr', role: 'manager' }),
+        makeMember({ memberId: 'm-eng', userId: 'user-eng', role: 'engineer' })
+    ]
+    const issues: IssueRead[] = [
+        makeIssue({ issueId: 'i-1', number: 1, label: 'Frame weld', state: 'open', assignedUserIds: ['user-eng'] })
+    ]
+    const managerUser: UserRead = {
+        userId: 'user-mgr',
+        email: 'mgr@example.com',
+        name: 'Morgan Manager',
+        pictureId: '',
+        consent: true,
+        emailNotification: false,
+        admin: false,
+        created: BASE_NOW,
+        updated: BASE_NOW,
+        deleted: 0
+    }
+
+    const origGetProduct = CacheAPI.getProduct
+    const origGetMembers = CacheAPI.getMembers
+    const origGetIssues = CacheAPI.getIssues
+    const origGetUser = CacheAPI.getUser
+
+    try {
+        CacheAPI.getProduct = () => product
+        CacheAPI.getMembers = () => members
+        CacheAPI.getIssues = () => issues
+        CacheAPI.getUser = (id: string) => ({
+            ...managerUser,
+            userId: id,
+            name: id === 'user-mgr' ? 'Morgan Manager' : 'Evan Engineer'
+        })
+
+        const memberHtml = ReactDOMServer.renderToStaticMarkup(
+            React.createElement(
+                UserContext.Provider,
+                { value: { contextUser: managerUser, setContextUser: () => undefined } },
+                React.createElement(
+                    StaticRouter,
+                    { location: '/products/prod-1/members' },
+                    React.createElement(Route, {
+                        path: '/products/:productId/members',
+                        component: ProductMemberView
+                    })
+                )
+            )
+        )
+
+        assert.ok(memberHtml.includes('class="view border-layout desktop product-member product-split-view"'))
+        assert.ok(memberHtml.includes('class="product-split-center"'))
+        assert.ok(memberHtml.includes('aria-label="Toggle Team Overview sidebar"'))
+        assert.ok(memberHtml.includes('aria-expanded="true"'))
+        assert.ok(memberHtml.includes('>Team Chart<'))
+        assert.ok(memberHtml.includes('class="border-layout-sidebar border-layout-right open" aria-label="Team overview sidebar" aria-hidden="false"'))
+        assert.ok(memberHtml.includes('<h3>Team Overview</h3>'))
+        assert.ok(memberHtml.includes('product-sidebar-expand-btn'))
+        assert.ok(memberHtml.includes('sig-sidebar-close-btn'))
+        assert.ok(memberHtml.includes('All Issues'))
+        assert.ok(memberHtml.includes('Open Issues'))
+        assert.ok(memberHtml.includes('svg class="members-circle-svg"'))
+    } finally {
+        CacheAPI.getProduct = origGetProduct
+        CacheAPI.getMembers = origGetMembers
+        CacheAPI.getIssues = origGetIssues
+        CacheAPI.getUser = origGetUser
+    }
+
+    const mainCss = resolveFrontendSrcFile('styles', 'elements', 'main.css')
+    assert.ok(mainCss.includes('main.view.border-layout.product-split-view .sig-sidebar .widget.overview_stage'))
+    assert.ok(mainCss.includes('background-color: var(--surface-subtle);'))
+    assert.ok(mainCss.includes('min-width: 1024px'))
 })

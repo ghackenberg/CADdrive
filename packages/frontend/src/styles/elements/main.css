@@ -207,3 +207,129 @@ main.view > div:nth-child(2) {
         border-left: 1px solid var(--border-default);
     }
 }
+
+/* Product Split Views (BorderLayout + SignatureSidebar) */
+
+main.view.border-layout.product-split-view > .border-layout-middle > section.border-layout-center {
+    background-color: var(--surface-card);
+}
+
+main.view.border-layout.product-split-view .product-split-center {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+    background-color: var(--surface-card);
+}
+
+main.view.border-layout.product-split-view .product-split-center > div:not(.app-toolbar) {
+    box-sizing: border-box;
+    padding-left: var(--space-lg);
+    padding-right: var(--space-lg);
+}
+
+main.view.border-layout.product-split-view .product-split-center > div:not(.app-toolbar):first-child {
+    padding-top: var(--space-sm);
+}
+
+main.view.border-layout.product-split-view .product-split-center > div:not(.app-toolbar):last-child {
+    padding-bottom: var(--space-sm);
+}
+
+main.view.border-layout.product-split-view .product-split-center > .app-toolbar {
+    position: sticky;
+    top: 0;
+}
+
+main.view.border-layout.product-split-view .product-split-center > .app-toolbar + div.header {
+    padding-top: var(--space-sm);
+}
+
+main.view.border-layout.product-split-view .product-split-center > div.main {
+    flex: 1;
+}
+
+main.view.border-layout.product-split-view .product-split-center > div.main.center {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+}
+
+main.view.border-layout.product-split-view .product-split-center > div.main.center > div {
+    display: flex;
+    flex-direction: column;
+    justify-items: center;
+    align-items: center;
+    text-align: center;
+}
+
+main.view.border-layout.product-split-view .product-split-center > div.main.center > div > img,
+main.view.border-layout.product-split-view .product-split-center > div.main.center > div > svg.user-empty-icon {
+    display: block;
+    margin: var(--space-lg);
+    width: 5em;
+    height: 5em;
+    color: var(--ink-muted);
+}
+
+main.view.border-layout.product-split-view .product-split-center > div.footer {
+    flex: 0;
+    text-align: center;
+    font-size: var(--font-size-xs);
+    color: var(--ink-muted);
+}
+
+main.view.border-layout.product-split-view .product-split-center > div.footer > a {
+    margin-left: var(--space-sm);
+    color: var(--ink-secondary);
+}
+
+main.view.border-layout.product-split-view .product-split-center > div.footer > a:hover {
+    color: var(--ink-strong);
+}
+
+main.view.border-layout.product-split-view .sig-sidebar .widget.overview_stage {
+    background-color: var(--surface-subtle);
+}
+
+main.view.border-layout.product-split-view .product-sidebar-expand-btn.is-active {
+    background-color: var(--accent-info-bg);
+    border-color: var(--accent-info-border-strong);
+    color: var(--accent-info-ink);
+}
+
+main.view.border-layout.product-split-view .product-sidebar-expand-btn.is-active:hover:not(:disabled) {
+    background-color: var(--accent-info-bg-hover);
+    border-color: var(--accent-info-border-strong);
+    color: var(--accent-info-ink-strong);
+}
+
+@media screen and (min-width: 1024px) and (min-height: 501px),
+       screen and (min-width: 1024px) and (orientation: portrait) {
+    main.view.border-layout.product-split-view > .border-layout-middle > aside.border-layout-right.open {
+        flex: 0 0 clamp(24rem, 42vw, 40rem);
+        width: clamp(24rem, 42vw, 40rem);
+    }
+
+    main.view.border-layout.product-split-view.is-sidebar-expanded > .border-layout-middle > aside.border-layout-right.open {
+        flex: 0 0 clamp(34rem, 58vw, 60rem);
+        width: clamp(34rem, 58vw, 60rem);
+    }
+}
+
+@media screen and (max-width: 1023px), screen and (max-height: 500px) and (orientation: landscape) {
+    main.view.border-layout.product-split-view .product-sidebar-expand-btn {
+        display: none;
+    }
+}
+
+@media screen and (max-width: 1023px) and (min-height: 501px),
+       screen and (max-width: 1023px) and (orientation: portrait) {
+    main.view.border-layout.product-split-view > .border-layout-middle > aside.border-layout-right.open {
+        width: min(30rem, 92vw);
+    }
+}

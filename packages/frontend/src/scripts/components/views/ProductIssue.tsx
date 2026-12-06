@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { useState, useContext } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { Redirect, useHistory, useParams } from 'react-router'
 
 import { IssueClient, MilestoneClient } from 'productboard-client'
@@ -30,11 +30,22 @@ import { useIssuesComments, useUsersMap } from '../../hooks/map'
 import { useModalRoute } from '../../hooks/useModalRoute'
 import { useIssueStateFilter } from '../../hooks/useTableState'
 import { PartCount } from '../counts/Parts'
-import { CloseIcon, DeleteIcon, DragHandleIcon, EditIcon, MilestoneIcon, PlusIcon } from '../icons/EditorIcons'
+import {
+    ChevronLeftIcon,
+    ChevronRightIcon,
+    CloseIcon,
+    DeleteIcon,
+    DragHandleIcon,
+    EditIcon,
+    MilestoneIcon,
+    PlusIcon
+} from '../icons/EditorIcons'
+import { BorderLayout, useCompactLayout } from '../layout/BorderLayout'
+import { SignatureSidebar } from '../layout/SignatureSidebar'
 import { ConfirmDialog } from '../modal/ConfirmDialog'
 import { LegalFooter } from '../snippets/LegalFooter'
 import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
-import { Toolbar, ToolbarButton } from '../toolbar/Toolbar'
+import { Toolbar, ToolbarButton, ToolbarSpacer } from '../toolbar/Toolbar'
 import { ProductUserPicture } from '../values/ProductUserPicture'
 import { MilestoneProgressWidget } from '../widgets/MilestoneProgress'
 import { PlanningOverviewStage } from '../widgets/PlanningOverviewStage'
@@ -55,7 +66,7 @@ export const ProductIssueView = () => {
 
     // HISTORY
 
-    const { push } = useAsyncHistory()
+    const { push, replace } = useAsyncHistory()
     const history = useHistory()
 
     // CONTEXTS
@@ -66,6 +77,7 @@ export const ProductIssueView = () => {
 
     const { pathname, search, hash, state } = useDisplayLocation()
     const { modalLink, openModal } = useModalRoute()
+    const isCompactLayout = useCompactLayout()
 
     // PARAMS
 
@@ -115,6 +127,11 @@ export const ProductIssueView = () => {
     const [optimisticMilestones, setOptimisticMilestones] = useState<Record<string, string | null>>({})
     const [pendingMoveIds, setPendingMoveIds] = useState<Record<string, boolean>>({})
     const [moveError, setMoveError] = useState<string | null>(null)
+    const [isStageSidebarOpen, setIsStageSidebarOpen] = useState<boolean>(() => !isCompactLayout || hash === '#model')
+    const [isStageSidebarExpanded, setIsStageSidebarExpanded] = useState<boolean>(false)
+    const prevProductIdRef = useRef(productId)
+    const prevCompactRef = useRef(isCompactLayout)
+    const prevHashRef = useRef(hash)
 
     const activeMilestones = React.useMemo(
         () => (milestones || []).filter(milestone => !milestone.deleted),
@@ -143,6 +160,50 @@ export const ProductIssueView = () => {
         setPendingMoveIds({})
         setMoveError(null)
     }, [productId])
+
+    useEffect(() => {
+        const productChanged = prevProductIdRef.current !== productId
+        const compactChanged = prevCompactRef.current !== isCompactLayout
+        const hashChanged = prevHashRef.current !== hash
+        prevProductIdRef.current = productId
+        prevCompactRef.current = isCompactLayout
+        prevHashRef.current = hash
+
+        if (productChanged) {
+            setIsStageSidebarOpen(!isCompactLayout || hash === '#model')
+            setIsStageSidebarExpanded(false)
+            return
+        }
+        if (compactChanged) {
+            setIsStageSidebarOpen(!isCompactLayout || hash === '#model')
+            if (isCompactLayout) {
+                setIsStageSidebarExpanded(false)
+            }
+            return
+        }
+        if (hashChanged) {
+            if (hash === '#model') {
+                setIsStageSidebarOpen(true)
+            } else if (isCompactLayout) {
+                setIsStageSidebarOpen(false)
+            }
+        }
+    }, [productId, isCompactLayout, hash])
+
+    const handleSetStageSidebarOpen = useCallback((nextOpen: boolean) => {
+        setIsStageSidebarOpen(nextOpen)
+        if (isCompactLayout) {
+            if (nextOpen && hash !== '#model') {
+                void replace(`${pathname}${search}#model`)
+            } else if (!nextOpen && hash === '#model') {
+                void replace(`${pathname}${search}`)
+            }
+        }
+    }, [isCompactLayout, hash, pathname, search, replace])
+
+    const handleToggleStageSidebar = useCallback(() => {
+        handleSetStageSidebarOpen(!isStageSidebarOpen)
+    }, [handleSetStageSidebarOpen, isStageSidebarOpen])
 
     const mountedRef = React.useRef(true)
     React.useEffect(() => () => {
@@ -503,6 +564,53 @@ export const ProductIssueView = () => {
 
     const hasNoItems = activeIssues.length === 0 && activeMilestones.length === 0
 
+    const stageSubtitle = effectiveStageMode === 'roadmap'
+        ? 'Roadmap'
+        : effectiveStageMode === 'burndown'
+            ? 'Burndown Charts'
+            : 'Workloads'
+
+    const rightSidebar = (
+        <SignatureSidebar
+            side='right'
+            mode='docked'
+            size={isStageSidebarExpanded ? 'wide' : 'standard'}
+            open={isStageSidebarOpen}
+            keepMounted={true}
+            bodyScrollable={false}
+            ariaLabel='Planning overview sidebar'
+            title='Planning Overview'
+            subtitle={stageSubtitle}
+            titleIcon={<MilestoneIcon/>}
+            onClose={() => handleSetStageSidebarOpen(false)}
+            headerActions={(
+                <button
+                    type='button'
+                    className={`sig-sidebar-icon-btn product-sidebar-expand-btn${isStageSidebarExpanded ? ' is-active' : ''}`}
+                    title={isStageSidebarExpanded ? 'Collapse sidebar' : 'Expand sidebar'}
+                    aria-label={isStageSidebarExpanded ? 'Collapse sidebar' : 'Expand sidebar'}
+                    aria-expanded={isStageSidebarExpanded}
+                    onClick={() => setIsStageSidebarExpanded(prev => !prev)}
+                >
+                    {isStageSidebarExpanded ? <ChevronRightIcon/> : <ChevronLeftIcon/>}
+                </button>
+            )}
+        >
+            <PlanningOverviewStage
+                milestones={milestones || []}
+                issues={effectiveIssues}
+                members={members || []}
+                comments={comments}
+                scope={stageScope}
+                stageMode={effectiveStageMode}
+                onSelectScope={setStageScope}
+                onStageModeChange={nextStage => updatePlanningQuery({ stage: nextStage })}
+                onSelectIssue={issue => push(getIssueCommentsPath(issue))}
+                onEditMilestone={canManage ? (milestone => openModal(`/products/${productId}/milestones/${milestone.milestoneId}/settings`)) : undefined}
+            />
+        </SignatureSidebar>
+    )
+
     // RETURN
 
     return (
@@ -511,8 +619,17 @@ export const ProductIssueView = () => {
                 <Redirect to='/'/>
             ) : (
                 <>
-                    <main className={`view product-issue sidebar ${!hash ? 'hidden' : 'visible'}`}>
-                        <div>
+                    <BorderLayout
+                        className={`product-issue product-split-view${isStageSidebarExpanded ? ' is-sidebar-expanded' : ''}`}
+                        isCompact={isCompactLayout}
+                        centerAriaLabel='Issues list'
+                        rightAriaLabel='Planning overview sidebar'
+                        rightOpen={isStageSidebarOpen}
+                        rightSize={isStageSidebarExpanded ? 'wide' : 'standard'}
+                        rightSidebar={rightSidebar}
+                        onBackdropClick={() => handleSetStageSidebarOpen(false)}
+                    >
+                        <div className='product-split-center'>
                             <Toolbar label='Issues toolbar'>
                                 {contextUser ? (
                                     canEdit ? (
@@ -552,6 +669,17 @@ export const ProductIssueView = () => {
                                         label={<><strong>New</strong> milestone</>}
                                     />
                                 )}
+                                <ToolbarSpacer/>
+                                <ToolbarButton
+                                    label='Overview'
+                                    icon={<MilestoneIcon size={16}/>}
+                                    active={isStageSidebarOpen}
+                                    activeTone='compare'
+                                    expanded={isStageSidebarOpen}
+                                    title={isStageSidebarOpen ? 'Hide Planning Overview sidebar' : 'Show Planning Overview sidebar'}
+                                    ariaLabel='Toggle Planning Overview sidebar'
+                                    onClick={handleToggleStageSidebar}
+                                />
                             </Toolbar>
 
                             {hasNoItems ? (
@@ -626,21 +754,7 @@ export const ProductIssueView = () => {
                             )}
                             <LegalFooter/>
                         </div>
-                        <div>
-                            <PlanningOverviewStage
-                                milestones={milestones || []}
-                                issues={effectiveIssues}
-                                members={members}
-                                comments={comments}
-                                scope={stageScope}
-                                stageMode={effectiveStageMode}
-                                onSelectScope={setStageScope}
-                                onStageModeChange={nextStage => updatePlanningQuery({ stage: nextStage })}
-                                onSelectIssue={issue => push(getIssueCommentsPath(issue))}
-                                onEditMilestone={canManage ? (milestone => openModal(`/products/${productId}/milestones/${milestone.milestoneId}/settings`)) : undefined}
-                            />
-                        </div>
-                    </main>
+                    </BorderLayout>
                     <ProductFooter items={footerItems}/>
                     <ConfirmDialog
                         open={Boolean(deleteMilestoneTarget)}

@@ -89,6 +89,8 @@ test('BorderLayout: matches fullscreen workbench routes and renders 5 regions wi
     assert.equal(isFullscreenWorkbenchPath('/products/p1/versions/v1+v2/compare'), true)
     assert.equal(isFullscreenWorkbenchPath('/products/p1/versions/v1+v2/merge/'), true)
     assert.equal(isFullscreenWorkbenchPath('/products/p1/versions'), false)
+    assert.equal(isFullscreenWorkbenchPath('/products/p1/issues'), false)
+    assert.equal(isFullscreenWorkbenchPath('/products/p1/members'), false)
     assert.equal(isFullscreenWorkbenchPath('/products/p1/versions/v1/settings'), false)
     assert.equal(isFullscreenWorkbenchPath('/products/p1/versions/v1/editor/'), true)
     assert.equal(isFullscreenWorkbenchPath('/products/p1/versions/v1/variants'), false) // Legacy /variants redirects to /editor?tab=variants

@@ -105,6 +105,8 @@ export interface ProductVersionPaneProps {
     renderVariantCollagePreview?: (version: VersionRead, variantNames: string[]) => React.ReactNode
     onSelectVersion: (version: VersionRead) => void
     onCancelMode?: () => void
+    isStageSidebarOpen?: boolean
+    onToggleStageSidebar?: () => void
 }
 
 export interface ProductVersionStageToolbarProps {
@@ -229,7 +231,9 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
     renderPreview,
     renderVariantCollagePreview,
     onSelectVersion,
-    onCancelMode
+    onCancelMode,
+    isStageSidebarOpen = false,
+    onToggleStageSidebar
 }) => {
     const { modalLink } = useModalRoute()
     const chronologicalVersions = useMemo(
@@ -265,7 +269,7 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
     )
 
     return (
-        <div className='version-list-pane'>
+        <div className='version-list-pane product-split-center'>
             <Toolbar label='Models toolbar'>
                 {hasUser ? (
                     canAuthor ? (
@@ -304,6 +308,21 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
                     >
                         <span className='badge'>requires login</span>
                     </ToolbarButton>
+                )}
+                {onToggleStageSidebar && (
+                    <>
+                        <ToolbarSpacer/>
+                        <ToolbarButton
+                            label='3D Model'
+                            icon={<PartIcon size={16}/>}
+                            active={isStageSidebarOpen}
+                            activeTone='compare'
+                            expanded={isStageSidebarOpen}
+                            title={isStageSidebarOpen ? 'Hide 3D Model sidebar' : 'Show 3D Model sidebar'}
+                            ariaLabel='Toggle 3D Model sidebar'
+                            onClick={onToggleStageSidebar}
+                        />
+                    </>
                 )}
             </Toolbar>
 

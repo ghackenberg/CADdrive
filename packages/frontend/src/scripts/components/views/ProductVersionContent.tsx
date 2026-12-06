@@ -3,6 +3,7 @@ import { Fragment, useMemo } from 'react'
 
 import { VersionRead } from 'productboard-common'
 
+import { getInitialResolvedTheme, useOptionalTheme } from '../../contexts/Theme'
 import { formatDateHourMinute } from '../../functions/time'
 import { computeColor, computeTree, orderVersionsTopologicallyNewestFirst } from '../../functions/tree'
 import { useModalRoute } from '../../hooks/useModalRoute'
@@ -236,6 +237,9 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
     onToggleStageSidebar
 }) => {
     const { modalLink } = useModalRoute()
+    const resolvedTheme = useOptionalTheme()?.resolvedTheme ?? getInitialResolvedTheme()
+    const isDarkTheme = resolvedTheme === 'dark'
+    const treeStrokeColor = (hue: number) => hsl(hue, isDarkTheme ? 58 : 50, isDarkTheme ? 62 : 50)
     const chronologicalVersions = useMemo(
         () => orderVersionsChronological(versions),
         [versions]
@@ -410,8 +414,8 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
                                             >
                                                 <defs>
                                                     {betweenEdges.map((edge, edgeIdx) => {
-                                                        const colorA = hsl(color[edge.fromVersionId] ?? 240)
-                                                        const colorB = hsl(color[edge.toVersionId] ?? 240)
+                                                        const colorA = treeStrokeColor(color[edge.fromVersionId] ?? 240)
+                                                        const colorB = treeStrokeColor(color[edge.toVersionId] ?? 240)
                                                         return colorA !== colorB && (
                                                             <linearGradient
                                                                 key={edge.key}
@@ -431,8 +435,8 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
                                                 {betweenEdges.map((edge, edgeIdx) => {
                                                     const x1 = LANE_SPACING_PX + edge.fromLane * LANE_SPACING_PX
                                                     const x3 = LANE_SPACING_PX + edge.toLane * LANE_SPACING_PX
-                                                    const colorA = hsl(color[edge.fromVersionId] ?? 240)
-                                                    const colorB = hsl(color[edge.toVersionId] ?? 240)
+                                                    const colorA = treeStrokeColor(color[edge.fromVersionId] ?? 240)
+                                                    const colorB = treeStrokeColor(color[edge.toVersionId] ?? 240)
                                                     const stroke = colorA === colorB
                                                         ? colorA
                                                         : `url(#gradient-${curVersIdx}-${edgeIdx})`
@@ -470,17 +474,17 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
                                                             const x = `${1.5 + laneIdx * 1.5}em`
                                                             const y1 = hasNoSuccessors ? '0.75em' : '0'
                                                             const y2 = hasNoPredecessors ? '0.75em' : '100%'
-                                                            const stroke = hsl(color[laneVersionId] ?? 240)
+                                                            const stroke = treeStrokeColor(color[laneVersionId] ?? 240)
                                                             return <line key={laneIdx} x1={x} y1={y1} x2={x} y2={y2} className='vertical' stroke={stroke}/>
                                                         })}
-                                                        <line x1={nodeX} y1='0.75em' x2='100%' y2='0.75em' className='horizontal background' stroke={hsl(versionHue)}/>
-                                                        <line x1={nodeX} y1='0.75em' x2='100%' y2='0.75em' className='horizontal foreground' stroke={hsl(versionHue)}/>
+                                                        <line x1={nodeX} y1='0.75em' x2='100%' y2='0.75em' className='horizontal background' stroke={treeStrokeColor(versionHue)}/>
+                                                        <line x1={nodeX} y1='0.75em' x2='100%' y2='0.75em' className='horizontal foreground' stroke={treeStrokeColor(versionHue)}/>
                                                         <circle cx={nodeX} cy='0.75em' r='0.5em' className='background'/>
-                                                        <circle cx={nodeX} cy='0.75em' r='0.5em' className='foreground' fill={hsl(versionHue)}/>
+                                                        <circle cx={nodeX} cy='0.75em' r='0.5em' className='foreground' fill={treeStrokeColor(versionHue)}/>
                                                     </svg>
                                                 ) : (
                                                     <svg width='2.5em' height='100%'>
-                                                        <circle cx='1.25em' cy='0.75em' r='0.5em' className='foreground' fill={hsl(versionHue)}/>
+                                                        <circle cx='1.25em' cy='0.75em' r='0.5em' className='foreground' fill={treeStrokeColor(versionHue)}/>
                                                     </svg>
                                                 )}
                                             </div>

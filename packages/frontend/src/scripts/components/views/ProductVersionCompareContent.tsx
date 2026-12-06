@@ -11,6 +11,7 @@ import {
     orderVersionsChronological,
     orderVersionsNewestFirst
 } from './ProductVersionContent'
+import { getInitialResolvedTheme, useOptionalTheme } from '../../contexts/Theme'
 import { formatDateHourMinute } from '../../functions/time'
 import { computeColor } from '../../functions/tree'
 import { PartIcon, RotateIcon, TreeIcon } from '../icons/EditorIcons'
@@ -108,6 +109,7 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     onSelectVersionPair,
     onClose
 }) => {
+    const isDarkTheme = (useOptionalTheme()?.resolvedTheme ?? getInitialResolvedTheme()) === 'dark'
     const visibleVersions = useMemo(
         () => versions.filter(v => !v.deleted),
         [versions]
@@ -380,7 +382,7 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                             >
                                 <span
                                     className='compare-version-dot'
-                                    style={{ backgroundColor: hsl(hue) }}
+                                    style={{ backgroundColor: isDarkTheme ? hsl(hue, 58, 62) : hsl(hue) }}
                                     aria-hidden='true'
                                 />
                                 <span className='compare-version-info'>

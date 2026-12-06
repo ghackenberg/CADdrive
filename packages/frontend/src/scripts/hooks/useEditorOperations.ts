@@ -5,6 +5,7 @@ import { Group, LineSegments, Material, Mesh, MeshStandardMaterial, Object3D } f
 import { VersionRead } from 'productboard-common'
 import { AbstractOperation, getOriginalMaterial, isEditableModelObject, isSharedLDrawMaterial, renderPreparation, setOriginalMaterial } from 'productboard-ldraw'
 
+import { getInitialResolvedTheme, ResolvedTheme, useOptionalTheme } from '../contexts/Theme'
 import { createScene, disposeReplayGroup, disposeTransientMaterials, yieldToMainThread } from '../functions/editor'
 import { isGhostMaterial, resolveNonGhostMaterial } from '../functions/femOverlay'
 import { resolveVersionColorHSL } from '../functions/operationSummary'
@@ -185,6 +186,9 @@ export function useEditorOperations({
     const [revision, setRevision] = React.useState<number>(0)
     const [branchedTimelines, setBranchedTimelines] = React.useState<TimeTravelBranch<AbstractOperation>[]>([])
 
+    const resolvedTheme = useOptionalTheme()?.resolvedTheme ?? getInitialResolvedTheme()
+    const thumbnailThemeRef = React.useRef<ResolvedTheme>(resolvedTheme)
+
     const operationsRef = React.useRef<AbstractOperation[]>([])
     const operationIndexRef = React.useRef<number>(-1)
     const branchedTimelinesRef = React.useRef<TimeTravelBranch<AbstractOperation>[]>([])
@@ -308,6 +312,21 @@ export function useEditorOperations({
             void runLazyThumbnailGeneration()
         }
     }, [model, availableMaterials, operations, runLazyThumbnailGeneration])
+
+    React.useEffect(() => {
+        if (thumbnailThemeRef.current === resolvedTheme) {
+            return
+        }
+        thumbnailThemeRef.current = resolvedTheme
+        activeThumbnailRunRef.current += 1
+        thumbnailsRef.current = {}
+        if (mountedRef.current) {
+            setThumbnails({})
+        }
+        if (thumbnailsActiveRef.current && modelRef.current && materialsRef.current && operationsRef.current.length > 0) {
+            void runLazyThumbnailGeneration()
+        }
+    }, [resolvedTheme, runLazyThumbnailGeneration])
 
     const setThumbnailsActive = React.useCallback((active: boolean) => {
         if (thumbnailsActiveRef.current === active) {

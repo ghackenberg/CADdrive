@@ -20,6 +20,7 @@ import {
     formatFriendlyOperationSummary,
     getPlainPartLabel
 } from './plainLabels'
+import { ResolvedTheme } from '../contexts/Theme'
 
 const LDRAW_COLOR_LABELS: Record<string, string> = {
     '0': 'Black',
@@ -287,6 +288,24 @@ export function resolveVersionColorHSL(
     const matched = findVersionForOperation(versionId, versions ? [...versions] : undefined)
     const hue = matched && colorMap ? colorMap[matched.versionId] : undefined
     return hue !== undefined ? `hsl(${hue}, 50%, 50%)` : '#64748b'
+}
+
+export function resolveVersionIndicatorColor(
+    color: string,
+    theme: ResolvedTheme = 'light'
+): string {
+    if (theme !== 'dark') {
+        return color
+    }
+    const trimmed = color.trim()
+    if (trimmed === '#475569' || trimmed === '#64748b') {
+        return '#94a3b8'
+    }
+    const hslMatch = /^hsl\(\s*([+-]?\d+(?:\.\d+)?)\s*,/i.exec(trimmed)
+    if (hslMatch) {
+        return `hsl(${hslMatch[1]}, 58%, 62%)`
+    }
+    return color
 }
 
 export type HistoryStepStatus = 'applied' | 'selected' | 'future'

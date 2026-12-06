@@ -437,7 +437,7 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
                         const code = String(mat.userData?.code ?? '')
                         const matName = mat.name ? mat.name.trim() : `Color ${code}`
                         const isSelected = selectedMaterialCode === code
-                        let backgroundColor = '#cccccc'
+                        let backgroundColor = 'var(--surface-hover, #cccccc)'
                         try {
                             backgroundColor = getMaterialColor(mat)
                         } catch {

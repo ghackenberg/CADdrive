@@ -5,11 +5,13 @@ import { Group, Object3D } from 'three'
 import { SimulationVerdictLevel, VersionRead } from 'productboard-common'
 import { AbstractOperation } from 'productboard-ldraw'
 
+import { getInitialResolvedTheme, useOptionalTheme } from '../../contexts/Theme'
 import {
     buildPartNameIndex,
     collectScenePartNameIndex,
     groupHistoryOperationsByVersion,
-    resolveOperationPlainSummary
+    resolveOperationPlainSummary,
+    resolveVersionIndicatorColor
 } from '../../functions/operationSummary'
 import { formatDateHourMinute, formatTime } from '../../functions/time'
 import { ViewportDisplayMode } from '../../functions/uvrStudioHelpers'
@@ -193,6 +195,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
 }) => {
     const [collapsedGroups, setCollapsedGroups] = React.useState<{ [groupKey: string]: boolean }>({})
     const [internalExpanded, setInternalExpanded] = React.useState(false)
+    const resolvedTheme = useOptionalTheme()?.resolvedTheme ?? getInitialResolvedTheme()
     const controlledExpanded = isDrawerExpanded !== undefined ? isDrawerExpanded : expandedFallback
     const effectiveExpanded = controlledExpanded ?? internalExpanded
 
@@ -430,7 +433,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                                                                 <div className='history-op-rail' aria-hidden='true'>
                                                                     <span
                                                                         className='history-op-dot'
-                                                                        style={!isSelected && !isFuture ? { backgroundColor: group.color } : undefined}
+                                                                        style={!isSelected && !isFuture ? { backgroundColor: resolveVersionIndicatorColor(group.color, resolvedTheme) } : undefined}
                                                                     />
                                                                     <span className='history-op-step-num'>#{stepNumber}</span>
                                                                 </div>

@@ -16,7 +16,7 @@ main.view.product-version-editor .editor-icon-btn {
     padding-bottom: 0;
     cursor: pointer;
     flex: 0 0 auto;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    box-shadow: var(--shadow-sm);
     box-sizing: border-box;
 }
 
@@ -43,7 +43,7 @@ header.app-header .editor-header-toolbar .editor-count-badge {
     border-radius: var(--radius-pill);
     font-size: var(--font-size-xs);
     font-weight: 700;
-    background: rgba(0, 0, 0, 0.2);
+    background: var(--surface-tint-active);
     color: inherit;
 }
 
@@ -88,7 +88,7 @@ main.view.product-version-editor .editor-pill-close {
     height: 1.5rem;
     border: 0;
     border-radius: 50%;
-    background: rgba(30, 64, 175, 0.14);
+    background: var(--accent-info-border);
     color: var(--accent-info-ink-strong);
     cursor: pointer;
     padding: 0;
@@ -185,13 +185,13 @@ main.view.product-version-editor .editor-stage-status-pill {
     white-space: nowrap;
     padding: var(--space-sm) var(--space-lg);
     border-radius: var(--radius-pill);
-    background: rgba(255, 255, 255, 0.92);
+    background: var(--surface-pill);
     backdrop-filter: blur(8px);
     border: 1px solid var(--border-control);
     color: var(--ink-primary);
     font-size: var(--font-size-sm);
     font-weight: 700;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+    box-shadow: var(--shadow-sm);
     pointer-events: none;
     box-sizing: border-box;
 }
@@ -213,7 +213,7 @@ main.view.product-version-editor .editor-stage-pill-clear {
     padding: 0;
     border: 0;
     border-radius: 50%;
-    background: rgba(37, 99, 235, 0.14);
+    background: var(--accent-info-bg);
     color: var(--accent-info-ink-strong);
     font-size: var(--font-size-xs);
     font-weight: 700;
@@ -223,7 +223,7 @@ main.view.product-version-editor .editor-stage-pill-clear {
 }
 
 main.view.product-version-editor .editor-stage-pill-clear:hover {
-    background: rgba(37, 99, 235, 0.24);
+    background: var(--accent-info-bg-hover);
 }
 
 main.view.product-version-editor .editor-stage-pill-notice {
@@ -245,7 +245,7 @@ main.view.product-version-editor .editor-stage {
     height: 100%;
     min-height: 0;
     padding: 0;
-    background-color: rgb(215, 215, 215);
+    background-color: var(--stage-bg);
 }
 
 main.view.product-version-editor .editor-stage-loading {
@@ -256,10 +256,14 @@ main.view.product-version-editor .editor-stage-loading {
     align-items: center;
     justify-content: center;
     gap: var(--space-sm);
-    background-color: rgb(215, 215, 215);
+    background-color: var(--stage-bg);
     color: var(--ink-label);
     font-size: var(--font-size-md);
     font-weight: 600;
+}
+
+:root[data-theme="dark"] main.view.product-version-editor .editor-stage-loading img.icon {
+    filter: invert(1) brightness(1.1);
 }
 
 main.view.product-version-editor .editor-stage > div.widget.model_view_3d {
@@ -274,8 +278,9 @@ main.view.product-version-editor .editor-stage div.progress {
     bottom: var(--space-lg);
     border-radius: var(--radius-sm);
     overflow: hidden;
-    background-color: white;
-    background-image: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.1));
+    background-color: var(--surface-card);
+    border: 1px solid var(--border-subtle);
+    color: var(--ink-strong);
     z-index: 12;
 }
 
@@ -285,14 +290,18 @@ main.view.product-version-editor .editor-stage div.progress div.bar {
     top: 0;
     left: 0;
     bottom: 0;
-    background-color: orange;
-    background-image: linear-gradient(rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0));
+    background-color: var(--accent-warning);
+}
+
+:root[data-theme="dark"] main.view.product-version-editor .editor-stage div.progress div.bar {
+    background-color: var(--accent-warning-strong);
 }
 
 main.view.product-version-editor .editor-stage div.progress div.text {
     position: relative;
     z-index: 1;
     text-align: center;
+    color: var(--ink-strong);
 }
 
 main.view.product-version-editor .editor-load-error {
@@ -309,8 +318,8 @@ main.view.product-version-editor .editor-load-error {
     border-radius: var(--radius-md);
     background: var(--accent-danger-bg);
     border: 1px solid var(--accent-danger-border);
-    color: var(--accent-danger-hover);
-    box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.14);
+    color: var(--accent-danger-ink);
+    box-shadow: var(--shadow-md);
 }
 
 main.view.product-version-editor .editor-load-error-dismiss {
@@ -327,7 +336,7 @@ main.view.product-version-editor .editor-load-error-dismiss {
 }
 
 main.view.product-version-editor .editor-load-error-dismiss:hover {
-    background: rgba(185, 28, 28, 0.1);
+    background: var(--accent-danger-tint-hover);
 }
 
 main.view.product-version-editor .editor-auth-banner {
@@ -370,10 +379,10 @@ main.view.product-version-editor .editor-contextual-bar {
     min-height: calc(2.25rem + var(--space-lg) + 2px);
     padding: var(--space-sm) var(--space-lg);
     border-radius: var(--radius-md);
-    background: rgba(255, 255, 255, 0.96);
+    background: var(--surface-glass);
     backdrop-filter: blur(8px);
     border: 1px solid var(--border-control);
-    box-shadow: 0 0.4rem 1.5rem rgba(0, 0, 0, 0.18);
+    box-shadow: var(--shadow-lg);
     box-sizing: border-box;
 }
 
@@ -415,7 +424,7 @@ main.view.product-version-editor .editor-swatch-dot {
     width: 1rem;
     height: 1rem;
     border-radius: 50%;
-    border: 1px solid rgba(0, 0, 0, 0.25);
+    border: 1px solid var(--border-control-hover);
     flex: 0 0 auto;
 }
 
@@ -427,7 +436,7 @@ main.view.product-version-editor .editor-swatch-popover {
     background: var(--surface-card);
     border: 1px solid var(--border-control);
     border-radius: var(--radius-md);
-    box-shadow: 0 0.75rem 2rem rgba(0, 0, 0, 0.22);
+    box-shadow: var(--shadow-lg);
     padding: var(--space-lg);
     display: flex;
     flex-direction: column;
@@ -497,7 +506,18 @@ main.view.product-version-editor .editor-swatch-search input {
     padding: var(--space-sm) var(--space-sm);
     border: 1px solid var(--border-control);
     border-radius: var(--radius-sm);
+    background: var(--surface-card);
+    color: var(--ink-primary);
     font-size: var(--font-size-md);
+}
+
+main.view.product-version-editor .editor-swatch-search input::placeholder {
+    color: var(--ink-muted);
+}
+
+main.view.product-version-editor .editor-swatch-search input:focus-visible {
+    outline: 2px solid var(--accent-focus);
+    outline-offset: 1px;
 }
 
 main.view.product-version-editor .editor-swatch-grid {
@@ -519,8 +539,8 @@ main.view.product-version-editor .editor-swatch-cell {
     border-radius: var(--radius-sm);
     cursor: pointer;
     padding: 0;
-    color: var(--ink-inverse);
-    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+    color: var(--ink-on-accent);
+    text-shadow: 0 1px 2px var(--backdrop-scrim);
 }
 
 main.view.product-version-editor .editor-swatch-cell.selected {
@@ -531,7 +551,7 @@ main.view.product-version-editor .editor-swatch-cell.selected {
 main.view.product-version-editor .editor-swatch-cell svg.editor-icon {
     width: 1rem;
     height: 1rem;
-    filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.65));
+    filter: drop-shadow(0 1px 1px var(--backdrop-scrim));
 }
 
 /* Progressive Desktop Drawers */
@@ -545,11 +565,11 @@ main.view.product-version-editor .editor-drawer {
     z-index: 16;
     display: flex;
     flex-direction: column;
-    background: rgba(255, 255, 255, 0.96);
+    background: var(--surface-glass);
     backdrop-filter: blur(8px);
     border: 1px solid var(--border-control);
     border-radius: var(--radius-md);
-    box-shadow: 0 0.5rem 1.75rem rgba(0, 0, 0, 0.16);
+    box-shadow: var(--shadow-md);
     overflow: visible;
 }
 
@@ -620,7 +640,7 @@ main.view.product-version-editor .editor-quick-color-btn {
     width: 1.55rem;
     height: 1.55rem;
     border-radius: var(--radius-pill);
-    border: 2px solid rgba(15, 23, 42, 0.22);
+    border: 2px solid var(--border-control-hover);
     padding: 0;
     cursor: pointer;
     flex: 0 0 auto;
@@ -665,9 +685,9 @@ main.view.product-version-editor .editor-touch-drag-ghost {
     gap: var(--space-sm);
     padding: var(--space-sm) var(--space-sm);
     border-radius: var(--radius-md);
-    background: rgba(255, 255, 255, 0.96);
+    background: var(--surface-glass);
     border: 2px solid var(--accent-focus);
-    box-shadow: 0 0.5rem 1.25rem rgba(0, 0, 0, 0.25);
+    box-shadow: var(--shadow-lg);
 }
 
 main.view.product-version-editor .editor-touch-drag-ghost img {
@@ -729,7 +749,7 @@ main.view.product-version-editor .editor-part-tile.selected {
 main.view.product-version-editor .editor-part-tile.placement-active {
     background: var(--accent-info-border);
     border-color: var(--accent-focus);
-    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.25);
+    box-shadow: 0 0 0 2px var(--accent-focus-ring);
 }
 
 main.view.product-version-editor .editor-part-tile img {
@@ -772,7 +792,7 @@ main.view.product-version-editor .editor-part-place-badge {
     height: 1.25rem;
     border-radius: 50%;
     background: var(--accent-focus);
-    color: var(--ink-inverse);
+    color: var(--ink-on-accent);
 }
 
 main.view.product-version-editor .editor-part-place-badge svg.editor-icon {
@@ -929,8 +949,10 @@ main.view.product-version-editor .history-version-chevron {
 main.view.product-version-editor .history-version-badge {
     flex: 0 0 auto;
     padding: 0 calc(var(--space-sm) - 2px);
+    border: 1px solid var(--surface-tint-active);
     border-radius: var(--radius-pill);
-    color: var(--ink-inverse);
+    color: var(--ink-on-accent);
+    text-shadow: 0 1px 1px var(--backdrop-scrim);
     font-size: var(--font-size-xs);
     font-weight: 700;
     line-height: 1.45;
@@ -1154,7 +1176,7 @@ main.view.product-version-editor ul.OperationList li.editor-op-item .history-op-
 
 main.view.product-version-editor ul.OperationList li.editor-op-item .history-op-status.is-current {
     background: var(--accent-focus);
-    color: var(--ink-inverse);
+    color: var(--ink-on-accent);
 }
 
 main.view.product-version-editor ul.OperationList li.editor-op-item .history-op-status.is-undone {
@@ -1227,7 +1249,7 @@ main.view.product-version-editor ul.OperationList li.editor-op-item .editor-op-s
 main.view.product-version-editor ul.OperationList li.editor-op-item .editor-op-sim-badge.level-green {
     border-color: var(--accent-primary);
     background: var(--accent-primary-tint);
-    color: var(--accent-primary-hover);
+    color: var(--accent-primary-ink);
 }
 
 main.view.product-version-editor ul.OperationList li.editor-op-item .editor-op-sim-badge.level-yellow {
@@ -1243,7 +1265,7 @@ main.view.product-version-editor ul.OperationList li.editor-op-item .editor-op-s
 }
 
 main.view.product-version-editor ul.OperationList li.editor-op-item .editor-op-sim-badge:hover {
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+    box-shadow: var(--shadow-sm);
 }
 
 main.view.product-version-editor ul.OperationList li.editor-op-item .editor-op-sim-badge:focus-visible {
@@ -1629,7 +1651,7 @@ main.view.product-version-editor .uvr-delta-badge {
 main.view.product-version-editor .uvr-delta-badge.tone-add {
     background: var(--accent-primary-tint);
     border-color: var(--accent-primary);
-    color: var(--accent-primary-hover);
+    color: var(--accent-primary-ink);
 }
 
 main.view.product-version-editor .uvr-delta-badge.tone-remove {
@@ -1809,7 +1831,7 @@ main.view.product-version-editor .uvr-validation-banner {
 main.view.product-version-editor .uvr-validation-banner.valid {
     background: var(--accent-primary-tint);
     border-color: var(--accent-primary);
-    color: var(--accent-primary-hover);
+    color: var(--accent-primary-ink);
 }
 
 main.view.product-version-editor .uvr-validation-banner.invalid {
@@ -2117,7 +2139,7 @@ main.view.product-version-editor .uvr-inline-validation svg.editor-icon {
 
 main.view.product-version-editor .uvr-inline-validation.valid {
     background: var(--accent-primary-tint);
-    color: var(--accent-primary-hover);
+    color: var(--accent-primary-ink);
 }
 
 main.view.product-version-editor .uvr-inline-validation.invalid {
@@ -2232,12 +2254,12 @@ main.view.product-version-editor .uvr-global-info span {
 main.view.product-version-editor .fem-panel .button.fill.blue {
     background-color: var(--accent-focus);
     background-image: none;
-    border-color: var(--accent-info-ink);
-    color: var(--surface-card);
+    border-color: var(--accent-focus-hover);
+    color: var(--ink-on-accent);
 }
 
 main.view.product-version-editor .fem-panel .button.fill.blue:hover:not(:disabled) {
-    background-color: var(--accent-info-ink);
+    background-color: var(--accent-focus-hover);
     background-image: none;
 }
 
@@ -2257,7 +2279,7 @@ main.view.product-version-editor .fem-panel .button.fill.green {
     background-color: var(--accent-primary);
     background-image: none;
     border-color: var(--accent-primary-hover);
-    color: var(--surface-card);
+    color: var(--ink-on-accent);
 }
 
 main.view.product-version-editor .fem-panel .button.fill.green:hover:not(:disabled) {
@@ -2269,11 +2291,35 @@ main.view.product-version-editor .fem-panel .button.fill.red {
     background-color: var(--accent-danger);
     background-image: none;
     border-color: var(--accent-danger-hover);
-    color: var(--surface-card);
+    color: var(--ink-on-accent);
 }
 
 main.view.product-version-editor .fem-panel .button.fill.red:hover:not(:disabled) {
     background-color: var(--accent-danger-hover);
+    background-image: none;
+}
+
+main.view.product-version-editor .fem-panel .button.stroke.purple {
+    background-color: var(--accent-purple-bg);
+    background-image: none;
+    border-color: var(--accent-purple-border-strong);
+    color: var(--accent-purple-ink);
+}
+
+main.view.product-version-editor .fem-panel .button.stroke.purple:hover:not(:disabled) {
+    background-color: var(--accent-purple-border);
+    background-image: none;
+}
+
+main.view.product-version-editor .fem-panel .button.fill.purple {
+    background-color: var(--accent-indigo);
+    background-image: none;
+    border-color: var(--accent-indigo-hover);
+    color: var(--ink-on-accent);
+}
+
+main.view.product-version-editor .fem-panel .button.fill.purple:hover:not(:disabled) {
+    background-color: var(--accent-indigo-hover);
     background-image: none;
 }
 
@@ -2288,7 +2334,7 @@ main.view.product-version-editor .fem-panel .button.fill.gray {
     background-color: var(--ink-secondary);
     background-image: none;
     border-color: var(--ink-label);
-    color: var(--surface-card);
+    color: var(--ink-inverse);
 }
 
 main.view.product-version-editor .fem-panel {
@@ -2479,7 +2525,7 @@ main.view.product-version-editor .fem-gravity-segment.active {
     border-color: var(--accent-focus);
     color: var(--accent-info-ink);
     font-weight: 600;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    box-shadow: var(--shadow-sm);
 }
 
 main.view.product-version-editor .fem-gravity-segment:focus-visible {
@@ -2582,7 +2628,7 @@ main.view.product-version-editor .fem-choice-card.active .fem-weight-pill {
 main.view.product-version-editor .fem-link-btn {
     border: 0;
     background: transparent;
-    color: var(--accent-focus);
+    color: var(--accent-info-ink);
     font-size: var(--font-size-xs);
     font-weight: 600;
     cursor: pointer;
@@ -2718,7 +2764,7 @@ main.view.product-version-editor .fem-stop-btn {
     font-size: var(--font-size-md);
     font-weight: 700;
     cursor: pointer;
-    box-shadow: 0 3px 8px rgba(15, 23, 42, 0.12);
+    box-shadow: var(--shadow-sm);
 }
 
 main.view.product-version-editor .fem-run-btn svg.editor-icon,
@@ -2818,7 +2864,8 @@ main.view.product-version-editor .fem-ampel {
     gap: var(--space-sm);
     padding: var(--space-sm);
     border-radius: var(--radius-md);
-    background: var(--ink-strong);
+    background: var(--code-bg);
+    border: 1px solid var(--border-control);
     flex: 0 0 auto;
 }
 
@@ -3185,7 +3232,7 @@ main.view.product-version-editor .fem-save-chip {
     border-radius: var(--radius-pill);
     background: var(--accent-primary-tint);
     border: 1px solid var(--accent-primary);
-    color: var(--accent-primary-hover);
+    color: var(--accent-primary-ink);
     font-size: var(--font-size-xs);
     font-weight: 700;
 }
@@ -3346,7 +3393,7 @@ main.view.product-version-editor .fem-history-badge.is-version {
 main.view.product-version-editor .fem-history-badge.is-current {
     background: var(--accent-primary-tint);
     border-color: var(--accent-primary);
-    color: var(--accent-primary-hover);
+    color: var(--accent-primary-ink);
 }
 
 main.view.product-version-editor .fem-history-card-headline {
@@ -3530,7 +3577,7 @@ main.view.product-version-editor .fem-detail-preset-pill {
 main.view.product-version-editor .fem-detail-status-pill.is-current {
     background: var(--accent-primary-tint);
     border-color: var(--accent-primary);
-    color: var(--accent-primary-hover);
+    color: var(--accent-primary-ink);
 }
 
 main.view.product-version-editor .fem-detail-status-pill.is-stale {

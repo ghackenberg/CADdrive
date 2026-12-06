@@ -53,12 +53,12 @@ export const ColorSwatchPopover: React.FC<ColorSwatchPopoverProps> = ({
 
     const activeColor = React.useMemo(() => {
         if (!selectedMaterial) {
-            return '#9ca3af'
+            return 'var(--border-control-hover, #9ca3af)'
         }
         try {
             return getMaterialColor(selectedMaterial)
         } catch {
-            return '#9ca3af'
+            return 'var(--border-control-hover, #9ca3af)'
         }
     }, [selectedMaterial])
 
@@ -134,8 +134,8 @@ export const ColorSwatchPopover: React.FC<ColorSwatchPopoverProps> = ({
                                     const code = mat.userData?.code
                                     const matName = mat.name ? mat.name.trim() : String(code)
                                     const isSelected = Boolean(selectedMaterial && code === selectedMaterial.userData?.code)
-                                    let backgroundColor = '#cccccc'
-                                    let borderColor = '#888888'
+                                    let backgroundColor = 'var(--surface-hover, #cccccc)'
+                                    let borderColor = 'var(--border-control-hover, #888888)'
                                     try {
                                         backgroundColor = getMaterialColor(mat)
                                         if (mat.userData?.edgeMaterial) {

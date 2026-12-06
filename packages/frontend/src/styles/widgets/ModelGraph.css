@@ -278,26 +278,22 @@ div.widget.model_graph .model-graph-variant-selector.is-checkbox > svg.editor-ic
     height: 0.8rem;
 }
 
-div.widget.model_graph .model-graph-toggle-btn,
-div.widget.model_graph .model-graph-toggle-spacer {
+div.widget.model_graph .model-graph-toggle-btn {
+    appearance: none;
+    -webkit-appearance: none;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     width: var(--model-graph-toggle-size);
     height: var(--model-graph-toggle-size);
-    box-sizing: border-box;
-    flex: 0 0 auto;
-}
-
-div.widget.model_graph .model-graph-toggle-btn {
-    appearance: none;
-    -webkit-appearance: none;
     padding: 0;
     margin: 0;
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
     background: transparent;
     color: var(--ink-muted);
+    box-sizing: border-box;
+    flex: 0 0 auto;
     cursor: pointer;
 }
 

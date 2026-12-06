@@ -1062,7 +1062,6 @@ export const ConstraintRow: React.FC<{
         <div className='model-graph-node'>
             <div className='model-graph-row-wrap'>
                 <div className={rowClasses}>
-                    <span className='model-graph-toggle-spacer' aria-hidden='true'/>
                     <button
                         type='button'
                         className='model-graph-node-btn'
@@ -1484,7 +1483,7 @@ const NodeItem: React.FC<{
                     onDragLeave={dropTargetInfo.isDropContainer ? handleRowDragLeave : undefined}
                     onDrop={dropTargetInfo.isDropContainer ? handleRowDrop : undefined}
                 >
-                    {hasChildren ? (
+                    {hasChildren && (
                         <button
                             type='button'
                             className='model-graph-toggle-btn'
@@ -1498,8 +1497,6 @@ const NodeItem: React.FC<{
                         >
                             {isCollapsed ? <ChevronRightIcon/> : <ChevronDownIcon/>}
                         </button>
-                    ) : (
-                        isGroup ? <span className='model-graph-toggle-spacer' aria-hidden='true'/> : null
                     )}
 
                     {showVariantSelector && (

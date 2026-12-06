@@ -2444,3 +2444,141 @@ test('C6: ModelGraphInsertDialog duplicate rule name check blocks collisions in 
     assert.ok(editCollisionHtml.includes('aria-invalid="true"'))
     assert.match(editCollisionHtml, /<button type="submit"[^>]*disabled=""[^>]*>/)
 })
+
+test('C7: ModelGraph aligns childless Excludes, Requires, Rule, Named Variant, and Feature/Group leaf rows without toggle spacers', async () => {
+    const loader = createMockLDrawLoader()
+    const base = createExtendedDroneDoc()
+    const withComplex = upsertUvrGlobalConstraint(
+        base,
+        'Complex Mix',
+        '(ft_c_frame_small | ft_c_cover_small) & !ft_c_prop_large'
+    )
+    const docWithLeaves: CustomLDrawDocument = {
+        ...withComplex,
+        parts: [
+            ...withComplex.parts,
+            {
+                id: 'empty-brick-group',
+                name: 'pt_empty_tray.ldr',
+                submodel: 'pt_empty_tray.ldr',
+                color: '16',
+                position: { x: 0, y: 0, z: 0 },
+                orientation: [...IDENTITY_ORIENTATION_16]
+            },
+            {
+                id: 'loose-leaf-brick',
+                name: '3001.dat',
+                color: '4',
+                position: { x: 10, y: 0, z: 10 },
+                orientation: [...IDENTITY_ORIENTATION_16]
+            }
+        ],
+        submodels: [
+            ...withComplex.submodels,
+            {
+                name: 'pt_empty_tray.ldr',
+                parts: []
+            }
+        ]
+    }
+
+    const scene = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(docWithLeaves))
+    const noop = (): void => undefined
+
+    const html = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraph, {
+            model: scene,
+            onRemoveConstraint: noop,
+            onFocusFeature: noop
+        })
+    )
+    assert.equal(html.includes('model-graph-toggle-spacer'), false)
+
+    await withLocalMockDom(({ root }) => {
+        const findRowFirstChildClasses = (
+            variantSelectionEnabled: boolean
+        ): Map<string, { rowClasses: string[]; firstChildClasses: string[]; secondChildClasses: string[] }> => {
+            ReactDOM.render(
+                React.createElement(ModelGraph, {
+                    model: scene,
+                    uvrVariantSelectionEnabled: variantSelectionEnabled,
+                    selectedFeatureIds: ['ft_c_frame_small'],
+                    onToggleFeatureSelection: variantSelectionEnabled ? noop : undefined,
+                    onRemoveConstraint: noop,
+                    onFocusFeature: noop
+                }),
+                root as unknown as Element
+            )
+            const map = new Map<string, { rowClasses: string[]; firstChildClasses: string[]; secondChildClasses: string[] }>()
+            for (const div of root.querySelectorAll('div')) {
+                const rowClasses = div.className.split(/\s+/).filter(Boolean)
+                if (!rowClasses.includes('model-graph-row')) {
+                    continue
+                }
+                const nodeBtn = div.children.find(ch => ch.className.split(/\s+/).includes('model-graph-node-btn'))
+                if (!nodeBtn) {
+                    continue
+                }
+                const label = nodeBtn.textContent.trim()
+                map.set(label, {
+                    rowClasses,
+                    firstChildClasses: (div.children[0]?.className || '').split(/\s+/).filter(Boolean),
+                    secondChildClasses: (div.children[1]?.className || '').split(/\s+/).filter(Boolean)
+                })
+            }
+            return map
+        }
+
+        const defaultRows = findRowFirstChildClasses(false)
+        assert.equal(
+            root.querySelectorAll('span').some(el => el.className.split(/\s+/).includes('model-graph-toggle-spacer')),
+            false
+        )
+
+        const expectedLeafLabels = [
+            'Ultralight',
+            'Frame Large requires Prop Large',
+            'Frame Small excludes Prop Large',
+            'Complex Mix',
+            'Requires Cover Small',
+            'Excludes Batt Large',
+            'Excludes Prop Large',
+            'Led Kit',
+            'Empty Tray',
+            '2×4 Brick'
+        ]
+        for (const label of expectedLeafLabels) {
+            const info = defaultRows.get(label)
+            assert.ok(info, `Missing leaf row "${label}"`)
+            assert.equal(info.firstChildClasses.includes('model-graph-toggle-btn'), false, `"${label}" should not have toggle button`)
+            assert.equal(info.firstChildClasses.includes('model-graph-toggle-spacer'), false, `"${label}" should not have toggle spacer`)
+            assert.ok(info.firstChildClasses.includes('model-graph-node-btn'), `"${label}" should start directly with node button`)
+        }
+
+        for (const groupLabel of ['Model', 'Flight Controller', 'Fc Board', 'Frame Small', 'Sensors', 'Gps Module']) {
+            const info = defaultRows.get(groupLabel)
+            assert.ok(info, `Missing group row "${groupLabel}"`)
+            assert.ok(info.firstChildClasses.includes('model-graph-toggle-btn'), `"${groupLabel}" should start with toggle button`)
+        }
+
+        // With variant selectors enabled: childless optional feature leaf starts directly with selector (no toggle spacer)
+        const variantRows = findRowFirstChildClasses(true)
+        const ledRow = variantRows.get('Led Kit')
+        assert.ok(ledRow)
+        assert.equal(ledRow.firstChildClasses.includes('model-graph-toggle-spacer'), false)
+        assert.ok(ledRow.firstChildClasses.includes('model-graph-variant-selector'))
+
+        const gpsRow = variantRows.get('Gps Module')
+        assert.ok(gpsRow)
+        assert.ok(gpsRow.firstChildClasses.includes('model-graph-toggle-btn'))
+        assert.ok(gpsRow.secondChildClasses.includes('model-graph-variant-selector'))
+
+        const namedVariantRow = variantRows.get('Ultralight')
+        assert.ok(namedVariantRow)
+        assert.ok(namedVariantRow.firstChildClasses.includes('model-graph-node-btn'))
+
+        const localExcludesRow = variantRows.get('Excludes Batt Large')
+        assert.ok(localExcludesRow)
+        assert.ok(localExcludesRow.firstChildClasses.includes('model-graph-node-btn'))
+    })
+})

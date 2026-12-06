@@ -755,6 +755,7 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.ok(modelGraphCss.includes('.type-requires'))
     assert.ok(modelGraphCss.includes('.type-excludes'))
     assert.ok(modelGraphCss.includes('.model-graph-constraint-row'))
+    assert.equal(modelGraphCss.includes('.model-graph-toggle-spacer'), false)
     assert.ok(modelGraphCss.includes('.model-graph-row.is-violated'))
     assert.ok(modelGraphCss.includes('.model-graph-constraint-edit-btn'))
     assert.ok(modelGraphCss.includes('.model-graph-constraint-remove-btn'))

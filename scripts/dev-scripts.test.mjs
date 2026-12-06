@@ -1,8 +1,10 @@
 /* eslint-env node */
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import net from 'node:net'
-import { resolve } from 'node:path'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
@@ -21,12 +23,18 @@ import {
     parsePortUtilsArgs
 } from './port-utils.mjs'
 import {
+    EMULATOR_TMP_DIR,
     buildFirebaseEmulatorArgs,
+    buildIsolatedTempEnv,
     exportEmulatorSnapshot,
     inspectEmulatorSeedState,
     parseStartEmulatorsArgs,
     resolveFirebaseCli
 } from './start-emulators.mjs'
+import {
+    buildRulesEmulatorConfig,
+    buildRulesEmulatorEnv
+} from '../packages/functions/test/run-tests.mjs'
 
 const __filename = fileURLToPath(import.meta.url)
 const ROOT_DIR = resolve(__filename, '..', '..')
@@ -588,4 +596,71 @@ test('exportEmulatorSnapshot posts directly to Emulator Hub without Origin heade
             }),
         /without metadata file/
     )
+})
+
+test('buildIsolatedTempEnv and buildRulesEmulatorEnv isolate TEMP, TMP, and TMPDIR cleanly', () => {
+    const baseEnv = {
+        PATH: 'C:\\Windows\\System32',
+        Temp: 'C:\\Users\\test\\AppData\\Local\\Temp',
+        TMP: 'C:\\Users\\test\\AppData\\Local\\Temp',
+        tmpdir: '/tmp',
+        UNUSED: undefined
+    }
+
+    const devEnv = buildIsolatedTempEnv(EMULATOR_TMP_DIR, baseEnv)
+    assert.equal(EMULATOR_TMP_DIR, resolve(ROOT_DIR, '.firebase', 'emulator-tmp'))
+    assert.equal(devEnv.TEMP, EMULATOR_TMP_DIR)
+    assert.equal(devEnv.TMP, EMULATOR_TMP_DIR)
+    assert.equal(devEnv.TMPDIR, EMULATOR_TMP_DIR)
+    assert.equal(devEnv.Temp, undefined)
+    assert.equal(devEnv.tmpdir, undefined)
+    assert.equal('UNUSED' in devEnv, false)
+    assert.equal(devEnv.PATH, 'C:\\Windows\\System32')
+
+    const rulesTmpDir = 'C:\\isolated\\rules-tmp-123'
+    const rulesEnv = buildRulesEmulatorEnv(rulesTmpDir, baseEnv)
+    assert.equal(rulesEnv.TEMP, rulesTmpDir)
+    assert.equal(rulesEnv.TMP, rulesTmpDir)
+    assert.equal(rulesEnv.TMPDIR, rulesTmpDir)
+    assert.equal(rulesEnv.CADDRIVE_ISOLATED_RULES_EMULATORS, '1')
+    assert.equal(rulesEnv.Temp, undefined)
+    assert.equal(rulesEnv.tmpdir, undefined)
+
+    const cfg = buildRulesEmulatorConfig({
+        repoRoot: WIN_ROOT,
+        firestorePort: 18080,
+        websocketPort: 19150,
+        storagePort: 19199,
+        hubPort: 14400,
+        loggingPort: 14500
+    })
+    assert.equal(cfg.firestore.rules, resolve(WIN_ROOT, 'firestore.rules'))
+    assert.equal(cfg.storage.rules, resolve(WIN_ROOT, 'storage.rules'))
+    assert.equal(cfg.emulators.firestore.port, 18080)
+    assert.equal(cfg.emulators.firestore.websocketPort, 19150)
+    assert.equal(cfg.emulators.storage.port, 19199)
+    assert.equal(cfg.emulators.hub.port, 14400)
+    assert.equal(cfg.emulators.logging.port, 14500)
+    assert.equal(cfg.emulators.ui.enabled, false)
+    assert.equal(cfg.emulators.singleProjectMode, true)
+
+    assert.throws(() => buildIsolatedTempEnv('', baseEnv), /tempDir is required/)
+})
+
+test('child Node process resolves os.tmpdir() inside isolated rules temp directory', () => {
+    const isolatedDir = mkdtempSync(join(tmpdir(), 'caddrive-test-isolated-tmpdir-'))
+    try {
+        const res = spawnSync(
+            process.execPath,
+            ['-e', 'process.stdout.write(require("node:os").tmpdir())'],
+            {
+                env: buildRulesEmulatorEnv(isolatedDir),
+                encoding: 'utf8'
+            }
+        )
+        assert.equal(res.status, 0, res.stderr)
+        assert.equal(resolve(res.stdout.trim()), resolve(isolatedDir))
+    } finally {
+        rmSync(isolatedDir, { recursive: true, force: true })
+    }
 })

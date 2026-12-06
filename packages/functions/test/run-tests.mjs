@@ -1,26 +1,65 @@
+/* eslint-env node */
 import { spawnSync } from 'node:child_process'
-import { rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { resolveFirebaseCli } from '../../../scripts/start-emulators.mjs'
+import { buildIsolatedTempEnv, resolveFirebaseCli } from '../../../scripts/start-emulators.mjs'
 
-const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const __filename = fileURLToPath(import.meta.url)
+const pkgDir = resolve(dirname(__filename), '..')
 const rootDir = resolve(pkgDir, '..', '..')
-const hasEmulators = Boolean(process.env.FIRESTORE_EMULATOR_HOST && process.env.FIREBASE_STORAGE_EMULATOR_HOST)
 
-if (hasEmulators) {
-    const res = spawnSync(
-        process.execPath,
-        ['--test', 'test/rules.test.mjs', 'test/smtp.test.mjs', 'test/otp-auth.test.mjs'],
-        {
-            cwd: pkgDir,
-            stdio: 'inherit'
+export function buildRulesEmulatorConfig({
+    repoRoot = rootDir,
+    firestorePort,
+    websocketPort,
+    storagePort,
+    hubPort,
+    loggingPort
+}) {
+    return {
+        firestore: {
+            database: '(default)',
+            location: 'europe-west3',
+            rules: resolve(repoRoot, 'firestore.rules'),
+            indexes: resolve(repoRoot, 'firestore.indexes.json')
+        },
+        storage: {
+            rules: resolve(repoRoot, 'storage.rules')
+        },
+        emulators: {
+            firestore: {
+                host: '127.0.0.1',
+                port: firestorePort,
+                websocketPort
+            },
+            storage: {
+                host: '127.0.0.1',
+                port: storagePort
+            },
+            ui: {
+                enabled: false
+            },
+            hub: {
+                host: '127.0.0.1',
+                port: hubPort
+            },
+            logging: {
+                host: '127.0.0.1',
+                port: loggingPort
+            },
+            singleProjectMode: true
         }
-    )
-    process.exit(res.status ?? 1)
+    }
+}
+
+export function buildRulesEmulatorEnv(isolatedTmpDir, baseEnv = process.env) {
+    return buildIsolatedTempEnv(isolatedTmpDir, baseEnv, {
+        CADDRIVE_ISOLATED_RULES_EMULATORS: '1'
+    })
 }
 
 async function allocateEphemeralPorts(count) {
@@ -55,73 +94,76 @@ async function allocateEphemeralPorts(count) {
     }
 }
 
-const [firestorePort, websocketPort, storagePort, hubPort, loggingPort] = await allocateEphemeralPorts(5)
-const tempConfigPath = join(tmpdir(), `caddrive-rules-emulators-${process.pid}-${Date.now()}.json`)
-const tempConfig = {
-    firestore: {
-        database: '(default)',
-        location: 'europe-west3',
-        rules: resolve(rootDir, 'firestore.rules'),
-        indexes: resolve(rootDir, 'firestore.indexes.json')
-    },
-    storage: {
-        rules: resolve(rootDir, 'storage.rules')
-    },
-    emulators: {
-        firestore: {
-            host: '127.0.0.1',
-            port: firestorePort,
-            websocketPort
-        },
-        storage: {
-            host: '127.0.0.1',
-            port: storagePort
-        },
-        ui: {
-            enabled: false
-        },
-        hub: {
-            host: '127.0.0.1',
-            port: hubPort
-        },
-        logging: {
-            host: '127.0.0.1',
-            port: loggingPort
-        },
-        singleProjectMode: true
+export async function main() {
+    const hasEmulators = Boolean(process.env.FIRESTORE_EMULATOR_HOST && process.env.FIREBASE_STORAGE_EMULATOR_HOST)
+
+    if (hasEmulators) {
+        const res = spawnSync(
+            process.execPath,
+            ['--test', 'test/rules.test.mjs', 'test/smtp.test.mjs', 'test/otp-auth.test.mjs'],
+            {
+                cwd: pkgDir,
+                stdio: 'inherit'
+            }
+        )
+        return res.status ?? 1
     }
-}
 
-writeFileSync(tempConfigPath, JSON.stringify(tempConfig, null, 2), 'utf8')
-
-const innerCmd = 'node --test packages/functions/test/rules.test.mjs packages/functions/test/smtp.test.mjs packages/functions/test/otp-auth.test.mjs'
-const firebaseCli = resolveFirebaseCli({ rootDir })
-let res
-try {
-    const fbArgs = [
-        ...firebaseCli.argsPrefix,
-        '--project',
-        'caddrive-dev',
-        '--config',
-        tempConfigPath,
-        'emulators:exec',
-        '--only',
-        'firestore,storage',
-        firebaseCli.shell ? `"${innerCmd}"` : innerCmd
-    ]
-    res = spawnSync(firebaseCli.command, fbArgs, {
-        cwd: rootDir,
-        stdio: 'inherit',
-        shell: firebaseCli.shell,
-        env: {
-            ...process.env,
-            CADDRIVE_ISOLATED_RULES_EMULATORS: '1'
-        }
+    const [firestorePort, websocketPort, storagePort, hubPort, loggingPort] = await allocateEphemeralPorts(5)
+    const isolatedTmpDir = mkdtempSync(join(tmpdir(), `caddrive-rules-tmp-${process.pid}-`))
+    const tempConfigPath = join(isolatedTmpDir, `caddrive-rules-emulators-${process.pid}-${Date.now()}.json`)
+    const tempConfig = buildRulesEmulatorConfig({
+        repoRoot: rootDir,
+        firestorePort,
+        websocketPort,
+        storagePort,
+        hubPort,
+        loggingPort
     })
-    if (res.error) {
-        throw res.error
+
+    writeFileSync(tempConfigPath, JSON.stringify(tempConfig, null, 2), 'utf8')
+
+    const innerCmd = 'node --test packages/functions/test/rules.test.mjs packages/functions/test/smtp.test.mjs packages/functions/test/otp-auth.test.mjs'
+    const firebaseCli = resolveFirebaseCli({ rootDir })
+    let res
+    try {
+        const fbArgs = [
+            ...firebaseCli.argsPrefix,
+            '--project',
+            'caddrive-dev',
+            '--config',
+            tempConfigPath,
+            'emulators:exec',
+            '--only',
+            'firestore,storage',
+            firebaseCli.shell ? `"${innerCmd}"` : innerCmd
+        ]
+        res = spawnSync(firebaseCli.command, fbArgs, {
+            cwd: rootDir,
+            stdio: 'inherit',
+            shell: firebaseCli.shell,
+            env: buildRulesEmulatorEnv(isolatedTmpDir)
+        })
+        if (res.error) {
+            throw res.error
+        }
+    } finally {
+        try {
+            rmSync(isolatedTmpDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
+        } catch {
+            // ignore best-effort cleanup of isolated temp directory
+        }
     }
-} finally {
-    rmSync(tempConfigPath, { force: true })
+    return res?.status ?? 1
 }
-process.exit(res?.status ?? 1)
+
+if (process.argv[1] && resolve(process.argv[1]) === __filename) {
+    main()
+        .then(code => {
+            process.exit(code)
+        })
+        .catch(err => {
+            console.error(err)
+            process.exit(1)
+        })
+}

@@ -18,6 +18,7 @@ const ROOT_DIR = resolve(__filename, '..', '..')
 const EMULATOR_DATA_REL = './.firebase/emulator-data'
 const EMULATOR_DATA_DIR = resolve(ROOT_DIR, '.firebase', 'emulator-data')
 const EMULATOR_EXPORT_STAGING_DIR = resolve(ROOT_DIR, '.firebase', 'emulator-data-staging')
+export const EMULATOR_TMP_DIR = resolve(ROOT_DIR, '.firebase', 'emulator-tmp')
 const PROJECT_ID = 'caddrive-dev'
 const STORAGE_BUCKET = 'caddrive-dev.firebasestorage.app'
 const USE_SHELL = process.platform === 'win32'
@@ -103,6 +104,26 @@ export function buildFirebaseEmulatorArgs(opts, hasExportSnapshot) {
     }
     fbArgs.push(`--export-on-exit=${EMULATOR_DATA_REL}`, ...opts.extraArgs)
     return fbArgs
+}
+
+export function buildIsolatedTempEnv(tempDir, baseEnv = process.env, extraEnv = {}) {
+    if (!tempDir) {
+        throw new Error('tempDir is required for isolated emulator temp environment')
+    }
+    const cleanEnv = {}
+    for (const [key, value] of Object.entries(baseEnv || {})) {
+        if (/^(?:TEMP|TMP|TMPDIR)$/i.test(key) || value === undefined) {
+            continue
+        }
+        cleanEnv[key] = value
+    }
+    return {
+        ...cleanEnv,
+        TEMP: tempDir,
+        TMP: tempDir,
+        TMPDIR: tempDir,
+        ...extraEnv
+    }
 }
 
 function runSyncCommand(cmd, args, label, { shell = false } = {}) {
@@ -393,6 +414,8 @@ export async function main(argv = process.argv.slice(2)) {
 
     ensureFunctionsBuilt()
     mkdirSync(resolve(ROOT_DIR, '.firebase'), { recursive: true })
+    rmSync(EMULATOR_TMP_DIR, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
+    mkdirSync(EMULATOR_TMP_DIR, { recursive: true })
 
     const hasExportSnapshot = existsSync(join(EMULATOR_DATA_DIR, 'firebase-export-metadata.json'))
     const fbArgs = buildFirebaseEmulatorArgs(opts, hasExportSnapshot)
@@ -402,7 +425,8 @@ export async function main(argv = process.argv.slice(2)) {
     const child = spawn(firebaseCli.command, [...firebaseCli.argsPrefix, ...fbArgs], {
         cwd: ROOT_DIR,
         stdio: ['ignore', 'pipe', 'pipe'],
-        shell: firebaseCli.shell
+        shell: firebaseCli.shell,
+        env: buildIsolatedTempEnv(EMULATOR_TMP_DIR)
     })
 
     const childState = { exited: false, code: null, bannerReady: false }
@@ -504,6 +528,11 @@ export async function main(argv = process.argv.slice(2)) {
             await shutdownPromise
         }
         await cleanupCaddrivePortOwners(EMULATOR_PORTS, { prefix: '[emulators]' })
+        try {
+            rmSync(EMULATOR_TMP_DIR, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 })
+        } catch {
+            // ignore best-effort cleanup of isolated emulator temp directory
+        }
     }
 
     process.exit(exitCode)

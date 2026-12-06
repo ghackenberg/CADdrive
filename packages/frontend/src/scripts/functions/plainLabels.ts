@@ -1,6 +1,12 @@
 import { VersionRead } from 'productboard-common'
 import { lookupPartCatalog } from 'productboard-fem'
-import { UvrConstraintViolation, UvrFeatureNode, UvrFeaturePresence, UvrGroupLogic } from 'productboard-ldraw'
+import {
+    parseUvrSubmodelName,
+    UvrConstraintViolation,
+    UvrFeatureNode,
+    UvrFeaturePresence,
+    UvrGroupLogic
+} from 'productboard-ldraw'
 
 export interface PlainPartMeta {
     label: string
@@ -106,39 +112,64 @@ export function getPlainPartSearchText(partName?: string): string {
     return `${normalized} ${plain} ${plain.replace(/×/g, 'x')} ${meta?.keywords ?? ''}`
 }
 
+function toTitleCaseLabel(raw: string): string {
+    const clean = raw
+        .replace(/^_+|_+$/g, '')
+        .replace(/[_-]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+    if (!clean) {
+        return ''
+    }
+    return clean.replace(/\b[a-z]/g, ch => ch.toUpperCase())
+}
+
+function stripTrailingParenGroup(raw: string): string {
+    return raw.replace(/\s*\([^)]*\)\s*$/, '').trim()
+}
+
 export function humanizeUvrIdentifier(raw?: string): string {
     if (!raw) {
         return ''
     }
-    let clean = raw.trim()
-    clean = clean.replace(/\.ldr$/i, '').replace(/\.dat$/i, '')
-    clean = clean.replace(/^(ct|ft_cst|ft|pt)_+/i, '')
-    clean = clean.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim()
-    if (!clean) {
-        return raw.trim()
+    const trimmed = raw.trim()
+    if (!trimmed) {
+        return ''
     }
-    return clean.replace(/\b[a-z]/g, ch => ch.toUpperCase())
+    const parsed = parseUvrSubmodelName(trimmed)
+    if (parsed.tier === 'configuration' || parsed.tier === 'constraint') {
+        const cleanName = stripTrailingParenGroup(parsed.name)
+        return toTitleCaseLabel(cleanName) || trimmed
+    }
+    if (parsed.tier === 'feature' || parsed.tier === 'part') {
+        const cleanLabel = parsed.label.trim()
+        return cleanLabel || trimmed
+    }
+    const clean = trimmed
+        .replace(/\.(?:ldr|mpd|dat)$/i, '')
+        .replace(/^(ct|ft_cst|ft|pt)_+/i, '')
+    return toTitleCaseLabel(clean) || trimmed
 }
 
 export function formatModelGraphNodeName(rawName?: string): string {
     if (!rawName) {
         return ''
     }
-    const strippedTags = rawName
+    const trimmed = rawName.trim()
+    if (!trimmed) {
+        return ''
+    }
+    const strippedTags = trimmed
         .replace(/\s*\((?:EXCL|REQ):[^)]*\)/gi, '')
         .trim()
-    const baseTarget = strippedTags || rawName.trim()
+    const baseTarget = strippedTags || trimmed
     const normalized = baseTarget.toLowerCase()
     const fileBase = normalized.split('/').pop() || normalized
     const withDat = fileBase.endsWith('.dat') ? fileBase : `${fileBase}.dat`
     if (CURATED_PART_META[fileBase] || CURATED_PART_META[withDat] || lookupPartCatalog(baseTarget)) {
         return getPlainPartLabel(baseTarget)
     }
-    const cleanedTokens = baseTarget
-        .replace(/\.ldr$/i, '')
-        .replace(/\.dat$/i, '')
-        .replace(/\b(?:ct|ft_cst|ft|pt)_+/gi, '')
-    return humanizeUvrIdentifier(cleanedTokens) || baseTarget
+    return humanizeUvrIdentifier(trimmed) || baseTarget
 }
 
 export function humanizeUvrPresence(

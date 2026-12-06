@@ -2,7 +2,14 @@ import * as React from 'react'
 
 import { Group, Object3D } from 'three'
 
-import { canonicalizeUvrId, parseUvrSubmodelName } from 'productboard-ldraw'
+import {
+    canonicalizeUvrId,
+    parseUvrSubmodelName,
+    UvrFeatureNature,
+    UvrFeaturePresence,
+    UvrGroupLogic,
+    UvrLocalConstraint
+} from 'productboard-ldraw'
 
 import { CADDRIVE_PART_MIME, formatPartMarkdown } from '../../functions/commentContent'
 import { comparePath } from '../../functions/path'
@@ -16,13 +23,16 @@ import {
     DesignConfigIcon,
     EditorIconProps,
     LineNodeIcon,
+    LockIcon,
     ObjectNodeIcon,
     PartGroupIcon,
     PartIcon,
     RuleConstraintIcon,
     SubmodelRefIcon,
     TreeIcon,
-    VariantsIcon
+    VariantOptionalIcon,
+    VariantOrIcon,
+    VariantXorIcon
 } from '../icons/EditorIcons'
 import { UVR_PART_MODULE_DRAG_MIME } from '../uvr/UvrFeatureTreeGraph'
 
@@ -35,6 +45,10 @@ export type ModelGraphNodeKind =
     | 'design'
     | 'rule'
     | 'choice'
+    | 'choice-xor'
+    | 'choice-or'
+    | 'choice-mandatory'
+    | 'choice-optional'
     | 'group'
     | 'submodel'
     | 'part'
@@ -51,6 +65,10 @@ const NODE_TYPE_META: Record<ModelGraphNodeKind, {
     design: { label: 'Design', Icon: DesignConfigIcon },
     rule: { label: 'Rule', Icon: RuleConstraintIcon },
     choice: { label: 'Choice', Icon: ChoiceNodeIcon },
+    'choice-xor': { label: 'Pick 1 Variant Group', Icon: VariantXorIcon },
+    'choice-or': { label: 'Pick 1+ Variant Group', Icon: VariantOrIcon },
+    'choice-mandatory': { label: 'Always Included', Icon: LockIcon },
+    'choice-optional': { label: 'Optional Variant', Icon: VariantOptionalIcon },
     group: { label: 'Brick Group', Icon: PartGroupIcon },
     submodel: { label: 'Submodel / Reference', Icon: SubmodelRefIcon },
     part: { label: 'Part', Icon: PartIcon },
@@ -94,6 +112,17 @@ export interface ModelGraphProps {
 }
 
 type NodeUvrTier = 'configuration' | 'constraint' | 'feature' | 'part' | 'other'
+
+interface NodeUvrTierInfo {
+    tier: NodeUvrTier | null
+    canonicalId: string
+    rawName: string
+    presence?: UvrFeaturePresence
+    nature?: UvrFeatureNature
+    groupLogic?: UvrGroupLogic
+    localConstraints?: UvrLocalConstraint[]
+    displayLabel?: string
+}
 
 export interface ModelGraphBrickDragState {
     partIds: string[]
@@ -153,11 +182,7 @@ function isDatBrickNode(object: Object3D, isRoot: boolean): boolean {
     return getRawNodeName(object).toLowerCase().endsWith('.dat')
 }
 
-function resolveUvrTierInfo(object: Object3D, isRoot: boolean): {
-    tier: NodeUvrTier | null
-    canonicalId: string
-    rawName: string
-} {
+function resolveUvrTierInfo(object: Object3D, isRoot: boolean): NodeUvrTierInfo {
     const rawName = getRawNodeName(object)
     if (isRoot || !rawName || !isGroupNode(object, false)) {
         return { tier: null, canonicalId: '', rawName }
@@ -166,11 +191,55 @@ function resolveUvrTierInfo(object: Object3D, isRoot: boolean): {
     if (parsed.tier === 'other') {
         return { tier: null, canonicalId: '', rawName }
     }
+    const canonicalId = canonicalizeUvrId(parsed.id || rawName)
+    if (parsed.tier === 'configuration' || parsed.tier === 'constraint') {
+        return {
+            tier: parsed.tier,
+            canonicalId,
+            rawName,
+            displayLabel: formatModelGraphNodeName(rawName)
+        }
+    }
+    if (parsed.tier === 'feature') {
+        return {
+            tier: parsed.tier,
+            canonicalId,
+            rawName,
+            presence: parsed.presence,
+            nature: parsed.nature,
+            groupLogic: parsed.groupLogic,
+            localConstraints: parsed.localConstraints,
+            displayLabel: parsed.label
+        }
+    }
     return {
         tier: parsed.tier,
-        canonicalId: canonicalizeUvrId(parsed.id || rawName),
-        rawName
+        canonicalId,
+        rawName,
+        displayLabel: parsed.label
     }
+}
+
+function buildFeatureTooltip(
+    tierInfo: NodeUvrTierInfo,
+    parentGroupLogic?: UvrGroupLogic
+): string | undefined {
+    if (tierInfo.tier !== 'feature') {
+        return undefined
+    }
+    const parts: string[] = []
+    if (parentGroupLogic === 'xor') {
+        parts.push('Pick 1 option')
+    } else if (parentGroupLogic === 'or') {
+        parts.push('Pick 1+ option')
+    }
+    for (const constraint of tierInfo.localConstraints || []) {
+        const targets = constraint.targets.map(target => humanizeUvrIdentifier(target) || target).join(', ')
+        if (targets) {
+            parts.push(`${constraint.type === 'REQ' ? 'Requires' : 'Excludes'}: ${targets}`)
+        }
+    }
+    return parts.length > 0 ? parts.join(' · ') : undefined
 }
 
 function isDesignRuleNode(object: Object3D, isRoot: boolean): boolean {
@@ -231,7 +300,7 @@ function analyzeModelTree(root: Group): TreeAnalysis {
         if (tierInfo.tier === 'part' && tierInfo.canonicalId && !targetByCanonId.has(tierInfo.canonicalId)) {
             targetByCanonId.set(tierInfo.canonicalId, {
                 id: tierInfo.canonicalId,
-                label: humanizeUvrIdentifier(tierInfo.canonicalId) || tierInfo.rawName,
+                label: tierInfo.displayLabel || formatModelGraphNodeName(tierInfo.rawName) || tierInfo.rawName,
                 submodelName: tierInfo.rawName
             })
         }
@@ -277,13 +346,25 @@ export function resolveModelGraphNodeKind(object: Object3D, isRoot: boolean): Mo
         return 'root'
     }
     if (isGroupNode(object, false)) {
-        const { tier } = resolveUvrTierInfo(object, false)
-        switch (tier) {
+        const tierInfo = resolveUvrTierInfo(object, false)
+        switch (tierInfo.tier) {
             case 'configuration':
                 return 'design'
             case 'constraint':
                 return 'rule'
             case 'feature':
+                if (tierInfo.groupLogic === 'xor') {
+                    return 'choice-xor'
+                }
+                if (tierInfo.groupLogic === 'or') {
+                    return 'choice-or'
+                }
+                if (tierInfo.presence === 'mandatory') {
+                    return 'choice-mandatory'
+                }
+                if (tierInfo.presence === 'optional') {
+                    return 'choice-optional'
+                }
                 return 'choice'
             case 'part':
                 return 'group'
@@ -420,8 +501,6 @@ interface SharedNodeProps {
     onSetDropTargetPath: React.Dispatch<React.SetStateAction<string | null>>
     focusedCanonicalId: string | null
     focusedAnchorRef: React.MutableRefObject<HTMLDivElement | null>
-    onRevealInVariants?: (targetId: string, tier?: 'feature' | 'part' | 'configuration') => void
-    onInspectUvrFeature?: (featureId: string) => void
 }
 
 const NodeItem: React.FC<{
@@ -511,11 +590,18 @@ const NodeItem: React.FC<{
         && (!shared.activeDragState || isDropEligible)
     )
 
-    const displayName = object.name
-        ? formatModelGraphNodeName(object.name)
+    const rawDisplaySource = isGroup ? (rawName || object.name) : (object.name || rawName)
+    const displayName = rawDisplaySource
+        ? formatModelGraphNodeName(rawDisplaySource)
         : (object.parent && object.parent.type !== 'Scene' && !object.parent.userData?.['isModelAnchor']
             ? 'Anonymous'
             : 'Model')
+    const parentTierInfo = !isRoot && object.parent ? resolveUvrTierInfo(object.parent, false) : null
+    const parentGroupLogic = parentTierInfo?.tier === 'feature' ? parentTierInfo.groupLogic : undefined
+    const parentContextClass = dropTargetInfo.nodeKind === 'choice' && (parentGroupLogic === 'xor' || parentGroupLogic === 'or')
+        ? `is-${parentGroupLogic}-option`
+        : ''
+    const nodeButtonTitle = buildFeatureTooltip(tierInfo, parentGroupLogic)
 
     const handleDragStart = (event: React.DragEvent<HTMLButtonElement>) => {
         if (!canDragNode) {
@@ -675,13 +761,6 @@ const NodeItem: React.FC<{
         shared.onMoveBricks(droppedPartIds, dropTargetInfo.targetSubmodelName)
     }
 
-    const canRevealInVariants = Boolean(
-        !isRoot
-        && (tierInfo.tier === 'feature' || tierInfo.tier === 'part' || tierInfo.tier === 'configuration')
-        && tierInfo.canonicalId
-        && (shared.onRevealInVariants || shared.onInspectUvrFeature)
-    )
-
     const nextParentSubmodel = isRoot
         ? null
         : (isGroup ? (rawName || parentSubmodelName) : parentSubmodelName)
@@ -739,16 +818,21 @@ const NodeItem: React.FC<{
                         draggable={canDragNode || undefined}
                         onDragStart={canDragNode ? handleDragStart : undefined}
                         onDragEnd={canDragNode ? handleDragEnd : undefined}
+                        title={nodeButtonTitle}
                         className={nodeButtonClasses}
                     >
                         <span
-                            className={`model-graph-type-icon type-${dropTargetInfo.nodeKind}`}
+                            className={[
+                                'model-graph-type-icon',
+                                `type-${dropTargetInfo.nodeKind}`,
+                                parentContextClass
+                            ].filter(Boolean).join(' ')}
                             title={nodeMeta.label}
                             aria-hidden='true'
                         >
                             <NodeTypeIcon/>
                         </span>
-                        {object.name ? (
+                        {rawDisplaySource ? (
                             <span>{displayName}</span>
                         ) : (
                             object.parent && object.parent.type !== 'Scene' && !object.parent.userData?.['isModelAnchor'] ? (
@@ -763,33 +847,6 @@ const NodeItem: React.FC<{
                         <span className='model-graph-count'>
                             {brickCount} {brickCount === 1 ? 'brick' : 'bricks'}
                         </span>
-                    )}
-
-                    {canRevealInVariants && (
-                        <button
-                            type='button'
-                            className='model-graph-inline-btn model-graph-variants-btn'
-                            title={`Show ${displayName} in Variants`}
-                            aria-label={`Show ${displayName} in Variants`}
-                            onClick={event => {
-                                event.stopPropagation()
-                                const revealTier = tierInfo.tier === 'part'
-                                    ? 'part'
-                                    : tierInfo.tier === 'configuration'
-                                        ? 'configuration'
-                                        : 'feature'
-                                if (revealTier === 'feature' && shared.onInspectUvrFeature) {
-                                    shared.onInspectUvrFeature(tierInfo.canonicalId)
-                                } else if (shared.onRevealInVariants) {
-                                    shared.onRevealInVariants(tierInfo.canonicalId, revealTier)
-                                } else if (shared.onInspectUvrFeature) {
-                                    shared.onInspectUvrFeature(tierInfo.canonicalId)
-                                }
-                            }}
-                        >
-                            <VariantsIcon/>
-                            <span>Variants</span>
-                        </button>
                     )}
                 </div>
             </div>
@@ -1007,9 +1064,7 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         dropTargetPath,
         onSetDropTargetPath: setDropTargetPath,
         focusedCanonicalId,
-        focusedAnchorRef,
-        onRevealInVariants: props.onRevealInVariants,
-        onInspectUvrFeature: props.onInspectUvrFeature
+        focusedAnchorRef
     }
 
     return (

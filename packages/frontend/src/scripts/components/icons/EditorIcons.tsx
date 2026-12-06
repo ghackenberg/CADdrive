@@ -667,6 +667,35 @@ export const ChoiceNodeIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
     </>
 )
 
+export const VariantXorIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <path d='M12 3v6'/>
+        <path d='M12 9L5 20'/>
+        <path d='M12 9l7 11'/>
+        <path d='M7.5 16Q12 18.8 16.5 16'/>
+    </>
+)
+
+export const VariantOrIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <path d='M12 9L7.5 16Q12 18.8 16.5 16Z' fill='currentColor' fillOpacity='0.32' stroke='none'/>
+        <path d='M12 3v6'/>
+        <path d='M12 9L5 20'/>
+        <path d='M12 9l7 11'/>
+        <path d='M7.5 16Q12 18.8 16.5 16'/>
+    </>
+)
+
+export const VariantOptionalIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <circle cx='12' cy='12' r='7.5' strokeDasharray='3.5 3'/>
+        <circle cx='12' cy='12' r='2.5'/>
+    </>
+)
+
 export const PartGroupIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
     props,
     <>

@@ -414,6 +414,10 @@ test('ModelGraph + reparentPartsInDocument preserve transforms, update leafPartC
     assert.equal(defaultHtml.includes('/src/images/types/'), false)
     assert.ok(defaultHtml.includes('model-graph-type-icon type-root'))
     assert.ok(defaultHtml.includes('title="Model"'))
+    assert.ok(defaultHtml.includes('model-graph-type-icon type-choice-mandatory'))
+    assert.ok(defaultHtml.includes('title="Always Included"'))
+    assert.ok(defaultHtml.includes('model-graph-type-icon type-choice-xor'))
+    assert.ok(defaultHtml.includes('title="Pick 1 Variant Group"'))
     assert.ok(defaultHtml.includes('model-graph-type-icon type-choice'))
     assert.ok(defaultHtml.includes('title="Choice"'))
     assert.ok(defaultHtml.includes('model-graph-type-icon type-group'))
@@ -421,7 +425,14 @@ test('ModelGraph + reparentPartsInDocument preserve transforms, update leafPartC
     assert.ok(defaultHtml.includes('model-graph-type-icon type-part'))
     assert.ok(defaultHtml.includes('title="Part"'))
     assert.ok(defaultHtml.includes('draggable="true"'))
-    assert.ok(defaultHtml.includes('model-graph-variants-btn'))
+    assert.equal(defaultHtml.includes('model-graph-variants-btn'), false)
+    assert.equal(defaultHtml.includes('in Variants"'), false)
+    assert.ok(defaultHtml.includes('<span>Flight Controller</span>'))
+    assert.ok(defaultHtml.includes('<span>Frame Size</span>'))
+    assert.ok(defaultHtml.includes('<span>Frame Small</span>'))
+    assert.equal(defaultHtml.includes('Mc Flight Controller'), false)
+    assert.equal(defaultHtml.includes('Ma Xor Frame Size'), false)
+    assert.equal(defaultHtml.includes('C Frame Small'), false)
     assert.ok(defaultHtml.includes('model-graph-row is-focused-module'))
     assert.ok(defaultHtml.includes('aria-current="true"'))
     assert.ok(defaultHtml.includes('model-graph-selection-move-select'))
@@ -430,7 +441,7 @@ test('ModelGraph + reparentPartsInDocument preserve transforms, update leafPartC
     assert.equal(defaultHtml.includes('value="__ROOT__"'), false)
     assert.ok(defaultHtml.includes('Fc Board</span></button><span class="model-graph-count">2 bricks</span>'))
 
-    // showDesignRules: true reveals ct_* and ft_cst_* nodes with Design/Rule icons (still no text badges)
+    // showDesignRules: true reveals ct_* and ft_cst_* nodes with Design/Rule icons and parsed names (still no text badges or Variants buttons)
     const withRulesHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(ModelGraph, {
             model: initialScene,
@@ -440,14 +451,20 @@ test('ModelGraph + reparentPartsInDocument preserve transforms, update leafPartC
         })
     )
     assert.equal(withRulesHtml.includes('model-graph-badge'), false)
+    assert.equal(withRulesHtml.includes('model-graph-variants-btn'), false)
+    assert.equal(withRulesHtml.includes('in Variants"'), false)
     assert.ok(withRulesHtml.includes('model-graph-type-icon type-design'))
     assert.ok(withRulesHtml.includes('title="Design"'))
     assert.ok(withRulesHtml.includes('model-graph-type-icon type-rule'))
     assert.ok(withRulesHtml.includes('title="Rule"'))
-    assert.ok(withRulesHtml.includes('title="Show Ultralight'))
-    assert.ok(withRulesHtml.includes('in Variants"'))
+    assert.ok(withRulesHtml.includes('<span>Ultralight</span>'))
+    assert.ok(withRulesHtml.includes('<span>Long Range</span>'))
+    assert.ok(withRulesHtml.includes('<span>Lift Rule</span>'))
+    assert.ok(withRulesHtml.includes('<span>Small Clearance</span>'))
+    assert.equal(withRulesHtml.includes('Ft C Frame Small'), false)
+    assert.equal(withRulesHtml.includes('Ft C Frame Large -&gt;'), false)
 
-    // readOnly: true hides selection move dropdown and disables draggable while keeping Variants reveal
+    // readOnly: true hides selection move dropdown, disables draggable, and renders no Variants buttons
     const readOnlyHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(ModelGraph, {
             model: initialScene,
@@ -460,7 +477,7 @@ test('ModelGraph + reparentPartsInDocument preserve transforms, update leafPartC
     assert.equal(readOnlyHtml.includes('model-graph-move-btn'), false)
     assert.equal(readOnlyHtml.includes('model-graph-selection-move-select'), false)
     assert.equal(readOnlyHtml.includes('draggable="true"'), false)
-    assert.ok(readOnlyHtml.includes('model-graph-variants-btn'))
+    assert.equal(readOnlyHtml.includes('model-graph-variants-btn'), false)
 
     // Step 1 integration: Move loose-root-brick into pt_fc_board.ldr (placed at (0, -8, 0) in ft_mc_flight_controller)
     const docAfterMoveIn = reparentPartsInDocument(docWithLooseBrick, ['loose-root-brick'], 'pt_fc_board.ldr')
@@ -537,6 +554,26 @@ test('resolveModelGraphNodeKind classifies UVR, submodel, brick, and Three.js le
     choiceNode.userData['submodel'] = 'ft_propulsion.ldr'
     choiceNode.userData['isSubmodel'] = true
 
+    const choiceXorNode = new Group()
+    choiceXorNode.name = 'ft_ma_xor_frame_size.ldr'
+    choiceXorNode.userData['submodel'] = 'ft_ma_xor_frame_size.ldr'
+    choiceXorNode.userData['isSubmodel'] = true
+
+    const choiceOrNode = new Group()
+    choiceOrNode.name = 'ft_ma_or_sensor_suite.ldr'
+    choiceOrNode.userData['submodel'] = 'ft_ma_or_sensor_suite.ldr'
+    choiceOrNode.userData['isSubmodel'] = true
+
+    const choiceMandatoryNode = new Group()
+    choiceMandatoryNode.name = 'ft_mc_flight_controller.ldr'
+    choiceMandatoryNode.userData['submodel'] = 'ft_mc_flight_controller.ldr'
+    choiceMandatoryNode.userData['isSubmodel'] = true
+
+    const choiceOptionalNode = new Group()
+    choiceOptionalNode.name = 'ft_oc_enclosure.ldr'
+    choiceOptionalNode.userData['submodel'] = 'ft_oc_enclosure.ldr'
+    choiceOptionalNode.userData['isSubmodel'] = true
+
     const groupNode = new Group()
     groupNode.name = 'pt_prop_mount.ldr'
     groupNode.userData['submodel'] = 'pt_prop_mount.ldr'
@@ -563,12 +600,31 @@ test('resolveModelGraphNodeKind classifies UVR, submodel, brick, and Three.js le
     const objectNode = new Object3D()
     objectNode.name = 'Anchor Helper'
 
-    root.add(designNode, ruleNode, choiceNode, groupNode, submodelNode, datPart, lineNode, boneNode, cameraNode, objectNode)
+    root.add(
+        designNode,
+        ruleNode,
+        choiceNode,
+        choiceXorNode,
+        choiceOrNode,
+        choiceMandatoryNode,
+        choiceOptionalNode,
+        groupNode,
+        submodelNode,
+        datPart,
+        lineNode,
+        boneNode,
+        cameraNode,
+        objectNode
+    )
 
     assert.equal(resolveModelGraphNodeKind(root, true), 'root')
     assert.equal(resolveModelGraphNodeKind(designNode, false), 'design')
     assert.equal(resolveModelGraphNodeKind(ruleNode, false), 'rule')
     assert.equal(resolveModelGraphNodeKind(choiceNode, false), 'choice')
+    assert.equal(resolveModelGraphNodeKind(choiceXorNode, false), 'choice-xor')
+    assert.equal(resolveModelGraphNodeKind(choiceOrNode, false), 'choice-or')
+    assert.equal(resolveModelGraphNodeKind(choiceMandatoryNode, false), 'choice-mandatory')
+    assert.equal(resolveModelGraphNodeKind(choiceOptionalNode, false), 'choice-optional')
     assert.equal(resolveModelGraphNodeKind(groupNode, false), 'group')
     assert.equal(resolveModelGraphNodeKind(submodelNode, false), 'submodel')
     assert.equal(resolveModelGraphNodeKind(datPart, false), 'part')
@@ -584,6 +640,18 @@ test('resolveModelGraphNodeKind classifies UVR, submodel, brick, and Three.js le
         })
     )
     assert.equal(html.includes('<img'), false)
+    assert.ok(html.includes('model-graph-type-icon type-choice-xor'))
+    assert.ok(html.includes('title="Pick 1 Variant Group"'))
+    assert.ok(html.includes('model-graph-type-icon type-choice-or'))
+    assert.ok(html.includes('title="Pick 1+ Variant Group"'))
+    assert.ok(html.includes('model-graph-type-icon type-choice-mandatory'))
+    assert.ok(html.includes('title="Always Included"'))
+    assert.ok(html.includes('model-graph-type-icon type-choice-optional'))
+    assert.ok(html.includes('title="Optional Variant"'))
+    assert.ok(html.includes('<span>Frame Size</span>'))
+    assert.ok(html.includes('<span>Sensor Suite</span>'))
+    assert.ok(html.includes('<span>Flight Controller</span>'))
+    assert.ok(html.includes('<span>Enclosure</span>'))
     assert.ok(html.includes('model-graph-type-icon type-submodel'))
     assert.ok(html.includes('title="Submodel / Reference"'))
     assert.ok(html.includes('model-graph-type-icon type-line'))

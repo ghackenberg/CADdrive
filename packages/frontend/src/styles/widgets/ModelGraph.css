@@ -201,7 +201,6 @@ div.widget.model_graph .model-graph-node-btn {
 
 div.widget.model_graph .model-graph-node-btn:focus-visible,
 div.widget.model_graph .model-graph-toggle-btn:focus-visible,
-div.widget.model_graph .model-graph-inline-btn:focus-visible,
 div.widget.model_graph .model-graph-selection-move-select:focus-visible {
     outline: 2px solid var(--accent-focus);
     outline-offset: 2px;
@@ -270,8 +269,20 @@ div.widget.model_graph .model-graph-type-icon.type-rule {
     color: var(--accent-warning-ink);
 }
 
-div.widget.model_graph .model-graph-type-icon.type-choice {
+div.widget.model_graph .model-graph-type-icon.type-choice,
+div.widget.model_graph .model-graph-type-icon.type-choice-or,
+div.widget.model_graph .model-graph-type-icon.type-choice-mandatory,
+div.widget.model_graph .model-graph-type-icon.type-choice.is-or-option {
     color: var(--accent-info-ink);
+}
+
+div.widget.model_graph .model-graph-type-icon.type-choice-xor,
+div.widget.model_graph .model-graph-type-icon.type-choice.is-xor-option {
+    color: var(--accent-purple-ink);
+}
+
+div.widget.model_graph .model-graph-type-icon.type-choice-optional {
+    color: var(--ink-secondary);
 }
 
 div.widget.model_graph .model-graph-type-icon.type-group {
@@ -306,47 +317,6 @@ div.widget.model_graph .model-graph-count {
     flex: 0 0 auto;
 }
 
-div.widget.model_graph .model-graph-inline-btn {
-    appearance: none;
-    -webkit-appearance: none;
-    display: inline-flex;
-    align-items: center;
-    gap: calc(var(--space-sm) - 2px);
-    padding: 0 calc(var(--space-sm) - 2px);
-    border: 1px solid var(--border-control);
-    border-radius: var(--radius-sm);
-    background: var(--surface-card);
-    color: var(--ink-label);
-    font-family: inherit;
-    font-size: var(--font-size-xs);
-    font-weight: 600;
-    cursor: pointer;
-    flex: 0 0 auto;
-}
-
-div.widget.model_graph .model-graph-inline-btn:hover,
-div.widget.model_graph .model-graph-inline-btn.active {
-    background: var(--accent-info-bg);
-    border-color: var(--accent-info-border);
-    color: var(--accent-info-ink);
-}
-
-div.widget.model_graph .model-graph-inline-btn > svg.editor-icon {
-    width: 0.75rem;
-    height: 0.75rem;
-}
-
-div.widget.model_graph .model-graph-variants-btn {
-    border-color: var(--accent-info-border);
-    background: var(--accent-info-bg);
-    color: var(--accent-info-ink);
-}
-
-div.widget.model_graph .model-graph-variants-btn:hover {
-    border-color: var(--accent-focus);
-    color: var(--accent-info-ink);
-}
-
 @media screen and (max-width: 1023px), screen and (max-height: 500px) and (orientation: landscape) {
     div.widget.model_graph {
         --model-graph-toggle-size: 2.75rem;
@@ -358,8 +328,6 @@ div.widget.model_graph .model-graph-variants-btn:hover {
     }
 
     div.widget.model_graph .model-graph-node-btn,
-    div.widget.model_graph .model-graph-inline-btn,
-    div.widget.model_graph .model-graph-variants-btn,
     div.widget.model_graph .model-graph-selection-move-select,
     div.widget.model_graph .model-graph-rules-toggle {
         min-height: 2.75rem;

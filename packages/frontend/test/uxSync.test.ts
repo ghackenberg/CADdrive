@@ -102,17 +102,28 @@ test('plainLabels: translates LDraw part IDs, search text, UVR identifiers and p
     assert.ok(searchText.includes('2x4 brick'))
 
     assert.equal(humanizeUvrIdentifier('ct_ultralight'), 'Ultralight')
-    assert.equal(humanizeUvrIdentifier('ft_mc_flight_controller'), 'Mc Flight Controller')
+    assert.equal(humanizeUvrIdentifier('ct_ultralight (ft_c_frame_small + ft_c_cover_small).ldr'), 'Ultralight')
+    assert.equal(humanizeUvrIdentifier('ft_mc_flight_controller'), 'Flight Controller')
+    assert.equal(humanizeUvrIdentifier('ft_ma_xor_frame_size.ldr'), 'Frame Size')
+    assert.equal(humanizeUvrIdentifier('ft_ma_or_sensor_suite.ldr'), 'Sensor Suite')
+    assert.equal(humanizeUvrIdentifier('ft_oc_enclosure.ldr'), 'Enclosure')
+    assert.equal(humanizeUvrIdentifier('ft_cst_lift_rule(ft_c_frame_large -> ft_c_prop_large).ldr'), 'Lift Rule')
     assert.equal(humanizeUvrIdentifier('pt_prop_guard.ldr'), 'Prop Guard')
 
     assert.equal(formatModelGraphNodeName('3001.dat'), '2×4 Brick')
     assert.equal(formatModelGraphNodeName('pt_fc_board'), 'Fc Board')
-    assert.equal(formatModelGraphNodeName('ft_mc_flight_controller.ldr'), 'Mc Flight Controller')
+    assert.equal(formatModelGraphNodeName('ft_mc_flight_controller.ldr'), 'Flight Controller')
+    assert.equal(formatModelGraphNodeName('ft_ma_xor_frame_size.ldr'), 'Frame Size')
+    assert.equal(formatModelGraphNodeName('ft_ma_or_sensor_suite.ldr'), 'Sensor Suite')
+    assert.equal(formatModelGraphNodeName('ft_oc_enclosure.ldr'), 'Enclosure')
     assert.equal(
         formatModelGraphNodeName('ft_c_frame_small (EXCL: ft_c_batt_large, ft_c_prop_large) (REQ: ft_c_cover_small).ldr'),
-        'C Frame Small'
+        'Frame Small'
     )
     assert.equal(formatModelGraphNodeName('ct_ultralight'), 'Ultralight')
+    assert.equal(formatModelGraphNodeName('ct_ultralight (ft_c_frame_small + ft_c_cover_small).ldr'), 'Ultralight')
+    assert.equal(formatModelGraphNodeName('ct_long-range (ft_c_frame_large).ldr'), 'Long Range')
+    assert.equal(formatModelGraphNodeName('ft_cst_lift_rule(ft_c_frame_large -> ft_c_prop_large).ldr'), 'Lift Rule')
 
     assert.equal(humanizeUvrPresence('mandatory', 'xor').badge, 'Pick 1')
     assert.equal(humanizeUvrPresence('optional', 'or').badge, 'Pick 1 or more')

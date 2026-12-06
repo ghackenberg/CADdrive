@@ -1,7 +1,7 @@
 import * as React from 'react'
 
 import { AttachmentClient, CommentClient } from 'productboard-client'
-import { CommentRead } from 'productboard-common'
+import { CommentRead, MemberRead, MemberRole } from 'productboard-common'
 
 import { AuthorizedAttachmentAnchor, AuthorizedAttachmentImage } from './AuthorizedAttachment'
 import { WysiwygCommentEditor, WysiwygCommentEditorHandle } from './WysiwygCommentEditor'
@@ -25,7 +25,7 @@ import {
     sanitizeHref,
     serializeCommentDocument
 } from '../../functions/commentContent'
-import { formatDateHourMinute, formatTime } from '../../functions/time'
+import { formatDateHourMinute } from '../../functions/time'
 import { useComment, useUser } from '../../hooks/entity'
 import { useMembers } from '../../hooks/list'
 import {
@@ -50,6 +50,9 @@ export interface CommentViewProps {
     commentId?: string
     comment?: CommentRead
     authorName?: string
+    members?: MemberRead[]
+    authorRole?: MemberRole
+    issueAuthorId?: string
     activeVersionId?: string
     activeVersionLabel?: string
     availableParts?: ModelPartOption[]
@@ -161,13 +164,16 @@ export const CommentView: React.FC<CommentViewProps> = props => {
     const contextComment = commentContext?.contextComment
     const setContextComment = commentContext?.setContextComment
 
-    const members = useMembers(productId)
+    const hookedMembers = useMembers(productId)
+    const members = props.members ?? hookedMembers
     const hookedComment = useComment(productId, issueId, commentId || '')
     const comment = props.comment ?? hookedComment
     const resolvedCommentId = comment?.commentId || commentId || ''
     const userId = comment?.userId || contextUser?.userId || ''
     const hookedAuthor = useUser(userId)
     const resolvedAuthorName = props.authorName || hookedAuthor?.name || hookedAuthor?.email || (userId || 'User')
+    const resolvedRole = props.authorRole ?? members?.find(member => member.userId === userId)?.role
+    const isIssueAuthor = Boolean(props.issueAuthorId && userId && props.issueAuthorId === userId)
 
     const parsedDoc = React.useMemo(
         () => parseCommentDocument(comment?.text || ''),
@@ -276,27 +282,38 @@ export const CommentView: React.FC<CommentViewProps> = props => {
         <ProductUserName productId={productId} userId={userId}/>
     )
 
-    // Comment-less close/reopen event renders as compact centered WhatsApp-style system pill
+    // Comment-less close/reopen event renders as a left-aligned GitHub-style timeline event
     if (!hasDocumentContent && comment.action !== 'none' && !isEditing) {
         return (
             <div
                 id={`comment-${comment.commentId}`}
-                className={`chat-system-row action-${comment.action} ${isCommentHovered ? 'is-ref-hovered' : ''} ${isCommentFlashed ? 'is-ref-flash' : ''}`}
+                className={`chat-system-row timeline-item action-${comment.action} ${isCommentHovered ? 'is-ref-hovered' : ''} ${isCommentFlashed ? 'is-ref-flash' : ''}`}
                 data-comment-id={comment.commentId}
             >
-                <div className='chat-system-pill'>
-                    <span className={`chat-system-pill-icon action-${comment.action}`} aria-hidden='true'>
+                <div className='timeline-rail' aria-hidden='true'>
+                    <span className={`chat-system-pill-icon action-${comment.action}`}>
                         <img src={comment.action === 'close' ? CloseEventIcon : ReopenEventIcon} alt=''/>
                     </span>
-                    <span className='chat-system-pill-text'>
-                        {authorLabelNode} {comment.action === 'close' ? 'closed this issue' : 'reopened this issue'}
-                    </span>
-                    <span
-                        className='chat-system-pill-time'
-                        title={formatDateHourMinute(new Date(comment.created))}
-                    >
-                        {formatTime(new Date(comment.created))}
-                    </span>
+                </div>
+                <div className='chat-system-body'>
+                    <div className='chat-system-pill'>
+                        <span className='chat-system-pill-text'>
+                            {authorLabelNode}
+                            {resolvedRole ? (
+                                <span className={`badge role ${resolvedRole}`}>{resolvedRole}</span>
+                            ) : null}
+                            {isIssueAuthor ? (
+                                <span className='badge stroke chat-author-badge'>Author</span>
+                            ) : null}
+                            <span>{comment.action === 'close' ? 'closed this issue' : 'reopened this issue'}</span>
+                        </span>
+                        <span
+                            className='chat-system-pill-time'
+                            title={formatDateHourMinute(new Date(comment.created))}
+                        >
+                            {formatDateHourMinute(new Date(comment.created))}
+                        </span>
+                    </div>
                 </div>
             </div>
         )
@@ -642,27 +659,35 @@ export const CommentView: React.FC<CommentViewProps> = props => {
     return (
         <div
             id={`comment-${comment.commentId}`}
-            className={`widget comment_view chat-message-row ${isSelf ? 'self is-self' : 'is-incoming'} ${isCommentHovered ? 'is-ref-hovered' : ''} ${isCommentFlashed ? 'is-ref-flash' : ''}`}
+            className={`widget comment_view chat-message-row timeline-item ${isSelf ? 'self is-self' : ''} ${isIssueAuthor ? 'is-issue-author' : ''} ${isCommentHovered ? 'is-ref-hovered' : ''} ${isCommentFlashed ? 'is-ref-flash' : ''}`}
             data-comment-id={comment.commentId}
         >
-            {!isSelf ? (
+            <div className='timeline-rail'>
                 <div className='chat-avatar'>
                     <a href={`/users/${userId}`}>
                         <ProductUserPicture userId={userId} productId={productId}/>
                     </a>
                 </div>
-            ) : null}
+            </div>
 
             <div className='chat-bubble-wrap'>
                 <div className={`chat-bubble ${isEditing ? 'is-editing' : ''}`}>
                     <div className='chat-bubble-head'>
-                        <span className='chat-bubble-author'>{authorLabelNode}</span>
+                        <div className='chat-bubble-identity'>
+                            <span className='chat-bubble-author'>{authorLabelNode}</span>
+                            {resolvedRole ? (
+                                <span className={`badge role ${resolvedRole}`}>{resolvedRole}</span>
+                            ) : null}
+                            {isIssueAuthor ? (
+                                <span className='badge stroke chat-author-badge'>Author</span>
+                            ) : null}
+                        </div>
                         <div className='chat-bubble-meta'>
                             <span
                                 className='chat-bubble-time'
                                 title={formatDateHourMinute(new Date(comment.created))}
                             >
-                                {formatTime(new Date(comment.created))}
+                                {formatDateHourMinute(new Date(comment.created))}
                             </span>
                             {isEdited ? (
                                 <span
@@ -712,7 +737,8 @@ export const CommentView: React.FC<CommentViewProps> = props => {
                         ) : null}
                     </div>
 
-                    {isEditing ? (
+                    <div className='chat-bubble-content'>
+                        {isEditing ? (
                         <div className='chat-edit-panel'>
                             {editReplyTo ? (
                                 <div className='composer-reply-bar'>
@@ -928,6 +954,7 @@ export const CommentView: React.FC<CommentViewProps> = props => {
                             ) : null}
                         </>
                     )}
+                    </div>
                 </div>
             </div>
 

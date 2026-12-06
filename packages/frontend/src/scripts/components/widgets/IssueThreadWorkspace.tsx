@@ -37,6 +37,7 @@ import {
 } from '../icons/EditorIcons'
 import { NoticeDialog } from '../modal/NoticeDialog'
 import { SignatureTabs } from '../tabs/SignatureTabs'
+import { ProductUserPicture } from '../values/ProductUserPicture'
 
 export interface IssueThreadWorkspaceHandle {
     handleObject3DClick: (version: VersionRead, object: Object3D) => void
@@ -626,8 +627,13 @@ export const IssueThreadWorkspace = React.forwardRef<IssueThreadWorkspaceHandle,
             if (dayKey !== lastDayKey) {
                 lastDayKey = dayKey
                 threadNodes.push(
-                    <div key={`date-${dayKey}`} className='chat-date-separator' role='separator' aria-label={label}>
-                        <span className='chat-date-pill'>{label}</span>
+                    <div key={`date-${dayKey}`} className='chat-date-separator timeline-item' role='separator' aria-label={label}>
+                        <div className='timeline-rail' aria-hidden='true'>
+                            <span className='timeline-date-dot'/>
+                        </div>
+                        <div className='chat-date-separator-body'>
+                            <span className='chat-date-pill'>{label}</span>
+                        </div>
                     </div>
                 )
             }
@@ -644,6 +650,8 @@ export const IssueThreadWorkspace = React.forwardRef<IssueThreadWorkspaceHandle,
                     commentId={comment.commentId}
                     comment={comment}
                     authorName={authorNamesById?.[comment.userId]}
+                    members={members}
+                    issueAuthorId={issue?.userId}
                     activeVersionId={activeVersionId}
                     activeVersionLabel={activeVersionLabel}
                     availableParts={availableParts}
@@ -694,7 +702,7 @@ export const IssueThreadWorkspace = React.forwardRef<IssueThreadWorkspaceHandle,
 
         return (
             <div className='widget issue_thread issue-thread-workspace'>
-                <div className='chat-thread-list' aria-label='Issue discussion thread'>
+                <div className={`chat-thread-list ${!canComment ? 'is-readonly' : ''}`} aria-label='Issue discussion thread'>
                     {threadNodes.length > 0 ? threadNodes : (
                         <div className='chat-thread-empty'>
                             No comments yet. Start the discussion below or click a 3D part to reference it.
@@ -703,7 +711,7 @@ export const IssueThreadWorkspace = React.forwardRef<IssueThreadWorkspaceHandle,
                 </div>
 
                 <div
-                    className={`issue-composer-dock ${composerExpanded ? 'is-expanded' : 'is-collapsed'} ${composerDropHover || isDockExternalDragOver ? 'is-drag-over' : ''}`}
+                    className={`issue-composer-dock ${composerExpanded ? 'is-expanded' : 'is-collapsed'} ${!canComment ? 'is-locked' : ''} ${composerDropHover || isDockExternalDragOver ? 'is-drag-over' : ''}`}
                     data-caddrive-composer-dock='true'
                     data-caddrive-attachment-dropzone={!composerExpanded ? 'true' : undefined}
                     data-editor-target='__new__'
@@ -736,260 +744,285 @@ export const IssueThreadWorkspace = React.forwardRef<IssueThreadWorkspaceHandle,
                         }}
                     />
 
-                    {!composerExpanded ? (
-                        <div className='composer-collapsed-bar'>
-                            {canComment ? (
-                                <>
-                                    <button
-                                        type='button'
-                                        className='composer-collapsed-trigger'
-                                        onClick={() => {
-                                            setContextComment?.(undefined as unknown as CommentRead)
-                                            pendingActionsRef.current.push({ kind: 'focus' })
-                                            setComposerExpanded(true)
-                                        }}
-                                        onFocus={() => setContextComment?.(undefined as unknown as CommentRead)}
-                                    >
-                                        <span className='composer-collapsed-placeholder'>Write a comment...</span>
-                                        {hasDraft ? <span className='composer-draft-pill'>Draft</span> : null}
-                                    </button>
-                                    <div className='composer-collapsed-actions'>
-                                        <button
-                                            type='button'
-                                            className='composer-quick-btn'
-                                            title='Attach file or image'
-                                            aria-label='Attach file'
-                                            disabled={composerUploading}
-                                            onClick={() => quickFileInputRef.current?.click()}
-                                        >
-                                            <PaperclipIcon size={15}/>
-                                            <span>Attach</span>
-                                        </button>
-                                        <button
-                                            type='button'
-                                            className='composer-quick-btn'
-                                            title='Open editor to pick a 3D part'
-                                            aria-label='Pick 3D part'
-                                            onClick={() => {
-                                                setContextComment?.(undefined as unknown as CommentRead)
-                                                pendingActionsRef.current.push({ kind: 'focus' })
-                                                setComposerExpanded(true)
-                                            }}
-                                        >
-                                            <PartIcon size={15}/>
-                                            <span>Part</span>
-                                        </button>
-                                    </div>
-                                </>
-                            ) : (
-                                <div className='composer-locked-bar'>
-                                    {!contextUser ? (
-                                        <>
-                                            <span>Sign in to write a comment or attach 3D parts.</span>
-                                            <Link to='/auth/email' className='composer-auth-link'>Sign in</Link>
-                                        </>
-                                    ) : (
-                                        <span>Project member role required to comment.</span>
-                                    )}
-                                </div>
-                            )}
+                    {canComment && contextUser ? (
+                        <div className='timeline-rail is-composer-rail'>
+                            <div className='chat-avatar'>
+                                <a href={`/users/${contextUser.userId}`}>
+                                    <ProductUserPicture userId={contextUser.userId} productId={productId}/>
+                                </a>
+                            </div>
                         </div>
-                    ) : (
-                        <div className='composer-expanded-panel'>
-                            {replyTo ? (
-                                <div className='composer-reply-bar'>
-                                    <div className='composer-reply-bar-accent' aria-hidden='true'/>
-                                    <div className='composer-reply-bar-content'>
-                                        <div className='composer-reply-bar-title'>
-                                            Replying to <strong>{replyTo.author || 'Comment'}</strong>
-                                            {replyTo.type !== 'comment' ? (
-                                                <span className='composer-reply-target-pill'>
-                                                    {formatCommentCitationTargetLabel(replyTo)}
-                                                </span>
-                                            ) : null}
-                                        </div>
-                                        {replyTo.excerpt ? (
-                                            <div className='composer-reply-bar-excerpt'>{replyTo.excerpt}</div>
-                                        ) : null}
-                                    </div>
-                                    <button
-                                        type='button'
-                                        className='composer-reply-clear'
-                                        aria-label='Cancel reply'
-                                        onClick={() => setReplyTo(undefined)}
-                                    >
-                                        <CloseIcon size={13}/>
-                                    </button>
+                    ) : null}
+
+                    <div className='composer-card-wrap'>
+                        <div className='composer-card'>
+                            {canComment ? (
+                                <div className='composer-card-head'>
+                                    <span className='composer-card-title'>Add a comment</span>
+                                    {!composerExpanded && hasDraft ? (
+                                        <span className='composer-draft-pill'>Draft</span>
+                                    ) : null}
                                 </div>
                             ) : null}
 
-                            <div className={isEditorExternalDragOver ? 'is-external-drop-active' : undefined}>
-                                <WysiwygCommentEditor
-                                    ref={composerEditorRef}
-                                    productId={productId}
-                                    editorSessionKey={`new-${composerSessionCounter}`}
-                                    initialBodyMarkdown={composerBody}
-                                    editorTargetId='__new__'
-                                    activeVersionId={activeVersionId}
-                                    activeVersionLabel={activeVersionLabel}
-                                    disabled={!canComment || submitting}
-                                    placeholder='Write a comment...'
-                                    availableParts={availableParts}
-                                    partReferenceDragMode={partReferenceDragMode}
-                                    onTogglePartReferenceDragMode={onTogglePartReferenceDragMode}
-                                    onChangeBodyMarkdown={setComposerBody}
-                                    onAddPartAttachment={addComposerPartAttachment}
-                                    onAddFileAttachment={addComposerFileAttachment}
-                                    onHoverPartOption={onHoverPartOption}
-                                    onUploadingChange={setComposerUploading}
-                                    onError={(title, message) => setNoticeDialog({ title, message, tone: 'error' })}
-                                    onSubmitShortcut={() => { void handleSubmitComment('none') }}
-                                    onFocusEditor={() => setContextComment?.(undefined as unknown as CommentRead)}
-                                    defaultPartInsertMode={dropDefaultMode}
-                                />
-                            </div>
-
-                            <div
-                                className={`composer-attachments-tray ${composerDropHover || isTrayExternalDragOver ? 'is-drag-over' : ''}`}
-                                data-caddrive-attachment-dropzone='true'
-                                data-editor-target='__new__'
-                                onDragOver={e => {
-                                    const dt = e.dataTransfer
-                                    if (dt && (dt.types.includes(CADDRIVE_PART_MIME) || dt.types.includes('Files'))) {
-                                        e.preventDefault()
-                                        setComposerDropHover(true)
-                                    }
-                                }}
-                                onDragLeave={e => {
-                                    if (e.currentTarget === e.target || !e.currentTarget.contains(e.relatedTarget as Node | null)) {
-                                        setComposerDropHover(false)
-                                    }
-                                }}
-                                onDrop={e => { void handleComposerDrop(e) }}
-                            >
-                                <div className='composer-tray-head'>
-                                    <span className='composer-tray-hint'>
-                                        Drop 3D parts or files here
-                                    </span>
-                                    <SignatureTabs
-                                        mode='filter'
-                                        variant='segmented'
-                                        size='sm'
-                                        overflow='stretch'
-                                        ariaLabel='Drop mode toggle'
-                                        idPrefix='composer-drop-mode'
-                                        className='composer-drop-mode-switch'
-                                        items={[
-                                            { id: 'inline', label: 'Inline' },
-                                            { id: 'attachment', label: 'Attach' }
-                                        ]}
-                                        activeId={dropDefaultMode}
-                                        onChange={id => setDropDefaultMode(id as 'attachment' | 'inline')}
-                                    />
-                                </div>
-
-                                {composerPartAttachments.length > 0 || composerFileAttachments.length > 0 ? (
-                                    <div className='composer-attachments-list'>
-                                        {composerPartAttachments.map((part, idx) => (
-                                            <span
-                                                key={`new-part-${part.versionId}-${part.objectPath}-${idx}`}
-                                                className='composer-attachment-pill chat-part-chip'
-                                            >
-                                                <a
-                                                    href={formatPartHref(part)}
-                                                    className='composer-attachment-link'
-                                                    onMouseEnter={e => onOverPart?.(e, part)}
-                                                    onMouseLeave={e => onOutPart?.(e, part)}
-                                                    onClick={e => onClickPart?.(e, part)}
-                                                >
-                                                    <PartIcon size={12}/>
-                                                    <span>{part.objectName || 'Part'}</span>
-                                                </a>
+                            <div className='composer-card-body'>
+                                {!composerExpanded ? (
+                                    <div className='composer-collapsed-bar'>
+                                        {canComment ? (
+                                            <>
                                                 <button
                                                     type='button'
-                                                    className='chat-edit-chip-move'
-                                                    title='Move inline into comment text'
-                                                    onClick={() => handleMovePartInline(part, idx)}
+                                                    className='composer-collapsed-trigger'
+                                                    onClick={() => {
+                                                        setContextComment?.(undefined as unknown as CommentRead)
+                                                        pendingActionsRef.current.push({ kind: 'focus' })
+                                                        setComposerExpanded(true)
+                                                    }}
+                                                    onFocus={() => setContextComment?.(undefined as unknown as CommentRead)}
                                                 >
-                                                    Inline
+                                                    <span className='composer-collapsed-placeholder'>Write a comment...</span>
+                                                    {hasDraft ? <span className='composer-draft-pill'>Draft</span> : null}
                                                 </button>
-                                                <button
-                                                    type='button'
-                                                    className='chat-edit-chip-remove'
-                                                    aria-label={`Remove ${part.objectName || 'part'}`}
-                                                    onClick={() => setComposerPartAttachments(prev => prev.filter((_, i) => i !== idx))}
-                                                >
-                                                    ×
-                                                </button>
-                                            </span>
-                                        ))}
-                                        {composerFileAttachments.map((file, idx) => (
-                                            <span
-                                                key={`new-file-${file.attachmentId}-${idx}`}
-                                                className='composer-attachment-pill chat-file-chip'
-                                            >
-                                                <PaperclipIcon size={12}/>
-                                                <span className='composer-attachment-name'>{file.name}</span>
-                                                <button
-                                                    type='button'
-                                                    className='chat-edit-chip-remove'
-                                                    aria-label={`Remove ${file.name}`}
-                                                    onClick={() => setComposerFileAttachments(prev => prev.filter((_, i) => i !== idx))}
-                                                >
-                                                    ×
-                                                </button>
-                                            </span>
-                                        ))}
+                                                <div className='composer-collapsed-actions'>
+                                                    <button
+                                                        type='button'
+                                                        className='composer-quick-btn'
+                                                        title='Attach file or image'
+                                                        aria-label='Attach file'
+                                                        disabled={composerUploading}
+                                                        onClick={() => quickFileInputRef.current?.click()}
+                                                    >
+                                                        <PaperclipIcon size={15}/>
+                                                        <span>Attach</span>
+                                                    </button>
+                                                    <button
+                                                        type='button'
+                                                        className='composer-quick-btn'
+                                                        title='Open editor to pick a 3D part'
+                                                        aria-label='Pick 3D part'
+                                                        onClick={() => {
+                                                            setContextComment?.(undefined as unknown as CommentRead)
+                                                            pendingActionsRef.current.push({ kind: 'focus' })
+                                                            setComposerExpanded(true)
+                                                        }}
+                                                    >
+                                                        <PartIcon size={15}/>
+                                                        <span>Part</span>
+                                                    </button>
+                                                </div>
+                                            </>
+                                        ) : (
+                                            <div className='composer-locked-bar'>
+                                                {!contextUser ? (
+                                                    <>
+                                                        <span>Sign in to write a comment or attach 3D parts.</span>
+                                                        <Link to='/auth/email' className='composer-auth-link'>Sign in</Link>
+                                                    </>
+                                                ) : (
+                                                    <span>Project member role required to comment.</span>
+                                                )}
+                                            </div>
+                                        )}
                                     </div>
-                                ) : null}
-                            </div>
+                                ) : (
+                                    <div className='composer-expanded-panel'>
+                                        {replyTo ? (
+                                            <div className='composer-reply-bar'>
+                                                <div className='composer-reply-bar-accent' aria-hidden='true'/>
+                                                <div className='composer-reply-bar-content'>
+                                                    <div className='composer-reply-bar-title'>
+                                                        Replying to <strong>{replyTo.author || 'Comment'}</strong>
+                                                        {replyTo.type !== 'comment' ? (
+                                                            <span className='composer-reply-target-pill'>
+                                                                {formatCommentCitationTargetLabel(replyTo)}
+                                                            </span>
+                                                        ) : null}
+                                                    </div>
+                                                    {replyTo.excerpt ? (
+                                                        <div className='composer-reply-bar-excerpt'>{replyTo.excerpt}</div>
+                                                    ) : null}
+                                                </div>
+                                                <button
+                                                    type='button'
+                                                    className='composer-reply-clear'
+                                                    aria-label='Cancel reply'
+                                                    onClick={() => setReplyTo(undefined)}
+                                                >
+                                                    <CloseIcon size={13}/>
+                                                </button>
+                                            </div>
+                                        ) : null}
 
-                            <div className='composer-footer'>
-                                <div className='composer-footer-left'>
-                                    <button
-                                        type='button'
-                                        className='composer-btn composer-btn-ghost'
-                                        disabled={submitting}
-                                        onClick={() => setComposerExpanded(false)}
-                                    >
-                                        <ChevronDownIcon size={14}/>
-                                        <span>Collapse</span>
-                                    </button>
-                                    <span className='composer-shortcut-hint'>Ctrl+Enter to send</span>
-                                </div>
-                                <div className='composer-footer-right'>
-                                    <button
-                                        type='button'
-                                        className='composer-btn composer-btn-primary'
-                                        disabled={!canComment || submitting || composerUploading}
-                                        onClick={() => { void handleSubmitComment('none') }}
-                                    >
-                                        <SendIcon size={13}/>
-                                        <span>{submitting ? 'Sending…' : 'Send'}</span>
-                                    </button>
-                                    {isOpenIssue ? (
-                                        <button
-                                            type='button'
-                                            className='composer-btn composer-btn-close'
-                                            disabled={!canComment || submitting || composerUploading}
-                                            onClick={() => { void handleSubmitComment('close') }}
+                                        <div className={isEditorExternalDragOver ? 'is-external-drop-active' : undefined}>
+                                            <WysiwygCommentEditor
+                                                ref={composerEditorRef}
+                                                productId={productId}
+                                                editorSessionKey={`new-${composerSessionCounter}`}
+                                                initialBodyMarkdown={composerBody}
+                                                editorTargetId='__new__'
+                                                activeVersionId={activeVersionId}
+                                                activeVersionLabel={activeVersionLabel}
+                                                disabled={!canComment || submitting}
+                                                placeholder='Write a comment...'
+                                                availableParts={availableParts}
+                                                partReferenceDragMode={partReferenceDragMode}
+                                                onTogglePartReferenceDragMode={onTogglePartReferenceDragMode}
+                                                onChangeBodyMarkdown={setComposerBody}
+                                                onAddPartAttachment={addComposerPartAttachment}
+                                                onAddFileAttachment={addComposerFileAttachment}
+                                                onHoverPartOption={onHoverPartOption}
+                                                onUploadingChange={setComposerUploading}
+                                                onError={(title, message) => setNoticeDialog({ title, message, tone: 'error' })}
+                                                onSubmitShortcut={() => { void handleSubmitComment('none') }}
+                                                onFocusEditor={() => setContextComment?.(undefined as unknown as CommentRead)}
+                                                defaultPartInsertMode={dropDefaultMode}
+                                            />
+                                        </div>
+
+                                        <div
+                                            className={`composer-attachments-tray ${composerDropHover || isTrayExternalDragOver ? 'is-drag-over' : ''}`}
+                                            data-caddrive-attachment-dropzone='true'
+                                            data-editor-target='__new__'
+                                            onDragOver={e => {
+                                                const dt = e.dataTransfer
+                                                if (dt && (dt.types.includes(CADDRIVE_PART_MIME) || dt.types.includes('Files'))) {
+                                                    e.preventDefault()
+                                                    setComposerDropHover(true)
+                                                }
+                                            }}
+                                            onDragLeave={e => {
+                                                if (e.currentTarget === e.target || !e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                                                    setComposerDropHover(false)
+                                                }
+                                            }}
+                                            onDrop={e => { void handleComposerDrop(e) }}
                                         >
-                                            <span>Send + Close</span>
-                                        </button>
-                                    ) : (
-                                        <button
-                                            type='button'
-                                            className='composer-btn composer-btn-reopen'
-                                            disabled={!canComment || submitting || composerUploading}
-                                            onClick={() => { void handleSubmitComment('reopen') }}
-                                        >
-                                            <span>Send + Reopen</span>
-                                        </button>
-                                    )}
-                                </div>
+                                            <div className='composer-tray-head'>
+                                                <span className='composer-tray-hint'>
+                                                    Drop 3D parts or files here
+                                                </span>
+                                                <SignatureTabs
+                                                    mode='filter'
+                                                    variant='segmented'
+                                                    size='sm'
+                                                    overflow='stretch'
+                                                    ariaLabel='Drop mode toggle'
+                                                    idPrefix='composer-drop-mode'
+                                                    className='composer-drop-mode-switch'
+                                                    items={[
+                                                        { id: 'inline', label: 'Inline' },
+                                                        { id: 'attachment', label: 'Attach' }
+                                                    ]}
+                                                    activeId={dropDefaultMode}
+                                                    onChange={id => setDropDefaultMode(id as 'attachment' | 'inline')}
+                                                />
+                                            </div>
+
+                                            {composerPartAttachments.length > 0 || composerFileAttachments.length > 0 ? (
+                                                <div className='composer-attachments-list'>
+                                                    {composerPartAttachments.map((part, idx) => (
+                                                        <span
+                                                            key={`new-part-${part.versionId}-${part.objectPath}-${idx}`}
+                                                            className='composer-attachment-pill chat-part-chip'
+                                                        >
+                                                            <a
+                                                                href={formatPartHref(part)}
+                                                                className='composer-attachment-link'
+                                                                onMouseEnter={e => onOverPart?.(e, part)}
+                                                                onMouseLeave={e => onOutPart?.(e, part)}
+                                                                onClick={e => onClickPart?.(e, part)}
+                                                            >
+                                                                <PartIcon size={12}/>
+                                                                <span>{part.objectName || 'Part'}</span>
+                                                            </a>
+                                                            <button
+                                                                type='button'
+                                                                className='chat-edit-chip-move'
+                                                                title='Move inline into comment text'
+                                                                onClick={() => handleMovePartInline(part, idx)}
+                                                            >
+                                                                Inline
+                                                            </button>
+                                                            <button
+                                                                type='button'
+                                                                className='chat-edit-chip-remove'
+                                                                aria-label={`Remove ${part.objectName || 'part'}`}
+                                                                onClick={() => setComposerPartAttachments(prev => prev.filter((_, i) => i !== idx))}
+                                                            >
+                                                                ×
+                                                            </button>
+                                                        </span>
+                                                    ))}
+                                                    {composerFileAttachments.map((file, idx) => (
+                                                        <span
+                                                            key={`new-file-${file.attachmentId}-${idx}`}
+                                                            className='composer-attachment-pill chat-file-chip'
+                                                        >
+                                                            <PaperclipIcon size={12}/>
+                                                            <span className='composer-attachment-name'>{file.name}</span>
+                                                            <button
+                                                                type='button'
+                                                                className='chat-edit-chip-remove'
+                                                                aria-label={`Remove ${file.name}`}
+                                                                onClick={() => setComposerFileAttachments(prev => prev.filter((_, i) => i !== idx))}
+                                                            >
+                                                                ×
+                                                            </button>
+                                                        </span>
+                                                    ))}
+                                                </div>
+                                            ) : null}
+                                        </div>
+
+                                        <div className='composer-footer'>
+                                            <div className='composer-footer-left'>
+                                                <button
+                                                    type='button'
+                                                    className='composer-btn composer-btn-ghost'
+                                                    disabled={submitting}
+                                                    onClick={() => setComposerExpanded(false)}
+                                                >
+                                                    <ChevronDownIcon size={14}/>
+                                                    <span>Collapse</span>
+                                                </button>
+                                                <span className='composer-shortcut-hint'>Ctrl+Enter to send</span>
+                                            </div>
+                                            <div className='composer-footer-right'>
+                                                <button
+                                                    type='button'
+                                                    className='composer-btn composer-btn-primary'
+                                                    disabled={!canComment || submitting || composerUploading}
+                                                    onClick={() => { void handleSubmitComment('none') }}
+                                                >
+                                                    <SendIcon size={13}/>
+                                                    <span>{submitting ? 'Sending…' : 'Send'}</span>
+                                                </button>
+                                                {isOpenIssue ? (
+                                                    <button
+                                                        type='button'
+                                                        className='composer-btn composer-btn-close'
+                                                        disabled={!canComment || submitting || composerUploading}
+                                                        onClick={() => { void handleSubmitComment('close') }}
+                                                    >
+                                                        <span>Send + Close</span>
+                                                    </button>
+                                                ) : (
+                                                    <button
+                                                        type='button'
+                                                        className='composer-btn composer-btn-reopen'
+                                                        disabled={!canComment || submitting || composerUploading}
+                                                        onClick={() => { void handleSubmitComment('reopen') }}
+                                                    >
+                                                        <span>Send + Reopen</span>
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
                             </div>
                         </div>
-                    )}
+                    </div>
                 </div>
 
                 {dragGhost ? (

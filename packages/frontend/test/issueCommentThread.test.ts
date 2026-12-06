@@ -34,6 +34,7 @@ import {
     sanitizePastedHtml,
     serializeCommentDocument
 } from '../src/scripts/functions/commentContent'
+import { formatDateHourMinute } from '../src/scripts/functions/time'
 
 function resolveFrontendFile(...segments: string[]): string {
     const candidates = [
@@ -379,10 +380,14 @@ test('commentContent WYSIWYG codec: markdownToEditorHtml, domToCommentContent, s
     ])
 })
 
-test('CommentView SSR: incoming vs self bubbles, system pills, edited badge, reply quote, targets & chips', () => {
+test('CommentView SSR: GitHub timeline cards, avatars, role/author badges, system pills, edited badge, reply quote, targets & chips', () => {
     const selfUser = makeUser({ userId: 'user-self', name: 'Alice Maker' })
+    const members: MemberRead[] = [
+        makeMember({ userId: 'user-other', memberId: 'mem-other', role: 'engineer' }),
+        makeMember({ userId: 'user-self', memberId: 'mem-self', role: 'manager' })
+    ]
 
-    const incomingComment = makeComment({
+    const otherComment = makeComment({
         commentId: 'c-in',
         userId: 'user-other',
         created: 1700000000000,
@@ -397,30 +402,44 @@ test('CommentView SSR: incoming vs self bubbles, system pills, edited badge, rep
         ].join('\n')
     })
 
-    const incomingHtml = renderWithContexts(
+    const otherHtml = renderWithContexts(
         selfUser,
         React.createElement(CommentView, {
             productId: 'prod-1',
             issueId: 'issue-1',
-            commentId: incomingComment.commentId,
-            comment: incomingComment,
+            commentId: otherComment.commentId,
+            comment: otherComment,
             authorName: 'Bob Engineer',
+            members,
+            issueAuthorId: 'user-other',
             onReply: () => {},
             onCite: () => {}
         })
     )
 
-    assert.match(incomingHtml, /class="[^"]*chat-message-row is-incoming[^"]*"/)
-    assert.match(incomingHtml, /class="chat-avatar"/)
-    assert.ok(incomingHtml.includes('Bob Engineer'))
-    assert.ok(!incomingHtml.includes('chat-edited-badge'))
-    assert.match(incomingHtml, /data-comment-id="c-in" data-paragraph-index="0"/)
-    assert.match(incomingHtml, /data-comment-id="c-in" data-image-index="0"/)
-    assert.match(incomingHtml, /class="chat-inline-part-badge"/)
-    assert.match(incomingHtml, /class="chat-inline-citation-badge"/)
-    assert.match(incomingHtml, /class="chat-attachments"/)
-    assert.match(incomingHtml, /class="chat-attachment-chip chat-part-chip"/)
-    assert.match(incomingHtml, /class="chat-attachment-chip chat-file-chip"/)
+    const otherTimestamp = formatDateHourMinute(new Date(otherComment.created))
+    assert.match(otherHtml, /class="[^"]*chat-message-row timeline-item[^"]*"/)
+    assert.match(otherHtml, /class="[^"]*is-issue-author[^"]*"/)
+    assert.ok(!otherHtml.includes('is-incoming'))
+    assert.ok(!otherHtml.includes('is-self'))
+    assert.match(otherHtml, /class="timeline-rail"/)
+    assert.match(otherHtml, /class="chat-avatar"/)
+    assert.match(otherHtml, /class="chat-bubble-wrap"/)
+    assert.match(otherHtml, /class="chat-bubble-head"/)
+    assert.match(otherHtml, /class="chat-bubble-identity"/)
+    assert.match(otherHtml, /class="chat-bubble-content"/)
+    assert.ok(otherHtml.includes('Bob Engineer'))
+    assert.match(otherHtml, /<span class="badge role engineer">engineer<\/span>/)
+    assert.match(otherHtml, /<span class="badge stroke chat-author-badge">Author<\/span>/)
+    assert.ok(otherHtml.includes(otherTimestamp))
+    assert.ok(!otherHtml.includes('chat-edited-badge'))
+    assert.match(otherHtml, /data-comment-id="c-in" data-paragraph-index="0"/)
+    assert.match(otherHtml, /data-comment-id="c-in" data-image-index="0"/)
+    assert.match(otherHtml, /class="chat-inline-part-badge"/)
+    assert.match(otherHtml, /class="chat-inline-citation-badge"/)
+    assert.match(otherHtml, /class="chat-attachments"/)
+    assert.match(otherHtml, /class="chat-attachment-chip chat-part-chip"/)
+    assert.match(otherHtml, /class="chat-attachment-chip chat-file-chip"/)
 
     const selfEditedComment = makeComment({
         commentId: 'c-self',
@@ -442,13 +461,22 @@ test('CommentView SSR: incoming vs self bubbles, system pills, edited badge, rep
             commentId: selfEditedComment.commentId,
             comment: selfEditedComment,
             authorName: 'Alice Maker',
+            authorRole: 'manager',
+            issueAuthorId: 'user-other',
             onReply: () => {},
             onCite: () => {}
         })
     )
 
-    assert.match(selfHtml, /class="[^"]*chat-message-row self is-self[^"]*"/)
-    assert.ok(!selfHtml.includes('class="chat-avatar"'))
+    assert.match(selfHtml, /class="[^"]*chat-message-row timeline-item self is-self[^"]*"/)
+    assert.ok(!selfHtml.includes('is-issue-author'))
+    assert.match(selfHtml, /class="timeline-rail"/)
+    assert.match(selfHtml, /class="chat-avatar"/)
+    assert.match(selfHtml, /class="chat-bubble-head"/)
+    assert.match(selfHtml, /class="chat-bubble-content"/)
+    assert.match(selfHtml, /<span class="badge role manager">manager<\/span>/)
+    assert.ok(!selfHtml.includes('chat-author-badge'))
+    assert.ok(selfHtml.includes(formatDateHourMinute(new Date(selfEditedComment.created))))
     assert.match(selfHtml, /class="chat-edited-badge"/)
     assert.ok(selfHtml.includes('(edited)'))
     assert.match(selfHtml, /class="chat-reply-quote"/)
@@ -468,12 +496,20 @@ test('CommentView SSR: incoming vs self bubbles, system pills, edited badge, rep
                 text: '',
                 action: 'close'
             }),
-            authorName: 'Alice Maker'
+            authorName: 'Alice Maker',
+            authorRole: 'manager',
+            issueAuthorId: 'user-self'
         })
     )
-    assert.match(closePillHtml, /class="[^"]*chat-system-row action-close[^"]*"/)
+    assert.match(closePillHtml, /class="[^"]*chat-system-row timeline-item action-close[^"]*"/)
+    assert.match(closePillHtml, /class="timeline-rail"/)
+    assert.match(closePillHtml, /class="chat-system-pill-icon action-close"/)
+    assert.match(closePillHtml, /class="chat-system-body"/)
     assert.match(closePillHtml, /class="chat-system-pill"/)
+    assert.match(closePillHtml, /<span class="badge role manager">manager<\/span>/)
+    assert.match(closePillHtml, /<span class="badge stroke chat-author-badge">Author<\/span>/)
     assert.ok(closePillHtml.includes('closed this issue'))
+    assert.ok(closePillHtml.includes(formatDateHourMinute(new Date(1700000000000))))
     assert.ok(!closePillHtml.includes('class="chat-bubble"'))
 
     const reopenPillHtml = renderWithContexts(
@@ -488,16 +524,22 @@ test('CommentView SSR: incoming vs self bubbles, system pills, edited badge, rep
                 text: '',
                 action: 'reopen'
             }),
-            authorName: 'Bob Engineer'
+            authorName: 'Bob Engineer',
+            members: [makeMember({ userId: 'user-other', role: 'customer' })],
+            issueAuthorId: 'user-other'
         })
     )
-    assert.match(reopenPillHtml, /class="[^"]*chat-system-row action-reopen[^"]*"/)
+    assert.match(reopenPillHtml, /class="[^"]*chat-system-row timeline-item action-reopen[^"]*"/)
+    assert.match(reopenPillHtml, /class="chat-system-pill-icon action-reopen"/)
+    assert.match(reopenPillHtml, /<span class="badge role customer">customer<\/span>/)
     assert.ok(reopenPillHtml.includes('reopened this issue'))
 })
 
-test('IssueThreadWorkspace SSR: date pills, collapsed/expanded composer, reply bar & permission lock', () => {
+test('IssueThreadWorkspace SSR: date pills, timeline rail, inline composer card, reply bar & permission lock', () => {
     const selfUser = makeUser({ userId: 'user-self', name: 'Alice Maker' })
-    const member = makeMember({ userId: 'user-self' })
+    const member = makeMember({ userId: 'user-self', role: 'engineer' })
+    const otherMember = makeMember({ userId: 'user-other', memberId: 'mem-other', role: 'manager' })
+    const members = [member, otherMember]
 
     const nowTs = new Date(2026, 5, 15, 12, 0, 0).getTime()
     const olderTs = new Date(2026, 5, 10, 8, 15, 0).getTime()
@@ -517,20 +559,45 @@ test('IssueThreadWorkspace SSR: date pills, collapsed/expanded composer, reply b
             issueId: 'issue-1',
             issue: makeIssue({ state: 'open' }),
             comments,
-            members: [member],
+            members,
             authorNamesById: { 'user-other': 'Bob', 'user-self': 'Alice Maker' },
             now: nowTs
         })
     )
 
+    assert.match(collapsedHtml, /class="chat-date-separator timeline-item"/)
+    assert.match(collapsedHtml, /class="timeline-date-dot"/)
+    assert.match(collapsedHtml, /class="chat-date-separator-body"/)
     assert.match(collapsedHtml, /<span class="chat-date-pill">2026-06-10<\/span>/)
     assert.match(collapsedHtml, /<span class="chat-date-pill">Yesterday<\/span>/)
     assert.match(collapsedHtml, /<span class="chat-date-pill">Today<\/span>/)
+    assert.match(collapsedHtml, /<span class="badge role manager">manager<\/span>/)
+    assert.match(collapsedHtml, /<span class="badge role engineer">engineer<\/span>/)
+    assert.match(collapsedHtml, /<span class="badge stroke chat-author-badge">Author<\/span>/)
     assert.match(collapsedHtml, /data-caddrive-composer-dock="true"/)
     assert.match(collapsedHtml, /issue-composer-dock is-collapsed/)
+    assert.match(collapsedHtml, /class="timeline-rail is-composer-rail"/)
+    assert.match(collapsedHtml, /class="composer-card-head"/)
+    assert.ok(collapsedHtml.includes('Add a comment'))
     assert.ok(collapsedHtml.includes('Write a comment...'))
     assert.ok(collapsedHtml.includes('Attach'))
     assert.ok(collapsedHtml.includes('Part'))
+
+    const collapsedDraftHtml = renderWithContexts(
+        selfUser,
+        React.createElement(IssueThreadWorkspace, {
+            productId: 'prod-1',
+            issueId: 'issue-1',
+            issue: makeIssue({ state: 'open' }),
+            comments,
+            members,
+            authorNamesById: { 'user-other': 'Bob', 'user-self': 'Alice Maker' },
+            now: nowTs,
+            initialComposerExpanded: false,
+            initialComposerBody: 'Pending draft'
+        })
+    )
+    assert.match(collapsedDraftHtml, /class="composer-draft-pill">Draft<\/span>/)
 
     const expandedOpenHtml = renderWithContexts(
         selfUser,
@@ -539,7 +606,7 @@ test('IssueThreadWorkspace SSR: date pills, collapsed/expanded composer, reply b
             issueId: 'issue-1',
             issue: makeIssue({ state: 'open' }),
             comments,
-            members: [member],
+            members,
             authorNamesById: { 'user-other': 'Bob', 'user-self': 'Alice Maker' },
             now: nowTs,
             initialComposerExpanded: true,
@@ -555,6 +622,9 @@ test('IssueThreadWorkspace SSR: date pills, collapsed/expanded composer, reply b
     )
 
     assert.match(expandedOpenHtml, /issue-composer-dock is-expanded/)
+    assert.match(expandedOpenHtml, /class="timeline-rail is-composer-rail"/)
+    assert.match(expandedOpenHtml, /class="composer-card-head"/)
+    assert.match(expandedOpenHtml, /class="composer-card-body"/)
     assert.match(expandedOpenHtml, /data-caddrive-wysiwyg-editor="true"/)
     assert.match(expandedOpenHtml, /data-caddrive-attachment-dropzone="true"/)
     assert.match(expandedOpenHtml, /class="composer-reply-bar"/)
@@ -572,7 +642,7 @@ test('IssueThreadWorkspace SSR: date pills, collapsed/expanded composer, reply b
             issueId: 'issue-1',
             issue: makeIssue({ state: 'closed' }),
             comments,
-            members: [member],
+            members,
             now: nowTs,
             initialComposerExpanded: true
         })
@@ -587,10 +657,13 @@ test('IssueThreadWorkspace SSR: date pills, collapsed/expanded composer, reply b
             issueId: 'issue-1',
             issue: makeIssue(),
             comments: [],
-            members: [member],
+            members,
             now: nowTs
         })
     )
+    assert.match(anonymousHtml, /class="chat-thread-list is-readonly"/)
+    assert.ok(!anonymousHtml.includes('is-composer-rail'))
+    assert.ok(!anonymousHtml.includes('Add a comment'))
     assert.ok(anonymousHtml.includes('Sign in to write a comment or attach 3D parts.'))
     assert.match(anonymousHtml, /href="\/auth\/email"/)
 
@@ -601,10 +674,12 @@ test('IssueThreadWorkspace SSR: date pills, collapsed/expanded composer, reply b
             issueId: 'issue-1',
             issue: makeIssue(),
             comments: [],
-            members: [member],
+            members,
             now: nowTs
         })
     )
+    assert.match(nonMemberHtml, /class="chat-thread-list is-readonly"/)
+    assert.ok(!nonMemberHtml.includes('is-composer-rail'))
     assert.ok(nonMemberHtml.includes('Project member role required to comment.'))
 })
 
@@ -643,14 +718,45 @@ test('ProductIssueComment & IssueThread.css satisfy view and styling contracts',
     const css = resolveFrontendFile('src', 'styles', 'widgets', 'IssueThread.css')
     for (const selector of [
         '.issue-thread-workspace',
-        '.chat-message-row.is-incoming',
+        '.timeline-rail',
+        '.timeline-date-dot',
+        '.chat-bubble-head',
+        '.chat-bubble-identity',
+        '.chat-bubble-content',
         '.chat-message-row.is-self',
+        '.chat-message-row.is-issue-author',
         '.chat-system-pill',
+        '.chat-system-pill-icon',
         '.chat-reply-quote',
         '.issue-composer-dock',
+        '.composer-card-head',
         '.wysiwyg-editor',
         '.caddrive-drag-ghost-pill'
     ]) {
         assert.ok(css.includes(selector), `IssueThread.css must define ${selector}`)
     }
+
+    assert.ok(!css.includes('.is-incoming'), 'IssueThread.css must remove legacy WhatsApp .is-incoming selector')
+    assert.ok(
+        !css.includes('.chat-message-row.is-incoming .chat-bubble::before'),
+        'IssueThread.css must remove incoming WhatsApp bubble tail'
+    )
+    assert.ok(
+        !css.includes('.chat-message-row.is-self .chat-bubble::after'),
+        'IssueThread.css must remove outgoing WhatsApp bubble tail'
+    )
+
+    const composerDockBlockMatch = css.match(/\.issue-composer-dock\s*\{([^}]*)\}/)
+    assert.ok(composerDockBlockMatch, 'IssueThread.css must define .issue-composer-dock block')
+    const composerDockBlock = composerDockBlockMatch[1]
+    assert.match(composerDockBlock, /position:\s*static\s*;/)
+    assert.ok(!/position:\s*(?:sticky|fixed)/.test(composerDockBlock), '.issue-composer-dock must stay inline (static)')
+
+    const threadListBlockMatch = css.match(/\.chat-thread-list\s*\{([^}]*)\}/)
+    assert.ok(threadListBlockMatch, 'IssueThread.css must define .chat-thread-list block')
+    assert.match(threadListBlockMatch[1], /flex:\s*0\s+0\s+auto\s*;/)
+
+    const workspaceBlockMatch = css.match(/div\.widget\.issue_thread\.issue-thread-workspace\s*\{([^}]*)\}/)
+    assert.ok(workspaceBlockMatch, 'IssueThread.css must define workspace block')
+    assert.ok(!/min-height:\s*100%/.test(workspaceBlockMatch[1]), 'workspace must not force 100% min-height')
 })

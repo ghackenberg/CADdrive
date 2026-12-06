@@ -1,5 +1,6 @@
 main.view.product-issue-comment div.header span.number {
-    opacity: 0.5;
+    color: var(--ink-muted);
+    font-weight: 400;
 }
 main.view.product-issue-comment div.header span.number::before {
     content: '#';
@@ -8,12 +9,25 @@ main.view.product-issue-comment div.header span.number::after {
     content: ' - ';
 }
 
+main.view.product-issue-comment div.header > p {
+    color: var(--ink-secondary);
+    font-size: var(--font-size-sm);
+}
+
 main.view.product-issue-comment div.header span.value.product_user_name {
-    font-weight: bold;
+    color: var(--ink-strong);
+    font-weight: 700;
 }
 
 main.view.product-issue-comment div.header span.date {
-    font-weight: bold;
+    color: var(--ink-strong);
+    font-weight: 600;
+}
+
+main.view.product-issue-comment div.header span.assignees {
+    display: inline-flex;
+    align-items: center;
+    vertical-align: middle;
 }
 
 main.view.product-issue-comment div.header span.assignees > * {

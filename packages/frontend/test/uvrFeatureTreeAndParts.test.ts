@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import * as React from 'react'
+import * as ReactDOM from 'react-dom'
 import * as ReactDOMServer from 'react-dom/server'
 import { Bone, BoxGeometry, Group, LineSegments, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera } from 'three'
 import type { LDrawLoader } from 'three/examples/jsm/loaders/LDrawLoader'
@@ -25,6 +26,7 @@ import {
     canNodeHostAnyInsert,
     canNodeHostInsertKind,
     getCompatibleInsertParents,
+    isLeafModelGraphGroupNode,
     MODEL_GRAPH_BRICK_DRAG_MIME,
     MODEL_GRAPH_INSERT_NODE_OPTIONS,
     ModelGraph,
@@ -1102,4 +1104,578 @@ test('ModelGraph renders inline radio/checkbox variant selectors for XOR, OR, an
     )
     assert.equal(plainHtml.includes('model-graph-variant-selector'), false)
     assert.equal(plainHtml.includes('model-graph-variant-mode-select'), false)
+})
+
+test('ModelGraph collapses leaf group nodes above bricks by default while keeping top-level bricks and parent groups visible', async () => {
+    const loader = createMockLDrawLoader()
+    const baseDoc = createFpvDroneUvrDocument()
+    const docWithLooseRootBrick: CustomLDrawDocument = {
+        ...baseDoc,
+        parts: [
+            ...baseDoc.parts,
+            {
+                id: 'loose-top-brick',
+                name: '3001.dat',
+                color: '4',
+                position: { x: 20, y: 0, z: 20 },
+                orientation: [...IDENTITY_ORIENTATION_16]
+            }
+        ]
+    }
+    const uvrScene = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(docWithLooseRootBrick))
+
+    // 1. Pure helper classification: root, non-leaf parent groups, empty groups, leaf groups, and bricks
+    assert.equal(isLeafModelGraphGroupNode(uvrScene, true), false)
+    const fcFeature = uvrScene.children.find(c => c.userData['submodel'] === 'ft_mc_flight_controller.ldr') as Group
+    assert.ok(fcFeature)
+    assert.equal(isLeafModelGraphGroupNode(fcFeature, false), false)
+    const ptFcBoard = fcFeature.children.find(c => c.userData['submodel'] === 'pt_fc_board.ldr') as Group
+    assert.ok(ptFcBoard)
+    assert.equal(isLeafModelGraphGroupNode(ptFcBoard, false), true)
+    const designNode = uvrScene.children.find(c => c.userData['submodel']?.toString().startsWith('ct_')) as Group
+    assert.ok(designNode)
+    assert.equal(isLeafModelGraphGroupNode(designNode, false), false)
+    const topBrick = uvrScene.children.find(c => c.userData['id'] === 'loose-top-brick') as Group
+    assert.ok(topBrick)
+    assert.equal(isLeafModelGraphGroupNode(topBrick, false), false)
+
+    // 2. Initial UVR ModelGraph render collapses leaf groups (e.g. Fc Board, Arm Sm) while keeping top-level brick & parent groups visible
+    const initialHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraph, {
+            model: uvrScene
+        })
+    )
+    assert.ok(initialHtml.includes('aria-expanded="true" aria-label="Collapse Flight Controller"'))
+    assert.ok(initialHtml.includes('aria-expanded="true" aria-label="Collapse Frame Small"'))
+    assert.ok(initialHtml.includes('aria-expanded="false" aria-label="Expand Fc Board"'))
+    assert.ok(initialHtml.includes('aria-expanded="false" aria-label="Expand Arm Sm"'))
+    assert.ok(initialHtml.includes('aria-expanded="false" aria-label="Expand M2 Screw"'))
+    // Top-level brick stays visible
+    assert.ok(initialHtml.includes('<span>2×4 Brick</span>'))
+    // Bricks inside collapsed leaf groups are initially hidden
+    assert.equal(initialHtml.includes('<span>2×2 Plate</span>'), false)
+    assert.equal(initialHtml.includes('<span>1×1 Flat Tile</span>'), false)
+    assert.equal(initialHtml.includes('<span>4×4 Plate</span>'), false)
+    assert.equal(initialHtml.includes('<span>1×1 Round Plate</span>'), false)
+
+    // 3. Selecting a brick inside a leaf group auto-expands only that group's path
+    const fcIdx = uvrScene.children.indexOf(fcFeature)
+    const ptIdx = fcFeature.children.indexOf(ptFcBoard)
+    const gyroIdx = ptFcBoard.children.findIndex(c => c.userData['id'] === 'fc-gyro')
+    assert.ok(fcIdx >= 0 && ptIdx >= 0 && gyroIdx >= 0)
+    const selectedInsideHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraph, {
+            model: uvrScene,
+            selected: [`0-${fcIdx}-${ptIdx}-${gyroIdx}`]
+        })
+    )
+    assert.ok(selectedInsideHtml.includes('aria-expanded="true" aria-label="Collapse Fc Board"'))
+    assert.ok(selectedInsideHtml.includes('<span>1×1 Flat Tile</span>'))
+    assert.ok(selectedInsideHtml.includes('aria-expanded="false" aria-label="Expand Arm Sm"'))
+
+    // 4. Non-UVR nested submodels + flat root-only bricks
+    const plainDoc: CustomLDrawDocument = {
+        version: 2,
+        parts: [
+            {
+                id: 'asm-ref',
+                name: 'assembly.ldr',
+                submodel: 'assembly.ldr',
+                color: '16',
+                position: { x: 0, y: 0, z: 0 },
+                orientation: [...IDENTITY_ORIENTATION_16]
+            },
+            {
+                id: 'root-brick-only',
+                name: '3002.dat',
+                color: '4',
+                position: { x: 0, y: 0, z: 0 },
+                orientation: [...IDENTITY_ORIENTATION_16]
+            }
+        ],
+        submodels: [
+            {
+                name: 'assembly.ldr',
+                parts: [
+                    {
+                        id: 'leaf-sub-ref',
+                        name: 'sub_leaf.ldr',
+                        submodel: 'sub_leaf.ldr',
+                        color: '16',
+                        position: { x: 0, y: 0, z: 0 },
+                        orientation: [...IDENTITY_ORIENTATION_16]
+                    }
+                ]
+            },
+            {
+                name: 'sub_leaf.ldr',
+                parts: [
+                    {
+                        id: 'nested-leaf-brick',
+                        name: '3001.dat',
+                        color: '14',
+                        position: { x: 0, y: 0, z: 0 },
+                        orientation: [...IDENTITY_ORIENTATION_16]
+                    }
+                ]
+            }
+        ]
+    }
+    const plainScene = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(plainDoc))
+    const plainNestedHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraph, {
+            model: plainScene
+        })
+    )
+    assert.ok(plainNestedHtml.includes('aria-expanded="true" aria-label="Collapse Assembly"'))
+    assert.ok(plainNestedHtml.includes('aria-expanded="false" aria-label="Expand Sub Leaf"'))
+    assert.ok(plainNestedHtml.includes('<span>2×3 Brick</span>'))
+    assert.equal(plainNestedHtml.includes('<span>2×4 Brick</span>'), false)
+
+    const flatRootOnly = new Group()
+    flatRootOnly.name = 'flat.ldr'
+    const flatBrick = new Group()
+    flatBrick.name = '3001.dat'
+    flatBrick.userData['id'] = 'flat-1'
+    flatRootOnly.add(flatBrick)
+    assert.equal(isLeafModelGraphGroupNode(flatRootOnly, true), false)
+    const flatHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraph, {
+            model: flatRootOnly
+        })
+    )
+    assert.ok(flatHtml.includes('<span>2×4 Brick</span>'))
+})
+
+test('ModelGraph click-toggle expands and collapses leaf groups and preserves overrides across model rebuilds', async () => {
+    interface MockEvent {
+        type: string
+        target?: unknown
+        currentTarget?: unknown
+        bubbles?: boolean
+        cancelable?: boolean
+        preventDefault?: () => void
+        stopPropagation?: () => void
+    }
+    type MockListener = (event: MockEvent) => void
+
+    class LocalMockNode {
+        nodeType: number
+        ownerDocument: LocalMockDocument
+        parentNode: LocalMockNode | null = null
+        childNodes: LocalMockNode[] = []
+        nodeValue: string | null = null
+        listeners = new Map<string, Set<MockListener>>()
+
+        constructor(nodeType: number, ownerDocument: LocalMockDocument) {
+            this.nodeType = nodeType
+            this.ownerDocument = ownerDocument
+        }
+
+        get parentElement(): LocalMockElement | null {
+            return this.parentNode && this.parentNode.nodeType === 1
+                ? (this.parentNode as LocalMockElement)
+                : null
+        }
+
+        get firstChild(): LocalMockNode | null {
+            return this.childNodes[0] ?? null
+        }
+
+        get lastChild(): LocalMockNode | null {
+            return this.childNodes[this.childNodes.length - 1] ?? null
+        }
+
+        get nextSibling(): LocalMockNode | null {
+            if (!this.parentNode) {
+                return null
+            }
+            const idx = this.parentNode.childNodes.indexOf(this)
+            return idx >= 0 && idx + 1 < this.parentNode.childNodes.length
+                ? this.parentNode.childNodes[idx + 1]
+                : null
+        }
+
+        get previousSibling(): LocalMockNode | null {
+            if (!this.parentNode) {
+                return null
+            }
+            const idx = this.parentNode.childNodes.indexOf(this)
+            return idx > 0 ? this.parentNode.childNodes[idx - 1] : null
+        }
+
+        get textContent(): string {
+            if (this.nodeType === 3) {
+                return this.nodeValue ?? ''
+            }
+            return this.childNodes.map(c => c.textContent).join('')
+        }
+
+        set textContent(value: string) {
+            if (this.nodeType === 3) {
+                this.nodeValue = value
+                return
+            }
+            this.childNodes = []
+            if (value) {
+                this.appendChild(this.ownerDocument.createTextNode(value))
+            }
+        }
+
+        appendChild<T extends LocalMockNode>(node: T): T {
+            if (node.parentNode) {
+                node.parentNode.removeChild(node)
+            }
+            node.parentNode = this
+            this.childNodes.push(node)
+            return node
+        }
+
+        insertBefore<T extends LocalMockNode>(node: T, referenceNode: LocalMockNode | null): T {
+            if (!referenceNode) {
+                return this.appendChild(node)
+            }
+            if (node.parentNode) {
+                node.parentNode.removeChild(node)
+            }
+            const idx = this.childNodes.indexOf(referenceNode)
+            node.parentNode = this
+            if (idx >= 0) {
+                this.childNodes.splice(idx, 0, node)
+            } else {
+                this.childNodes.push(node)
+            }
+            return node
+        }
+
+        removeChild<T extends LocalMockNode>(node: T): T {
+            const idx = this.childNodes.indexOf(node)
+            if (idx >= 0) {
+                this.childNodes.splice(idx, 1)
+                node.parentNode = null
+            }
+            return node
+        }
+
+        contains(other: LocalMockNode | null): boolean {
+            let cur: LocalMockNode | null = other
+            while (cur) {
+                if (cur === this) {
+                    return true
+                }
+                cur = cur.parentNode
+            }
+            return false
+        }
+
+        addEventListener(type: string, listener: MockListener): void {
+            let set = this.listeners.get(type)
+            if (!set) {
+                set = new Set()
+                this.listeners.set(type, set)
+            }
+            set.add(listener)
+        }
+
+        removeEventListener(type: string, listener: MockListener): void {
+            this.listeners.get(type)?.delete(listener)
+        }
+
+        dispatchEvent(event: MockEvent): boolean {
+            if (!('target' in event)) {
+                event.target = this
+            }
+            const bubbles = event.bubbles !== false
+            let cur: LocalMockNode | null = this
+            while (cur) {
+                event.currentTarget = cur
+                const listeners = cur.listeners.get(event.type)
+                if (listeners) {
+                    for (const fn of Array.from(listeners)) {
+                        fn(event)
+                    }
+                }
+                if (!bubbles) {
+                    break
+                }
+                cur = cur.parentNode
+            }
+            if (bubbles) {
+                event.currentTarget = this.ownerDocument
+                const docListeners = this.ownerDocument.listeners.get(event.type)
+                if (docListeners) {
+                    for (const fn of Array.from(docListeners)) {
+                        fn(event)
+                    }
+                }
+            }
+            return true
+        }
+    }
+
+    class LocalMockElement extends LocalMockNode {
+        tagName: string
+        nodeName: string
+        namespaceURI: string
+        attributes = new Map<string, string>()
+        dataset: Record<string, string> = {}
+        style: Record<string, string | number | undefined> = {}
+        private _disabled = false
+
+        constructor(tagName: string, ownerDocument: LocalMockDocument, namespaceURI = 'http://www.w3.org/1999/xhtml') {
+            super(1, ownerDocument)
+            this.namespaceURI = namespaceURI
+            this.tagName = namespaceURI === 'http://www.w3.org/1999/xhtml' ? tagName.toUpperCase() : tagName
+            this.nodeName = this.tagName
+        }
+
+        get children(): LocalMockElement[] {
+            return this.childNodes.filter((n): n is LocalMockElement => n.nodeType === 1)
+        }
+
+        get className(): string {
+            return this.attributes.get('class') || ''
+        }
+
+        set className(value: string) {
+            if (value) {
+                this.attributes.set('class', value)
+            } else {
+                this.attributes.delete('class')
+            }
+        }
+
+        get disabled(): boolean {
+            return this._disabled
+        }
+
+        set disabled(value: boolean) {
+            this._disabled = Boolean(value)
+            if (this._disabled) {
+                this.attributes.set('disabled', '')
+            } else {
+                this.attributes.delete('disabled')
+            }
+        }
+
+        setAttribute(name: string, value: string): void {
+            if (name === 'disabled') {
+                this._disabled = true
+            }
+            this.attributes.set(name, String(value))
+        }
+
+        setAttributeNS(_namespace: string | null, name: string, value: string): void {
+            this.setAttribute(name, value)
+        }
+
+        getAttribute(name: string): string | null {
+            return this.attributes.has(name) ? this.attributes.get(name)! : null
+        }
+
+        hasAttribute(name: string): boolean {
+            return this.attributes.has(name)
+        }
+
+        removeAttribute(name: string): void {
+            if (name === 'disabled') {
+                this._disabled = false
+            }
+            this.attributes.delete(name)
+        }
+
+        removeAttributeNS(_namespace: string | null, name: string): void {
+            this.removeAttribute(name)
+        }
+
+        querySelectorAll(tagSelector: string): LocalMockElement[] {
+            const expected = tagSelector.toUpperCase()
+            const out: LocalMockElement[] = []
+            const walk = (el: LocalMockElement) => {
+                for (const child of el.children) {
+                    if (child.tagName === expected) {
+                        out.push(child)
+                    }
+                    walk(child)
+                }
+            }
+            walk(this)
+            return out
+        }
+
+        click(): void {
+            this.dispatchEvent({
+                type: 'click',
+                bubbles: true,
+                cancelable: true,
+                preventDefault: () => {},
+                stopPropagation: () => {}
+            })
+        }
+    }
+
+    class LocalMockDocument {
+        nodeType = 9
+        documentElement: LocalMockElement
+        body: LocalMockElement
+        activeElement: LocalMockElement | null = null
+        listeners = new Map<string, Set<MockListener>>()
+
+        constructor() {
+            this.documentElement = new LocalMockElement('html', this)
+            this.body = new LocalMockElement('body', this)
+            this.documentElement.appendChild(this.body)
+            this.activeElement = this.body
+        }
+
+        createElement(tag: string): LocalMockElement {
+            return new LocalMockElement(tag, this)
+        }
+
+        createElementNS(namespaceURI: string, tag: string): LocalMockElement {
+            return new LocalMockElement(tag, this, namespaceURI)
+        }
+
+        createTextNode(text: string): LocalMockNode {
+            const node = new LocalMockNode(3, this)
+            node.nodeValue = text
+            return node
+        }
+
+        addEventListener(type: string, listener: MockListener): void {
+            let set = this.listeners.get(type)
+            if (!set) {
+                set = new Set()
+                this.listeners.set(type, set)
+            }
+            set.add(listener)
+        }
+
+        removeEventListener(type: string, listener: MockListener): void {
+            this.listeners.get(type)?.delete(listener)
+        }
+
+        dispatchEvent(event: MockEvent): boolean {
+            const listeners = this.listeners.get(event.type)
+            if (listeners) {
+                for (const fn of Array.from(listeners)) {
+                    fn(event)
+                }
+            }
+            return true
+        }
+    }
+
+    const loader = createMockLDrawLoader()
+    const baseDoc = createFpvDroneUvrDocument()
+    const docWithLooseRootBrick: CustomLDrawDocument = {
+        ...baseDoc,
+        parts: [
+            ...baseDoc.parts,
+            {
+                id: 'loose-top-brick',
+                name: '3001.dat',
+                color: '4',
+                position: { x: 20, y: 0, z: 20 },
+                orientation: [...IDENTITY_ORIENTATION_16]
+            }
+        ]
+    }
+    const serialized = JSON.stringify(docWithLooseRootBrick)
+    const initialScene = await parseCustomLDrawModel(loader, Promise.resolve(), serialized)
+    const rebuiltScene = await parseCustomLDrawModel(loader, Promise.resolve(), serialized)
+
+    const g = globalThis as unknown as { document?: unknown; window?: unknown; Node?: unknown }
+    const prevDocument = g.document
+    const prevWindow = g.window
+    const prevNode = g.Node
+    const doc = new LocalMockDocument()
+    const root = doc.createElement('div')
+    doc.body.appendChild(root)
+
+    g.document = doc
+    g.Node = LocalMockNode
+    g.window = {
+        document: doc,
+        innerWidth: 1024,
+        innerHeight: 768,
+        HTMLIFrameElement: class MockHTMLIFrameElement {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        requestAnimationFrame: () => 1,
+        cancelAnimationFrame: () => {}
+    }
+
+    const findToggleButton = (ariaLabel: string): LocalMockElement | undefined => (
+        root.querySelectorAll('button').find(btn => btn.getAttribute('aria-label') === ariaLabel)
+    )
+
+    try {
+        ReactDOM.render(React.createElement(ModelGraph, { model: initialScene }), root as unknown as Element)
+
+        const expandFcBtn = findToggleButton('Expand Fc Board')
+        assert.ok(expandFcBtn)
+        assert.equal(expandFcBtn.getAttribute('aria-expanded'), 'false')
+        assert.equal(findToggleButton('Expand Arm Sm')?.getAttribute('aria-expanded'), 'false')
+        assert.equal(findToggleButton('Collapse Flight Controller')?.getAttribute('aria-expanded'), 'true')
+        assert.ok(root.textContent.includes('2×4 Brick'))
+        assert.equal(root.textContent.includes('2×2 Plate'), false)
+        assert.equal(root.textContent.includes('1×1 Flat Tile'), false)
+
+        // Click to expand leaf group Fc Board
+        expandFcBtn.click()
+        const collapseFcBtn = findToggleButton('Collapse Fc Board')
+        assert.ok(collapseFcBtn)
+        assert.equal(collapseFcBtn.getAttribute('aria-expanded'), 'true')
+        assert.ok(root.textContent.includes('2×2 Plate'))
+        assert.ok(root.textContent.includes('1×1 Flat Tile'))
+        assert.equal(findToggleButton('Expand Arm Sm')?.getAttribute('aria-expanded'), 'false')
+
+        // Re-render with rebuilt model reference -> user expand override stays intact
+        ReactDOM.render(React.createElement(ModelGraph, { model: rebuiltScene }), root as unknown as Element)
+        const persistedCollapseFcBtn = findToggleButton('Collapse Fc Board')
+        assert.ok(persistedCollapseFcBtn)
+        assert.equal(persistedCollapseFcBtn.getAttribute('aria-expanded'), 'true')
+        assert.ok(root.textContent.includes('2×2 Plate'))
+        assert.ok(root.textContent.includes('1×1 Flat Tile'))
+        assert.equal(findToggleButton('Expand Arm Sm')?.getAttribute('aria-expanded'), 'false')
+
+        // Click again to collapse leaf group Fc Board
+        persistedCollapseFcBtn.click()
+        const reCollapsedFcBtn = findToggleButton('Expand Fc Board')
+        assert.ok(reCollapsedFcBtn)
+        assert.equal(reCollapsedFcBtn.getAttribute('aria-expanded'), 'false')
+        assert.equal(root.textContent.includes('2×2 Plate'), false)
+        assert.equal(root.textContent.includes('1×1 Flat Tile'), false)
+
+        // Collapse and re-expand parent group Flight Controller -> Fc Board stays collapsed
+        const collapseParentBtn = findToggleButton('Collapse Flight Controller')
+        assert.ok(collapseParentBtn)
+        collapseParentBtn.click()
+        assert.equal(findToggleButton('Expand Fc Board'), undefined)
+        const expandParentBtn = findToggleButton('Expand Flight Controller')
+        assert.ok(expandParentBtn)
+        assert.equal(expandParentBtn.getAttribute('aria-expanded'), 'false')
+
+        expandParentBtn.click()
+        assert.equal(findToggleButton('Expand Fc Board')?.getAttribute('aria-expanded'), 'false')
+        assert.equal(root.textContent.includes('2×2 Plate'), false)
+    } finally {
+        ReactDOM.unmountComponentAtNode(root as unknown as Element)
+        if (prevDocument === undefined) {
+            delete g.document
+        } else {
+            g.document = prevDocument
+        }
+        if (prevWindow === undefined) {
+            delete g.window
+        } else {
+            g.window = prevWindow
+        }
+        if (prevNode === undefined) {
+            delete g.Node
+        } else {
+            g.Node = prevNode
+        }
+    }
 })

@@ -269,6 +269,8 @@ interface TreeAnalysis {
     brickByPath: Map<string, { partId: string; parentSubmodelName: string | null }>
     collapseKeysByPath: Map<string, string[]>
     collapseKeysBySubmodelName: Map<string, string[]>
+    defaultCollapsedKeys: Set<string>
+    defaultCollapsedPaths: Set<string>
     nodeMetaByPath: Map<string, { submodelName: string | null; nodeKind: ModelGraphNodeKind; parentPath: string | null }>
     pathsByCanonicalUvrId: Map<string, string[]>
 }
@@ -394,6 +396,23 @@ function countBricksInSubtree(object: Object3D, isRoot: boolean): number {
     return count
 }
 
+export function isLeafModelGraphGroupNode(object: Object3D, isRoot: boolean): boolean {
+    if (isRoot || !isGroupNode(object, false)) {
+        return false
+    }
+    let hasVisibleChild = false
+    for (const child of object.children) {
+        if (!child.name) {
+            continue
+        }
+        hasVisibleChild = true
+        if (isGroupNode(child, false)) {
+            return false
+        }
+    }
+    return hasVisibleChild
+}
+
 function getNodeCollapseKey(object: Object3D, path: string): string {
     const id = object.userData?.['id']
     return id ? String(id) : path
@@ -403,6 +422,8 @@ function analyzeModelTree(root: Group): TreeAnalysis {
     const brickByPath = new Map<string, { partId: string; parentSubmodelName: string | null }>()
     const collapseKeysByPath = new Map<string, string[]>()
     const collapseKeysBySubmodelName = new Map<string, string[]>()
+    const defaultCollapsedKeys = new Set<string>()
+    const defaultCollapsedPaths = new Set<string>()
     const nodeMetaByPath = new Map<string, { submodelName: string | null; nodeKind: ModelGraphNodeKind; parentPath: string | null }>()
     const pathsByCanonicalUvrId = new Map<string, string[]>()
 
@@ -416,6 +437,10 @@ function analyzeModelTree(root: Group): TreeAnalysis {
     ) => {
         const currentKey = getNodeCollapseKey(node, path)
         collapseKeysByPath.set(path, ancestorCollapseKeys)
+        if (isLeafModelGraphGroupNode(node, isRoot)) {
+            defaultCollapsedKeys.add(currentKey)
+            defaultCollapsedPaths.add(path)
+        }
 
         const nodeKind = resolveModelGraphNodeKind(node, isRoot)
         const rawName = getRawNodeName(node)
@@ -472,9 +497,61 @@ function analyzeModelTree(root: Group): TreeAnalysis {
         brickByPath,
         collapseKeysByPath,
         collapseKeysBySubmodelName,
+        defaultCollapsedKeys,
+        defaultCollapsedPaths,
         nodeMetaByPath,
         pathsByCanonicalUvrId
     }
+}
+
+function resolveExpandedOverrides(
+    prev: Record<string, boolean>,
+    keysToExpand: Iterable<string>,
+    defaultCollapsedKeys: ReadonlySet<string>
+): Record<string, boolean> {
+    let changed = false
+    let next: Record<string, boolean> | null = null
+    for (const key of keysToExpand) {
+        const currentOverride = prev[key]
+        const isCollapsed = currentOverride !== undefined ? currentOverride : defaultCollapsedKeys.has(key)
+        if (isCollapsed) {
+            if (!next) {
+                next = { ...prev }
+            }
+            next[key] = false
+            changed = true
+        }
+    }
+    return changed && next ? next : prev
+}
+
+function collectFocusedExpandKeys(analysis: TreeAnalysis, focusedCanonicalId: string | null): Set<string> {
+    const keysToExpand = new Set<string>()
+    if (!focusedCanonicalId) {
+        return keysToExpand
+    }
+    const matchingPaths = analysis.pathsByCanonicalUvrId.get(focusedCanonicalId) || []
+    for (const mPath of matchingPaths) {
+        for (const key of analysis.collapseKeysByPath.get(mPath) || []) {
+            keysToExpand.add(key)
+        }
+    }
+    return keysToExpand
+}
+
+function collectSelectedExpandKeys(analysis: TreeAnalysis, selectedPrefixes: readonly string[] | undefined): Set<string> {
+    const keysToExpand = new Set<string>()
+    if (!selectedPrefixes || selectedPrefixes.length === 0) {
+        return keysToExpand
+    }
+    for (const [nodePath, ancestorKeys] of analysis.collapseKeysByPath.entries()) {
+        if (selectedPrefixes.some(prefix => prefix === nodePath)) {
+            for (const key of ancestorKeys) {
+                keysToExpand.add(key)
+            }
+        }
+    }
+    return keysToExpand
 }
 
 function normalizeDropContainerKey(value: string | null): string | null {
@@ -700,8 +777,9 @@ interface SharedNodeProps {
     out?: (object: Object3D) => void
     click?: (object: Object3D) => void
     readOnly: boolean
-    collapsedKeys: Record<string, boolean>
-    onToggleCollapse: (collapseKey: string) => void
+    defaultCollapsedPaths: ReadonlySet<string>
+    collapseOverrides: Record<string, boolean>
+    onToggleCollapse: (collapseKey: string, defaultCollapsed: boolean) => void
     canReparent: boolean
     canInsertNode: boolean
     onOpenInsertForNode: (parentSubmodelName: string | null, parentKind: ModelGraphNodeKind) => void
@@ -766,7 +844,9 @@ const NodeItem: React.FC<{
 
     const collapseKey = getNodeCollapseKey(object, path)
     const hasChildren = visibleChildren.length > 0
-    const isCollapsed = hasChildren && Boolean(shared.collapsedKeys[collapseKey])
+    const isDefaultCollapsed = shared.defaultCollapsedPaths.has(path)
+    const collapseOverride = shared.collapseOverrides[collapseKey]
+    const isCollapsed = hasChildren && (collapseOverride !== undefined ? collapseOverride : isDefaultCollapsed)
 
     const brickCount = React.useMemo(
         () => (isGroup && tierInfo.tier !== 'configuration' && tierInfo.tier !== 'constraint'
@@ -1033,7 +1113,7 @@ const NodeItem: React.FC<{
                             title={isCollapsed ? `Expand ${displayName}` : `Collapse ${displayName}`}
                             onClick={event => {
                                 event.stopPropagation()
-                                shared.onToggleCollapse(collapseKey)
+                                shared.onToggleCollapse(collapseKey, isDefaultCollapsed)
                             }}
                         >
                             {isCollapsed ? <ChevronRightIcon/> : <ChevronDownIcon/>}
@@ -1359,7 +1439,22 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
 }
 
 export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
-    const [collapsedKeys, setCollapsedKeys] = React.useState<Record<string, boolean>>({})
+    const analysis = React.useMemo(() => analyzeModelTree(props.model), [props.model])
+    const focusedCanonicalId = React.useMemo(() => {
+        if (!props.focusedPartModuleId) {
+            return null
+        }
+        const canon = canonicalizeUvrId(props.focusedPartModuleId)
+        return canon || null
+    }, [props.focusedPartModuleId])
+
+    const [collapseOverrides, setCollapseOverrides] = React.useState<Record<string, boolean>>(() => {
+        const initialKeys = collectFocusedExpandKeys(analysis, focusedCanonicalId)
+        for (const key of collectSelectedExpandKeys(analysis, props.selected)) {
+            initialKeys.add(key)
+        }
+        return resolveExpandedOverrides({}, initialKeys, analysis.defaultCollapsedKeys)
+    })
     const [activeDragState, setActiveDragState] = React.useState<ModelGraphBrickDragState | null>(null)
     const [dropTargetPath, setDropTargetPath] = React.useState<string | null>(null)
     const [isInsertOpen, setIsInsertOpen] = React.useState(false)
@@ -1376,8 +1471,6 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
     const focusedAnchorRef = React.useRef<HTMLDivElement | null>(null)
     const insertNameInputRef = React.useRef<HTMLInputElement | null>(null)
 
-    const analysis = React.useMemo(() => analyzeModelTree(props.model), [props.model])
-
     const selectedBrickIds = React.useMemo(() => {
         const ids: string[] = []
         const selectedPrefixes = props.selected || []
@@ -1391,43 +1484,13 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         return Array.from(new Set(ids))
     }, [analysis.brickByPath, props.selected])
 
-    const focusedCanonicalId = React.useMemo(() => {
-        if (!props.focusedPartModuleId) {
-            return null
-        }
-        const canon = canonicalizeUvrId(props.focusedPartModuleId)
-        return canon || null
-    }, [props.focusedPartModuleId])
-
     // Auto-expand ancestors when focusedPartModuleId or 3D selection changes
     React.useEffect(() => {
-        if (!focusedCanonicalId) {
-            return
-        }
-        const matchingPaths = analysis.pathsByCanonicalUvrId.get(focusedCanonicalId) || []
-        if (matchingPaths.length === 0) {
-            return
-        }
-        const keysToExpand = new Set<string>()
-        for (const mPath of matchingPaths) {
-            for (const key of analysis.collapseKeysByPath.get(mPath) || []) {
-                keysToExpand.add(key)
-            }
-        }
+        const keysToExpand = collectFocusedExpandKeys(analysis, focusedCanonicalId)
         if (keysToExpand.size > 0) {
-            setCollapsedKeys(prev => {
-                let changed = false
-                const next = { ...prev }
-                for (const key of keysToExpand) {
-                    if (next[key]) {
-                        delete next[key]
-                        changed = true
-                    }
-                }
-                return changed ? next : prev
-            })
+            setCollapseOverrides(prev => resolveExpandedOverrides(prev, keysToExpand, analysis.defaultCollapsedKeys))
         }
-    }, [analysis.collapseKeysByPath, analysis.pathsByCanonicalUvrId, focusedCanonicalId])
+    }, [analysis, focusedCanonicalId])
 
     React.useEffect(() => {
         if (focusedCanonicalId && focusedAnchorRef.current) {
@@ -1436,38 +1499,21 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
     }, [focusedCanonicalId])
 
     React.useEffect(() => {
-        const selectedPrefixes = props.selected || []
-        if (selectedPrefixes.length === 0) {
-            return
-        }
-        const keysToExpand = new Set<string>()
-        for (const [nodePath, ancestorKeys] of analysis.collapseKeysByPath.entries()) {
-            if (selectedPrefixes.some(prefix => prefix === nodePath)) {
-                for (const key of ancestorKeys) {
-                    keysToExpand.add(key)
-                }
-            }
-        }
+        const keysToExpand = collectSelectedExpandKeys(analysis, props.selected)
         if (keysToExpand.size > 0) {
-            setCollapsedKeys(prev => {
-                let changed = false
-                const next = { ...prev }
-                for (const key of keysToExpand) {
-                    if (next[key]) {
-                        delete next[key]
-                        changed = true
-                    }
-                }
-                return changed ? next : prev
-            })
+            setCollapseOverrides(prev => resolveExpandedOverrides(prev, keysToExpand, analysis.defaultCollapsedKeys))
         }
-    }, [analysis.collapseKeysByPath, props.selected])
+    }, [analysis, props.selected])
 
-    const handleToggleCollapse = React.useCallback((collapseKey: string) => {
-        setCollapsedKeys(prev => ({
-            ...prev,
-            [collapseKey]: !prev[collapseKey]
-        }))
+    const handleToggleCollapse = React.useCallback((collapseKey: string, defaultCollapsed: boolean) => {
+        setCollapseOverrides(prev => {
+            const currentOverride = prev[collapseKey]
+            const isCurrentlyCollapsed = currentOverride !== undefined ? currentOverride : defaultCollapsed
+            return {
+                ...prev,
+                [collapseKey]: !isCurrentlyCollapsed
+            }
+        })
     }, [])
 
     const canReparent = Boolean(!props.readOnly && props.onReparentParts)
@@ -1582,17 +1628,7 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
                 keysToExpand.add(key)
             }
         }
-        setCollapsedKeys(prev => {
-            let changed = false
-            const next = { ...prev }
-            for (const key of keysToExpand) {
-                if (next[key]) {
-                    delete next[key]
-                    changed = true
-                }
-            }
-            return changed ? next : prev
-        })
+        setCollapseOverrides(prev => resolveExpandedOverrides(prev, keysToExpand, analysis.defaultCollapsedKeys))
 
         setIsInserting(true)
         setInsertError(null)
@@ -1613,6 +1649,7 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
     }, [
         activeInsertOption.supportsPresence,
         analysis.collapseKeysBySubmodelName,
+        analysis.defaultCollapsedKeys,
         canInsertNode,
         effectiveInsertParent,
         insertKind,
@@ -1656,7 +1693,8 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         out: props.out,
         click: props.click,
         readOnly: Boolean(props.readOnly),
-        collapsedKeys,
+        defaultCollapsedPaths: analysis.defaultCollapsedPaths,
+        collapseOverrides,
         onToggleCollapse: handleToggleCollapse,
         canReparent,
         canInsertNode,

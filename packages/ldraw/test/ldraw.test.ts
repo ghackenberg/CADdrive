@@ -31,8 +31,10 @@ import {
     exportUvrToUvl,
     finalizeMergedOperations,
     findEditableObjectById,
+    findUvrGlobalConstraintByName,
     findVersionForOperation,
     flattenCustomLDrawModel,
+    formatUvrBooleanExpression,
     getOriginalMaterial,
     getVersionColorHSL,
     InsertOperation,
@@ -52,6 +54,7 @@ import {
     parseCustomLDrawModel,
     parseLDrawSnippet,
     Parser,
+    parseUvrBooleanExpression,
     parseUvrModel,
     parseUvrSubmodelName,
     renameUvrSubmodel,
@@ -67,14 +70,19 @@ import {
     serializeCustomLDrawModel,
     setOriginalMaterial,
     toggleMergeStep,
+    tokenizeUvrBooleanExpression,
     unselectbyId,
     updateBox,
     updateGrid,
     updateUvrFeatureConstraints,
     updateUvrFeatureMetadata,
+    updateUvrGlobalConstraint,
     upsertUvrConfiguration,
     upsertUvrGlobalConstraint,
+    UvrExprNode,
+    UvrFormulaError,
     validateBooleanExpression,
+    validateUvrFormula,
     validateUvrSelection,
     validateVersionsForMerge,
     wrapPartGroup
@@ -1967,4 +1975,237 @@ test('addUvrLocalConstraintTarget and removeUvrLocalConstraintTarget merge, dedu
     assert.deepEqual(cellUvr.features['ft_c_gantry_compact']?.localConstraints, [
         { type: 'EXCL', targets: ['ft_c_psu_48v'] }
     ])
+})
+
+test('tokenizeUvrBooleanExpression tracks positions, normalizes &&/|| and .ldr, distinguishes -> vs hyphen idents, and reports unexpected_char index', () => {
+    const expr = 'ft_long-range.ldr && !(ft_c_a->ft_c_b || ft_c_c) <-> ft_c_d-2'
+    const tokens = tokenizeUvrBooleanExpression(expr)
+    assert.deepEqual(tokens, [
+        { kind: 'ident', value: 'ft_long-range', start: 0, end: 17 },
+        { kind: 'op', op: 'and', start: 18, end: 20 },
+        { kind: 'not', start: 21, end: 22 },
+        { kind: 'lparen', start: 22, end: 23 },
+        { kind: 'ident', value: 'ft_c_a', start: 23, end: 29 },
+        { kind: 'op', op: 'implies', start: 29, end: 31 },
+        { kind: 'ident', value: 'ft_c_b', start: 31, end: 37 },
+        { kind: 'op', op: 'or', start: 38, end: 40 },
+        { kind: 'ident', value: 'ft_c_c', start: 41, end: 47 },
+        { kind: 'rparen', start: 47, end: 48 },
+        { kind: 'op', op: 'iff', start: 49, end: 52 },
+        { kind: 'ident', value: 'ft_c_d-2', start: 53, end: 61 }
+    ])
+    for (const tok of tokens) {
+        assert.ok(tok.start >= 0 && tok.end > tok.start && tok.end <= expr.length)
+        assert.equal(expr.slice(tok.start, tok.end).trim().length, tok.end - tok.start)
+    }
+
+    assert.throws(
+        () => tokenizeUvrBooleanExpression('ft_a & #ft_b'),
+        (err: unknown) => err instanceof UvrFormulaError && err.code === 'unexpected_char' && err.index === 7
+    )
+})
+
+test('parseUvrBooleanExpression and formatUvrBooleanExpression preserve AST roundtrip, operator precedence, associativity, and idempotency', () => {
+    const droneCsts = parseUvrModel(createFpvDroneUvrDocument()).globalConstraints.map(c => c.expression)
+    const cellCsts = parseUvrModel(createModularAutomationCellUvrDocument()).globalConstraints.map(c => c.expression)
+    const corpus = [
+        ...droneCsts,
+        ...cellCsts,
+        'a -> b',
+        'a -> !b',
+        '!(a & b)',
+        '(a | b) & !c',
+        'a | b & c',
+        'a -> b -> c',
+        '(a -> b) -> c',
+        'a <-> b <-> c',
+        'a <-> (b <-> c)',
+        '!!a',
+        '((a && b))',
+        'a & (b & c)',
+        '(a | b) & (c | d)'
+    ]
+
+    for (const expr of corpus) {
+        const ast = parseUvrBooleanExpression(expr)
+        const formatted = formatUvrBooleanExpression(ast)
+        const reparsed = parseUvrBooleanExpression(formatted)
+        assert.deepEqual(reparsed, ast, `AST roundtrip mismatch for "${expr}" -> "${formatted}"`)
+        assert.equal(formatUvrBooleanExpression(reparsed), formatted, `Format not idempotent for "${expr}"`)
+    }
+
+    assert.equal(formatUvrBooleanExpression(parseUvrBooleanExpression('a | b & c')), 'a | (b & c)')
+    assert.equal(formatUvrBooleanExpression(parseUvrBooleanExpression('((a && b))')), 'a & b')
+    assert.equal(formatUvrBooleanExpression(parseUvrBooleanExpression('!!a')), '!!a')
+
+    const rightAssoc: UvrExprNode = parseUvrBooleanExpression('a -> b -> c')
+    assert.deepEqual(rightAssoc, {
+        kind: 'binary',
+        op: 'implies',
+        left: { kind: 'ident', id: 'a' },
+        right: {
+            kind: 'binary',
+            op: 'implies',
+            left: { kind: 'ident', id: 'b' },
+            right: { kind: 'ident', id: 'c' }
+        }
+    })
+    assert.equal(formatUvrBooleanExpression(rightAssoc), 'a -> b -> c')
+    assert.equal(formatUvrBooleanExpression(parseUvrBooleanExpression('(a -> b) -> c')), '(a -> b) -> c')
+
+    const leftAssoc: UvrExprNode = parseUvrBooleanExpression('a <-> b <-> c')
+    assert.deepEqual(leftAssoc, {
+        kind: 'binary',
+        op: 'iff',
+        left: {
+            kind: 'binary',
+            op: 'iff',
+            left: { kind: 'ident', id: 'a' },
+            right: { kind: 'ident', id: 'b' }
+        },
+        right: { kind: 'ident', id: 'c' }
+    })
+    assert.equal(formatUvrBooleanExpression(leftAssoc), 'a <-> b <-> c')
+    assert.equal(formatUvrBooleanExpression(parseUvrBooleanExpression('a <-> (b <-> c)')), 'a <-> (b <-> c)')
+})
+
+test('validateUvrFormula reports structured error codes with tokenIndex, unknownFeatures, mixed_and_or warnings, and backwards-compatible messages', () => {
+    const emptyRes = validateUvrFormula('   ')
+    assert.equal(emptyRes.valid, false)
+    assert.equal(emptyRes.errors[0]?.code, 'empty')
+    assert.equal(validateBooleanExpression('   ').error, 'Empty constraint expression')
+
+    const badCharRes = validateUvrFormula('ft_a & #')
+    assert.equal(badCharRes.valid, false)
+    assert.equal(badCharRes.errors[0]?.code, 'unexpected_char')
+    assert.equal(badCharRes.errors[0]?.index, 7)
+    assert.equal(validateBooleanExpression('ft_a & #').error, 'Unexpected character "#" in constraint expression')
+
+    const missingOperandEnd = validateUvrFormula('ft_a &')
+    assert.equal(missingOperandEnd.valid, false)
+    assert.equal(missingOperandEnd.errors[0]?.code, 'missing_operand')
+    assert.equal(missingOperandEnd.errors[0]?.tokenIndex, 1)
+    assert.equal(validateBooleanExpression('ft_a &').error, 'Unexpected end of expression')
+
+    const missingOperandNot = validateUvrFormula('!')
+    assert.equal(missingOperandNot.errors[0]?.code, 'missing_operand')
+    assert.equal(missingOperandNot.errors[0]?.tokenIndex, 0)
+
+    const missingOperandGroup = validateUvrFormula('(ft_a | )')
+    assert.equal(missingOperandGroup.errors[0]?.code, 'missing_operand')
+    assert.equal(missingOperandGroup.errors[0]?.tokenIndex, 2)
+
+    const missingOperandOp = validateUvrFormula('ft_a & | ft_b')
+    assert.equal(missingOperandOp.errors[0]?.code, 'missing_operand')
+    assert.equal(missingOperandOp.errors[0]?.tokenIndex, 2)
+    assert.equal(validateBooleanExpression('ft_a & | ft_b').error, 'Unexpected token "or"')
+
+    const missingOpRes = validateUvrFormula('ft_a ft_b')
+    assert.equal(missingOpRes.errors[0]?.code, 'missing_operator')
+    assert.equal(missingOpRes.errors[0]?.tokenIndex, 1)
+    assert.equal(validateBooleanExpression('ft_a ft_b').error, 'Unexpected trailing token "ident"')
+
+    const unclosedParenRes = validateUvrFormula('ft_a -> (ft_b')
+    assert.equal(unclosedParenRes.errors[0]?.code, 'unclosed_paren')
+    assert.equal(unclosedParenRes.errors[0]?.tokenIndex, 2)
+    assert.equal(validateBooleanExpression('ft_a -> (ft_b').error, 'Missing closing parenthesis ")"')
+
+    const unexpectedRparenTrailing = validateUvrFormula('ft_a)')
+    assert.equal(unexpectedRparenTrailing.errors[0]?.code, 'unexpected_rparen')
+    assert.equal(unexpectedRparenTrailing.errors[0]?.tokenIndex, 1)
+    assert.equal(validateBooleanExpression('ft_a)').error, 'Unexpected trailing token "rparen"')
+
+    const unexpectedRparenMid = validateUvrFormula('ft_a & )')
+    assert.equal(unexpectedRparenMid.errors[0]?.code, 'unexpected_rparen')
+    assert.equal(unexpectedRparenMid.errors[0]?.tokenIndex, 2)
+    assert.equal(validateBooleanExpression('ft_a & )').error, 'Unexpected token "rparen"')
+
+    const emptyGroupRes = validateUvrFormula('ft_a & ()')
+    assert.equal(emptyGroupRes.errors[0]?.code, 'empty_group')
+    assert.equal(emptyGroupRes.errors[0]?.tokenIndex, 2)
+    assert.equal(validateBooleanExpression('()').error, 'Unexpected token "rparen"')
+
+    const unknownRes = validateUvrFormula('ft_a & !ft_missing', { knownFeatureIds: ['ft_a.ldr', 'ft_b'] })
+    assert.equal(unknownRes.valid, false)
+    assert.deepEqual(unknownRes.referencedFeatures, ['ft_a', 'ft_missing'])
+    assert.deepEqual(unknownRes.unknownFeatures, ['ft_missing'])
+    assert.equal(unknownRes.errors[0]?.code, 'unknown_feature')
+    assert.equal(unknownRes.errors[0]?.tokenIndex, 3)
+    assert.equal(unknownRes.errors[0]?.featureId, 'ft_missing')
+
+    const mixedWarn = validateUvrFormula('ft_a | ft_b & ft_c', { knownFeatureIds: ['ft_a', 'ft_b', 'ft_c'] })
+    assert.equal(mixedWarn.valid, true)
+    assert.equal(mixedWarn.errors.length, 0)
+    assert.equal(mixedWarn.warnings.length, 1)
+    assert.equal(mixedWarn.warnings[0]?.code, 'mixed_and_or')
+
+    const explicitParens = validateUvrFormula('ft_a | (ft_b & ft_c)')
+    assert.equal(explicitParens.valid, true)
+    assert.equal(explicitParens.warnings.length, 0)
+
+    const impliesSeparate = validateUvrFormula('ft_a & ft_b -> ft_c | ft_d')
+    assert.equal(impliesSeparate.valid, true)
+    assert.equal(impliesSeparate.warnings.length, 0)
+})
+
+test('updateUvrGlobalConstraint updates name and expression in place, validates syntax, rejects duplicate names, and keeps classification consistent', () => {
+    const baseDoc = createFpvDroneUvrDocument()
+    const origIndex = baseDoc.parts.findIndex(p => (p.submodel || p.name).startsWith('ft_cst_lift_rule'))
+    const origPart = baseDoc.parts[origIndex]
+    const origSubIndex = baseDoc.submodels.findIndex(s => s.name.startsWith('ft_cst_lift_rule'))
+    assert.ok(origIndex >= 0 && origSubIndex >= 0 && origPart)
+
+    // Lookup helper supports both UvrModel and CustomLDrawDocument
+    const baseUvr = parseUvrModel(baseDoc)
+    assert.equal(findUvrGlobalConstraintByName(baseUvr, 'Lift Rule')?.id, 'ft_cst_lift_rule')
+    assert.equal(findUvrGlobalConstraintByName(baseDoc, 'ft_cst_small_clearance')?.id, 'ft_cst_small_clearance')
+    assert.equal(findUvrGlobalConstraintByName(baseUvr, 'nonexistent'), undefined)
+
+    // In-place rename + canonicalized expression update
+    const updated = updateUvrGlobalConstraint(baseDoc, 'ft_cst_lift_rule', {
+        name: 'heavy_lift_rule',
+        expression: 'ft_c_frame_large && !ft_c_prop_small'
+    })
+    assert.equal(updated.parts.length, baseDoc.parts.length)
+    assert.equal(updated.submodels.length, baseDoc.submodels.length)
+    const updatedPart = updated.parts[origIndex]
+    assert.ok(updatedPart)
+    assert.equal(updatedPart.id, origPart.id)
+    assert.deepEqual(updatedPart.position, origPart.position)
+    assert.deepEqual(updatedPart.orientation, origPart.orientation)
+    assert.equal(updatedPart.submodel, 'ft_cst_heavy_lift_rule(ft_c_frame_large & !ft_c_prop_small).ldr')
+    assert.equal(updated.submodels[origSubIndex]?.name, 'ft_cst_heavy_lift_rule(ft_c_frame_large & !ft_c_prop_small).ldr')
+
+    const parsedUpdated = parseUvrModel(updated)
+    const updatedCst = parsedUpdated.globalConstraints.find(c => c.id === 'ft_cst_heavy_lift_rule')
+    assert.ok(updatedCst)
+    assert.equal(parsedUpdated.globalConstraints.some(c => c.id === 'ft_cst_lift_rule'), false)
+    assert.equal(updatedCst.expression, 'ft_c_frame_large & !ft_c_prop_small')
+    assert.equal(classifyUvrConstraintExpression(updatedCst.expression), null)
+
+    // Self-update keeping same name with simple EXCL expression stays consistent
+    const exclUpdated = updateUvrGlobalConstraint(updated, 'ft_cst_heavy_lift_rule', {
+        name: 'heavy_lift_rule',
+        expression: 'ft_c_frame_large -> !ft_c_prop_small'
+    })
+    const exclExpr = parseUvrModel(exclUpdated).globalConstraints.find(c => c.id === 'ft_cst_heavy_lift_rule')?.expression
+    assert.ok(exclExpr)
+    assert.equal(exclExpr, 'ft_c_frame_large -> !ft_c_prop_small')
+    assert.deepEqual(classifyUvrConstraintExpression(exclExpr), {
+        type: 'EXCL',
+        sourceId: 'ft_c_frame_large',
+        targetId: 'ft_c_prop_small'
+    })
+
+    // Invalid expression throws UvrFormulaError
+    assert.throws(
+        () => updateUvrGlobalConstraint(exclUpdated, 'ft_cst_heavy_lift_rule', { name: 'heavy_lift_rule', expression: 'ft_c_frame_large ->' }),
+        (err: unknown) => err instanceof UvrFormulaError && err.code === 'missing_operand'
+    )
+
+    // Collision with another rule name throws UvrFormulaError{code:'duplicate_name'}
+    assert.throws(
+        () => updateUvrGlobalConstraint(exclUpdated, 'ft_cst_heavy_lift_rule', { name: 'small_clearance', expression: 'ft_c_frame_large -> ft_c_prop_large' }),
+        (err: unknown) => err instanceof UvrFormulaError && err.code === 'duplicate_name'
+    )
 })

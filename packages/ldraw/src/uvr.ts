@@ -357,26 +357,71 @@ export function formatUvrFeatureName(options: {
 }
 
 // ============================================================================
-// Boolean Expression Parser & Evaluator for ft_cst_[Name]([Expr])
+// Boolean Expression Tokenizer, Parser, Formatter, Validator for ft_cst_[Name]([Expr])
 // ============================================================================
 
-type ExprToken =
-    | { kind: 'not' }
-    | { kind: 'and' }
-    | { kind: 'or' }
-    | { kind: 'implies' }
-    | { kind: 'iff' }
-    | { kind: 'lparen' }
-    | { kind: 'rparen' }
-    | { kind: 'ident'; value: string }
+export type UvrExprOp = 'and' | 'or' | 'implies' | 'iff'
 
-type ExprNode =
+export type UvrExprToken =
+    | { kind: 'not'; start: number; end: number }
+    | { kind: 'op'; op: UvrExprOp; start: number; end: number }
+    | { kind: 'lparen' | 'rparen'; start: number; end: number }
+    | { kind: 'ident'; value: string; start: number; end: number }
+
+export type UvrExprNode =
     | { kind: 'ident'; id: string }
-    | { kind: 'not'; inner: ExprNode }
-    | { kind: 'binary'; op: 'and' | 'or' | 'implies' | 'iff'; left: ExprNode; right: ExprNode }
+    | { kind: 'not'; inner: UvrExprNode }
+    | { kind: 'binary'; op: UvrExprOp; left: UvrExprNode; right: UvrExprNode }
 
-function tokenizeBooleanExpr(input: string): ExprToken[] {
-    const tokens: ExprToken[] = []
+export type UvrFormulaErrorCode =
+    | 'empty'
+    | 'unexpected_char'
+    | 'missing_operand'
+    | 'missing_operator'
+    | 'unclosed_paren'
+    | 'unexpected_rparen'
+    | 'empty_group'
+    | 'unknown_feature'
+
+export type UvrFormulaThrownCode = UvrFormulaErrorCode | 'duplicate_name'
+
+export interface UvrFormulaIssue {
+    code: UvrFormulaErrorCode | 'mixed_and_or'
+    message: string
+    tokenIndex?: number
+    featureId?: string
+    index?: number
+}
+
+export class UvrFormulaError extends Error {
+    readonly code: UvrFormulaThrownCode
+    readonly tokenIndex?: number
+    readonly index?: number
+
+    constructor(
+        code: UvrFormulaThrownCode,
+        message: string,
+        opts?: { tokenIndex?: number; index?: number }
+    ) {
+        super(message)
+        this.name = 'UvrFormulaError'
+        this.code = code
+        if (opts?.tokenIndex !== undefined) {
+            this.tokenIndex = opts.tokenIndex
+        }
+        if (opts?.index !== undefined) {
+            this.index = opts.index
+        }
+        Object.setPrototypeOf(this, UvrFormulaError.prototype)
+    }
+}
+
+function getExprTokenKindLabel(token: UvrExprToken): string {
+    return token.kind === 'op' ? token.op : token.kind
+}
+
+export function tokenizeUvrBooleanExpression(input: string): UvrExprToken[] {
+    const tokens: UvrExprToken[] = []
     let index = 0
     while (index < input.length) {
         const ch = input[index]
@@ -385,37 +430,39 @@ function tokenizeBooleanExpr(input: string): ExprToken[] {
             continue
         }
         if (ch === '(') {
-            tokens.push({ kind: 'lparen' })
+            tokens.push({ kind: 'lparen', start: index, end: index + 1 })
             index++
             continue
         }
         if (ch === ')') {
-            tokens.push({ kind: 'rparen' })
+            tokens.push({ kind: 'rparen', start: index, end: index + 1 })
             index++
             continue
         }
         if (ch === '!') {
-            tokens.push({ kind: 'not' })
+            tokens.push({ kind: 'not', start: index, end: index + 1 })
             index++
             continue
         }
         if (ch === '&') {
-            tokens.push({ kind: 'and' })
-            index += input[index + 1] === '&' ? 2 : 1
+            const end = input[index + 1] === '&' ? index + 2 : index + 1
+            tokens.push({ kind: 'op', op: 'and', start: index, end })
+            index = end
             continue
         }
         if (ch === '|') {
-            tokens.push({ kind: 'or' })
-            index += input[index + 1] === '|' ? 2 : 1
+            const end = input[index + 1] === '|' ? index + 2 : index + 1
+            tokens.push({ kind: 'op', op: 'or', start: index, end })
+            index = end
             continue
         }
         if (input.startsWith('<->', index)) {
-            tokens.push({ kind: 'iff' })
+            tokens.push({ kind: 'op', op: 'iff', start: index, end: index + 3 })
             index += 3
             continue
         }
         if (input.startsWith('->', index)) {
-            tokens.push({ kind: 'implies' })
+            tokens.push({ kind: 'op', op: 'implies', start: index, end: index + 2 })
             index += 2
             continue
         }
@@ -428,80 +475,105 @@ function tokenizeBooleanExpr(input: string): ExprToken[] {
                 end++
             }
             const ident = canonicalizeUvrId(input.slice(index, end))
-            tokens.push({ kind: 'ident', value: ident })
+            tokens.push({ kind: 'ident', value: ident, start: index, end })
             index = end
             continue
         }
-        throw new Error(`Unexpected character "${ch}" in constraint expression`)
+        throw new UvrFormulaError('unexpected_char', `Unexpected character "${ch}" in constraint expression`, { index })
     }
     return tokens
 }
 
-function parseBooleanExprAst(input: string): ExprNode {
-    const tokens = tokenizeBooleanExpr(input)
+function parseUvrBooleanTokens(tokens: UvrExprToken[]): UvrExprNode {
     if (tokens.length === 0) {
-        throw new Error('Empty constraint expression')
+        throw new UvrFormulaError('empty', 'Empty constraint expression')
     }
     let pos = 0
+    let parenDepth = 0
 
-    const peek = (): ExprToken | undefined => tokens[pos]
-    const consume = (): ExprToken => tokens[pos++]
+    const peek = (): UvrExprToken | undefined => tokens[pos]
+    const consume = (): UvrExprToken | undefined => tokens[pos++]
+    const isBinaryOp = (tok: UvrExprToken | undefined, op: UvrExprOp): boolean =>
+        Boolean(tok && tok.kind === 'op' && tok.op === op)
 
-    const parsePrimary = (): ExprNode => {
+    const parsePrimary = (): UvrExprNode => {
         const token = peek()
         if (!token) {
-            throw new Error('Unexpected end of expression')
+            throw new UvrFormulaError('missing_operand', 'Unexpected end of expression', {
+                tokenIndex: pos > 0 ? pos - 1 : 0
+            })
         }
         if (token.kind === 'not') {
             consume()
             return { kind: 'not', inner: parsePrimary() }
         }
         if (token.kind === 'lparen') {
+            const lparenIndex = pos
             consume()
-            const inner = parseIff()
-            const close = consume()
-            if (!close || close.kind !== 'rparen') {
-                throw new Error('Missing closing parenthesis ")"')
+            if (peek()?.kind === 'rparen') {
+                throw new UvrFormulaError('empty_group', 'Unexpected token "rparen"', { tokenIndex: lparenIndex })
             }
+            parenDepth++
+            const inner = parseIff()
+            parenDepth--
+            const close = peek()
+            if (!close) {
+                throw new UvrFormulaError('unclosed_paren', 'Missing closing parenthesis ")"', { tokenIndex: lparenIndex })
+            }
+            if (close.kind !== 'rparen') {
+                throw new UvrFormulaError('missing_operator', `Unexpected trailing token "${getExprTokenKindLabel(close)}"`, {
+                    tokenIndex: pos
+                })
+            }
+            consume()
             return inner
         }
         if (token.kind === 'ident') {
             consume()
             return { kind: 'ident', id: token.value }
         }
-        throw new Error(`Unexpected token "${token.kind}"`)
+        if (token.kind === 'rparen') {
+            const prev = pos > 0 ? tokens[pos - 1] : undefined
+            if (parenDepth > 0 && prev && (prev.kind === 'op' || prev.kind === 'not')) {
+                throw new UvrFormulaError('missing_operand', 'Unexpected token "rparen"', { tokenIndex: pos - 1 })
+            }
+            throw new UvrFormulaError('unexpected_rparen', 'Unexpected token "rparen"', { tokenIndex: pos })
+        }
+        throw new UvrFormulaError('missing_operand', `Unexpected token "${getExprTokenKindLabel(token)}"`, {
+            tokenIndex: pos
+        })
     }
 
-    const parseAnd = (): ExprNode => {
+    const parseAnd = (): UvrExprNode => {
         let left = parsePrimary()
-        while (peek()?.kind === 'and') {
+        while (isBinaryOp(peek(), 'and')) {
             consume()
             left = { kind: 'binary', op: 'and', left, right: parsePrimary() }
         }
         return left
     }
 
-    const parseOr = (): ExprNode => {
+    const parseOr = (): UvrExprNode => {
         let left = parseAnd()
-        while (peek()?.kind === 'or') {
+        while (isBinaryOp(peek(), 'or')) {
             consume()
             left = { kind: 'binary', op: 'or', left, right: parseAnd() }
         }
         return left
     }
 
-    const parseImplies = (): ExprNode => {
+    const parseImplies = (): UvrExprNode => {
         const left = parseOr()
-        if (peek()?.kind === 'implies') {
+        if (isBinaryOp(peek(), 'implies')) {
             consume()
             return { kind: 'binary', op: 'implies', left, right: parseImplies() }
         }
         return left
     }
 
-    const parseIff = (): ExprNode => {
+    const parseIff = (): UvrExprNode => {
         let left = parseImplies()
-        while (peek()?.kind === 'iff') {
+        while (isBinaryOp(peek(), 'iff')) {
             consume()
             left = { kind: 'binary', op: 'iff', left, right: parseImplies() }
         }
@@ -509,13 +581,128 @@ function parseBooleanExprAst(input: string): ExprNode {
     }
 
     const ast = parseIff()
-    if (pos < tokens.length) {
-        throw new Error(`Unexpected trailing token "${tokens[pos].kind}"`)
+    const trailing = tokens[pos]
+    if (pos < tokens.length && trailing) {
+        const code: UvrFormulaErrorCode = trailing.kind === 'rparen' ? 'unexpected_rparen' : 'missing_operator'
+        throw new UvrFormulaError(code, `Unexpected trailing token "${getExprTokenKindLabel(trailing)}"`, {
+            tokenIndex: pos
+        })
     }
     return ast
 }
 
-function collectAstIdentifiers(node: ExprNode, out: Set<string>): void {
+export function parseUvrBooleanExpression(input: string): UvrExprNode {
+    return parseUvrBooleanTokens(tokenizeUvrBooleanExpression(input))
+}
+
+function getBinaryOpPrecedence(op: UvrExprOp): number {
+    switch (op) {
+        case 'iff':
+            return 1
+        case 'implies':
+            return 2
+        case 'or':
+            return 3
+        case 'and':
+            return 4
+    }
+}
+
+function formatBinaryOpSymbol(op: UvrExprOp): string {
+    switch (op) {
+        case 'and':
+            return ' & '
+        case 'or':
+            return ' | '
+        case 'implies':
+            return ' -> '
+        case 'iff':
+            return ' <-> '
+    }
+}
+
+function needsBinaryChildParens(parentOp: UvrExprOp, child: UvrExprNode, side: 'left' | 'right'): boolean {
+    if (child.kind !== 'binary') {
+        return false
+    }
+    const parentPrec = getBinaryOpPrecedence(parentOp)
+    const childPrec = getBinaryOpPrecedence(child.op)
+    if (childPrec < parentPrec) {
+        return true
+    }
+    // Explicit grouping when mixing AND and OR for readability
+    if (parentOp === 'or' && child.op === 'and') {
+        return true
+    }
+    if (child.op === parentOp) {
+        if (parentOp === 'implies') {
+            return side === 'left'
+        }
+        return side === 'right'
+    }
+    return false
+}
+
+export function formatUvrBooleanExpression(ast: UvrExprNode): string {
+    switch (ast.kind) {
+        case 'ident':
+            return canonicalizeUvrId(ast.id) || ast.id
+        case 'not': {
+            const innerStr = formatUvrBooleanExpression(ast.inner)
+            return ast.inner.kind === 'binary' ? `!(${innerStr})` : `!${innerStr}`
+        }
+        case 'binary': {
+            const leftStr = formatUvrBooleanExpression(ast.left)
+            const rightStr = formatUvrBooleanExpression(ast.right)
+            const wrappedLeft = needsBinaryChildParens(ast.op, ast.left, 'left') ? `(${leftStr})` : leftStr
+            const wrappedRight = needsBinaryChildParens(ast.op, ast.right, 'right') ? `(${rightStr})` : rightStr
+            return `${wrappedLeft}${formatBinaryOpSymbol(ast.op)}${wrappedRight}`
+        }
+    }
+}
+
+function detectUnparenthesizedMixedAndOrToken(tokens: UvrExprToken[]): number | undefined {
+    const stack: { hasAnd: boolean; hasOr: boolean; firstSwitchIndex?: number }[] = [{ hasAnd: false, hasOr: false }]
+    for (let i = 0; i < tokens.length; i++) {
+        const token = tokens[i]
+        if (!token) {
+            continue
+        }
+        if (token.kind === 'lparen') {
+            stack.push({ hasAnd: false, hasOr: false })
+        } else if (token.kind === 'rparen') {
+            if (stack.length > 1) {
+                stack.pop()
+            }
+        } else if (token.kind === 'op') {
+            const top = stack[stack.length - 1]
+            if (!top) {
+                continue
+            }
+            if (token.op === 'implies' || token.op === 'iff') {
+                top.hasAnd = false
+                top.hasOr = false
+                top.firstSwitchIndex = undefined
+            } else if (token.op === 'and') {
+                if (top.hasOr && top.firstSwitchIndex === undefined) {
+                    top.firstSwitchIndex = i
+                }
+                top.hasAnd = true
+            } else if (token.op === 'or') {
+                if (top.hasAnd && top.firstSwitchIndex === undefined) {
+                    top.firstSwitchIndex = i
+                }
+                top.hasOr = true
+            }
+            if (top.hasAnd && top.hasOr) {
+                return top.firstSwitchIndex ?? i
+            }
+        }
+    }
+    return undefined
+}
+
+function collectAstIdentifiers(node: UvrExprNode, out: Set<string>): void {
     if (node.kind === 'ident') {
         out.add(node.id)
     } else if (node.kind === 'not') {
@@ -526,7 +713,7 @@ function collectAstIdentifiers(node: ExprNode, out: Set<string>): void {
     }
 }
 
-function evaluateAst(node: ExprNode, isActive: (featureId: string) => boolean): boolean {
+function evaluateAst(node: UvrExprNode, isActive: (featureId: string) => boolean): boolean {
     switch (node.kind) {
         case 'ident':
             return isActive(node.id)
@@ -548,27 +735,146 @@ function evaluateAst(node: ExprNode, isActive: (featureId: string) => boolean): 
     }
 }
 
+export function validateUvrFormula(
+    expression: string,
+    opts?: { knownFeatureIds?: Iterable<string> }
+): {
+    valid: boolean
+    errors: UvrFormulaIssue[]
+    warnings: UvrFormulaIssue[]
+    referencedFeatures: string[]
+    unknownFeatures: string[]
+} {
+    let tokens: UvrExprToken[]
+    try {
+        tokens = tokenizeUvrBooleanExpression(expression)
+    } catch (err) {
+        if (err instanceof UvrFormulaError) {
+            return {
+                valid: false,
+                errors: [{
+                    code: err.code as UvrFormulaErrorCode,
+                    message: err.message,
+                    ...(err.index !== undefined ? { index: err.index } : {})
+                }],
+                warnings: [],
+                referencedFeatures: [],
+                unknownFeatures: []
+            }
+        }
+        return {
+            valid: false,
+            errors: [{
+                code: 'unexpected_char',
+                message: err instanceof Error ? err.message : 'Invalid expression'
+            }],
+            warnings: [],
+            referencedFeatures: [],
+            unknownFeatures: []
+        }
+    }
+
+    let ast: UvrExprNode
+    try {
+        ast = parseUvrBooleanTokens(tokens)
+    } catch (err) {
+        if (err instanceof UvrFormulaError) {
+            return {
+                valid: false,
+                errors: [{
+                    code: err.code as UvrFormulaErrorCode,
+                    message: err.message,
+                    ...(err.tokenIndex !== undefined ? { tokenIndex: err.tokenIndex } : {})
+                }],
+                warnings: [],
+                referencedFeatures: [],
+                unknownFeatures: []
+            }
+        }
+        return {
+            valid: false,
+            errors: [{
+                code: 'empty',
+                message: err instanceof Error ? err.message : 'Invalid expression'
+            }],
+            warnings: [],
+            referencedFeatures: [],
+            unknownFeatures: []
+        }
+    }
+
+    const refs = new Set<string>()
+    collectAstIdentifiers(ast, refs)
+    const referencedFeatures = Array.from(refs)
+
+    const errors: UvrFormulaIssue[] = []
+    const unknownFeatures: string[] = []
+    if (opts?.knownFeatureIds !== undefined) {
+        const known = new Set<string>()
+        for (const id of Array.from(opts.knownFeatureIds)) {
+            const canonical = canonicalizeUvrId(id)
+            if (canonical) {
+                known.add(canonical)
+            }
+        }
+        const seenUnknown = new Set<string>()
+        for (let i = 0; i < tokens.length; i++) {
+            const token = tokens[i]
+            if (!token || token.kind !== 'ident') {
+                continue
+            }
+            if (!known.has(token.value)) {
+                if (!seenUnknown.has(token.value)) {
+                    seenUnknown.add(token.value)
+                    unknownFeatures.push(token.value)
+                }
+                errors.push({
+                    code: 'unknown_feature',
+                    message: `Unknown feature "${token.value}"`,
+                    tokenIndex: i,
+                    featureId: token.value
+                })
+            }
+        }
+    }
+
+    const warnings: UvrFormulaIssue[] = []
+    const mixedTokenIndex = detectUnparenthesizedMixedAndOrToken(tokens)
+    if (mixedTokenIndex !== undefined) {
+        warnings.push({
+            code: 'mixed_and_or',
+            message: 'AND is evaluated before OR; add parentheses to make grouping explicit',
+            tokenIndex: mixedTokenIndex
+        })
+    }
+
+    return {
+        valid: errors.length === 0,
+        errors,
+        warnings,
+        referencedFeatures,
+        unknownFeatures
+    }
+}
+
 export function validateBooleanExpression(expression: string): {
     valid: boolean
     error?: string
     referencedFeatures: string[]
 } {
-    try {
-        const ast = parseBooleanExprAst(expression)
-        const refs = new Set<string>()
-        collectAstIdentifiers(ast, refs)
-        return { valid: true, referencedFeatures: Array.from(refs) }
-    } catch (err) {
-        return {
-            valid: false,
-            error: err instanceof Error ? err.message : 'Invalid expression',
-            referencedFeatures: []
-        }
+    const result = validateUvrFormula(expression)
+    if (result.valid) {
+        return { valid: true, referencedFeatures: result.referencedFeatures }
+    }
+    return {
+        valid: false,
+        error: result.errors[0]?.message ?? 'Invalid expression',
+        referencedFeatures: []
     }
 }
 
 export function evaluateBooleanExpression(expression: string, activeFeatures: Set<string>): boolean {
-    const ast = parseBooleanExprAst(expression)
+    const ast = parseUvrBooleanExpression(expression)
     return evaluateAst(ast, id => activeFeatures.has(id))
 }
 
@@ -588,7 +894,7 @@ export function classifyUvrConstraintExpression(expression: string): UvrSimpleCo
         return null
     }
     try {
-        const ast = parseBooleanExprAst(trimmed)
+        const ast = parseUvrBooleanExpression(trimmed)
         if (ast.kind === 'binary' && ast.op === 'implies' && ast.left.kind === 'ident') {
             if (ast.right.kind === 'ident') {
                 const sourceId = canonicalizeUvrId(ast.left.id)
@@ -1422,6 +1728,24 @@ export function removeUvrLocalConstraintTarget(
         .filter(cst => cst.targets.length > 0)
 }
 
+export function findUvrGlobalConstraintByName(
+    model: Pick<UvrModel, 'globalConstraints'> | CustomLDrawModel,
+    name: string
+): UvrGlobalConstraint | undefined {
+    const cleanName = name.trim().replace(/^ft_cst_/i, '').replace(/\s+/g, '_')
+    if (!cleanName) {
+        return undefined
+    }
+    const targetIdLower = `ft_cst_${cleanName}`.toLowerCase()
+    const cleanNameLower = cleanName.toLowerCase()
+    const constraints = 'globalConstraints' in model
+        ? model.globalConstraints
+        : parseUvrModel(model).globalConstraints
+    return constraints.find(
+        cst => cst.id.toLowerCase() === targetIdLower || cst.name.toLowerCase() === cleanNameLower
+    )
+}
+
 export function upsertUvrGlobalConstraint(
     input: CustomLDrawModel,
     name: string,
@@ -1453,6 +1777,50 @@ export function upsertUvrGlobalConstraint(
         orientation: [...IDENTITY_ORIENTATION]
     })
     return doc
+}
+
+export function updateUvrGlobalConstraint(
+    input: CustomLDrawModel,
+    constraintId: string,
+    next: { name: string; expression: string }
+): CustomLDrawDocument {
+    const ast = parseUvrBooleanExpression(next.expression)
+    const canonicalExpr = formatUvrBooleanExpression(ast)
+    const doc = cloneDocument(normalizeCustomLDrawModel(input))
+
+    const canonicalInput = canonicalizeUvrId(constraintId)
+    const normalizedInputNoPrefix = constraintId.trim().replace(/^ft_cst_/i, '').replace(/\s+/g, '_')
+    const targetSub = doc.submodels.find(sub => {
+        const parsed = parseUvrSubmodelName(sub.name)
+        if (parsed.tier !== 'constraint') {
+            return false
+        }
+        return sub.name === constraintId
+            || parsed.id === constraintId
+            || parsed.id === canonicalInput
+            || (normalizedInputNoPrefix.length > 0 && parsed.name === normalizedInputNoPrefix)
+    })
+    if (!targetSub) {
+        return doc
+    }
+
+    const cleanName = next.name.trim().replace(/^ft_cst_/i, '').replace(/\s+/g, '_') || 'rule'
+    const nextIdLower = `ft_cst_${cleanName}`.toLowerCase()
+    const collision = doc.submodels.some(sub => {
+        if (sub === targetSub) {
+            return false
+        }
+        const parsed = parseUvrSubmodelName(sub.name)
+        return parsed.tier === 'constraint' && parsed.id.toLowerCase() === nextIdLower
+    })
+    if (collision) {
+        throw new UvrFormulaError('duplicate_name', `A rule named "${cleanName}" already exists`)
+    }
+
+    const ext = getSubmodelExtension(targetSub.name)
+    const baseName = formatUvrGlobalConstraintName(cleanName, canonicalExpr, false)
+    const newSubName = ext ? `${baseName}${ext}` : baseName
+    return applySubmodelRenameAndPropagate(doc, targetSub, newSubName)
 }
 
 export function removeUvrGlobalConstraint(input: CustomLDrawModel, constraintId: string): CustomLDrawDocument {

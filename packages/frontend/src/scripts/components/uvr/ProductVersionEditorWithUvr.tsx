@@ -20,6 +20,7 @@ import {
     removeUvrLocalConstraintTarget,
     reparentPartsInDocument,
     updateUvrFeatureConstraints,
+    updateUvrGlobalConstraint,
     upsertUvrGlobalConstraint,
     UvrModel,
     validateUvrSelection
@@ -29,6 +30,7 @@ import { collectUvrSubmodelPaths, UvrEditorPanel } from './UvrEditorPanel'
 import { disposeReplayGroup, serializeCustomLDrawGroup } from '../../functions/editor'
 import { humanizeUvrIdentifier } from '../../functions/plainLabels'
 import { renderCleanPreviewBlob } from '../../functions/render'
+import { FormulaFeatureOption } from '../../functions/uvrFormulaBuilder'
 import {
     defaultFeatureSelection,
     DropInsertTargetResult,
@@ -53,7 +55,8 @@ import {
     ModelGraphConstraintRequest,
     ModelGraphConstraintRowModel,
     ModelGraphGroupTarget,
-    ModelGraphInsertNodeRequest
+    ModelGraphInsertNodeRequest,
+    ModelGraphUpdateConstraintRequest
 } from '../widgets/ModelGraph'
 
 const EMPTY_DOC: CustomLDrawDocument = { version: 2, parts: [], submodels: [] }
@@ -827,6 +830,21 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             setStageNotice(`Added rule "${humanizeUvrIdentifier(ruleName)}"`)
         }
 
+        const handleUpdateConstraint = async (request: ModelGraphUpdateConstraintRequest) => {
+            if (bridge.isReadOnly || !bridge.model) {
+                return
+            }
+            const doc = toCustomDocument(serializeCustomLDrawGroup(bridge.model))
+            const nextDoc = updateUvrGlobalConstraint(doc, request.constraintId, {
+                name: request.name,
+                expression: request.expression
+            })
+            await bridge.applyDocument(nextDoc, { markModified: true })
+            const canonicalRuleId = `ft_cst_${request.name.trim().replace(/^ft_cst_/i, '').replace(/\s+/g, '_')}`
+            setFocusedPartModuleId(canonicalRuleId)
+            setStageNotice(`Updated rule "${humanizeUvrIdentifier(request.name)}"`)
+        }
+
         const handleRemoveConstraint = async (row: ModelGraphConstraintRowModel) => {
             if (bridge.isReadOnly || !bridge.model) {
                 return
@@ -1166,11 +1184,19 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             </>
         ) : undefined
 
-        const uvrFeatureOptions = uvrModel.isUvrModel
-            ? Object.values(uvrModel.features).map(feat => ({
-                id: feat.id,
-                label: humanizeUvrIdentifier(feat.label || feat.id)
-            }))
+        const uvrFeatureOptions: FormulaFeatureOption[] | undefined = uvrModel.isUvrModel
+            ? Object.values(uvrModel.features).map(feat => {
+                const parentId = feat.parentIds[0]
+                const parentFeat = parentId ? uvrModel.features[parentId] : undefined
+                const groupLabel = parentFeat
+                    ? humanizeUvrIdentifier(parentFeat.label || parentFeat.id)
+                    : undefined
+                return {
+                    id: feat.id,
+                    label: humanizeUvrIdentifier(feat.label || feat.id),
+                    ...(groupLabel ? { groupLabel } : {})
+                }
+            })
             : undefined
 
         return {
@@ -1202,6 +1228,7 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             uvrFeatureOptions,
             constraintViolations: validation?.violations,
             onInsertConstraint: uvrModel.isUvrModel && !bridge.isReadOnly ? handleInsertConstraint : undefined,
+            onUpdateConstraint: uvrModel.isUvrModel && !bridge.isReadOnly ? handleUpdateConstraint : undefined,
             onRemoveConstraint: uvrModel.isUvrModel && !bridge.isReadOnly ? handleRemoveConstraint : undefined,
             onFocusFeature: uvrModel.isUvrModel ? handleFocusFeatureFromGraph : undefined,
             stageStatusPill,

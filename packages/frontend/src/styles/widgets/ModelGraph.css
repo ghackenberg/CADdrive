@@ -340,6 +340,7 @@ div.widget.model_graph .model-graph-toggle-btn:focus-visible,
 div.widget.model_graph .model-graph-variant-selector:focus-visible,
 div.widget.model_graph .model-graph-variant-mode-select:focus-visible,
 div.widget.model_graph .model-graph-row-add-btn:focus-visible,
+div.widget.model_graph .model-graph-constraint-edit-btn:focus-visible,
 div.widget.model_graph .model-graph-constraint-remove-btn:focus-visible {
     outline: 2px solid var(--accent-focus);
     outline-offset: 2px;
@@ -541,6 +542,7 @@ div.widget.model_graph .model-graph-constraint-conflict > svg.editor-icon {
     height: 0.9rem;
 }
 
+div.widget.model_graph .model-graph-constraint-edit-btn,
 div.widget.model_graph .model-graph-constraint-remove-btn {
     appearance: none;
     -webkit-appearance: none;
@@ -565,8 +567,22 @@ div.widget.model_graph .model-graph-constraint-remove-btn {
     transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, opacity 120ms ease;
 }
 
+div.widget.model_graph .model-graph-constraint-edit-btn > svg.editor-icon {
+    width: 0.85rem;
+    height: 0.85rem;
+}
+
+div.widget.model_graph .model-graph-row:hover .model-graph-constraint-edit-btn,
+div.widget.model_graph .model-graph-constraint-edit-btn:focus-visible,
 div.widget.model_graph .model-graph-row:hover .model-graph-constraint-remove-btn,
 div.widget.model_graph .model-graph-constraint-remove-btn:focus-visible {
+    opacity: 1;
+}
+
+div.widget.model_graph .model-graph-constraint-edit-btn:hover {
+    background: var(--surface-hover);
+    border-color: var(--border-control-hover);
+    color: var(--ink-strong);
     opacity: 1;
 }
 
@@ -1156,6 +1172,7 @@ div.widget.model_graph .model-graph-constraint-remove-btn:hover {
     div.widget.model_graph .model-graph-toggle-btn,
     div.widget.model_graph .model-graph-variant-selector,
     div.widget.model_graph .model-graph-row-add-btn,
+    div.widget.model_graph .model-graph-constraint-edit-btn,
     div.widget.model_graph .model-graph-constraint-remove-btn {
         min-width: 2.75rem;
         min-height: 2.75rem;

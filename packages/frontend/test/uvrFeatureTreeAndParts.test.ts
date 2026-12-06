@@ -14,6 +14,7 @@ import {
     parseCustomLDrawModel,
     parseUvrModel,
     reparentPartsInDocument,
+    upsertUvrGlobalConstraint,
     UvrModel,
     validateUvrSelection
 } from 'productboard-ldraw'
@@ -33,6 +34,7 @@ import {
     ModelGraph,
     type ModelGraphConstraintRowModel,
     ModelGraphInsertDialog,
+    type ModelGraphUpdateConstraintRequest,
     resolveModelGraphBrickDropTarget,
     resolveModelGraphNodeKind
 } from '../src/scripts/components/widgets/ModelGraph'
@@ -1494,7 +1496,9 @@ class LocalMockElement extends LocalMockNode {
     attributes = new Map<string, string>()
     dataset: Record<string, string> = {}
     style: Record<string, string | number | undefined> = {}
+    offsetParent: LocalMockElement | null = null
     private _disabled = false
+    private _value = ''
 
     constructor(tagName: string, ownerDocument: LocalMockDocument, namespaceURI = 'http://www.w3.org/1999/xhtml') {
         super(1, ownerDocument)
@@ -1530,6 +1534,23 @@ class LocalMockElement extends LocalMockNode {
         } else {
             this.attributes.delete('disabled')
         }
+    }
+
+    get value(): string {
+        return this._value || this.attributes.get('value') || ''
+    }
+
+    set value(next: string) {
+        this._value = String(next)
+        this.attributes.set('value', this._value)
+    }
+
+    focus(): void {
+        this.ownerDocument.activeElement = this
+    }
+
+    getClientRects(): unknown[] {
+        return [{}]
     }
 
     setAttribute(name: string, value: string): void {
@@ -1616,6 +1637,10 @@ class LocalMockDocument {
         return node
     }
 
+    contains(other: LocalMockNode | null): boolean {
+        return this.documentElement.contains(other)
+    }
+
     addEventListener(type: string, listener: MockDomListener): void {
         let set = this.listeners.get(type)
         if (!set) {
@@ -1642,21 +1667,24 @@ class LocalMockDocument {
 
 async function withLocalMockDom(
     fn: (ctx: {
+        doc: LocalMockDocument
         root: LocalMockElement
         findButtonByAriaLabel: (ariaLabel: string) => LocalMockElement | undefined
         findButtonByText: (text: string) => LocalMockElement | undefined
     }) => Promise<void> | void
 ): Promise<void> {
-    const g = globalThis as unknown as { document?: unknown; window?: unknown; Node?: unknown }
+    const g = globalThis as unknown as { document?: unknown; window?: unknown; Node?: unknown; HTMLElement?: unknown }
     const prevDocument = g.document
     const prevWindow = g.window
     const prevNode = g.Node
+    const prevHTMLElement = g.HTMLElement
     const doc = new LocalMockDocument()
     const root = doc.createElement('div')
     doc.body.appendChild(root)
 
     g.document = doc
     g.Node = LocalMockNode
+    g.HTMLElement = LocalMockElement
     g.window = {
         document: doc,
         innerWidth: 1024,
@@ -1664,12 +1692,15 @@ async function withLocalMockDom(
         HTMLIFrameElement: class MockHTMLIFrameElement {},
         addEventListener: () => {},
         removeEventListener: () => {},
+        setTimeout: globalThis.setTimeout.bind(globalThis),
+        clearTimeout: globalThis.clearTimeout.bind(globalThis),
         requestAnimationFrame: () => 1,
         cancelAnimationFrame: () => {}
     }
 
     try {
         await fn({
+            doc,
             root,
             findButtonByAriaLabel: ariaLabel =>
                 root.querySelectorAll('button').find(btn => btn.getAttribute('aria-label') === ariaLabel),
@@ -1692,6 +1723,11 @@ async function withLocalMockDom(
             delete g.Node
         } else {
             g.Node = prevNode
+        }
+        if (prevHTMLElement === undefined) {
+            delete g.HTMLElement
+        } else {
+            g.HTMLElement = prevHTMLElement
         }
     }
 }
@@ -2196,4 +2232,215 @@ test('C3: ModelGraphFormulaBuilder interactive Mock-DOM flow (features, operator
         assert.equal(syntaxInputBefore.getAttribute('aria-readonly'), null)
         assert.equal(syntaxInputBefore.getAttribute('readonly'), null)
     })
+})
+
+test('C4: ModelGraph edit rule flow opens Edit Compatibility Rule modal without node type radiogroup and submits canonicalized onUpdateConstraint', async () => {
+    const loader = createMockLDrawLoader()
+    const baseDoc = createFpvDroneUvrDocument()
+    const scene = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(baseDoc))
+    const noop = (): void => undefined
+
+    const editableHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraph, {
+            model: scene,
+            onUpdateConstraint: noop
+        })
+    )
+    assert.ok(editableHtml.includes('model-graph-constraint-edit-btn'))
+    assert.ok(editableHtml.includes('aria-label="Edit rule Frame Large requires Prop Large"'))
+
+    const readOnlyHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraph, {
+            model: scene,
+            readOnly: true,
+            onUpdateConstraint: noop
+        })
+    )
+    assert.equal(readOnlyHtml.includes('model-graph-constraint-edit-btn'), false)
+
+    const withoutHandlerHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraph, {
+            model: scene
+        })
+    )
+    assert.equal(withoutHandlerHtml.includes('model-graph-constraint-edit-btn'), false)
+
+    const updates: ModelGraphUpdateConstraintRequest[] = []
+    await withLocalMockDom(async ({ doc, root, findButtonByAriaLabel }) => {
+        ReactDOM.render(
+            React.createElement(ModelGraph, {
+                model: scene,
+                onUpdateConstraint: req => {
+                    updates.push(req)
+                }
+            }),
+            root as unknown as Element
+        )
+
+        const editBtn = findButtonByAriaLabel('Edit rule Frame Large requires Prop Large')
+        assert.ok(editBtn)
+        editBtn.click()
+
+        const form = doc.body.querySelectorAll('form').find(el => el.getAttribute('role') === 'dialog')
+        assert.ok(form)
+        assert.ok(doc.body.textContent.includes('Edit Compatibility Rule'))
+        assert.ok(doc.body.textContent.includes('Save Rule'))
+        assert.equal(
+            doc.body.querySelectorAll('div').some(el => el.getAttribute('role') === 'radiogroup'),
+            false
+        )
+
+        const nameInput = doc.body.querySelectorAll('input').find(
+            el => el.getAttribute('id') === 'model-graph-insert-name'
+        )
+        assert.ok(nameInput)
+        assert.equal(nameInput.value, 'Lift Rule')
+
+        const formulaInput = doc.body.querySelectorAll('input').find(
+            el => el.getAttribute('id') === 'model-graph-insert-formula'
+        )
+        assert.ok(formulaInput)
+        assert.equal(formulaInput.value, 'ft_c_frame_large -> ft_c_prop_large')
+
+        const toggleNotBtn = doc.body.querySelectorAll('button').find(
+            btn => btn.getAttribute('aria-label') === 'Toggle NOT'
+        )
+        assert.ok(toggleNotBtn)
+        toggleNotBtn.click()
+        assert.equal(formulaInput.value, 'ft_c_frame_large -> !ft_c_prop_large')
+
+        form.dispatchEvent({
+            type: 'submit',
+            bubbles: true,
+            cancelable: true,
+            preventDefault: () => {},
+            stopPropagation: () => {}
+        })
+        await Promise.resolve()
+
+        assert.equal(updates.length, 1)
+        assert.deepEqual(updates[0], {
+            constraintId: 'ft_cst_lift_rule',
+            name: 'Lift Rule',
+            expression: 'ft_c_frame_large -> !ft_c_prop_large'
+        })
+        assert.equal(doc.body.querySelectorAll('form').length, 0)
+    })
+})
+
+test('C5: ModelGraph complex formula constraint tooltip resolves human-readable feature labels while preserving simple rule titles', async () => {
+    const loader = createMockLDrawLoader()
+    const baseDoc = createFpvDroneUvrDocument()
+    const docWithComplex = upsertUvrGlobalConstraint(
+        baseDoc,
+        'Complex Mix',
+        '(ft_c_frame_small | ft_c_cover_small) & !ft_c_prop_large'
+    )
+    const scene = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(docWithComplex))
+
+    const html = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraph, {
+            model: scene
+        })
+    )
+
+    assert.ok(html.includes('title="Lift Rule"'))
+    assert.ok(html.includes('title="Small Clearance"'))
+    assert.ok(html.includes('<span>Complex Mix</span>'))
+    assert.ok(html.includes('title="Complex Mix: (Frame Small OR Cover Small) AND NOT Prop Large"'))
+})
+
+test('C6: ModelGraphInsertDialog duplicate rule name check blocks collisions in create and edit modes', async () => {
+    const loader = createMockLDrawLoader()
+    const baseDoc = createFpvDroneUvrDocument()
+    const scene = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(baseDoc))
+    const noop = (): void => undefined
+
+    const featureOptions: FormulaFeatureOption[] = [
+        { id: 'ft_c_frame_small', label: 'Frame Small', groupLabel: 'Frame Size' },
+        { id: 'ft_c_cover_small', label: 'Cover Small', groupLabel: 'Top Cover' },
+        { id: 'ft_c_frame_large', label: 'Frame Large', groupLabel: 'Frame Size' },
+        { id: 'ft_c_prop_large', label: 'Prop Large', groupLabel: 'Propellers' }
+    ]
+    const existingConstraintIds = ['ft_cst_lift_rule', 'ft_cst_small_clearance']
+
+    const createDupHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraphInsertDialog, {
+            open: true,
+            portal: false,
+            dialogMode: 'create',
+            existingConstraintIds,
+            insertKind: 'constraint-formula',
+            insertName: 'Lift Rule',
+            insertParent: null,
+            insertPresence: 'mandatory',
+            compatibleParents: getCompatibleInsertParents(scene, 'constraint-formula'),
+            featureOptions,
+            insertFormula: 'ft_c_frame_small -> ft_c_cover_small',
+            onSelectKind: noop,
+            onChangeName: noop,
+            onChangeParent: noop,
+            onChangePresence: noop,
+            onSubmit: noop,
+            onClose: noop
+        })
+    )
+    assert.ok(createDupHtml.includes('role="alert"'))
+    assert.ok(createDupHtml.includes('A rule named &quot;Lift Rule&quot; already exists.'))
+    assert.ok(createDupHtml.includes('id="model-graph-insert-name"'))
+    assert.ok(createDupHtml.includes('aria-invalid="true"'))
+    assert.match(createDupHtml, /<button type="submit"[^>]*disabled=""[^>]*>/)
+
+    const editOwnNameHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraphInsertDialog, {
+            open: true,
+            portal: false,
+            dialogMode: 'edit',
+            editingConstraintId: 'ft_cst_lift_rule',
+            existingConstraintIds,
+            insertKind: 'constraint-formula',
+            insertName: 'Lift Rule',
+            insertParent: null,
+            insertPresence: 'mandatory',
+            compatibleParents: getCompatibleInsertParents(scene, 'constraint-formula'),
+            featureOptions,
+            insertFormula: 'ft_c_frame_large -> ft_c_prop_large',
+            onSelectKind: noop,
+            onChangeName: noop,
+            onChangeParent: noop,
+            onChangePresence: noop,
+            onSubmit: noop,
+            onClose: noop
+        })
+    )
+    assert.equal(editOwnNameHtml.includes('role="alert"'), false)
+    assert.equal(editOwnNameHtml.includes('aria-invalid="true"'), false)
+    assert.doesNotMatch(editOwnNameHtml, /<button type="submit"[^>]*disabled=""[^>]*>/)
+
+    const editCollisionHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraphInsertDialog, {
+            open: true,
+            portal: false,
+            dialogMode: 'edit',
+            editingConstraintId: 'ft_cst_lift_rule',
+            existingConstraintIds,
+            insertKind: 'constraint-formula',
+            insertName: 'Small Clearance',
+            insertParent: null,
+            insertPresence: 'mandatory',
+            compatibleParents: getCompatibleInsertParents(scene, 'constraint-formula'),
+            featureOptions,
+            insertFormula: 'ft_c_frame_large -> ft_c_prop_large',
+            onSelectKind: noop,
+            onChangeName: noop,
+            onChangeParent: noop,
+            onChangePresence: noop,
+            onSubmit: noop,
+            onClose: noop
+        })
+    )
+    assert.ok(editCollisionHtml.includes('role="alert"'))
+    assert.ok(editCollisionHtml.includes('A rule named &quot;Small Clearance&quot; already exists.'))
+    assert.ok(editCollisionHtml.includes('aria-invalid="true"'))
+    assert.match(editCollisionHtml, /<button type="submit"[^>]*disabled=""[^>]*>/)
 })

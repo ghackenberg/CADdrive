@@ -61,6 +61,7 @@ import {
 import { getPlainPartLabel } from '../../functions/plainLabels'
 import { renderCleanPreviewBlob } from '../../functions/render'
 import { computeColor } from '../../functions/tree'
+import { FormulaFeatureOption } from '../../functions/uvrFormulaBuilder'
 import { DropInsertTargetResult, resolveDropInsertTarget, ViewportDisplayMode } from '../../functions/uvrStudioHelpers'
 import { useVersion } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
@@ -81,7 +82,8 @@ import { ConfirmDialog } from '../modal/ConfirmDialog'
 import {
     ModelGraphConstraintRequest,
     ModelGraphConstraintRowModel,
-    ModelGraphInsertNodeRequest
+    ModelGraphInsertNodeRequest,
+    ModelGraphUpdateConstraintRequest
 } from '../widgets/ModelGraph'
 import { ModelView3D } from '../widgets/ModelView3D'
 
@@ -167,9 +169,10 @@ export interface EditorSlotBundle {
     onToggleFeatureSelection?: (featureId: string) => void
     variantDisplayMode?: ViewportDisplayMode
     onVariantDisplayModeChange?: (mode: ViewportDisplayMode) => void
-    uvrFeatureOptions?: { id: string; label: string }[]
+    uvrFeatureOptions?: FormulaFeatureOption[]
     constraintViolations?: UvrConstraintViolation[]
     onInsertConstraint?: (request: ModelGraphConstraintRequest) => Promise<void> | void
+    onUpdateConstraint?: (request: ModelGraphUpdateConstraintRequest) => Promise<void> | void
     onRemoveConstraint?: (row: ModelGraphConstraintRowModel) => Promise<void> | void
     onFocusFeature?: (featureId: string) => void
     simulations?: SimulationListItem[]
@@ -3174,6 +3177,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             uvrFeatureOptions={slotBundle?.uvrFeatureOptions}
             constraintViolations={slotBundle?.constraintViolations}
             onInsertConstraint={slotBundle?.onInsertConstraint}
+            onUpdateConstraint={slotBundle?.onUpdateConstraint}
             onRemoveConstraint={slotBundle?.onRemoveConstraint}
             onFocusFeature={slotBundle?.onFocusFeature}
         />

@@ -22,6 +22,7 @@ import { formatModelGraphNodeName, humanizeUvrIdentifier } from '../../functions
 import {
     canonicalizeFormulaExpression,
     FormulaFeatureOption,
+    toReadableFormula,
     validateFormulaBuilder
 } from '../../functions/uvrFormulaBuilder'
 import { ViewportDisplayMode } from '../../functions/uvrStudioHelpers'
@@ -35,6 +36,7 @@ import {
     ChoiceNodeIcon,
     ConflictIcon,
     DesignConfigIcon,
+    EditIcon,
     EditorIconProps,
     ExcludesIcon,
     LineNodeIcon,
@@ -100,6 +102,12 @@ export interface ModelGraphConstraintRequest {
     targetFeatureId?: string
     name?: string
     expression?: string
+}
+
+export interface ModelGraphUpdateConstraintRequest {
+    constraintId: string
+    name: string
+    expression: string
 }
 
 const NODE_TYPE_META: Record<ModelGraphNodeKind, {
@@ -318,6 +326,7 @@ export interface ModelGraphProps {
     uvrFeatureOptions?: FormulaFeatureOption[]
     constraintViolations?: UvrConstraintViolation[]
     onInsertConstraint?: (request: ModelGraphConstraintRequest) => Promise<void> | void
+    onUpdateConstraint?: (request: ModelGraphUpdateConstraintRequest) => Promise<void> | void
     onRemoveConstraint?: (row: ModelGraphConstraintRowModel) => Promise<void> | void
     onFocusFeature?: (featureId: string) => void
 }
@@ -357,6 +366,7 @@ interface TreeAnalysis {
     pathsByCanonicalUvrId: Map<string, string[]>
     featureOptions: FormulaFeatureOption[]
     localConstraintsByFeature: Map<string, UvrLocalConstraint[]>
+    globalConstraints: { id: string; rawName: string; expression: string }[]
     globalSimpleConstraints: { id: string; type: UvrLocalConstraintType; sourceId: string; targetId: string }[]
 }
 
@@ -522,6 +532,7 @@ function analyzeModelTree(root: Group): TreeAnalysis {
     const pathsByCanonicalUvrId = new Map<string, string[]>()
     const featureOptionsById = new Map<string, FormulaFeatureOption>()
     const localConstraintsByFeature = new Map<string, UvrLocalConstraint[]>()
+    const globalConstraints: { id: string; rawName: string; expression: string }[] = []
     const globalSimpleConstraints: { id: string; type: UvrLocalConstraintType; sourceId: string; targetId: string }[] = []
 
     const visit = (
@@ -582,15 +593,22 @@ function analyzeModelTree(root: Group): TreeAnalysis {
             if (tierInfo.localConstraints && tierInfo.localConstraints.length > 0 && !localConstraintsByFeature.has(tierInfo.canonicalId)) {
                 localConstraintsByFeature.set(tierInfo.canonicalId, tierInfo.localConstraints)
             }
-        } else if (tierInfo.tier === 'constraint' && tierInfo.expression) {
-            const simple = classifyUvrConstraintExpression(tierInfo.expression)
-            if (simple) {
-                globalSimpleConstraints.push({
-                    id: tierInfo.canonicalId,
-                    type: simple.type,
-                    sourceId: simple.sourceId,
-                    targetId: simple.targetId
-                })
+        } else if (tierInfo.tier === 'constraint') {
+            globalConstraints.push({
+                id: tierInfo.canonicalId || tierInfo.rawName,
+                rawName: tierInfo.rawName,
+                expression: tierInfo.expression || ''
+            })
+            if (tierInfo.expression) {
+                const simple = classifyUvrConstraintExpression(tierInfo.expression)
+                if (simple) {
+                    globalSimpleConstraints.push({
+                        id: tierInfo.canonicalId,
+                        type: simple.type,
+                        sourceId: simple.sourceId,
+                        targetId: simple.targetId
+                    })
+                }
             }
         }
 
@@ -628,6 +646,7 @@ function analyzeModelTree(root: Group): TreeAnalysis {
         pathsByCanonicalUvrId,
         featureOptions: Array.from(featureOptionsById.values()),
         localConstraintsByFeature,
+        globalConstraints,
         globalSimpleConstraints
     }
 }
@@ -1000,6 +1019,8 @@ interface SharedNodeProps {
     onToggleFeatureSelection?: (featureId: string) => void
     featureLabelById: ReadonlyMap<string, string>
     constraintViolations?: readonly UvrConstraintViolation[]
+    onUpdateConstraint?: (request: ModelGraphUpdateConstraintRequest) => Promise<void> | void
+    onOpenEditConstraint?: (constraint: { constraintId: string; name: string; expression: string }) => void
     onRemoveConstraint?: (row: ModelGraphConstraintRowModel) => Promise<void> | void
     onFocusFeature?: (featureId: string) => void
     onRevealInVariants?: (targetId: string, tier?: 'feature' | 'part' | 'configuration') => void
@@ -1227,9 +1248,19 @@ const NodeItem: React.FC<{
     const parentContextClass = dropTargetInfo.nodeKind === 'choice' && (parentGroupLogic === 'xor' || parentGroupLogic === 'or')
         ? `is-${parentGroupLogic}-option`
         : ''
-    const nodeButtonTitle = tierInfo.tier === 'constraint'
-        ? (formatModelGraphNodeName(rawName) || tierInfo.expression || undefined)
-        : buildFeatureTooltip(tierInfo, parentGroupLogic)
+    const nodeButtonTitle = React.useMemo(() => {
+        if (tierInfo.tier !== 'constraint') {
+            return buildFeatureTooltip(tierInfo, parentGroupLogic)
+        }
+        const ruleLabel = formatModelGraphNodeName(rawName)
+        if (!simpleConstraint && tierInfo.expression) {
+            const readable = toReadableFormula(tierInfo.expression, shared.featureLabelById)
+            if (readable) {
+                return ruleLabel ? `${ruleLabel}: ${readable}` : readable
+            }
+        }
+        return ruleLabel || tierInfo.expression || undefined
+    }, [parentGroupLogic, rawName, shared.featureLabelById, simpleConstraint, tierInfo])
 
     const globalConstraintViolationMessage = tierInfo.tier === 'constraint'
         ? findGlobalConstraintViolation(shared.constraintViolations, tierInfo.canonicalId)
@@ -1564,6 +1595,25 @@ const NodeItem: React.FC<{
                         </span>
                     )}
 
+                    {tierInfo.tier === 'constraint' && !shared.readOnly && shared.onUpdateConstraint && (
+                        <button
+                            type='button'
+                            className='model-graph-constraint-edit-btn'
+                            aria-label={`Edit rule ${displayName}`}
+                            title={`Edit rule ${formatModelGraphNodeName(rawName) || displayName}`}
+                            onClick={event => {
+                                event.stopPropagation()
+                                shared.onOpenEditConstraint?.({
+                                    constraintId: tierInfo.canonicalId || rawName,
+                                    name: formatModelGraphNodeName(rawName) || tierInfo.canonicalId || rawName,
+                                    expression: tierInfo.expression || ''
+                                })
+                            }}
+                        >
+                            <EditIcon/>
+                        </button>
+                    )}
+
                     {tierInfo.tier === 'constraint' && !shared.readOnly && shared.onRemoveConstraint && (
                         <button
                             type='button'
@@ -1637,8 +1687,21 @@ const NodeItem: React.FC<{
     )
 }
 
+function normalizeConstraintRuleId(name: string): string {
+    const clean = name
+        .trim()
+        .replace(/\.(?:ldr|mpd)$/i, '')
+        .replace(/\s*\(.*\)$/, '')
+        .replace(/^ft_cst_/i, '')
+        .replace(/\s+/g, '_')
+    return clean ? `ft_cst_${clean}`.toLowerCase() : ''
+}
+
 export interface ModelGraphInsertDialogProps {
     open: boolean
+    dialogMode?: 'create' | 'edit'
+    editingConstraintId?: string | null
+    existingConstraintIds?: readonly string[]
     insertKind: ModelGraphDialogKind
     insertName: string
     insertParent: string | null
@@ -1669,6 +1732,9 @@ export interface ModelGraphInsertDialogProps {
 
 export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
     open,
+    dialogMode = 'create',
+    editingConstraintId = null,
+    existingConstraintIds = [],
     insertKind,
     insertName,
     insertParent,
@@ -1699,6 +1765,7 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
     const internalNameInputRef = React.useRef<HTMLInputElement>(null)
     const resolvedNameInputRef = nameInputRef ?? internalNameInputRef
     const sourceSelectRef = React.useRef<HTMLSelectElement>(null)
+    const tokenRowRef = React.useRef<HTMLDivElement>(null)
     const activeInsertOption = React.useMemo(
         () => MODEL_GRAPH_INSERT_NODE_OPTIONS.find(option => option.kind === insertKind) || MODEL_GRAPH_INSERT_NODE_OPTIONS[0],
         [insertKind]
@@ -1707,6 +1774,7 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
     const isRuleSelectMode = insertKind === 'constraint-requires' || insertKind === 'constraint-excludes'
     const isFormulaMode = insertKind === 'constraint-formula'
     const isConstraintMode = isRuleSelectMode || isFormulaMode
+    const isEditMode = dialogMode === 'edit'
 
     const resolvedSourceId = React.useMemo(() => {
         if (insertSourceFeatureId && featureOptions.some(opt => opt.id === insertSourceFeatureId)) {
@@ -1752,6 +1820,25 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
         [featureOptions]
     )
 
+    const hasDuplicateFromIds = React.useMemo(() => {
+        if (!isFormulaMode || existingConstraintIds.length === 0) {
+            return false
+        }
+        const targetIdLower = normalizeConstraintRuleId(insertName)
+        if (!targetIdLower) {
+            return false
+        }
+        const editingLower = isEditMode && editingConstraintId
+            ? normalizeConstraintRuleId(editingConstraintId)
+            : ''
+        return existingConstraintIds.some(id => {
+            const norm = normalizeConstraintRuleId(id)
+            return Boolean(norm) && norm !== editingLower && norm === targetIdLower
+        })
+    }, [editingConstraintId, existingConstraintIds, insertName, isEditMode, isFormulaMode])
+
+    const hasDuplicateFormulaName = Boolean(isFormulaMode && (duplicateRuleError || hasDuplicateFromIds))
+
     const formulaValidation = React.useMemo(() => {
         if (!isFormulaMode) {
             return null
@@ -1760,9 +1847,10 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
             knownFeatureIds,
             labelOf: featureLabelById,
             ruleName: insertName,
+            duplicateName: hasDuplicateFormulaName && !duplicateRuleError,
             checkSemantics: true
         })
-    }, [featureLabelById, insertFormula, insertName, isFormulaMode, knownFeatureIds])
+    }, [duplicateRuleError, featureLabelById, hasDuplicateFormulaName, insertFormula, insertName, isFormulaMode, knownFeatureIds])
 
     const visibleSections = React.useMemo(() => {
         return MODEL_GRAPH_INSERT_SECTIONS.filter(section => {
@@ -1778,7 +1866,7 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
             ? 'Source and target features must be different.'
             : null))
         : (isFormulaMode
-            ? (formulaValidation?.alertError?.message ?? null)
+            ? (duplicateRuleError || formulaValidation?.alertError?.message || null)
             : null)
 
     const displayedError = error || resolvedRuleError
@@ -1787,7 +1875,7 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
         isRuleSelectMode
             ? (!resolvedSourceId || !resolvedTargetId || resolvedSourceId === resolvedTargetId || Boolean(duplicateRuleError))
             : isFormulaMode
-                ? (!insertName.trim() || !insertFormula.trim() || Boolean(formulaValidation && !formulaValidation.valid))
+                ? (!insertName.trim() || !insertFormula.trim() || hasDuplicateFormulaName || Boolean(formulaValidation && !formulaValidation.valid))
                 : !insertName.trim()
     )
 
@@ -1804,17 +1892,19 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
             busy={isInserting}
             portal={portal}
             className='model-graph-insert-modal'
-            title={isConstraintMode ? 'Add Compatibility Rule' : 'Add Node'}
+            title={isEditMode ? 'Edit Compatibility Rule' : (isConstraintMode ? 'Add Compatibility Rule' : 'Add Node')}
             titleIcon={
                 <span className='app-confirm-header-icon app-confirm-header-icon--primary' aria-hidden='true'>
-                    <PlusIcon size={16}/>
+                    {isEditMode ? <EditIcon size={16}/> : <PlusIcon size={16}/>}
                 </span>
             }
-            subtitle={isConstraintMode
-                ? 'Add a compatibility constraint between features in the parts tree.'
-                : 'Insert a feature, component, group, or rule into the parts tree.'}
-            closeLabel='Cancel add node'
-            initialFocusRef={isRuleSelectMode ? sourceSelectRef : resolvedNameInputRef}
+            subtitle={isEditMode
+                ? 'Edit a compatibility constraint between features in the parts tree.'
+                : (isConstraintMode
+                    ? 'Add a compatibility constraint between features in the parts tree.'
+                    : 'Insert a feature, component, group, or rule into the parts tree.')}
+            closeLabel={isEditMode ? 'Cancel edit rule' : 'Cancel add node'}
+            initialFocusRef={isRuleSelectMode ? sourceSelectRef : (isFormulaMode && isEditMode ? tokenRowRef : resolvedNameInputRef)}
             footer={
                 <>
                     <button
@@ -1832,50 +1922,52 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
                         disabled={submitDisabled}
                         aria-describedby={submitDisabled && displayedError ? 'model-graph-insert-error' : undefined}
                     >
-                        <PlusIcon/>
-                        <span>{isInserting ? 'Inserting…' : (isConstraintMode ? 'Add Rule' : 'Insert Node')}</span>
+                        {isEditMode ? <CheckIcon/> : <PlusIcon/>}
+                        <span>{isInserting ? (isEditMode ? 'Saving…' : 'Inserting…') : (isEditMode ? 'Save Rule' : (isConstraintMode ? 'Add Rule' : 'Insert Node'))}</span>
                     </button>
                 </>
             }
         >
             <div className='app-modal-fields'>
-                <div className='app-modal-field'>
-                    <span className='app-modal-label'>Node type</span>
-                    <div className='model-graph-insert-groups' role='radiogroup' aria-label='Node type'>
-                        {visibleSections.map(section => (
-                            <div key={section.id} className='model-graph-insert-group'>
-                                <span className='model-graph-insert-group-label'>{section.label}</span>
-                                <div className='model-graph-insert-chips'>
-                                    {MODEL_GRAPH_INSERT_NODE_OPTIONS.filter(option => option.section === section.id).map(option => {
-                                        const OptionIcon = option.Icon
-                                        const isSelected = insertKind === option.kind
-                                        return (
-                                            <button
-                                                key={option.kind}
-                                                type='button'
-                                                role='radio'
-                                                aria-checked={isSelected}
-                                                title={option.description}
-                                                disabled={isInserting}
-                                                className={`model-graph-insert-chip${isSelected ? ' is-selected' : ''}`}
-                                                onClick={() => onSelectKind(option.kind)}
-                                            >
-                                                <span
-                                                    className={`model-graph-type-icon type-${option.nodeKind}`}
-                                                    aria-hidden='true'
+                {!isEditMode && (
+                    <div className='app-modal-field'>
+                        <span className='app-modal-label'>Node type</span>
+                        <div className='model-graph-insert-groups' role='radiogroup' aria-label='Node type'>
+                            {visibleSections.map(section => (
+                                <div key={section.id} className='model-graph-insert-group'>
+                                    <span className='model-graph-insert-group-label'>{section.label}</span>
+                                    <div className='model-graph-insert-chips'>
+                                        {MODEL_GRAPH_INSERT_NODE_OPTIONS.filter(option => option.section === section.id).map(option => {
+                                            const OptionIcon = option.Icon
+                                            const isSelected = insertKind === option.kind
+                                            return (
+                                                <button
+                                                    key={option.kind}
+                                                    type='button'
+                                                    role='radio'
+                                                    aria-checked={isSelected}
+                                                    title={option.description}
+                                                    disabled={isInserting}
+                                                    className={`model-graph-insert-chip${isSelected ? ' is-selected' : ''}`}
+                                                    onClick={() => onSelectKind(option.kind)}
                                                 >
-                                                    <OptionIcon/>
-                                                </span>
-                                                <span>{option.label}</span>
-                                            </button>
-                                        )
-                                    })}
+                                                    <span
+                                                        className={`model-graph-type-icon type-${option.nodeKind}`}
+                                                        aria-hidden='true'
+                                                    >
+                                                        <OptionIcon/>
+                                                    </span>
+                                                    <span>{option.label}</span>
+                                                </button>
+                                            )
+                                        })}
+                                    </div>
                                 </div>
-                            </div>
-                        ))}
+                            ))}
+                        </div>
+                        <p className='app-modal-hint'>{activeInsertOption.description}</p>
                     </div>
-                    <p className='app-modal-hint'>{activeInsertOption.description}</p>
-                </div>
+                )}
 
                 {isRuleSelectMode ? (
                     <>
@@ -1941,6 +2033,7 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
                                 type='text'
                                 className='app-modal-input'
                                 aria-label='Rule name'
+                                aria-invalid={hasDuplicateFormulaName || undefined}
                                 placeholder={activeInsertOption.placeholder}
                                 value={insertName}
                                 onChange={event => onChangeName(event.currentTarget.value)}
@@ -1956,6 +2049,7 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
                                 validation={formulaValidation ?? undefined}
                                 disabled={isInserting}
                                 showInlineError={false}
+                                tokenRowRef={tokenRowRef}
                                 onChange={next => onChangeFormula?.(next)}
                             />
                         </div>
@@ -2057,6 +2151,8 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
     const [activeDragState, setActiveDragState] = React.useState<ModelGraphBrickDragState | null>(null)
     const [dropTargetPath, setDropTargetPath] = React.useState<string | null>(null)
     const [isInsertOpen, setIsInsertOpen] = React.useState(false)
+    const [dialogMode, setDialogMode] = React.useState<'create' | 'edit'>('create')
+    const [editingConstraintId, setEditingConstraintId] = React.useState<string | null>(null)
     const [insertKind, setInsertKind] = React.useState<ModelGraphDialogKind>('feature-mandatory')
     const [insertPresence, setInsertPresence] = React.useState<'mandatory' | 'optional'>('mandatory')
     const [insertName, setInsertName] = React.useState('')
@@ -2143,7 +2239,13 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
     const canReparent = Boolean(!props.readOnly && props.onReparentParts)
     const canInsertHierarchyNode = Boolean(!props.readOnly && props.onInsertNode)
     const canInsertConstraint = Boolean(!props.readOnly && props.onInsertConstraint)
-    const canOpenInsertModal = canInsertHierarchyNode || canInsertConstraint
+    const canUpdateConstraint = Boolean(!props.readOnly && props.onUpdateConstraint)
+    const canOpenInsertModal = canInsertHierarchyNode || canInsertConstraint || canUpdateConstraint
+
+    const existingConstraintIds = React.useMemo(
+        () => analysis.globalConstraints.map(cst => cst.id),
+        [analysis.globalConstraints]
+    )
 
     React.useEffect(() => {
         if (!canReparent) {
@@ -2294,12 +2396,29 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
             nextKind = fallbackOption.kind
             setInsertKind(nextKind)
         }
+        setDialogMode('create')
+        setEditingConstraintId(null)
+        setInsertName('')
         setInsertParent(parentSubmodelName)
         syncConstraintDefaults(parentSubmodelName)
         setInsertFormula('')
         setInsertError(null)
         setIsInsertOpen(true)
     }, [canInsertConstraint, canInsertHierarchyNode, canOpenInsertModal, insertKind, syncConstraintDefaults])
+
+    const handleOpenEditConstraint = React.useCallback((constraint: { constraintId: string; name: string; expression: string }) => {
+        if (!canUpdateConstraint) {
+            return
+        }
+        setDialogMode('edit')
+        setEditingConstraintId(constraint.constraintId)
+        setInsertKind('constraint-formula')
+        setInsertName(constraint.name)
+        setInsertFormula(constraint.expression)
+        setInsertParent(null)
+        setInsertError(null)
+        setIsInsertOpen(true)
+    }, [canUpdateConstraint])
 
     const handleSelectInsertKind = React.useCallback((nextKind: ModelGraphDialogKind) => {
         setInsertKind(nextKind)
@@ -2331,6 +2450,10 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
             return
         }
         setIsInsertOpen(false)
+        setDialogMode('create')
+        setEditingConstraintId(null)
+        setInsertName('')
+        setInsertFormula('')
         setInsertError(null)
     }, [isInserting])
 
@@ -2389,12 +2512,32 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         }
 
         if (insertKind === 'constraint-formula') {
-            if (!props.onInsertConstraint || !canInsertConstraint) {
+            const isEditSubmit = dialogMode === 'edit' && Boolean(editingConstraintId)
+            if (isEditSubmit) {
+                if (!props.onUpdateConstraint || !canUpdateConstraint || !editingConstraintId) {
+                    return
+                }
+            } else if (!props.onInsertConstraint || !canInsertConstraint) {
                 return
             }
             const trimmedName = insertName.trim()
             if (!trimmedName) {
                 setInsertError('Enter a rule name.')
+                insertNameInputRef.current?.focus()
+                return
+            }
+            const targetIdLower = normalizeConstraintRuleId(trimmedName)
+            const editingLower = isEditSubmit && editingConstraintId
+                ? normalizeConstraintRuleId(editingConstraintId)
+                : ''
+            const hasDuplicateName = Boolean(
+                targetIdLower && existingConstraintIds.some(id => {
+                    const norm = normalizeConstraintRuleId(id)
+                    return Boolean(norm) && norm !== editingLower && norm === targetIdLower
+                })
+            )
+            if (hasDuplicateName) {
+                setInsertError(`A rule named "${trimmedName}" already exists.`)
                 insertNameInputRef.current?.focus()
                 return
             }
@@ -2421,18 +2564,28 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
             setIsInserting(true)
             setInsertError(null)
             try {
-                await props.onInsertConstraint({
-                    scope: 'global',
-                    type: 'REQ',
-                    sourceFeatureId: '',
-                    name: trimmedName,
-                    expression: canonicalExpression || trimmedFormula
-                })
+                if (isEditSubmit && editingConstraintId && props.onUpdateConstraint) {
+                    await props.onUpdateConstraint({
+                        constraintId: editingConstraintId,
+                        name: trimmedName,
+                        expression: canonicalExpression || trimmedFormula
+                    })
+                } else if (props.onInsertConstraint) {
+                    await props.onInsertConstraint({
+                        scope: 'global',
+                        type: 'REQ',
+                        sourceFeatureId: '',
+                        name: trimmedName,
+                        expression: canonicalExpression || trimmedFormula
+                    })
+                }
+                setDialogMode('create')
+                setEditingConstraintId(null)
                 setInsertName('')
                 setInsertFormula('')
                 setIsInsertOpen(false)
             } catch (err) {
-                setInsertError(err instanceof Error ? err.message : 'Could not add rule.')
+                setInsertError(err instanceof Error ? err.message : (isEditSubmit ? 'Could not update rule.' : 'Could not add rule.'))
             } finally {
                 setIsInserting(false)
             }
@@ -2480,10 +2633,14 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         canInsertConstraint,
         canInsertHierarchyNode,
         canOpenInsertModal,
+        canUpdateConstraint,
         constraintRuleStatus.duplicateError,
+        dialogMode,
+        editingConstraintId,
         effectiveConstraintSourceId,
         effectiveConstraintTargetId,
         effectiveInsertParent,
+        existingConstraintIds,
         featureLabelById,
         insertFormula,
         insertKind,
@@ -2552,6 +2709,8 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         onToggleFeatureSelection: props.onToggleFeatureSelection,
         featureLabelById,
         constraintViolations: props.constraintViolations,
+        onUpdateConstraint: props.onUpdateConstraint,
+        onOpenEditConstraint: handleOpenEditConstraint,
         onRemoveConstraint: props.onRemoveConstraint,
         onFocusFeature: props.onFocusFeature,
         onRevealInVariants: props.onRevealInVariants
@@ -2594,6 +2753,9 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
 
             <ModelGraphInsertDialog
                 open={canOpenInsertModal && isInsertOpen}
+                dialogMode={dialogMode}
+                editingConstraintId={editingConstraintId}
+                existingConstraintIds={existingConstraintIds}
                 insertKind={insertKind}
                 insertName={insertName}
                 insertParent={effectiveInsertParent}

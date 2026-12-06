@@ -14,6 +14,7 @@ import {
     resolveVersionIndicatorColor
 } from '../../functions/operationSummary'
 import { formatDateHourMinute, formatTime } from '../../functions/time'
+import { FormulaFeatureOption } from '../../functions/uvrFormulaBuilder'
 import { ViewportDisplayMode } from '../../functions/uvrStudioHelpers'
 import { OperationThumbnailMap, TimeTravelBranch } from '../../hooks/useEditorOperations'
 import { SimulationListItem } from '../../hooks/useModelSimulations'
@@ -26,7 +27,8 @@ import {
     ModelGraph,
     ModelGraphConstraintRequest,
     ModelGraphConstraintRowModel,
-    ModelGraphInsertNodeRequest
+    ModelGraphInsertNodeRequest,
+    ModelGraphUpdateConstraintRequest
 } from '../widgets/ModelGraph'
 import { UserPictureWidget } from '../widgets/UserPicture'
 
@@ -79,9 +81,10 @@ export interface HistoryTreeDrawerProps {
     onToggleFeatureSelection?: (featureId: string) => void
     variantDisplayMode?: ViewportDisplayMode
     onVariantDisplayModeChange?: (mode: ViewportDisplayMode) => void
-    uvrFeatureOptions?: { id: string; label: string }[]
+    uvrFeatureOptions?: FormulaFeatureOption[]
     constraintViolations?: UvrConstraintViolation[]
     onInsertConstraint?: (request: ModelGraphConstraintRequest) => Promise<void> | void
+    onUpdateConstraint?: (request: ModelGraphUpdateConstraintRequest) => Promise<void> | void
     onRemoveConstraint?: (row: ModelGraphConstraintRowModel) => Promise<void> | void
     onFocusFeature?: (featureId: string) => void
 }
@@ -205,6 +208,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
     uvrFeatureOptions,
     constraintViolations,
     onInsertConstraint,
+    onUpdateConstraint,
     onRemoveConstraint,
     onFocusFeature
 }) => {
@@ -322,6 +326,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                                 uvrFeatureOptions={uvrFeatureOptions}
                                 constraintViolations={constraintViolations}
                                 onInsertConstraint={onInsertConstraint}
+                                onUpdateConstraint={onUpdateConstraint}
                                 onRemoveConstraint={onRemoveConstraint}
                                 onFocusFeature={onFocusFeature}
                             />

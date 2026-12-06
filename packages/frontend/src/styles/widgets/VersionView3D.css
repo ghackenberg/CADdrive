@@ -4,5 +4,5 @@ div.widget.version_view_3d {
     width: 100%;
     height: 100%;
     
-    background-color: rgb(215,215,215);
+    background-color: var(--stage-bg);
 }

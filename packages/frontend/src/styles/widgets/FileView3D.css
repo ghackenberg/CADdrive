@@ -42,8 +42,8 @@ div.widget.file_view_3d.toggle > aside.file-view-graph-sidebar {
     max-width: calc(100% - 2 * var(--space-sm));
     border: 1px solid var(--border-control);
     border-radius: var(--radius-md);
-    background-color: rgba(255, 255, 255, 0.96);
-    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+    background-color: var(--surface-glass);
+    box-shadow: var(--shadow-md);
     z-index: 2;
 }
 
@@ -68,12 +68,14 @@ div.widget.file_view_3d > div.progress_bar {
     right: calc(20em + var(--space-lg));
     bottom: var(--space-lg);
 
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-sm);
 
     overflow: hidden;
 
     background-color: var(--surface-card);
-    background-image: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.1));
+    color: var(--ink-primary);
+    box-shadow: var(--shadow-sm);
 }
 
 div.widget.file_view_3d.graph-expanded > aside.file-view-graph-sidebar {
@@ -97,7 +99,9 @@ div.widget.file_view_3d > div.progress_bar > div.indicator {
     bottom: 0;
 
     background-color: var(--accent-warning);
-    background-image: linear-gradient(rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0));
+}
+:root[data-theme="dark"] div.widget.file_view_3d > div.progress_bar > div.indicator {
+    background-color: var(--accent-warning-strong);
 }
 div.widget.file_view_3d > div.progress_bar > div.text {
     position: relative;
@@ -130,7 +134,7 @@ div.widget.file_view_3d > button.file-view-graph-toggle {
     background-color: var(--surface-card);
     color: var(--ink-label);
     cursor: pointer;
-    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+    box-shadow: var(--shadow-sm);
     box-sizing: border-box;
     transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
@@ -163,6 +167,7 @@ div.widget.file_view_3d > div.file_view_error {
     text-align: center;
     padding: var(--space-lg);
     max-width: 24em;
+    color: var(--ink-primary);
 }
 
 @media screen and (max-width: 100em) {
@@ -262,8 +267,8 @@ div.widget.file_view_3d.graph-controlled.graph-open > aside.file-view-graph-side
     max-width: calc(100% - 2 * var(--space-sm));
     border: 1px solid var(--border-control);
     border-radius: var(--radius-md);
-    background-color: rgba(255, 255, 255, 0.96);
-    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+    background-color: var(--surface-glass);
+    box-shadow: var(--shadow-md);
     z-index: 2;
 }
 

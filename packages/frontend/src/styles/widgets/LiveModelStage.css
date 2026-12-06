@@ -5,7 +5,7 @@ div.widget.live_model_stage {
     height: 100%;
     min-width: 0;
     min-height: 0;
-    background-color: rgb(215, 215, 215);
+    background-color: var(--stage-bg);
 }
 
 div.widget.live_model_stage > div.live-model-stage-canvas {

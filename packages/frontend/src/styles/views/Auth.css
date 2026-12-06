@@ -15,7 +15,7 @@ main.view.auth > div > div:first-child > div {
     border: 1px solid var(--border-default);
     border-top: 3px solid var(--ink-primary);
 
-    box-shadow: 0.25em 0.25em 0.5em rgba(0,0,0,0.05);
+    box-shadow: var(--shadow-sm);
 
     padding: var(--space-lg);
 
@@ -73,7 +73,7 @@ main.view.auth input:focus-visible {
 
 .auth-error {
     margin: 0;
-    color: var(--accent-danger);
+    color: var(--accent-danger-ink);
     font-size: var(--font-size-sm);
     font-weight: 600;
 }

@@ -36,82 +36,82 @@
 
     outline: 0;
 
-    background-color: white;
+    background-color: var(--surface-card);
 }
 
 *.button.fill.white {
-    background-color: white;
-    color: black;
+    background-color: var(--surface-card);
+    color: var(--ink-primary);
 }
 *.button.fill.white:disabled {
-    color: gray;
+    color: var(--ink-muted);
 }
 
 *.button.fill.lightgray {
-    background-color: lightgray;
-    color: black;
+    background-color: var(--border-subtle);
+    color: var(--ink-primary);
 }
 *.button.fill.lightgray:disabled {
-    color: gray;
+    color: var(--ink-muted);
 }
 
 *.button.fill.gray {
-    background-color: gray;
-    color: white;
+    background-color: var(--ink-muted);
+    color: var(--ink-inverse);
 }
 *.button.fill.gray:disabled {
-    color: lightgray;
+    opacity: 0.55;
 }
 
 *.button.fill.black {
-    background-color: black;
-    color: white;
+    background-color: var(--ink-strong);
+    color: var(--ink-inverse);
 }
 *.button.fill.black:disabled {
-    color: lightgray;
+    opacity: 0.55;
 }
 
 *.button.fill.red {
     background-color: var(--red);
-    color: white;
+    color: var(--ink-inverse);
 }
 *.button.fill.red:disabled {
-    color: lightgray;
+    opacity: 0.55;
 }
 
 *.button.fill.green {
     background-color: var(--green);
-    color: white;
+    color: var(--ink-inverse);
 }
 *.button.fill.green:disabled {
-    color: lightgray;
+    opacity: 0.55;
 }
 
 *.button.fill.blue {
     background-color: var(--blue);
-    color: white;
+    color: var(--ink-inverse);
 }
 *.button.fill.blue:disabled {
-    color: lightgray;
+    opacity: 0.55;
 }
 
 *.button.stroke.white {
-    background-color: black;
-    border-color: white;
-    color: white;
+    background-color: var(--ink-strong);
+    border-color: var(--ink-inverse);
+    color: var(--ink-inverse);
 }
 *.button.stroke.lightgray {
-    background-color: black;
-    border-color: lightgray;
-    color: lightgray;
+    background-color: var(--ink-strong);
+    border-color: var(--border-control);
+    color: var(--ink-inverse);
 }
 *.button.stroke.gray {
-    border-color: gray;
-    color: gray;
+    border-color: var(--border-control-hover);
+    color: var(--ink-secondary);
 }
 *.button.stroke.black {
-    border-color: black;
-    color: black;
+    border-color: var(--ink-strong);
+    color: var(--ink-strong);
 }
 *.button.stroke.red {
     border-color: var(--red);

@@ -16,9 +16,9 @@ span.badge {
 
     vertical-align: top;
 
-    background-color: rgb(225,225,225);
+    background-color: var(--border-subtle);
 
-    color: gray;
+    color: var(--ink-label);
 }
 span.badge.stroke {
     line-height: calc(1.25rem - 2px);
@@ -28,27 +28,29 @@ span.badge.stroke {
 
     border-width: 1px;
     border-style: solid;
-    border-color: lightgray;
+    border-color: var(--border-control);
 
     background-color: transparent;
+
+    color: var(--ink-secondary);
 }
 span.badge:first-child {
     margin-left: 0;
 }
 span.badge.public {
-    background-color: gray;
+    background-color: var(--ink-muted);
 
-    color: white;
+    color: var(--ink-inverse);
 }
 span.badge.private {
-    background-color: gray;
+    background-color: var(--ink-muted);
 
-    color: white;
+    color: var(--ink-inverse);
 }
 span.badge.role {
-    background-color: black;
+    background-color: var(--ink-strong);
 
-    color: white;
+    color: var(--ink-inverse);
 }
 span.badge.role.manager {
     background-color: var(--red);
@@ -62,30 +64,30 @@ span.badge.role.customer {
 span.badge.red {
     background-color: var(--red);
 
-    color: white;
+    color: var(--ink-inverse);
 }
 span.badge.green {
     background-color: var(--green);
 
-    color: white;
+    color: var(--ink-inverse);
 }
 span.badge.blue {
     background-color: var(--blue);
 
-    color: white;
+    color: var(--ink-inverse);
 }
 span.badge.italic {
     font-style: italic;
 }
 
 .button.fill span.badge {
-    background-color: rgba(255,255,255,0.5);
+    background-color: var(--surface-tint-active);
 
-    color: white;
+    color: inherit;
 }
 
 .button.stroke span.badge {
-    color: white;
+    color: var(--ink-inverse);
 }
 .button.stroke.blue span.badge {
     background-color: var(--blue-alpha-50);
@@ -110,15 +112,15 @@ span.badge.italic {
 .app-toolbar-btn.selected span.badge {
     background-color: rgba(15, 23, 42, 0.28);
 
-    color: #ffffff;
+    color: var(--ink-on-accent);
 }
 .app-toolbar-btn.info span.badge {
-    background-color: rgba(29, 78, 216, 0.14);
+    background-color: var(--accent-info-bg-hover);
 
     color: var(--accent-info-ink);
 }
 .app-toolbar-btn.danger span.badge {
-    background-color: rgba(153, 27, 27, 0.14);
+    background-color: var(--accent-danger-tint-hover);
 
     color: var(--accent-danger-ink);
 }

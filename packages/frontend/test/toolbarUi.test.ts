@@ -531,7 +531,7 @@ test('Overview top toolbars: ProductView, ProductVersionPane, CSS sticky/badge r
 
     const badgeCss = resolveFrontendSrcFile('styles', 'classes', 'badge.css')
     assert.ok(badgeCss.includes('.app-toolbar-btn span.badge'))
-    assert.ok(/\.app-toolbar-btn\.success\s+span\.badge[^{]*\{[^}]*color:\s*#ffffff;/s.test(badgeCss))
+    assert.ok(/\.app-toolbar-btn\.success\s+span\.badge[^{]*\{[^}]*color:\s*(?:#ffffff|var\(--ink-on-accent\));/s.test(badgeCss))
 
     const productCss = resolveFrontendSrcFile('styles', 'views', 'Product.css')
     const productVersionCss = resolveFrontendSrcFile('styles', 'views', 'ProductVersion.css')

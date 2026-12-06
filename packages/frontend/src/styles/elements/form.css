@@ -11,6 +11,28 @@ form button {
     font-family: inherit;
 }
 
+:where(
+    input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']),
+    select,
+    textarea
+) {
+    background-color: var(--surface-card);
+    color: var(--ink-primary);
+    border-color: var(--border-control);
+    color-scheme: var(--color-scheme, light dark);
+}
+
+:where(input, select, textarea) {
+    accent-color: var(--accent-focus);
+}
+
+:where(
+    input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']),
+    textarea
+)::placeholder {
+    color: var(--ink-muted);
+}
+
 form audio {
     vertical-align: middle;
 }

@@ -23,18 +23,20 @@
 
     min-width: 0;
 
-    background-color: rgb(245, 245, 245);
+    background-color: var(--surface-card);
 
-    color: black;
+    color: var(--ink-primary);
 
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-sm);
  
     cursor: pointer;
 }
 .widget.product_list > a:hover {
-    background-color: rgb(230, 230, 230);
+    background-color: var(--surface-hover);
+    border-color: var(--border-control);
 
-    box-shadow: 0.25em 0.25em 1em rgba(0, 0, 0, 0.1);
+    box-shadow: var(--shadow-sm);
 }
 
 /* Item model */
@@ -43,7 +45,7 @@
     flex: 0 0 auto;
     width: 100%;
 
-    background-color: rgb(215, 215, 215);
+    background-color: var(--stage-bg);
     background-size: cover;
     background-position: center;
 
@@ -90,10 +92,10 @@
 
     width: 1em;
 
-    background-image: linear-gradient(to right, rgba(245, 245, 245, 0), rgba(245, 245, 245, 1));
+    background-image: linear-gradient(to right, transparent, var(--surface-card));
 }
 .widget.product_list > a:hover > div.count::after {
-    background-image: linear-gradient(to right, rgba(230, 230, 230, 0), rgba(230, 230, 230, 1));
+    background-image: linear-gradient(to right, transparent, var(--surface-hover));
 }
 
 /* Item user */
@@ -121,10 +123,10 @@
 
     width: 1em;
 
-    background-image: linear-gradient(to right, rgba(245, 245, 245, 0), rgba(245, 245, 245, 1));
+    background-image: linear-gradient(to right, transparent, var(--surface-card));
 }
 .widget.product_list > a:hover > div.user::after {
-    background-image: linear-gradient(to right, rgba(230, 230, 230, 0), rgba(230, 230, 230, 1));
+    background-image: linear-gradient(to right, transparent, var(--surface-hover));
 }
 
 .widget.product_list > a > div.user > img,

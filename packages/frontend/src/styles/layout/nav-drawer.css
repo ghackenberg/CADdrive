@@ -75,11 +75,11 @@
 }
 
 .app-nav-drawer-item:hover {
-    background-color: var(--header-bg);
+    background-color: var(--surface-hover);
 }
 
 .app-nav-drawer-item.active {
-    background-color: var(--header-bg);
+    background-color: var(--surface-hover);
     font-weight: 600;
 }
 

@@ -69,28 +69,28 @@ img.user-avatar {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background-color: var(--header-ink, #1f2328);
-    color: var(--ink-inverse, #ffffff);
-    border: 1px solid var(--border-control, #cbd5e1);
+    background-color: var(--header-ink);
+    color: var(--ink-inverse);
+    border: 1px solid var(--border-control);
 }
 
 *.user-avatar.user-avatar-placeholder.is-unloaded,
 *.user-avatar.user-avatar-placeholder.is-loading {
-    background-color: var(--surface-subtle, #f6f8fa);
-    color: var(--ink-secondary, #475569);
-    border-color: var(--border-control, #cbd5e1);
+    background-color: var(--surface-subtle);
+    color: var(--ink-secondary);
+    border-color: var(--border-control);
 }
 
 *.user-avatar.user-avatar-placeholder.is-unassigned {
-    background-color: var(--surface-subtle, #f6f8fa);
-    color: var(--ink-secondary, #475569);
-    border: 1px dashed var(--border-control-hover, #94a3b8);
+    background-color: var(--surface-subtle);
+    color: var(--ink-secondary);
+    border: 1px dashed var(--border-control-hover);
 }
 
 *.user-avatar.user-avatar-placeholder.is-deleted {
-    background-color: var(--surface-muted, #f8fafc);
-    color: var(--ink-muted, #656d76);
-    border-color: var(--border-control, #cbd5e1);
+    background-color: var(--surface-muted);
+    color: var(--ink-muted);
+    border-color: var(--border-control);
 }
 
 *.user-avatar.is-non-member {
@@ -123,17 +123,17 @@ img.user-avatar {
 }
 
 *.user-avatar > svg.user-avatar-overlay > line.user-avatar-overlay-halo {
-    stroke: rgba(255, 255, 255, 0.92);
+    stroke: var(--surface-pill);
     stroke-width: 4;
     stroke-linecap: round;
 }
 
 *.user-avatar > svg.user-avatar-overlay > line.user-avatar-overlay-stroke {
-    stroke: var(--ink-muted, #656d76);
+    stroke: var(--ink-muted);
     stroke-width: 2;
     stroke-linecap: round;
 }
 
 *.user-avatar > svg.user-avatar-overlay.is-non-member > line.user-avatar-overlay-stroke {
-    stroke: var(--accent-danger, #dc2626);
+    stroke: var(--accent-danger);
 }

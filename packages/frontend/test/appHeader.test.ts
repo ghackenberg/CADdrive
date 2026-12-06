@@ -272,11 +272,11 @@ test('AppHeaderContent unifies gray header badges, leading logo/back slot, and f
 test('app-header.css guarantees 0-layout-shift leading slot dimensions and rounded border parity across logo and back button', () => {
     const css = resolveFrontendSrcFile('styles', 'layout', 'app-header.css')
     assert.match(css, /\.app-header-leading-slot\s*\{[^}]*width:\s*2\.25rem;[^}]*height:\s*2\.25rem;[^}]*box-sizing:\s*border-box;/s)
-    assert.match(css, /\.app-header-icon-btn\s*\{[^}]*width:\s*2\.25rem;[^}]*height:\s*2\.25rem;[^}]*border:\s*1px solid var\(--header-border\);[^}]*border-radius:\s*var\(--radius-sm\);[^}]*background-color:\s*#ffffff;[^}]*box-sizing:\s*border-box;/s)
+    assert.match(css, /\.app-header-icon-btn\s*\{[^}]*width:\s*2\.25rem;[^}]*height:\s*2\.25rem;[^}]*border:\s*1px solid var\(--header-border\);[^}]*border-radius:\s*var\(--radius-sm\);[^}]*background-color:\s*var\(--surface-card\);[^}]*box-sizing:\s*border-box;/s)
     assert.match(css, /\.app-header-back-btn\s*\{[^}]*display:\s*inline-flex;/s)
     assert.equal(css.includes('.app-header-back-btn.is-desktop-visible'), false)
     assert.match(css, /\.app-header-logo-slot\s*\{[^}]*display:\s*inline-flex;/s)
-    assert.match(css, /\.app-breadcrumbs-current\.app-header-page-badge\s*\{[^}]*border:\s*1px solid var\(--header-border\);[^}]*border-radius:\s*var\(--radius-pill\);[^}]*background-color:\s*#ffffff;/s)
+    assert.match(css, /\.app-breadcrumbs-current\.app-header-page-badge\s*\{[^}]*border:\s*1px solid var\(--header-border\);[^}]*border-radius:\s*var\(--radius-pill\);[^}]*background-color:\s*var\(--surface-card\);/s)
     assert.match(css, /\.app-header-menu-btn,\s*\n\s*\.app-header-leading-slot,\s*\n\s*\.app-header-logo-slot,\s*\n\s*\.app-header-back-btn\s*\{[^}]*width:\s*44px;\s*\n\s*height:\s*44px;/s)
 })
 

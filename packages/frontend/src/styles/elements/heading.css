@@ -68,5 +68,5 @@ h2 > a:last-child::after {
 }
 
 h3 > strong {
-    color: orange;
+    color: var(--accent-warning-ink);
 }

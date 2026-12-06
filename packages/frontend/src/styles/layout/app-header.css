@@ -102,7 +102,7 @@ header.app-header .editor-header-toolbar {
     padding: 0;
     border: 1px solid var(--header-border);
     border-radius: var(--radius-sm);
-    background-color: #ffffff;
+    background-color: var(--surface-card);
     color: var(--header-ink);
     cursor: pointer;
     text-decoration: none;
@@ -132,7 +132,7 @@ span.app-header-logo-slot {
 }
 
 span.app-header-logo-slot:hover {
-    background-color: #ffffff;
+    background-color: var(--surface-card);
 }
 
 .app-header-brand {
@@ -239,7 +239,7 @@ span.app-header-logo-slot:hover {
     padding: 0 var(--space-sm);
     border: 1px solid var(--header-border);
     border-radius: var(--radius-pill);
-    background-color: #ffffff;
+    background-color: var(--surface-card);
     color: var(--header-ink);
     font-size: var(--font-size-sm);
     font-weight: 600;
@@ -449,7 +449,7 @@ span.app-header-logo-slot:hover {
     background-color: var(--surface-card);
     border: 1px solid var(--header-border);
     border-radius: var(--radius-md);
-    box-shadow: 0 8px 24px rgba(31, 35, 40, 0.14);
+    box-shadow: var(--shadow-md);
     padding: var(--space-sm);
     z-index: var(--layer-dropdown);
     box-sizing: border-box;
@@ -508,7 +508,7 @@ span.app-header-logo-slot:hover {
 }
 
 .app-profile-menu-item:hover {
-    background-color: var(--header-bg);
+    background-color: var(--surface-hover);
 }
 
 .app-profile-menu-item.is-danger {

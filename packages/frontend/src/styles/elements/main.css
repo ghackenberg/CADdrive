@@ -6,6 +6,8 @@ main.view {
     flex-direction: row;
 
     overflow: hidden;
+
+    color: var(--ink-primary);
 }
 
 main.view > div:first-child:last-child {
@@ -223,6 +225,7 @@ main.view.border-layout.product-split-view .product-split-center {
     flex-direction: column;
     overflow: auto;
     background-color: var(--surface-card);
+    color: var(--ink-primary);
 }
 
 main.view.border-layout.product-split-view .product-split-center > div:not(.app-toolbar) {

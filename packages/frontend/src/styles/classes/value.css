@@ -12,5 +12,5 @@ span.value > span.loading {
 
     vertical-align: top;
 
-    background-image: linear-gradient(rgba(0,0,0,0.05),rgba(0,0,0,0.10));
+    background-image: linear-gradient(var(--surface-tint-hover), var(--surface-tint-active));
 }

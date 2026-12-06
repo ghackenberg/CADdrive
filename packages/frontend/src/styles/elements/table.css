@@ -21,9 +21,11 @@ table {
     margin-bottom: 0;
     border-width: 1px;
     border-style: solid;
-    border-color: rgb(215,215,215);
+    border-color: var(--border-default);
     border-radius: var(--radius-lg);
     border-spacing: 0;
+    background-color: var(--surface-card);
+    color: var(--ink-primary);
 }
 
 table > thead > tr > th {
@@ -31,7 +33,7 @@ table > thead > tr > th {
     padding-left: calc(var(--space-sm) - 2px);
     padding-right: calc(var(--space-sm) - 2px);
     padding-bottom: var(--space-sm);
-    background-color: rgb(245,245,245);
+    background-color: var(--surface-muted);
     color: var(--ink-label);
     font-size: var(--font-size-xs);
     font-weight: 600;
@@ -142,7 +144,7 @@ table > thead > tr > th.right .table-header-trigger {
     border: 1px solid var(--border-default);
     border-radius: var(--radius-md);
     background-color: var(--surface-card);
-    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+    box-shadow: var(--shadow-md);
     color: var(--ink-primary);
     display: flex;
     flex-direction: column;
@@ -399,7 +401,7 @@ table > tbody > tr > td {
     padding-left: calc(var(--space-sm) - 2px);
     padding-right: calc(var(--space-sm) - 2px);
     padding-bottom: var(--space-sm);
-    border-top: 1px solid rgb(215,215,215);
+    border-top: 1px solid var(--border-default);
     overflow-wrap: anywhere;
 }
 
@@ -555,7 +557,7 @@ table > tbody.table-group-tbody.is-drop-target > tr.table-group-empty-row > td.t
 }
 
 table > tbody > tr:hover > td {
-    background-color: rgb(245,245,245);
+    background-color: var(--surface-hover);
 }
 
 table .table-row-actions {
@@ -614,7 +616,7 @@ table *.center {
 table *.model {
     width: 10em;
     height: 10em;
-    background-color: rgb(215,215,215);
+    background-color: var(--stage-bg);
     background-position: center;
     background-size: cover;
 }
@@ -628,46 +630,46 @@ table *.nowrap {
 }
 
 table a {
-    color: black;
+    color: var(--ink-primary);
 }
 
 table a.open {
-    color: green;
+    color: var(--accent-primary-ink);
 }
 
 table a.closed {
-    color: red;
+    color: var(--accent-danger-ink);
 }
 
 table a:hover {
-    color: blue;
+    color: var(--accent-info-ink);
 }
 
 table div.progress {
     height: 0.5em;
-    background-color: rgb(245,245,245);
+    background-color: var(--border-subtle);
 }
 
 table div.progress > div {
     height: 100%;
-    background-color: black;
+    background-color: var(--ink-strong);
 }
 
 form table {
-    border-color: rgb(245,245,245);
+    border-color: var(--border-default);
 }
 
 form table > thead > tr > th {
-    background-color: rgb(205,205,205);
+    background-color: var(--surface-muted);
 }
 
 form table > tbody > tr > td {
-    background-color: rgb(215,215,215);
-    border-top: 1px solid rgb(245,245,245);
+    background-color: var(--surface-subtle);
+    border-top: 1px solid var(--border-default);
 }
 
 form table > tbody > tr:hover > td {
-    background-color: rgb(205,205,205);
+    background-color: var(--surface-hover);
 }
 
 @media screen and (max-width: 1023px), screen and (max-height: 500px) and (orientation: landscape) {

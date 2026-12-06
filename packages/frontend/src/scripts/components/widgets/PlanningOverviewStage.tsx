@@ -34,10 +34,11 @@ export interface PlanningOverviewStageProps {
     onStageModeChange: (mode: PlanningStageMode) => void
     onSelectIssue?: (issue: IssueRead) => void
     onEditMilestone?: (milestone: MilestoneRead) => void
+    hideStageTabs?: boolean
     now?: number
 }
 
-const STAGE_TAB_ITEMS: SignatureTabItem[] = [
+export const PLANNING_STAGE_TABS: SignatureTabItem[] = [
     { id: 'roadmap', label: 'Roadmap', title: 'Timeline & backlog overview' },
     { id: 'burndown', label: 'Burndown', title: 'Milestone burndown chart' },
     { id: 'workload', label: 'Workload', title: 'Issue workload & deadlines' }
@@ -54,6 +55,7 @@ export const PlanningOverviewStage: React.FC<PlanningOverviewStageProps> = ({
     onStageModeChange,
     onSelectIssue,
     onEditMilestone,
+    hideStageTabs = false,
     now
 }) => {
 
@@ -108,10 +110,10 @@ export const PlanningOverviewStage: React.FC<PlanningOverviewStageProps> = ({
         now
     })
 
-    const stageSwitcher = (
+    const stageSwitcher = hideStageTabs ? null : (
         <div className='planning-stage-tabs'>
             <SignatureTabs
-                items={STAGE_TAB_ITEMS}
+                items={PLANNING_STAGE_TABS}
                 activeId={stageMode}
                 onChange={id => onStageModeChange(id as PlanningStageMode)}
                 ariaLabel='Planning stage mode'
@@ -295,17 +297,19 @@ export const PlanningOverviewStage: React.FC<PlanningOverviewStageProps> = ({
         }
     }
 
-    const toolbarControls = (
-        <>
-            {stageSwitcher}
-            {contextControls ? (
-                <>
-                    <ToolbarSeparator/>
-                    {contextControls}
-                </>
-            ) : null}
-        </>
-    )
+    const toolbarControls = hideStageTabs
+        ? contextControls
+        : (
+            <>
+                {stageSwitcher}
+                {contextControls ? (
+                    <>
+                        <ToolbarSeparator/>
+                        {contextControls}
+                    </>
+                ) : null}
+            </>
+        )
 
     return (
         <OverviewChartStage

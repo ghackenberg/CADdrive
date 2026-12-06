@@ -8,6 +8,7 @@ import { MemberRead } from 'productboard-common'
 import { LoadingView } from './Loading'
 import { useDisplayLocation } from '../../contexts/DisplayLocation'
 import { UserContext } from '../../contexts/User'
+import { MembersCircleMetric } from '../../functions/overviewCharts'
 import { useProduct } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
 import { useIssues, useMembers } from '../../hooks/list'
@@ -22,7 +23,7 @@ import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
 import { Toolbar, ToolbarButton, ToolbarSpacer } from '../toolbar/Toolbar'
 import { ProductUserName } from '../values/ProductUserName'
 import { ProductUserPicture } from '../values/ProductUserPicture'
-import { MembersCircleChart } from '../widgets/MembersCircleChart'
+import { MEMBERS_METRIC_TABS, MembersCircleChart } from '../widgets/MembersCircleChart'
 import { Column, Table } from '../widgets/Table'
 
 import RightIcon from '/src/images/chart.png'
@@ -64,6 +65,7 @@ export const ProductMemberView = () => {
     const [deleteError, setDeleteError] = useState<string>()
     const [isStageSidebarOpen, setIsStageSidebarOpen] = useState<boolean>(() => !isCompactLayout || hash === '#model')
     const [isStageSidebarExpanded, setIsStageSidebarExpanded] = useState<boolean>(false)
+    const [metric, setMetric] = useState<MembersCircleMetric>('all')
     const prevProductIdRef = useRef(productId)
     const prevCompactRef = useRef(isCompactLayout)
     const prevHashRef = useRef(hash)
@@ -84,6 +86,7 @@ export const ProductMemberView = () => {
         if (productChanged) {
             setIsStageSidebarOpen(!isCompactLayout || hash === '#model')
             setIsStageSidebarExpanded(false)
+            setMetric('all')
             return
         }
         if (compactChanged) {
@@ -226,8 +229,11 @@ export const ProductMemberView = () => {
             keepMounted={true}
             bodyScrollable={false}
             ariaLabel='Team overview sidebar'
-            title='Team Overview'
-            titleIcon={<MembersIcon/>}
+            tabs={MEMBERS_METRIC_TABS}
+            activeTab={metric}
+            onTabChange={id => setMetric(id as MembersCircleMetric)}
+            tabsAriaLabel='Circle scale metric'
+            tabsIdPrefix='members-metric'
             onClose={() => handleSetStageSidebarOpen(false)}
             headerActions={(
                 <button
@@ -246,6 +252,9 @@ export const ProductMemberView = () => {
                 productId={productId}
                 members={members || []}
                 issues={issues || []}
+                metric={metric}
+                onMetricChange={setMetric}
+                hideMetricTabs={true}
                 onSelectMember={member => openModal(`/products/${productId}/members/${member.memberId}/settings`)}
             />
         </SignatureSidebar>

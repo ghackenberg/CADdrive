@@ -681,6 +681,20 @@ test('MembersCircleChart SSR: renders SVG team circle with clipped avatars, scal
     assert.ok(Number(engMatch[1]) > Number(mgrMatch[1]))
     assert.ok(Number(mgrMatch[1]) > Number(custMatch[1]))
 
+    const hiddenTabsHtml = renderWithRouter(
+        React.createElement(MembersCircleChart, {
+            productId: 'prod-1',
+            members,
+            issues,
+            metric: 'open',
+            hideMetricTabs: true
+        })
+    )
+    assert.equal(hiddenTabsHtml.includes('class="members-metric-tabs"'), false)
+    assert.equal(hiddenTabsHtml.includes('app-toolbar-separator'), false)
+    assert.ok(hiddenTabsHtml.includes('aria-label="Filter members by role"'))
+    assert.ok(hiddenTabsHtml.includes('Open assignments'))
+
     const emptyHtml = renderWithRouter(
         React.createElement(MembersCircleChart, { productId: 'prod-1', members: [], issues: [] })
     )
@@ -808,7 +822,15 @@ test('ProductMemberView SSR renders BorderLayout, Team Overview SignatureSidebar
         assert.ok(memberHtml.includes('aria-expanded="true"'))
         assert.ok(memberHtml.includes('>Team Chart<'))
         assert.ok(memberHtml.includes('class="border-layout-sidebar border-layout-right open" aria-label="Team overview sidebar" aria-hidden="false"'))
-        assert.ok(memberHtml.includes('<h3>Team Overview</h3>'))
+        assert.ok(memberHtml.includes('sig-sidebar-header--tabs-only'))
+        assert.ok(memberHtml.includes('sig-sidebar-header-tabs'))
+        assert.equal(memberHtml.includes('<h3>Team Overview</h3>'), false)
+        assert.ok(memberHtml.includes('aria-label="Circle scale metric"'))
+        assert.ok(memberHtml.includes('id="members-metric-tab-all"'))
+        assert.ok(/id="members-metric-tab-all"[^>]*aria-selected="true"/.test(memberHtml))
+        assert.equal(memberHtml.includes('class="members-metric-tabs"'), false)
+        assert.equal(memberHtml.includes('app-toolbar-separator'), false)
+        assert.ok(memberHtml.includes('aria-label="Filter members by role"'))
         assert.ok(memberHtml.includes('product-sidebar-expand-btn'))
         assert.ok(memberHtml.includes('sig-sidebar-close-btn'))
         assert.ok(memberHtml.includes('All Issues'))

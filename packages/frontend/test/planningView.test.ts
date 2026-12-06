@@ -745,6 +745,43 @@ test('PlanningOverviewStage SSR renders Roadmap, Burndown, Workload stages, Back
         })
     )
     assert.ok(workloadEmptyHtml.includes('No issues recorded'))
+
+    // 5) hideStageTabs hides stage switcher and suppresses empty toolbar on roadmap
+    const roadmapHeaderTabsHtml = renderWithRouter(
+        React.createElement(PlanningOverviewStage, {
+            milestones: [msActive],
+            issues,
+            members,
+            comments,
+            scope: 'ms-1',
+            stageMode: 'roadmap',
+            hideStageTabs: true,
+            now: BASE_NOW,
+            onSelectScope: () => undefined,
+            onStageModeChange: () => undefined
+        })
+    )
+    assert.equal(roadmapHeaderTabsHtml.includes('Planning overview toolbar'), false)
+    assert.equal(roadmapHeaderTabsHtml.includes('class="planning-stage-tabs"'), false)
+
+    const burndownHeaderTabsHtml = renderWithRouter(
+        React.createElement(PlanningOverviewStage, {
+            milestones: [msActive],
+            issues,
+            members,
+            comments,
+            scope: 'ms-1',
+            stageMode: 'burndown',
+            hideStageTabs: true,
+            now: BASE_NOW,
+            onSelectScope: () => undefined,
+            onStageModeChange: () => undefined
+        })
+    )
+    assert.ok(burndownHeaderTabsHtml.includes('role="toolbar" aria-label="Planning overview toolbar"'))
+    assert.ok(burndownHeaderTabsHtml.includes('aria-label="Select burndown milestone"'))
+    assert.equal(burndownHeaderTabsHtml.includes('class="planning-stage-tabs"'), false)
+    assert.equal(burndownHeaderTabsHtml.includes('app-toolbar-separator'), false)
 })
 
 test('ProductIssue DnD helpers enforce Firestore update roles, resolve milestone/Backlog moves, and update optimistic groups cleanly', () => {
@@ -1109,8 +1146,15 @@ test('ProductIssueView SSR renders BorderLayout, Planning Overview SignatureSide
         assert.ok(roadmapHtml.includes('aria-expanded="true"'))
         assert.ok(roadmapHtml.includes('>Overview<'))
         assert.ok(roadmapHtml.includes('class="border-layout-sidebar border-layout-right open" aria-label="Planning overview sidebar" aria-hidden="false"'))
-        assert.ok(roadmapHtml.includes('<h3>Planning Overview</h3>'))
-        assert.ok(roadmapHtml.includes('<span class="sig-sidebar-subtitle">Roadmap</span>'))
+        assert.ok(roadmapHtml.includes('sig-sidebar-header--tabs-only'))
+        assert.ok(roadmapHtml.includes('sig-sidebar-header-tabs'))
+        assert.equal(roadmapHtml.includes('<h3>Planning Overview</h3>'), false)
+        assert.equal(roadmapHtml.includes('sig-sidebar-subtitle'), false)
+        assert.ok(roadmapHtml.includes('aria-label="Planning stage mode"'))
+        assert.ok(roadmapHtml.includes('id="planning-stage-tab-roadmap"'))
+        assert.ok(/id="planning-stage-tab-roadmap"[^>]*aria-selected="true"/.test(roadmapHtml))
+        assert.equal(roadmapHtml.includes('aria-label="Planning overview toolbar"'), false)
+        assert.equal(roadmapHtml.includes('class="planning-stage-tabs"'), false)
         assert.ok(roadmapHtml.includes('product-sidebar-expand-btn'))
         assert.ok(roadmapHtml.includes('sig-sidebar-close-btn'))
         assert.ok(roadmapHtml.includes('overview_stage'))
@@ -1119,10 +1163,16 @@ test('ProductIssueView SSR renders BorderLayout, Planning Overview SignatureSide
         assert.ok(roadmapHtml.includes('>Workload<'))
 
         const burndownHtml = renderAt('/products/prod-1/issues?stage=burndown')
-        assert.ok(burndownHtml.includes('<span class="sig-sidebar-subtitle">Burndown Charts</span>'))
+        assert.ok(burndownHtml.includes('id="planning-stage-tab-burndown"'))
+        assert.ok(/id="planning-stage-tab-burndown"[^>]*aria-selected="true"/.test(burndownHtml))
+        assert.ok(burndownHtml.includes('aria-label="Select burndown milestone"'))
+        assert.equal(burndownHtml.includes('app-toolbar-separator'), false)
 
         const workloadHtml = renderAt('/products/prod-1/issues?stage=workload')
-        assert.ok(workloadHtml.includes('<span class="sig-sidebar-subtitle">Workloads</span>'))
+        assert.ok(workloadHtml.includes('id="planning-stage-tab-workload"'))
+        assert.ok(/id="planning-stage-tab-workload"[^>]*aria-selected="true"/.test(workloadHtml))
+        assert.ok(workloadHtml.includes('aria-label="Select issue overview scope"'))
+        assert.equal(workloadHtml.includes('app-toolbar-separator'), false)
     } finally {
         CacheAPI.getProduct = origGetProduct
         CacheAPI.getMembers = origGetMembers

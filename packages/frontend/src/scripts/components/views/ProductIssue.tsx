@@ -18,6 +18,7 @@ import {
     canUserMoveIssues,
     PlanningQueryState,
     PlanningScope,
+    PlanningStageMode,
     resolveMilestoneMoveTarget,
     resolvePlanningQueryFromSearch
 } from '../../functions/planningView'
@@ -48,7 +49,7 @@ import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
 import { Toolbar, ToolbarButton, ToolbarSpacer } from '../toolbar/Toolbar'
 import { ProductUserPicture } from '../values/ProductUserPicture'
 import { MilestoneProgressWidget } from '../widgets/MilestoneProgress'
-import { PlanningOverviewStage } from '../widgets/PlanningOverviewStage'
+import { PLANNING_STAGE_TABS, PlanningOverviewStage } from '../widgets/PlanningOverviewStage'
 import { Column, Table, TableGroup } from '../widgets/Table'
 
 import RightIcon from '/src/images/chart.png'
@@ -564,12 +565,6 @@ export const ProductIssueView = () => {
 
     const hasNoItems = activeIssues.length === 0 && activeMilestones.length === 0
 
-    const stageSubtitle = effectiveStageMode === 'roadmap'
-        ? 'Roadmap'
-        : effectiveStageMode === 'burndown'
-            ? 'Burndown Charts'
-            : 'Workloads'
-
     const rightSidebar = (
         <SignatureSidebar
             side='right'
@@ -579,9 +574,11 @@ export const ProductIssueView = () => {
             keepMounted={true}
             bodyScrollable={false}
             ariaLabel='Planning overview sidebar'
-            title='Planning Overview'
-            subtitle={stageSubtitle}
-            titleIcon={<MilestoneIcon/>}
+            tabs={PLANNING_STAGE_TABS}
+            activeTab={effectiveStageMode}
+            onTabChange={nextStage => updatePlanningQuery({ stage: nextStage as PlanningStageMode })}
+            tabsAriaLabel='Planning stage mode'
+            tabsIdPrefix='planning-stage'
             onClose={() => handleSetStageSidebarOpen(false)}
             headerActions={(
                 <button
@@ -603,6 +600,7 @@ export const ProductIssueView = () => {
                 comments={comments}
                 scope={stageScope}
                 stageMode={effectiveStageMode}
+                hideStageTabs={true}
                 onSelectScope={setStageScope}
                 onStageModeChange={nextStage => updatePlanningQuery({ stage: nextStage })}
                 onSelectIssue={issue => push(getIssueCommentsPath(issue))}

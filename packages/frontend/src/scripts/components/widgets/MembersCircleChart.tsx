@@ -18,11 +18,14 @@ export interface MembersCircleChartProps {
     productId: string
     members: MemberRead[]
     issues: IssueRead[]
+    metric?: MembersCircleMetric
+    onMetricChange?: (metric: MembersCircleMetric) => void
+    hideMetricTabs?: boolean
     toolbarLabel?: string
     onSelectMember?: (member: MemberRead) => void
 }
 
-const METRIC_TAB_ITEMS: SignatureTabItem[] = [
+export const MEMBERS_METRIC_TABS: SignatureTabItem[] = [
     { id: 'all', label: 'All Issues', title: 'Scale member circles by all assigned issues' },
     { id: 'open', label: 'Open Issues', title: 'Scale member circles by open assigned issues' }
 ]
@@ -35,12 +38,23 @@ export const MembersCircleChart: React.FC<MembersCircleChartProps> = ({
     productId,
     members,
     issues,
+    metric,
+    onMetricChange,
+    hideMetricTabs = false,
     toolbarLabel = 'Team members chart toolbar',
     onSelectMember
 }) => {
-    const [metric, setMetric] = useState<MembersCircleMetric>('all')
+    const [internalMetric, setInternalMetric] = useState<MembersCircleMetric>('all')
     const [roleFilter, setRoleFilter] = useState<'all' | MemberRole>('all')
     const [focusedUserId, setFocusedUserId] = useState<string>()
+
+    const resolvedMetric = metric ?? internalMetric
+    const handleMetricChange = (nextMetric: MembersCircleMetric) => {
+        if (metric === undefined) {
+            setInternalMetric(nextMetric)
+        }
+        onMetricChange?.(nextMetric)
+    }
 
     const memberUserIds = React.useMemo(
         () => members.filter(m => !m.deleted).map(m => m.userId),
@@ -66,7 +80,7 @@ export const MembersCircleChart: React.FC<MembersCircleChartProps> = ({
         members,
         issues,
         usersById,
-        metric,
+        metric: resolvedMetric,
         roleFilter
     })
 
@@ -87,8 +101,8 @@ export const MembersCircleChart: React.FC<MembersCircleChartProps> = ({
         },
         {
             key: 'assignments',
-            label: metric === 'open' ? 'Open assignments' : 'Assigned issues',
-            value: metric === 'open' ? summary.openAssignedIssues : summary.totalAssignedIssues,
+            label: resolvedMetric === 'open' ? 'Open assignments' : 'Assigned issues',
+            value: resolvedMetric === 'open' ? summary.openAssignedIssues : summary.totalAssignedIssues,
             detail: `Across ${summary.visibleMembers} visible member${summary.visibleMembers === 1 ? '' : 's'}`,
             tone: 'info'
         },
@@ -108,21 +122,29 @@ export const MembersCircleChart: React.FC<MembersCircleChartProps> = ({
         }
     ]
 
+    const metricTabs = hideMetricTabs ? null : (
+        <div className='members-metric-tabs'>
+            <SignatureTabs
+                items={MEMBERS_METRIC_TABS}
+                activeId={resolvedMetric}
+                onChange={id => handleMetricChange(id as MembersCircleMetric)}
+                ariaLabel='Circle scale metric'
+                mode='filter'
+                variant='segmented'
+                size='sm'
+                overflow='stretch'
+            />
+        </div>
+    )
+
     const toolbarControls = (
         <>
-            <div className='members-metric-tabs'>
-                <SignatureTabs
-                    items={METRIC_TAB_ITEMS}
-                    activeId={metric}
-                    onChange={id => setMetric(id as MembersCircleMetric)}
-                    ariaLabel='Circle scale metric'
-                    mode='filter'
-                    variant='segmented'
-                    size='sm'
-                    overflow='stretch'
-                />
-            </div>
-            <ToolbarSeparator/>
+            {metricTabs ? (
+                <>
+                    {metricTabs}
+                    <ToolbarSeparator/>
+                </>
+            ) : null}
             <ToolbarSelect
                 value={roleFilter}
                 ariaLabel='Filter members by role'
@@ -154,7 +176,7 @@ export const MembersCircleChart: React.FC<MembersCircleChartProps> = ({
                     <div className='overview-card-title-group'>
                         <h3 className='overview-card-title'>Team Circle & Role Distribution</h3>
                         <p className='overview-card-subtitle'>
-                            Node size reflects {metric === 'open' ? 'open' : 'total'} assigned issues; ring color and style denote role
+                            Node size reflects {resolvedMetric === 'open' ? 'open' : 'total'} assigned issues; ring color and style denote role
                         </p>
                     </div>
                 </div>

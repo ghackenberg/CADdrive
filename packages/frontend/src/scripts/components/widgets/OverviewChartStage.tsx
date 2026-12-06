@@ -66,23 +66,26 @@ export const OverviewChartStage: React.FC<OverviewChartStageProps> = ({
     children
 }) => {
     const dropdownItems = buildOverviewActionsItems(onResetView, toolbarActions, resetLabel)
+    const hasToolbar = Boolean(toolbarControls) || dropdownItems.length > 0
 
     return (
         <div className={['widget', 'overview_stage', className || ''].filter(Boolean).join(' ')}>
-            <Toolbar label={toolbarLabel}>
-                {toolbarControls}
-                {dropdownItems.length > 0 ? (
-                    <>
-                        <ToolbarSpacer/>
-                        <ToolbarDropdown
-                            label='Actions'
-                            align='right'
-                            defaultOpen={actionsMenuOpen}
-                            items={dropdownItems}
-                        />
-                    </>
-                ) : null}
-            </Toolbar>
+            {hasToolbar ? (
+                <Toolbar label={toolbarLabel}>
+                    {toolbarControls}
+                    {dropdownItems.length > 0 ? (
+                        <>
+                            <ToolbarSpacer/>
+                            <ToolbarDropdown
+                                label='Actions'
+                                align='right'
+                                defaultOpen={actionsMenuOpen}
+                                items={dropdownItems}
+                            />
+                        </>
+                    ) : null}
+                </Toolbar>
+            ) : null}
             <div className='overview-stage-body'>
                 {emptyState ? (
                     <div className='overview-empty-card'>

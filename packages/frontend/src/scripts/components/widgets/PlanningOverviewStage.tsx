@@ -19,8 +19,9 @@ import {
 } from '../../functions/planningView'
 import { formatDate } from '../../functions/time'
 import { useUsersMap } from '../../hooks/map'
-import { IssueIcon, MilestoneIcon } from '../icons/EditorIcons'
-import { SignatureTabs, SignatureTabItem } from '../tabs/SignatureTabs'
+import { BurndownIcon, IssueIcon, MilestoneIcon, WorkloadIcon } from '../icons/EditorIcons'
+import { SignatureSidebarTab } from '../layout/SignatureSidebar'
+import { SignatureTabs } from '../tabs/SignatureTabs'
 import { ToolbarSelect, ToolbarSeparator } from '../toolbar/Toolbar'
 
 export interface PlanningOverviewStageProps {
@@ -38,10 +39,10 @@ export interface PlanningOverviewStageProps {
     now?: number
 }
 
-export const PLANNING_STAGE_TABS: SignatureTabItem[] = [
-    { id: 'roadmap', label: 'Roadmap', title: 'Timeline & backlog overview' },
-    { id: 'burndown', label: 'Burndown', title: 'Milestone burndown chart' },
-    { id: 'workload', label: 'Workload', title: 'Issue workload & deadlines' }
+export const PLANNING_STAGE_TABS: SignatureSidebarTab[] = [
+    { id: 'roadmap', label: 'Roadmap', title: 'Timeline & backlog overview', icon: <MilestoneIcon/> },
+    { id: 'burndown', label: 'Burndown', title: 'Milestone burndown chart', icon: <BurndownIcon/> },
+    { id: 'workload', label: 'Workload', title: 'Issue workload & deadlines', icon: <WorkloadIcon/> }
 ]
 
 export const PlanningOverviewStage: React.FC<PlanningOverviewStageProps> = ({

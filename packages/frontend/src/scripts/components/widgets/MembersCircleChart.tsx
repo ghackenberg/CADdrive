@@ -10,8 +10,9 @@ import {
     MembersCircleNode
 } from '../../functions/overviewCharts'
 import { useAuthorizedFileUrls, useUsersMap } from '../../hooks/map'
-import { MembersIcon } from '../icons/EditorIcons'
-import { SignatureTabs, SignatureTabItem } from '../tabs/SignatureTabs'
+import { IssueIcon, ListBulletIcon, MembersIcon } from '../icons/EditorIcons'
+import { SignatureSidebarTab } from '../layout/SignatureSidebar'
+import { SignatureTabs } from '../tabs/SignatureTabs'
 import { ToolbarButton, ToolbarSelect, ToolbarSeparator } from '../toolbar/Toolbar'
 
 export interface MembersCircleChartProps {
@@ -25,9 +26,9 @@ export interface MembersCircleChartProps {
     onSelectMember?: (member: MemberRead) => void
 }
 
-export const MEMBERS_METRIC_TABS: SignatureTabItem[] = [
-    { id: 'all', label: 'All Issues', title: 'Scale member circles by all assigned issues' },
-    { id: 'open', label: 'Open Issues', title: 'Scale member circles by open assigned issues' }
+export const MEMBERS_METRIC_TABS: SignatureSidebarTab[] = [
+    { id: 'all', label: 'All Issues', title: 'Scale member circles by all assigned issues', icon: <ListBulletIcon/> },
+    { id: 'open', label: 'Open Issues', title: 'Scale member circles by open assigned issues', icon: <IssueIcon/> }
 ]
 
 function sanitizeClipId(value: string): string {

@@ -15,8 +15,8 @@ import { formatDateHourMinute } from '../../functions/time'
 import { computeColor } from '../../functions/tree'
 import { PartIcon, RotateIcon, TreeIcon } from '../icons/EditorIcons'
 import { BorderLayout } from '../layout/BorderLayout'
-import { SignatureSidebar, SignatureSidebarEmpty, SignatureSidebarSearch } from '../layout/SignatureSidebar'
-import { getSignatureTabId, SignatureTabItem, SignatureTabs } from '../tabs/SignatureTabs'
+import { SignatureSidebar, SignatureSidebarEmpty, SignatureSidebarSearch, SignatureSidebarTab } from '../layout/SignatureSidebar'
+import { getSignatureTabId, SignatureTabs } from '../tabs/SignatureTabs'
 import { Toolbar, ToolbarGroup, ToolbarSpacer } from '../toolbar/Toolbar'
 import { ModelTreeDiff } from '../widgets/ModelTreeDiff'
 
@@ -139,9 +139,9 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     const [loadedModels, setLoadedModels] = useState<{ model?: Group; compareModel?: Group }>(
         () => initialModels ?? {}
     )
-    const slotTabs = useMemo<SignatureTabItem[]>(() => [
-        { id: 'A', label: 'Pick A', tone: 'focus', panelId: 'compare-version-list' },
-        { id: 'B', label: 'Pick B', tone: 'primary', panelId: 'compare-version-list' }
+    const slotTabs = useMemo<SignatureSidebarTab[]>(() => [
+        { id: 'A', label: 'Pick A', icon: <PartIcon/>, tone: 'focus', panelId: 'compare-version-list' },
+        { id: 'B', label: 'Pick B', icon: <PartIcon/>, tone: 'primary', panelId: 'compare-version-list' }
     ], [])
     const normalizedVersionSearch = versionSearch.trim().toLowerCase()
     const filteredVersions = useMemo(() => {

@@ -20,7 +20,9 @@ export type SignatureSidebarMode = 'docked' | 'floating' | 'sheet'
 export type SignatureSidebarSize = 'compact' | 'standard' | 'wide'
 export type SignatureSidebarTone = 'neutral' | 'focus' | 'primary' | 'warning' | 'danger'
 
-export type SignatureSidebarTab = SignatureTabItem
+export type SignatureSidebarTab = Omit<SignatureTabItem, 'icon'> & {
+    icon: NonNullable<React.ReactNode>
+}
 
 export interface SignatureSidebarProps {
     side: SignatureSidebarSide

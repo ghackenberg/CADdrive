@@ -449,6 +449,25 @@ export const MilestoneIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
     </>
 )
 
+export const BurndownIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <path d='M3 3v18h18'/>
+        <polyline points='7 8 11 12 15 11 20 16'/>
+    </>
+)
+
+export const WorkloadIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <line x1='6' y1='20' x2='6' y2='13'/>
+        <line x1='12' y1='20' x2='12' y2='5'/>
+        <line x1='18' y1='20' x2='18' y2='10'/>
+    </>
+)
+
+export const BarChartIcon = WorkloadIcon
+
 export const MembersIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
     props,
     <>

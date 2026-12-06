@@ -1161,6 +1161,10 @@ test('ProductIssueView SSR renders BorderLayout, Planning Overview SignatureSide
         assert.ok(roadmapHtml.includes('>Roadmap<'))
         assert.ok(roadmapHtml.includes('>Burndown<'))
         assert.ok(roadmapHtml.includes('>Workload<'))
+        assert.ok(roadmapHtml.includes('class="sig-tab-icon"'))
+        assert.match(roadmapHtml, /id="planning-stage-tab-roadmap"[^>]*>(?:(?!<\/button>).)*?class="sig-tab-icon"(?:(?!<\/button>).)*?<svg(?:(?!<\/button>).)*?<span class="sig-tab-label">Roadmap<\/span>/)
+        assert.match(roadmapHtml, /id="planning-stage-tab-burndown"[^>]*>(?:(?!<\/button>).)*?class="sig-tab-icon"(?:(?!<\/button>).)*?<svg(?:(?!<\/button>).)*?<span class="sig-tab-label">Burndown<\/span>/)
+        assert.match(roadmapHtml, /id="planning-stage-tab-workload"[^>]*>(?:(?!<\/button>).)*?class="sig-tab-icon"(?:(?!<\/button>).)*?<svg(?:(?!<\/button>).)*?<span class="sig-tab-label">Workload<\/span>/)
 
         const burndownHtml = renderAt('/products/prod-1/issues?stage=burndown')
         assert.ok(burndownHtml.includes('id="planning-stage-tab-burndown"'))

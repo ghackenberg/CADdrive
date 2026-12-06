@@ -25,7 +25,7 @@ import { UserPictureWidget } from '../widgets/UserPicture'
 export interface EditorDrawerTab {
     id: string
     label: string
-    icon?: React.ReactNode
+    icon: NonNullable<React.ReactNode>
     badge?: number | string
     render: () => React.ReactNode
 }

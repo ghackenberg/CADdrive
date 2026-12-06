@@ -835,6 +835,9 @@ test('ProductMemberView SSR renders BorderLayout, Team Overview SignatureSidebar
         assert.ok(memberHtml.includes('sig-sidebar-close-btn'))
         assert.ok(memberHtml.includes('All Issues'))
         assert.ok(memberHtml.includes('Open Issues'))
+        assert.ok(memberHtml.includes('class="sig-tab-icon"'))
+        assert.match(memberHtml, /id="members-metric-tab-all"[^>]*>(?:(?!<\/button>).)*?class="sig-tab-icon"(?:(?!<\/button>).)*?<svg(?:(?!<\/button>).)*?<span class="sig-tab-label">All Issues<\/span>/)
+        assert.match(memberHtml, /id="members-metric-tab-open"[^>]*>(?:(?!<\/button>).)*?class="sig-tab-icon"(?:(?!<\/button>).)*?<svg(?:(?!<\/button>).)*?<span class="sig-tab-label">Open Issues<\/span>/)
         assert.ok(memberHtml.includes('svg class="members-circle-svg"'))
     } finally {
         CacheAPI.getProduct = origGetProduct

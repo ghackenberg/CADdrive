@@ -98,8 +98,9 @@
 }
 
 .sig-sidebar-header-tabs {
-    flex: 1 1 auto;
+    flex: 0 1 auto;
     min-width: 0;
+    max-width: 100%;
 }
 
 .sig-sidebar-title-group {

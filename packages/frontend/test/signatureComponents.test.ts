@@ -7,13 +7,15 @@ import * as React from 'react'
 import * as ReactDOMServer from 'react-dom/server'
 import { StaticRouter } from 'react-router-dom'
 
-import { HistoryIcon, PartIcon, TreeIcon } from '../src/scripts/components/icons/EditorIcons'
+import type { EditorDrawerTab } from '../src/scripts/components/editor/HistoryTreeDrawer'
+import { BurndownIcon, HistoryIcon, PartIcon, TreeIcon, WorkloadIcon } from '../src/scripts/components/icons/EditorIcons'
 import { BorderLayout } from '../src/scripts/components/layout/BorderLayout'
 import {
     SignatureSidebar,
     SignatureSidebarEmpty,
     SignatureSidebarSearch,
-    SignatureSidebarSection
+    SignatureSidebarSection,
+    type SignatureSidebarTab
 } from '../src/scripts/components/layout/SignatureSidebar'
 import { ProductFooter } from '../src/scripts/components/snippets/ProductFooter'
 import {
@@ -163,8 +165,8 @@ test('SignatureSidebar and BorderLayout: support anti-stacking header, subcompon
                 tone: 'focus',
                 ariaLabel: 'Inspector sidebar',
                 tabs: [
-                    { id: 'history', label: 'Steps' },
-                    { id: 'tree', label: 'Parts' }
+                    { id: 'history', label: 'Steps', icon: React.createElement(HistoryIcon) },
+                    { id: 'tree', label: 'Parts', icon: React.createElement(TreeIcon) }
                 ],
                 activeTab: 'history',
                 tabsAriaLabel: 'Inspector tabs',
@@ -183,6 +185,7 @@ test('SignatureSidebar and BorderLayout: support anti-stacking header, subcompon
     assert.ok(tabsOnlyHtml.includes('sig-sidebar-body is-fixed'))
     assert.ok(tabsOnlyHtml.includes('sig-tabs--segmented'))
     assert.ok(tabsOnlyHtml.includes('sig-tabs--size-sm'))
+    assert.ok(tabsOnlyHtml.includes('class="sig-tab-icon"'))
 
     const underlineTabsHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(
@@ -192,8 +195,8 @@ test('SignatureSidebar and BorderLayout: support anti-stacking header, subcompon
                 mode: 'docked',
                 ariaLabel: 'Underline sidebar',
                 tabs: [
-                    { id: 'a', label: 'A' },
-                    { id: 'b', label: 'B' }
+                    { id: 'a', label: 'A', icon: React.createElement(PartIcon) },
+                    { id: 'b', label: 'B', icon: React.createElement(TreeIcon) }
                 ],
                 activeTab: 'a',
                 tabsAriaLabel: 'Underline tabs',
@@ -206,7 +209,26 @@ test('SignatureSidebar and BorderLayout: support anti-stacking header, subcompon
     )
     assert.ok(underlineTabsHtml.includes('sig-tabs--underline'))
     assert.ok(underlineTabsHtml.includes('sig-tabs--size-md'))
+    assert.ok(underlineTabsHtml.includes('class="sig-tab-icon"'))
     assert.equal(underlineTabsHtml.includes('sig-tabs--segmented'), false)
+
+    // TypeScript contract: sidebar & editor drawer tabs require an icon
+    // @ts-expect-error SignatureSidebarTab requires icon
+    const missingSidebarTabIcon: SignatureSidebarTab = { id: 'missing-sidebar', label: 'Missing' }
+    assert.equal(missingSidebarTabIcon.id, 'missing-sidebar')
+    // @ts-expect-error EditorDrawerTab requires icon
+    const missingDrawerTabIcon: EditorDrawerTab = { id: 'missing-drawer', label: 'Missing', render: () => null }
+    assert.equal(missingDrawerTabIcon.id, 'missing-drawer')
+
+    const planningIconsHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(
+            'div',
+            null,
+            React.createElement(BurndownIcon),
+            React.createElement(WorkloadIcon)
+        )
+    )
+    assert.ok(planningIconsHtml.includes('class="icon editor-icon"'))
 
     const titledHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(
@@ -312,6 +334,9 @@ test('SignatureSidebar and BorderLayout: support anti-stacking header, subcompon
     )
     assert.ok(sidebarCss.includes('overflow: visible;'))
     assert.match(sidebarCss, /\.sig-sidebar-tabs-bar\s*\{[^}]*padding:\s*var\(--space-sm\);/s)
+    assert.match(sidebarCss, /\.sig-sidebar-header-tabs\s*\{[^}]*flex:\s*0 1 auto;[^}]*min-width:\s*0;[^}]*max-width:\s*100%;/s)
+    assert.match(tabsCss, /\.sig-sidebar-header\s+\.sig-tabs,\s*\n\.sig-sidebar-tabs-bar\s+\.sig-tabs\s*\{[^}]*width:\s*fit-content;\s*\n\s*max-width:\s*100%;/s)
+    assert.match(tabsCss, /\.sig-sidebar-header\s+\.sig-tabs--segmented\.sig-tabs--overflow-scroll\s+\.sig-tab,\s*\n\.sig-sidebar-tabs-bar\s+\.sig-tabs--segmented\.sig-tabs--overflow-scroll\s+\.sig-tab\s*\{[^}]*flex:\s*0 0 auto;/s)
 })
 
 test('ProductFooter renders bottom-bar SignatureTabs with real hash hrefs, active state, and deep-link replace semantics', () => {

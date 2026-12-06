@@ -260,6 +260,17 @@ main.view.border-layout > footer.border-layout-bottom .sig-tabs--segmented .sig-
     flex: 1 0 auto;
 }
 
+.sig-sidebar-header .sig-tabs,
+.sig-sidebar-tabs-bar .sig-tabs {
+    width: fit-content;
+    max-width: 100%;
+}
+
+.sig-sidebar-header .sig-tabs--segmented.sig-tabs--overflow-scroll .sig-tab,
+.sig-sidebar-tabs-bar .sig-tabs--segmented.sig-tabs--overflow-scroll .sig-tab {
+    flex: 0 0 auto;
+}
+
 .sig-tabs--segmented .sig-tab:hover:not(:disabled):not(.is-disabled):not(.is-active):not(.is-done) {
     background-color: var(--surface-card);
     color: var(--ink-strong);

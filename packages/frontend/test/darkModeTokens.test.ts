@@ -179,13 +179,20 @@ test('light and dark theme color tokens satisfy WCAG AA contrast ratios across s
         ['--blue', '--surface-card', 4.5],
         ['--accent-primary-ink', '--accent-primary-tint', 4.5],
         ['--accent-primary-ink', '--accent-primary-soft', 4.5],
+        ['--accent-primary-ink', '--accent-primary-tint-hover', 4.5],
         ['--accent-info-ink', '--accent-info-bg', 4.5],
         ['--accent-info-ink-strong', '--accent-info-bg', 4.5],
+        ['--accent-info-ink-strong', '--accent-info-bg-hover', 4.5],
         ['--accent-info-ink-strong', '--surface-pill', 4.5],
         ['--accent-indigo-ink', '--accent-indigo-bg', 4.5],
         ['--accent-purple-ink', '--accent-purple-bg', 4.5],
         ['--accent-warning-ink', '--accent-warning-bg', 4.5],
         ['--accent-danger-ink', '--accent-danger-bg', 4.5],
+        ['--accent-danger-ink', '--accent-danger-tint-hover', 4.5],
+        ['--ink-inverse', '--ink-label', 4.5],
+        ['--accent-primary-ink', '--surface-card', 4.5],
+        ['--accent-danger-ink', '--surface-card', 4.5],
+        ['--accent-info-ink-strong', '--surface-card', 4.5],
         ['--hud-ink', '--hud-bg', 4.5],
         ['--code-ink', '--code-bg', 4.5],
         ['--ink-label', '--border-subtle', 4.5],
@@ -251,4 +258,16 @@ test('Phase 6b monochrome icons use .app-mono-icon without inverting colored ass
 
     const editorSrc = readFrontendFile('src', 'scripts', 'components', 'views', 'ProductVersionEditor.tsx')
     assert.equal(editorSrc.includes('app-mono-icon'), false)
+
+    const badgeCss = readFrontendFile('src', 'styles', 'classes', 'badge.css')
+    assert.equal(badgeCss.includes('--blue-alpha-50'), false)
+    assert.equal(badgeCss.includes('--green-alpha-50'), false)
+    assert.equal(badgeCss.includes('--red-alpha-50'), false)
+
+    const modelGraphCss = readFrontendFile('src', 'styles', 'widgets', 'ModelGraph.css')
+    assert.equal(modelGraphCss.includes('--green-alpha-50'), false)
+    assert.equal(modelGraphCss.includes('--red-alpha-50'), false)
+    assert.equal(modelGraphCss.includes('--blue-alpha-50'), false)
+
+    assert.match(issueThreadCss, /\.chat-system-pill-icon\s*\{[^}]*background-color:\s*var\(--ink-secondary\)/s)
 })

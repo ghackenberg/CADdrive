@@ -87,16 +87,20 @@ span.badge.italic {
 }
 
 .button.stroke span.badge {
-    color: var(--ink-inverse);
+    background-color: var(--border-subtle);
+    color: var(--ink-label);
 }
 .button.stroke.blue span.badge {
-    background-color: var(--blue-alpha-50);
+    background-color: var(--accent-info-bg-hover);
+    color: var(--accent-info-ink-strong);
 }
 .button.stroke.green span.badge {
-    background-color: var(--green-alpha-50);
+    background-color: var(--accent-primary-tint-hover);
+    color: var(--accent-primary-ink);
 }
 .button.stroke.red span.badge {
-    background-color: var(--red-alpha-50);
+    background-color: var(--accent-danger-tint-hover);
+    color: var(--accent-danger-ink);
 }
 
 .app-toolbar-btn span.badge {
@@ -106,7 +110,11 @@ span.badge.italic {
 
     color: var(--ink-label);
 }
-.app-toolbar-btn.primary span.badge,
+.app-toolbar-btn.primary span.badge {
+    background-color: var(--ink-label);
+
+    color: var(--ink-inverse);
+}
 .app-toolbar-btn.success span.badge,
 .app-toolbar-btn.selected-compare span.badge,
 .app-toolbar-btn.selected span.badge {

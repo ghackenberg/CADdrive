@@ -355,7 +355,8 @@ div.widget.model_graph .model-graph-node-btn.marked {
 }
 
 div.widget.model_graph .model-graph-node-btn.marked.selected {
-    color: var(--green-alpha-50);
+    color: var(--accent-primary-ink);
+    text-decoration: underline;
 }
 
 div.widget.model_graph .model-graph-node-btn.highlighted {
@@ -364,7 +365,8 @@ div.widget.model_graph .model-graph-node-btn.highlighted {
 }
 
 div.widget.model_graph .model-graph-node-btn.highlighted.selected {
-    color: var(--red-alpha-50);
+    color: var(--accent-danger-ink);
+    text-decoration: underline;
 }
 
 div.widget.model_graph .model-graph-node-btn.marked.highlighted {
@@ -372,7 +374,8 @@ div.widget.model_graph .model-graph-node-btn.marked.highlighted {
 }
 
 div.widget.model_graph .model-graph-node-btn.marked.highlighted.selected {
-    color: var(--blue-alpha-50);
+    color: var(--accent-info-ink-strong);
+    text-decoration: underline;
 }
 
 div.widget.model_graph .model-graph-node-btn.focused {

@@ -243,7 +243,6 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
     const [hoveredFeatureId, setHoveredFeatureId] = React.useState<string | null>(null)
     const [focusedPartModuleId, setFocusedPartModuleId] = React.useState<string | null>(null)
     const [showConflictsIn3D, setShowConflictsIn3D] = React.useState(false)
-    const [showDesignRules, setShowDesignRules] = React.useState(false)
     const [isDrawerExpanded, setIsDrawerExpanded] = React.useState(false)
     React.useEffect(() => {
         if (isCompactLayout) {
@@ -1135,12 +1134,8 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             onPartInsertedIntoSubmodel: uvrModel.isUvrModel ? onPartInsertedIntoSubmodel : undefined,
             isDrawerExpanded,
             onToggleDrawerExpanded: handleToggleDrawerExpanded,
-            showDesignRules,
-            onShowDesignRulesChange: setShowDesignRules,
             onReparentParts: handleReparentParts,
-            onMoveSelectionToGroup: handleMoveSelectionToGroup,
             onInsertNode: !bridge.isReadOnly ? handleInsertHierarchyNode : undefined,
-            partGroupTargets,
             focusedPartModuleId,
             onRevealInVariants: handleRevealInVariants,
             onInspectUvrFeature: handleInspectUvrFeature,
@@ -1183,7 +1178,6 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
         previewDisplayMode,
         selectedFeatureIds,
         showConflictsIn3D,
-        showDesignRules,
         splitRatioPct,
         stageNotice
     ])

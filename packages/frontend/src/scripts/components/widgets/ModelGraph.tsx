@@ -228,12 +228,8 @@ export interface ModelGraphProps {
     out?: (object: Object3D) => void
     click?: (object: Object3D) => void
     readOnly?: boolean
-    showDesignRules?: boolean
-    onShowDesignRulesChange?: (show: boolean) => void
     onReparentParts?: (partIds: string[], targetSubmodelName: string | null) => void
-    onMoveSelectionToGroup?: (targetSubmodelName: string | null) => void
     onInsertNode?: (request: ModelGraphInsertNodeRequest) => Promise<void> | void
-    partGroupTargets?: ModelGraphGroupTarget[]
     focusedPartModuleId?: string | null
     onRevealInVariants?: (targetId: string, tier?: 'feature' | 'part' | 'configuration') => void
     onInspectUvrFeature?: (featureId: string) => void
@@ -270,9 +266,7 @@ export interface ModelGraphDropTargetInfo {
 }
 
 interface TreeAnalysis {
-    hasDesignRules: boolean
     brickByPath: Map<string, { partId: string; parentSubmodelName: string | null }>
-    derivedTargets: ModelGraphGroupTarget[]
     collapseKeysByPath: Map<string, string[]>
     collapseKeysBySubmodelName: Map<string, string[]>
     nodeMetaByPath: Map<string, { submodelName: string | null; nodeKind: ModelGraphNodeKind; parentPath: string | null }>
@@ -406,9 +400,7 @@ function getNodeCollapseKey(object: Object3D, path: string): string {
 }
 
 function analyzeModelTree(root: Group): TreeAnalysis {
-    let hasDesignRules = false
     const brickByPath = new Map<string, { partId: string; parentSubmodelName: string | null }>()
-    const targetByCanonId = new Map<string, ModelGraphGroupTarget>()
     const collapseKeysByPath = new Map<string, string[]>()
     const collapseKeysBySubmodelName = new Map<string, string[]>()
     const nodeMetaByPath = new Map<string, { submodelName: string | null; nodeKind: ModelGraphNodeKind; parentPath: string | null }>()
@@ -435,9 +427,6 @@ function analyzeModelTree(root: Group): TreeAnalysis {
         })
 
         const tierInfo = resolveUvrTierInfo(node, isRoot)
-        if (tierInfo.tier === 'configuration' || tierInfo.tier === 'constraint') {
-            hasDesignRules = true
-        }
 
         if (ownSubmodelName) {
             const subKey = ownSubmodelName.toLowerCase()
@@ -454,14 +443,6 @@ function analyzeModelTree(root: Group): TreeAnalysis {
             const list = pathsByCanonicalUvrId.get(tierInfo.canonicalId) || []
             list.push(path)
             pathsByCanonicalUvrId.set(tierInfo.canonicalId, list)
-        }
-
-        if (tierInfo.tier === 'part' && tierInfo.canonicalId && !targetByCanonId.has(tierInfo.canonicalId)) {
-            targetByCanonId.set(tierInfo.canonicalId, {
-                id: tierInfo.canonicalId,
-                label: tierInfo.displayLabel || formatModelGraphNodeName(tierInfo.rawName) || tierInfo.rawName,
-                submodelName: tierInfo.rawName
-            })
         }
 
         if (isLeafBrickNode(node, isRoot)) {
@@ -488,9 +469,7 @@ function analyzeModelTree(root: Group): TreeAnalysis {
     visit(root, '0', true, null, null, [])
 
     return {
-        hasDesignRules,
         brickByPath,
-        derivedTargets: Array.from(targetByCanonId.values()).sort((a, b) => a.label.localeCompare(b.label)),
         collapseKeysByPath,
         collapseKeysBySubmodelName,
         nodeMetaByPath,
@@ -721,7 +700,6 @@ interface SharedNodeProps {
     out?: (object: Object3D) => void
     click?: (object: Object3D) => void
     readOnly: boolean
-    showDesignRules: boolean
     collapsedKeys: Record<string, boolean>
     onToggleCollapse: (collapseKey: string) => void
     canReparent: boolean
@@ -783,16 +761,8 @@ const NodeItem: React.FC<{
         }
         return object.children
             .map((child, originalIndex) => ({ child, originalIndex }))
-            .filter(({ child }) => {
-                if (!child.name) {
-                    return false
-                }
-                if (!shared.showDesignRules && isDesignRuleNode(child, false)) {
-                    return false
-                }
-                return true
-            })
-    }, [isGroup, object.children, shared.showDesignRules])
+            .filter(({ child }) => Boolean(child.name))
+    }, [isGroup, object.children])
 
     const collapseKey = getNodeCollapseKey(object, path)
     const hasChildren = visibleChildren.length > 0
@@ -1389,7 +1359,6 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
 }
 
 export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
-    const [internalShowDesignRules, setInternalShowDesignRules] = React.useState(false)
     const [collapsedKeys, setCollapsedKeys] = React.useState<Record<string, boolean>>({})
     const [activeDragState, setActiveDragState] = React.useState<ModelGraphBrickDragState | null>(null)
     const [dropTargetPath, setDropTargetPath] = React.useState<string | null>(null)
@@ -1407,53 +1376,19 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
     const focusedAnchorRef = React.useRef<HTMLDivElement | null>(null)
     const insertNameInputRef = React.useRef<HTMLInputElement | null>(null)
 
-    const isShowRulesControlled = props.showDesignRules !== undefined
-    const effectiveShowDesignRules = isShowRulesControlled ? Boolean(props.showDesignRules) : internalShowDesignRules
-
-    const handleToggleDesignRules = React.useCallback((next: boolean) => {
-        if (!isShowRulesControlled) {
-            setInternalShowDesignRules(next)
-        }
-        props.onShowDesignRulesChange?.(next)
-    }, [isShowRulesControlled, props.onShowDesignRulesChange])
-
     const analysis = React.useMemo(() => analyzeModelTree(props.model), [props.model])
 
-    const effectiveTargets = React.useMemo<ModelGraphGroupTarget[]>(() => {
-        const merged = new Map<string, ModelGraphGroupTarget>()
-        for (const target of props.partGroupTargets || []) {
-            const canon = canonicalizeUvrId(target.submodelName || target.id)
-            if (canon) {
-                merged.set(canon, target)
-            }
-        }
-        for (const target of analysis.derivedTargets) {
-            const canon = canonicalizeUvrId(target.submodelName || target.id)
-            if (canon && !merged.has(canon)) {
-                merged.set(canon, target)
-            }
-        }
-        return Array.from(merged.values()).sort((a, b) => a.label.localeCompare(b.label))
-    }, [analysis.derivedTargets, props.partGroupTargets])
-
-    const selectedBrickInfo = React.useMemo(() => {
+    const selectedBrickIds = React.useMemo(() => {
         const ids: string[] = []
-        let hasNonRootBrick = false
         const selectedPrefixes = props.selected || []
         if (selectedPrefixes.length > 0) {
             for (const [bPath, info] of analysis.brickByPath.entries()) {
                 if (selectedPrefixes.some(prefix => comparePath(prefix, bPath))) {
                     ids.push(info.partId)
-                    if (info.parentSubmodelName !== null) {
-                        hasNonRootBrick = true
-                    }
                 }
             }
         }
-        return {
-            selectedBrickIds: Array.from(new Set(ids)),
-            hasSelectedNonRootBrick: hasNonRootBrick
-        }
+        return Array.from(new Set(ids))
     }, [analysis.brickByPath, props.selected])
 
     const focusedCanonicalId = React.useMemo(() => {
@@ -1535,7 +1470,7 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         }))
     }, [])
 
-    const canReparent = Boolean(!props.readOnly && (props.onReparentParts || props.onMoveSelectionToGroup))
+    const canReparent = Boolean(!props.readOnly && props.onReparentParts)
     const canInsertNode = Boolean(!props.readOnly && props.onInsertNode)
 
     React.useEffect(() => {
@@ -1590,20 +1525,6 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         }
         return null
     }, [analysis.nodeMetaByPath, props.selected])
-
-    const handleToggleInsertFromToolbar = React.useCallback(() => {
-        if (!canInsertNode) {
-            return
-        }
-        setIsInsertOpen(prev => {
-            if (prev) {
-                return false
-            }
-            setInsertParent(resolveDefaultParentForKind(insertKind))
-            setInsertError(null)
-            return true
-        })
-    }, [canInsertNode, insertKind, resolveDefaultParentForKind])
 
     const handleOpenInsertForNode = React.useCallback((parentSubmodelName: string | null, parentKind: ModelGraphNodeKind) => {
         if (!canInsertNode) {
@@ -1702,12 +1623,8 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
     ])
 
     const handleMoveBricks = React.useCallback((partIds: string[], targetSubmodelName: string | null) => {
-        if (props.onReparentParts) {
-            props.onReparentParts(partIds, targetSubmodelName)
-        } else if (props.onMoveSelectionToGroup) {
-            props.onMoveSelectionToGroup(targetSubmodelName)
-        }
-    }, [props.onMoveSelectionToGroup, props.onReparentParts])
+        props.onReparentParts?.(partIds, targetSubmodelName)
+    }, [props.onReparentParts])
 
     const hasVariantSelection = Boolean(props.uvrVariantSelectionEnabled || props.onToggleFeatureSelection)
     const hasExplicitActiveFeatures = props.activeFeatureIds !== undefined
@@ -1725,23 +1642,13 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         && props.onVariantDisplayModeChange
     )
 
-    const showRulesToggle = analysis.hasDesignRules
-        || props.showDesignRules !== undefined
-        || props.onShowDesignRulesChange !== undefined
-
-    const showSelectionMoveSelect = Boolean(
-        canReparent
-        && selectedBrickInfo.selectedBrickIds.length > 0
-        && (effectiveTargets.length > 0 || selectedBrickInfo.hasSelectedNonRootBrick)
-    )
-
     const hasChildrenOnRoot = props.model.children.some(child => Boolean(child.name))
 
     const shared: SharedNodeProps = {
         highlighted: props.highlighted,
         marked: props.marked,
         selected: props.selected,
-        selectedBrickIds: selectedBrickInfo.selectedBrickIds,
+        selectedBrickIds,
         brickByPath: analysis.brickByPath,
         partDragMeta: props.partDragMeta,
         onPartDragStart: props.onPartDragStart,
@@ -1749,7 +1656,6 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         out: props.out,
         click: props.click,
         readOnly: Boolean(props.readOnly),
-        showDesignRules: effectiveShowDesignRules,
         collapsedKeys,
         onToggleCollapse: handleToggleCollapse,
         canReparent,
@@ -1774,81 +1680,23 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
 
     return (
         <div className='widget model_graph'>
-            {(showRulesToggle || canInsertNode || showVariantDisplayModeSelect || showSelectionMoveSelect) && (
+            {showVariantDisplayModeSelect && (
                 <div className='model-graph-toolbar'>
                     <div className='model-graph-toolbar-actions'>
-                        {showRulesToggle && (
-                            <label className='model-graph-rules-toggle'>
-                                <input
-                                    type='checkbox'
-                                    checked={effectiveShowDesignRules}
-                                    onChange={event => handleToggleDesignRules(event.currentTarget.checked)}
-                                />
-                                <span>Show Design Rules</span>
-                            </label>
-                        )}
-
-                        {canInsertNode && (
-                            <button
-                                type='button'
-                                className={`model-graph-add-trigger${isInsertOpen ? ' is-active' : ''}`}
-                                aria-haspopup='dialog'
-                                aria-expanded={isInsertOpen}
-                                onClick={handleToggleInsertFromToolbar}
-                            >
-                                <PlusIcon/>
-                                <span>Add Node</span>
-                            </button>
-                        )}
-
-                        {showVariantDisplayModeSelect && (
-                            <select
-                                className='model-graph-variant-mode-select'
-                                aria-label='3D variant display mode'
-                                title='3D variant display mode'
-                                value={props.variantDisplayMode}
-                                onChange={event => {
-                                    props.onVariantDisplayModeChange?.(event.currentTarget.value as ViewportDisplayMode)
-                                }}
-                            >
-                                <option value='100'>Design Only</option>
-                                <option value='150-ghost'>Ghost Kit</option>
-                                <option value='150-all'>Full Kit</option>
-                            </select>
-                        )}
-                    </div>
-
-                    {showSelectionMoveSelect && (
                         <select
-                            className='model-graph-selection-move-select'
-                            aria-label='Move selected bricks to group'
-                            value=''
+                            className='model-graph-variant-mode-select'
+                            aria-label='3D variant display mode'
+                            title='3D variant display mode'
+                            value={props.variantDisplayMode}
                             onChange={event => {
-                                const val = event.currentTarget.value
-                                if (!val) {
-                                    return
-                                }
-                                const dest = val === '__ROOT__' ? null : val
-                                if (props.onMoveSelectionToGroup) {
-                                    props.onMoveSelectionToGroup(dest)
-                                } else if (props.onReparentParts) {
-                                    props.onReparentParts(selectedBrickInfo.selectedBrickIds, dest)
-                                }
+                                props.onVariantDisplayModeChange?.(event.currentTarget.value as ViewportDisplayMode)
                             }}
                         >
-                            <option value='' disabled>
-                                Move {selectedBrickInfo.selectedBrickIds.length} to Group…
-                            </option>
-                            {selectedBrickInfo.hasSelectedNonRootBrick && (
-                                <option value='__ROOT__'>Root (Unassigned)</option>
-                            )}
-                            {effectiveTargets.map(target => (
-                                <option key={target.id || target.submodelName} value={target.submodelName}>
-                                    {target.label}
-                                </option>
-                            ))}
+                            <option value='100'>Design Only</option>
+                            <option value='150-ghost'>Ghost Kit</option>
+                            <option value='150-all'>Full Kit</option>
                         </select>
-                    )}
+                    </div>
                 </div>
             )}
 

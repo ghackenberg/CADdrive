@@ -218,11 +218,7 @@ test('ProductVersionEditorWithUvr, ProductVersionEditor, and CSS preserve P3-D w
     const drawerBridgeProps = [
         'isDrawerExpanded={slotBundle?.isDrawerExpanded}',
         'readOnly={isReadOnly}',
-        'showDesignRules={slotBundle?.showDesignRules}',
-        'onShowDesignRulesChange={slotBundle?.onShowDesignRulesChange}',
         'onReparentParts={slotBundle?.onReparentParts}',
-        'onMoveSelectionToGroup={slotBundle?.onMoveSelectionToGroup}',
-        'partGroupTargets={slotBundle?.partGroupTargets}',
         'focusedPartModuleId={slotBundle?.focusedPartModuleId}',
         'onRevealInVariants={slotBundle?.onRevealInVariants}',
         'onInspectUvrFeature={slotBundle?.onInspectUvrFeature}',
@@ -236,6 +232,9 @@ test('ProductVersionEditorWithUvr, ProductVersionEditor, and CSS preserve P3-D w
     for (const prop of drawerBridgeProps) {
         assert.ok(editorTsx.includes(prop), `ProductVersionEditor.tsx missing ${prop}`)
     }
+    assert.equal(editorTsx.includes('showDesignRules'), false)
+    assert.equal(editorTsx.includes('onMoveSelectionToGroup'), false)
+    assert.equal(editorTsx.includes('partGroupTargets'), false)
 
     assert.ok(editorCss.includes('.editor-stage-pill-clear'))
     assert.ok(editorCss.includes('.editor-stage-pill-target'))

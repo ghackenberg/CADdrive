@@ -29,36 +29,6 @@ div.widget.model_graph .model-graph-toolbar-actions {
     gap: var(--space-sm);
 }
 
-div.widget.model_graph .model-graph-add-trigger {
-    appearance: none;
-    -webkit-appearance: none;
-    display: inline-flex;
-    align-items: center;
-    gap: calc(var(--space-sm) - 2px);
-    padding: calc(var(--space-sm) - 2px) var(--space-sm);
-    border: 1px solid var(--border-control);
-    border-radius: var(--radius-sm);
-    background: var(--surface-card);
-    color: var(--ink-primary);
-    font-family: inherit;
-    font-size: var(--font-size-xs);
-    font-weight: 600;
-    cursor: pointer;
-    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
-}
-
-div.widget.model_graph .model-graph-add-trigger:hover {
-    background: var(--surface-hover);
-    border-color: var(--border-control-hover);
-}
-
-div.widget.model_graph .model-graph-add-trigger.is-active {
-    background: var(--accent-primary-tint);
-    border-color: var(--accent-primary);
-    color: var(--accent-primary-ink);
-}
-
-div.widget.model_graph .model-graph-add-trigger > svg.editor-icon,
 div.widget.model_graph .model-graph-row-add-btn > svg.editor-icon {
     width: 0.85rem;
     height: 0.85rem;
@@ -139,17 +109,6 @@ div.widget.model_graph .model-graph-empty-hint {
     font-size: var(--font-size-xs);
 }
 
-div.widget.model_graph .model-graph-rules-toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: calc(var(--space-sm) - 2px);
-    font-size: var(--font-size-xs);
-    font-weight: 600;
-    color: var(--ink-secondary);
-    cursor: pointer;
-}
-
-div.widget.model_graph .model-graph-selection-move-select,
 div.widget.model_graph .model-graph-variant-mode-select {
     min-width: 0;
     max-width: 100%;
@@ -380,8 +339,6 @@ div.widget.model_graph .model-graph-node-btn:focus-visible,
 div.widget.model_graph .model-graph-toggle-btn:focus-visible,
 div.widget.model_graph .model-graph-variant-selector:focus-visible,
 div.widget.model_graph .model-graph-variant-mode-select:focus-visible,
-div.widget.model_graph .model-graph-selection-move-select:focus-visible,
-div.widget.model_graph .model-graph-add-trigger:focus-visible,
 div.widget.model_graph .model-graph-row-add-btn:focus-visible {
     outline: 2px solid var(--accent-focus);
     outline-offset: 2px;
@@ -556,9 +513,6 @@ div.widget.model_graph .model-graph-row-add-btn:hover {
 
     div.widget.model_graph .model-graph-node-btn,
     div.widget.model_graph .model-graph-variant-mode-select,
-    div.widget.model_graph .model-graph-selection-move-select,
-    div.widget.model_graph .model-graph-rules-toggle,
-    div.widget.model_graph .model-graph-add-trigger,
     .app-modal.model-graph-insert-modal .model-graph-insert-chip {
         min-height: 2.75rem;
     }

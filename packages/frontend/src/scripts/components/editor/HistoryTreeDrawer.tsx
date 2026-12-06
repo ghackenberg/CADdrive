@@ -20,7 +20,7 @@ import { SignatureSidebar, SignatureSidebarEmpty, SignatureSidebarTab } from '..
 import { SignatureTabPanel } from '../tabs/SignatureTabs'
 import { ProductUserName } from '../values/ProductUserName'
 import { ProductUserPicture } from '../values/ProductUserPicture'
-import { ModelGraph, ModelGraphGroupTarget, ModelGraphInsertNodeRequest } from '../widgets/ModelGraph'
+import { ModelGraph, ModelGraphInsertNodeRequest } from '../widgets/ModelGraph'
 import { UserPictureWidget } from '../widgets/UserPicture'
 
 export interface EditorDrawerTab {
@@ -61,12 +61,8 @@ export interface HistoryTreeDrawerProps {
     expandedFallback?: boolean
     onToggleDrawerExpanded?: () => void
     readOnly?: boolean
-    showDesignRules?: boolean
-    onShowDesignRulesChange?: (show: boolean) => void
     onReparentParts?: (partIds: string[], targetSubmodelName: string | null) => void
-    onMoveSelectionToGroup?: (targetSubmodelName: string | null) => void
     onInsertNode?: (request: ModelGraphInsertNodeRequest) => Promise<void> | void
-    partGroupTargets?: ModelGraphGroupTarget[]
     focusedPartModuleId?: string | null
     onRevealInVariants?: (targetId: string, tier?: 'feature' | 'part' | 'configuration') => void
     onInspectUvrFeature?: (featureId: string) => void
@@ -183,12 +179,8 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
     expandedFallback,
     onToggleDrawerExpanded,
     readOnly = false,
-    showDesignRules,
-    onShowDesignRulesChange,
     onReparentParts,
-    onMoveSelectionToGroup,
     onInsertNode,
-    partGroupTargets,
     focusedPartModuleId,
     onRevealInVariants,
     onInspectUvrFeature,
@@ -298,12 +290,8 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                                 selected={selectedGraphPaths}
                                 click={onSelectGraphObject}
                                 readOnly={readOnly}
-                                showDesignRules={showDesignRules}
-                                onShowDesignRulesChange={onShowDesignRulesChange}
                                 onReparentParts={onReparentParts}
-                                onMoveSelectionToGroup={onMoveSelectionToGroup}
                                 onInsertNode={onInsertNode}
-                                partGroupTargets={partGroupTargets}
                                 focusedPartModuleId={focusedPartModuleId}
                                 onRevealInVariants={onRevealInVariants}
                                 onInspectUvrFeature={onInspectUvrFeature}

@@ -77,7 +77,7 @@ import { buildFemEditorSlotBundle, FEM_SIMULATION_TAB_ID } from '../editor/Simul
 import { CloseIcon, ConflictIcon } from '../icons/EditorIcons'
 import { BorderLayout, useCompactLayout } from '../layout/BorderLayout'
 import { ConfirmDialog } from '../modal/ConfirmDialog'
-import { ModelGraphGroupTarget, ModelGraphInsertNodeRequest } from '../widgets/ModelGraph'
+import { ModelGraphInsertNodeRequest } from '../widgets/ModelGraph'
 import { ModelView3D } from '../widgets/ModelView3D'
 
 import LoadIcon from '/src/images/load.png'
@@ -151,12 +151,8 @@ export interface EditorSlotBundle {
     }) => void
     isDrawerExpanded?: boolean
     onToggleDrawerExpanded?: () => void
-    showDesignRules?: boolean
-    onShowDesignRulesChange?: (show: boolean) => void
     onReparentParts?: (partIds: string[], targetSubmodelName: string | null) => void
-    onMoveSelectionToGroup?: (targetSubmodelName: string | null) => void
     onInsertNode?: (request: ModelGraphInsertNodeRequest) => Promise<void> | void
-    partGroupTargets?: ModelGraphGroupTarget[]
     focusedPartModuleId?: string | null
     onRevealInVariants?: (targetId: string, tier?: 'feature' | 'part' | 'configuration') => void
     onInspectUvrFeature?: (featureId: string) => void
@@ -3154,12 +3150,8 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             expandedFallback={localHistoryExpanded}
             onToggleDrawerExpanded={handleToggleHistoryExpanded}
             readOnly={isReadOnly}
-            showDesignRules={slotBundle?.showDesignRules}
-            onShowDesignRulesChange={slotBundle?.onShowDesignRulesChange}
             onReparentParts={slotBundle?.onReparentParts}
-            onMoveSelectionToGroup={slotBundle?.onMoveSelectionToGroup}
             onInsertNode={slotBundle?.onInsertNode ?? (!isReadOnly ? handleDefaultInsertHierarchyNode : undefined)}
-            partGroupTargets={slotBundle?.partGroupTargets}
             focusedPartModuleId={slotBundle?.focusedPartModuleId}
             onRevealInVariants={slotBundle?.onRevealInVariants}
             onInspectUvrFeature={slotBundle?.onInspectUvrFeature}

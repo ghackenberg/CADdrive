@@ -402,7 +402,7 @@ test('ModelGraph + reparentPartsInDocument preserve transforms, update leafPartC
 
     const noop = (): void => undefined
 
-    // Default ModelGraph: Design Rules hidden, node-type SVG icons without text badges or per-row Move buttons
+    // Default ModelGraph: Design Rules shown by default, node-type SVG icons without text badges, top-bar Add/Rules/Move controls removed
     const defaultHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(ModelGraph, {
             model: initialScene,
@@ -412,7 +412,11 @@ test('ModelGraph + reparentPartsInDocument preserve transforms, update leafPartC
             onRevealInVariants: noop
         })
     )
-    assert.ok(defaultHtml.includes('Show Design Rules'))
+    assert.equal(defaultHtml.includes('Show Design Rules'), false)
+    assert.equal(defaultHtml.includes('model-graph-rules-toggle'), false)
+    assert.equal(defaultHtml.includes('model-graph-add-trigger'), false)
+    assert.equal(defaultHtml.includes('model-graph-selection-move-select'), false)
+    assert.equal(defaultHtml.includes('Move 1 to Group'), false)
     assert.equal(defaultHtml.includes('model-graph-badge'), false)
     assert.equal(defaultHtml.includes('tier-unassigned'), false)
     assert.equal(defaultHtml.includes('tier-design'), false)
@@ -423,6 +427,16 @@ test('ModelGraph + reparentPartsInDocument preserve transforms, update leafPartC
     assert.equal(defaultHtml.includes('/src/images/types/'), false)
     assert.ok(defaultHtml.includes('model-graph-type-icon type-root'))
     assert.ok(defaultHtml.includes('title="Model"'))
+    assert.ok(defaultHtml.includes('model-graph-type-icon type-design'))
+    assert.ok(defaultHtml.includes('title="Design"'))
+    assert.ok(defaultHtml.includes('model-graph-type-icon type-rule'))
+    assert.ok(defaultHtml.includes('title="Rule"'))
+    assert.ok(defaultHtml.includes('<span>Ultralight</span>'))
+    assert.ok(defaultHtml.includes('<span>Long Range</span>'))
+    assert.ok(defaultHtml.includes('<span>Lift Rule</span>'))
+    assert.ok(defaultHtml.includes('<span>Small Clearance</span>'))
+    assert.equal(defaultHtml.includes('Ft C Frame Small'), false)
+    assert.equal(defaultHtml.includes('Ft C Frame Large -&gt;'), false)
     assert.ok(defaultHtml.includes('model-graph-type-icon type-choice-mandatory'))
     assert.ok(defaultHtml.includes('title="Always Included"'))
     assert.ok(defaultHtml.includes('model-graph-type-icon type-choice-xor'))
@@ -444,36 +458,9 @@ test('ModelGraph + reparentPartsInDocument preserve transforms, update leafPartC
     assert.equal(defaultHtml.includes('C Frame Small'), false)
     assert.ok(defaultHtml.includes('model-graph-row is-focused-module'))
     assert.ok(defaultHtml.includes('aria-current="true"'))
-    assert.ok(defaultHtml.includes('model-graph-selection-move-select'))
-    assert.ok(defaultHtml.includes('Move 1 to Group'))
-    assert.ok(defaultHtml.includes('value="pt_fc_board.ldr"'))
-    assert.equal(defaultHtml.includes('value="__ROOT__"'), false)
     assert.ok(defaultHtml.includes('Fc Board</span></button><span class="model-graph-count">2 bricks</span>'))
 
-    // showDesignRules: true reveals ct_* and ft_cst_* nodes with Design/Rule icons and parsed names (still no text badges or Variants buttons)
-    const withRulesHtml = ReactDOMServer.renderToStaticMarkup(
-        React.createElement(ModelGraph, {
-            model: initialScene,
-            showDesignRules: true,
-            onReparentParts: noop,
-            onRevealInVariants: noop
-        })
-    )
-    assert.equal(withRulesHtml.includes('model-graph-badge'), false)
-    assert.equal(withRulesHtml.includes('model-graph-variants-btn'), false)
-    assert.equal(withRulesHtml.includes('in Variants"'), false)
-    assert.ok(withRulesHtml.includes('model-graph-type-icon type-design'))
-    assert.ok(withRulesHtml.includes('title="Design"'))
-    assert.ok(withRulesHtml.includes('model-graph-type-icon type-rule'))
-    assert.ok(withRulesHtml.includes('title="Rule"'))
-    assert.ok(withRulesHtml.includes('<span>Ultralight</span>'))
-    assert.ok(withRulesHtml.includes('<span>Long Range</span>'))
-    assert.ok(withRulesHtml.includes('<span>Lift Rule</span>'))
-    assert.ok(withRulesHtml.includes('<span>Small Clearance</span>'))
-    assert.equal(withRulesHtml.includes('Ft C Frame Small'), false)
-    assert.equal(withRulesHtml.includes('Ft C Frame Large -&gt;'), false)
-
-    // readOnly: true hides selection move dropdown, disables draggable, and renders no Variants buttons
+    // readOnly: true keeps Design Rules visible, disables draggable, and renders no Move/Add/Rules/Variants controls
     const readOnlyHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(ModelGraph, {
             model: initialScene,
@@ -483,6 +470,10 @@ test('ModelGraph + reparentPartsInDocument preserve transforms, update leafPartC
             onRevealInVariants: noop
         })
     )
+    assert.ok(readOnlyHtml.includes('model-graph-type-icon type-design'))
+    assert.ok(readOnlyHtml.includes('model-graph-type-icon type-rule'))
+    assert.equal(readOnlyHtml.includes('Show Design Rules'), false)
+    assert.equal(readOnlyHtml.includes('model-graph-add-trigger'), false)
     assert.equal(readOnlyHtml.includes('model-graph-move-btn'), false)
     assert.equal(readOnlyHtml.includes('model-graph-selection-move-select'), false)
     assert.equal(readOnlyHtml.includes('draggable="true"'), false)
@@ -518,8 +509,8 @@ test('ModelGraph + reparentPartsInDocument preserve transforms, update leafPartC
         })
     )
     assert.equal(afterMoveInHtml.includes('model-graph-badge'), false)
+    assert.equal(afterMoveInHtml.includes('model-graph-selection-move-select'), false)
     assert.ok(afterMoveInHtml.includes('Fc Board</span></button><span class="model-graph-count">3 bricks</span>'))
-    assert.ok(afterMoveInHtml.includes('<option value="__ROOT__">Root (Unassigned)</option>'))
 
     // Step 2 integration: Move fc-gyro (at local (0, -8, 0) inside pt_fc_board at (0, -8, 0)) back to Root (null)
     const docAfterMoveOut = reparentPartsInDocument(docAfterMoveIn, ['fc-gyro'], null)
@@ -644,11 +635,12 @@ test('resolveModelGraphNodeKind classifies UVR, submodel, brick, and Three.js le
 
     const html = ReactDOMServer.renderToStaticMarkup(
         React.createElement(ModelGraph, {
-            model: root,
-            showDesignRules: true
+            model: root
         })
     )
     assert.equal(html.includes('<img'), false)
+    assert.ok(html.includes('model-graph-type-icon type-design'))
+    assert.ok(html.includes('model-graph-type-icon type-rule'))
     assert.ok(html.includes('model-graph-type-icon type-choice-xor'))
     assert.ok(html.includes('title="Pick 1 Variant Group"'))
     assert.ok(html.includes('model-graph-type-icon type-choice-or'))
@@ -875,7 +867,7 @@ test('ModelGraph insert node UI supports features, components, and groups withou
     const componentParents = getCompatibleInsertParents(root, 'component').map(p => p.submodelName)
     assert.deepEqual(componentParents, [null, 'ft_mc_frame.ldr', 'pt_tray.ldr', 'arm_assembly.ldr'])
 
-    // 4. Empty model with onInsertNode renders Add Node modal trigger (no inline composer), empty hint, and root row "+" button
+    // 4. Empty model with onInsertNode renders empty hint and root row "+" button (no top-bar Add Node trigger or inline composer)
     const emptyRoot = new Group()
     emptyRoot.name = 'empty.ldr'
     const emptyEditableHtml = ReactDOMServer.renderToStaticMarkup(
@@ -884,9 +876,9 @@ test('ModelGraph insert node UI supports features, components, and groups withou
             onInsertNode: noop
         })
     )
-    assert.ok(emptyEditableHtml.includes('model-graph-add-trigger'))
-    assert.ok(emptyEditableHtml.includes('aria-haspopup="dialog"'))
-    assert.ok(emptyEditableHtml.includes('Add Node'))
+    assert.equal(emptyEditableHtml.includes('model-graph-add-trigger'), false)
+    assert.equal(emptyEditableHtml.includes('Show Design Rules'), false)
+    assert.equal(emptyEditableHtml.includes('model-graph-selection-move-select'), false)
     assert.ok(emptyEditableHtml.includes('model-graph-empty-hint'))
     assert.ok(emptyEditableHtml.includes('model-graph-row-add-btn'))
     assert.ok(emptyEditableHtml.includes('Add child node under empty.ldr') || emptyEditableHtml.includes('Add child node under Empty'))
@@ -905,7 +897,7 @@ test('ModelGraph insert node UI supports features, components, and groups withou
     assert.equal(emptyReadOnlyHtml.includes('model-graph-row-add-btn'), false)
     assert.equal(emptyReadOnlyHtml.includes('model-graph-empty-hint'), false)
 
-    // 6. Editable FPV drone scene keeps count span adjacent to node button, places row "+" button after count, and keeps tree free of embedded composer
+    // 6. Editable FPV drone scene keeps count span adjacent to node button, places row "+" button after count, shows Design Rules without "+", and keeps tree free of embedded composer
     const baseDoc = createFpvDroneUvrDocument()
     const insertedDocRes = insertUvrHierarchyNode(baseDoc, {
         kind: 'component',
@@ -916,12 +908,13 @@ test('ModelGraph insert node UI supports features, components, and groups withou
     const editableSceneHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(ModelGraph, {
             model: scene,
-            showDesignRules: true,
             onInsertNode: noop
         })
     )
     assert.ok(editableSceneHtml.includes('Fc Board</span></button><span class="model-graph-count">2 bricks</span><button type="button" class="model-graph-row-add-btn"'))
     assert.ok(editableSceneHtml.includes('<span>Payload Mount</span>'))
+    assert.ok(editableSceneHtml.includes('<span>Ultralight</span>'))
+    assert.ok(editableSceneHtml.includes('<span>Lift Rule</span>'))
     assert.ok(editableSceneHtml.includes('title="Submodel / Reference"'))
     assert.equal(editableSceneHtml.includes('Add child node under Ultralight'), false)
     assert.equal(editableSceneHtml.includes('Add child node under Lift Rule'), false)
@@ -1076,13 +1069,16 @@ test('ModelGraph renders inline radio/checkbox variant selectors for XOR, OR, an
     assert.equal(variantPartsHtml.includes('aria-label="Choose Frame Size"'), false)
     assert.equal(variantPartsHtml.includes('aria-label="Show Frame Size"'), false)
 
-    // Inactive variants get is-variant-inactive row class; readOnly still keeps variant mode switcher
+    // Inactive variants get is-variant-inactive row class; readOnly still keeps variant mode switcher while removed top-bar actions stay absent
     assert.ok(variantPartsHtml.includes('is-variant-inactive'))
     assert.ok(variantPartsHtml.includes('model-graph-variant-mode-select'))
     assert.ok(variantPartsHtml.includes('aria-label="3D variant display mode"'))
     assert.ok(variantPartsHtml.includes('Design Only'))
     assert.ok(variantPartsHtml.includes('Ghost Kit'))
     assert.ok(variantPartsHtml.includes('Full Kit'))
+    assert.equal(variantPartsHtml.includes('Show Design Rules'), false)
+    assert.equal(variantPartsHtml.includes('model-graph-add-trigger'), false)
+    assert.equal(variantPartsHtml.includes('model-graph-selection-move-select'), false)
 
     // Turning off one OR option updates aria-checked cleanly while preserving the sibling
     const afterDeselectGps = toggleUvrFeatureSelection(uvr, selectedIds, 'ft_oc_gps_module')

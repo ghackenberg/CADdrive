@@ -72,7 +72,7 @@ export const AuthPictureView = () => {
                 <div>
                     <div className='main center'>
                         <div>
-                            <img src={AuthIcon}/>
+                            <img src={AuthIcon} className='app-mono-icon'/>
                             <h5>Authentication process</h5>
                             <h1>Step 5: <span>Profile picture</span></h1>
                             <p>

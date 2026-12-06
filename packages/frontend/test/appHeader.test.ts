@@ -72,6 +72,22 @@ test('AppHeaderBoot renders single gray boot header with logo slot and CADdrive 
     assert.ok(html.includes('class="app-header-icon-btn app-header-logo-slot"'))
     assert.ok(html.includes('app-header-logo'))
     assert.ok(html.includes('CADdrive'))
+
+    const withAppLogoHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(AppHeaderBoot, {
+            logo: React.createElement('img', {
+                src: '/app.png',
+                alt: '',
+                className: 'app-header-logo app-mono-icon'
+            })
+        })
+    )
+    assert.ok(withAppLogoHtml.includes('class="app-header-logo app-mono-icon"'))
+
+    const appHeaderSrc = resolveFrontendSrcFile('scripts', 'components', 'layout', 'AppHeader.tsx')
+    assert.ok(appHeaderSrc.includes("className='app-header-logo app-mono-icon'"))
+    const mainSrc = resolveFrontendSrcFile('scripts', 'main.tsx')
+    assert.ok(mainSrc.includes("className='app-header-logo app-mono-icon'"))
 })
 
 test('AppHeaderContent unifies gray header badges, leading logo/back slot, and fullscreen routes', () => {

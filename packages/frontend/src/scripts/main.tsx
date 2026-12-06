@@ -20,7 +20,7 @@ const Root = React.lazy(() => import('./components/Root'))
 const Fallback = () => {
     return (
         <>
-            <AppHeaderBoot logo={<img src={AppIcon} alt='' className='app-header-logo'/>}/>
+            <AppHeaderBoot logo={<img src={AppIcon} alt='' className='app-header-logo app-mono-icon'/>}/>
             <LoadingView/>
         </>
     )

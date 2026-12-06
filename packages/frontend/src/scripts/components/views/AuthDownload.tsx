@@ -49,7 +49,7 @@ export const AuthDownloadView = () => {
                 <div>
                     <div className='main center'>
                         <div>
-                            <img src={AuthIcon}/>
+                            <img src={AuthIcon} className='app-mono-icon'/>
                             <h5>Authentication process</h5>
                             <h1>Step 6: <span>Desktop tool</span></h1>
                             <p>

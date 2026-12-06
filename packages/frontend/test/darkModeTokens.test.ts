@@ -218,11 +218,20 @@ test('light and dark theme color tokens satisfy WCAG AA contrast ratios across s
 
 test('Phase 6b monochrome icons use .app-mono-icon without inverting colored assets or duplicating CSS invert rules', () => {
     const monoTargets = [
+        'src/scripts/main.tsx',
+        'src/scripts/components/layout/AppHeader.tsx',
         'src/scripts/components/links/IssuesLink.tsx',
         'src/scripts/components/links/ProductLink.tsx',
         'src/scripts/components/links/ProductsLink.tsx',
         'src/scripts/components/links/VersionsLink.tsx',
         'src/scripts/components/snippets/ProductFooter.tsx',
+        'src/scripts/components/views/AuthCode.tsx',
+        'src/scripts/components/views/AuthConsent.tsx',
+        'src/scripts/components/views/AuthDownload.tsx',
+        'src/scripts/components/views/AuthEmail.tsx',
+        'src/scripts/components/views/AuthName.tsx',
+        'src/scripts/components/views/AuthPicture.tsx',
+        'src/scripts/components/views/AuthWelcome.tsx',
         'src/scripts/components/views/Product.tsx',
         'src/scripts/components/views/ProductIssue.tsx',
         'src/scripts/components/views/ProductVersion.tsx',
@@ -240,9 +249,12 @@ test('Phase 6b monochrome icons use .app-mono-icon without inverting colored ass
     }
 
     const coloredAssetHolders = [
-        'src/scripts/components/layout/AppHeader.tsx',
-        'src/scripts/components/views/AuthEmail.tsx',
-        'src/scripts/components/views/AuthCode.tsx',
+        'src/scripts/components/editor/PartPaletteDrawer.tsx',
+        'src/scripts/components/editor/HistoryTreeDrawer.tsx',
+        'src/scripts/components/merge/MergeCards.tsx',
+        'src/scripts/components/views/ProductVersionMergeModal.tsx',
+        'src/scripts/components/widgets/UserPicture.tsx',
+        'src/scripts/components/values/ProductUserPicture.tsx',
         'src/scripts/components/widgets/ModelTreeDiff.tsx'
     ]
     for (const relPath of coloredAssetHolders) {

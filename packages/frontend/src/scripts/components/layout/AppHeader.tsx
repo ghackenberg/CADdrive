@@ -53,7 +53,7 @@ export const AppHeader: React.FC = () => {
             crumbs={crumbs}
             product={product}
             user={contextUser}
-            logo={<img src={AppIcon} alt='' className='app-header-logo'/>}
+            logo={<img src={AppIcon} alt='' className='app-header-logo app-mono-icon'/>}
             hasCenterSlot={workbench?.hasCenterContent}
             centerSlotRef={workbench?.setCenterSlotEl}
             onBack={handleBack}

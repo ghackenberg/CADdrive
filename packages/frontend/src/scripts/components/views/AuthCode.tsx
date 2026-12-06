@@ -75,7 +75,7 @@ export const AuthCodeView = () => {
                 <div>
                     <div className='main center'>
                         <div>
-                            <img src={AuthIcon}/>
+                            <img src={AuthIcon} className='app-mono-icon'/>
                             <h5>Authentication process</h5>
                             <h1>Step 2: <span>Verification code</span></h1>
                             <p>

@@ -33,7 +33,7 @@ export const AuthWelcomeView = () => {
                 <div>
                     <div className='main center'>
                         <div>
-                            <img src={AuthIcon}/>
+                            <img src={AuthIcon} className='app-mono-icon'/>
                             <h5>Authentication process</h5>
                             <h1>Done! 😀</h1>
                             <p>

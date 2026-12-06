@@ -62,7 +62,7 @@ export const AuthNameView = () => {
                 <div>
                     <div className='main center'>
                         <div>
-                            <img src={AuthIcon}/>
+                            <img src={AuthIcon} className='app-mono-icon'/>
                             <h5>Authentication process</h5>
                             <h1>Step 4: <span>Profile name</span></h1>
                             <p>

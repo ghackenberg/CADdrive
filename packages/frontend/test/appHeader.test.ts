@@ -355,6 +355,32 @@ test('ProductNavTabsContent and ProfileMenu render tabs, counts, loading, and gu
         )
     )
     assert.ok(loadingHtml.includes('aria-label="Loading account"'))
+
+    const appHeaderCss = resolveFrontendSrcFile('styles', 'layout', 'app-header.css')
+    assert.equal(appHeaderCss.includes('rgba(175, 184, 193'), false)
+    assert.match(
+        appHeaderCss,
+        /nav\.product-nav-tabs\s+\.product-nav-tab\s+\.product-nav-tab-count\s*\{[^}]*border:\s*1px solid var\(--header-ink-muted\);[^}]*background-color:\s*var\(--surface-card\);[^}]*color:\s*var\(--ink-label\);/s
+    )
+    assert.match(
+        appHeaderCss,
+        /nav\.product-nav-tabs\s+\.product-nav-tab:hover:not\(:disabled\):not\(\.is-disabled\):not\(\.is-active\):not\(\.active\)\s+\.product-nav-tab-count\s*\{[^}]*border-color:\s*var\(--header-ink\);[^}]*color:\s*var\(--header-ink\);/s
+    )
+    assert.match(
+        appHeaderCss,
+        /nav\.product-nav-tabs\s+\.product-nav-tab\.active\s+\.product-nav-tab-count,\s*\nnav\.product-nav-tabs\s+\.product-nav-tab\.is-active\s+\.product-nav-tab-count\s*\{[^}]*background-color:\s*var\(--header-ink\);[^}]*border-color:\s*var\(--header-ink\);[^}]*color:\s*var\(--ink-inverse\);/s
+    )
+
+    const navDrawerCss = resolveFrontendSrcFile('styles', 'layout', 'nav-drawer.css')
+    assert.equal(navDrawerCss.includes('rgba(175, 184, 193'), false)
+    assert.match(
+        navDrawerCss,
+        /\.app-nav-drawer-count\s*\{[^}]*border:\s*1px solid var\(--header-ink-muted\);[^}]*background-color:\s*var\(--surface-card\);[^}]*color:\s*var\(--ink-label\);/s
+    )
+    assert.match(
+        navDrawerCss,
+        /\.app-nav-drawer-item\.active\s+\.app-nav-drawer-count\s*\{[^}]*background-color:\s*var\(--header-ink\);[^}]*border-color:\s*var\(--header-ink\);[^}]*color:\s*var\(--ink-inverse\);/s
+    )
 })
 
 test('AppNavDrawer marks only the current trail crumb active and keeps product visibility badge inside product section', () => {

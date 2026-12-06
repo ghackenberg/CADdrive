@@ -138,17 +138,26 @@
     flex: 0 0 auto;
     min-width: 1.25rem;
     padding: 0 calc(var(--space-sm) - 2px);
+    border: 1px solid var(--ink-muted);
     border-radius: var(--radius-pill);
-    background-color: var(--surface-hover);
+    background-color: var(--surface-card);
     color: var(--ink-label);
     font-size: var(--font-size-xs);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     line-height: 1.35;
+    box-sizing: border-box;
+    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.sig-tab:hover:not(:disabled):not(.is-disabled):not(.is-active) .sig-tab-badge {
+    border-color: var(--ink-secondary);
+    color: var(--ink-strong);
 }
 
 .sig-tab.is-active .sig-tab-badge {
-    background-color: var(--accent-info-border);
+    background-color: var(--accent-info-bg-hover);
+    border-color: var(--accent-info-ink);
     color: var(--accent-info-ink);
 }
 
@@ -266,6 +275,7 @@ main.view.border-layout > footer.border-layout-bottom .sig-tabs--segmented .sig-
 
 .sig-tabs--segmented .sig-tab--tone-primary.is-active .sig-tab-badge {
     background-color: var(--accent-primary-tint);
+    border-color: var(--accent-primary);
     color: var(--accent-primary-hover);
 }
 

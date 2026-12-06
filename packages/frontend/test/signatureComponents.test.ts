@@ -288,6 +288,18 @@ test('SignatureSidebar and BorderLayout: support anti-stacking header, subcompon
     assert.match(tabsCss, /\.app-toolbar\s+\.sig-tabs--segmented,\s*\nmain\.view\.border-layout\s+>\s+footer\.border-layout-bottom\s+\.sig-tabs--segmented\s*\{[^}]*height:\s*2\.25rem;\s*\n\s*min-height:\s*2\.25rem;/s)
     assert.match(tabsCss, /\.app-toolbar\s+\.sig-tabs--segmented\s+\.sig-tab,\s*\nmain\.view\.border-layout\s+>\s+footer\.border-layout-bottom\s+\.sig-tabs--segmented\s+\.sig-tab\s*\{[^}]*min-height:\s*0;\s*\n\s*height:\s*100%;/s)
     assert.match(tabsCss, /max-width:\s*1023px[^@]*\.app-toolbar\s+\.sig-tabs--segmented,\s*\n\s*main\.view\.border-layout\s+>\s+footer\.border-layout-bottom\s+\.sig-tabs--segmented\s*\{[^}]*height:\s*44px;\s*\n\s*min-height:\s*44px;/s)
+    assert.match(
+        tabsCss,
+        /\.sig-tab-badge\s*\{[^}]*border:\s*1px solid var\(--ink-muted\);[^}]*background-color:\s*var\(--surface-card\);[^}]*color:\s*var\(--ink-label\);/s
+    )
+    assert.match(
+        tabsCss,
+        /\.sig-tab:hover:not\(:disabled\):not\(\.is-disabled\):not\(\.is-active\)\s+\.sig-tab-badge\s*\{[^}]*border-color:\s*var\(--ink-secondary\);[^}]*color:\s*var\(--ink-strong\);/s
+    )
+    assert.match(
+        tabsCss,
+        /\.sig-tab\.is-active\s+\.sig-tab-badge\s*\{[^}]*background-color:\s*var\(--accent-info-bg-hover\);[^}]*border-color:\s*var\(--accent-info-ink\);[^}]*color:\s*var\(--accent-info-ink\);/s
+    )
     assert.ok(sidebarCss.includes('overflow: visible;'))
     assert.match(sidebarCss, /\.sig-sidebar-tabs-bar\s*\{[^}]*padding:\s*var\(--space-sm\);/s)
 })

@@ -121,12 +121,25 @@
     min-width: 1.25rem;
     height: 1.25rem;
     padding: 0 var(--space-sm);
+    border: 1px solid var(--header-ink-muted);
     border-radius: var(--radius-pill);
-    background-color: rgba(175, 184, 193, 0.28);
-    color: var(--header-ink);
+    background-color: var(--surface-card);
+    color: var(--ink-label);
     font-size: var(--font-size-xs);
     font-weight: 600;
+    font-variant-numeric: tabular-nums;
     box-sizing: border-box;
+}
+
+.app-nav-drawer-item:hover:not(.active) .app-nav-drawer-count {
+    border-color: var(--header-ink);
+    color: var(--header-ink);
+}
+
+.app-nav-drawer-item.active .app-nav-drawer-count {
+    background-color: var(--header-ink);
+    border-color: var(--header-ink);
+    color: var(--ink-inverse);
 }
 
 .app-nav-drawer-trail .app-nav-drawer-item {

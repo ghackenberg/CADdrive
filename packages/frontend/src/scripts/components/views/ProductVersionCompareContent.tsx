@@ -136,6 +136,8 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     const [isDraggingSplit, setIsDraggingSplit] = useState(false)
     const [leftOpen, setLeftOpen] = useState(() => !isCompact)
     const [rightOpen, setRightOpen] = useState(() => !isCompact)
+    const [leftExpanded, setLeftExpanded] = useState(false)
+    const [rightExpanded, setRightExpanded] = useState(false)
     const [loadedModels, setLoadedModels] = useState<{ model?: Group; compareModel?: Group }>(
         () => initialModels ?? {}
     )
@@ -164,6 +166,10 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     useEffect(() => {
         setLeftOpen(!isCompact)
         setRightOpen(!isCompact)
+        if (isCompact) {
+            setLeftExpanded(false)
+            setRightExpanded(false)
+        }
     }, [isCompact])
 
     useEffect(() => {
@@ -296,6 +302,8 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
             ariaLabel='Models'
             title='Models'
             titleTag='h3'
+            expanded={!isCompact && leftExpanded}
+            onExpandToggle={() => setLeftExpanded(prev => !prev)}
             onClose={() => setLeftOpen(false)}
             closeLabel='Close Models sidebar'
             closeTitle='Close Models sidebar'
@@ -406,6 +414,8 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
             ariaLabel='Model Tree Diff'
             title='Model Tree Diff'
             titleTag='h3'
+            expanded={!isCompact && rightExpanded}
+            onExpandToggle={() => setRightExpanded(prev => !prev)}
             onClose={() => setRightOpen(false)}
             closeLabel='Close Details sidebar'
             closeTitle='Close Details sidebar'
@@ -512,6 +522,8 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
             rightSidebar={rightSidebar}
             leftOpen={leftOpen}
             rightOpen={rightOpen}
+            leftExpanded={!isCompact && leftExpanded}
+            rightExpanded={!isCompact && rightExpanded}
             isCompact={isCompact}
             onBackdropClick={handleCloseOverlays}
         >

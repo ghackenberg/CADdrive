@@ -571,6 +571,10 @@ main.view.product-version-editor .editor-palette-drawer {
     right: var(--space-lg);
 }
 
+main.view.product-version-editor .editor-palette-drawer.is-expanded:not(.docked):not(.embedded) {
+    width: clamp(28rem, 38vw, 42rem);
+}
+
 main.view.product-version-editor .editor-palette-drawer:not(.embedded) .editor-swatch-popover.align-right {
     right: 0;
 }
@@ -691,6 +695,10 @@ main.view.product-version-editor .editor-part-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--space-sm);
+}
+
+main.view.product-version-editor:not(.compact) .editor-palette-drawer.is-expanded .editor-part-grid {
+    grid-template-columns: repeat(auto-fill, minmax(5.25rem, 1fr));
 }
 
 main.view.product-version-editor .editor-part-tile {
@@ -1539,10 +1547,6 @@ main.view.product-version-editor .uvr-mode-tabs {
     min-width: 0;
 }
 
-main.view.product-version-editor .uvr-expand-btn {
-    flex: 0 0 auto;
-}
-
 main.view.product-version-editor .uvr-display-tabs {
     width: 100%;
     min-width: 0;
@@ -2218,7 +2222,6 @@ main.view.product-version-editor .uvr-global-info span {
     }
 
     main.view.product-version-editor .uvr-icon-mini,
-    main.view.product-version-editor .uvr-expand-btn,
     main.view.product-version-editor .uvr-preset-delete {
         min-width: 2.75rem;
     }

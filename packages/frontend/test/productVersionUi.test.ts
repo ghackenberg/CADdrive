@@ -1110,6 +1110,10 @@ test('VersionTree uniform preview CSS & modular toolbar/stage CSS: enforces fixe
     assert.ok(/min-width:\s*100\.0625em[^@]*div\.widget\.file_view_3d\.graph-controlled\.graph-open\s*>\s*aside\.file-view-graph-sidebar\s*\{[^}]*background-color:\s*var\(--surface-card\);[^}]*box-shadow:\s*none;/s.test(fileViewCss))
     assert.ok(/min-width:\s*100\.0625em[^@]*div\.widget\.file_view_3d\.graph-controlled\.graph-open\s*>\s*div\.widget\.model_view_3d\s*\{[^}]*right:\s*20em;/s.test(fileViewCss))
     assert.ok(/min-width:\s*100\.0625em[^@]*div\.widget\.file_view_3d\.graph-controlled\.graph-open\s*>\s*div\.progress_bar\s*\{[^}]*right:\s*calc\(20em \+ var\(--space-lg\)\);/s.test(fileViewCss))
+    assert.ok(/div\.widget\.file_view_3d\.graph-expanded\s*>\s*aside\.file-view-graph-sidebar\s*\{[^}]*width:\s*clamp\(24rem,\s*36vw,\s*36rem\);/s.test(fileViewCss))
+    assert.ok(/min-width:\s*100\.0625em[^@]*div\.widget\.file_view_3d\.graph-controlled\.graph-open\.graph-expanded\s*>\s*aside\.file-view-graph-sidebar\s*\{[^}]*width:\s*clamp\(24rem,\s*36vw,\s*36rem\);/s.test(fileViewCss))
+    assert.ok(/min-width:\s*100\.0625em[^@]*div\.widget\.file_view_3d\.graph-controlled\.graph-open\.graph-expanded\s*>\s*div\.widget\.model_view_3d\s*\{[^}]*right:\s*clamp\(24rem,\s*36vw,\s*36rem\);/s.test(fileViewCss))
+    assert.ok(/max-width:\s*1023px[^@]*div\.widget\.file_view_3d\.graph-expanded\s*>\s*aside\.file-view-graph-sidebar/s.test(fileViewCss))
     assert.ok(/max-width:\s*1023px[^@]*div\.widget\.file_view_3d\s*>\s*button\.file-view-graph-toggle\s*\{[^}]*min-width:\s*44px;\s*min-height:\s*44px;/s.test(fileViewCss))
 
     // Uniform fixed compact square preview box across all 4 breakpoints + object-fit: contain
@@ -1308,6 +1312,7 @@ test('ProductVersionPane optional stage sidebar toggle & ProductVersion BorderLa
     const productVersionSrc = fs.readFileSync(path.join(frontendRoot, 'src', 'scripts', 'components', 'views', 'ProductVersion.tsx'), 'utf8')
     const productVersionContentSrc = fs.readFileSync(path.join(frontendRoot, 'src', 'scripts', 'components', 'views', 'ProductVersionContent.tsx'), 'utf8')
     const mainCss = fs.readFileSync(path.join(frontendRoot, 'src', 'styles', 'elements', 'main.css'), 'utf8')
+    const signatureSidebarCss = fs.readFileSync(path.join(frontendRoot, 'src', 'styles', 'components', 'signature-sidebar.css'), 'utf8')
     const productVersionCss = fs.readFileSync(path.join(frontendRoot, 'src', 'styles', 'views', 'ProductVersion.css'), 'utf8')
 
     for (const token of [
@@ -1322,9 +1327,10 @@ test('ProductVersionPane optional stage sidebar toggle & ProductVersion BorderLa
         'bodyScrollable={false}',
         "ariaLabel='3D Model sidebar'",
         "title='3D Model'",
-        'product-sidebar-expand-btn',
-        '<ChevronLeftIcon/>',
-        '<ChevronRightIcon/>',
+        'expanded={isStageSidebarExpanded}',
+        'onExpandToggle={() => setIsStageSidebarExpanded(prev => !prev)}',
+        "expandButtonClassName='product-sidebar-expand-btn'",
+        'rightExpanded={isStageSidebarExpanded}',
         'handleSetStageSidebarOpen',
         'handleToggleStageSidebar',
         "idPrefix='models-rail'",
@@ -1341,7 +1347,8 @@ test('ProductVersionPane optional stage sidebar toggle & ProductVersion BorderLa
     assert.ok(mainCss.includes('main.view.border-layout.product-split-view'))
     assert.ok(mainCss.includes('main.view.border-layout.product-split-view.is-sidebar-expanded > .border-layout-middle > aside.border-layout-right.open'))
     assert.ok(mainCss.includes('main.view.border-layout.product-split-view .sig-sidebar .widget.overview_stage'))
-    assert.ok(mainCss.includes('main.view.border-layout.product-split-view .product-sidebar-expand-btn'))
+    assert.ok(signatureSidebarCss.includes('.sig-sidebar-expand-btn'))
+    assert.ok(signatureSidebarCss.includes('.sig-sidebar-expand-btn.is-active'))
     assert.ok(productVersionCss.includes('main.view.product-version div.version-list-pane'))
     assert.ok(productVersionCss.includes('main.view.border-layout.product-version.persistent-split > nav.workbench-landscape-rail'))
     assert.equal(productVersionCss.includes('.sidebar.persistent-split > div.version-stage-pane'), false)

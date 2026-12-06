@@ -28,8 +28,6 @@ import { useModalRoute } from '../../hooks/useModalRoute'
 import { isLDrawVersionType, useProductUvrSummaries } from '../../hooks/useProductUvrSummaries'
 import {
     BackIcon,
-    ChevronLeftIcon,
-    ChevronRightIcon,
     MergeIcon,
     PartIcon,
     PlusIcon,
@@ -574,19 +572,10 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
             ariaLabel='3D Model sidebar'
             title='3D Model'
             titleIcon={<PartIcon/>}
+            expanded={isStageSidebarExpanded}
+            onExpandToggle={() => setIsStageSidebarExpanded(prev => !prev)}
+            expandButtonClassName='product-sidebar-expand-btn'
             onClose={() => handleSetStageSidebarOpen(false)}
-            headerActions={(
-                <button
-                    type='button'
-                    className={`sig-sidebar-icon-btn product-sidebar-expand-btn${isStageSidebarExpanded ? ' is-active' : ''}`}
-                    title={isStageSidebarExpanded ? 'Collapse sidebar' : 'Expand sidebar'}
-                    aria-label={isStageSidebarExpanded ? 'Collapse sidebar' : 'Expand sidebar'}
-                    aria-expanded={isStageSidebarExpanded}
-                    onClick={() => setIsStageSidebarExpanded(prev => !prev)}
-                >
-                    {isStageSidebarExpanded ? <ChevronRightIcon/> : <ChevronLeftIcon/>}
-                </button>
-            )}
         >
             <div className='version-stage-pane'>
                 <ProductView3D
@@ -632,6 +621,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                         centerAriaLabel='Models list'
                         rightAriaLabel='3D Model sidebar'
                         rightOpen={isStageSidebarOpen}
+                        rightExpanded={isStageSidebarExpanded}
                         rightSize={isStageSidebarExpanded ? 'wide' : 'standard'}
                         rightSidebar={rightSidebar}
                         onBackdropClick={() => handleSetStageSidebarOpen(false)}

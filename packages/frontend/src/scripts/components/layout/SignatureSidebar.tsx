@@ -2,6 +2,7 @@ import * as React from 'react'
 
 import {
     ChevronDownIcon,
+    ChevronLeftIcon,
     ChevronRightIcon,
     ChevronUpIcon,
     CloseIcon,
@@ -46,6 +47,11 @@ export interface SignatureSidebarProps {
     onMinimizeToggle?: () => void
     minimized?: boolean
     minimizeLabel?: string
+    expanded?: boolean
+    onExpandToggle?: () => void
+    expandLabel?: string
+    collapseLabel?: string
+    expandButtonClassName?: string
     tabs?: SignatureSidebarTab[]
     activeTab?: string
     onTabChange?: (tabId: string) => void
@@ -87,6 +93,11 @@ export const SignatureSidebar: React.FC<SignatureSidebarProps> = ({
     onMinimizeToggle,
     minimized = false,
     minimizeLabel,
+    expanded = false,
+    onExpandToggle,
+    expandLabel = 'Expand sidebar',
+    collapseLabel = 'Collapse sidebar',
+    expandButtonClassName,
     tabs,
     activeTab,
     onTabChange,
@@ -112,10 +123,11 @@ export const SignatureSidebar: React.FC<SignatureSidebarProps> = ({
     const HeadingTag = titleTag
     const hasTitleBlock = Boolean(title || titleIcon || subtitle || statusBadge)
     const hasTabs = Boolean(tabs && tabs.length > 0)
-    const hasActions = Boolean(headerActions || onMinimizeToggle || onClose)
+    const hasActions = Boolean(headerActions || onExpandToggle || onMinimizeToggle || onClose)
     const tabsInHeader = hasTabs && !hasTitleBlock
     const hasHeader = hasTitleBlock || hasActions || tabsInHeader
     const resolvedMinimizeLabel = minimizeLabel || (minimized ? 'Expand panel' : 'Minimize panel')
+    const resolvedExpandLabel = expanded ? collapseLabel : expandLabel
     const resolvedCloseTitle = closeTitle || closeLabel
 
     const rootClasses = [
@@ -126,6 +138,7 @@ export const SignatureSidebar: React.FC<SignatureSidebarProps> = ({
         `sig-sidebar--tone-${tone}`,
         passthrough ? 'is-passthrough' : '',
         minimized ? 'is-minimized' : '',
+        expanded ? 'is-expanded' : '',
         !open ? 'is-closed' : '',
         className || ''
     ].filter(Boolean).join(' ')
@@ -186,6 +199,25 @@ export const SignatureSidebar: React.FC<SignatureSidebarProps> = ({
                     {hasActions && (
                         <div className='sig-sidebar-header-actions'>
                             {headerActions}
+                            {onExpandToggle && (
+                                <button
+                                    type='button'
+                                    className={[
+                                        'sig-sidebar-icon-btn',
+                                        'sig-sidebar-expand-btn',
+                                        expanded ? 'is-active' : '',
+                                        expandButtonClassName || ''
+                                    ].filter(Boolean).join(' ')}
+                                    title={resolvedExpandLabel}
+                                    aria-label={resolvedExpandLabel}
+                                    aria-expanded={Boolean(expanded)}
+                                    onClick={onExpandToggle}
+                                >
+                                    {side === 'left'
+                                        ? (expanded ? <ChevronLeftIcon/> : <ChevronRightIcon/>)
+                                        : (expanded ? <ChevronRightIcon/> : <ChevronLeftIcon/>)}
+                                </button>
+                            )}
                             {onMinimizeToggle && (
                                 <button
                                     type='button'

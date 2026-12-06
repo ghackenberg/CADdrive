@@ -59,7 +59,6 @@ import {
     AddIcon,
     CheckIcon,
     ChevronDownIcon,
-    ChevronLeftIcon,
     ChevronRightIcon,
     CloseIcon,
     ConflictIcon,
@@ -110,8 +109,6 @@ export interface UvrEditorPanelProps {
     onComparePresetIdChange?: (presetId: string) => void
     splitRatio?: number
     onSplitRatioChange?: (ratio: number) => void
-    isDrawerExpanded?: boolean
-    onToggleExpanded?: () => void
     onInspectPartModule?: (moduleId: string) => void
     onOpenDeriveSaveModal?: (selectedFeatureIds?: string[]) => void
 }
@@ -189,8 +186,6 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
     onComparePresetIdChange,
     splitRatio,
     onSplitRatioChange,
-    isDrawerExpanded,
-    onToggleExpanded,
     onInspectPartModule,
     onOpenDeriveSaveModal
 }) => {
@@ -210,7 +205,6 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
     const [internalCompareActive, setInternalCompareActive] = React.useState(false)
     const [internalComparePresetId, setInternalComparePresetId] = React.useState('')
     const [internalSplitRatio, setInternalSplitRatio] = React.useState(50)
-    const [internalExpanded, setInternalExpanded] = React.useState(false)
 
     const [searchQuery, setSearchQuery] = React.useState('')
     const [statusNote, setStatusNote] = React.useState<string>()
@@ -248,7 +242,6 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
     const effectiveShowConflictsIn3D = showConflictsIn3D ?? internalShowConflictsIn3D
     const effectiveCompareActive = compareActive ?? internalCompareActive
     const effectiveSplitRatio = splitRatio ?? internalSplitRatio
-    const effectiveDrawerExpanded = isDrawerExpanded ?? internalExpanded
 
     const setActiveMode = React.useCallback((next: FeatureTreeMode) => {
         if (mode === undefined) {
@@ -338,14 +331,6 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
         }
         onSplitRatioChange?.(next)
     }, [onSplitRatioChange, splitRatio])
-
-    const handleToggleDrawerExpanded = React.useCallback(() => {
-        if (onToggleExpanded) {
-            onToggleExpanded()
-            return
-        }
-        setInternalExpanded(prev => !prev)
-    }, [onToggleExpanded])
 
     // Sync legacy activeTierTab transitions (e.g. "Make Brick Group" from ProductVersionEditorWithUvr before P3-D)
     const prevTierTabRef = React.useRef<UvrTierTab | undefined>(activeTierTab)
@@ -1587,16 +1572,6 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                         activeId={activeMode}
                         onChange={id => setActiveMode(id as FeatureTreeMode)}
                     />
-                    <button
-                        type='button'
-                        className='uvr-icon-mini uvr-expand-btn'
-                        aria-expanded={Boolean(effectiveDrawerExpanded)}
-                        title={effectiveDrawerExpanded ? 'Compact panel' : 'Expand variants panel'}
-                        aria-label={effectiveDrawerExpanded ? 'Compact panel' : 'Expand variants panel'}
-                        onClick={handleToggleDrawerExpanded}
-                    >
-                        {effectiveDrawerExpanded ? <ChevronLeftIcon/> : <ChevronRightIcon/>}
-                    </button>
                 </div>
 
                 <SignatureTabs

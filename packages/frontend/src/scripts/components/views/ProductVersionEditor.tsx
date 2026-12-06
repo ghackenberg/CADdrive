@@ -149,6 +149,7 @@ export interface EditorSlotBundle {
         resolvedTarget?: DropInsertTargetResult
     }) => void
     isDrawerExpanded?: boolean
+    onToggleDrawerExpanded?: () => void
     showDesignRules?: boolean
     onShowDesignRulesChange?: (show: boolean) => void
     onReparentParts?: (partIds: string[], targetSubmodelName: string | null) => void
@@ -515,6 +516,8 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     const isCompactLayout = useCompactLayout()
     const [isPaletteOpen, setIsPaletteOpen] = React.useState<boolean>(() => !isCompactLayout)
     const [isHistoryOpen, setIsHistoryOpen] = React.useState<boolean>(() => !isCompactLayout || Boolean(urlQuery.tab))
+    const [localHistoryExpanded, setLocalHistoryExpanded] = React.useState<boolean>(false)
+    const [isPaletteExpanded, setIsPaletteExpanded] = React.useState<boolean>(false)
     const [historyTab, setHistoryTab] = React.useState<string>(() => urlQuery.tab || 'history')
     const [requestedSimulation, setRequestedSimulation] = React.useState<{ simulationId: string; nonce: number } | null>(null)
     const simulationRequestNonceRef = React.useRef<number>(0)
@@ -735,7 +738,19 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         if (!isCompactLayout || !urlQuery.tab) {
             setIsHistoryOpen(!isCompactLayout)
         }
+        if (isCompactLayout) {
+            setLocalHistoryExpanded(false)
+            setIsPaletteExpanded(false)
+        }
     }, [isCompactLayout, urlQuery.tab])
+
+    const handleToggleHistoryExpanded = React.useCallback(() => {
+        if (slotBundleRef.current?.onToggleDrawerExpanded) {
+            slotBundleRef.current.onToggleDrawerExpanded()
+            return
+        }
+        setLocalHistoryExpanded(prev => !prev)
+    }, [])
 
     const lastAppliedSearchRef = React.useRef<string>(location.search || '')
     React.useEffect(() => {
@@ -3115,6 +3130,8 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             partNameIndex={partNameIndex}
             onSelectSimulation={handleSelectSimulationFromDrawer}
             isDrawerExpanded={slotBundle?.isDrawerExpanded}
+            expandedFallback={localHistoryExpanded}
+            onToggleDrawerExpanded={handleToggleHistoryExpanded}
             readOnly={isReadOnly}
             showDesignRules={slotBundle?.showDesignRules}
             onShowDesignRulesChange={slotBundle?.onShowDesignRulesChange}
@@ -3143,6 +3160,8 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             onTouchPartDragMove={onTouchPartDragMove}
             onTouchPartDragEnd={onTouchPartDragEnd}
             onTogglePlacement={handleTogglePlacement}
+            isExpanded={isPaletteExpanded}
+            onToggleExpanded={() => setIsPaletteExpanded(prev => !prev)}
             onClose={() => setIsPaletteOpen(false)}
         />
     )
@@ -3210,6 +3229,8 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             isCompact={isCompactLayout}
             leftOpen={isHistoryOpen}
             rightOpen={isPaletteOpen}
+            leftExpanded={Boolean(slotBundle?.isDrawerExpanded ?? localHistoryExpanded)}
+            rightExpanded={isPaletteExpanded}
             leftSize={historyTab === 'variants' || historyTab === 'simulation' ? 'wide' : 'standard'}
             rightPassthrough={isDraggingNewPart}
             onBackdropClick={() => {

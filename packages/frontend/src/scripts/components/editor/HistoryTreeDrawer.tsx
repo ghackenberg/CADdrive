@@ -57,6 +57,8 @@ export interface HistoryTreeDrawerProps {
     partNameIndex?: ReadonlyMap<string, string>
     onSelectSimulation?: (item: SimulationListItem) => void
     isDrawerExpanded?: boolean
+    expandedFallback?: boolean
+    onToggleDrawerExpanded?: () => void
     readOnly?: boolean
     showDesignRules?: boolean
     onShowDesignRulesChange?: (show: boolean) => void
@@ -169,7 +171,9 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
     productId,
     partNameIndex,
     onSelectSimulation,
-    isDrawerExpanded = false,
+    isDrawerExpanded,
+    expandedFallback,
+    onToggleDrawerExpanded,
     readOnly = false,
     showDesignRules,
     onShowDesignRulesChange,
@@ -181,6 +185,16 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
     onInspectUvrFeature
 }) => {
     const [collapsedGroups, setCollapsedGroups] = React.useState<{ [groupKey: string]: boolean }>({})
+    const [internalExpanded, setInternalExpanded] = React.useState(false)
+    const controlledExpanded = isDrawerExpanded !== undefined ? isDrawerExpanded : expandedFallback
+    const effectiveExpanded = controlledExpanded ?? internalExpanded
+
+    const handleToggleExpanded = React.useCallback(() => {
+        if (controlledExpanded === undefined) {
+            setInternalExpanded(prev => !prev)
+        }
+        onToggleDrawerExpanded?.()
+    }, [controlledExpanded, onToggleDrawerExpanded])
 
     const resolvedPartNameIndex = React.useMemo(
         () => partNameIndex ?? collectScenePartNameIndex(graphModel, buildPartNameIndex(operations)),
@@ -238,12 +252,14 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
             open={isOpen || embeddedInSheet}
             keepMounted={docked}
             ariaLabel='Steps and parts'
-            className={`editor-drawer editor-history-drawer ${embeddedInSheet ? 'embedded' : ''} ${docked ? 'docked' : ''} ${isDrawerExpanded ? 'is-expanded' : ''}`.trim()}
+            className={`editor-drawer editor-history-drawer ${embeddedInSheet ? 'embedded' : ''} ${docked ? 'docked' : ''} ${!embeddedInSheet && effectiveExpanded ? 'is-expanded' : ''}`.trim()}
             tabs={embeddedInSheet ? undefined : drawerTabs}
             activeTab={resolvedTab}
             onTabChange={onTabChange}
             tabsAriaLabel='Inspector tabs'
             tabsIdPrefix='editor-inspector'
+            expanded={!embeddedInSheet && effectiveExpanded}
+            onExpandToggle={embeddedInSheet ? undefined : handleToggleExpanded}
             onClose={embeddedInSheet ? undefined : onClose}
             closeLabel='Close inspector drawer'
             closeTitle='Close inspector drawer'

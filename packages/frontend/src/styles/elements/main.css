@@ -296,18 +296,6 @@ main.view.border-layout.product-split-view .sig-sidebar .widget.overview_stage {
     background-color: var(--surface-subtle);
 }
 
-main.view.border-layout.product-split-view .product-sidebar-expand-btn.is-active {
-    background-color: var(--accent-info-bg);
-    border-color: var(--accent-info-border-strong);
-    color: var(--accent-info-ink);
-}
-
-main.view.border-layout.product-split-view .product-sidebar-expand-btn.is-active:hover:not(:disabled) {
-    background-color: var(--accent-info-bg-hover);
-    border-color: var(--accent-info-border-strong);
-    color: var(--accent-info-ink-strong);
-}
-
 @media screen and (min-width: 1024px) and (min-height: 501px),
        screen and (min-width: 1024px) and (orientation: portrait) {
     main.view.border-layout.product-split-view > .border-layout-middle > aside.border-layout-right.open {
@@ -318,12 +306,6 @@ main.view.border-layout.product-split-view .product-sidebar-expand-btn.is-active
     main.view.border-layout.product-split-view.is-sidebar-expanded > .border-layout-middle > aside.border-layout-right.open {
         flex: 0 0 clamp(34rem, 58vw, 60rem);
         width: clamp(34rem, 58vw, 60rem);
-    }
-}
-
-@media screen and (max-width: 1023px), screen and (max-height: 500px) and (orientation: landscape) {
-    main.view.border-layout.product-split-view .product-sidebar-expand-btn {
-        display: none;
     }
 }
 

@@ -39,6 +39,7 @@ import { LDRAW_LOADER, loadMaterials } from '../../loaders/ldraw'
 import { EditorSaveModal } from '../editor/EditorSaveModal'
 import { buildFemEditorSlotBundle } from '../editor/SimulationPanel'
 import { CloseIcon, PartIcon, PinIcon, VariantsIcon } from '../icons/EditorIcons'
+import { useCompactLayout } from '../layout/BorderLayout'
 import { ToolbarButton, ToolbarDropdown, ToolbarDropdownItem } from '../toolbar/Toolbar'
 import { EditorModelState, EditorSlotBridge, EditorSlotBundle, ProductVersionEditorView } from '../views/ProductVersionEditor'
 import { ModelGraphGroupTarget } from '../widgets/ModelGraph'
@@ -225,6 +226,7 @@ function arraysEqual(a: string[], b: string[]): boolean {
 }
 
 export const ProductVersionEditorWithUvr: React.FC = () => {
+    const isCompactLayout = useCompactLayout()
     const [activeTierTab, setActiveTierTab] = React.useState<UvrTierTab>('configs')
     const [panelMode, setPanelMode] = React.useState<FeatureTreeMode>('configure')
     const [previewDisplayMode, setPreviewDisplayMode] = React.useState<ViewportDisplayMode>('150-ghost')
@@ -239,6 +241,14 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
     const [showConflictsIn3D, setShowConflictsIn3D] = React.useState(false)
     const [showDesignRules, setShowDesignRules] = React.useState(false)
     const [isDrawerExpanded, setIsDrawerExpanded] = React.useState(false)
+    React.useEffect(() => {
+        if (isCompactLayout) {
+            setIsDrawerExpanded(false)
+        }
+    }, [isCompactLayout])
+    const handleToggleDrawerExpanded = React.useCallback(() => {
+        setIsDrawerExpanded(prev => !prev)
+    }, [])
     const [compareActive, setCompareActive] = React.useState(false)
     const [comparePresetId, setComparePresetId] = React.useState('')
     const [splitRatioPct, setSplitRatioPct] = React.useState(50)
@@ -900,8 +910,6 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
                         onComparePresetIdChange={setComparePresetId}
                         splitRatio={splitRatioPct}
                         onSplitRatioChange={setSplitRatioPct}
-                        isDrawerExpanded={isDrawerExpanded}
-                        onToggleExpanded={() => setIsDrawerExpanded(prev => !prev)}
                         onInspectPartModule={handleInspectPartModule}
                         onOpenDeriveSaveModal={handleOpenDeriveSaveModal}
                     />
@@ -1068,6 +1076,7 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             resolveInsertParent: uvrModel.isUvrModel ? resolveInsertParent : undefined,
             onPartInsertedIntoSubmodel: uvrModel.isUvrModel ? onPartInsertedIntoSubmodel : undefined,
             isDrawerExpanded,
+            onToggleDrawerExpanded: handleToggleDrawerExpanded,
             showDesignRules,
             onShowDesignRulesChange: setShowDesignRules,
             onReparentParts: handleReparentParts,
@@ -1099,6 +1108,7 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
         getUvrForBridge,
         highlightedIds,
         hoveredFeatureId,
+        handleToggleDrawerExpanded,
         isDrawerExpanded,
         lastEditedFeatureId,
         modelSimulations,

@@ -14,7 +14,7 @@ import { useAsyncHistory } from '../../hooks/history'
 import { useIssues, useMembers } from '../../hooks/list'
 import { useUsersMap } from '../../hooks/map'
 import { useModalRoute } from '../../hooks/useModalRoute'
-import { ChevronLeftIcon, ChevronRightIcon, DeleteIcon, MembersIcon, PlusIcon } from '../icons/EditorIcons'
+import { DeleteIcon, MembersIcon, PlusIcon } from '../icons/EditorIcons'
 import { BorderLayout, useCompactLayout } from '../layout/BorderLayout'
 import { SignatureSidebar } from '../layout/SignatureSidebar'
 import { ConfirmDialog } from '../modal/ConfirmDialog'
@@ -231,19 +231,10 @@ export const ProductMemberView = () => {
             ariaLabel='Team overview sidebar'
             title='Team Overview'
             titleIcon={<MembersIcon/>}
+            expanded={isStageSidebarExpanded}
+            onExpandToggle={() => setIsStageSidebarExpanded(prev => !prev)}
+            expandButtonClassName='product-sidebar-expand-btn'
             onClose={() => handleSetStageSidebarOpen(false)}
-            headerActions={(
-                <button
-                    type='button'
-                    className={`sig-sidebar-icon-btn product-sidebar-expand-btn${isStageSidebarExpanded ? ' is-active' : ''}`}
-                    title={isStageSidebarExpanded ? 'Collapse sidebar' : 'Expand sidebar'}
-                    aria-label={isStageSidebarExpanded ? 'Collapse sidebar' : 'Expand sidebar'}
-                    aria-expanded={isStageSidebarExpanded}
-                    onClick={() => setIsStageSidebarExpanded(prev => !prev)}
-                >
-                    {isStageSidebarExpanded ? <ChevronRightIcon/> : <ChevronLeftIcon/>}
-                </button>
-            )}
         >
             <MembersCircleChart
                 productId={productId}
@@ -270,6 +261,7 @@ export const ProductMemberView = () => {
                         centerAriaLabel='Members list'
                         rightAriaLabel='Team overview sidebar'
                         rightOpen={isStageSidebarOpen}
+                        rightExpanded={isStageSidebarExpanded}
                         rightSize={isStageSidebarExpanded ? 'wide' : 'standard'}
                         rightSidebar={rightSidebar}
                         onBackdropClick={() => handleSetStageSidebarOpen(false)}

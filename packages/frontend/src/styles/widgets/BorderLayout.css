@@ -130,6 +130,12 @@ main.view.border-layout > .border-layout-middle > aside.border-layout-sidebar.si
     width: clamp(20rem, 27vw, 28rem);
 }
 
+main.view.border-layout:not(.product-split-view) > .border-layout-middle > aside.border-layout-sidebar.open.is-expanded,
+main.view.border-layout:not(.product-split-view) > .border-layout-middle > aside.border-layout-sidebar.open:has(> .border-layout-sidebar-inner > .sig-sidebar.is-expanded) {
+    flex: 0 0 clamp(28rem, 38vw, 42rem);
+    width: clamp(28rem, 38vw, 42rem);
+}
+
 main.view.border-layout > .border-layout-middle > aside.border-layout-left {
     border-right: 1px solid var(--border-default);
 }
@@ -264,7 +270,9 @@ main.view.border-layout .border-layout-toggle-btn svg.editor-icon {
 
     main.view.border-layout > .border-layout-middle > aside.border-layout-sidebar,
     main.view.border-layout > .border-layout-middle > aside.border-layout-sidebar.size-compact,
-    main.view.border-layout > .border-layout-middle > aside.border-layout-sidebar.size-wide {
+    main.view.border-layout > .border-layout-middle > aside.border-layout-sidebar.size-wide,
+    main.view.border-layout:not(.product-split-view) > .border-layout-middle > aside.border-layout-sidebar.open.is-expanded,
+    main.view.border-layout:not(.product-split-view) > .border-layout-middle > aside.border-layout-sidebar.open:has(> .border-layout-sidebar-inner > .sig-sidebar.is-expanded) {
         position: absolute;
         top: 0;
         bottom: 0;
@@ -327,7 +335,9 @@ main.view.border-layout .border-layout-toggle-btn svg.editor-icon {
 
     main.view.border-layout > .border-layout-middle > aside.border-layout-sidebar,
     main.view.border-layout > .border-layout-middle > aside.border-layout-sidebar.size-compact,
-    main.view.border-layout > .border-layout-middle > aside.border-layout-sidebar.size-wide {
+    main.view.border-layout > .border-layout-middle > aside.border-layout-sidebar.size-wide,
+    main.view.border-layout:not(.product-split-view) > .border-layout-middle > aside.border-layout-sidebar.open.is-expanded,
+    main.view.border-layout:not(.product-split-view) > .border-layout-middle > aside.border-layout-sidebar.open:has(> .border-layout-sidebar-inner > .sig-sidebar.is-expanded) {
         width: min(20rem, 62vw);
     }
 

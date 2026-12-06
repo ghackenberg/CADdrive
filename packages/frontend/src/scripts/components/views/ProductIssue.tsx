@@ -32,8 +32,6 @@ import { useModalRoute } from '../../hooks/useModalRoute'
 import { useIssueStateFilter } from '../../hooks/useTableState'
 import { PartCount } from '../counts/Parts'
 import {
-    ChevronLeftIcon,
-    ChevronRightIcon,
     CloseIcon,
     DeleteIcon,
     DragHandleIcon,
@@ -579,19 +577,10 @@ export const ProductIssueView = () => {
             onTabChange={nextStage => updatePlanningQuery({ stage: nextStage as PlanningStageMode })}
             tabsAriaLabel='Planning stage mode'
             tabsIdPrefix='planning-stage'
+            expanded={isStageSidebarExpanded}
+            onExpandToggle={() => setIsStageSidebarExpanded(prev => !prev)}
+            expandButtonClassName='product-sidebar-expand-btn'
             onClose={() => handleSetStageSidebarOpen(false)}
-            headerActions={(
-                <button
-                    type='button'
-                    className={`sig-sidebar-icon-btn product-sidebar-expand-btn${isStageSidebarExpanded ? ' is-active' : ''}`}
-                    title={isStageSidebarExpanded ? 'Collapse sidebar' : 'Expand sidebar'}
-                    aria-label={isStageSidebarExpanded ? 'Collapse sidebar' : 'Expand sidebar'}
-                    aria-expanded={isStageSidebarExpanded}
-                    onClick={() => setIsStageSidebarExpanded(prev => !prev)}
-                >
-                    {isStageSidebarExpanded ? <ChevronRightIcon/> : <ChevronLeftIcon/>}
-                </button>
-            )}
         >
             <PlanningOverviewStage
                 milestones={milestones || []}
@@ -623,6 +612,7 @@ export const ProductIssueView = () => {
                         centerAriaLabel='Issues list'
                         rightAriaLabel='Planning overview sidebar'
                         rightOpen={isStageSidebarOpen}
+                        rightExpanded={isStageSidebarExpanded}
                         rightSize={isStageSidebarExpanded ? 'wide' : 'standard'}
                         rightSidebar={rightSidebar}
                         onBackdropClick={() => handleSetStageSidebarOpen(false)}

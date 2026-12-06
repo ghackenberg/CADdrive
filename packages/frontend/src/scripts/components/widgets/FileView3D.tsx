@@ -21,6 +21,7 @@ import { loadPLYModel } from '../../loaders/ply'
 import { loadSTEPModel } from '../../loaders/step'
 import { loadSTLModel } from '../../loaders/stl'
 import { ConflictIcon, TreeIcon } from '../icons/EditorIcons'
+import { useCompactLayout } from '../layout/BorderLayout'
 import { SignatureSidebar } from '../layout/SignatureSidebar'
 
 import LoadIcon from '/src/images/load.png'
@@ -359,6 +360,7 @@ export const FileView3D = (props: {
     click?: (object: Object3D) => void
 }) => {
     const { hideGraph, graphOpen, onGraphOpenChange, hideInlineGraphToggle, onModelsLoaded } = props
+    const isCompactLayout = useCompactLayout()
 
     // CONSTANTS
 
@@ -394,6 +396,7 @@ export const FileView3D = (props: {
 
     // Interactions
     const [toggle, setToggle] = useState(false)
+    const [isGraphExpanded, setIsGraphExpanded] = useState(false)
     const [selected, setSelected] = useState<string[]>(props.selected)
 
     const isCollageActive = Boolean(props.variantCollage && isVariantCollageGroup(group))
@@ -509,6 +512,13 @@ export const FileView3D = (props: {
     const effectiveGraphOpen = isControlledGraph ? Boolean(graphOpen) : toggle
     const showGraphPanel = !hideGraph && (!isControlledGraph || effectiveGraphOpen)
     const showInlineToggle = !hideGraph && !hideInlineGraphToggle
+    const effectiveGraphExpanded = !isCompactLayout && showGraphPanel && isGraphExpanded
+
+    useEffect(() => {
+        if (isCompactLayout || !showGraphPanel) {
+            setIsGraphExpanded(false)
+        }
+    }, [isCompactLayout, showGraphPanel])
 
     const handleToggleGraph = () => {
         const nextOpen = !effectiveGraphOpen
@@ -522,6 +532,7 @@ export const FileView3D = (props: {
         'widget',
         'file_view_3d',
         effectiveGraphOpen ? 'toggle' : '',
+        effectiveGraphExpanded ? 'graph-expanded' : '',
         isControlledGraph ? (effectiveGraphOpen ? 'graph-controlled graph-open' : 'graph-controlled graph-closed') : '',
         hideGraph ? 'no-graph' : ''
     ].filter(Boolean).join(' ')
@@ -540,6 +551,8 @@ export const FileView3D = (props: {
                             title='Model Parts'
                             titleIcon={<TreeIcon/>}
                             className='file-view-graph-sidebar'
+                            expanded={effectiveGraphExpanded}
+                            onExpandToggle={() => setIsGraphExpanded(prev => !prev)}
                             onClose={isControlledGraph ? () => onGraphOpenChange?.(false) : (effectiveGraphOpen ? handleToggleGraph : undefined)}
                             closeLabel='Close Model Parts'
                             closeTitle='Close Model Parts'

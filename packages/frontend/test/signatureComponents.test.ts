@@ -8,7 +8,7 @@ import * as ReactDOMServer from 'react-dom/server'
 import { StaticRouter } from 'react-router-dom'
 
 import type { EditorDrawerTab } from '../src/scripts/components/editor/HistoryTreeDrawer'
-import { BurndownIcon, HistoryIcon, PartIcon, TreeIcon, WorkloadIcon } from '../src/scripts/components/icons/EditorIcons'
+import { BurndownIcon, ChevronLeftIcon, ChevronRightIcon, HistoryIcon, PartIcon, TreeIcon, WorkloadIcon } from '../src/scripts/components/icons/EditorIcons'
 import { BorderLayout } from '../src/scripts/components/layout/BorderLayout'
 import {
     SignatureSidebar,
@@ -292,17 +292,82 @@ test('SignatureSidebar and BorderLayout: support anti-stacking header, subcompon
             {
                 leftSize: 'wide',
                 rightSize: 'compact',
+                leftExpanded: true,
+                rightExpanded: true,
                 leftSidebar: React.createElement('div', null, 'L'),
                 rightSidebar: React.createElement('div', null, 'R'),
                 children: React.createElement('div', null, 'C')
             }
         )
     )
-    assert.ok(layoutWideHtml.includes('border-layout-sidebar border-layout-left open size-wide'))
-    assert.ok(layoutWideHtml.includes('border-layout-sidebar border-layout-right open size-compact'))
+    assert.ok(layoutWideHtml.includes('border-layout-sidebar border-layout-left open size-wide is-expanded'))
+    assert.ok(layoutWideHtml.includes('border-layout-sidebar border-layout-right open size-compact is-expanded'))
+
+    const chevronLeftSvg = ReactDOMServer.renderToStaticMarkup(React.createElement(ChevronLeftIcon))
+    const chevronRightSvg = ReactDOMServer.renderToStaticMarkup(React.createElement(ChevronRightIcon))
+    const leftCollapsedHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(SignatureSidebar, {
+            side: 'left',
+            ariaLabel: 'Left expandable',
+            title: 'Left',
+            expanded: false,
+            onExpandToggle: () => {}
+        })
+    )
+    assert.equal(leftCollapsedHtml.includes('sig-sidebar is-expanded'), false)
+    assert.ok(leftCollapsedHtml.includes('sig-sidebar-icon-btn sig-sidebar-expand-btn'))
+    assert.ok(leftCollapsedHtml.includes('aria-expanded="false"'))
+    assert.ok(leftCollapsedHtml.includes(chevronRightSvg))
+    assert.equal(leftCollapsedHtml.includes(chevronLeftSvg), false)
+
+    const leftExpandedHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(SignatureSidebar, {
+            side: 'left',
+            ariaLabel: 'Left expanded',
+            title: 'Left',
+            expanded: true,
+            onExpandToggle: () => {}
+        })
+    )
+    assert.ok(leftExpandedHtml.includes('is-expanded'))
+    assert.ok(leftExpandedHtml.includes('sig-sidebar-expand-btn is-active'))
+    assert.ok(leftExpandedHtml.includes('aria-expanded="true"'))
+    assert.ok(leftExpandedHtml.includes(chevronLeftSvg))
+    assert.equal(leftExpandedHtml.includes(chevronRightSvg), false)
+
+    const rightCollapsedHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(SignatureSidebar, {
+            side: 'right',
+            ariaLabel: 'Right expandable',
+            title: 'Right',
+            expanded: false,
+            onExpandToggle: () => {},
+            expandButtonClassName: 'custom-expand-btn'
+        })
+    )
+    assert.ok(rightCollapsedHtml.includes('sig-sidebar-icon-btn sig-sidebar-expand-btn custom-expand-btn'))
+    assert.ok(rightCollapsedHtml.includes('aria-expanded="false"'))
+    assert.ok(rightCollapsedHtml.includes(chevronLeftSvg))
+    assert.equal(rightCollapsedHtml.includes(chevronRightSvg), false)
+
+    const rightExpandedHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(SignatureSidebar, {
+            side: 'right',
+            ariaLabel: 'Right expanded',
+            title: 'Right',
+            expanded: true,
+            onExpandToggle: () => {},
+            expandButtonClassName: 'custom-expand-btn'
+        })
+    )
+    assert.ok(rightExpandedHtml.includes('sig-sidebar-icon-btn sig-sidebar-expand-btn is-active custom-expand-btn'))
+    assert.ok(rightExpandedHtml.includes('aria-expanded="true"'))
+    assert.ok(rightExpandedHtml.includes(chevronRightSvg))
+    assert.equal(rightExpandedHtml.includes(chevronLeftSvg), false)
 
     const tabsCss = resolveFrontendSrcFile('styles', 'components', 'signature-tabs.css')
     const sidebarCss = resolveFrontendSrcFile('styles', 'components', 'signature-sidebar.css')
+    const borderLayoutCss = resolveFrontendSrcFile('styles', 'widgets', 'BorderLayout.css')
     const toolbarCss = resolveFrontendSrcFile('styles', 'components', 'toolbar.css')
     assert.match(tabsCss, /max-width:\s*1023px[^@]*\.sig-tab\s*\{[^}]*min-height:\s*44px;\s*\n\s*min-width:\s*44px;/s)
     assert.ok(tabsCss.includes('.sig-tabs--segmented.sig-tabs--overflow-scroll .sig-tab'))
@@ -337,6 +402,13 @@ test('SignatureSidebar and BorderLayout: support anti-stacking header, subcompon
     assert.match(sidebarCss, /\.sig-sidebar-header-tabs\s*\{[^}]*flex:\s*0 1 auto;[^}]*min-width:\s*0;[^}]*max-width:\s*100%;/s)
     assert.match(tabsCss, /\.sig-sidebar-header\s+\.sig-tabs,\s*\n\.sig-sidebar-tabs-bar\s+\.sig-tabs\s*\{[^}]*width:\s*fit-content;\s*\n\s*max-width:\s*100%;/s)
     assert.match(tabsCss, /\.sig-sidebar-header\s+\.sig-tabs--segmented\.sig-tabs--overflow-scroll\s+\.sig-tab,\s*\n\.sig-sidebar-tabs-bar\s+\.sig-tabs--segmented\.sig-tabs--overflow-scroll\s+\.sig-tab\s*\{[^}]*flex:\s*0 0 auto;/s)
+    assert.match(sidebarCss, /\.sig-sidebar\.is-expanded\s*\{[^}]*--sig-sidebar-width:\s*clamp\(28rem,\s*38vw,\s*42rem\);/s)
+    assert.match(sidebarCss, /\.sig-sidebar-expand-btn\.is-active\s*\{[^}]*background-color:\s*var\(--accent-info-bg\);/s)
+    assert.match(sidebarCss, /max-width:\s*1023px[^@]*\.sig-sidebar-expand-btn\s*\{[^}]*display:\s*none;/s)
+    assert.ok(borderLayoutCss.includes('main.view.border-layout:not(.product-split-view) > .border-layout-middle > aside.border-layout-sidebar.open.is-expanded'))
+    assert.ok(borderLayoutCss.includes('main.view.border-layout:not(.product-split-view) > .border-layout-middle > aside.border-layout-sidebar.open:has(> .border-layout-sidebar-inner > .sig-sidebar.is-expanded)'))
+    assert.match(borderLayoutCss, /max-width:\s*1023px[^@]*aside\.border-layout-sidebar\.open:has\([^)]*\.sig-sidebar\.is-expanded\)\s*\{[^}]*width:\s*min\(22rem,\s*86vw\);/s)
+    assert.match(borderLayoutCss, /max-height:\s*500px\)\s*and\s*\(orientation:\s*landscape\)[^@]*aside\.border-layout-sidebar\.open:has\([^)]*\.sig-sidebar\.is-expanded\)\s*\{[^}]*width:\s*min\(20rem,\s*62vw\);/s)
 })
 
 test('ProductFooter renders bottom-bar SignatureTabs with real hash hrefs, active state, and deep-link replace semantics', () => {
@@ -391,6 +463,8 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.ok(historyDrawerSrc.includes('<SignatureSidebarEmpty'))
     assert.ok(historyDrawerSrc.includes("label: 'Parts'"))
     assert.ok(historyDrawerSrc.includes("ariaLabel='Steps and parts'"))
+    assert.ok(historyDrawerSrc.includes('expanded={!embeddedInSheet && effectiveExpanded}'))
+    assert.ok(historyDrawerSrc.includes('onExpandToggle={embeddedInSheet ? undefined : handleToggleExpanded}'))
 
     const editorToolbarSrc = resolveFrontendSrcFile('scripts', 'components', 'editor', 'EditorToolbar.tsx')
     assert.ok(editorToolbarSrc.includes("title='Toggle Steps & Parts drawer'"))
@@ -398,9 +472,15 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
 
     const editorViewSrc = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionEditor.tsx')
     assert.ok(editorViewSrc.includes("leftAriaLabel='Steps and parts sidebar'"))
+    assert.ok(editorViewSrc.includes('onToggleDrawerExpanded={handleToggleHistoryExpanded}'))
+    assert.ok(editorViewSrc.includes('isExpanded={isPaletteExpanded}'))
+    assert.ok(editorViewSrc.includes('leftExpanded={Boolean(slotBundle?.isDrawerExpanded ?? localHistoryExpanded)}'))
+    assert.ok(editorViewSrc.includes('rightExpanded={isPaletteExpanded}'))
 
     const partPaletteSrc = resolveFrontendSrcFile('scripts', 'components', 'editor', 'PartPaletteDrawer.tsx')
     assert.ok(partPaletteSrc.includes('<SignatureSidebar'))
+    assert.ok(partPaletteSrc.includes('expanded={!embeddedInSheet && isExpanded}'))
+    assert.ok(partPaletteSrc.includes('onExpandToggle={embeddedInSheet ? undefined : onToggleExpanded}'))
     assert.ok(partPaletteSrc.includes('<SignatureSidebarSearch'))
     assert.ok(partPaletteSrc.includes('<SignatureTabs'))
     assert.ok(partPaletteSrc.includes("variant='segmented'"))
@@ -417,6 +497,7 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     const uvrEditorSrc = resolveFrontendSrcFile('scripts', 'components', 'uvr', 'UvrEditorPanel.tsx')
     assert.ok(uvrEditorSrc.includes('<SignatureTabs'))
     assert.ok(uvrEditorSrc.includes('<SignatureTabPanel'))
+    assert.equal(uvrEditorSrc.includes('uvr-expand-btn'), false)
 
     const simulationSrc = resolveFrontendSrcFile('scripts', 'components', 'editor', 'SimulationPanel.tsx')
     assert.ok(simulationSrc.includes('<SignatureTabs'))
@@ -439,6 +520,8 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
 
     const editorCssSrc = resolveFrontendSrcFile('styles', 'views', 'ProductVersionEditor.css')
     assert.equal(editorCssSrc.includes('.fem-color-mode-btn'), false)
+    assert.equal(editorCssSrc.includes('.uvr-expand-btn'), false)
+    assert.ok(editorCssSrc.includes('main.view.product-version-editor .editor-palette-drawer.is-expanded:not(.docked):not(.embedded)'))
     assert.ok(editorCssSrc.includes('main.view.product-version-editor .fem-gravity-segmented'))
     assert.ok(editorCssSrc.includes('background: var(--surface-muted);'))
     assert.ok(editorCssSrc.includes('border-top: 3px solid var(--accent-warning);'))
@@ -450,10 +533,18 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.ok(compareContentSrc.includes('<SignatureTabs'))
     assert.ok(compareContentSrc.includes('<SignatureSidebarSearch'))
     assert.ok(compareContentSrc.includes('<SignatureSidebarEmpty'))
+    assert.ok(compareContentSrc.includes('expanded={!isCompact && leftExpanded}'))
+    assert.ok(compareContentSrc.includes('expanded={!isCompact && rightExpanded}'))
+    assert.ok(compareContentSrc.includes('leftExpanded={!isCompact && leftExpanded}'))
+    assert.ok(compareContentSrc.includes('rightExpanded={!isCompact && rightExpanded}'))
 
     const mergeContentSrc = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionMergeContent.tsx')
     assert.ok(mergeContentSrc.includes('<SignatureSidebar'))
     assert.ok(mergeContentSrc.includes('<SignatureTabs'))
+    assert.ok(mergeContentSrc.includes('expanded={!isCompact && leftExpanded}'))
+    assert.ok(mergeContentSrc.includes('expanded={!isCompact && rightExpanded}'))
+    assert.ok(mergeContentSrc.includes('leftExpanded={!isCompact && leftExpanded}'))
+    assert.ok(mergeContentSrc.includes('rightExpanded={!isCompact && rightExpanded}'))
     assert.ok(mergeContentSrc.includes("idPrefix='merge-stage'"))
     assert.ok(mergeContentSrc.includes("idPrefix='merge-ref'"))
     assert.ok(mergeContentSrc.includes("variant='segmented'"))
@@ -561,6 +652,9 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.ok(fileViewSrc.includes("className='file-view-graph-sidebar'"))
     assert.ok(fileViewSrc.includes("className='file-view-graph-toggle'"))
     assert.ok(fileViewSrc.includes('aria-expanded={effectiveGraphOpen}'))
+    assert.ok(fileViewSrc.includes('expanded={effectiveGraphExpanded}'))
+    assert.ok(fileViewSrc.includes('onExpandToggle={() => setIsGraphExpanded(prev => !prev)}'))
+    assert.ok(fileViewSrc.includes("effectiveGraphExpanded ? 'graph-expanded' : ''"))
 
     const footerCss = resolveFrontendSrcFile('styles', 'elements', 'footer.css')
     assert.equal(footerCss.includes('rgb(245, 245, 245)'), false)

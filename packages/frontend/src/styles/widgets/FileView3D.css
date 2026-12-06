@@ -75,6 +75,18 @@ div.widget.file_view_3d > div.progress_bar {
     background-color: var(--surface-card);
     background-image: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.1));
 }
+
+div.widget.file_view_3d.graph-expanded > aside.file-view-graph-sidebar {
+    width: clamp(24rem, 36vw, 36rem);
+}
+
+div.widget.file_view_3d.graph-expanded:not(.toggle):not(.graph-controlled) > div.widget.model_view_3d {
+    right: clamp(24rem, 36vw, 36rem);
+}
+
+div.widget.file_view_3d.graph-expanded:not(.toggle):not(.graph-controlled) > div.progress_bar {
+    right: calc(clamp(24rem, 36vw, 36rem) + var(--space-lg));
+}
 div.widget.file_view_3d > div.progress_bar > div.indicator {
     position: absolute;
 
@@ -166,6 +178,12 @@ div.widget.file_view_3d > div.file_view_error {
     div.widget.file_view_3d:not(.toggle) > button.file-view-graph-toggle {
         display: inline-flex;
     }
+    div.widget.file_view_3d.graph-expanded:not(.toggle):not(.graph-controlled) > div.widget.model_view_3d {
+        right: 0;
+    }
+    div.widget.file_view_3d.graph-expanded:not(.toggle):not(.graph-controlled) > div.progress_bar {
+        right: var(--space-lg);
+    }
 }
 
 div.widget.file_view_3d.no-graph > div.widget.model_view_3d {
@@ -186,6 +204,12 @@ div.widget.file_view_3d.no-graph > div.progress_bar {
     div.widget.file_view_3d > div.progress_bar {
         right: calc(20em + var(--space-lg));
     }
+    div.widget.file_view_3d.graph-expanded:not(.toggle):not(.graph-controlled) > div.widget.model_view_3d {
+        right: clamp(24rem, 36vw, 36rem);
+    }
+    div.widget.file_view_3d.graph-expanded:not(.toggle):not(.graph-controlled) > div.progress_bar {
+        right: calc(clamp(24rem, 36vw, 36rem) + var(--space-lg));
+    }
     div.widget.file_view_3d > button.file-view-graph-toggle {
         display: none;
     }
@@ -199,6 +223,12 @@ div.widget.file_view_3d.no-graph > div.progress_bar {
         right: 0;
     }
     div.widget.file_view_3d > div.progress_bar {
+        right: var(--space-lg);
+    }
+    div.widget.file_view_3d.graph-expanded:not(.toggle):not(.graph-controlled) > div.widget.model_view_3d {
+        right: 0;
+    }
+    div.widget.file_view_3d.graph-expanded:not(.toggle):not(.graph-controlled) > div.progress_bar {
         right: var(--space-lg);
     }
     div.widget.file_view_3d:not(.toggle) > button.file-view-graph-toggle {
@@ -264,6 +294,25 @@ div.widget.file_view_3d.graph-controlled.graph-open > div.progress_bar {
 
     div.widget.file_view_3d.graph-controlled.graph-open > div.progress_bar {
         right: calc(20em + var(--space-lg));
+    }
+
+    div.widget.file_view_3d.graph-controlled.graph-open.graph-expanded > aside.file-view-graph-sidebar {
+        width: clamp(24rem, 36vw, 36rem);
+    }
+
+    div.widget.file_view_3d.graph-controlled.graph-open.graph-expanded > div.widget.model_view_3d {
+        right: clamp(24rem, 36vw, 36rem);
+    }
+
+    div.widget.file_view_3d.graph-controlled.graph-open.graph-expanded > div.progress_bar {
+        right: calc(clamp(24rem, 36vw, 36rem) + var(--space-lg));
+    }
+}
+
+@media screen and (max-width: 1023px), screen and (max-height: 500px) and (orientation: landscape) {
+    div.widget.file_view_3d.graph-expanded > aside.file-view-graph-sidebar,
+    div.widget.file_view_3d.graph-controlled.graph-open.graph-expanded > aside.file-view-graph-sidebar {
+        width: 20em;
     }
 }
 

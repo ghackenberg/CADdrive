@@ -56,6 +56,8 @@ export interface BorderLayoutProps {
     rightSidebar?: React.ReactNode
     leftOpen?: boolean
     rightOpen?: boolean
+    leftExpanded?: boolean
+    rightExpanded?: boolean
     leftSize?: SignatureSidebarSize
     rightSize?: SignatureSidebarSize
     isCompact?: boolean
@@ -84,6 +86,8 @@ export const BorderLayout: React.FC<BorderLayoutProps> = ({
     rightSidebar,
     leftOpen = true,
     rightOpen = true,
+    leftExpanded = false,
+    rightExpanded = false,
     leftSize = 'standard',
     rightSize = 'standard',
     isCompact = false,
@@ -137,7 +141,7 @@ export const BorderLayout: React.FC<BorderLayoutProps> = ({
             <div className='border-layout-middle'>
                 {hasLeft && (
                     <aside
-                        className={`border-layout-sidebar border-layout-left ${leftOpen ? 'open' : 'collapsed'}${leftSizeClass}`}
+                        className={`border-layout-sidebar border-layout-left ${leftOpen ? 'open' : 'collapsed'}${leftSizeClass}${leftExpanded ? ' is-expanded' : ''}`}
                         aria-label={leftAriaLabel}
                         aria-hidden={!leftOpen}
                     >
@@ -151,7 +155,7 @@ export const BorderLayout: React.FC<BorderLayoutProps> = ({
 
                 {hasRight && (
                     <aside
-                        className={`border-layout-sidebar border-layout-right ${rightOpen ? 'open' : 'collapsed'}${rightSizeClass} ${rightPassthrough ? 'passthrough' : ''}`.trim()}
+                        className={`border-layout-sidebar border-layout-right ${rightOpen ? 'open' : 'collapsed'}${rightSizeClass}${rightExpanded ? ' is-expanded' : ''} ${rightPassthrough ? 'passthrough' : ''}`.trim()}
                         aria-label={rightAriaLabel}
                         aria-hidden={!rightOpen}
                     >

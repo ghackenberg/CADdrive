@@ -118,6 +118,8 @@ export const ProductVersionMergeContent: React.FC<ProductVersionMergeContentProp
 
     const [leftOpen, setLeftOpen] = useState<boolean>(() => !isCompact)
     const [rightOpen, setRightOpen] = useState<boolean>(() => !isCompact)
+    const [leftExpanded, setLeftExpanded] = useState<boolean>(false)
+    const [rightExpanded, setRightExpanded] = useState<boolean>(false)
     const [viewMode, setViewMode] = useState<MergeViewMode>(initialViewMode)
     const [splitRatio, setSplitRatio] = useState<number>(0.5)
     const [isDraggingSplit, setIsDraggingSplit] = useState<boolean>(false)
@@ -254,6 +256,10 @@ export const ProductVersionMergeContent: React.FC<ProductVersionMergeContentProp
     useEffect(() => {
         setLeftOpen(!isCompact)
         setRightOpen(!isCompact)
+        if (isCompact) {
+            setLeftExpanded(false)
+            setRightExpanded(false)
+        }
     }, [isCompact])
 
     useEffect(() => {
@@ -669,6 +675,8 @@ export const ProductVersionMergeContent: React.FC<ProductVersionMergeContentProp
             title='Combine'
             titleTag='h3'
             className='merge-left-panel'
+            expanded={!isCompact && leftExpanded}
+            onExpandToggle={() => setLeftExpanded(prev => !prev)}
             onClose={() => setLeftOpen(false)}
             closeLabel='Close Combine sidebar'
             closeTitle='Close Combine sidebar'
@@ -965,6 +973,8 @@ export const ProductVersionMergeContent: React.FC<ProductVersionMergeContentProp
             ariaLabel='Differences'
             title='Differences'
             titleTag='h3'
+            expanded={!isCompact && rightExpanded}
+            onExpandToggle={() => setRightExpanded(prev => !prev)}
             onClose={() => setRightOpen(false)}
             closeLabel='Close Differences sidebar'
             closeTitle='Close Differences sidebar'
@@ -1172,6 +1182,8 @@ export const ProductVersionMergeContent: React.FC<ProductVersionMergeContentProp
             isCompact={isCompact}
             leftOpen={leftOpen}
             rightOpen={rightOpen}
+            leftExpanded={!isCompact && leftExpanded}
+            rightExpanded={!isCompact && rightExpanded}
             onBackdropClick={handleCloseOverlays}
             bottomBar={bottomBar}
             leftSidebar={leftSidebar}

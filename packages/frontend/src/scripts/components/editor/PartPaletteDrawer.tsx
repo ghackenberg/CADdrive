@@ -51,6 +51,8 @@ export interface PartPaletteDrawerProps {
     onTouchPartDragEnd?: (clientX: number, clientY: number, committed: boolean) => void
     onTogglePlacement: (block: string) => void
     onClose?: () => void
+    isExpanded?: boolean
+    onToggleExpanded?: () => void
     embeddedInSheet?: boolean
     docked?: boolean
     extraHeaderSlot?: React.ReactNode
@@ -72,6 +74,8 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
     onTouchPartDragEnd,
     onTogglePlacement,
     onClose,
+    isExpanded = false,
+    onToggleExpanded,
     embeddedInSheet = false,
     docked = false,
     extraHeaderSlot
@@ -496,10 +500,12 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
                 open={isOpen || embeddedInSheet}
                 keepMounted={docked}
                 ariaLabel='Bricks palette'
-                className={`editor-drawer editor-palette-drawer ${embeddedInSheet ? 'embedded' : ''} ${docked ? 'docked' : ''}`.trim()}
+                className={`editor-drawer editor-palette-drawer ${embeddedInSheet ? 'embedded' : ''} ${docked ? 'docked' : ''} ${!embeddedInSheet && isExpanded ? 'is-expanded' : ''}`.trim()}
                 title='Bricks'
                 titleIcon={<PartIcon/>}
                 headerActions={headerActions}
+                expanded={!embeddedInSheet && isExpanded}
+                onExpandToggle={embeddedInSheet ? undefined : onToggleExpanded}
                 onClose={embeddedInSheet ? undefined : onClose}
                 closeLabel='Close bricks drawer'
                 closeTitle='Close bricks drawer'

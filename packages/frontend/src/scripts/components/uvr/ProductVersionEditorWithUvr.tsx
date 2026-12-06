@@ -28,9 +28,11 @@ import { renderCleanPreviewBlob } from '../../functions/render'
 import {
     defaultFeatureSelection,
     DropInsertTargetResult,
+    findMatchingUvrConfigurationId,
     InsertTargetAnchor,
     resolveDropInsertTarget,
     sameFeatureSet,
+    toggleUvrFeatureSelection,
     ViewportDisplayMode
 } from '../../functions/uvrStudioHelpers'
 import { computeNextSemVer, SemVerBump } from '../../hooks/useEditorOperations'
@@ -233,6 +235,7 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
     const [previewDisplayMode, setPreviewDisplayMode] = React.useState<ViewportDisplayMode>('150-ghost')
     const [previewConfigId, setPreviewConfigId] = React.useState<string | null>(null)
     const [selectedFeatureIds, setSelectedFeatureIds] = React.useState<string[]>([])
+    const [hasUserEditedSelection, setHasUserEditedSelection] = React.useState(false)
     const [highlightedIds, setHighlightedIds] = React.useState<string[]>([])
     const [activeInsertTarget, setActiveInsertTarget] = React.useState<InsertTargetAnchor | null>(null)
     const [lastEditedFeatureId, setLastEditedFeatureId] = React.useState<string | null>(null)
@@ -404,6 +407,7 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
                 wasUvrModelRef.current = false
                 setPreviewConfigId(null)
                 setSelectedFeatureIds([])
+                setHasUserEditedSelection(false)
                 setActiveInsertTarget(null)
                 setLastEditedFeatureId(null)
                 setFocusedFeatureId(null)
@@ -441,6 +445,7 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
         if (modelChanged || transitionedToUvr) {
             const defaults = defaultFeatureSelection(currentUvr)
             const matchedCfg = currentUvr.configurations.find(c => sameFeatureSet(c.requiredFeatures, defaults))
+            setHasUserEditedSelection(false)
             setSelectedFeatureIds(defaults)
             setPreviewConfigId(matchedCfg ? matchedCfg.id : null)
             return
@@ -482,7 +487,7 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
         }
         let targetSubmodels: Set<string> | null = null
         if (currentUvr.isUvrModel && previewDisplayMode === '100') {
-            const target = selectedFeatureIds.length > 0
+            const target = (hasUserEditedSelection || selectedFeatureIds.length > 0)
                 ? selectedFeatureIds
                 : (previewConfigId || defaultFeatureSelection(currentUvr))
             const derived = deriveUvrVariant(currentUvr, target, { allowInvalid: true })
@@ -499,6 +504,7 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
         currentUvr,
         editorState.model,
         editorState.revision,
+        hasUserEditedSelection,
         previewConfigId,
         previewDisplayMode,
         selectedFeatureIds
@@ -657,9 +663,17 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
         mutateModelRef.current = bridge.mutateModel
         const uvrModel = getUvrForBridge(bridge)
 
-        const activeTarget = selectedFeatureIds.length > 0
+        const activeConfigFallback = previewConfigId
+            ? findUvrConfiguration(uvrModel, previewConfigId)
+            : undefined
+        const activeSelectedFeatureIds: string[] = (hasUserEditedSelection || selectedFeatureIds.length > 0)
             ? selectedFeatureIds
-            : (previewConfigId || (uvrModel.isUvrModel ? defaultFeatureSelection(uvrModel) : []))
+            : (activeConfigFallback
+                ? [...activeConfigFallback.requiredFeatures]
+                : (uvrModel.isUvrModel ? defaultFeatureSelection(uvrModel) : []))
+        const activeTarget: string | string[] = (hasUserEditedSelection || selectedFeatureIds.length > 0 || activeConfigFallback)
+            ? activeSelectedFeatureIds
+            : (previewConfigId || activeSelectedFeatureIds)
         const validation = uvrModel.isUvrModel
             ? validateUvrSelection(uvrModel, activeTarget)
             : null
@@ -672,8 +686,26 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             if (nextConfigId) {
                 const cfg = findUvrConfiguration(uvrModel, nextConfigId)
                 if (cfg) {
+                    setHasUserEditedSelection(true)
                     setSelectedFeatureIds([...cfg.requiredFeatures])
                 }
+            }
+        }
+
+        const handleToggleFeatureFromParts = (featureId: string) => {
+            if (!uvrModel.isUvrModel) {
+                return
+            }
+            const canonId = canonicalizeUvrId(featureId)
+            if (!uvrModel.features[canonId] && !uvrModel.features[featureId]) {
+                return
+            }
+            const nextIds = toggleUvrFeatureSelection(uvrModel, activeSelectedFeatureIds, canonId || featureId)
+            setHasUserEditedSelection(true)
+            setSelectedFeatureIds(nextIds)
+            setPreviewConfigId(findMatchingUvrConfigurationId(uvrModel, nextIds))
+            if (previewDisplayMode === '150-all') {
+                setPreviewDisplayMode('150-ghost')
             }
         }
 
@@ -917,8 +949,11 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
                         onModeChange={setPanelMode}
                         previewDisplayMode={previewDisplayMode}
                         onPreviewDisplayModeChange={setPreviewDisplayMode}
-                        selectedFeatureIds={selectedFeatureIds}
-                        onSelectedFeatureIdsChange={setSelectedFeatureIds}
+                        selectedFeatureIds={activeSelectedFeatureIds}
+                        onSelectedFeatureIdsChange={nextIds => {
+                            setHasUserEditedSelection(true)
+                            setSelectedFeatureIds(nextIds)
+                        }}
                         activeInsertTarget={activeInsertTarget}
                         onActiveInsertTargetChange={setActiveInsertTarget}
                         focusedFeatureId={focusedFeatureId}
@@ -1109,6 +1144,12 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             focusedPartModuleId,
             onRevealInVariants: handleRevealInVariants,
             onInspectUvrFeature: handleInspectUvrFeature,
+            uvrVariantSelectionEnabled: uvrModel.isUvrModel,
+            selectedFeatureIds: uvrModel.isUvrModel ? activeSelectedFeatureIds : undefined,
+            activeFeatureIds: validation?.activeFeatureIds,
+            onToggleFeatureSelection: uvrModel.isUvrModel ? handleToggleFeatureFromParts : undefined,
+            variantDisplayMode: uvrModel.isUvrModel ? previewDisplayMode : undefined,
+            onVariantDisplayModeChange: uvrModel.isUvrModel ? setPreviewDisplayMode : undefined,
             stageStatusPill,
             simulations: femBundle.simulations,
             onSelectSimulation: femBundle.onSelectSimulation,
@@ -1130,6 +1171,7 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
         focusedFeatureId,
         focusedPartModuleId,
         getUvrForBridge,
+        hasUserEditedSelection,
         highlightedIds,
         hoveredFeatureId,
         handleToggleDrawerExpanded,

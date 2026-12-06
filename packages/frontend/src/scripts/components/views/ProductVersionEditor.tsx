@@ -60,7 +60,7 @@ import {
 import { getPlainPartLabel } from '../../functions/plainLabels'
 import { renderCleanPreviewBlob } from '../../functions/render'
 import { computeColor } from '../../functions/tree'
-import { DropInsertTargetResult, resolveDropInsertTarget } from '../../functions/uvrStudioHelpers'
+import { DropInsertTargetResult, resolveDropInsertTarget, ViewportDisplayMode } from '../../functions/uvrStudioHelpers'
 import { useVersion } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
 import { useMembers, useVersions } from '../../hooks/list'
@@ -160,6 +160,12 @@ export interface EditorSlotBundle {
     focusedPartModuleId?: string | null
     onRevealInVariants?: (targetId: string, tier?: 'feature' | 'part' | 'configuration') => void
     onInspectUvrFeature?: (featureId: string) => void
+    uvrVariantSelectionEnabled?: boolean
+    selectedFeatureIds?: string[]
+    activeFeatureIds?: string[]
+    onToggleFeatureSelection?: (featureId: string) => void
+    variantDisplayMode?: ViewportDisplayMode
+    onVariantDisplayModeChange?: (mode: ViewportDisplayMode) => void
     simulations?: SimulationListItem[]
     onSelectSimulation?: (item: SimulationListItem) => void
     onPrepareSave?: () => void
@@ -3157,6 +3163,12 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             focusedPartModuleId={slotBundle?.focusedPartModuleId}
             onRevealInVariants={slotBundle?.onRevealInVariants}
             onInspectUvrFeature={slotBundle?.onInspectUvrFeature}
+            uvrVariantSelectionEnabled={slotBundle?.uvrVariantSelectionEnabled}
+            selectedFeatureIds={slotBundle?.selectedFeatureIds}
+            activeFeatureIds={slotBundle?.activeFeatureIds}
+            onToggleFeatureSelection={slotBundle?.onToggleFeatureSelection}
+            variantDisplayMode={slotBundle?.variantDisplayMode}
+            onVariantDisplayModeChange={slotBundle?.onVariantDisplayModeChange}
         />
     )
 

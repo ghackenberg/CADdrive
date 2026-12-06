@@ -49,8 +49,10 @@ import {
     applyConstraintAutoFixSelection,
     computeBomDeltaLabels,
     defaultFeatureSelection,
+    findMatchingUvrConfigurationId,
     InsertTargetAnchor,
     sameFeatureSet,
+    toggleUvrFeatureSelection,
     ViewportDisplayMode,
     wrapDocumentAsVariantKit
 } from '../../functions/uvrStudioHelpers'
@@ -558,8 +560,7 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
     ]
 
     const syncMatchingPreset = (nextIds: string[]) => {
-        const match = uvrModel.configurations.find(cfg => sameFeatureSet(cfg.requiredFeatures, nextIds))
-        setPreviewConfig(match ? match.id : null)
+        setPreviewConfig(findMatchingUvrConfigurationId(uvrModel, nextIds))
     }
 
     const handleSelectPreset = (configId: string) => {
@@ -573,26 +574,11 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
     }
 
     const handleToggleFeatureSelection = (featureId: string) => {
-        const node = uvrModel.features[featureId]
-        if (!node) {
+        const canonId = canonicalizeUvrId(featureId)
+        if (!uvrModel.features[canonId] && !uvrModel.features[featureId]) {
             return
         }
-        const xorParent = node.parentIds
-            .map(pid => uvrModel.features[pid])
-            .find(p => p && p.nature === 'abstract' && p.groupLogic === 'xor')
-        const isAlreadySelected = effectiveSelectedFeatureIds.includes(featureId)
-
-        let nextIds: string[]
-        if (xorParent) {
-            const siblingSet = new Set(xorParent.childFeatureIds)
-            const withoutSiblings = effectiveSelectedFeatureIds.filter(id => !siblingSet.has(id))
-            nextIds = [...withoutSiblings, featureId]
-        } else {
-            nextIds = isAlreadySelected
-                ? effectiveSelectedFeatureIds.filter(id => id !== featureId)
-                : [...effectiveSelectedFeatureIds, featureId]
-        }
-
+        const nextIds = toggleUvrFeatureSelection(uvrModel, effectiveSelectedFeatureIds, canonId || featureId)
         setSelectedIds(nextIds)
         syncMatchingPreset(nextIds)
     }

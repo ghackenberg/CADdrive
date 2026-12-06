@@ -16,9 +16,11 @@ import {
     applyConstraintAutoFixSelection,
     computeBomDeltaLabels,
     defaultFeatureSelection,
+    findMatchingUvrConfigurationId,
     IDENTITY_ORIENTATION_16,
     resolveDropInsertTarget,
     sameFeatureSet,
+    toggleUvrFeatureSelection,
     wrapDocumentAsVariantKit
 } from '../src/scripts/functions/uvrStudioHelpers'
 
@@ -484,4 +486,105 @@ test('resolveDropInsertTarget handles null hoveredObject, shared pt_* root fallb
     assert.equal(emptyFallback.priority, 'root')
     assert.equal(emptyFallback.targetGroup, undefined)
     assert.equal(emptyFallback.parentId, undefined)
+})
+
+test('toggleUvrFeatureSelection and findMatchingUvrConfigurationId handle XOR single-choice, OR multi-choice, and optional descendant cleanup', () => {
+    const baseDoc = createFpvDroneUvrDocument()
+    const multiDoc: CustomLDrawDocument = {
+        ...baseDoc,
+        parts: [
+            ...baseDoc.parts,
+            {
+                id: 'ft-sensors',
+                name: 'ft_oa_or_sensors.ldr',
+                submodel: 'ft_oa_or_sensors.ldr',
+                color: '16',
+                position: { x: 0, y: 0, z: 0 },
+                orientation: [...IDENTITY_ORIENTATION_16]
+            },
+            {
+                id: 'ft-led',
+                name: 'ft_oc_led_kit.ldr',
+                submodel: 'ft_oc_led_kit.ldr',
+                color: '16',
+                position: { x: 0, y: 0, z: 0 },
+                orientation: [...IDENTITY_ORIENTATION_16]
+            }
+        ],
+        submodels: [
+            ...baseDoc.submodels,
+            {
+                name: 'ft_oa_or_sensors.ldr',
+                parts: [
+                    {
+                        id: 'ref-gps',
+                        name: 'ft_oc_gps_module.ldr',
+                        submodel: 'ft_oc_gps_module.ldr',
+                        color: '16',
+                        position: { x: 0, y: 0, z: 0 },
+                        orientation: [...IDENTITY_ORIENTATION_16]
+                    },
+                    {
+                        id: 'ref-lidar',
+                        name: 'ft_oc_lidar_module.ldr',
+                        submodel: 'ft_oc_lidar_module.ldr',
+                        color: '16',
+                        position: { x: 0, y: 0, z: 0 },
+                        orientation: [...IDENTITY_ORIENTATION_16]
+                    }
+                ]
+            },
+            { name: 'ft_oc_gps_module.ldr', parts: [] },
+            { name: 'ft_oc_lidar_module.ldr', parts: [] },
+            { name: 'ft_oc_led_kit.ldr', parts: [] }
+        ]
+    }
+    const uvr = parseUvrModel(multiDoc)
+
+    // Matching preset lookup works regardless of order / non-canonical suffixes
+    const ultralightCfg = uvr.configurations.find(c => c.id === 'ct_ultralight')
+    assert.ok(ultralightCfg)
+    assert.equal(
+        findMatchingUvrConfigurationId(uvr, [...ultralightCfg.requiredFeatures].reverse().map(id => `${id}.ldr`)),
+        'ct_ultralight'
+    )
+
+    // XOR single-choice switches sibling exclusively and preserves other groups
+    const switchedXor = toggleUvrFeatureSelection(uvr, ultralightCfg.requiredFeatures, 'ft_c_frame_large')
+    assert.equal(switchedXor.includes('ft_c_frame_small'), false)
+    assert.equal(switchedXor.includes('ft_c_frame_large'), true)
+    assert.equal(switchedXor.includes('ft_c_batt_small'), true)
+    assert.equal(findMatchingUvrConfigurationId(uvr, switchedXor), null)
+
+    // Clicking the already selected XOR choice keeps it selected
+    const reClickedXor = toggleUvrFeatureSelection(uvr, switchedXor, 'ft_c_frame_large')
+    assert.deepEqual(reClickedXor, switchedXor)
+
+    // OR multiple-choice allows selecting multiple siblings and toggling one off independently
+    const withGps = toggleUvrFeatureSelection(uvr, ultralightCfg.requiredFeatures, 'ft_oc_gps_module')
+    const withGpsAndLidar = toggleUvrFeatureSelection(uvr, withGps, 'ft_oc_lidar_module')
+    assert.equal(withGpsAndLidar.includes('ft_oc_gps_module'), true)
+    assert.equal(withGpsAndLidar.includes('ft_oc_lidar_module'), true)
+
+    const withoutGps = toggleUvrFeatureSelection(uvr, withGpsAndLidar, 'ft_oc_gps_module')
+    assert.equal(withoutGps.includes('ft_oc_gps_module'), false)
+    assert.equal(withoutGps.includes('ft_oc_lidar_module'), true)
+
+    // Optional standalone feature toggles on and off
+    const withLed = toggleUvrFeatureSelection(uvr, ultralightCfg.requiredFeatures, 'ft_oc_led_kit')
+    assert.equal(withLed.includes('ft_oc_led_kit'), true)
+    const withoutLed = toggleUvrFeatureSelection(uvr, withLed, 'ft_oc_led_kit')
+    assert.equal(withoutLed.includes('ft_oc_led_kit'), false)
+
+    // Deselecting an optional parent clears selected descendants so activateParents does not re-enable it
+    const clearedSensors = toggleUvrFeatureSelection(uvr, withGpsAndLidar, 'ft_oa_or_sensors')
+    assert.equal(clearedSensors.includes('ft_oa_or_sensors'), false)
+    assert.equal(clearedSensors.includes('ft_oc_gps_module'), false)
+    assert.equal(clearedSensors.includes('ft_oc_lidar_module'), false)
+
+    // Unknown feature ID leaves canonicalized selection untouched
+    assert.deepEqual(
+        toggleUvrFeatureSelection(uvr, ['ft_c_frame_small.ldr'], 'ft_nonexistent'),
+        ['ft_c_frame_small']
+    )
 })

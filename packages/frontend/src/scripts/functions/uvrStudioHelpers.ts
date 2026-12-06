@@ -23,13 +23,101 @@ export const IDENTITY_ORIENTATION_16: number[] = [
     0, 0, 0, 1
 ]
 
-export function sameFeatureSet(a: string[], b: string[]): boolean {
+export function sameFeatureSet(a: readonly string[], b: readonly string[]): boolean {
     const setA = new Set(a.map(id => canonicalizeUvrId(id)))
     const setB = new Set(b.map(id => canonicalizeUvrId(id)))
     if (setA.size !== setB.size) {
         return false
     }
     return Array.from(setA).every(id => setB.has(id))
+}
+
+function collectFeatureDescendantIds(uvrModel: UvrModel, rootId: string): Set<string> {
+    const descendants = new Set<string>()
+    const visited = new Set<string>([rootId])
+    const stack = [...(uvrModel.features[rootId]?.childFeatureIds || [])]
+    while (stack.length > 0) {
+        const rawChildId = stack.pop()
+        if (!rawChildId) {
+            continue
+        }
+        const childId = canonicalizeUvrId(rawChildId)
+        if (!childId || visited.has(childId)) {
+            continue
+        }
+        visited.add(childId)
+        descendants.add(childId)
+        const childNode = uvrModel.features[childId]
+        if (childNode) {
+            for (const nextId of childNode.childFeatureIds) {
+                stack.push(nextId)
+            }
+        }
+    }
+    return descendants
+}
+
+export function findMatchingUvrConfigurationId(
+    uvrModel: UvrModel,
+    selectedFeatureIds: readonly string[]
+): string | null {
+    const match = uvrModel.configurations.find(cfg => sameFeatureSet(cfg.requiredFeatures, selectedFeatureIds))
+    return match ? match.id : null
+}
+
+export function toggleUvrFeatureSelection(
+    uvrModel: UvrModel,
+    selectedFeatureIds: readonly string[],
+    featureId: string
+): string[] {
+    const targetId = canonicalizeUvrId(featureId)
+    const node = uvrModel.features[targetId] ?? uvrModel.features[featureId]
+
+    const normalizedSelected: string[] = []
+    const seen = new Set<string>()
+    for (const id of selectedFeatureIds) {
+        const canon = canonicalizeUvrId(id)
+        if (canon && !seen.has(canon)) {
+            seen.add(canon)
+            normalizedSelected.push(canon)
+        }
+    }
+
+    if (!node) {
+        return normalizedSelected
+    }
+
+    const nodeId = canonicalizeUvrId(node.id) || targetId
+    const xorParent = node.parentIds
+        .map(pid => uvrModel.features[canonicalizeUvrId(pid)] ?? uvrModel.features[pid])
+        .find(p => p && p.nature === 'abstract' && p.groupLogic === 'xor')
+
+    if (xorParent) {
+        const toRemove = new Set<string>()
+        for (const rawSiblingId of xorParent.childFeatureIds) {
+            const sibId = canonicalizeUvrId(rawSiblingId)
+            if (!sibId || sibId === nodeId) {
+                continue
+            }
+            toRemove.add(sibId)
+            for (const descId of collectFeatureDescendantIds(uvrModel, sibId)) {
+                toRemove.add(descId)
+            }
+        }
+        const withoutSiblings = normalizedSelected.filter(id => !toRemove.has(id))
+        return withoutSiblings.includes(nodeId) ? withoutSiblings : [...withoutSiblings, nodeId]
+    }
+
+    const descendantIds = collectFeatureDescendantIds(uvrModel, nodeId)
+    const hasSelectedDescendant = Array.from(descendantIds).some(descId => seen.has(descId))
+    const shouldDeselect = seen.has(nodeId) || (node.presence === 'optional' && hasSelectedDescendant)
+
+    if (shouldDeselect) {
+        const toRemove = new Set<string>([nodeId, ...descendantIds])
+        return normalizedSelected.filter(id => !toRemove.has(id))
+    }
+
+    return [...normalizedSelected, nodeId]
 }
 
 export function defaultFeatureSelection(uvr: UvrModel): string[] {

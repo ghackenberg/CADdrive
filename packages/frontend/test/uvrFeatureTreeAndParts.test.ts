@@ -32,7 +32,10 @@ import {
     resolveModelGraphBrickDropTarget,
     resolveModelGraphNodeKind
 } from '../src/scripts/components/widgets/ModelGraph'
-import { IDENTITY_ORIENTATION_16 } from '../src/scripts/functions/uvrStudioHelpers'
+import {
+    IDENTITY_ORIENTATION_16,
+    toggleUvrFeatureSelection
+} from '../src/scripts/functions/uvrStudioHelpers'
 
 function createMockLDrawLoader(): LDrawLoader {
     const materials = new Map<string, MeshStandardMaterial>()
@@ -992,4 +995,115 @@ test('ModelGraph insert node UI supports features, components, and groups withou
     )
     assert.equal(featureDialogHtml.includes('aria-label="Group presence"'), false)
     assert.match(featureDialogHtml, /<button type="submit"[^>]*disabled=""[^>]*>/)
+})
+
+test('ModelGraph renders inline radio/checkbox variant selectors for XOR, OR, and optional features without breaking part counts or readOnly display mode', async () => {
+    const loader = createMockLDrawLoader()
+    const baseExtended = createExtendedDroneDoc()
+    const docWithMultiOr: CustomLDrawDocument = {
+        ...baseExtended,
+        submodels: baseExtended.submodels.map(sub => sub.name === 'ft_oa_or_sensors.ldr'
+            ? {
+                ...sub,
+                parts: [
+                    ...sub.parts,
+                    {
+                        id: 'f-lidar',
+                        name: 'ft_oc_lidar_module.ldr',
+                        submodel: 'ft_oc_lidar_module.ldr',
+                        color: '16',
+                        position: { x: 0, y: 0, z: 0 },
+                        orientation: [...IDENTITY_ORIENTATION_16]
+                    }
+                ]
+            }
+            : sub
+        ).concat([{ name: 'ft_oc_lidar_module.ldr', parts: [] }])
+    }
+
+    const uvr = parseUvrModel(docWithMultiOr)
+    const scene = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(docWithMultiOr))
+    const noop = (): void => undefined
+
+    let selectedIds = ['ft_c_frame_small', 'ft_c_cover_small', 'ft_c_batt_small', 'ft_c_prop_small', 'ft_oc_gps_module', 'ft_oc_lidar_module']
+    selectedIds = toggleUvrFeatureSelection(uvr, selectedIds, 'ft_oc_led_kit')
+    const activeIds = [
+        'ft_mc_flight_controller',
+        'ft_ma_xor_frame_size',
+        'ft_c_frame_small',
+        'ft_ma_xor_cover_size',
+        'ft_c_cover_small',
+        'ft_ma_xor_battery_size',
+        'ft_c_batt_small',
+        'ft_ma_xor_propeller_type',
+        'ft_c_prop_small',
+        'ft_oa_or_sensors',
+        'ft_oc_gps_module',
+        'ft_oc_lidar_module',
+        'ft_oc_led_kit'
+    ]
+
+    const variantPartsHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraph, {
+            model: scene,
+            readOnly: true,
+            uvrVariantSelectionEnabled: true,
+            selectedFeatureIds: selectedIds,
+            activeFeatureIds: activeIds,
+            onToggleFeatureSelection: noop,
+            variantDisplayMode: '150-ghost',
+            onVariantDisplayModeChange: noop
+        })
+    )
+
+    // Preserves brick count adjacency contract
+    assert.ok(variantPartsHtml.includes('Fc Board</span></button><span class="model-graph-count">2 bricks</span>'))
+
+    // XOR single-choice renders radio controls with one checked per group
+    assert.ok(variantPartsHtml.includes('role="radio" aria-checked="true" aria-label="Choose Frame Small"'))
+    assert.ok(variantPartsHtml.includes('role="radio" aria-checked="false" aria-label="Choose Frame Large"'))
+
+    // OR multiple-choice and optional standalone render checkboxes with multiple checked options
+    assert.ok(variantPartsHtml.includes('role="checkbox" aria-checked="true" aria-label="Hide Sensors"'))
+    assert.ok(variantPartsHtml.includes('role="checkbox" aria-checked="true" aria-label="Hide Gps Module"'))
+    assert.ok(variantPartsHtml.includes('role="checkbox" aria-checked="true" aria-label="Hide Lidar Module"'))
+    assert.ok(variantPartsHtml.includes('role="checkbox" aria-checked="true" aria-label="Hide Led Kit"'))
+
+    // Mandatory standalone and abstract XOR parent do not get radio/checkbox selectors
+    assert.equal(variantPartsHtml.includes('aria-label="Choose Flight Controller"'), false)
+    assert.equal(variantPartsHtml.includes('aria-label="Show Flight Controller"'), false)
+    assert.equal(variantPartsHtml.includes('aria-label="Hide Flight Controller"'), false)
+    assert.equal(variantPartsHtml.includes('aria-label="Choose Frame Size"'), false)
+    assert.equal(variantPartsHtml.includes('aria-label="Show Frame Size"'), false)
+
+    // Inactive variants get is-variant-inactive row class; readOnly still keeps variant mode switcher
+    assert.ok(variantPartsHtml.includes('is-variant-inactive'))
+    assert.ok(variantPartsHtml.includes('model-graph-variant-mode-select'))
+    assert.ok(variantPartsHtml.includes('aria-label="3D variant display mode"'))
+    assert.ok(variantPartsHtml.includes('Design Only'))
+    assert.ok(variantPartsHtml.includes('Ghost Kit'))
+    assert.ok(variantPartsHtml.includes('Full Kit'))
+
+    // Turning off one OR option updates aria-checked cleanly while preserving the sibling
+    const afterDeselectGps = toggleUvrFeatureSelection(uvr, selectedIds, 'ft_oc_gps_module')
+    const afterDeselectHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraph, {
+            model: scene,
+            uvrVariantSelectionEnabled: true,
+            selectedFeatureIds: afterDeselectGps,
+            activeFeatureIds: activeIds.filter(id => id !== 'ft_oc_gps_module'),
+            onToggleFeatureSelection: noop
+        })
+    )
+    assert.ok(afterDeselectHtml.includes('role="checkbox" aria-checked="false" aria-label="Show Gps Module"'))
+    assert.ok(afterDeselectHtml.includes('role="checkbox" aria-checked="true" aria-label="Hide Lidar Module"'))
+
+    // Without variant selection props, no variant selector controls are rendered
+    const plainHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraph, {
+            model: scene
+        })
+    )
+    assert.equal(plainHtml.includes('model-graph-variant-selector'), false)
+    assert.equal(plainHtml.includes('model-graph-variant-mode-select'), false)
 })

@@ -15,10 +15,12 @@ import {
 import { CADDRIVE_PART_MIME, formatPartMarkdown } from '../../functions/commentContent'
 import { comparePath } from '../../functions/path'
 import { formatModelGraphNodeName, humanizeUvrIdentifier } from '../../functions/plainLabels'
+import { ViewportDisplayMode } from '../../functions/uvrStudioHelpers'
 import {
     AbortIcon,
     BoneNodeIcon,
     CameraNodeIcon,
+    CheckIcon,
     ChevronDownIcon,
     ChevronRightIcon,
     ChoiceNodeIcon,
@@ -235,6 +237,12 @@ export interface ModelGraphProps {
     focusedPartModuleId?: string | null
     onRevealInVariants?: (targetId: string, tier?: 'feature' | 'part' | 'configuration') => void
     onInspectUvrFeature?: (featureId: string) => void
+    uvrVariantSelectionEnabled?: boolean
+    selectedFeatureIds?: string[]
+    activeFeatureIds?: string[]
+    onToggleFeatureSelection?: (featureId: string) => void
+    variantDisplayMode?: ViewportDisplayMode
+    onVariantDisplayModeChange?: (mode: ViewportDisplayMode) => void
 }
 
 type NodeUvrTier = 'configuration' | 'constraint' | 'feature' | 'part' | 'other'
@@ -729,14 +737,20 @@ interface SharedNodeProps {
     onSetDropTargetPath: React.Dispatch<React.SetStateAction<string | null>>
     focusedCanonicalId: string | null
     focusedAnchorRef: React.MutableRefObject<HTMLDivElement | null>
+    hasVariantSelection: boolean
+    hasExplicitActiveFeatures: boolean
+    selectedFeatureSet: Set<string>
+    activeFeatureSet: Set<string>
+    onToggleFeatureSelection?: (featureId: string) => void
 }
 
 const NodeItem: React.FC<{
     path: string
     object: Object3D
     parentSubmodelName: string | null
+    parentVariantInactive?: boolean
     shared: SharedNodeProps
-}> = ({ path, object, parentSubmodelName, shared }) => {
+}> = ({ path, object, parentSubmodelName, parentVariantInactive = false, shared }) => {
     const isRoot = path === '0'
     const rawName = getRawNodeName(object)
     const isGroup = isGroupNode(object, isRoot)
@@ -830,6 +844,30 @@ const NodeItem: React.FC<{
         ? `is-${parentGroupLogic}-option`
         : ''
     const nodeButtonTitle = buildFeatureTooltip(tierInfo, parentGroupLogic)
+
+    const isXorChoice = parentGroupLogic === 'xor'
+    const isOrChoice = parentGroupLogic === 'or'
+    const isOptionalStandalone = !isXorChoice && !isOrChoice && tierInfo.presence === 'optional'
+    const showVariantSelector = Boolean(
+        shared.hasVariantSelection
+        && tierInfo.tier === 'feature'
+        && tierInfo.canonicalId
+        && (isXorChoice || isOrChoice || isOptionalStandalone)
+    )
+    const isFeatureSelected = Boolean(tierInfo.canonicalId && shared.selectedFeatureSet.has(tierInfo.canonicalId))
+    const isFeatureActive = Boolean(tierInfo.canonicalId && shared.activeFeatureSet.has(tierInfo.canonicalId))
+    const isOptionChecked = isFeatureActive || isFeatureSelected
+    const isFeatureVariantInactive = Boolean(
+        shared.hasVariantSelection
+        && tierInfo.tier === 'feature'
+        && tierInfo.canonicalId
+        && !isOptionChecked
+        && (shared.hasExplicitActiveFeatures || (showVariantSelector && shared.selectedFeatureSet.size > 0))
+    )
+    const isVariantInactive = Boolean(
+        isFeatureVariantInactive
+        || (parentVariantInactive && !isOptionChecked)
+    )
 
     const handleDragStart = (event: React.DragEvent<HTMLButtonElement>) => {
         if (!canDragNode) {
@@ -1005,6 +1043,7 @@ const NodeItem: React.FC<{
                     className={[
                         'model-graph-row',
                         isFocusedModule ? 'is-focused-module' : '',
+                        isVariantInactive ? 'is-variant-inactive' : '',
                         isDraggingThisNode ? 'is-dragging-node' : '',
                         isDropEligible ? 'is-drop-eligible' : '',
                         isDropActive ? 'is-drop-target' : ''
@@ -1031,6 +1070,40 @@ const NodeItem: React.FC<{
                         </button>
                     ) : (
                         isGroup ? <span className='model-graph-toggle-spacer' aria-hidden='true'/> : null
+                    )}
+
+                    {showVariantSelector && (
+                        isXorChoice ? (
+                            <button
+                                type='button'
+                                role='radio'
+                                aria-checked={isOptionChecked}
+                                aria-label={`Choose ${displayName}`}
+                                title={`Choose ${displayName}`}
+                                className={`model-graph-variant-selector is-radio${isOptionChecked ? ' is-checked' : ''}`}
+                                onClick={event => {
+                                    event.stopPropagation()
+                                    shared.onToggleFeatureSelection?.(tierInfo.canonicalId)
+                                }}
+                            >
+                                <span className='model-graph-variant-radio-dot'/>
+                            </button>
+                        ) : (
+                            <button
+                                type='button'
+                                role='checkbox'
+                                aria-checked={isOptionChecked}
+                                aria-label={`${isOptionChecked ? 'Hide' : 'Show'} ${displayName}`}
+                                title={`${isOptionChecked ? 'Hide' : 'Show'} ${displayName}`}
+                                className={`model-graph-variant-selector is-checkbox${isOptionChecked ? ' is-checked' : ''}`}
+                                onClick={event => {
+                                    event.stopPropagation()
+                                    shared.onToggleFeatureSelection?.(tierInfo.canonicalId)
+                                }}
+                            >
+                                {isOptionChecked && <CheckIcon/>}
+                            </button>
+                        )
                     )}
 
                     <button
@@ -1103,6 +1176,7 @@ const NodeItem: React.FC<{
                                     path={`${path}-${originalIndex}`}
                                     object={child}
                                     parentSubmodelName={nextParentSubmodel}
+                                    parentVariantInactive={isVariantInactive}
                                     shared={shared}
                                 />
                             </li>
@@ -1635,6 +1709,22 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         }
     }, [props.onMoveSelectionToGroup, props.onReparentParts])
 
+    const hasVariantSelection = Boolean(props.uvrVariantSelectionEnabled || props.onToggleFeatureSelection)
+    const hasExplicitActiveFeatures = props.activeFeatureIds !== undefined
+    const selectedFeatureSet = React.useMemo(
+        () => new Set((props.selectedFeatureIds || []).map(id => canonicalizeUvrId(id)).filter(Boolean)),
+        [props.selectedFeatureIds]
+    )
+    const activeFeatureSet = React.useMemo(
+        () => new Set((props.activeFeatureIds || []).map(id => canonicalizeUvrId(id)).filter(Boolean)),
+        [props.activeFeatureIds]
+    )
+    const showVariantDisplayModeSelect = Boolean(
+        hasVariantSelection
+        && props.variantDisplayMode
+        && props.onVariantDisplayModeChange
+    )
+
     const showRulesToggle = analysis.hasDesignRules
         || props.showDesignRules !== undefined
         || props.onShowDesignRulesChange !== undefined
@@ -1674,12 +1764,17 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         dropTargetPath,
         onSetDropTargetPath: setDropTargetPath,
         focusedCanonicalId,
-        focusedAnchorRef
+        focusedAnchorRef,
+        hasVariantSelection,
+        hasExplicitActiveFeatures,
+        selectedFeatureSet,
+        activeFeatureSet,
+        onToggleFeatureSelection: props.onToggleFeatureSelection
     }
 
     return (
         <div className='widget model_graph'>
-            {(showRulesToggle || canInsertNode || showSelectionMoveSelect) && (
+            {(showRulesToggle || canInsertNode || showVariantDisplayModeSelect || showSelectionMoveSelect) && (
                 <div className='model-graph-toolbar'>
                     <div className='model-graph-toolbar-actions'>
                         {showRulesToggle && (
@@ -1704,6 +1799,22 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
                                 <PlusIcon/>
                                 <span>Add Node</span>
                             </button>
+                        )}
+
+                        {showVariantDisplayModeSelect && (
+                            <select
+                                className='model-graph-variant-mode-select'
+                                aria-label='3D variant display mode'
+                                title='3D variant display mode'
+                                value={props.variantDisplayMode}
+                                onChange={event => {
+                                    props.onVariantDisplayModeChange?.(event.currentTarget.value as ViewportDisplayMode)
+                                }}
+                            >
+                                <option value='100'>Design Only</option>
+                                <option value='150-ghost'>Ghost Kit</option>
+                                <option value='150-all'>Full Kit</option>
+                            </select>
                         )}
                     </div>
 

@@ -12,6 +12,7 @@ import {
     resolveOperationPlainSummary
 } from '../../functions/operationSummary'
 import { formatDateHourMinute, formatTime } from '../../functions/time'
+import { ViewportDisplayMode } from '../../functions/uvrStudioHelpers'
 import { OperationThumbnailMap, TimeTravelBranch } from '../../hooks/useEditorOperations'
 import { SimulationListItem } from '../../hooks/useModelSimulations'
 import { ChevronDownIcon, ChevronRightIcon, EditorOperationIcon, HistoryIcon, TreeIcon } from '../icons/EditorIcons'
@@ -69,6 +70,12 @@ export interface HistoryTreeDrawerProps {
     focusedPartModuleId?: string | null
     onRevealInVariants?: (targetId: string, tier?: 'feature' | 'part' | 'configuration') => void
     onInspectUvrFeature?: (featureId: string) => void
+    uvrVariantSelectionEnabled?: boolean
+    selectedFeatureIds?: string[]
+    activeFeatureIds?: string[]
+    onToggleFeatureSelection?: (featureId: string) => void
+    variantDisplayMode?: ViewportDisplayMode
+    onVariantDisplayModeChange?: (mode: ViewportDisplayMode) => void
 }
 
 function normalizeVersionId(versionId: string | null | undefined): string | null {
@@ -184,7 +191,13 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
     partGroupTargets,
     focusedPartModuleId,
     onRevealInVariants,
-    onInspectUvrFeature
+    onInspectUvrFeature,
+    uvrVariantSelectionEnabled,
+    selectedFeatureIds,
+    activeFeatureIds,
+    onToggleFeatureSelection,
+    variantDisplayMode,
+    onVariantDisplayModeChange
 }) => {
     const [collapsedGroups, setCollapsedGroups] = React.useState<{ [groupKey: string]: boolean }>({})
     const [internalExpanded, setInternalExpanded] = React.useState(false)
@@ -294,6 +307,12 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                                 focusedPartModuleId={focusedPartModuleId}
                                 onRevealInVariants={onRevealInVariants}
                                 onInspectUvrFeature={onInspectUvrFeature}
+                                uvrVariantSelectionEnabled={uvrVariantSelectionEnabled}
+                                selectedFeatureIds={selectedFeatureIds}
+                                activeFeatureIds={activeFeatureIds}
+                                onToggleFeatureSelection={onToggleFeatureSelection}
+                                variantDisplayMode={variantDisplayMode}
+                                onVariantDisplayModeChange={onVariantDisplayModeChange}
                             />
                         ) : (
                             <SignatureSidebarEmpty className='editor-empty-state' title='No bricks in this model yet'/>

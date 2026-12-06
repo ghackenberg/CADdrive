@@ -614,6 +614,8 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
 
     assert.ok(historyDrawerSrc.includes('onInsertNode'))
     assert.ok(historyDrawerSrc.includes('(!readOnly && Boolean(onInsertNode))'))
+    assert.ok(historyDrawerSrc.includes('uvrVariantSelectionEnabled={uvrVariantSelectionEnabled}'))
+    assert.ok(historyDrawerSrc.includes('onToggleFeatureSelection={onToggleFeatureSelection}'))
 
     const productVersionEditorSrc = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionEditor.tsx')
     assert.ok(productVersionEditorSrc.includes('insertUvrHierarchyNode'))
@@ -650,6 +652,9 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.ok(modelGraphSrc.includes('model-graph-insert-modal'))
     assert.equal(modelGraphSrc.includes('model-graph-insert-composer'), false)
     assert.ok(modelGraphSrc.includes('PlusIcon'))
+    assert.ok(modelGraphSrc.includes('model-graph-variant-selector'))
+    assert.ok(modelGraphSrc.includes('model-graph-variant-mode-select'))
+    assert.ok(modelGraphSrc.includes('is-variant-inactive'))
 
     const rootCss = resolveFrontendSrcFile('styles', 'root.css')
     assert.ok(rootCss.includes('@import url(./components/uvr-feature-tree.css);'))
@@ -680,6 +685,9 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.equal(modelGraphCss.includes('.model-graph-insert-composer'), false)
     assert.ok(modelGraphCss.includes('.app-modal.model-graph-insert-modal'))
     assert.ok(modelGraphCss.includes('.model-graph-insert-chip'))
+    assert.ok(modelGraphCss.includes('.model-graph-variant-selector'))
+    assert.ok(modelGraphCss.includes('.model-graph-variant-mode-select'))
+    assert.ok(modelGraphCss.includes('.is-variant-inactive'))
     assert.equal(modelGraphCss.includes('.model-graph-move-btn'), false)
     assert.equal(modelGraphCss.includes('.model-graph-move-menu'), false)
     assert.equal(modelGraphCss.includes('.model-graph-badge'), false)

@@ -149,7 +149,8 @@ div.widget.model_graph .model-graph-rules-toggle {
     cursor: pointer;
 }
 
-div.widget.model_graph .model-graph-selection-move-select {
+div.widget.model_graph .model-graph-selection-move-select,
+div.widget.model_graph .model-graph-variant-mode-select {
     min-width: 0;
     max-width: 100%;
     padding: calc(var(--space-sm) - 2px) var(--space-sm);
@@ -259,6 +260,65 @@ div.widget.model_graph .model-graph-row.is-drop-target {
     box-shadow: 0 0 0 2px var(--accent-primary-border);
 }
 
+div.widget.model_graph .model-graph-row.is-variant-inactive .model-graph-node-btn,
+div.widget.model_graph .model-graph-row.is-variant-inactive .model-graph-count {
+    opacity: 0.56;
+}
+
+div.widget.model_graph .model-graph-variant-selector {
+    appearance: none;
+    -webkit-appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 1.15rem;
+    height: 1.15rem;
+    margin: 0;
+    padding: 0;
+    border: 1.5px solid var(--border-control-hover);
+    border-radius: var(--radius-sm);
+    background: var(--surface-card);
+    color: var(--surface-card);
+    cursor: pointer;
+    box-sizing: border-box;
+    transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+div.widget.model_graph .model-graph-variant-selector:hover {
+    border-color: var(--accent-focus);
+}
+
+div.widget.model_graph .model-graph-variant-selector.is-radio {
+    border-radius: 50%;
+}
+
+div.widget.model_graph .model-graph-variant-radio-dot {
+    width: 0.45rem;
+    height: 0.45rem;
+    border-radius: 50%;
+    background: transparent;
+}
+
+div.widget.model_graph .model-graph-variant-selector.is-radio.is-checked {
+    border-color: var(--accent-focus);
+}
+
+div.widget.model_graph .model-graph-variant-selector.is-radio.is-checked .model-graph-variant-radio-dot {
+    background: var(--accent-focus);
+}
+
+div.widget.model_graph .model-graph-variant-selector.is-checkbox.is-checked {
+    background: var(--accent-focus);
+    border-color: var(--accent-focus);
+    color: var(--surface-card);
+}
+
+div.widget.model_graph .model-graph-variant-selector.is-checkbox > svg.editor-icon {
+    width: 0.8rem;
+    height: 0.8rem;
+}
+
 div.widget.model_graph .model-graph-toggle-btn,
 div.widget.model_graph .model-graph-toggle-spacer {
     display: inline-flex;
@@ -318,6 +378,8 @@ div.widget.model_graph .model-graph-node-btn {
 
 div.widget.model_graph .model-graph-node-btn:focus-visible,
 div.widget.model_graph .model-graph-toggle-btn:focus-visible,
+div.widget.model_graph .model-graph-variant-selector:focus-visible,
+div.widget.model_graph .model-graph-variant-mode-select:focus-visible,
 div.widget.model_graph .model-graph-selection-move-select:focus-visible,
 div.widget.model_graph .model-graph-add-trigger:focus-visible,
 div.widget.model_graph .model-graph-row-add-btn:focus-visible {
@@ -486,12 +548,14 @@ div.widget.model_graph .model-graph-row-add-btn:hover {
     }
 
     div.widget.model_graph .model-graph-toggle-btn,
+    div.widget.model_graph .model-graph-variant-selector,
     div.widget.model_graph .model-graph-row-add-btn {
         min-width: 2.75rem;
         min-height: 2.75rem;
     }
 
     div.widget.model_graph .model-graph-node-btn,
+    div.widget.model_graph .model-graph-variant-mode-select,
     div.widget.model_graph .model-graph-selection-move-select,
     div.widget.model_graph .model-graph-rules-toggle,
     div.widget.model_graph .model-graph-add-trigger,

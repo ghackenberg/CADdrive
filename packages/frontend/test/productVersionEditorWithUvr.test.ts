@@ -195,6 +195,12 @@ test('ProductVersionEditorWithUvr, ProductVersionEditor, and CSS preserve P3-D w
         'rotation.x = Math.PI',
         'EditorSaveModal',
         'ToolbarDropdown',
+        'toggleUvrFeatureSelection',
+        'findMatchingUvrConfigurationId',
+        'handleToggleFeatureFromParts',
+        'uvrVariantSelectionEnabled: uvrModel.isUvrModel',
+        'onToggleFeatureSelection:',
+        'variantDisplayMode:',
         'editor-stage-pill-clear',
         'editor-stage-pill-target',
         'editor-stage-pill-notice',
@@ -219,7 +225,13 @@ test('ProductVersionEditorWithUvr, ProductVersionEditor, and CSS preserve P3-D w
         'partGroupTargets={slotBundle?.partGroupTargets}',
         'focusedPartModuleId={slotBundle?.focusedPartModuleId}',
         'onRevealInVariants={slotBundle?.onRevealInVariants}',
-        'onInspectUvrFeature={slotBundle?.onInspectUvrFeature}'
+        'onInspectUvrFeature={slotBundle?.onInspectUvrFeature}',
+        'uvrVariantSelectionEnabled={slotBundle?.uvrVariantSelectionEnabled}',
+        'selectedFeatureIds={slotBundle?.selectedFeatureIds}',
+        'activeFeatureIds={slotBundle?.activeFeatureIds}',
+        'onToggleFeatureSelection={slotBundle?.onToggleFeatureSelection}',
+        'variantDisplayMode={slotBundle?.variantDisplayMode}',
+        'onVariantDisplayModeChange={slotBundle?.onVariantDisplayModeChange}'
     ]
     for (const prop of drawerBridgeProps) {
         assert.ok(editorTsx.includes(prop), `ProductVersionEditor.tsx missing ${prop}`)

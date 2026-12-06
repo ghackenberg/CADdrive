@@ -238,7 +238,7 @@ div.widget.model_graph .model-graph-variant-selector {
     border: 1.5px solid var(--border-control-hover);
     border-radius: var(--radius-sm);
     background: var(--surface-card);
-    color: var(--surface-card);
+    color: var(--ink-on-accent);
     cursor: pointer;
     box-sizing: border-box;
     transition: background-color 120ms ease, border-color 120ms ease;
@@ -270,7 +270,7 @@ div.widget.model_graph .model-graph-variant-selector.is-radio.is-checked .model-
 div.widget.model_graph .model-graph-variant-selector.is-checkbox.is-checked {
     background: var(--accent-focus);
     border-color: var(--accent-focus);
-    color: var(--surface-card);
+    color: var(--ink-on-accent);
 }
 
 div.widget.model_graph .model-graph-variant-selector.is-checkbox > svg.editor-icon {
@@ -435,7 +435,7 @@ div.widget.model_graph .model-graph-type-icon.type-choice-optional,
 
 div.widget.model_graph .model-graph-type-icon.type-group,
 .app-modal.model-graph-insert-modal .model-graph-type-icon.type-group {
-    color: var(--accent-primary-hover);
+    color: var(--accent-primary-ink);
 }
 
 div.widget.model_graph .model-graph-type-icon.type-submodel,
@@ -495,7 +495,7 @@ div.widget.model_graph .model-graph-row-add-btn:focus-visible {
 div.widget.model_graph .model-graph-row-add-btn:hover {
     background: var(--surface-card);
     border-color: var(--border-control);
-    color: var(--accent-primary-hover);
+    color: var(--accent-primary-ink);
     opacity: 1;
 }
 

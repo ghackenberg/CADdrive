@@ -147,7 +147,7 @@ div.widget.issue_thread.issue-thread-workspace {
     border-radius: var(--radius-lg);
     border: 1px solid var(--border-default);
     background-color: var(--surface-card);
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+    box-shadow: var(--shadow-sm);
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
@@ -199,11 +199,11 @@ div.widget.issue_thread.issue-thread-workspace {
 
 @keyframes chatRefFlash {
     0% {
-        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.45);
+        box-shadow: 0 0 0 3px var(--accent-focus-ring);
         background-color: var(--accent-info-bg-hover);
     }
     100% {
-        box-shadow: 0 0 0 0 rgba(37, 99, 235, 0);
+        box-shadow: 0 0 0 0 transparent;
     }
 }
 
@@ -240,7 +240,7 @@ div.widget.issue_thread.issue-thread-workspace {
 }
 
 .chat-message-row.is-self .chat-bubble-author {
-    color: var(--accent-primary-hover);
+    color: var(--accent-primary-ink);
 }
 
 .chat-bubble-meta {
@@ -277,7 +277,7 @@ div.widget.issue_thread.issue-thread-workspace {
     height: 1.5rem;
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-pill);
-    background-color: rgba(255, 255, 255, 0.85);
+    background-color: var(--surface-glass-subtle);
     color: var(--ink-secondary);
     font-size: var(--font-size-xs);
     font-weight: 600;
@@ -304,12 +304,12 @@ div.widget.issue_thread.issue-thread-workspace {
     border: none;
     border-left: 3px solid var(--accent-primary);
     border-radius: var(--radius-sm);
-    background-color: rgba(15, 23, 42, 0.05);
+    background-color: var(--surface-tint-hover);
     cursor: pointer;
 }
 
 .chat-reply-quote:hover {
-    background-color: rgba(15, 23, 42, 0.09);
+    background-color: var(--surface-tint-active);
 }
 
 .chat-reply-quote-author {
@@ -318,7 +318,7 @@ div.widget.issue_thread.issue-thread-workspace {
     gap: var(--space-sm);
     font-size: var(--font-size-xs);
     font-weight: 700;
-    color: var(--accent-primary-hover);
+    color: var(--accent-primary-ink);
 }
 
 .chat-reply-quote-excerpt {
@@ -349,7 +349,7 @@ div.widget.issue_thread.issue-thread-workspace {
 }
 
 .chat-block:hover {
-    background-color: rgba(15, 23, 42, 0.03);
+    background-color: var(--surface-tint-hover);
 }
 
 .chat-block-text,
@@ -376,9 +376,10 @@ div.widget.issue_thread.issue-thread-workspace {
 .chat-codeblock {
     margin: 0;
     padding: var(--space-sm) var(--space-lg);
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-sm);
-    background-color: var(--ink-strong);
-    color: var(--ink-inverse);
+    background-color: var(--code-bg);
+    color: var(--code-ink);
     font-size: var(--font-size-xs);
     overflow-x: auto;
 }
@@ -386,7 +387,7 @@ div.widget.issue_thread.issue-thread-workspace {
 .chat-inline-code {
     padding: 0 var(--space-sm);
     border-radius: var(--radius-sm);
-    background-color: rgba(15, 23, 42, 0.07);
+    background-color: var(--code-inline-bg);
     font-size: var(--font-size-xs);
 }
 
@@ -491,7 +492,7 @@ div.widget.issue_thread.issue-thread-workspace {
 
 .chat-action-badge.action-close {
     background-color: var(--accent-primary-tint);
-    color: var(--accent-primary-hover);
+    color: var(--accent-primary-ink);
     border: 1px solid var(--accent-primary-border);
 }
 
@@ -504,6 +505,10 @@ div.widget.issue_thread.issue-thread-workspace {
 .chat-action-badge img {
     width: 0.75rem;
     height: 0.75rem;
+}
+
+:root[data-theme="dark"] .chat-action-badge img {
+    filter: invert(1);
 }
 
 /* Inline edit mode inside bubble */
@@ -546,7 +551,7 @@ div.widget.issue_thread.issue-thread-workspace {
     border: 1px solid var(--border-default);
     border-radius: var(--radius-lg);
     padding: var(--space-sm);
-    box-shadow: 0 -4px 18px rgba(15, 23, 42, 0.08);
+    box-shadow: var(--shadow-md);
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
@@ -626,19 +631,34 @@ div.widget.issue_thread.issue-thread-workspace {
 .composer-btn-primary {
     background-color: var(--accent-focus);
     border-color: var(--accent-focus);
-    color: var(--ink-inverse);
+    color: var(--ink-on-accent);
+}
+
+.composer-btn-primary:hover:not(:disabled) {
+    background-color: var(--accent-focus-hover);
+    border-color: var(--accent-focus-hover);
 }
 
 .composer-btn-close {
     background-color: var(--accent-primary);
     border-color: var(--accent-primary);
-    color: var(--ink-inverse);
+    color: var(--ink-on-accent);
+}
+
+.composer-btn-close:hover:not(:disabled) {
+    background-color: var(--accent-primary-hover);
+    border-color: var(--accent-primary-hover);
 }
 
 .composer-btn-reopen {
     background-color: var(--accent-danger);
     border-color: var(--accent-danger);
-    color: var(--ink-inverse);
+    color: var(--ink-on-accent);
+}
+
+.composer-btn-reopen:hover:not(:disabled) {
+    background-color: var(--accent-danger-hover);
+    border-color: var(--accent-danger-hover);
 }
 
 .composer-btn:disabled,
@@ -659,7 +679,7 @@ div.widget.issue_thread.issue-thread-workspace {
 
 .composer-auth-link {
     font-weight: 700;
-    color: var(--accent-focus);
+    color: var(--accent-info-ink);
 }
 
 .composer-expanded-panel {
@@ -940,7 +960,7 @@ div.widget.issue_thread.issue-thread-workspace {
     border: 1px solid var(--accent-focus);
     border-radius: var(--radius-sm);
     background-color: var(--accent-focus);
-    color: var(--ink-inverse);
+    color: var(--ink-on-accent);
     font-size: var(--font-size-xs);
     font-weight: 600;
     cursor: pointer;
@@ -1055,9 +1075,10 @@ div.widget.issue_thread.issue-thread-workspace {
 .wysiwyg-editor-surface pre {
     margin: 0 0 var(--space-sm) 0;
     padding: var(--space-sm);
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-sm);
-    background-color: var(--ink-strong);
-    color: var(--ink-inverse);
+    background-color: var(--code-bg);
+    color: var(--code-ink);
     font-size: var(--font-size-xs);
     overflow-x: auto;
 }
@@ -1128,12 +1149,13 @@ div.widget.issue_thread.issue-thread-workspace {
     align-items: center;
     gap: var(--space-sm);
     padding: var(--space-sm) var(--space-lg);
+    border: 1px solid var(--hud-border);
     border-radius: var(--radius-pill);
-    background-color: var(--ink-strong);
-    color: var(--ink-inverse);
+    background-color: var(--hud-bg);
+    color: var(--hud-ink);
     font-size: var(--font-size-xs);
     font-weight: 600;
-    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.28);
+    box-shadow: var(--shadow-md);
 }
 
 @media screen and (max-width: 767px) {

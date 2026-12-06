@@ -190,7 +190,7 @@
 .sig-tabs--underline .sig-tab--tone-primary.is-active {
     border-bottom-color: var(--accent-primary);
     background-color: var(--accent-primary-tint);
-    color: var(--accent-primary-hover);
+    color: var(--accent-primary-ink);
 }
 
 .sig-tabs--underline .sig-tab--tone-warning.is-active {
@@ -281,13 +281,13 @@ main.view.border-layout > footer.border-layout-bottom .sig-tabs--segmented .sig-
     border-color: var(--border-control);
     color: var(--accent-info-ink);
     font-weight: 600;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    box-shadow: var(--shadow-sm);
 }
 
 .sig-tabs--segmented .sig-tab.is-done:not(.is-active) {
     background-color: var(--accent-primary-tint);
     border-color: var(--accent-primary);
-    color: var(--accent-primary-hover);
+    color: var(--accent-primary-ink);
 }
 
 .sig-tabs--segmented .sig-tab--tone-focus.is-active {
@@ -299,13 +299,13 @@ main.view.border-layout > footer.border-layout-bottom .sig-tabs--segmented .sig-
 .sig-tabs--segmented .sig-tab--tone-primary.is-active {
     background-color: var(--accent-primary-tint);
     border-color: var(--accent-primary);
-    color: var(--accent-primary-hover);
+    color: var(--accent-primary-ink);
 }
 
 .sig-tabs--segmented .sig-tab--tone-primary.is-active .sig-tab-badge {
     background-color: var(--accent-primary-tint);
     border-color: var(--accent-primary);
-    color: var(--accent-primary-hover);
+    color: var(--accent-primary-ink);
 }
 
 .sig-tabs--segmented .sig-tab--tone-warning.is-active {
@@ -343,13 +343,13 @@ main.view.border-layout > footer.border-layout-bottom .sig-tabs--segmented .sig-
 .sig-tabs--pill .sig-tab.is-done:not(.is-active) {
     background-color: var(--accent-primary-tint);
     border-color: var(--accent-primary);
-    color: var(--accent-primary-hover);
+    color: var(--accent-primary-ink);
 }
 
 .sig-tabs--pill .sig-tab--tone-primary.is-active {
     background-color: var(--accent-primary-tint);
     border-color: var(--accent-primary);
-    color: var(--accent-primary-hover);
+    color: var(--accent-primary-ink);
 }
 
 .sig-tabs--pill .sig-tab--tone-warning.is-active {

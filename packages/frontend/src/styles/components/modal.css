@@ -4,7 +4,7 @@
     position: fixed;
     inset: 0;
     z-index: var(--layer-modal);
-    background-color: rgba(15, 23, 42, 0.48);
+    background-color: var(--backdrop-scrim);
     backdrop-filter: blur(4px);
     display: flex;
     box-sizing: border-box;
@@ -34,7 +34,8 @@
     width: 100%;
     background-color: var(--surface-card);
     color: var(--ink-primary);
-    box-shadow: 0 16px 48px rgba(15, 23, 42, 0.24);
+    border: 1px solid var(--border-subtle);
+    box-shadow: var(--shadow-modal);
     outline: none;
     box-sizing: border-box;
     max-height: 100dvh;
@@ -180,22 +181,22 @@
 .app-confirm-header-icon--danger,
 .app-notice-header-icon--error {
     background-color: var(--accent-danger-bg);
-    color: var(--accent-danger);
+    color: var(--accent-danger-ink);
 }
 
 .app-confirm-header-icon--primary {
     background-color: var(--accent-primary-tint);
-    color: var(--accent-primary);
+    color: var(--accent-primary-ink);
 }
 
 .app-notice-header-icon--info {
     background-color: var(--accent-info-bg);
-    color: var(--accent-focus);
+    color: var(--accent-info-ink);
 }
 
 .app-notice-header-icon--warning {
     background-color: var(--accent-warning-bg);
-    color: var(--accent-warning);
+    color: var(--accent-warning-ink);
 }
 
 .app-modal-close {
@@ -280,7 +281,7 @@
 
 .app-modal .button.fill.green {
     background-color: var(--accent-primary);
-    color: var(--ink-inverse);
+    color: var(--ink-on-accent);
 }
 
 .app-modal .button.fill.green:hover:not(:disabled) {
@@ -289,7 +290,7 @@
 
 .app-modal .button.fill.red {
     background-color: var(--accent-danger);
-    color: var(--ink-inverse);
+    color: var(--ink-on-accent);
 }
 
 .app-modal .button.fill.red:hover:not(:disabled) {
@@ -298,11 +299,11 @@
 
 .app-modal .button.fill.blue {
     background-color: var(--accent-focus);
-    color: var(--ink-inverse);
+    color: var(--ink-on-accent);
 }
 
 .app-modal .button.fill.blue:hover:not(:disabled) {
-    background-color: var(--accent-info-ink);
+    background-color: var(--accent-focus-hover);
 }
 
 .app-modal .button.fill.black {
@@ -316,7 +317,6 @@
 
 .app-modal .button.fill:disabled {
     opacity: 0.55;
-    color: var(--ink-inverse);
     cursor: not-allowed;
 }
 
@@ -337,7 +337,7 @@
 
 .app-modal .button.stroke.red {
     border-color: var(--accent-danger-border);
-    color: var(--accent-danger);
+    color: var(--accent-danger-ink);
 }
 
 .app-modal .button.stroke.red:hover:not(:disabled) {
@@ -508,7 +508,7 @@
 .app-modal-pill--closed {
     border-color: var(--accent-primary);
     background-color: var(--accent-primary-tint);
-    color: var(--accent-primary-hover);
+    color: var(--accent-primary-ink);
 }
 
 .app-modal input[type="number"] {
@@ -751,7 +751,7 @@
 .editor-bump-option.selected {
     background-color: var(--accent-primary-tint);
     border-color: var(--accent-primary);
-    color: var(--accent-primary-hover);
+    color: var(--accent-primary-ink);
 }
 
 /* Shared Form Helpers, User/Member Pickers, Burndown, Version Upload & Table Row Actions */
@@ -928,7 +928,7 @@
 .table-row-action-btn.is-danger:hover {
     background-color: var(--accent-danger-bg);
     border-color: var(--accent-danger-border);
-    color: var(--accent-danger-hover);
+    color: var(--accent-danger-ink);
 }
 
 .table-row-action-btn:focus-visible {
@@ -1037,8 +1037,8 @@
     border-radius: var(--radius-sm);
     font-size: var(--font-size-xs);
     font-weight: 700;
-    color: var(--ink-inverse);
-    text-shadow: 0 1px 1px rgba(15, 23, 42, 0.28);
+    color: var(--ink-on-accent);
+    text-shadow: 0 1px 1px var(--backdrop-scrim);
     white-space: nowrap;
 }
 

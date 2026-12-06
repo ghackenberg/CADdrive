@@ -13,7 +13,7 @@
     padding-right: var(--space-lg);
     padding-bottom: var(--space-sm);
     padding-left: var(--space-lg);
-    background-color: rgba(255, 255, 255, 0.96);
+    background-color: var(--surface-glass);
     border-bottom: 1px solid var(--border-control);
     min-width: 0;
     box-sizing: border-box;
@@ -109,7 +109,7 @@
 .app-toolbar-btn.success {
     border-color: var(--accent-primary-hover);
     background-color: var(--accent-primary);
-    color: var(--ink-inverse);
+    color: var(--ink-on-accent);
 }
 
 .app-toolbar-btn.success:hover:not(:disabled) {
@@ -149,7 +149,7 @@
 .app-toolbar-btn.danger:hover:not(:disabled) {
     background-color: var(--accent-danger-tint-hover);
     border-color: var(--accent-danger);
-    color: var(--accent-danger-hover);
+    color: var(--accent-danger-ink);
 }
 
 .app-toolbar-btn-label {
@@ -170,18 +170,18 @@
 .app-toolbar-btn.selected-compare {
     background-color: var(--accent-focus);
     border-color: var(--accent-info-ink);
-    color: var(--ink-inverse);
+    color: var(--ink-on-accent);
 }
 
 .app-toolbar-btn.selected-compare:hover:not(:disabled) {
-    background-color: var(--accent-info-ink);
-    border-color: var(--accent-info-ink-strong);
+    background-color: var(--accent-focus-hover);
+    border-color: var(--accent-focus-hover);
 }
 
 .app-toolbar-btn.selected {
     background-color: var(--accent-indigo);
     border-color: var(--accent-indigo-hover);
-    color: var(--ink-inverse);
+    color: var(--ink-on-accent);
 }
 
 .app-toolbar-btn.selected:hover:not(:disabled) {
@@ -198,11 +198,14 @@
     padding: 0;
 }
 
-.app-toolbar-btn.primary > svg.editor-icon,
+.app-toolbar-btn.primary > svg.editor-icon {
+    color: var(--ink-inverse);
+}
+
 .app-toolbar-btn.success > svg.editor-icon,
 .app-toolbar-btn.selected-compare > svg.editor-icon,
 .app-toolbar-btn.selected > svg.editor-icon {
-    color: var(--ink-inverse);
+    color: var(--ink-on-accent);
 }
 
 .app-toolbar-caret {
@@ -242,6 +245,10 @@
     box-sizing: border-box;
 }
 
+:root[data-theme="dark"] .app-toolbar-select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23cbd5e1' d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");
+}
+
 .app-toolbar-select:hover:not(:disabled) {
     background-color: var(--surface-hover);
     border-color: var(--border-control-hover);
@@ -270,7 +277,7 @@
     background-color: var(--surface-card);
     border: 1px solid var(--border-default);
     border-radius: var(--radius-md);
-    box-shadow: 0 8px 24px rgba(31, 35, 40, 0.14);
+    box-shadow: var(--shadow-md);
     padding: var(--space-sm);
     z-index: var(--layer-dropdown);
     display: flex;
@@ -323,7 +330,7 @@
 }
 
 .app-toolbar-menu-item.is-danger {
-    color: var(--accent-danger);
+    color: var(--accent-danger-ink);
 }
 
 .app-toolbar-menu-item > svg.editor-icon,

@@ -31,7 +31,7 @@
 .uvr-ft-root-dropzone.is-active {
     background: var(--accent-primary-tint);
     border-color: var(--accent-primary);
-    color: var(--accent-primary-hover);
+    color: var(--accent-primary-ink);
 }
 
 .uvr-ft-nodes {
@@ -173,7 +173,7 @@
 .uvr-ft-card.is-drop-target-part {
     border-color: var(--accent-primary);
     background: var(--accent-primary-tint);
-    box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.22);
+    box-shadow: 0 0 0 2px var(--accent-primary-border);
 }
 
 .uvr-ft-card-main {
@@ -232,7 +232,7 @@
     border: 1.5px solid var(--border-control-hover);
     border-radius: var(--radius-sm);
     background: var(--surface-card);
-    color: var(--surface-card);
+    color: var(--ink-on-accent);
     cursor: pointer;
     box-sizing: border-box;
     transition: background-color 120ms ease, border-color 120ms ease;
@@ -260,7 +260,7 @@
 .uvr-ft-selector.is-checkbox.is-checked {
     background: var(--accent-focus);
     border-color: var(--accent-focus);
-    color: var(--surface-card);
+    color: var(--ink-on-accent);
 }
 
 .uvr-ft-selector.is-checkbox svg.editor-icon {
@@ -369,7 +369,7 @@ button.uvr-ft-logic-pill:hover {
 .uvr-ft-pin-btn.active {
     background: var(--accent-primary-tint);
     border-color: var(--accent-primary);
-    color: var(--accent-primary-hover);
+    color: var(--accent-primary-ink);
 }
 
 /* Part Module Chips & Direct Brick Count */
@@ -397,7 +397,7 @@ button.uvr-ft-logic-pill:hover {
 .uvr-ft-part-chip.is-pinned {
     border-color: var(--accent-primary);
     background: var(--accent-primary-tint);
-    color: var(--accent-primary-hover);
+    color: var(--accent-primary-ink);
 }
 
 .uvr-ft-part-chip-main {
@@ -591,8 +591,9 @@ button.uvr-ft-logic-pill:hover {
 }
 
 .uvr-ft-action-btn.is-danger:hover {
+    background: var(--accent-danger-tint-hover);
     border-color: var(--accent-danger);
-    color: var(--accent-danger-hover);
+    color: var(--accent-danger-ink);
 }
 
 .uvr-ft-action-btn svg.editor-icon {

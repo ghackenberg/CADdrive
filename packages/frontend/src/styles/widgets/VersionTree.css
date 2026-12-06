@@ -26,7 +26,8 @@ div.widget.version_tree > div.between > svg > g > .foreground {
     vector-effect: non-scaling-stroke;
 }
 div.widget.version_tree > div.between > svg > g > .background {
-    stroke: rgba(255, 255, 255, 0.5);
+    stroke: var(--surface-card);
+    stroke-opacity: 0.5;
     stroke-width: 6px;
     stroke-linecap: round;
     fill: none;
@@ -38,8 +39,8 @@ div.widget.version_tree > div.version {
     grid-template-columns: min-content minmax(0, 1fr) min-content;
     grid-template-rows: auto;
     align-items: stretch;
-    background-color: rgb(245, 245, 245);
-    border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+    background-color: var(--surface-muted);
+    border-bottom: 1px solid var(--border-subtle);
     cursor: pointer;
     transition: background-color 140ms ease;
     overflow: hidden;
@@ -50,7 +51,7 @@ div.widget.version_tree > div.version:focus-visible {
 }
 div.widget.version_tree > div.version.selected,
 div.widget.version_tree > div.version:hover {
-    background-color: rgb(232, 238, 248);
+    background-color: var(--surface-hover);
 }
 div.widget.version_tree > div.version.compare-a {
     background-color: var(--accent-info-bg);
@@ -102,14 +103,24 @@ div.widget.version_tree > div.version > div.tree > div > svg > line.vertical {
     stroke-linecap: round;
 }
 div.widget.version_tree > div.version > div.tree > div > svg > line.horizontal.background {
-    stroke: rgba(245, 245, 245, 0.5);
+    stroke: var(--surface-muted);
+    stroke-opacity: 0.5;
     stroke-width: 6px;
     stroke-linecap: round;
     stroke-dasharray: 6;
 }
 div.widget.version_tree > div.version.selected > div.tree > div > svg > line.horizontal.background,
 div.widget.version_tree > div.version:hover > div.tree > div > svg > line.horizontal.background {
-    stroke: rgba(232, 238, 248, 0.5);
+    stroke: var(--surface-hover);
+    stroke-opacity: 0.5;
+}
+div.widget.version_tree > div.version.compare-a > div.tree > div > svg > line.horizontal.background {
+    stroke: var(--accent-info-bg);
+    stroke-opacity: 0.5;
+}
+div.widget.version_tree > div.version.compare-b > div.tree > div > svg > line.horizontal.background {
+    stroke: var(--accent-primary-soft);
+    stroke-opacity: 0.5;
 }
 div.widget.version_tree > div.version > div.tree > div > svg > line.horizontal.foreground {
     stroke-width: 3px;
@@ -117,12 +128,22 @@ div.widget.version_tree > div.version > div.tree > div > svg > line.horizontal.f
     stroke-dasharray: 6;
 }
 div.widget.version_tree > div.version > div.tree > div > svg > circle.background {
-    stroke: rgba(245, 245, 245, 0.5);
+    stroke: var(--surface-muted);
+    stroke-opacity: 0.5;
     stroke-width: 4px;
 }
 div.widget.version_tree > div.version.selected > div.tree > div > svg > circle.background,
 div.widget.version_tree > div.version:hover > div.tree > div > svg > circle.background {
-    stroke: rgba(232, 238, 248, 0.5);
+    stroke: var(--surface-hover);
+    stroke-opacity: 0.5;
+}
+div.widget.version_tree > div.version.compare-a > div.tree > div > svg > circle.background {
+    stroke: var(--accent-info-bg);
+    stroke-opacity: 0.5;
+}
+div.widget.version_tree > div.version.compare-b > div.tree > div > svg > circle.background {
+    stroke: var(--accent-primary-soft);
+    stroke-opacity: 0.5;
 }
 
 div.widget.version_tree > div.version > div.text {
@@ -165,8 +186,8 @@ div.widget.version_tree > div.version > div.text > div.version-card-header > spa
     border-radius: var(--radius-sm);
     font-size: var(--font-size-xs);
     font-weight: 700;
-    color: var(--ink-inverse);
-    text-shadow: 0 1px 1px rgba(15, 23, 42, 0.28);
+    color: var(--ink-on-accent);
+    text-shadow: 0 1px 1px var(--backdrop-scrim);
 }
 
 div.widget.version_tree > div.version > div.text > div.version-card-header > span.version-number > span.badge.version-pick-badge {
@@ -181,7 +202,7 @@ div.widget.version_tree > div.version > div.text > div.version-card-header > spa
     border-radius: var(--radius-pill);
     font-size: var(--font-size-xs);
     font-weight: 800;
-    color: var(--ink-inverse);
+    color: var(--ink-on-accent);
     box-sizing: border-box;
 }
 
@@ -218,7 +239,7 @@ div.widget.version_tree > div.version > div.model {
     min-height: 7.5rem;
     max-width: 7.5rem;
     max-height: 7.5rem;
-    background-color: rgb(224, 228, 234);
+    background-color: var(--stage-bg);
     overflow: hidden;
     box-sizing: border-box;
 }

@@ -36,6 +36,11 @@ main.view.product-issue td.assignees .table-assignees-list .user-avatar {
     background-color: var(--accent-danger-bg);
 }
 
+.planning-group-action-btn.is-danger:hover {
+    background-color: var(--accent-danger-tint-hover);
+    border-color: var(--accent-danger);
+}
+
 .planning-group-action-btn:focus-visible {
     outline: 2px solid var(--accent-focus);
     outline-offset: 2px;

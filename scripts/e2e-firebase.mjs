@@ -84,7 +84,19 @@ async function verifyFunctionsHealth(projectId, isEmulator) {
     }
 }
 
-async function cleanupStagingArtifacts(projectId, productIds) {
+async function cleanupStagingArtifacts(projectId, productIds, isEmulator = false) {
+    if (isEmulator) {
+        if (!process.env.FIRESTORE_EMULATOR_HOST) {
+            process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:8080'
+        }
+        if (!process.env.FIREBASE_AUTH_EMULATOR_HOST) {
+            process.env.FIREBASE_AUTH_EMULATOR_HOST = '127.0.0.1:9099'
+        }
+        if (!process.env.FIREBASE_STORAGE_EMULATOR_HOST) {
+            process.env.FIREBASE_STORAGE_EMULATOR_HOST = '127.0.0.1:9199'
+        }
+    }
+
     const { getApps, initializeApp } = await import('firebase-admin/app')
     const { getAuth } = await import('firebase-admin/auth')
     const { getFirestore } = await import('firebase-admin/firestore')
@@ -98,23 +110,25 @@ async function cleanupStagingArtifacts(projectId, productIds) {
     const db = getFirestore(app)
     const bucket = getStorage(app).bucket()
 
-    try {
-        const userRecord = await auth.getUserByEmail('demo@caddrive.com').catch(() => null)
-        if (userRecord) {
-            await auth.deleteUser(userRecord.uid).catch(() => {})
-            await db.collection('users').doc(userRecord.uid).delete().catch(() => {})
-            await db.collection('users_public').doc(userRecord.uid).delete().catch(() => {})
-            await bucket.deleteFiles({ prefix: `uploads/users/${userRecord.uid}/` }).catch(() => {})
+    if (!isEmulator) {
+        try {
+            const userRecord = await auth.getUserByEmail('demo@caddrive.com').catch(() => null)
+            if (userRecord) {
+                await auth.deleteUser(userRecord.uid).catch(() => {})
+                await db.collection('users').doc(userRecord.uid).delete().catch(() => {})
+                await db.collection('users_public').doc(userRecord.uid).delete().catch(() => {})
+                await bucket.deleteFiles({ prefix: `uploads/users/${userRecord.uid}/` }).catch(() => {})
+            }
+        } catch {
+            // ignore missing demo auth user
         }
-    } catch {
-        // ignore missing demo auth user
-    }
 
-    const demoUsersSnap = await db.collection('users').where('email', '==', 'demo@caddrive.com').get().catch(() => null)
-    if (demoUsersSnap) {
-        for (const d of demoUsersSnap.docs) {
-            await d.ref.delete().catch(() => {})
-            await db.collection('users_public').doc(d.id).delete().catch(() => {})
+        const demoUsersSnap = await db.collection('users').where('email', '==', 'demo@caddrive.com').get().catch(() => null)
+        if (demoUsersSnap) {
+            for (const d of demoUsersSnap.docs) {
+                await d.ref.delete().catch(() => {})
+                await db.collection('users_public').doc(d.id).delete().catch(() => {})
+            }
         }
     }
 
@@ -569,7 +583,7 @@ async function main() {
     } finally {
         await browser.close()
         if (opts.cleanup && !opts.readOnly) {
-            await cleanupStagingArtifacts(expectedProjectId, createdProductIds)
+            await cleanupStagingArtifacts(expectedProjectId, createdProductIds, isEmulator)
             checks.stagingCleanedUp = true
         }
     }

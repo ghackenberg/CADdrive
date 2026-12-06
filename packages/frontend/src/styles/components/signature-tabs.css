@@ -206,6 +206,23 @@
     border-radius: var(--radius-sm);
 }
 
+.app-toolbar .sig-tabs--segmented,
+main.view.border-layout > footer.border-layout-bottom .sig-tabs--segmented {
+    height: 2.25rem;
+    min-height: 2.25rem;
+    padding: 0;
+    align-items: stretch;
+    box-sizing: border-box;
+}
+
+.app-toolbar .sig-tabs--segmented .sig-tab,
+main.view.border-layout > footer.border-layout-bottom .sig-tabs--segmented .sig-tab {
+    min-height: 0;
+    height: 100%;
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
 .sig-tabs--segmented .sig-tab {
     min-height: 2rem;
     border-radius: var(--radius-sm);
@@ -397,6 +414,20 @@
 
     .sig-tabs--bottom-bar {
         display: flex;
+    }
+
+    .app-toolbar .sig-tabs--segmented,
+    main.view.border-layout > footer.border-layout-bottom .sig-tabs--segmented {
+        height: 44px;
+        min-height: 44px;
+    }
+
+    .app-toolbar .sig-tabs--segmented .sig-tab,
+    main.view.border-layout > footer.border-layout-bottom .sig-tabs--segmented .sig-tab {
+        min-height: 0;
+        height: 100%;
+        padding-top: 0;
+        padding-bottom: 0;
     }
 }
 

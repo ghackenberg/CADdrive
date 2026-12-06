@@ -304,6 +304,9 @@ test('ProductVersionCompareContent: helpers & SSR markup for desktop, compact, a
     assert.ok(desktopHtml.includes('type="range"'))
     assert.ok(desktopHtml.includes('aria-expanded="true" title="Toggle Models sidebar"'))
     assert.ok(desktopHtml.includes('aria-expanded="true" title="Toggle Details sidebar"'))
+    const compareBottomHtml = desktopHtml.slice(bottomBarStart)
+    assert.ok(compareBottomHtml.includes('<div class="app-toolbar is-embedded">'))
+    assert.equal((compareBottomHtml.match(/role="toolbar"/g) || []).length, 1)
 
     const modelAGroup = new Group()
     modelAGroup.name = 'Assembly'
@@ -514,6 +517,8 @@ test('ProductVersionMergeContent: SSR markup for guard, desktop result/split, co
     assert.ok(bottomHtml.includes('aria-expanded="true" title="Toggle Steps sidebar"') || bottomHtml.includes('aria-expanded="true"'))
     assert.ok(bottomHtml.includes('title="Toggle Details sidebar"'))
     assert.match(bottomHtml, /<button[^>]*class="button fill green editor-icon-btn"[^>]*disabled=""/)
+    assert.ok(bottomHtml.includes('<div class="app-toolbar is-embedded">'))
+    assert.equal((bottomHtml.match(/role="toolbar"/g) || []).length, 1)
     assert.equal(desktopHtml.includes('Swap'), false)
     assert.equal(desktopHtml.includes('merge-toolbar'), false)
 
@@ -870,12 +875,12 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     assert.ok(compareContentTsx.includes("className='compare-slot-btn compare-swap-btn'"))
     assert.ok(compareContentTsx.includes('onClick={handleSwap}'))
 
-    // CSS contracts: far-right Close button, compact overlays, >=44px touch targets, wrapping toolbars
+    // CSS contracts: far-right Close button, compact overlays, >=44px touch targets, non-wrapping toolbars
     assert.ok(/\.border-layout-close-btn\s*\{[^}]*margin-left:\s*auto;/s.test(borderCss))
-    assert.ok(/\.border-layout-top-content\s*\{[^}]*flex-wrap:\s*wrap;/s.test(borderCss))
-    assert.ok(/\.border-layout-bottom\s*\{[^}]*flex-wrap:\s*wrap;/s.test(borderCss))
+    assert.ok(/\.border-layout-top-content\s*\{[^}]*flex-wrap:\s*nowrap;/s.test(borderCss))
+    assert.ok(/\.border-layout-bottom\s*\{[^}]*flex-wrap:\s*nowrap;/s.test(borderCss))
     assert.ok(/\.border-layout-sidebar\.collapsed\s*\{[^}]*width:\s*0;[^}]*visibility:\s*hidden;/s.test(borderCss))
-    assert.ok(/\.border-layout-close-btn,\s*\n\s*main\.view\.border-layout \.border-layout-toggle-btn\s*\{[^}]*min-width:\s*44px;\s*\n\s*min-height:\s*44px;/s.test(borderCss))
+    assert.ok(/\.border-layout-close-btn,\s*\n\s*main\.view\.border-layout \.border-layout-toggle-btn\s*\{[^}]*min-width:\s*44px;\s*\n\s*height:\s*44px;\s*\n\s*min-height:\s*44px;/s.test(borderCss))
     assert.ok(borderCss.includes('main.view.border-layout > .border-layout-middle > div'))
     assert.ok(compareCss.includes('.version-split-divider'))
     assert.ok(compareCss.includes('.compare-sidebar-actions'))
@@ -1030,6 +1035,6 @@ test('ContextualSelectionBar & ColorSwatchPopover: use shared Toolbar primitives
 
     assert.ok(/\.app-toolbar-btn\s*\{[^}]*white-space:\s*nowrap;[^}]*flex:\s*0 0 auto;/s.test(toolbarCss))
     assert.ok(/\.app-toolbar-btn-label\s*\{[^}]*white-space:\s*nowrap;/s.test(toolbarCss))
-    assert.ok(/main\.view\.product-version-editor\s+\.editor-contextual-bar\s*\{[^}]*flex-wrap:\s*wrap;[^}]*justify-content:\s*center;[^}]*width:\s*max-content;[^}]*max-width:\s*calc\(100% - var\(--space-lg\)\);/s.test(editorCss))
+    assert.ok(/main\.view\.product-version-editor\s+\.editor-contextual-bar\s*\{[^}]*flex-wrap:\s*nowrap;[^}]*justify-content:\s*center;[^}]*width:\s*max-content;[^}]*max-width:\s*calc\(100% - var\(--space-lg\)\);/s.test(editorCss))
     assert.ok(/main\.view\.product-version-editor\s+\.editor-contextual-bar\s+\.app-toolbar-group\s*\{[^}]*justify-content:\s*center;[^}]*max-width:\s*100%;/s.test(editorCss))
 })

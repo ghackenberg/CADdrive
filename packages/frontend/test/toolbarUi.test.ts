@@ -4,22 +4,30 @@ import * as path from 'node:path'
 import test from 'node:test'
 
 import * as React from 'react'
+import * as ReactDOM from 'react-dom'
 import * as ReactDOMServer from 'react-dom/server'
 import { StaticRouter } from 'react-router-dom'
 
 import { IssueRead, UserRead, VersionRead } from 'productboard-common'
 
+import { ToggleSwitch } from '../src/scripts/components/controls/ToggleSwitch'
 import { EditIcon, IssueIcon, MilestoneIcon, PlusIcon } from '../src/scripts/components/icons/EditorIcons'
+import { SignatureTabs } from '../src/scripts/components/tabs/SignatureTabs'
 import {
+    computePortalMenuPosition,
+    computeToolbarOverflowIndices,
+    extractOverflowMenuEntries,
     Toolbar,
     ToolbarButton,
     ToolbarDropdown,
     ToolbarDropdownItem,
     ToolbarGroup,
+    ToolbarLink,
     ToolbarSelect,
     ToolbarSeparator,
     ToolbarSpacer
 } from '../src/scripts/components/toolbar/Toolbar'
+import { ToolbarRegisteredControlEntry } from '../src/scripts/components/toolbar/ToolbarOverflowContext'
 import { ProductView } from '../src/scripts/components/views/Product'
 import { buildIssueStageContextActions, IssueDetailToolbar } from '../src/scripts/components/views/ProductIssueCommentContent'
 import { ProductVersionPane } from '../src/scripts/components/views/ProductVersionContent'
@@ -707,4 +715,1043 @@ test('IssueDetailToolbar and buildIssueStageContextActions expose Close/Re-open,
     })
     assert.deepEqual(anonContextActions.map(item => item.key), ['edit-issue', 'issue-actions-sep', 'all-issues'])
     assert.ok(anonContextActions[0].kind !== 'separator' && anonContextActions[0].to === '/auth/email')
+})
+
+test('computeToolbarOverflowIndices: handles empty, fit-all, spacer collapse, priority order & separator deduplication', () => {
+    assert.deepEqual(computeToolbarOverflowIndices(400, []), {
+        hiddenIndices: [],
+        showMoreTrigger: false,
+        collapsedSpacerIndices: []
+    })
+
+    // Fit-all keeps everything visible without collapsing spacers
+    assert.deepEqual(
+        computeToolbarOverflowIndices(
+            300,
+            [
+                { index: 0, kind: 'item', width: 80, priority: 0 },
+                { index: 1, kind: 'spacer', width: 0, priority: 0 },
+                { index: 2, kind: 'item', width: 100, priority: 0 }
+            ],
+            8
+        ),
+        {
+            hiddenIndices: [],
+            showMoreTrigger: false,
+            collapsedSpacerIndices: []
+        }
+    )
+
+    // Spacer-only collapse: 100 + 100 + 2*8 = 216 > 210, but without spacer 100 + 100 + 8 = 208 <= 210
+    assert.deepEqual(
+        computeToolbarOverflowIndices(
+            210,
+            [
+                { index: 0, kind: 'item', width: 100, priority: 0 },
+                { index: 1, kind: 'spacer', width: 0, priority: 0 },
+                { index: 2, kind: 'item', width: 100, priority: 0 }
+            ],
+            8
+        ),
+        {
+            hiddenIndices: [],
+            showMoreTrigger: false,
+            collapsedSpacerIndices: [1]
+        }
+    )
+
+    // Priority (-1 before 0 before +1) and right-to-left tie-breaking
+    // Items: idx 0 (60, p:+1), idx 1 (60, p:0), idx 2 (60, p:0), idx 3 (50, p:-1)
+    // With width 185, gap 8, more 44:
+    // - hide idx 3 (p:-1): 60+60+60 + 44 + 3*8 = 248 > 185
+    // - hide idx 2 (p:0, rightmost): 60+60 + 44 + 2*8 = 180 <= 185
+    assert.deepEqual(
+        computeToolbarOverflowIndices(
+            185,
+            [
+                { index: 0, kind: 'item', width: 60, priority: 1 },
+                { index: 1, kind: 'item', width: 60, priority: 0 },
+                { index: 2, kind: 'item', width: 60, priority: 0 },
+                { index: 3, kind: 'item', width: 50, priority: -1 }
+            ],
+            8,
+            44
+        ),
+        {
+            hiddenIndices: [2, 3],
+            showMoreTrigger: true,
+            collapsedSpacerIndices: []
+        }
+    )
+
+    // Width 120 hides idx 1 as well, keeping priority +1 item 0 visible
+    assert.deepEqual(
+        computeToolbarOverflowIndices(
+            120,
+            [
+                { index: 0, kind: 'item', width: 60, priority: 1 },
+                { index: 1, kind: 'item', width: 60, priority: 0 },
+                { index: 2, kind: 'item', width: 60, priority: 0 },
+                { index: 3, kind: 'item', width: 50, priority: -1 }
+            ],
+            8,
+            44
+        ),
+        {
+            hiddenIndices: [1, 2, 3],
+            showMoreTrigger: true,
+            collapsedSpacerIndices: []
+        }
+    )
+
+    // Separator deduplication: leading, double, and trailing separators are hidden alongside overflowed items
+    assert.deepEqual(
+        computeToolbarOverflowIndices(
+            130,
+            [
+                { index: 0, kind: 'separator', width: 1 },
+                { index: 1, kind: 'item', width: 80, priority: -1 },
+                { index: 2, kind: 'separator', width: 1 },
+                { index: 3, kind: 'separator', width: 1 },
+                { index: 4, kind: 'item', width: 80, priority: 1 },
+                { index: 5, kind: 'separator', width: 1 }
+            ],
+            0,
+            44
+        ),
+        {
+            hiddenIndices: [0, 1, 2, 3, 5],
+            showMoreTrigger: true,
+            collapsedSpacerIndices: []
+        }
+    )
+
+    // Keeps one separator between two remaining visible items while dropping duplicate separator
+    assert.deepEqual(
+        computeToolbarOverflowIndices(
+            160,
+            [
+                { index: 0, kind: 'item', width: 50, priority: 1 },
+                { index: 1, kind: 'separator', width: 1 },
+                { index: 2, kind: 'separator', width: 1 },
+                { index: 3, kind: 'item', width: 50, priority: 1 },
+                { index: 4, kind: 'item', width: 80, priority: 0 }
+            ],
+            0,
+            44
+        ),
+        {
+            hiddenIndices: [2, 4],
+            showMoreTrigger: true,
+            collapsedSpacerIndices: []
+        }
+    )
+})
+
+test('computePortalMenuPosition: places below, flips above near bottom edge, and clamps to viewport', () => {
+    // Plenty of space below -> opens below at trigger.bottom + gap
+    assert.deepEqual(
+        computePortalMenuPosition({
+            triggerRect: { top: 40, left: 100, right: 180, bottom: 76, width: 80, height: 36 },
+            menuWidth: 200,
+            menuScrollHeight: 160,
+            viewportWidth: 1024,
+            viewportHeight: 768,
+            align: 'left'
+        }),
+        {
+            top: 80,
+            left: 100,
+            maxHeight: 400,
+            placement: 'bottom'
+        }
+    )
+
+    // Near bottom edge -> auto-flips above trigger
+    assert.deepEqual(
+        computePortalMenuPosition({
+            triggerRect: { top: 680, left: 100, right: 180, bottom: 716, width: 80, height: 36 },
+            menuWidth: 200,
+            menuScrollHeight: 200,
+            viewportWidth: 1024,
+            viewportHeight: 768,
+            align: 'left'
+        }),
+        {
+            top: 476,
+            left: 100,
+            maxHeight: 400,
+            placement: 'top'
+        }
+    )
+
+    // Near right edge -> clamps left within viewportWidth - edgeMargin - menuWidth
+    const rightClamped = computePortalMenuPosition({
+        triggerRect: { top: 20, left: 900, right: 980, bottom: 56, width: 80, height: 36 },
+        menuWidth: 220,
+        menuScrollHeight: 500,
+        viewportWidth: 1024,
+        viewportHeight: 300,
+        align: 'left'
+    })
+    assert.deepEqual(rightClamped, {
+        top: 60,
+        left: 796,
+        maxHeight: 232,
+        placement: 'bottom'
+    })
+
+    // Near left edge with align='right' -> clamps left to edgeMargin (8)
+    const leftClamped = computePortalMenuPosition({
+        triggerRect: { top: 40, left: 10, right: 90, bottom: 76, width: 80, height: 36 },
+        menuWidth: 220,
+        menuScrollHeight: 120,
+        viewportWidth: 1024,
+        viewportHeight: 768,
+        align: 'right'
+    })
+    assert.deepEqual(leftClamped, {
+        top: 80,
+        left: 8,
+        maxHeight: 400,
+        placement: 'bottom'
+    })
+})
+
+test('extractOverflowMenuEntries: maps toolbar primitives, SignatureTabs, ToggleSwitch, stepper, range, pills & deduplicates separators', () => {
+    const events: string[] = []
+    let tabValue = 'roadmap'
+    let dualChecked = false
+    let singleChecked = true
+    let selectValue = 'open'
+    let splitPercent = 50
+
+    const fakeTabWrapperEl = { id: 'tab-wrapper' } as unknown as HTMLElement
+    const fakeTabInnerEl = { id: 'tab-inner' } as unknown as HTMLElement
+    const fakePlanningDomEl = {
+        className: 'planning-stage-tabs',
+        classList: { contains: () => false },
+        contains: (target: unknown) => target === fakeTabInnerEl
+    } as unknown as HTMLElement
+    const registeredControls: ToolbarRegisteredControlEntry[] = [
+        {
+            kind: 'tabs',
+            element: fakeTabInnerEl,
+            ariaLabel: 'Registered stage view',
+            items: [
+                { id: 'burndown', label: 'Burndown' },
+                { id: 'roadmap', label: 'Roadmap' }
+            ],
+            activeId: 'burndown',
+            onChange: id => events.push(`reg-tab:${id}`)
+        }
+    ]
+    void fakeTabWrapperEl
+
+    const entries = extractOverflowMenuEntries({
+        elements: [
+            React.createElement(ToolbarSeparator, { key: 'leading-sep' }),
+            React.createElement(ToolbarButton, {
+                key: 'btn',
+                label: 'Reset',
+                onClick: () => events.push('btn-click')
+            }),
+            React.createElement(ToolbarLink, {
+                key: 'lnk',
+                label: 'Docs',
+                to: '/docs',
+                active: true,
+                variant: 'danger'
+            }),
+            React.createElement(ToolbarDropdown, {
+                key: 'dd',
+                label: 'More',
+                ariaLabel: 'Export actions',
+                items: [
+                    { key: 'csv', label: 'Export CSV', onSelect: () => events.push('dd-csv') },
+                    { kind: 'separator', key: 'dd-sep' },
+                    { key: 'png', label: 'Export PNG', onSelect: () => events.push('dd-png') }
+                ]
+            }),
+            React.createElement(
+                ToolbarSelect,
+                {
+                    key: 'sel',
+                    value: selectValue,
+                    ariaLabel: 'Issue filter',
+                    onChange: event => {
+                        selectValue = event.target.value
+                        events.push(`select:${selectValue}`)
+                    }
+                },
+                React.createElement('option', { value: 'open' }, 'Open'),
+                React.createElement('option', { value: 'closed' }, 'Closed')
+            ),
+            React.createElement(SignatureTabs, {
+                key: 'direct-tabs',
+                idPrefix: 'direct-stage',
+                mode: 'tabs',
+                variant: 'segmented',
+                ariaLabel: 'Direct stage tabs',
+                items: [
+                    { id: 'roadmap', label: 'Roadmap', badge: 3 },
+                    { id: 'matrix', label: 'Matrix' },
+                    { id: 'locked', label: 'Locked', disabled: true }
+                ],
+                activeId: tabValue,
+                onChange: id => {
+                    tabValue = id
+                    events.push(`direct-tab:${id}`)
+                }
+            }),
+            React.createElement(
+                'div',
+                { key: 'wrapped-planning', className: 'planning-stage-tabs' },
+                React.createElement(SignatureTabs, {
+                    idPrefix: 'wrapped-stage',
+                    mode: 'tabs',
+                    variant: 'segmented',
+                    ariaLabel: 'Planning view',
+                    items: [
+                        { id: 'burndown', label: 'Burndown' },
+                        { id: 'roadmap', label: 'Roadmap' }
+                    ],
+                    activeId: 'roadmap',
+                    onChange: id => events.push(`wrapped-tab:${id}`)
+                })
+            ),
+            React.createElement(
+                'div',
+                { key: 'wrapped-members', className: 'members-metric-tabs' },
+                React.createElement(SignatureTabs, {
+                    idPrefix: 'wrapped-members-tabs',
+                    mode: 'tabs',
+                    variant: 'segmented',
+                    ariaLabel: 'Member metric',
+                    items: [
+                        { id: 'assigned', label: 'Assigned' },
+                        { id: 'authored', label: 'Authored' }
+                    ],
+                    activeId: 'assigned',
+                    onChange: id => events.push(`members-tab:${id}`)
+                })
+            ),
+            React.createElement(ToggleSwitch, {
+                key: 'dual-toggle',
+                checked: dualChecked,
+                offLabel: 'Public',
+                onLabel: 'Private',
+                ariaLabel: 'Visibility mode',
+                onChange: next => {
+                    dualChecked = next
+                    events.push(`dual:${next}`)
+                }
+            }),
+            React.createElement(ToggleSwitch, {
+                key: 'single-toggle',
+                checked: singleChecked,
+                label: 'Show guides',
+                onChange: next => {
+                    singleChecked = next
+                    events.push(`single:${next}`)
+                }
+            }),
+            React.createElement(
+                'button',
+                {
+                    key: 'raw-btn',
+                    type: 'button',
+                    className: 'border-layout-toggle-btn active',
+                    onClick: () => events.push('raw-btn')
+                },
+                'Isolate'
+            ),
+            React.createElement(
+                'div',
+                { key: 'stepper', className: 'merge-bottom-stepper' },
+                React.createElement(
+                    'button',
+                    { type: 'button', title: 'Previous choice', onClick: () => events.push('prev-choice') },
+                    '<'
+                ),
+                React.createElement('span', { className: 'merge-bottom-stepper-label' }, '2 open'),
+                React.createElement(
+                    'button',
+                    { type: 'button', title: 'Next choice', onClick: () => events.push('next-choice') },
+                    '>'
+                )
+            ),
+            React.createElement('input', {
+                key: 'range',
+                type: 'range',
+                min: 5,
+                max: 95,
+                value: splitPercent,
+                'aria-label': 'Split ratio',
+                onChange: event => {
+                    splitPercent = Number(event.currentTarget.value)
+                    events.push(`range:${splitPercent}`)
+                }
+            }),
+            React.createElement('span', { key: 'autosave', className: 'editor-autosave-pill' }, 'Saved'),
+            React.createElement('span', { key: 'badge-pill', className: 'badge blue' }, 'A: v1.0.0'),
+            React.createElement(ToolbarSpacer, { key: 'spacer' }),
+            React.createElement(ToolbarSeparator, { key: 'dup-sep-1' }),
+            React.createElement(ToolbarSeparator, { key: 'dup-sep-2' }),
+            undefined,
+            React.createElement(ToolbarSeparator, { key: 'trailing-sep' })
+        ],
+        domElements: [
+            undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+            undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+            fakePlanningDomEl,
+            undefined
+        ],
+        registeredControls
+    })
+
+    // No leading or trailing separator, and no consecutive separators
+    assert.notEqual(entries[0]?.kind, 'separator')
+    assert.notEqual(entries[entries.length - 1]?.kind, 'separator')
+    for (let i = 1; i < entries.length; i++) {
+        assert.equal(
+            entries[i - 1].kind === 'separator' && entries[i].kind === 'separator',
+            false,
+            'Consecutive separators must be deduplicated'
+        )
+    }
+
+    const resetBtn = entries.find(e => e.kind === 'action' && e.label === 'Reset')
+    const docsLink = entries.find(e => e.kind === 'action' && e.label === 'Docs')
+    assert.ok(resetBtn && resetBtn.kind === 'action')
+    assert.ok(docsLink && docsLink.kind === 'action' && docsLink.to === '/docs' && docsLink.active && docsLink.tone === 'danger')
+    resetBtn.onSelect?.()
+
+    const ddHeading = entries.find(e => e.kind === 'heading' && e.label === 'Export actions')
+    const csvEntry = entries.find(e => e.kind === 'action' && e.label === 'Export CSV')
+    assert.ok(ddHeading)
+    assert.ok(csvEntry && csvEntry.kind === 'action')
+    csvEntry.onSelect?.()
+
+    const selectHeading = entries.find(e => e.kind === 'heading' && e.label === 'Issue filter')
+    const closedOpt = entries.find(e => e.kind === 'radio' && e.label === 'Closed')
+    assert.ok(selectHeading)
+    assert.ok(closedOpt && closedOpt.kind === 'radio' && !closedOpt.checked)
+    closedOpt.onSelect?.()
+
+    const directTabHeading = entries.find(e => e.kind === 'heading' && e.label === 'Direct stage tabs')
+    const matrixRadio = entries.find(e => e.kind === 'radio' && e.label === 'Matrix')
+    const lockedRadio = entries.find(e => e.kind === 'radio' && e.label === 'Locked')
+    assert.ok(directTabHeading)
+    assert.ok(matrixRadio && matrixRadio.kind === 'radio' && !matrixRadio.checked)
+    assert.ok(lockedRadio && lockedRadio.kind === 'radio' && lockedRadio.disabled)
+    matrixRadio.onSelect?.()
+    lockedRadio.onSelect?.()
+
+    const planningHeading = entries.find(e => e.kind === 'heading' && e.label === 'Planning view')
+    const membersHeading = entries.find(e => e.kind === 'heading' && e.label === 'Member metric')
+    const regHeading = entries.find(e => e.kind === 'heading' && e.label === 'Registered stage view')
+    assert.ok(planningHeading)
+    assert.ok(membersHeading)
+    assert.ok(regHeading)
+
+    const privateRadio = entries.find(e => e.kind === 'radio' && e.label === 'Private')
+    const guidesCheckbox = entries.find(e => e.kind === 'checkbox' && e.label === 'Show guides')
+    assert.ok(privateRadio && privateRadio.kind === 'radio' && !privateRadio.checked)
+    assert.ok(guidesCheckbox && guidesCheckbox.kind === 'checkbox' && guidesCheckbox.checked)
+    privateRadio.onSelect?.()
+    guidesCheckbox.onSelect?.()
+
+    const rawIsolate = entries.find(e => e.kind === 'action' && e.label === 'Isolate')
+    assert.ok(rawIsolate && rawIsolate.kind === 'action' && rawIsolate.active)
+    rawIsolate.onSelect?.()
+
+    const stepperPrev = entries.find(e => e.kind === 'action' && e.title === 'Previous choice')
+    const stepperInfo = entries.find(e => e.kind === 'info' && e.label === '2 open')
+    const stepperNext = entries.find(e => e.kind === 'action' && e.title === 'Next choice')
+    assert.ok(stepperPrev && stepperPrev.kind === 'action')
+    assert.ok(stepperInfo)
+    assert.ok(stepperNext && stepperNext.kind === 'action')
+    stepperPrev.onSelect?.()
+    stepperNext.onSelect?.()
+
+    const rangeEntry = entries.find(e => e.kind === 'control' && e.ariaLabel === 'Split ratio')
+    assert.ok(rangeEntry && rangeEntry.kind === 'control' && rangeEntry.min === 5 && rangeEntry.max === 95)
+    rangeEntry.onValueChange?.(75)
+
+    const autosaveInfo = entries.find(e => e.kind === 'info' && e.label === 'Saved')
+    const badgeInfo = entries.find(e => e.kind === 'info' && e.label === 'A: v1.0.0')
+    assert.ok(autosaveInfo)
+    assert.ok(badgeInfo)
+
+    assert.deepEqual(events, [
+        'btn-click',
+        'dd-csv',
+        'select:closed',
+        'direct-tab:matrix',
+        'dual:true',
+        'single:false',
+        'raw-btn',
+        'prev-choice',
+        'next-choice',
+        'range:75'
+    ])
+})
+
+interface MockEvent {
+    type: string
+    target?: unknown
+    currentTarget?: unknown
+    bubbles?: boolean
+    cancelable?: boolean
+    key?: string
+    preventDefault?: () => void
+    stopPropagation?: () => void
+}
+
+interface MockListener {
+    (event: MockEvent): void
+}
+
+interface MockElementStyle {
+    top?: string | number
+    left?: string | number
+    maxHeight?: string | number
+    display?: string
+    [key: string]: string | number | undefined
+}
+
+interface MockGlobalEnv {
+    document?: unknown
+    window?: unknown
+    Node?: unknown
+    navigator?: unknown
+}
+
+class MockDomNode {
+    nodeType: number
+    ownerDocument: MockDocument
+    parentNode: MockDomNode | null = null
+    childNodes: MockDomNode[] = []
+    nodeValue: string | null = null
+    listeners = new Map<string, Set<MockListener>>()
+
+    constructor(nodeType: number, ownerDocument: MockDocument) {
+        this.nodeType = nodeType
+        this.ownerDocument = ownerDocument
+    }
+
+    get parentElement(): MockDomElement | null {
+        return this.parentNode && this.parentNode.nodeType === 1
+            ? (this.parentNode as MockDomElement)
+            : null
+    }
+
+    get firstChild(): MockDomNode | null {
+        return this.childNodes[0] ?? null
+    }
+
+    get lastChild(): MockDomNode | null {
+        return this.childNodes[this.childNodes.length - 1] ?? null
+    }
+
+    get nextSibling(): MockDomNode | null {
+        if (!this.parentNode) {
+            return null
+        }
+        const idx = this.parentNode.childNodes.indexOf(this)
+        return idx >= 0 && idx + 1 < this.parentNode.childNodes.length
+            ? this.parentNode.childNodes[idx + 1]
+            : null
+    }
+
+    get previousSibling(): MockDomNode | null {
+        if (!this.parentNode) {
+            return null
+        }
+        const idx = this.parentNode.childNodes.indexOf(this)
+        return idx > 0 ? this.parentNode.childNodes[idx - 1] : null
+    }
+
+    get textContent(): string {
+        if (this.nodeType === 3) {
+            return this.nodeValue ?? ''
+        }
+        return this.childNodes.map(c => c.textContent).join('')
+    }
+
+    set textContent(value: string) {
+        if (this.nodeType === 3) {
+            this.nodeValue = value
+            return
+        }
+        this.childNodes = []
+        if (value) {
+            this.appendChild(this.ownerDocument.createTextNode(value))
+        }
+    }
+
+    appendChild<T extends MockDomNode>(node: T): T {
+        if (node.parentNode) {
+            node.parentNode.removeChild(node)
+        }
+        node.parentNode = this
+        this.childNodes.push(node)
+        return node
+    }
+
+    insertBefore<T extends MockDomNode>(node: T, referenceNode: MockDomNode | null): T {
+        if (!referenceNode) {
+            return this.appendChild(node)
+        }
+        if (node.parentNode) {
+            node.parentNode.removeChild(node)
+        }
+        const idx = this.childNodes.indexOf(referenceNode)
+        node.parentNode = this
+        if (idx >= 0) {
+            this.childNodes.splice(idx, 0, node)
+        } else {
+            this.childNodes.push(node)
+        }
+        return node
+    }
+
+    removeChild<T extends MockDomNode>(node: T): T {
+        const idx = this.childNodes.indexOf(node)
+        if (idx >= 0) {
+            this.childNodes.splice(idx, 1)
+            node.parentNode = null
+        }
+        return node
+    }
+
+    contains(other: MockDomNode | null): boolean {
+        let cur: MockDomNode | null = other
+        while (cur) {
+            if (cur === this) {
+                return true
+            }
+            cur = cur.parentNode
+        }
+        return false
+    }
+
+    addEventListener(type: string, listener: MockListener): void {
+        let set = this.listeners.get(type)
+        if (!set) {
+            set = new Set()
+            this.listeners.set(type, set)
+        }
+        set.add(listener)
+    }
+
+    removeEventListener(type: string, listener: MockListener): void {
+        this.listeners.get(type)?.delete(listener)
+    }
+
+    dispatchEvent(event: MockEvent): boolean {
+        if (!('target' in event)) {
+            event.target = this
+        }
+        const bubbles = event.bubbles !== false
+        let cur: MockDomNode | null = this
+        while (cur) {
+            event.currentTarget = cur
+            const listeners = cur.listeners.get(event.type)
+            if (listeners) {
+                for (const fn of Array.from(listeners)) {
+                    fn(event)
+                }
+            }
+            if (!bubbles) {
+                break
+            }
+            cur = cur.parentNode
+        }
+        if (bubbles) {
+            event.currentTarget = this.ownerDocument
+            const docListeners = this.ownerDocument.listeners.get(event.type)
+            if (docListeners) {
+                for (const fn of Array.from(docListeners)) {
+                    fn(event)
+                }
+            }
+        }
+        return true
+    }
+}
+
+class MockDomElement extends MockDomNode {
+    tagName: string
+    nodeName: string
+    namespaceURI = 'http://www.w3.org/1999/xhtml'
+    attributes = new Map<string, string>()
+    style: MockElementStyle = {}
+    clientWidth = 1024
+    offsetWidth = 200
+    scrollHeight = 160
+    private _disabled = false
+
+    constructor(tagName: string, ownerDocument: MockDocument, namespaceURI = 'http://www.w3.org/1999/xhtml') {
+        super(1, ownerDocument)
+        this.namespaceURI = namespaceURI
+        this.tagName = namespaceURI === 'http://www.w3.org/1999/xhtml' ? tagName.toUpperCase() : tagName
+        this.nodeName = this.tagName
+    }
+
+    get children(): MockDomElement[] {
+        return this.childNodes.filter((n): n is MockDomElement => n.nodeType === 1)
+    }
+
+    get className(): string {
+        return this.attributes.get('class') || ''
+    }
+
+    set className(value: string) {
+        if (value) {
+            this.attributes.set('class', value)
+        } else {
+            this.attributes.delete('class')
+        }
+    }
+
+    get disabled(): boolean {
+        return this._disabled
+    }
+
+    set disabled(value: boolean) {
+        this._disabled = Boolean(value)
+        if (this._disabled) {
+            this.attributes.set('disabled', '')
+        } else {
+            this.attributes.delete('disabled')
+        }
+    }
+
+    get classList() {
+        return {
+            contains: (cls: string) => this.className.split(/\s+/).filter(Boolean).includes(cls),
+            add: (...classes: string[]) => {
+                const next = new Set(this.className.split(/\s+/).filter(Boolean))
+                classes.forEach(c => next.add(c))
+                this.className = Array.from(next).join(' ')
+            },
+            remove: (...classes: string[]) => {
+                const drop = new Set(classes)
+                this.className = this.className.split(/\s+/).filter(c => c && !drop.has(c)).join(' ')
+            },
+            toggle: (cls: string, force?: boolean) => {
+                const has = this.classList.contains(cls)
+                const shouldAdd = force !== undefined ? force : !has
+                if (shouldAdd) {
+                    this.classList.add(cls)
+                } else {
+                    this.classList.remove(cls)
+                }
+                return shouldAdd
+            }
+        }
+    }
+
+    setAttribute(name: string, value: string): void {
+        if (name === 'disabled') {
+            this._disabled = true
+        }
+        this.attributes.set(name, String(value))
+    }
+
+    setAttributeNS(_namespace: string | null, name: string, value: string): void {
+        this.setAttribute(name, value)
+    }
+
+    getAttribute(name: string): string | null {
+        return this.attributes.has(name) ? this.attributes.get(name)! : null
+    }
+
+    hasAttribute(name: string): boolean {
+        return this.attributes.has(name)
+    }
+
+    removeAttribute(name: string): void {
+        if (name === 'disabled') {
+            this._disabled = false
+        }
+        this.attributes.delete(name)
+    }
+
+    removeAttributeNS(_namespace: string | null, name: string): void {
+        this.removeAttribute(name)
+    }
+
+    matches(selector: string): boolean {
+        const parts = selector.split(',').map(s => s.trim()).filter(Boolean)
+        return parts.some(part => {
+            if (part.startsWith('.')) {
+                return part.slice(1).split('.').every(cls => this.classList.contains(cls))
+            }
+            const roleMatch = /^\[role="([^"]+)"\]$/.exec(part)
+            if (roleMatch) {
+                return this.getAttribute('role') === roleMatch[1]
+            }
+            return this.tagName.toLowerCase() === part.toLowerCase()
+        })
+    }
+
+    closest(selector: string): MockDomElement | null {
+        let cur: MockDomElement | null = this
+        while (cur) {
+            if (cur.matches(selector)) {
+                return cur
+            }
+            cur = cur.parentElement
+        }
+        return null
+    }
+
+    querySelector(selector: string): MockDomElement | null {
+        return this.querySelectorAll(selector)[0] ?? null
+    }
+
+    querySelectorAll(selector: string): MockDomElement[] {
+        const out: MockDomElement[] = []
+        const walk = (el: MockDomElement) => {
+            for (const child of el.children) {
+                if (child.matches(selector)) {
+                    out.push(child)
+                }
+                walk(child)
+            }
+        }
+        walk(this)
+        return out
+    }
+
+    getBoundingClientRect() {
+        return { top: 40, left: 100, right: 180, bottom: 76, width: 80, height: 36 }
+    }
+
+    focus(): void {
+        this.ownerDocument.activeElement = this
+    }
+
+    blur(): void {
+        if (this.ownerDocument.activeElement === this) {
+            this.ownerDocument.activeElement = this.ownerDocument.body
+        }
+    }
+
+    click(): void {
+        this.dispatchEvent({
+            type: 'click',
+            bubbles: true,
+            cancelable: true,
+            preventDefault: () => {},
+            stopPropagation: () => {}
+        })
+    }
+}
+
+class MockDocument {
+    nodeType = 9
+    documentElement: MockDomElement
+    body: MockDomElement
+    activeElement: MockDomElement | null = null
+    listeners = new Map<string, Set<MockListener>>()
+
+    constructor() {
+        this.documentElement = new MockDomElement('html', this)
+        this.body = new MockDomElement('body', this)
+        this.documentElement.appendChild(this.body)
+        this.activeElement = this.body
+    }
+
+    createElement(tag: string): MockDomElement {
+        return new MockDomElement(tag, this)
+    }
+
+    createElementNS(namespaceURI: string, tag: string): MockDomElement {
+        return new MockDomElement(tag, this, namespaceURI)
+    }
+
+    createTextNode(text: string): MockDomNode {
+        const node = new MockDomNode(3, this)
+        node.nodeValue = text
+        return node
+    }
+
+    addEventListener(type: string, listener: MockListener): void {
+        let set = this.listeners.get(type)
+        if (!set) {
+            set = new Set()
+            this.listeners.set(type, set)
+        }
+        set.add(listener)
+    }
+
+    removeEventListener(type: string, listener: MockListener): void {
+        this.listeners.get(type)?.delete(listener)
+    }
+
+    dispatchEvent(event: MockEvent): boolean {
+        const listeners = this.listeners.get(event.type)
+        if (listeners) {
+            for (const fn of Array.from(listeners)) {
+                fn(event)
+            }
+        }
+        return true
+    }
+}
+
+async function withMockDom(run: (doc: MockDocument, root: MockDomElement) => Promise<void> | void): Promise<void> {
+    const g = globalThis as unknown as MockGlobalEnv
+    const prevDocument = g.document
+    const prevWindow = g.window
+    const prevNode = g.Node
+
+    const doc = new MockDocument()
+    const root = doc.createElement('div')
+    doc.body.appendChild(root)
+
+    g.document = doc
+    g.Node = MockDomNode
+    g.window = {
+        document: doc,
+        innerWidth: 1024,
+        innerHeight: 768,
+        HTMLIFrameElement: class MockHTMLIFrameElement {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        requestAnimationFrame: () => 1,
+        cancelAnimationFrame: () => {},
+        getComputedStyle: () => ({
+            display: 'flex',
+            paddingLeft: '0px',
+            paddingRight: '0px',
+            columnGap: '8px',
+            gap: '8px',
+            gridTemplateColumns: ''
+        })
+    }
+
+    try {
+        await run(doc, root)
+    } finally {
+        ReactDOM.unmountComponentAtNode(root as unknown as Element)
+        if (prevDocument === undefined) {
+            delete g.document
+        } else {
+            g.document = prevDocument
+        }
+        if (prevWindow === undefined) {
+            delete g.window
+        } else {
+            g.window = prevWindow
+        }
+        if (prevNode === undefined) {
+            delete g.Node
+        } else {
+            g.Node = prevNode
+        }
+    }
+}
+
+test('ToolbarDropdown portal, keyboard navigation, outside click & toolbar.css contracts', async () => {
+    const selected: string[] = []
+    await withMockDom(async (doc, root) => {
+        ReactDOM.render(
+            React.createElement(
+                StaticRouter,
+                { location: '/products/prod-1' },
+                React.createElement(ToolbarDropdown, {
+                    label: 'Actions',
+                    align: 'left',
+                    items: [
+                        { key: 'first', label: 'First action', onSelect: () => selected.push('first') },
+                        { key: 'disabled', label: 'Disabled action', disabled: true },
+                        { key: 'last', label: 'Last action', onSelect: () => selected.push('last') }
+                    ]
+                })
+            ),
+            root as unknown as Element
+        )
+        await new Promise(resolve => setTimeout(resolve, 25))
+
+        const trigger = root.querySelector('.app-toolbar-dropdown-trigger')
+        assert.ok(trigger)
+        assert.equal(doc.body.querySelector('.app-toolbar-menu.is-portal'), null)
+
+        // Click trigger -> opens portal menu directly inside document.body
+        trigger.click()
+        await new Promise(resolve => setTimeout(resolve, 25))
+
+        const portalMenu = doc.body.querySelector('.app-toolbar-menu.is-portal')
+        assert.ok(portalMenu, 'Expected dropdown menu rendered via React portal in document.body')
+        assert.equal(portalMenu.parentElement, doc.body)
+        assert.equal(root.querySelector('.app-toolbar-menu'), null)
+        assert.equal(typeof portalMenu.style.top, 'string')
+        assert.equal(typeof portalMenu.style.left, 'string')
+        assert.equal(typeof portalMenu.style.maxHeight, 'string')
+
+        const enabledItems = portalMenu.querySelectorAll('[role="menuitem"]').filter(el => !el.hasAttribute('disabled'))
+        assert.equal(enabledItems.length, 2)
+
+        // ArrowDown -> moves to first enabled item; ArrowDown -> skips disabled item to last; ArrowUp -> back to first
+        doc.dispatchEvent({ type: 'keydown', key: 'ArrowDown', preventDefault: () => {} })
+        assert.equal(doc.activeElement, enabledItems[0])
+        doc.dispatchEvent({ type: 'keydown', key: 'ArrowDown', preventDefault: () => {} })
+        assert.equal(doc.activeElement, enabledItems[1])
+        doc.dispatchEvent({ type: 'keydown', key: 'ArrowUp', preventDefault: () => {} })
+        assert.equal(doc.activeElement, enabledItems[0])
+        doc.dispatchEvent({ type: 'keydown', key: 'End', preventDefault: () => {} })
+        assert.equal(doc.activeElement, enabledItems[1])
+        doc.dispatchEvent({ type: 'keydown', key: 'Home', preventDefault: () => {} })
+        assert.equal(doc.activeElement, enabledItems[0])
+
+        // Escape closes menu and restores focus to trigger
+        doc.dispatchEvent({ type: 'keydown', key: 'Escape', preventDefault: () => {} })
+        await new Promise(resolve => setTimeout(resolve, 25))
+        assert.equal(doc.body.querySelector('.app-toolbar-menu.is-portal'), null)
+        assert.equal(doc.activeElement, trigger)
+
+        // Re-open and test outside pointerdown closes menu (while inside pointerdown keeps it open)
+        trigger.click()
+        await new Promise(resolve => setTimeout(resolve, 25))
+        const reopenedMenu = doc.body.querySelector('.app-toolbar-menu.is-portal')
+        assert.ok(reopenedMenu)
+
+        doc.dispatchEvent({ type: 'pointerdown', target: reopenedMenu })
+        await new Promise(resolve => setTimeout(resolve, 15))
+        assert.ok(doc.body.querySelector('.app-toolbar-menu.is-portal'))
+
+        const outsideEl = doc.createElement('div')
+        doc.body.appendChild(outsideEl)
+        doc.dispatchEvent({ type: 'pointerdown', target: outsideEl })
+        await new Promise(resolve => setTimeout(resolve, 25))
+        assert.equal(doc.body.querySelector('.app-toolbar-menu.is-portal'), null)
+
+        // Re-open and verify Tab closes menu
+        trigger.click()
+        await new Promise(resolve => setTimeout(resolve, 25))
+        assert.ok(doc.body.querySelector('.app-toolbar-menu.is-portal'))
+        doc.dispatchEvent({ type: 'keydown', key: 'Tab', preventDefault: () => {} })
+        await new Promise(resolve => setTimeout(resolve, 25))
+        assert.equal(doc.body.querySelector('.app-toolbar-menu.is-portal'), null)
+    })
+
+    const toolbarCss = resolveFrontendSrcFile('styles', 'components', 'toolbar.css')
+    assert.ok(/\.app-toolbar\s*\{[^}]*flex-wrap:\s*nowrap;/s.test(toolbarCss))
+    assert.ok(/\.app-toolbar\.is-embedded\s*\{[^}]*height:\s*2\.25rem;\s*\n\s*min-height:\s*2\.25rem;/s.test(toolbarCss))
+    assert.ok(/\.app-toolbar-btn\s*\{[^}]*height:\s*2\.25rem;\s*\n\s*min-height:\s*2\.25rem;/s.test(toolbarCss))
+    assert.ok(/\.app-toolbar-select\s*\{[^}]*height:\s*2\.25rem;\s*\n\s*min-height:\s*2\.25rem;/s.test(toolbarCss))
+    assert.ok(/max-width:\s*1023px[^@]*\.app-toolbar\.is-embedded\s*\{[^}]*height:\s*44px;\s*\n\s*min-height:\s*44px;/s.test(toolbarCss))
+    assert.ok(/max-width:\s*1023px[^@]*\.app-toolbar-btn,\s*\n\s*\.app-toolbar-select\s*\{[^}]*height:\s*44px;/s.test(toolbarCss))
+    assert.ok(toolbarCss.includes('.app-toolbar-more-dropdown.has-spacer'))
+    assert.ok(/\.app-toolbar-menu\.is-portal\s*\{[^}]*position:\s*fixed;/s.test(toolbarCss))
+    assert.ok(/\.is-toolbar-overflow-hidden\s*\{[^}]*display:\s*none\s*!important;/s.test(toolbarCss))
+
+    const toolbarTsx = resolveFrontendSrcFile('scripts', 'components', 'toolbar', 'Toolbar.tsx')
+    assert.ok(toolbarTsx.includes('app-toolbar-more-trigger'))
+    assert.ok(toolbarTsx.includes('ReactDOM.createPortal'))
 })

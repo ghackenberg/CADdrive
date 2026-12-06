@@ -17,6 +17,7 @@ import { PartIcon, RotateIcon, TreeIcon } from '../icons/EditorIcons'
 import { BorderLayout } from '../layout/BorderLayout'
 import { SignatureSidebar, SignatureSidebarEmpty, SignatureSidebarSearch } from '../layout/SignatureSidebar'
 import { getSignatureTabId, SignatureTabItem, SignatureTabs } from '../tabs/SignatureTabs'
+import { Toolbar, ToolbarGroup, ToolbarSpacer } from '../toolbar/Toolbar'
 import { ModelTreeDiff } from '../widgets/ModelTreeDiff'
 
 export function clampSplitRatio(value: number): number {
@@ -436,8 +437,8 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     )
 
     const bottomBar = (
-        <>
-            <div className='border-layout-bottom-group'>
+        <Toolbar embedded={true} label='Compare bottom toolbar'>
+            <ToolbarGroup className='border-layout-bottom-group' label='Models sidebar toggle'>
                 <button
                     type='button'
                     className={`border-layout-toggle-btn${leftOpen ? ' active' : ''}`}
@@ -448,9 +449,11 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                     <TreeIcon/>
                     <span>Models</span>
                 </button>
-            </div>
+            </ToolbarGroup>
 
-            <div className='border-layout-bottom-group compare-split-controls'>
+            <ToolbarSpacer/>
+
+            <ToolbarGroup className='border-layout-bottom-group compare-split-controls' label='Comparison split controls'>
                 <span className='badge blue'>A: {formatVersionTag(versionA)}</span>
                 <input
                     type='range'
@@ -477,9 +480,11 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                 >
                     50%
                 </button>
-            </div>
+            </ToolbarGroup>
 
-            <div className='border-layout-bottom-group'>
+            <ToolbarSpacer/>
+
+            <ToolbarGroup className='border-layout-bottom-group' label='Details sidebar toggle'>
                 <button
                     type='button'
                     className={`border-layout-toggle-btn${rightOpen ? ' active' : ''}`}
@@ -490,8 +495,8 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                     <PartIcon/>
                     <span>Details</span>
                 </button>
-            </div>
-        </>
+            </ToolbarGroup>
+        </Toolbar>
     )
 
     return (

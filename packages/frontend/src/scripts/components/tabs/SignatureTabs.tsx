@@ -1,6 +1,8 @@
 import * as React from 'react'
 import { NavLink, NavLinkProps } from 'react-router-dom'
 
+import { ToolbarOverflowContext, ToolbarOverflowTabItem } from '../toolbar/ToolbarOverflowContext'
+
 export type SignatureTabsVariant = 'underline' | 'segmented' | 'pill' | 'bottom-bar' | 'rail'
 export type SignatureTabsMode = 'tabs' | 'nav' | 'filter'
 export type SignatureTabsTone = 'focus' | 'primary' | 'warning' | 'danger' | 'accent-header'
@@ -82,6 +84,7 @@ export interface UseRovingTabIndexResult {
 }
 
 let nextStableIdCounter = 0
+let nextControlRegistrationCounter = 0
 
 function sanitizeIdSegment(segment: string): string {
     return segment.replace(/[^a-zA-Z0-9_-]/g, '-')
@@ -242,6 +245,49 @@ export const SignatureTabList: React.FC<SignatureTabsProps> = ({
     const resolvedIdPrefix = useStableIdPrefix(idPrefix)
     const resolvedOrientation = orientation ?? (variant === 'rail' ? 'vertical' : 'horizontal')
     const resolvedOverflow = overflow ?? (variant === 'segmented' && items.length <= 3 ? 'stretch' : 'scroll')
+    const overflowCtx = React.useContext(ToolbarOverflowContext)
+    const rootRef = React.useRef<HTMLElement | null>(null)
+    const setRootRef = React.useCallback((element: HTMLElement | null) => {
+        rootRef.current = element
+    }, [])
+    const controlIdRef = React.useRef<string>('')
+    if (!controlIdRef.current) {
+        nextControlRegistrationCounter += 1
+        controlIdRef.current = `sig-tabs-ctrl-${nextControlRegistrationCounter}`
+    }
+
+    React.useEffect(() => {
+        const element = rootRef.current
+        if (!overflowCtx || !element) {
+            return undefined
+        }
+        const controlId = controlIdRef.current
+        overflowCtx.registerControl(controlId, {
+            kind: 'tabs',
+            element,
+            ariaLabel,
+            activeId,
+            items: items.map(item => ({
+                id: item.id,
+                label: item.label,
+                ariaLabel: item.ariaLabel,
+                title: item.title,
+                icon: item.icon,
+                badge: item.badge,
+                disabled: item.disabled,
+                active: item.active
+            })),
+            onChange: onChange
+                ? (id: string, tabItem: ToolbarOverflowTabItem) => {
+                    const matched = items.find(entry => entry.id === id) || (tabItem as SignatureTabItem)
+                    onChange(id, matched)
+                }
+                : undefined
+        })
+        return () => {
+            overflowCtx.unregisterControl(controlId)
+        }
+    }, [overflowCtx, ariaLabel, items, activeId, onChange])
 
     const handleRovingSelect = React.useCallback(
         (selectedId: string) => {
@@ -423,13 +469,13 @@ export const SignatureTabList: React.FC<SignatureTabsProps> = ({
     if (mode === 'nav') {
         if (containerAs === 'div') {
             return (
-                <div className={containerClasses} aria-label={ariaLabel}>
+                <div ref={setRootRef} className={containerClasses} aria-label={ariaLabel}>
                     {renderItems()}
                 </div>
             )
         }
         return (
-            <nav className={containerClasses} aria-label={ariaLabel}>
+            <nav ref={setRootRef} className={containerClasses} aria-label={ariaLabel}>
                 {renderItems()}
             </nav>
         )
@@ -437,7 +483,7 @@ export const SignatureTabList: React.FC<SignatureTabsProps> = ({
 
     if (mode === 'filter') {
         return (
-            <div className={containerClasses} role='group' aria-label={ariaLabel}>
+            <div ref={setRootRef} className={containerClasses} role='group' aria-label={ariaLabel}>
                 {renderItems()}
             </div>
         )
@@ -445,6 +491,7 @@ export const SignatureTabList: React.FC<SignatureTabsProps> = ({
 
     return (
         <div
+            ref={setRootRef}
             className={containerClasses}
             role='tablist'
             aria-label={ariaLabel}
@@ -455,9 +502,13 @@ export const SignatureTabList: React.FC<SignatureTabsProps> = ({
     )
 }
 
+SignatureTabList.displayName = 'SignatureTabList'
+
 export const SignatureTabs: React.FC<SignatureTabsProps> = props => (
     <SignatureTabList {...props}/>
 )
+
+SignatureTabs.displayName = 'SignatureTabs'
 
 export const SignatureTabPanel: React.FC<SignatureTabPanelProps> = ({
     tabId,

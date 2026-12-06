@@ -726,4 +726,6 @@ test('STEER amend 1+2 wiring: overview views show charts while issue detail side
     assert.ok(overviewCss.includes('background-color: rgb(215, 215, 215);'))
     assert.ok(overviewCss.includes('div.widget.overview_stage > .app-toolbar'))
     assert.ok(overviewCss.includes('flex-wrap: nowrap;'))
+    assert.ok(/div\.widget\.overview_stage\s*>\s*\.app-toolbar\s*\{[^}]*flex-wrap:\s*nowrap;/s.test(overviewCss))
+    assert.equal(/overview_stage\s*>\s*\.app-toolbar\s*\{[^}]*flex-wrap:\s*wrap;/s.test(overviewCss), false)
 })

@@ -827,12 +827,6 @@ div.members-selected-pill {
     }
 }
 
-@media screen and (max-width: 480px) {
-    div.widget.overview_stage > .app-toolbar {
-        flex-wrap: wrap;
-    }
-}
-
 @media screen and (max-width: 1023px), screen and (max-height: 500px) and (orientation: landscape) {
     button.roadmap-selection-btn {
         min-height: 44px;

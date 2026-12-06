@@ -424,6 +424,15 @@ export const MenuIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
     </>
 )
 
+export const MoreHorizontalIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <circle cx='5' cy='12' r='1.6' fill='currentColor' stroke='none'/>
+        <circle cx='12' cy='12' r='1.6' fill='currentColor' stroke='none'/>
+        <circle cx='19' cy='12' r='1.6' fill='currentColor' stroke='none'/>
+    </>
+)
+
 export const IssueIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
     props,
     <>

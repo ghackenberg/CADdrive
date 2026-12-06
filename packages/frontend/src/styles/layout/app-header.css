@@ -700,7 +700,7 @@ nav.product-nav-tabs {
     header.app-header.has-center-slot .app-header-row {
         grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
         grid-template-areas: none;
-        min-height: 2.75rem;
+        min-height: calc(44px + var(--space-lg));
         padding-top: var(--space-sm);
         padding-bottom: var(--space-sm);
     }

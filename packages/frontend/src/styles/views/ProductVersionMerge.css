@@ -132,7 +132,10 @@ main.view.product-version-merge .editor-icon-btn {
     justify-content: center;
     gap: var(--space-sm);
     min-width: 2.25rem;
+    height: 2.25rem;
     min-height: 2.25rem;
+    padding-top: 0;
+    padding-bottom: 0;
     cursor: pointer;
     flex: 0 0 auto;
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
@@ -887,8 +890,11 @@ main.view.product-version-merge .merge-view-mode-tabs {
 
 main.view.product-version-merge .merge-bottom-stepper {
     display: inline-flex;
+    flex-wrap: nowrap;
     align-items: center;
     gap: var(--space-sm);
+    height: 2.25rem;
+    min-height: 2.25rem;
 }
 
 main.view.product-version-merge .merge-bottom-stepper-label {
@@ -909,6 +915,13 @@ main.view.product-version-merge .merge-bottom-stepper-label {
     main.view.product-version-merge .merge-alert-close,
     main.view.product-version-merge .compare-toolbar-btn {
         min-width: 44px;
+        min-height: 44px;
+    }
+
+    main.view.product-version-merge .editor-icon-btn,
+    main.view.product-version-merge .merge-bottom-stepper,
+    main.view.product-version-merge .compare-toolbar-btn:not(.sig-tab) {
+        height: 44px;
         min-height: 44px;
     }
 }

@@ -46,6 +46,7 @@ import { BorderLayout } from '../layout/BorderLayout'
 import { SignatureSidebar, SignatureSidebarEmpty, SignatureSidebarSearch } from '../layout/SignatureSidebar'
 import { MergeChoiceCard, MergeFinalCheck, MergeStepCard, MergeThumb } from '../merge/MergeCards'
 import { SignatureTabItem, SignatureTabPanel, SignatureTabs } from '../tabs/SignatureTabs'
+import { Toolbar, ToolbarGroup, ToolbarSpacer } from '../toolbar/Toolbar'
 import { ModelTreeDiff } from '../widgets/ModelTreeDiff'
 
 export type MergeViewMode = 'result' | 'split'
@@ -1013,8 +1014,8 @@ export const ProductVersionMergeContent: React.FC<ProductVersionMergeContentProp
     )
 
     const bottomBar = (
-        <>
-            <div className='border-layout-bottom-group'>
+        <Toolbar embedded={true} label='Combine bottom toolbar'>
+            <ToolbarGroup className='border-layout-bottom-group' label='Steps sidebar toggle'>
                 <button
                     type='button'
                     className={`border-layout-toggle-btn${leftOpen ? ' active' : ''}`}
@@ -1025,9 +1026,11 @@ export const ProductVersionMergeContent: React.FC<ProductVersionMergeContentProp
                     <HistoryIcon/>
                     <span>Steps</span>
                 </button>
-            </div>
+            </ToolbarGroup>
 
-            <div className='border-layout-bottom-group compare-split-controls merge-center-controls'>
+            <ToolbarSpacer/>
+
+            <ToolbarGroup className='border-layout-bottom-group compare-split-controls merge-center-controls' label='Combine viewport and save controls'>
                 <SignatureTabs
                     idPrefix='merge-view-mode'
                     mode='tabs'
@@ -1138,9 +1141,11 @@ export const ProductVersionMergeContent: React.FC<ProductVersionMergeContentProp
                         <span className='merge-badge-count'>{session?.activeBranchCount}</span>
                     )}
                 </button>
-            </div>
+            </ToolbarGroup>
 
-            <div className='border-layout-bottom-group'>
+            <ToolbarSpacer/>
+
+            <ToolbarGroup className='border-layout-bottom-group' label='Details sidebar toggle'>
                 <button
                     type='button'
                     className={`border-layout-toggle-btn${rightOpen ? ' active' : ''}`}
@@ -1151,8 +1156,8 @@ export const ProductVersionMergeContent: React.FC<ProductVersionMergeContentProp
                     <PartIcon/>
                     <span>Details</span>
                 </button>
-            </div>
-        </>
+            </ToolbarGroup>
+        </Toolbar>
     )
 
     return (

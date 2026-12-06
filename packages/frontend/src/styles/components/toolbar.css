@@ -5,9 +5,10 @@
     z-index: 4;
     flex: 0 0 auto;
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
     gap: var(--space-sm);
+    min-height: calc(2.25rem + var(--space-lg) + 1px);
     padding-top: var(--space-sm);
     padding-right: var(--space-lg);
     padding-bottom: var(--space-sm);
@@ -27,6 +28,8 @@
 .app-toolbar.is-embedded {
     flex: 1 1 auto;
     width: 100%;
+    height: 2.25rem;
+    min-height: 2.25rem;
     padding: 0;
     background-color: transparent;
     border-bottom: 0;
@@ -34,9 +37,11 @@
 
 .app-toolbar-group {
     display: inline-flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
     gap: var(--space-sm);
+    height: 2.25rem;
+    min-height: 2.25rem;
     min-width: 0;
 }
 
@@ -59,10 +64,11 @@
     justify-content: center;
     gap: var(--space-sm);
     min-width: 2.25rem;
+    height: 2.25rem;
     min-height: 2.25rem;
-    padding-top: calc(var(--space-sm) - 1px);
+    padding-top: 0;
     padding-right: var(--space-sm);
-    padding-bottom: calc(var(--space-sm) - 1px);
+    padding-bottom: 0;
     padding-left: var(--space-sm);
     border: 1px solid var(--border-control);
     border-radius: var(--radius-sm);
@@ -209,10 +215,11 @@
     flex: 0 1 14rem;
     min-width: 7rem;
     max-width: 100%;
+    height: 2.25rem;
     min-height: 2.25rem;
-    padding-top: calc(var(--space-sm) - 1px);
+    padding-top: 0;
     padding-right: var(--space-lg);
-    padding-bottom: calc(var(--space-sm) - 1px);
+    padding-bottom: 0;
     padding-left: var(--space-sm);
     border: 1px solid var(--border-control);
     border-radius: var(--radius-sm);
@@ -340,15 +347,104 @@
     margin: var(--space-sm) 0;
 }
 
+.is-toolbar-overflow-hidden {
+    display: none !important;
+}
+
+.app-toolbar-more-dropdown.has-spacer {
+    margin-left: auto;
+}
+
+.app-toolbar-menu.is-portal {
+    position: fixed;
+    top: auto;
+    right: auto;
+    bottom: auto;
+    left: auto;
+    margin-top: 0;
+    margin-bottom: 0;
+    z-index: var(--layer-dropdown);
+}
+
+.app-toolbar-menu-heading {
+    padding: calc(var(--space-sm) - 2px) var(--space-sm);
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-muted);
+    white-space: nowrap;
+}
+
+.app-toolbar-menu-info {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: var(--space-sm);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    color: var(--ink-secondary);
+    white-space: nowrap;
+}
+
+.app-toolbar-menu-control {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-sm);
+    padding: var(--space-sm);
+    font-size: var(--font-size-sm);
+    color: var(--ink-primary);
+    box-sizing: border-box;
+}
+
+.app-toolbar-menu-control input[type='range'] {
+    flex: 1 1 auto;
+    min-width: 6rem;
+    margin: 0;
+    accent-color: var(--accent-focus);
+    cursor: pointer;
+}
+
+.app-toolbar-menu-item-check {
+    margin-left: auto;
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+    color: var(--accent-info-ink);
+}
+
 @media screen and (max-width: 1023px) {
+    .app-toolbar {
+        min-height: calc(44px + var(--space-lg) + 1px);
+    }
+
+    .app-toolbar.is-embedded {
+        height: 44px;
+        min-height: 44px;
+    }
+
+    .app-toolbar-group {
+        height: 44px;
+        min-height: 44px;
+    }
+
     .app-toolbar-btn,
     .app-toolbar-select,
     .app-toolbar-menu-item {
         min-height: 44px;
     }
 
+    .app-toolbar-btn,
+    .app-toolbar-select {
+        height: 44px;
+    }
+
     .app-toolbar-btn {
         min-width: 44px;
+    }
+
+    .app-toolbar-menu-control {
+        min-height: 44px;
     }
 }
 
@@ -366,13 +462,21 @@
 
 @media screen and (max-height: 500px) and (orientation: landscape) {
     .app-toolbar {
+        min-height: calc(44px + var(--space-lg) + 1px);
         padding-right: var(--space-sm);
         padding-left: var(--space-sm);
     }
 
     .app-toolbar.is-embedded {
+        height: 44px;
+        min-height: 44px;
         padding-right: 0;
         padding-left: 0;
+    }
+
+    .app-toolbar-group {
+        height: 44px;
+        min-height: 44px;
     }
 
     .app-toolbar-btn,
@@ -381,7 +485,16 @@
         min-height: 44px;
     }
 
+    .app-toolbar-btn,
+    .app-toolbar-select {
+        height: 44px;
+    }
+
     .app-toolbar-btn {
         min-width: 44px;
+    }
+
+    .app-toolbar-menu-control {
+        min-height: 44px;
     }
 }

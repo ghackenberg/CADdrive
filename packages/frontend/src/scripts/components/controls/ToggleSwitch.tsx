@@ -1,5 +1,7 @@
 import * as React from 'react'
 
+import { ToolbarOverflowContext } from '../toolbar/ToolbarOverflowContext'
+
 export type ToggleSwitchSize = 'sm' | 'md'
 export type ToggleSwitchTone = 'primary' | 'info' | 'dual'
 export type ToggleSwitchSurface = 'inline' | 'pill'
@@ -26,6 +28,8 @@ export interface ToggleSwitchProps {
     className?: string
 }
 
+let nextToggleControlCounter = 0
+
 function hasNode(value: React.ReactNode): boolean {
     return value !== undefined && value !== null && value !== false
 }
@@ -50,6 +54,42 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
     title,
     className
 }) => {
+    const overflowCtx = React.useContext(ToolbarOverflowContext)
+    const rootRef = React.useRef<HTMLElement | null>(null)
+    const setRootRef = React.useCallback((element: HTMLElement | null) => {
+        rootRef.current = element
+    }, [])
+    const controlIdRef = React.useRef<string>('')
+    if (!controlIdRef.current) {
+        nextToggleControlCounter += 1
+        controlIdRef.current = `toolbar-toggle-${nextToggleControlCounter}`
+    }
+
+    React.useEffect(() => {
+        const element = rootRef.current
+        if (!overflowCtx || !element) {
+            return undefined
+        }
+        const controlId = controlIdRef.current
+        overflowCtx.registerControl(controlId, {
+            kind: 'toggle',
+            element,
+            checked,
+            onChange,
+            label,
+            offLabel,
+            onLabel,
+            offIcon,
+            onIcon,
+            ariaLabel,
+            title,
+            disabled
+        })
+        return () => {
+            overflowCtx.unregisterControl(controlId)
+        }
+    }, [overflowCtx, checked, onChange, label, offLabel, onLabel, offIcon, onIcon, ariaLabel, title, disabled])
+
     const isDualMode = hasNode(offLabel) || hasNode(onLabel)
 
     const resolvedAriaLabel = ariaLabel !== undefined
@@ -126,7 +166,7 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
 
     if (isDualMode) {
         return (
-            <div className={rootClasses} title={title}>
+            <div ref={setRootRef} className={rootClasses} title={title}>
                 <button
                     type='button'
                     className={[
@@ -167,7 +207,7 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
     const hasText = hasNode(label) || hasNode(description)
     if (!hasText) {
         return (
-            <span className={rootClasses} title={title}>
+            <span ref={setRootRef} className={rootClasses} title={title}>
                 {switchButton}
             </span>
         )
@@ -185,7 +225,7 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
     )
 
     return (
-        <label className={rootClasses} htmlFor={id} title={title}>
+        <label ref={setRootRef} className={rootClasses} htmlFor={id} title={title}>
             {labelPosition === 'left' ? (
                 <>
                     {textNode}
@@ -200,3 +240,5 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
         </label>
     )
 }
+
+ToggleSwitch.displayName = 'ToggleSwitch'

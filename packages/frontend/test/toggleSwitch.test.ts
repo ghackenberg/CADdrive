@@ -4,6 +4,7 @@ import * as path from 'node:path'
 import test from 'node:test'
 
 import * as React from 'react'
+import * as ReactDOM from 'react-dom'
 import * as ReactDOMServer from 'react-dom/server'
 import { StaticRouter } from 'react-router-dom'
 
@@ -31,30 +32,361 @@ function resolveFrontendSrcFile(...segments: string[]): string {
     throw new Error(`Could not locate src/${segments.join('/')} from ${__dirname}`)
 }
 
-function collectElements(
-    node: React.ReactNode,
-    predicate: (el: React.ReactElement<Record<string, unknown>>) => boolean,
-    acc: React.ReactElement<Record<string, unknown>>[] = []
-): React.ReactElement<Record<string, unknown>>[] {
-    if (!node || typeof node === 'boolean' || typeof node === 'string' || typeof node === 'number') {
-        return acc
+interface MockEvent {
+    type: string
+    target?: unknown
+    currentTarget?: unknown
+    bubbles?: boolean
+    cancelable?: boolean
+    key?: string
+    preventDefault?: () => void
+    stopPropagation?: () => void
+}
+
+type MockListener = (event: MockEvent) => void
+
+interface MockGlobalEnv {
+    document?: unknown
+    window?: unknown
+    Node?: unknown
+}
+
+class MockDomNode {
+    nodeType: number
+    ownerDocument: MockDocument
+    parentNode: MockDomNode | null = null
+    childNodes: MockDomNode[] = []
+    nodeValue: string | null = null
+    listeners = new Map<string, Set<MockListener>>()
+
+    constructor(nodeType: number, ownerDocument: MockDocument) {
+        this.nodeType = nodeType
+        this.ownerDocument = ownerDocument
     }
-    if (Array.isArray(node)) {
-        for (const item of node) {
-            collectElements(item, predicate, acc)
-        }
-        return acc
+
+    get parentElement(): MockDomElement | null {
+        return this.parentNode && this.parentNode.nodeType === 1
+            ? (this.parentNode as MockDomElement)
+            : null
     }
-    if (React.isValidElement(node)) {
-        const el = node as React.ReactElement<Record<string, unknown>>
-        if (predicate(el)) {
-            acc.push(el)
+
+    get firstChild(): MockDomNode | null {
+        return this.childNodes[0] ?? null
+    }
+
+    get lastChild(): MockDomNode | null {
+        return this.childNodes[this.childNodes.length - 1] ?? null
+    }
+
+    get nextSibling(): MockDomNode | null {
+        if (!this.parentNode) {
+            return null
         }
-        if (el.props && el.props['children']) {
-            collectElements(el.props['children'] as React.ReactNode, predicate, acc)
+        const idx = this.parentNode.childNodes.indexOf(this)
+        return idx >= 0 && idx + 1 < this.parentNode.childNodes.length
+            ? this.parentNode.childNodes[idx + 1]
+            : null
+    }
+
+    get previousSibling(): MockDomNode | null {
+        if (!this.parentNode) {
+            return null
+        }
+        const idx = this.parentNode.childNodes.indexOf(this)
+        return idx > 0 ? this.parentNode.childNodes[idx - 1] : null
+    }
+
+    get textContent(): string {
+        if (this.nodeType === 3) {
+            return this.nodeValue ?? ''
+        }
+        return this.childNodes.map(c => c.textContent).join('')
+    }
+
+    set textContent(value: string) {
+        if (this.nodeType === 3) {
+            this.nodeValue = value
+            return
+        }
+        this.childNodes = []
+        if (value) {
+            this.appendChild(this.ownerDocument.createTextNode(value))
         }
     }
-    return acc
+
+    appendChild<T extends MockDomNode>(node: T): T {
+        if (node.parentNode) {
+            node.parentNode.removeChild(node)
+        }
+        node.parentNode = this
+        this.childNodes.push(node)
+        return node
+    }
+
+    insertBefore<T extends MockDomNode>(node: T, referenceNode: MockDomNode | null): T {
+        if (!referenceNode) {
+            return this.appendChild(node)
+        }
+        if (node.parentNode) {
+            node.parentNode.removeChild(node)
+        }
+        const idx = this.childNodes.indexOf(referenceNode)
+        node.parentNode = this
+        if (idx >= 0) {
+            this.childNodes.splice(idx, 0, node)
+        } else {
+            this.childNodes.push(node)
+        }
+        return node
+    }
+
+    removeChild<T extends MockDomNode>(node: T): T {
+        const idx = this.childNodes.indexOf(node)
+        if (idx >= 0) {
+            this.childNodes.splice(idx, 1)
+            node.parentNode = null
+        }
+        return node
+    }
+
+    contains(other: MockDomNode | null): boolean {
+        let cur: MockDomNode | null = other
+        while (cur) {
+            if (cur === this) {
+                return true
+            }
+            cur = cur.parentNode
+        }
+        return false
+    }
+
+    addEventListener(type: string, listener: MockListener): void {
+        let set = this.listeners.get(type)
+        if (!set) {
+            set = new Set()
+            this.listeners.set(type, set)
+        }
+        set.add(listener)
+    }
+
+    removeEventListener(type: string, listener: MockListener): void {
+        this.listeners.get(type)?.delete(listener)
+    }
+
+    dispatchEvent(event: MockEvent): boolean {
+        if (!('target' in event)) {
+            event.target = this
+        }
+        const bubbles = event.bubbles !== false
+        let cur: MockDomNode | null = this
+        while (cur) {
+            event.currentTarget = cur
+            const listeners = cur.listeners.get(event.type)
+            if (listeners) {
+                for (const fn of Array.from(listeners)) {
+                    fn(event)
+                }
+            }
+            if (!bubbles) {
+                break
+            }
+            cur = cur.parentNode
+        }
+        if (bubbles) {
+            event.currentTarget = this.ownerDocument
+            const docListeners = this.ownerDocument.listeners.get(event.type)
+            if (docListeners) {
+                for (const fn of Array.from(docListeners)) {
+                    fn(event)
+                }
+            }
+        }
+        return true
+    }
+}
+
+class MockDomElement extends MockDomNode {
+    tagName: string
+    nodeName: string
+    namespaceURI = 'http://www.w3.org/1999/xhtml'
+    attributes = new Map<string, string>()
+    style: Record<string, string | number | undefined> = {}
+    private _disabled = false
+
+    constructor(tagName: string, ownerDocument: MockDocument) {
+        super(1, ownerDocument)
+        this.tagName = tagName.toUpperCase()
+        this.nodeName = this.tagName
+    }
+
+    get children(): MockDomElement[] {
+        return this.childNodes.filter((n): n is MockDomElement => n.nodeType === 1)
+    }
+
+    get className(): string {
+        return this.attributes.get('class') || ''
+    }
+
+    set className(value: string) {
+        if (value) {
+            this.attributes.set('class', value)
+        } else {
+            this.attributes.delete('class')
+        }
+    }
+
+    get disabled(): boolean {
+        return this._disabled
+    }
+
+    set disabled(value: boolean) {
+        this._disabled = Boolean(value)
+        if (this._disabled) {
+            this.attributes.set('disabled', '')
+        } else {
+            this.attributes.delete('disabled')
+        }
+    }
+
+    setAttribute(name: string, value: string): void {
+        if (name === 'disabled') {
+            this._disabled = true
+        }
+        this.attributes.set(name, String(value))
+    }
+
+    getAttribute(name: string): string | null {
+        return this.attributes.has(name) ? this.attributes.get(name)! : null
+    }
+
+    hasAttribute(name: string): boolean {
+        return this.attributes.has(name)
+    }
+
+    removeAttribute(name: string): void {
+        if (name === 'disabled') {
+            this._disabled = false
+        }
+        this.attributes.delete(name)
+    }
+
+    querySelectorAll(tagSelector: string): MockDomElement[] {
+        const expected = tagSelector.toUpperCase()
+        const out: MockDomElement[] = []
+        const walk = (el: MockDomElement) => {
+            for (const child of el.children) {
+                if (child.tagName === expected) {
+                    out.push(child)
+                }
+                walk(child)
+            }
+        }
+        walk(this)
+        return out
+    }
+
+    click(): void {
+        this.dispatchEvent({
+            type: 'click',
+            bubbles: true,
+            cancelable: true,
+            preventDefault: () => {},
+            stopPropagation: () => {}
+        })
+    }
+}
+
+class MockDocument {
+    nodeType = 9
+    documentElement: MockDomElement
+    body: MockDomElement
+    activeElement: MockDomElement | null = null
+    listeners = new Map<string, Set<MockListener>>()
+
+    constructor() {
+        this.documentElement = new MockDomElement('html', this)
+        this.body = new MockDomElement('body', this)
+        this.documentElement.appendChild(this.body)
+        this.activeElement = this.body
+    }
+
+    createElement(tag: string): MockDomElement {
+        return new MockDomElement(tag, this)
+    }
+
+    createTextNode(text: string): MockDomNode {
+        const node = new MockDomNode(3, this)
+        node.nodeValue = text
+        return node
+    }
+
+    addEventListener(type: string, listener: MockListener): void {
+        let set = this.listeners.get(type)
+        if (!set) {
+            set = new Set()
+            this.listeners.set(type, set)
+        }
+        set.add(listener)
+    }
+
+    removeEventListener(type: string, listener: MockListener): void {
+        this.listeners.get(type)?.delete(listener)
+    }
+
+    dispatchEvent(event: MockEvent): boolean {
+        const listeners = this.listeners.get(event.type)
+        if (listeners) {
+            for (const fn of Array.from(listeners)) {
+                fn(event)
+            }
+        }
+        return true
+    }
+}
+
+async function withMockDom(run: (root: MockDomElement) => Promise<void> | void): Promise<void> {
+    const g = globalThis as unknown as MockGlobalEnv
+    const prevDocument = g.document
+    const prevWindow = g.window
+    const prevNode = g.Node
+
+    const doc = new MockDocument()
+    const root = doc.createElement('div')
+    doc.body.appendChild(root)
+
+    g.document = doc
+    g.Node = MockDomNode
+    g.window = {
+        document: doc,
+        innerWidth: 1024,
+        innerHeight: 768,
+        HTMLIFrameElement: class MockHTMLIFrameElement {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        requestAnimationFrame: () => 1,
+        cancelAnimationFrame: () => {}
+    }
+
+    try {
+        await run(root)
+    } finally {
+        ReactDOM.unmountComponentAtNode(root as unknown as Element)
+        if (prevDocument === undefined) {
+            delete g.document
+        } else {
+            g.document = prevDocument
+        }
+        if (prevWindow === undefined) {
+            delete g.window
+        } else {
+            g.window = prevWindow
+        }
+        if (prevNode === undefined) {
+            delete g.Node
+        } else {
+            g.Node = prevNode
+        }
+    }
 }
 
 function renderSwitch(props: ToggleSwitchProps): string {
@@ -166,84 +498,87 @@ test('ToggleSwitch dual-option mode renders clickable options, active states, ic
     assert.ok(privateActiveHtml.includes('app-toggle-switch-option-on is-active" aria-pressed="true"'))
 })
 
-test('ToggleSwitch invokes onChange correctly on click, ArrowLeft/ArrowRight, dual option click, and disabled state', () => {
+test('ToggleSwitch invokes onChange correctly on click, ArrowLeft/ArrowRight, dual option click, and disabled state', async () => {
     const calls: boolean[] = []
-    const renderTree = (checked: boolean, disabled = false) => ToggleSwitch({
-        checked,
-        disabled,
-        onChange: next => {
-            calls.push(next)
-        },
-        offLabel: 'Public products',
-        onLabel: 'Private products',
-        tone: 'dual',
-        surface: 'pill'
-    }) as React.ReactElement
-
-    const offTree = renderTree(false)
-    const offButtons = collectElements(offTree, el => el.type === 'button')
-    assert.equal(offButtons.length, 3)
-
-    const offOption = offButtons[0]!
-    const switchControl = offButtons[1]!
-    const onOption = offButtons[2]!
-
-    ;(offOption.props['onClick'] as () => void)()
-    assert.deepEqual(calls, [], 'Clicking already active off option is idempotent')
-
-    ;(onOption.props['onClick'] as () => void)()
-    assert.deepEqual(calls, [true], 'Clicking inactive on option enables checked state')
-
-    ;(switchControl.props['onClick'] as () => void)()
-    assert.deepEqual(calls, [true, true], 'Clicking center switch toggles false -> true')
-
-    let prevented = false
-    ;(switchControl.props['onKeyDown'] as (e: { key: string; preventDefault: () => void }) => void)({
-        key: 'ArrowLeft',
-        preventDefault: () => {
-            prevented = true
+    await withMockDom(root => {
+        const renderToggle = (checked: boolean, disabled = false) => {
+            ReactDOM.render(
+                React.createElement(ToggleSwitch, {
+                    checked,
+                    disabled,
+                    onChange: next => {
+                        calls.push(next)
+                    },
+                    offLabel: 'Public products',
+                    onLabel: 'Private products',
+                    tone: 'dual',
+                    surface: 'pill'
+                }),
+                root as unknown as Element
+            )
         }
-    })
-    assert.equal(prevented, true)
-    assert.deepEqual(calls, [true, true], 'ArrowLeft when already unchecked does not emit redundant onChange')
 
-    prevented = false
-    ;(switchControl.props['onKeyDown'] as (e: { key: string; preventDefault: () => void }) => void)({
-        key: 'ArrowRight',
-        preventDefault: () => {
-            prevented = true
+        const dispatchKeyDown = (target: MockDomElement, key: string): boolean => {
+            let prevented = false
+            target.dispatchEvent({
+                type: 'keydown',
+                key,
+                bubbles: true,
+                cancelable: true,
+                preventDefault: () => {
+                    prevented = true
+                },
+                stopPropagation: () => {}
+            })
+            return prevented
         }
+
+        renderToggle(false)
+        const offButtons = root.querySelectorAll('button')
+        assert.equal(offButtons.length, 3)
+
+        const offOption = offButtons[0]!
+        const switchControl = offButtons[1]!
+        const onOption = offButtons[2]!
+
+        offOption.click()
+        assert.deepEqual(calls, [], 'Clicking already active off option is idempotent')
+
+        onOption.click()
+        assert.deepEqual(calls, [true], 'Clicking inactive on option enables checked state')
+
+        switchControl.click()
+        assert.deepEqual(calls, [true, true], 'Clicking center switch toggles false -> true')
+
+        assert.equal(dispatchKeyDown(switchControl, 'ArrowLeft'), true)
+        assert.deepEqual(calls, [true, true], 'ArrowLeft when already unchecked does not emit redundant onChange')
+
+        assert.equal(dispatchKeyDown(switchControl, 'ArrowRight'), true)
+        assert.deepEqual(calls, [true, true, true], 'ArrowRight when unchecked emits true')
+
+        renderToggle(true)
+        const onButtons = root.querySelectorAll('button')
+        const inactiveOffOption = onButtons[0]!
+        const checkedSwitchControl = onButtons[1]!
+        const activeOnOption = onButtons[2]!
+
+        activeOnOption.click()
+        assert.deepEqual(calls, [true, true, true], 'Clicking already active on option is idempotent')
+
+        inactiveOffOption.click()
+        assert.deepEqual(calls, [true, true, true, false])
+
+        assert.equal(dispatchKeyDown(checkedSwitchControl, 'ArrowLeft'), true)
+        assert.deepEqual(calls, [true, true, true, false, false])
+
+        renderToggle(false, true)
+        const disabledButtons = root.querySelectorAll('button')
+        assert.equal(disabledButtons[1]!.disabled, true)
+        disabledButtons[1]!.click()
+        disabledButtons[2]!.click()
+        dispatchKeyDown(disabledButtons[1]!, 'ArrowRight')
+        assert.deepEqual(calls, [true, true, true, false, false], 'Disabled switch ignores interactions')
     })
-    assert.equal(prevented, true)
-    assert.deepEqual(calls, [true, true, true], 'ArrowRight when unchecked emits true')
-
-    const onTree = renderTree(true)
-    const onButtons = collectElements(onTree, el => el.type === 'button')
-    const activeOnOption = onButtons[2]!
-    const inactiveOffOption = onButtons[0]!
-    const checkedSwitchControl = onButtons[1]!
-
-    ;(activeOnOption.props['onClick'] as () => void)()
-    assert.deepEqual(calls, [true, true, true], 'Clicking already active on option is idempotent')
-
-    ;(inactiveOffOption.props['onClick'] as () => void)()
-    assert.deepEqual(calls, [true, true, true, false])
-
-    ;(checkedSwitchControl.props['onKeyDown'] as (e: { key: string; preventDefault: () => void }) => void)({
-        key: 'ArrowLeft',
-        preventDefault: () => {}
-    })
-    assert.deepEqual(calls, [true, true, true, false, false])
-
-    const disabledTree = renderTree(false, true)
-    const disabledButtons = collectElements(disabledTree, el => el.type === 'button')
-    ;(disabledButtons[1]!.props['onClick'] as () => void)()
-    ;(disabledButtons[2]!.props['onClick'] as () => void)()
-    ;(disabledButtons[1]!.props['onKeyDown'] as (e: { key: string; preventDefault: () => void }) => void)({
-        key: 'ArrowRight',
-        preventDefault: () => {}
-    })
-    assert.deepEqual(calls, [true, true, true, false, false], 'Disabled switch ignores interactions')
 })
 
 test('resolvePublicFilterFromSearch and buildPublicFilterSearch resolve defaults and preserve unrelated query params', () => {

@@ -6,8 +6,9 @@ main.view.product-version-merge .compare-toolbar-btn:not(.sig-tab) {
     align-items: center;
     justify-content: center;
     gap: var(--space-sm);
+    height: 2.25rem;
     min-height: 2.25rem;
-    padding: var(--space-sm) var(--space-lg);
+    padding: 0 var(--space-lg);
     border: 1px solid var(--border-control);
     border-radius: var(--radius-sm);
     background: var(--surface-card);
@@ -794,6 +795,12 @@ main.view.product-version-compare .compare-empty-card p {
     main.view.product-version-compare .compare-version-item,
     main.view.product-version-compare .model-tree-diff-tool-btn,
     main.view.product-version-merge .model-tree-diff-tool-btn {
+        min-height: 44px;
+    }
+
+    main.view.product-version-compare .compare-toolbar-btn:not(.sig-tab),
+    main.view.product-version-merge .compare-toolbar-btn:not(.sig-tab) {
+        height: 44px;
         min-height: 44px;
     }
 

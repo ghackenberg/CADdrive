@@ -515,6 +515,13 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.equal(uvrEditorSrc.includes('Ready Designs'), false)
     assert.equal(uvrEditorSrc.includes('Structure'), false)
     assert.equal(uvrEditorSrc.includes('Configure'), false)
+    assert.equal(uvrEditorSrc.includes('Try FPV Drone Kit'), false)
+    assert.equal(uvrEditorSrc.includes('Turn Current Build into Kit'), false)
+    assert.equal(uvrEditorSrc.includes('Mix &amp; Match Variants'), false)
+    assert.equal(uvrEditorSrc.includes('uvr-onboarding'), false)
+    assert.equal(uvrEditorSrc.includes('uvr-cta-btn'), false)
+    assert.equal(uvrEditorSrc.includes('createFpvDroneUvrDocument'), false)
+    assert.equal(uvrEditorSrc.includes('wrapDocumentAsVariantKit'), false)
 
     const simulationSrc = resolveFrontendSrcFile('scripts', 'components', 'editor', 'SimulationPanel.tsx')
     assert.ok(simulationSrc.includes('<SignatureTabs'))
@@ -712,6 +719,8 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.ok(uvrTreeCss.includes('.uvr-ft-gate-bar'))
     assert.ok(editorCssSrc.includes('.uvr-editor-panel'))
     assert.equal(editorCssSrc.includes('.uvr-mode-panel'), false)
+    assert.equal(editorCssSrc.includes('.uvr-onboarding'), false)
+    assert.equal(editorCssSrc.includes('.uvr-cta-btn'), false)
     assert.ok(editorCssSrc.includes('.uvr-variants-body'))
     assert.ok(editorCssSrc.includes('.uvr-variants-empty'))
     assert.ok(editorCssSrc.includes('.uvr-preset-delete'))
@@ -874,4 +883,40 @@ test('UvrEditorPanel: renders Named Variants workspace, BOM summary, and empty-v
     assert.ok(readOnlyDroneHtml.includes('Named Variants'))
     assert.equal(readOnlyDroneHtml.includes('Save Variant'), false)
     assert.equal(readOnlyDroneHtml.includes('uvr-preset-delete'), false)
+
+    const nonUvrModel = parseUvrModel({ version: 2, parts: [], submodels: [] })
+    const nonUvrHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(UvrEditorPanel, {
+            bridge: createBridge(false),
+            uvrModel: nonUvrModel
+        })
+    )
+    assert.ok(nonUvrHtml.includes('uvr-variants-body'))
+    assert.ok(nonUvrHtml.includes('Named Variants'))
+    assert.ok(nonUvrHtml.includes('Save Variant'))
+    assert.ok(nonUvrHtml.includes('uvr-variants-empty'))
+    assert.ok(nonUvrHtml.includes('No named variants yet'))
+    assert.ok(nonUvrHtml.includes('Create Named Variant'))
+    assert.equal(nonUvrHtml.includes('Try FPV Drone Kit'), false)
+    assert.equal(nonUvrHtml.includes('Turn Current Build into Kit'), false)
+    assert.equal(nonUvrHtml.includes('Mix &amp; Match Variants'), false)
+    assert.equal(nonUvrHtml.includes('uvr-onboarding'), false)
+    assert.equal(nonUvrHtml.includes('uvr-cta-btn'), false)
+    assert.equal(nonUvrHtml.includes('uvr-panel-header'), false)
+    assert.equal(nonUvrHtml.includes('uvr-validation-banner'), false)
+    assert.equal(nonUvrHtml.includes('uvr-bom-section'), false)
+
+    const readOnlyNonUvrHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(UvrEditorPanel, {
+            bridge: createBridge(true),
+            uvrModel: nonUvrModel
+        })
+    )
+    assert.ok(readOnlyNonUvrHtml.includes('uvr-variants-empty'))
+    assert.ok(readOnlyNonUvrHtml.includes('No named variants yet'))
+    assert.equal(readOnlyNonUvrHtml.includes('Save Variant'), false)
+    assert.equal(readOnlyNonUvrHtml.includes('Create Named Variant'), false)
+    assert.equal(readOnlyNonUvrHtml.includes('Try FPV Drone Kit'), false)
+    assert.equal(readOnlyNonUvrHtml.includes('Turn Current Build into Kit'), false)
+    assert.equal(readOnlyNonUvrHtml.includes('uvr-onboarding'), false)
 })

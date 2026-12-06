@@ -4,7 +4,6 @@ import { Group, Object3D } from 'three'
 
 import {
     canonicalizeUvrId,
-    createFpvDroneUvrDocument,
     CustomLDrawDocument,
     deriveUvrVariant,
     exportUvrToUvl,
@@ -27,8 +26,7 @@ import {
     defaultFeatureSelection,
     findMatchingUvrConfigurationId,
     sameFeatureSet,
-    ViewportDisplayMode,
-    wrapDocumentAsVariantKit
+    ViewportDisplayMode
 } from '../../functions/uvrStudioHelpers'
 import {
     AddIcon,
@@ -292,31 +290,6 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
         }
     }, [bridge, setHighlights, setPreviewConfig, setSelectedIds])
 
-    const handleLoadFpvDemo = async () => {
-        const demoDoc = createFpvDroneUvrDocument()
-        const parsed = parseUvrModel(demoDoc)
-        const defaults = defaultFeatureSelection(parsed)
-        setDisplayMode('150-ghost')
-        await applyUvrUpdate(demoDoc, {
-            resetCamera: true,
-            nextSelectedIds: defaults,
-            note: 'Loaded FPV Drone Kit (3 named variants, 4 choice groups, 12 brick groups).'
-        })
-    }
-
-    const handleInitScaffold = async () => {
-        const currentDoc = getCurrentDoc()
-        const wrapped = wrapDocumentAsVariantKit(currentDoc)
-        const parsed = parseUvrModel(wrapped)
-        const defaults = defaultFeatureSelection(parsed)
-        setDisplayMode('150-ghost')
-        await applyUvrUpdate(wrapped, {
-            resetCamera: currentDoc.parts.length === 0 && currentDoc.submodels.length === 0,
-            nextSelectedIds: defaults,
-            note: 'Turned your current build into a Mix & Match starter kit.'
-        })
-    }
-
     const validation = React.useMemo(
         () => (uvrModel.isUvrModel ? validateUvrSelection(uvrModel, effectiveSelectedFeatureIds) : null),
         [effectiveSelectedFeatureIds, uvrModel]
@@ -332,68 +305,24 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
     }, [compareConfig, effectiveCompareActive, uvrModel, validation])
 
     // ------------------------------------------------------------------------
-    // Non-UVR Onboarding
-    // ------------------------------------------------------------------------
-
-    if (!uvrModel.isUvrModel || !validation) {
-        return (
-            <div className='uvr-editor-panel uvr-onboarding'>
-                <div className='uvr-onboarding-hero'>
-                    <VariantsIcon/>
-                    <h3>Mix &amp; Match Variants</h3>
-                    <p>
-                        Build one reusable kit and let makers swap parts—like different drone cameras, arms, or landing legs.
-                    </p>
-                </div>
-
-                <div className='uvr-onboarding-actions'>
-                    <button
-                        type='button'
-                        className='button fill blue uvr-cta-btn'
-                        onClick={() => {
-                            void handleLoadFpvDemo()
-                        }}
-                    >
-                        <VariantsIcon/>
-                        <span>Try FPV Drone Kit</span>
-                    </button>
-
-                    <button
-                        type='button'
-                        className='button stroke green uvr-cta-btn'
-                        disabled={bridge.isReadOnly}
-                        onClick={() => {
-                            void handleInitScaffold()
-                        }}
-                    >
-                        <AddIcon/>
-                        <span>Turn Current Build into Kit</span>
-                    </button>
-                </div>
-
-                <p className='uvr-onboarding-hint'>
-                    Save a snapshot afterwards so everyone can mix and preview designs right here in the 3D editor.
-                </p>
-            </div>
-        )
-    }
-
-    // ------------------------------------------------------------------------
     // Active UVR State Calculations
     // ------------------------------------------------------------------------
 
-    const activeKitCount = validation.bom.length
-    const activeBrickCount = validation.bom.reduce((sum, item) => sum + item.totalLeafParts, 0)
+    const hasUvrContent = Boolean(uvrModel.isUvrModel && validation)
+    const activeKitCount = validation ? validation.bom.length : 0
+    const activeBrickCount = validation ? validation.bom.reduce((sum, item) => sum + item.totalLeafParts, 0) : 0
 
-    const matchingConfig = uvrModel.configurations.find(cfg =>
-        sameFeatureSet(cfg.requiredFeatures, effectiveSelectedFeatureIds)
-    )
+    const matchingConfig = hasUvrContent
+        ? uvrModel.configurations.find(cfg =>
+            sameFeatureSet(cfg.requiredFeatures, effectiveSelectedFeatureIds)
+        )
+        : undefined
 
     const concreteSelectableFeatures = allFeatures.filter(
         f => f.nature === 'concrete' && f.presence !== 'mandatory'
     )
 
-    const canSaveDerivedCopy = validation.valid && Boolean(bridge.currentUserId || !bridge.isReadOnly)
+    const canSaveDerivedCopy = Boolean(validation?.valid && (bridge.currentUserId || !bridge.isReadOnly))
 
     const displayModeItems: SignatureTabItem[] = [
         { id: '100', label: 'Design Only' },
@@ -440,7 +369,7 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
     }
 
     const handleOpenSaveVariantForm = () => {
-        setNewConfigFeatures(effectiveSelectedFeatureIds)
+        setNewConfigFeatures(hasUvrContent ? effectiveSelectedFeatureIds : [])
         setShowNewConfig(prev => !prev)
     }
 
@@ -449,7 +378,9 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
         if (bridge.isReadOnly || !newConfigName.trim()) {
             return
         }
-        const chosenFeatures = newConfigFeatures.length > 0 ? newConfigFeatures : effectiveSelectedFeatureIds
+        const chosenFeatures = hasUvrContent
+            ? (newConfigFeatures.length > 0 ? newConfigFeatures : effectiveSelectedFeatureIds)
+            : []
         const nextDoc = upsertUvrConfiguration(getCurrentDoc(), newConfigName.trim(), chosenFeatures)
         await applyUvrUpdate(nextDoc, {
             note: `Saved variant "${humanizeUvrIdentifier(newConfigName.trim())}".`
@@ -469,117 +400,123 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
         })
     }
 
-    const newConfigValidation = validateUvrSelection(
-        uvrModel,
-        newConfigFeatures.length > 0 ? newConfigFeatures : effectiveSelectedFeatureIds
+    const newConfigValidation = React.useMemo(
+        () => (hasUvrContent && showNewConfig
+            ? validateUvrSelection(uvrModel, newConfigFeatures.length > 0 ? newConfigFeatures : effectiveSelectedFeatureIds)
+            : null),
+        [effectiveSelectedFeatureIds, hasUvrContent, newConfigFeatures, showNewConfig, uvrModel]
     )
 
     return (
         <div className='uvr-editor-panel'>
-            {/* Header Row */}
-            <div className='uvr-panel-header'>
-                <SignatureTabs
-                    mode='filter'
-                    variant='segmented'
-                    size='sm'
-                    overflow='stretch'
-                    ariaLabel='3D preview visibility'
-                    idPrefix='uvr-display'
-                    className='uvr-display-tabs'
-                    items={displayModeItems}
-                    activeId={activeDisplayMode}
-                    onChange={id => setDisplayMode(id as ViewportDisplayMode)}
-                />
+            {hasUvrContent && validation && (
+                <>
+                    {/* Header Row */}
+                    <div className='uvr-panel-header'>
+                        <SignatureTabs
+                            mode='filter'
+                            variant='segmented'
+                            size='sm'
+                            overflow='stretch'
+                            ariaLabel='3D preview visibility'
+                            idPrefix='uvr-display'
+                            className='uvr-display-tabs'
+                            items={displayModeItems}
+                            activeId={activeDisplayMode}
+                            onChange={id => setDisplayMode(id as ViewportDisplayMode)}
+                        />
 
-                <div className='uvr-quick-actions'>
-                    {uvrModel.configurations.length > 0 && (
-                        <button
-                            type='button'
-                            className={`button stroke ${effectiveCompareActive ? 'blue active' : 'gray'} uvr-mini-btn`}
-                            aria-pressed={effectiveCompareActive}
-                            onClick={() => setCompare(!effectiveCompareActive)}
-                        >
-                            <span>Compare A⇄B</span>
-                        </button>
-                    )}
-                    <button
-                        type='button'
-                        className='button stroke gray uvr-mini-btn'
-                        title='Download Brick File (.ldr)'
-                        onClick={handleExportLdr}
-                    >
-                        <DownloadIcon/>
-                        <span>Export .ldr</span>
-                    </button>
-                    <button
-                        type='button'
-                        className='button stroke gray uvr-mini-btn'
-                        title='Download Rules (.uvl)'
-                        onClick={handleExportUvl}
-                    >
-                        <DownloadIcon/>
-                        <span>Export .uvl</span>
-                    </button>
-                    <button
-                        type='button'
-                        className='button fill blue uvr-mini-btn'
-                        disabled={!canSaveDerivedCopy}
-                        title={
-                            !validation.valid
-                                ? 'Fix part fit issues before saving a copy'
-                                : 'Save a standalone copy of this design'
-                        }
-                        onClick={handleSaveCopyClick}
-                    >
-                        <SaveIcon/>
-                        <span>Save Copy…</span>
-                    </button>
-                </div>
-            </div>
-
-            {/* Compare A⇄B Panel */}
-            {effectiveCompareActive && uvrModel.configurations.length > 0 && (
-                <div className='uvr-compare-panel'>
-                    <div className='uvr-compare-controls'>
-                        <label className='uvr-compare-label'>
-                            <span>Design B</span>
-                            <select
-                                value={effectiveComparePresetId}
-                                aria-label='Design B'
-                                onChange={event => setComparePreset(event.currentTarget.value)}
-                            >
-                                {uvrModel.configurations.map(cfg => (
-                                    <option key={cfg.id} value={cfg.id}>
-                                        {humanizeUvrIdentifier(cfg.name)}
-                                    </option>
-                                ))}
-                            </select>
-                        </label>
-                        <label className='uvr-compare-split'>
-                            <span>Split {effectiveSplitRatio}%</span>
-                            <input
-                                type='range'
-                                min={5}
-                                max={95}
-                                value={effectiveSplitRatio}
-                                aria-label='Compare split position'
-                                onChange={event => setRatio(Number(event.currentTarget.value))}
-                            />
-                        </label>
-                    </div>
-                    {compareDeltaBadges.length > 0 && (
-                        <div className='uvr-compare-deltas'>
-                            {compareDeltaBadges.map((deltaText, idx) => (
-                                <span
-                                    key={`${deltaText}-${idx}`}
-                                    className={`uvr-delta-badge ${deltaText.startsWith('+') ? 'tone-add' : 'tone-remove'}`}
+                        <div className='uvr-quick-actions'>
+                            {uvrModel.configurations.length > 0 && (
+                                <button
+                                    type='button'
+                                    className={`button stroke ${effectiveCompareActive ? 'blue active' : 'gray'} uvr-mini-btn`}
+                                    aria-pressed={effectiveCompareActive}
+                                    onClick={() => setCompare(!effectiveCompareActive)}
                                 >
-                                    {deltaText}
-                                </span>
-                            ))}
+                                    <span>Compare A⇄B</span>
+                                </button>
+                            )}
+                            <button
+                                type='button'
+                                className='button stroke gray uvr-mini-btn'
+                                title='Download Brick File (.ldr)'
+                                onClick={handleExportLdr}
+                            >
+                                <DownloadIcon/>
+                                <span>Export .ldr</span>
+                            </button>
+                            <button
+                                type='button'
+                                className='button stroke gray uvr-mini-btn'
+                                title='Download Rules (.uvl)'
+                                onClick={handleExportUvl}
+                            >
+                                <DownloadIcon/>
+                                <span>Export .uvl</span>
+                            </button>
+                            <button
+                                type='button'
+                                className='button fill blue uvr-mini-btn'
+                                disabled={!canSaveDerivedCopy}
+                                title={
+                                    !validation.valid
+                                        ? 'Fix part fit issues before saving a copy'
+                                        : 'Save a standalone copy of this design'
+                                }
+                                onClick={handleSaveCopyClick}
+                            >
+                                <SaveIcon/>
+                                <span>Save Copy…</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    {/* Compare A⇄B Panel */}
+                    {effectiveCompareActive && uvrModel.configurations.length > 0 && (
+                        <div className='uvr-compare-panel'>
+                            <div className='uvr-compare-controls'>
+                                <label className='uvr-compare-label'>
+                                    <span>Design B</span>
+                                    <select
+                                        value={effectiveComparePresetId}
+                                        aria-label='Design B'
+                                        onChange={event => setComparePreset(event.currentTarget.value)}
+                                    >
+                                        {uvrModel.configurations.map(cfg => (
+                                            <option key={cfg.id} value={cfg.id}>
+                                                {humanizeUvrIdentifier(cfg.name)}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                                <label className='uvr-compare-split'>
+                                    <span>Split {effectiveSplitRatio}%</span>
+                                    <input
+                                        type='range'
+                                        min={5}
+                                        max={95}
+                                        value={effectiveSplitRatio}
+                                        aria-label='Compare split position'
+                                        onChange={event => setRatio(Number(event.currentTarget.value))}
+                                    />
+                                </label>
+                            </div>
+                            {compareDeltaBadges.length > 0 && (
+                                <div className='uvr-compare-deltas'>
+                                    {compareDeltaBadges.map((deltaText, idx) => (
+                                        <span
+                                            key={`${deltaText}-${idx}`}
+                                            className={`uvr-delta-badge ${deltaText.startsWith('+') ? 'tone-add' : 'tone-remove'}`}
+                                        >
+                                            {deltaText}
+                                        </span>
+                                    ))}
+                                </div>
+                            )}
                         </div>
                     )}
-                </div>
+                </>
             )}
 
             {statusNote && (
@@ -611,6 +548,9 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                             className='uvr-variants-empty'
                             icon={<VariantsIcon/>}
                             title='No named variants yet'
+                            description={!hasUvrContent && !bridge.isReadOnly
+                                ? 'Create a named variant, or add features and brick groups in Parts.'
+                                : undefined}
                             action={!bridge.isReadOnly ? (
                                 <button
                                     type='button'
@@ -618,7 +558,7 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                                     onClick={handleOpenSaveVariantForm}
                                 >
                                     <AddIcon/>
-                                    <span>Save current mix as variant</span>
+                                    <span>{hasUvrContent ? 'Save current mix as variant' : 'Create Named Variant'}</span>
                                 </button>
                             ) : undefined}
                         />
@@ -672,49 +612,53 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                         }}>
                             <input
                                 type='text'
-                                placeholder='Variant name (e.g. Racing)'
+                                placeholder={hasUvrContent ? 'Variant name (e.g. Racing)' : 'Variant name (e.g. Standard)'}
                                 value={newConfigName}
                                 required={true}
                                 onChange={event => setNewConfigName(event.currentTarget.value)}
                             />
-                            <div className='uvr-feature-checklist'>
-                                {concreteSelectableFeatures.map(feat => {
-                                    const checked = newConfigFeatures.includes(feat.id)
-                                    return (
-                                        <label key={feat.id} className={`uvr-check-chip ${checked ? 'checked' : ''}`}>
-                                            <input
-                                                type='checkbox'
-                                                checked={checked}
-                                                onChange={() => {
-                                                    setNewConfigFeatures(prev =>
-                                                        prev.includes(feat.id)
-                                                            ? prev.filter(id => id !== feat.id)
-                                                            : [...prev, feat.id]
-                                                    )
-                                                }}
-                                            />
-                                            <span>{humanizeUvrIdentifier(feat.label || feat.id)}</span>
-                                        </label>
-                                    )
-                                })}
-                            </div>
-                            <div className={`uvr-inline-validation ${newConfigValidation.valid ? 'valid' : 'invalid'}`}>
-                                {newConfigValidation.valid ? (
-                                    <>
-                                        <CheckIcon/>
-                                        <span>All parts fit cleanly</span>
-                                    </>
-                                ) : (
-                                    <>
-                                        <ConflictIcon/>
-                                        <span>
-                                            {newConfigValidation.violations[0]
-                                                ? humanizeUvrViolation(newConfigValidation.violations[0], featureById).headline
-                                                : 'Some chosen parts do not fit yet'}
-                                        </span>
-                                    </>
-                                )}
-                            </div>
+                            {concreteSelectableFeatures.length > 0 && (
+                                <div className='uvr-feature-checklist'>
+                                    {concreteSelectableFeatures.map(feat => {
+                                        const checked = newConfigFeatures.includes(feat.id)
+                                        return (
+                                            <label key={feat.id} className={`uvr-check-chip ${checked ? 'checked' : ''}`}>
+                                                <input
+                                                    type='checkbox'
+                                                    checked={checked}
+                                                    onChange={() => {
+                                                        setNewConfigFeatures(prev =>
+                                                            prev.includes(feat.id)
+                                                                ? prev.filter(id => id !== feat.id)
+                                                                : [...prev, feat.id]
+                                                        )
+                                                    }}
+                                                />
+                                                <span>{humanizeUvrIdentifier(feat.label || feat.id)}</span>
+                                            </label>
+                                        )
+                                    })}
+                                </div>
+                            )}
+                            {hasUvrContent && newConfigValidation && (
+                                <div className={`uvr-inline-validation ${newConfigValidation.valid ? 'valid' : 'invalid'}`}>
+                                    {newConfigValidation.valid ? (
+                                        <>
+                                            <CheckIcon/>
+                                            <span>All parts fit cleanly</span>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <ConflictIcon/>
+                                            <span>
+                                                {newConfigValidation.violations[0]
+                                                    ? humanizeUvrViolation(newConfigValidation.violations[0], featureById).headline
+                                                    : 'Some chosen parts do not fit yet'}
+                                            </span>
+                                        </>
+                                    )}
+                                </div>
+                            )}
                             <div className='uvr-form-actions'>
                                 <button type='submit' className='button fill green uvr-mini-btn' disabled={!newConfigName.trim()}>
                                     Save Variant
@@ -727,97 +671,101 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                     )}
                 </div>
 
-                {/* Persistent Validation Banner */}
-                <div className={`uvr-validation-banner ${validation.valid ? 'valid' : 'invalid'}`} role='status'>
-                    {validation.valid ? (
-                        <div className='uvr-validation-summary'>
-                            <CheckIcon/>
-                            <span>
-                                All parts fit cleanly · {activeKitCount} {activeKitCount === 1 ? 'kit' : 'kits'} · {activeBrickCount} {activeBrickCount === 1 ? 'brick' : 'bricks'}
-                            </span>
-                        </div>
-                    ) : (
-                        <div className='uvr-validation-issues'>
-                            <div className='uvr-validation-summary'>
-                                <div className='uvr-validation-headline'>
-                                    <ConflictIcon/>
-                                    <span>{validation.violations.length} Part Fit {validation.violations.length === 1 ? 'Issue' : 'Issues'}</span>
+                {hasUvrContent && validation && (
+                    <>
+                        {/* Persistent Validation Banner */}
+                        <div className={`uvr-validation-banner ${validation.valid ? 'valid' : 'invalid'}`} role='status'>
+                            {validation.valid ? (
+                                <div className='uvr-validation-summary'>
+                                    <CheckIcon/>
+                                    <span>
+                                        All parts fit cleanly · {activeKitCount} {activeKitCount === 1 ? 'kit' : 'kits'} · {activeBrickCount} {activeBrickCount === 1 ? 'brick' : 'bricks'}
+                                    </span>
                                 </div>
-                                <label className='uvr-conflicts-toggle'>
-                                    <input
-                                        type='checkbox'
-                                        checked={effectiveShowConflictsIn3D}
-                                        onChange={event => setShowConflicts(event.currentTarget.checked)}
-                                    />
-                                    <span>Show in 3D</span>
-                                </label>
-                            </div>
-                            <ul className='uvr-violation-list'>
-                                {validation.violations.map((violation, idx) => {
-                                    const plain = humanizeUvrViolation(violation, featureById)
-                                    const hasAutoFix = Boolean(
-                                        (plain.selectFeatureIds && plain.selectFeatureIds.length > 0) ||
-                                        (plain.deselectFeatureIds && plain.deselectFeatureIds.length > 0)
-                                    )
-                                    const fixedIds = hasAutoFix
-                                        ? applyConstraintAutoFixSelection(effectiveSelectedFeatureIds, plain, uvrModel)
-                                        : null
-                                    return (
-                                        <li key={`${violation.kind}-${violation.sourceFeatureId || ''}-${idx}`} className='uvr-violation-item'>
-                                            <span className='uvr-violation-text'>{plain.headline}</span>
-                                            {fixedIds && !sameFeatureSet(fixedIds, effectiveSelectedFeatureIds) && (
-                                                <button
-                                                    type='button'
-                                                    className='button stroke blue uvr-mini-btn uvr-autofix-btn'
-                                                    onClick={() => {
-                                                        setSelectedIds(fixedIds)
-                                                        syncMatchingPreset(fixedIds)
-                                                    }}
-                                                >
-                                                    <PlayIcon/>
-                                                    <span>{plain.fixLabel || 'Auto-Fix'}</span>
-                                                </button>
-                                            )}
-                                        </li>
-                                    )
-                                })}
-                            </ul>
-                        </div>
-                    )}
-                </div>
-
-                {/* Collapsible Parts Used BOM */}
-                <div className='uvr-bom-section'>
-                    <button
-                        type='button'
-                        className='uvr-accordion-toggle uvr-bom-toggle'
-                        aria-expanded={bomExpanded}
-                        onClick={() => setBomExpanded(prev => !prev)}
-                    >
-                        {bomExpanded ? <ChevronDownIcon/> : <ChevronRightIcon/>}
-                        <span>
-                            Parts Used ({activeKitCount} {activeKitCount === 1 ? 'kit' : 'kits'} · {activeBrickCount} {activeBrickCount === 1 ? 'brick' : 'bricks'})
-                        </span>
-                    </button>
-                    {bomExpanded && (
-                        <div className='uvr-bom-list'>
-                            {validation.bom.length === 0 ? (
-                                <div className='editor-empty-state'>No brick groups in the current selection.</div>
                             ) : (
-                                validation.bom.map(item => (
-                                    <div key={`${item.moduleId}-${item.label}`} className='uvr-bom-row'>
-                                        <span className='uvr-bom-count'>{item.instances}×</span>
-                                        <span className='uvr-bom-name'>
-                                            {humanizeUvrIdentifier(item.label)}
-                                            <small className='uvr-bom-part-label'> ({getPlainPartLabel(item.moduleId)})</small>
-                                        </span>
-                                        <span className='uvr-bom-bricks'>{item.totalLeafParts} bricks</span>
+                                <div className='uvr-validation-issues'>
+                                    <div className='uvr-validation-summary'>
+                                        <div className='uvr-validation-headline'>
+                                            <ConflictIcon/>
+                                            <span>{validation.violations.length} Part Fit {validation.violations.length === 1 ? 'Issue' : 'Issues'}</span>
+                                        </div>
+                                        <label className='uvr-conflicts-toggle'>
+                                            <input
+                                                type='checkbox'
+                                                checked={effectiveShowConflictsIn3D}
+                                                onChange={event => setShowConflicts(event.currentTarget.checked)}
+                                            />
+                                            <span>Show in 3D</span>
+                                        </label>
                                     </div>
-                                ))
+                                    <ul className='uvr-violation-list'>
+                                        {validation.violations.map((violation, idx) => {
+                                            const plain = humanizeUvrViolation(violation, featureById)
+                                            const hasAutoFix = Boolean(
+                                                (plain.selectFeatureIds && plain.selectFeatureIds.length > 0) ||
+                                                (plain.deselectFeatureIds && plain.deselectFeatureIds.length > 0)
+                                            )
+                                            const fixedIds = hasAutoFix
+                                                ? applyConstraintAutoFixSelection(effectiveSelectedFeatureIds, plain, uvrModel)
+                                                : null
+                                            return (
+                                                <li key={`${violation.kind}-${violation.sourceFeatureId || ''}-${idx}`} className='uvr-violation-item'>
+                                                    <span className='uvr-violation-text'>{plain.headline}</span>
+                                                    {fixedIds && !sameFeatureSet(fixedIds, effectiveSelectedFeatureIds) && (
+                                                        <button
+                                                            type='button'
+                                                            className='button stroke blue uvr-mini-btn uvr-autofix-btn'
+                                                            onClick={() => {
+                                                                setSelectedIds(fixedIds)
+                                                                syncMatchingPreset(fixedIds)
+                                                            }}
+                                                        >
+                                                            <PlayIcon/>
+                                                            <span>{plain.fixLabel || 'Auto-Fix'}</span>
+                                                        </button>
+                                                    )}
+                                                </li>
+                                            )
+                                        })}
+                                    </ul>
+                                </div>
                             )}
                         </div>
-                    )}
-                </div>
+
+                        {/* Collapsible Parts Used BOM */}
+                        <div className='uvr-bom-section'>
+                            <button
+                                type='button'
+                                className='uvr-accordion-toggle uvr-bom-toggle'
+                                aria-expanded={bomExpanded}
+                                onClick={() => setBomExpanded(prev => !prev)}
+                            >
+                                {bomExpanded ? <ChevronDownIcon/> : <ChevronRightIcon/>}
+                                <span>
+                                    Parts Used ({activeKitCount} {activeKitCount === 1 ? 'kit' : 'kits'} · {activeBrickCount} {activeBrickCount === 1 ? 'brick' : 'bricks'})
+                                </span>
+                            </button>
+                            {bomExpanded && (
+                                <div className='uvr-bom-list'>
+                                    {validation.bom.length === 0 ? (
+                                        <div className='editor-empty-state'>No brick groups in the current selection.</div>
+                                    ) : (
+                                        validation.bom.map(item => (
+                                            <div key={`${item.moduleId}-${item.label}`} className='uvr-bom-row'>
+                                                <span className='uvr-bom-count'>{item.instances}×</span>
+                                                <span className='uvr-bom-name'>
+                                                    {humanizeUvrIdentifier(item.label)}
+                                                    <small className='uvr-bom-part-label'> ({getPlainPartLabel(item.moduleId)})</small>
+                                                </span>
+                                                <span className='uvr-bom-bricks'>{item.totalLeafParts} bricks</span>
+                                            </div>
+                                        ))
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    </>
+                )}
             </div>
         </div>
     )

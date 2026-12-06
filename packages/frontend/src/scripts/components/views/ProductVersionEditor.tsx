@@ -3283,7 +3283,12 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                     <div className='editor-auth-banner' role='status'>
                         {!contextUser ? (
                             <>
-                                <span>Read-only preview — Sign in to edit parts, colors, and save changes.</span>
+                                <span
+                                    className='editor-auth-message'
+                                    title='Read-only preview — Sign in to edit parts, colors, and save changes.'
+                                >
+                                    Read-only preview — Sign in to edit parts, colors, and save changes.
+                                </span>
                                 <NavLink
                                     to='/auth/email'
                                     className='button fill green editor-auth-cta'
@@ -3293,7 +3298,12 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                                 </NavLink>
                             </>
                         ) : (
-                            <span>Read-only preview — Manager or engineer membership is required to edit this product.</span>
+                            <span
+                                className='editor-auth-message'
+                                title='Read-only preview — Manager or engineer membership is required to edit this product.'
+                            >
+                                Read-only preview — Manager or engineer membership is required to edit this product.
+                            </span>
                         )}
                     </div>
                 )}

@@ -342,23 +342,46 @@ main.view.product-version-editor .editor-load-error-dismiss:hover {
 main.view.product-version-editor .editor-auth-banner {
     flex: 0 0 auto;
     display: flex;
+    flex-wrap: nowrap;
     align-items: center;
     justify-content: space-between;
-    flex-wrap: wrap;
-    gap: var(--space-sm) var(--space-lg);
+    gap: var(--space-sm);
+    min-width: 0;
+    height: calc(2.25rem + var(--space-lg) + 1px);
+    min-height: calc(2.25rem + var(--space-lg) + 1px);
     padding: var(--space-sm) var(--space-lg);
     background: var(--accent-info-bg);
     border-bottom: 1px solid var(--accent-info-border);
     color: var(--accent-info-ink-strong);
     font-size: var(--font-size-md);
     font-weight: 600;
+    box-sizing: border-box;
     z-index: 16;
 }
 
+main.view.product-version-editor .editor-auth-banner .editor-auth-message {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: 1.25;
+}
+
 main.view.product-version-editor .editor-auth-banner .editor-auth-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    height: 2.25rem;
+    min-height: 2.25rem;
+    padding: 0 var(--space-lg);
     font-size: var(--font-size-sm);
+    font-weight: 600;
+    line-height: 1.25;
     text-decoration: none;
     white-space: nowrap;
+    box-sizing: border-box;
 }
 
 /* Contextual Selection Bar & Color Swatch Popover */
@@ -1340,6 +1363,13 @@ main.view.product-version-editor .editor-empty-hint {
         min-height: calc(44px + var(--space-lg) + 2px);
     }
 
+    main.view.product-version-editor .editor-auth-banner {
+        height: calc(44px + var(--space-lg) + 1px);
+        min-height: calc(44px + var(--space-lg) + 1px);
+        padding: var(--space-sm);
+    }
+
+    main.view.product-version-editor .editor-auth-banner .editor-auth-cta,
     main.view.product-version-editor .editor-icon-btn,
     main.view.product-version-editor .editor-autosave-pill,
     header.app-header .editor-header-toolbar .editor-autosave-pill,
@@ -1395,6 +1425,14 @@ main.view.product-version-editor .editor-empty-hint {
 }
 
 @media screen and (max-width: 639px) {
+    main.view.product-version-editor .editor-auth-banner {
+        font-size: var(--font-size-sm);
+    }
+
+    main.view.product-version-editor .editor-auth-banner .editor-auth-cta {
+        padding: 0 var(--space-sm);
+    }
+
     main.view.product-version-editor .editor-stage-status-pill {
         top: var(--space-sm);
         font-size: var(--font-size-xs);

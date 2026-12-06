@@ -281,13 +281,23 @@ test('SignatureSidebar and BorderLayout: support anti-stacking header, subcompon
 
     const tabsCss = resolveFrontendSrcFile('styles', 'components', 'signature-tabs.css')
     const sidebarCss = resolveFrontendSrcFile('styles', 'components', 'signature-sidebar.css')
+    const toolbarCss = resolveFrontendSrcFile('styles', 'components', 'toolbar.css')
     assert.match(tabsCss, /max-width:\s*1023px[^@]*\.sig-tab\s*\{[^}]*min-height:\s*44px;\s*\n\s*min-width:\s*44px;/s)
     assert.ok(tabsCss.includes('.sig-tabs--segmented.sig-tabs--overflow-scroll .sig-tab'))
     assert.ok(tabsCss.includes('.sig-tabs--segmented .sig-tab:hover:not(:disabled):not(.is-disabled):not(.is-active):not(.is-done)'))
     assert.ok(tabsCss.includes('.sig-tabs--segmented .sig-tab.is-done:not(.is-active)'))
-    assert.match(tabsCss, /\.app-toolbar\s+\.sig-tabs--segmented,\s*\nmain\.view\.border-layout\s+>\s+footer\.border-layout-bottom\s+\.sig-tabs--segmented\s*\{[^}]*height:\s*2\.25rem;\s*\n\s*min-height:\s*2\.25rem;/s)
-    assert.match(tabsCss, /\.app-toolbar\s+\.sig-tabs--segmented\s+\.sig-tab,\s*\nmain\.view\.border-layout\s+>\s+footer\.border-layout-bottom\s+\.sig-tabs--segmented\s+\.sig-tab\s*\{[^}]*min-height:\s*0;\s*\n\s*height:\s*100%;/s)
-    assert.match(tabsCss, /max-width:\s*1023px[^@]*\.app-toolbar\s+\.sig-tabs--segmented,\s*\n\s*main\.view\.border-layout\s+>\s+footer\.border-layout-bottom\s+\.sig-tabs--segmented\s*\{[^}]*height:\s*44px;\s*\n\s*min-height:\s*44px;/s)
+    assert.match(tabsCss, /\.app-toolbar\s+\.sig-tabs--segmented,\s*\nmain\.view\.border-layout\s+>\s+footer\.border-layout-bottom\s+\.sig-tabs--segmented,\s*\n\.sig-sidebar-header\s+\.sig-tabs--segmented\s*\{[^}]*height:\s*2\.25rem;\s*\n\s*min-height:\s*2\.25rem;/s)
+    assert.match(tabsCss, /\.app-toolbar\s+\.sig-tabs--segmented\s+\.sig-tab,\s*\nmain\.view\.border-layout\s+>\s+footer\.border-layout-bottom\s+\.sig-tabs--segmented\s+\.sig-tab,\s*\n\.sig-sidebar-header\s+\.sig-tabs--segmented\s+\.sig-tab\s*\{[^}]*min-height:\s*0;\s*\n\s*height:\s*100%;/s)
+    assert.match(tabsCss, /\.sig-sidebar-header\s+\.sig-tabs--underline,\s*\n\.sig-sidebar-header\s+\.sig-tabs--pill\s*\{[^}]*height:\s*2\.25rem;\s*\n\s*min-height:\s*2\.25rem;/s)
+    assert.match(tabsCss, /\.sig-sidebar-header\s+\.sig-tabs--underline\s+\.sig-tab,\s*\n\.sig-sidebar-header\s+\.sig-tabs--pill\s+\.sig-tab\s*\{[^}]*min-height:\s*0;\s*\n\s*height:\s*100%;/s)
+    assert.match(tabsCss, /max-width:\s*1023px[^@]*\.app-toolbar\s+\.sig-tabs--segmented,\s*\n\s*main\.view\.border-layout\s+>\s+footer\.border-layout-bottom\s+\.sig-tabs--segmented,\s*\n\s*\.sig-sidebar-header\s+\.sig-tabs--segmented,\s*\n\s*\.sig-sidebar-header\s+\.sig-tabs--underline,\s*\n\s*\.sig-sidebar-header\s+\.sig-tabs--pill\s*\{[^}]*height:\s*44px;\s*\n\s*min-height:\s*44px;/s)
+    assert.match(tabsCss, /max-width:\s*1023px[^@]*\.sig-sidebar-header\s+\.sig-tabs--segmented\s+\.sig-tab,\s*\n\s*\.sig-sidebar-header\s+\.sig-tabs--underline\s+\.sig-tab,\s*\n\s*\.sig-sidebar-header\s+\.sig-tabs--pill\s+\.sig-tab\s*\{[^}]*min-height:\s*0;\s*\n\s*height:\s*100%;/s)
+    assert.match(toolbarCss, /\.app-toolbar\s*\{[^}]*min-height:\s*calc\(2\.25rem \+ var\(--space-lg\) \+ 1px\);/s)
+    assert.match(sidebarCss, /\.sig-sidebar-header\s*\{[^}]*flex-wrap:\s*nowrap;\s*\n\s*align-items:\s*center;[^}]*height:\s*calc\(2\.25rem \+ var\(--space-lg\) \+ 1px\);\s*\n\s*min-height:\s*calc\(2\.25rem \+ var\(--space-lg\) \+ 1px\);\s*\n\s*padding:\s*var\(--space-sm\) var\(--space-lg\);/s)
+    assert.match(sidebarCss, /\.sig-sidebar-header--tabs-only\s*\{[^}]*padding:\s*var\(--space-sm\);/s)
+    assert.match(sidebarCss, /\.sig-sidebar-icon-btn\s*\{[^}]*min-width:\s*2\.25rem;\s*\n\s*height:\s*2\.25rem;\s*\n\s*min-height:\s*2\.25rem;/s)
+    assert.match(sidebarCss, /max-width:\s*1023px[^@]*\.sig-sidebar-header\s*\{[^}]*height:\s*calc\(44px \+ var\(--space-lg\) \+ 1px\);\s*\n\s*min-height:\s*calc\(44px \+ var\(--space-lg\) \+ 1px\);\s*\n\s*padding:\s*var\(--space-sm\);/s)
+    assert.match(sidebarCss, /max-width:\s*1023px[^@]*\.sig-sidebar-icon-btn\s*\{[^}]*height:\s*44px;/s)
     assert.match(
         tabsCss,
         /\.sig-tab-badge\s*\{[^}]*border:\s*1px solid var\(--ink-muted\);[^}]*background-color:\s*var\(--surface-card\);[^}]*color:\s*var\(--ink-label\);/s

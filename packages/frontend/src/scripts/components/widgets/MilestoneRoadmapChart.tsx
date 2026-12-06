@@ -312,13 +312,13 @@ export const MilestoneRoadmapContent: React.FC<MilestoneRoadmapContentProps> = (
                     <div className='overview-recharts-box'>
                         <ResponsiveContainer width='100%' height='100%'>
                             <BarChart data={barData} margin={{ top: 12, right: 16, bottom: 16, left: 0 }}>
-                                <CartesianGrid strokeDasharray='3 3' vertical={false}/>
-                                <XAxis dataKey='name' fontSize={12}/>
-                                <YAxis allowDecimals={false} fontSize={12}/>
-                                <Tooltip/>
-                                <Legend/>
-                                <Bar dataKey='closed' name='Closed' stackId='issues' fill='#16a34a' isAnimationActive={false}/>
-                                <Bar dataKey='open' name='Open' stackId='issues' fill='#2563eb' isAnimationActive={false}/>
+                                <CartesianGrid strokeDasharray='3 3' vertical={false} stroke='var(--border-default)'/>
+                                <XAxis dataKey='name' fontSize={12} stroke='var(--ink-secondary)' tick={{ fill: 'var(--ink-secondary)' }}/>
+                                <YAxis allowDecimals={false} fontSize={12} stroke='var(--ink-secondary)' tick={{ fill: 'var(--ink-secondary)' }}/>
+                                <Tooltip contentStyle={{ backgroundColor: 'var(--surface-card)', borderColor: 'var(--border-control)', borderRadius: 'var(--radius-sm)', color: 'var(--ink-primary)' }} labelStyle={{ color: 'var(--ink-strong)' }} itemStyle={{ color: 'var(--ink-primary)' }} cursor={{ fill: 'var(--surface-tint-hover)' }}/>
+                                <Legend wrapperStyle={{ color: 'var(--ink-primary)' }}/>
+                                <Bar dataKey='closed' name='Closed' stackId='issues' fill='var(--accent-primary)' isAnimationActive={false}/>
+                                <Bar dataKey='open' name='Open' stackId='issues' fill='var(--accent-focus)' isAnimationActive={false}/>
                             </BarChart>
                         </ResponsiveContainer>
                     </div>

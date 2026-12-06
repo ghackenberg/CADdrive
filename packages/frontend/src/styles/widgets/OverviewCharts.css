@@ -8,7 +8,7 @@ div.widget.overview_stage {
     height: 100%;
     min-width: 0;
     min-height: 0;
-    background-color: rgb(215, 215, 215);
+    background-color: var(--stage-bg);
     color: var(--ink-primary);
 }
 
@@ -245,7 +245,7 @@ span.overview-status-pill.status-active {
 
 span.overview-status-pill.status-completed {
     background-color: var(--accent-primary-tint);
-    color: var(--accent-primary-hover);
+    color: var(--accent-primary-ink);
     border: 1px solid var(--accent-primary);
 }
 
@@ -733,7 +733,7 @@ svg.members-circle-svg .member-node-role-text {
 svg.members-circle-svg .member-count-text {
     font-size: var(--font-size-xs);
     font-weight: 700;
-    fill: var(--ink-inverse);
+    fill: var(--ink-on-accent);
 }
 
 div.members-circle-footer {

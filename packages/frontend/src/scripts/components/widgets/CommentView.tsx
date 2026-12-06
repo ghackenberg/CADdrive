@@ -922,7 +922,7 @@ export const CommentView: React.FC<CommentViewProps> = props => {
 
                             {comment.action !== 'none' ? (
                                 <div className={`chat-action-badge action-${comment.action}`}>
-                                    <img src={comment.action === 'close' ? CloseEventIcon : ReopenEventIcon} alt=''/>
+                                    <img className='app-mono-icon' src={comment.action === 'close' ? CloseEventIcon : ReopenEventIcon} alt=''/>
                                     <span>{comment.action === 'close' ? 'closed this issue' : 'reopened this issue'}</span>
                                 </div>
                             ) : null}

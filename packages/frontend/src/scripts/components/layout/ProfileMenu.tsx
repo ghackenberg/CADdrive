@@ -4,9 +4,10 @@ import { NavLink } from 'react-router-dom'
 import { UserRead } from 'productboard-common'
 
 import { useDisplayLocation } from '../../contexts/DisplayLocation'
+import { getInitialResolvedTheme, useOptionalTheme } from '../../contexts/Theme'
 import { MOBILE_MEDIA_QUERY, useMediaQuery } from '../../hooks/useMediaQuery'
 import { useModalRoute } from '../../hooks/useModalRoute'
-import { ChevronDownIcon, MembersIcon, SignOutIcon, UserIcon } from '../icons/EditorIcons'
+import { ChevronDownIcon, MembersIcon, MoonIcon, SignOutIcon, SunIcon, UserIcon } from '../icons/EditorIcons'
 import { Modal } from '../modal/Modal'
 
 export interface ProfileMenuProps {
@@ -24,6 +25,8 @@ export const ProfileMenu: React.FC<ProfileMenuProps> = ({
 }) => {
     const { pathname } = useDisplayLocation()
     const { modalLink } = useModalRoute()
+    const themeContext = useOptionalTheme()
+    const resolvedTheme = themeContext?.resolvedTheme ?? getInitialResolvedTheme()
     const isMobile = useMediaQuery(MOBILE_MEDIA_QUERY)
     const [open, setOpen] = React.useState(false)
     const [signingOut, setSigningOut] = React.useState(false)
@@ -105,6 +108,19 @@ export const ProfileMenu: React.FC<ProfileMenuProps> = ({
                         {user.email ? <span className='app-profile-menu-email'>{user.email}</span> : null}
                     </div>
                     <div className='app-profile-menu-divider' role='separator'/>
+            <button
+                type='button'
+                role='menuitem'
+                className='app-profile-menu-item'
+                onClick={() => themeContext?.toggleTheme()}
+            >
+                {resolvedTheme === 'dark'
+                    ? <SunIcon size={16} className='app-profile-menu-icon'/>
+                    : <MoonIcon size={16} className='app-profile-menu-icon'/>
+                }
+                <span>{resolvedTheme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
+            </button>
+            <div className='app-profile-menu-divider' role='separator'/>
                 </>
             )}
             <NavLink
@@ -127,6 +143,19 @@ export const ProfileMenu: React.FC<ProfileMenuProps> = ({
                     <span>Users</span>
                 </NavLink>
             )}
+            <div className='app-profile-menu-divider' role='separator'/>
+            <button
+                type='button'
+                role='menuitem'
+                className='app-profile-menu-item'
+                onClick={() => themeContext?.toggleTheme()}
+            >
+                {resolvedTheme === 'dark'
+                    ? <SunIcon size={16} className='app-profile-menu-icon'/>
+                    : <MoonIcon size={16} className='app-profile-menu-icon'/>
+                }
+                <span>{resolvedTheme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
+            </button>
             <div className='app-profile-menu-divider' role='separator'/>
             <button
                 type='button'

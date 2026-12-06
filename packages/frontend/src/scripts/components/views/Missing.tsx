@@ -9,7 +9,7 @@ export const MissingView = () => (
         <div>
             <div className='main center'>
                 <div>
-                    <img src={EmptyIcon}/>
+                    <img className="app-mono-icon" src={EmptyIcon}/>
                     <p>Please fix this error.</p>
                 </div>
             </div>

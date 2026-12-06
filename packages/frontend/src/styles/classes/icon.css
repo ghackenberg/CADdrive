@@ -137,3 +137,7 @@ img.user-avatar {
 *.user-avatar > svg.user-avatar-overlay.is-non-member > line.user-avatar-overlay-stroke {
     stroke: var(--accent-danger);
 }
+
+:root[data-theme="dark"] .app-mono-icon {
+    filter: invert(1) brightness(1.1);
+}

@@ -7,9 +7,10 @@ import { AppHeaderLegal } from './AppHeaderLegal'
 import { AppNavDrawer } from './AppNavDrawer'
 import { Breadcrumbs } from './Breadcrumbs'
 import { ProfileMenu } from './ProfileMenu'
+import { getInitialResolvedTheme, useOptionalTheme } from '../../contexts/Theme'
 import { Crumb, getBackTarget } from '../../functions/breadcrumbs'
 import { isAuthOrLegalRoute, isFullscreenRoute, isProductsHome, matchProductId } from '../../functions/routes'
-import { ChevronLeftIcon, MenuIcon, PartIcon } from '../icons/EditorIcons'
+import { ChevronLeftIcon, MenuIcon, MoonIcon, PartIcon, SunIcon } from '../icons/EditorIcons'
 
 export interface AppHeaderContentProps {
     pathname: string
@@ -43,6 +44,8 @@ export const AppHeaderContent: React.FC<AppHeaderContentProps> = ({
     renderAvatar
 }) => {
     const [drawerOpen, setDrawerOpen] = React.useState(false)
+    const themeContext = useOptionalTheme()
+    const resolvedTheme = themeContext?.resolvedTheme ?? getInitialResolvedTheme()
 
     const home = isProductsHome(pathname)
     const authOrLegal = isAuthOrLegalRoute(pathname)
@@ -126,6 +129,15 @@ export const AppHeaderContent: React.FC<AppHeaderContentProps> = ({
                     {!authOrLegal && (
                         <div className='app-header-right'>
                             {home && <AppHeaderLegal/>}
+                            <button
+                                type='button'
+                                className='app-header-icon-btn app-header-theme-btn'
+                                aria-label={resolvedTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+                                title={resolvedTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+                                onClick={() => themeContext?.toggleTheme()}
+                            >
+                                {resolvedTheme === 'dark' ? <SunIcon size={18}/> : <MoonIcon size={18}/>}
+                            </button>
                             <ProfileMenu
                                 user={user}
                                 onSignOut={onSignOut}

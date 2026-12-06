@@ -7,7 +7,7 @@ export const LoadingView = () => (
         <div>
             <div className='main center'>
                 <div>
-                    <img className="animation spin" src={LoadIcon}/>
+                    <img className="animation spin app-mono-icon" src={LoadIcon}/>
                 </div>
             </div>
         </div>

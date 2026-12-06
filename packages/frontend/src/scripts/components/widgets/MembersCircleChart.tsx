@@ -264,7 +264,7 @@ export const MembersCircleChart: React.FC<MembersCircleChartProps> = ({
                                                 height={iconSize}
                                                 viewBox='0 0 24 24'
                                                 fill='none'
-                                                stroke='#ffffff'
+                                                stroke='var(--ink-inverse)'
                                                 strokeWidth={2}
                                                 strokeLinecap='round'
                                                 strokeLinejoin='round'
@@ -281,7 +281,7 @@ export const MembersCircleChart: React.FC<MembersCircleChartProps> = ({
                                         cy={badgeY}
                                         r={10}
                                         fill={node.roleVisual.badgeBg}
-                                        stroke='#ffffff'
+                                        stroke='var(--surface-card)'
                                         strokeWidth={2}
                                     />
                                     <text

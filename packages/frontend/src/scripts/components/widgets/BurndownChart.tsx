@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useState } from 'react'
 
-import { CartesianGrid, Label, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, XAxis, YAxis } from 'recharts'
+import { CartesianGrid, Label, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 
 import { formatDate, formatDateHourMinute, formatMonth, formatTime } from '../../functions/time'
 import { RotateIcon } from '../icons/EditorIcons'
@@ -160,31 +160,32 @@ export const BurndownChartCanvas: React.FC<BurndownChartCanvasProps> = props => 
         <div className='burndown-chart-canvas'>
             <ResponsiveContainer width='100%' height='100%'>
                 <LineChart margin={{ top: 20, left: 20, right: 20, bottom: 20 }}>
-                    <CartesianGrid/>
-                    <XAxis dataKey='time' type='number' scale='time' domain={domain} ticks={ticks} tickFormatter={tickFormatter} height={height} angle={-45} fontSize={12} textAnchor='end' padding={{ left: padding, right: padding }}>
-                        <Label value='Time' fontWeight='bold' position='bottom' offset={-20}/>
+                    <CartesianGrid stroke='var(--border-default)'/>
+                    <XAxis dataKey='time' type='number' scale='time' domain={domain} ticks={ticks} tickFormatter={tickFormatter} height={height} angle={-45} fontSize={12} textAnchor='end' padding={{ left: padding, right: padding }} stroke='var(--ink-secondary)' tick={{ fill: 'var(--ink-secondary)' }}>
+                        <Label value='Time' fontWeight='bold' position='bottom' offset={-20} fill='var(--ink-primary)'/>
                     </XAxis>
-                    <YAxis dataKey='target' domain={[0, total]} allowDecimals={false} interval={0} tickFormatter={value => `${Math.round(value)}`} fontSize={12} padding={{ top: padding }}>
-                        <Label value='Open issue count' angle={-90} fontWeight='bold'/>
+                    <YAxis dataKey='target' domain={[0, total]} allowDecimals={false} interval={0} tickFormatter={value => `${Math.round(value)}`} fontSize={12} padding={{ top: padding }} stroke='var(--ink-secondary)' tick={{ fill: 'var(--ink-secondary)' }}>
+                        <Label value='Open issue count' angle={-90} fontWeight='bold' fill='var(--ink-primary)'/>
                     </YAxis>
-                    <Legend/>
+                    <Tooltip contentStyle={{ backgroundColor: 'var(--surface-card)', borderColor: 'var(--border-control)', borderRadius: 'var(--radius-sm)', color: 'var(--ink-primary)' }} labelStyle={{ color: 'var(--ink-strong)' }} itemStyle={{ color: 'var(--ink-primary)' }}/>
+                    <Legend wrapperStyle={{ color: 'var(--ink-primary)' }}/>
                     {showMarkers && now >= props.start && now <= props.end && (
-                        <ReferenceLine x={now} label={{ value: 'Now', position: now <= (start + end) / 2 ? 'right' : 'left', fill: 'gray', fontWeight: 'bold' }} stroke='gray' strokeWidth={2} strokeDasharray='6 6'/>
+                        <ReferenceLine x={now} label={{ value: 'Now', position: now <= (start + end) / 2 ? 'right' : 'left', fill: 'var(--ink-secondary)', fontWeight: 'bold' }} stroke='var(--ink-secondary)' strokeWidth={2} strokeDasharray='6 6'/>
                     )}
                     {showMarkers && (
-                        <ReferenceLine x={props.start} label={{ value: 'Start', position: 'left', fill: 'red', fontWeight: 'bold', offset: 10 }} stroke='red' strokeWidth={2} strokeDasharray='6 6'/>
+                        <ReferenceLine x={props.start} label={{ value: 'Start', position: 'left', fill: 'var(--red)', fontWeight: 'bold', offset: 10 }} stroke='var(--red)' strokeWidth={2} strokeDasharray='6 6'/>
                     )}
                     {showMarkers && (
-                        <ReferenceLine x={props.end} label={{ value: 'End', position: 'right', fill: 'red', fontWeight: 'bold', offset: 10 }} stroke='red' strokeWidth={2} strokeDasharray='6 6'/>
+                        <ReferenceLine x={props.end} label={{ value: 'End', position: 'right', fill: 'var(--red)', fontWeight: 'bold', offset: 10 }} stroke='var(--red)' strokeWidth={2} strokeDasharray='6 6'/>
                     )}
                     {showMarkers && (
-                        <ReferenceLine y={total} label={{ value: 'Total issue count', position: 'top', fill: 'black', fontWeight: 'bold', offset: 10 }} stroke='black' strokeWidth={2} strokeDasharray='6 6'/>
+                        <ReferenceLine y={total} label={{ value: 'Total issue count', position: 'top', fill: 'var(--ink-strong)', fontWeight: 'bold', offset: 10 }} stroke='var(--ink-strong)' strokeWidth={2} strokeDasharray='6 6'/>
                     )}
                     {showTarget && (
-                        <Line name='Target burndown' isAnimationActive={false} data={target} dataKey='target' stroke='green' strokeWidth={2} strokeDasharray='6 6' dot={{ fill: 'rgb(215,215,215)', stroke: 'green', strokeDasharray: '' }}/>
+                        <Line name='Target burndown' isAnimationActive={false} data={target} dataKey='target' stroke='var(--green)' strokeWidth={2} strokeDasharray='6 6' dot={{ fill: 'var(--stage-bg)', stroke: 'var(--green)', strokeDasharray: '' }}/>
                     )}
                     {showActual && (
-                        <Line name='Actual burndown' isAnimationActive={false} data={actual} dataKey='actual' stroke='blue' strokeWidth={2} dot={{ fill: 'blue', stroke: 'blue' }}/>
+                        <Line name='Actual burndown' isAnimationActive={false} data={actual} dataKey='actual' stroke='var(--blue)' strokeWidth={2} dot={{ fill: 'var(--blue)', stroke: 'var(--blue)' }}/>
                     )}
                 </LineChart>
             </ResponsiveContainer>

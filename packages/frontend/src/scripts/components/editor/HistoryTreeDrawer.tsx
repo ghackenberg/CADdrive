@@ -389,7 +389,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                                                                 tabIndex={0}
                                                                 aria-pressed={isSelected}
                                                                 aria-current={isSelected ? 'step' : undefined}
-                                                                title={`#${stepNumber} ${summary.headline}${summary.detail ? ` — ${summary.detail}` : ''}`}
+                                                                title={`#${stepNumber} ${summary.headline}`}
                                                                 onClick={() => onSelectOperation(index)}
                                                                 onKeyDown={event => {
                                                                     if (event.target !== event.currentTarget) {
@@ -434,9 +434,6 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                                                                             {!isSelected && isFuture && (
                                                                                 <span className='history-op-status is-undone'>Undone</span>
                                                                             )}
-                                                                        </div>
-                                                                        <div className='history-op-detail'>
-                                                                            {summary.detail}
                                                                         </div>
                                                                         <div className='history-op-meta'>
                                                                             <span className='history-op-author'>

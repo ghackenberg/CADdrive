@@ -24,7 +24,13 @@ import {
     VersionRead
 } from 'productboard-common'
 import { FemPartInput, FemSimulationResult } from 'productboard-fem'
-import { InsertOperation, MoveOperation } from 'productboard-ldraw'
+import {
+    ColorOperation,
+    DeleteOperation,
+    InsertOperation,
+    MoveOperation,
+    RotateOperation
+} from 'productboard-ldraw'
 
 import {
     formatSimulationVerdictLabel,
@@ -1293,7 +1299,10 @@ test('HistoryTreeDrawer SSR renders versioned groups, plain part names, author n
         ),
         ...ops
     ]
-    const partNameIndex = new Map<string, string>([['part-2', '3004.dat']])
+    const partNameIndex = new Map<string, string>([
+        ['part-1', '3001.dat'],
+        ['part-2', '3004.dat']
+    ])
 
     const origGetUser = CacheAPI.getUser
     const origGetMembers = CacheAPI.getMembers
@@ -1335,7 +1344,7 @@ test('HistoryTreeDrawer SSR renders versioned groups, plain part names, author n
         assert.ok(html.includes('aria-expanded="true"'))
         assert.ok(html.includes('aria-expanded="false"'))
 
-        // Plain labels, author names, step numbers, and timestamps rendered cleanly
+        // Plain labels, author names, step numbers, and timestamps rendered cleanly without delta detail row
         assert.ok(html.includes('Added brick: 2×4 Plate'))
         assert.ok(html.includes('Moved brick: 1×2 Brick'))
         assert.ok(html.includes('Alice Engineer'))
@@ -1343,6 +1352,70 @@ test('HistoryTreeDrawer SSR renders versioned groups, plain part names, author n
         assert.ok(html.includes('#4'))
         assert.ok(html.includes('#3'))
         assert.equal(html.includes('#1'), false)
+        assert.equal(html.includes('history-op-detail'), false)
+        assert.equal(html.includes('Yellow · at (0, 0, 0)'), false)
+        assert.equal(html.includes('Shift X +20, Y 0, Z 0'), false)
+    } finally {
+        CacheAPI.getUser = origGetUser
+        CacheAPI.getMembers = origGetMembers
+    }
+})
+
+test('HistoryTreeDrawer SSR omits delta detail row across insert, move, rotate, color change, and delete steps', () => {
+    const ops = [
+        new InsertOperation('op-ins', 'eng-1', 'new', 1700000100000, ['part-1'], ['3001.dat'], ['4'], [new Vector3(10, 0, 20)], [new Euler(0, 0, 0)]),
+        new MoveOperation('op-mov', 'eng-1', 'new', 1700000200000, ['part-2'], new Vector3(20, 0, -40)),
+        new RotateOperation('op-rot', 'eng-1', 'new', 1700000300000, ['part-1'], 'part-1', Math.PI / 2),
+        new ColorOperation('op-col', 'eng-1', 'new', 1700000400000, ['part-2'], ['4'], '14'),
+        new DeleteOperation('op-del', 'eng-1', 'new', 1700000500000, ['part-3'], ['3020.dat'], ['4'], [new Vector3(0, 0, 0)], [new Euler(0, 0, 0)])
+    ]
+    const partNameIndex = new Map<string, string>([
+        ['part-1', '3001.dat'],
+        ['part-2', '3004.dat']
+    ])
+    const origGetUser = CacheAPI.getUser
+    const origGetMembers = CacheAPI.getMembers
+    try {
+        CacheAPI.getUser = (id: string) => (
+            id === 'eng-1' ? makeUser({ userId: 'eng-1', name: 'Alice Engineer' }) : undefined
+        )
+        CacheAPI.getMembers = () => [makeMember({ userId: 'eng-1', role: 'engineer' })]
+
+        const html = ReactDOMServer.renderToStaticMarkup(
+            React.createElement(HistoryTreeDrawer, {
+                isOpen: true,
+                docked: true,
+                activeTab: 'history',
+                onTabChange: () => {},
+                operations: ops,
+                effectiveOperationIndex: 4,
+                thumbnails: {},
+                thumbnailsGenerating: false,
+                versions: [],
+                versionColors: {},
+                onSelectOperation: () => {},
+                graphModel: undefined,
+                selectedGraphPaths: [],
+                onSelectGraphObject: () => {},
+                productId: 'prod-1',
+                partNameIndex
+            })
+        )
+
+        assert.ok(html.includes('Added brick: 2×4 Brick'))
+        assert.ok(html.includes('Moved brick: 1×2 Brick'))
+        assert.ok(html.includes('Turned brick: 2×4 Brick'))
+        assert.ok(html.includes('Changed color: 1×2 Brick'))
+        assert.ok(html.includes('Removed brick: 2×4 Plate'))
+        assert.ok(html.includes('class="history-op-author"'))
+        assert.ok(html.includes('Alice Engineer'))
+        assert.ok(html.includes('class="history-op-time"'))
+        assert.equal(html.includes('history-op-detail'), false)
+        assert.equal(html.includes('Red · at (10, 0, 20)'), false)
+        assert.equal(html.includes('Shift X +20, Y 0, Z -40'), false)
+        assert.equal(html.includes('Turned +90°'), false)
+        assert.equal(html.includes('Red → Yellow'), false)
+        assert.equal(html.includes('Removed from build'), false)
     } finally {
         CacheAPI.getUser = origGetUser
         CacheAPI.getMembers = origGetMembers
@@ -1410,6 +1483,7 @@ test('Draft auto-commit, HistoryTreeDrawer navigation, requestedSimulation guard
     assert.ok(simPanelTsx.includes('lastHandledRequestNonceRef'))
     assert.ok(simPanelTsx.includes('const clearSimulationErrors = modelSimulations?.clearErrors'))
     assert.ok(historyDrawerTsx.includes('if (event.target !== event.currentTarget)'))
+    assert.equal(historyDrawerTsx.includes('history-op-detail'), false)
 
     // CSS tokens & no disallowed calc(... - 3px)
     assert.ok(editorCss.includes('.editor-op-sim-badge'))
@@ -1418,6 +1492,7 @@ test('Draft auto-commit, HistoryTreeDrawer navigation, requestedSimulation guard
     assert.ok(editorCss.includes('.history-version-header'))
     assert.ok(editorCss.includes('.history-op-thumb-box'))
     assert.ok(editorCss.includes('.is-future'))
+    assert.equal(editorCss.includes('.history-op-detail'), false)
     assert.equal(editorCss.includes('column-reverse'), false)
     assert.equal(editorCss.includes('minmax(7.5rem, 1fr)'), false)
     assert.equal(editorCss.includes('- 3px'), false)

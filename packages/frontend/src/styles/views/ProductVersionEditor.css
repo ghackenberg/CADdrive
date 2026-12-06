@@ -1155,14 +1155,6 @@ main.view.product-version-editor ul.OperationList li.editor-op-item .history-op-
     border: 1px dashed var(--border-control);
 }
 
-main.view.product-version-editor ul.OperationList li.editor-op-item .history-op-detail {
-    font-size: var(--font-size-xs);
-    color: var(--ink-secondary);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
 main.view.product-version-editor ul.OperationList li.editor-op-item .history-op-meta {
     display: flex;
     align-items: center;

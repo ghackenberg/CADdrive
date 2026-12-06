@@ -22,7 +22,7 @@ export const VersionView3D = (props: {
     selected?: string[]
     preserveOriginalOnMarked?: boolean
     partDragMeta?: ModelGraphPartDragMeta
-    onPartTreeDragStart?: (object: Object3D, path: string, event: React.DragEvent<HTMLAnchorElement>) => void
+    onPartTreeDragStart?: (object: Object3D, path: string, event: React.DragEvent<HTMLElement>) => void
     partReferenceDragEnabled?: boolean
     partReferenceDragMode?: boolean
     onPartReferenceDragStart?: (object: Object3D, point: { clientX: number; clientY: number }) => void

@@ -7,28 +7,57 @@ import { canonicalizeUvrId, parseUvrSubmodelName } from 'productboard-ldraw'
 import { CADDRIVE_PART_MIME, formatPartMarkdown } from '../../functions/commentContent'
 import { comparePath } from '../../functions/path'
 import { formatModelGraphNodeName, humanizeUvrIdentifier } from '../../functions/plainLabels'
-import { ChevronDownIcon, ChevronRightIcon, VariantsIcon } from '../icons/EditorIcons'
+import {
+    BoneNodeIcon,
+    CameraNodeIcon,
+    ChevronDownIcon,
+    ChevronRightIcon,
+    ChoiceNodeIcon,
+    DesignConfigIcon,
+    EditorIconProps,
+    LineNodeIcon,
+    ObjectNodeIcon,
+    PartGroupIcon,
+    PartIcon,
+    RuleConstraintIcon,
+    SubmodelRefIcon,
+    TreeIcon,
+    VariantsIcon
+} from '../icons/EditorIcons'
 import { UVR_PART_MODULE_DRAG_MIME } from '../uvr/UvrFeatureTreeGraph'
-
-import ObjectIcon from '/src/images/types/Object.png'
-import GroupIcon from '/src/images/types/Group.png'
-import LineIcon from '/src/images/types/Line.png'
-import MeshIcon from '/src/images/types/Mesh.png'
-import BoneIcon from '/src/images/types/Bone.png'
-import CameraIcon from '/src/images/types/Camera.png'
 
 export { isWideModelGraphViewport } from './LiveModelStage'
 
 export const MODEL_GRAPH_BRICK_DRAG_MIME = 'application/x-caddrive-model-graph-bricks'
 
-const icons: {[key: string]: string} = {
-    Object3D: ObjectIcon,
-    Group: GroupIcon,
-    LineSegments: LineIcon,
-    Mesh: MeshIcon,
-    SkinnedMesh: MeshIcon,
-    Bone: BoneIcon,
-    PerspectiveCamera: CameraIcon
+export type ModelGraphNodeKind =
+    | 'root'
+    | 'design'
+    | 'rule'
+    | 'choice'
+    | 'group'
+    | 'submodel'
+    | 'part'
+    | 'line'
+    | 'bone'
+    | 'camera'
+    | 'object'
+
+const NODE_TYPE_META: Record<ModelGraphNodeKind, {
+    label: string
+    Icon: React.FC<EditorIconProps>
+}> = {
+    root: { label: 'Model', Icon: TreeIcon },
+    design: { label: 'Design', Icon: DesignConfigIcon },
+    rule: { label: 'Rule', Icon: RuleConstraintIcon },
+    choice: { label: 'Choice', Icon: ChoiceNodeIcon },
+    group: { label: 'Brick Group', Icon: PartGroupIcon },
+    submodel: { label: 'Submodel / Reference', Icon: SubmodelRefIcon },
+    part: { label: 'Part', Icon: PartIcon },
+    line: { label: 'Line', Icon: LineNodeIcon },
+    bone: { label: 'Bone', Icon: BoneNodeIcon },
+    camera: { label: 'Camera', Icon: CameraNodeIcon },
+    object: { label: 'Object', Icon: ObjectNodeIcon }
 }
 
 export interface ModelGraphPartDragMeta {
@@ -49,7 +78,7 @@ export interface ModelGraphProps {
     marked?: string[]
     selected?: string[]
     partDragMeta?: ModelGraphPartDragMeta
-    onPartDragStart?: (object: Object3D, path: string, event: React.DragEvent<HTMLAnchorElement>) => void
+    onPartDragStart?: (object: Object3D, path: string, event: React.DragEvent<HTMLElement>) => void
     over?: (object: Object3D) => void
     out?: (object: Object3D) => void
     click?: (object: Object3D) => void
@@ -66,14 +95,19 @@ export interface ModelGraphProps {
 
 type NodeUvrTier = 'configuration' | 'constraint' | 'feature' | 'part' | 'other'
 
-interface BrickDragState {
+export interface ModelGraphBrickDragState {
     partIds: string[]
     sourceContainers: Set<string | null>
 }
 
+export interface ModelGraphDropTargetInfo {
+    isDropContainer: boolean
+    targetSubmodelName: string | null
+    nodeKind: ModelGraphNodeKind
+}
+
 interface TreeAnalysis {
     hasDesignRules: boolean
-    hasUvrStructure: boolean
     brickByPath: Map<string, { partId: string; parentSubmodelName: string | null }>
     derivedTargets: ModelGraphGroupTarget[]
     collapseKeysByPath: Map<string, string[]>
@@ -168,7 +202,6 @@ function getNodeCollapseKey(object: Object3D, path: string): string {
 
 function analyzeModelTree(root: Group): TreeAnalysis {
     let hasDesignRules = false
-    let hasUvrStructure = false
     const brickByPath = new Map<string, { partId: string; parentSubmodelName: string | null }>()
     const targetByCanonId = new Map<string, ModelGraphGroupTarget>()
     const collapseKeysByPath = new Map<string, string[]>()
@@ -187,9 +220,6 @@ function analyzeModelTree(root: Group): TreeAnalysis {
         const tierInfo = resolveUvrTierInfo(node, isRoot)
         if (tierInfo.tier === 'configuration' || tierInfo.tier === 'constraint') {
             hasDesignRules = true
-            hasUvrStructure = true
-        } else if (tierInfo.tier === 'feature' || tierInfo.tier === 'part') {
-            hasUvrStructure = true
         }
 
         if (tierInfo.canonicalId) {
@@ -231,7 +261,6 @@ function analyzeModelTree(root: Group): TreeAnalysis {
 
     return {
         hasDesignRules,
-        hasUvrStructure,
         brickByPath,
         derivedTargets: Array.from(targetByCanonId.values()).sort((a, b) => a.label.localeCompare(b.label)),
         collapseKeysByPath,
@@ -239,18 +268,129 @@ function analyzeModelTree(root: Group): TreeAnalysis {
     }
 }
 
-function getTierBadgeMeta(tier: NodeUvrTier | null): { label: string; className: string } | null {
-    switch (tier) {
-        case 'feature':
-            return { label: 'Choice', className: 'model-graph-badge tier-choice' }
-        case 'part':
-            return { label: 'Group', className: 'model-graph-badge tier-group' }
-        case 'configuration':
-            return { label: 'Design', className: 'model-graph-badge tier-design' }
-        case 'constraint':
-            return { label: 'Rule', className: 'model-graph-badge tier-rule' }
+function normalizeDropContainerKey(value: string | null): string | null {
+    return value === null ? null : value.trim().toLowerCase()
+}
+
+export function resolveModelGraphNodeKind(object: Object3D, isRoot: boolean): ModelGraphNodeKind {
+    if (isRoot) {
+        return 'root'
+    }
+    if (isGroupNode(object, false)) {
+        const { tier } = resolveUvrTierInfo(object, false)
+        switch (tier) {
+            case 'configuration':
+                return 'design'
+            case 'constraint':
+                return 'rule'
+            case 'feature':
+                return 'choice'
+            case 'part':
+                return 'group'
+            default:
+                return 'submodel'
+        }
+    }
+    if (isDatBrickNode(object, false)) {
+        return 'part'
+    }
+    switch (object.type) {
+        case 'LineSegments':
+        case 'Line':
+        case 'LineLoop':
+            return 'line'
+        case 'Bone':
+            return 'bone'
+        case 'PerspectiveCamera':
+        case 'OrthographicCamera':
+        case 'Camera':
+            return 'camera'
+        case 'Mesh':
+        case 'SkinnedMesh':
+        case 'InstancedMesh':
+        case 'Group':
+            return 'part'
+        case 'Object3D':
+            return object.userData?.['id'] ? 'part' : 'object'
         default:
+            return 'part'
+    }
+}
+
+export function resolveModelGraphBrickDropTarget(
+    object: Object3D,
+    isRoot: boolean,
+    options: { readOnly?: boolean; canReparent?: boolean } = {}
+): ModelGraphDropTargetInfo {
+    const nodeKind = resolveModelGraphNodeKind(object, isRoot)
+    if (options.readOnly || options.canReparent === false) {
+        return { isDropContainer: false, targetSubmodelName: null, nodeKind }
+    }
+    if (nodeKind === 'root') {
+        return { isDropContainer: true, targetSubmodelName: null, nodeKind }
+    }
+    if (nodeKind === 'group' || nodeKind === 'submodel') {
+        const rawName = getRawNodeName(object)
+        if (rawName) {
+            return { isDropContainer: true, targetSubmodelName: rawName, nodeKind }
+        }
+    }
+    return { isDropContainer: false, targetSubmodelName: null, nodeKind }
+}
+
+export function canAcceptModelGraphBrickDrop(
+    target: ModelGraphDropTargetInfo,
+    dragState: ModelGraphBrickDragState | null,
+    dataTransferTypes: readonly string[] = []
+): boolean {
+    if (!target.isDropContainer) {
+        return false
+    }
+    if (!dragState) {
+        return dataTransferTypes.includes(MODEL_GRAPH_BRICK_DRAG_MIME)
+    }
+    if (dragState.partIds.length === 0) {
+        return false
+    }
+    if (dragState.sourceContainers.size === 1) {
+        const [onlySource] = Array.from(dragState.sourceContainers)
+        if (
+            onlySource !== undefined
+            && normalizeDropContainerKey(onlySource) === normalizeDropContainerKey(target.targetSubmodelName)
+        ) {
+            return false
+        }
+    }
+    return true
+}
+
+function parseBrickDragPayload(rawPayload: string): {
+    partIds: string[]
+    sourceContainers: Set<string | null> | null
+} | null {
+    if (!rawPayload) {
+        return null
+    }
+    try {
+        const parsed = JSON.parse(rawPayload) as { partIds?: unknown; sourceContainers?: unknown }
+        const partIds = Array.isArray(parsed.partIds)
+            ? parsed.partIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
+            : []
+        if (partIds.length === 0) {
             return null
+        }
+        let sourceContainers: Set<string | null> | null = null
+        if (Array.isArray(parsed.sourceContainers)) {
+            const validContainers = parsed.sourceContainers.filter(
+                (entry): entry is string | null => entry === null || typeof entry === 'string'
+            )
+            if (validContainers.length > 0) {
+                sourceContainers = new Set(validContainers)
+            }
+        }
+        return { partIds, sourceContainers }
+    } catch {
+        return null
     }
 }
 
@@ -261,23 +401,23 @@ interface SharedNodeProps {
     selectedBrickIds: string[]
     brickByPath: Map<string, { partId: string; parentSubmodelName: string | null }>
     partDragMeta?: ModelGraphPartDragMeta
-    onPartDragStart?: (object: Object3D, path: string, event: React.DragEvent<HTMLAnchorElement>) => void
+    onPartDragStart?: (object: Object3D, path: string, event: React.DragEvent<HTMLElement>) => void
     over?: (object: Object3D) => void
     out?: (object: Object3D) => void
     click?: (object: Object3D) => void
     readOnly: boolean
     showDesignRules: boolean
-    showUnassignedBadges: boolean
     collapsedKeys: Record<string, boolean>
     onToggleCollapse: (collapseKey: string) => void
     canReparent: boolean
-    groupTargets: ModelGraphGroupTarget[]
-    moveMenuPath: string | null
-    onToggleMoveMenu: (path: string | null) => void
     onMoveBricks: (partIds: string[], targetSubmodelName: string | null) => void
-    activeDragRef: React.MutableRefObject<BrickDragState | null>
+    activeDragRef: React.MutableRefObject<ModelGraphBrickDragState | null>
+    activeDragState: ModelGraphBrickDragState | null
+    onSetActiveDragState: React.Dispatch<React.SetStateAction<ModelGraphBrickDragState | null>>
+    dragDepthByPathRef: React.MutableRefObject<Record<string, number>>
+    suppressClickUntilRef: React.MutableRefObject<number>
     dropTargetPath: string | null
-    onSetDropTargetPath: (path: string | null) => void
+    onSetDropTargetPath: React.Dispatch<React.SetStateAction<string | null>>
     focusedCanonicalId: string | null
     focusedAnchorRef: React.MutableRefObject<HTMLDivElement | null>
     onRevealInVariants?: (targetId: string, tier?: 'feature' | 'part' | 'configuration') => void
@@ -294,7 +434,6 @@ const NodeItem: React.FC<{
     const rawName = getRawNodeName(object)
     const isGroup = isGroupNode(object, isRoot)
     const isLeafBrick = isLeafBrickNode(object, isRoot)
-    const isDatBrick = isDatBrickNode(object, isRoot)
     const tierInfo = resolveUvrTierInfo(object, isRoot)
     const partId = String(object.userData?.['id'] || '')
 
@@ -309,7 +448,8 @@ const NodeItem: React.FC<{
         shared.focusedCanonicalId && tierInfo.canonicalId && shared.focusedCanonicalId === tierInfo.canonicalId
     )
 
-    const classes = [
+    const nodeButtonClasses = [
+        'model-graph-node-btn',
         highlighted && 'highlighted',
         marked && 'marked',
         selected && 'selected',
@@ -344,22 +484,32 @@ const NodeItem: React.FC<{
         [isGroup, isRoot, object, tierInfo.tier]
     )
 
-    const tierBadge = getTierBadgeMeta(tierInfo.tier)
-    const showUnassignedBadge = Boolean(
-        shared.showUnassignedBadges
-        && parentSubmodelName === null
-        && isDatBrick
-    )
+    const dropTargetInfo = resolveModelGraphBrickDropTarget(object, isRoot, {
+        readOnly: shared.readOnly,
+        canReparent: shared.canReparent
+    })
+    const nodeMeta = NODE_TYPE_META[dropTargetInfo.nodeKind]
+    const NodeTypeIcon = nodeMeta.Icon
 
     const isPartModuleDrag = !shared.readOnly && tierInfo.tier === 'part' && Boolean(rawName)
     const isBrickReparentDrag = !shared.readOnly && shared.canReparent && isLeafBrick && Boolean(partId)
     const canDragNode = Boolean(shared.partDragMeta || shared.onPartDragStart || isPartModuleDrag || isBrickReparentDrag)
 
-    const isDropTargetContainer = !shared.readOnly && shared.canReparent && (
-        isRoot || (isGroup && (tierInfo.tier === 'part' || tierInfo.tier === null))
+    const isDraggingThisNode = Boolean(
+        shared.activeDragState
+        && isLeafBrick
+        && partId
+        && shared.activeDragState.partIds.includes(partId)
     )
-    const dropContainerSubmodelName = isRoot ? null : rawName
-    const isDropActive = shared.dropTargetPath === path
+    const isDropEligible = Boolean(
+        shared.activeDragState
+        && canAcceptModelGraphBrickDrop(dropTargetInfo, shared.activeDragState)
+    )
+    const isDropActive = Boolean(
+        dropTargetInfo.isDropContainer
+        && shared.dropTargetPath === path
+        && (!shared.activeDragState || isDropEligible)
+    )
 
     const displayName = object.name
         ? formatModelGraphNodeName(object.name)
@@ -367,40 +517,51 @@ const NodeItem: React.FC<{
             ? 'Anonymous'
             : 'Model')
 
-    const handleDragStart = (event: React.DragEvent<HTMLAnchorElement>) => {
+    const handleDragStart = (event: React.DragEvent<HTMLButtonElement>) => {
         if (!canDragNode) {
             return
         }
         event.stopPropagation()
 
+        if (isBrickReparentDrag) {
+            const draggedIds = selected && shared.selectedBrickIds.length > 0
+                ? (shared.selectedBrickIds.includes(partId) ? shared.selectedBrickIds : [partId, ...shared.selectedBrickIds])
+                : [partId]
+            const sourceContainers = new Set<string | null>()
+            if (selected && shared.selectedBrickIds.length > 0) {
+                for (const [bPath, info] of shared.brickByPath.entries()) {
+                    if (draggedIds.includes(info.partId) && (shared.selected || []).some(p => comparePath(p, bPath))) {
+                        sourceContainers.add(info.parentSubmodelName)
+                    }
+                }
+            }
+            if (sourceContainers.size === 0) {
+                sourceContainers.add(parentSubmodelName)
+            }
+            const nextDragState: ModelGraphBrickDragState = {
+                partIds: Array.from(new Set(draggedIds)),
+                sourceContainers
+            }
+            shared.activeDragRef.current = nextDragState
+            shared.dragDepthByPathRef.current = {}
+            shared.onSetActiveDragState(nextDragState)
+            shared.onSetDropTargetPath(null)
+
+            if (event.dataTransfer) {
+                event.dataTransfer.setData(
+                    MODEL_GRAPH_BRICK_DRAG_MIME,
+                    JSON.stringify({
+                        partIds: nextDragState.partIds,
+                        sourceContainers: Array.from(nextDragState.sourceContainers)
+                    })
+                )
+            }
+        }
+
         if (event.dataTransfer) {
             event.dataTransfer.effectAllowed = 'all'
             if (isPartModuleDrag) {
                 event.dataTransfer.setData(UVR_PART_MODULE_DRAG_MIME, rawName)
-            }
-            if (isBrickReparentDrag) {
-                const draggedIds = selected && shared.selectedBrickIds.length > 0
-                    ? (shared.selectedBrickIds.includes(partId) ? shared.selectedBrickIds : [partId, ...shared.selectedBrickIds])
-                    : [partId]
-                const sourceContainers = new Set<string | null>()
-                if (selected && shared.selectedBrickIds.length > 0) {
-                    for (const [bPath, info] of shared.brickByPath.entries()) {
-                        if (draggedIds.includes(info.partId) && (shared.selected || []).some(p => comparePath(p, bPath))) {
-                            sourceContainers.add(info.parentSubmodelName)
-                        }
-                    }
-                }
-                if (sourceContainers.size === 0) {
-                    sourceContainers.add(parentSubmodelName)
-                }
-                shared.activeDragRef.current = {
-                    partIds: Array.from(new Set(draggedIds)),
-                    sourceContainers
-                }
-                event.dataTransfer.setData(
-                    MODEL_GRAPH_BRICK_DRAG_MIME,
-                    JSON.stringify({ partIds: Array.from(new Set(draggedIds)) })
-                )
             }
             if (shared.partDragMeta) {
                 const payload = {
@@ -421,31 +582,25 @@ const NodeItem: React.FC<{
     }
 
     const handleDragEnd = () => {
+        shared.suppressClickUntilRef.current = Date.now() + 150
         shared.activeDragRef.current = null
+        shared.dragDepthByPathRef.current = {}
+        shared.onSetActiveDragState(null)
         shared.onSetDropTargetPath(null)
     }
 
-    const canAcceptBrickDrop = (event: React.DragEvent<HTMLElement>): string[] | null => {
-        if (!isDropTargetContainer) {
-            return null
-        }
+    const canAcceptHere = (event: React.DragEvent<HTMLElement>): boolean => {
         const types = Array.from(event.dataTransfer?.types || [])
-        const activeDrag = shared.activeDragRef.current
-        if (!activeDrag && !types.includes(MODEL_GRAPH_BRICK_DRAG_MIME)) {
-            return null
-        }
-        if (
-            activeDrag
-            && activeDrag.sourceContainers.size === 1
-            && activeDrag.sourceContainers.has(dropContainerSubmodelName)
-        ) {
-            return null
-        }
-        return activeDrag?.partIds || []
+        return canAcceptModelGraphBrickDrop(dropTargetInfo, shared.activeDragRef.current, types)
     }
 
-    const handleRowDragOver = (event: React.DragEvent<HTMLDivElement>) => {
-        if (!canAcceptBrickDrop(event)) {
+    const handleRowDragEnter = (event: React.DragEvent<HTMLDivElement>) => {
+        if (!dropTargetInfo.isDropContainer) {
+            return
+        }
+        const depths = shared.dragDepthByPathRef.current
+        depths[path] = (depths[path] || 0) + 1
+        if (!canAcceptHere(event)) {
             return
         }
         event.preventDefault()
@@ -453,74 +608,72 @@ const NodeItem: React.FC<{
         if (event.dataTransfer) {
             event.dataTransfer.dropEffect = 'move'
         }
-        if (shared.dropTargetPath !== path) {
-            shared.onSetDropTargetPath(path)
-        }
+        shared.onSetDropTargetPath(prev => (prev === path ? prev : path))
     }
 
-    const handleRowDragLeave = (event: React.DragEvent<HTMLDivElement>) => {
-        if (shared.dropTargetPath !== path) {
+    const handleRowDragOver = (event: React.DragEvent<HTMLDivElement>) => {
+        if (!dropTargetInfo.isDropContainer) {
             return
         }
-        const related = event.relatedTarget as Node | null
-        if (related && event.currentTarget.contains(related)) {
-            return
-        }
-        shared.onSetDropTargetPath(null)
-    }
-
-    const handleRowDrop = (event: React.DragEvent<HTMLDivElement>) => {
-        if (!isDropTargetContainer) {
-            return
-        }
-        let droppedPartIds: string[] = []
-        const rawPayload = event.dataTransfer?.getData(MODEL_GRAPH_BRICK_DRAG_MIME)
-        if (rawPayload) {
-            try {
-                const parsed = JSON.parse(rawPayload) as { partIds?: unknown }
-                if (Array.isArray(parsed.partIds)) {
-                    droppedPartIds = parsed.partIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
-                }
-            } catch {
-                // fall back to activeDragRef
+        if (!canAcceptHere(event)) {
+            if (event.dataTransfer && shared.activeDragRef.current) {
+                event.dataTransfer.dropEffect = 'none'
             }
-        }
-        if (droppedPartIds.length === 0 && shared.activeDragRef.current) {
-            droppedPartIds = shared.activeDragRef.current.partIds
-        }
-        if (droppedPartIds.length === 0) {
-            return
-        }
-        if (
-            shared.activeDragRef.current
-            && shared.activeDragRef.current.sourceContainers.size === 1
-            && shared.activeDragRef.current.sourceContainers.has(dropContainerSubmodelName)
-        ) {
             return
         }
         event.preventDefault()
         event.stopPropagation()
-        shared.activeDragRef.current = null
-        shared.onSetDropTargetPath(null)
-        shared.onMoveBricks(droppedPartIds, dropContainerSubmodelName)
+        if (event.dataTransfer) {
+            event.dataTransfer.dropEffect = 'move'
+        }
+        shared.onSetDropTargetPath(prev => (prev === path ? prev : path))
     }
 
-    const availableMoveTargets = React.useMemo(() => {
-        if (shared.readOnly || !shared.canReparent || !isLeafBrick || !partId) {
-            return []
+    const handleRowDragLeave = () => {
+        if (!dropTargetInfo.isDropContainer) {
+            return
         }
-        const currentCanon = parentSubmodelName ? canonicalizeUvrId(parentSubmodelName) : ''
-        return shared.groupTargets.filter(target => canonicalizeUvrId(target.submodelName) !== currentCanon)
-    }, [isLeafBrick, parentSubmodelName, partId, shared.canReparent, shared.groupTargets, shared.readOnly])
+        const depths = shared.dragDepthByPathRef.current
+        const nextDepth = Math.max(0, (depths[path] || 0) - 1)
+        depths[path] = nextDepth
+        if (nextDepth === 0) {
+            shared.onSetDropTargetPath(prev => (prev === path ? null : prev))
+        }
+    }
 
-    const canShowMoveAction = Boolean(
-        !shared.readOnly
-        && shared.canReparent
-        && isLeafBrick
-        && partId
-        && (availableMoveTargets.length > 0 || parentSubmodelName !== null)
-    )
-    const isMoveMenuOpen = shared.moveMenuPath === path
+    const handleRowDrop = (event: React.DragEvent<HTMLDivElement>) => {
+        if (!dropTargetInfo.isDropContainer) {
+            return
+        }
+        const activeDrag = shared.activeDragRef.current
+        const rawPayload = event.dataTransfer?.getData(MODEL_GRAPH_BRICK_DRAG_MIME) || ''
+        const parsedPayload = parseBrickDragPayload(rawPayload)
+        const droppedPartIds = parsedPayload?.partIds || activeDrag?.partIds || []
+        if (droppedPartIds.length === 0 && !activeDrag) {
+            return
+        }
+        const types = Array.from(event.dataTransfer?.types || [])
+        const effectiveDragState: ModelGraphBrickDragState | null = activeDrag || (
+            parsedPayload?.sourceContainers
+                ? { partIds: droppedPartIds, sourceContainers: parsedPayload.sourceContainers }
+                : (droppedPartIds.length > 0 ? { partIds: droppedPartIds, sourceContainers: new Set<string | null>() } : null)
+        )
+        const accepted = droppedPartIds.length > 0
+            && canAcceptModelGraphBrickDrop(dropTargetInfo, effectiveDragState, types)
+
+        shared.suppressClickUntilRef.current = Date.now() + 150
+        shared.activeDragRef.current = null
+        shared.dragDepthByPathRef.current = {}
+        shared.onSetActiveDragState(null)
+        shared.onSetDropTargetPath(null)
+
+        if (!accepted) {
+            return
+        }
+        event.preventDefault()
+        event.stopPropagation()
+        shared.onMoveBricks(droppedPartIds, dropTargetInfo.targetSubmodelName)
+    }
 
     const canRevealInVariants = Boolean(
         !isRoot
@@ -544,12 +697,15 @@ const NodeItem: React.FC<{
                 className={[
                     'model-graph-row',
                     isFocusedModule ? 'is-focused-module' : '',
+                    isDraggingThisNode ? 'is-dragging-node' : '',
+                    isDropEligible ? 'is-drop-eligible' : '',
                     isDropActive ? 'is-drop-target' : ''
                 ].filter(Boolean).join(' ')}
                 aria-current={isFocusedModule ? 'true' : undefined}
-                onDragOver={isDropTargetContainer ? handleRowDragOver : undefined}
-                onDragLeave={isDropTargetContainer ? handleRowDragLeave : undefined}
-                onDrop={isDropTargetContainer ? handleRowDrop : undefined}
+                onDragEnter={dropTargetInfo.isDropContainer ? handleRowDragEnter : undefined}
+                onDragOver={dropTargetInfo.isDropContainer ? handleRowDragOver : undefined}
+                onDragLeave={dropTargetInfo.isDropContainer ? handleRowDragLeave : undefined}
+                onDrop={dropTargetInfo.isDropContainer ? handleRowDrop : undefined}
             >
                 {hasChildren ? (
                     <button
@@ -569,16 +725,28 @@ const NodeItem: React.FC<{
                     isGroup ? <span className='model-graph-toggle-spacer' aria-hidden='true'/> : null
                 )}
 
-                <a
+                <button
+                    type='button'
                     onMouseOver={() => over(object)}
                     onMouseOut={() => out(object)}
-                    onClick={() => click(object)}
+                    onClick={() => {
+                        if (Date.now() < shared.suppressClickUntilRef.current) {
+                            return
+                        }
+                        click(object)
+                    }}
                     draggable={canDragNode || undefined}
                     onDragStart={canDragNode ? handleDragStart : undefined}
                     onDragEnd={canDragNode ? handleDragEnd : undefined}
-                    className={classes}
+                    className={nodeButtonClasses}
                 >
-                    <img src={icons[object.type]} className='icon small' alt=''/>
+                    <span
+                        className={`model-graph-type-icon type-${dropTargetInfo.nodeKind}`}
+                        title={nodeMeta.label}
+                        aria-hidden='true'
+                    >
+                        <NodeTypeIcon/>
+                    </span>
                     {object.name ? (
                         <span>{displayName}</span>
                     ) : (
@@ -588,15 +756,7 @@ const NodeItem: React.FC<{
                             <span>Model</span>
                         )
                     )}
-                </a>
-
-                {tierBadge && (
-                    <span className={tierBadge.className}>{tierBadge.label}</span>
-                )}
-
-                {showUnassignedBadge && (
-                    <span className='model-graph-badge tier-unassigned'>Unassigned</span>
-                )}
+                </button>
 
                 {isGroup && tierInfo.tier !== 'configuration' && tierInfo.tier !== 'constraint' && (
                     <span className='model-graph-count'>
@@ -630,59 +790,7 @@ const NodeItem: React.FC<{
                         <span>Variants</span>
                     </button>
                 )}
-
-                {canShowMoveAction && (
-                    <button
-                        type='button'
-                        className={`model-graph-inline-btn model-graph-move-btn ${isMoveMenuOpen ? 'active' : ''}`}
-                        aria-expanded={isMoveMenuOpen}
-                        aria-label={`Move ${displayName} to group`}
-                        title='Move to Group'
-                        onClick={event => {
-                            event.stopPropagation()
-                            shared.onToggleMoveMenu(isMoveMenuOpen ? null : path)
-                        }}
-                    >
-                        <span>Move to Group</span>
-                    </button>
-                )}
             </div>
-
-            {canShowMoveAction && isMoveMenuOpen && (
-                <div
-                    className='model-graph-move-menu'
-                    role='group'
-                    aria-label={`Choose group for ${displayName}`}
-                    onClick={event => event.stopPropagation()}
-                >
-                    {parentSubmodelName !== null && (
-                        <button
-                            type='button'
-                            className='model-graph-move-option'
-                            onClick={() => shared.onMoveBricks([partId], null)}
-                        >
-                            Root (Unassigned)
-                        </button>
-                    )}
-                    {availableMoveTargets.map(target => (
-                        <button
-                            key={target.id || target.submodelName}
-                            type='button'
-                            className='model-graph-move-option'
-                            onClick={() => shared.onMoveBricks([partId], target.submodelName)}
-                        >
-                            {target.label}
-                        </button>
-                    ))}
-                    <button
-                        type='button'
-                        className='model-graph-move-cancel'
-                        onClick={() => shared.onToggleMoveMenu(null)}
-                    >
-                        Cancel
-                    </button>
-                </div>
-            )}
 
             {hasChildren && !isCollapsed && (
                 <div>
@@ -707,10 +815,12 @@ const NodeItem: React.FC<{
 export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
     const [internalShowDesignRules, setInternalShowDesignRules] = React.useState(false)
     const [collapsedKeys, setCollapsedKeys] = React.useState<Record<string, boolean>>({})
-    const [moveMenuPath, setMoveMenuPath] = React.useState<string | null>(null)
+    const [activeDragState, setActiveDragState] = React.useState<ModelGraphBrickDragState | null>(null)
     const [dropTargetPath, setDropTargetPath] = React.useState<string | null>(null)
 
-    const activeDragRef = React.useRef<BrickDragState | null>(null)
+    const activeDragRef = React.useRef<ModelGraphBrickDragState | null>(null)
+    const dragDepthByPathRef = React.useRef<Record<string, number>>({})
+    const suppressClickUntilRef = React.useRef<number>(0)
     const focusedAnchorRef = React.useRef<HTMLDivElement | null>(null)
 
     const isShowRulesControlled = props.showDesignRules !== undefined
@@ -843,8 +953,16 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
 
     const canReparent = Boolean(!props.readOnly && (props.onReparentParts || props.onMoveSelectionToGroup))
 
+    React.useEffect(() => {
+        if (!canReparent) {
+            activeDragRef.current = null
+            dragDepthByPathRef.current = {}
+            setActiveDragState(null)
+            setDropTargetPath(null)
+        }
+    }, [canReparent])
+
     const handleMoveBricks = React.useCallback((partIds: string[], targetSubmodelName: string | null) => {
-        setMoveMenuPath(null)
         if (props.onReparentParts) {
             props.onReparentParts(partIds, targetSubmodelName)
         } else if (props.onMoveSelectionToGroup) {
@@ -875,15 +993,15 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         click: props.click,
         readOnly: Boolean(props.readOnly),
         showDesignRules: effectiveShowDesignRules,
-        showUnassignedBadges: analysis.hasUvrStructure || effectiveTargets.length > 0 || Boolean(props.onReparentParts),
         collapsedKeys,
         onToggleCollapse: handleToggleCollapse,
         canReparent,
-        groupTargets: effectiveTargets,
-        moveMenuPath,
-        onToggleMoveMenu: setMoveMenuPath,
         onMoveBricks: handleMoveBricks,
         activeDragRef,
+        activeDragState,
+        onSetActiveDragState: setActiveDragState,
+        dragDepthByPathRef,
+        suppressClickUntilRef,
         dropTargetPath,
         onSetDropTargetPath: setDropTargetPath,
         focusedCanonicalId,

@@ -3,7 +3,7 @@ import test from 'node:test'
 
 import * as React from 'react'
 import * as ReactDOMServer from 'react-dom/server'
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial } from 'three'
+import { Bone, BoxGeometry, Group, LineSegments, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera } from 'three'
 import type { LDrawLoader } from 'three/examples/jsm/loaders/LDrawLoader'
 
 import {
@@ -19,7 +19,13 @@ import {
     extractFeatureConstraintEdges,
     UvrFeatureTreeGraph
 } from '../src/scripts/components/uvr/UvrFeatureTreeGraph'
-import { ModelGraph } from '../src/scripts/components/widgets/ModelGraph'
+import {
+    canAcceptModelGraphBrickDrop,
+    MODEL_GRAPH_BRICK_DRAG_MIME,
+    ModelGraph,
+    resolveModelGraphBrickDropTarget,
+    resolveModelGraphNodeKind
+} from '../src/scripts/components/widgets/ModelGraph'
 import { IDENTITY_ORIENTATION_16 } from '../src/scripts/functions/uvrStudioHelpers'
 
 function createMockLDrawLoader(): LDrawLoader {
@@ -355,7 +361,7 @@ test('UvrFeatureTreeGraph renders configure selectors, gates, focus/conflict/pin
     assert.ok(emptySearchHtml.includes('<div class="uvr-ft-nodes"></div>'))
 })
 
-test('ModelGraph + reparentPartsInDocument preserve transforms, update leafPartCount, and toggle Unassigned/Design/Rule/Move UI', async () => {
+test('ModelGraph + reparentPartsInDocument preserve transforms, update leafPartCount, and render node-type icons without text badges or per-node move buttons', async () => {
     const baseDoc = createFpvDroneUvrDocument()
     const docWithLooseBrick: CustomLDrawDocument = {
         ...baseDoc,
@@ -387,7 +393,7 @@ test('ModelGraph + reparentPartsInDocument preserve transforms, update leafPartC
 
     const noop = (): void => undefined
 
-    // Default ModelGraph: Design Rules hidden, Choice/Group/Unassigned badges + Variants/Move buttons + selection move select
+    // Default ModelGraph: Design Rules hidden, node-type SVG icons without text badges or per-row Move buttons
     const defaultHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(ModelGraph, {
             model: initialScene,
@@ -398,22 +404,33 @@ test('ModelGraph + reparentPartsInDocument preserve transforms, update leafPartC
         })
     )
     assert.ok(defaultHtml.includes('Show Design Rules'))
+    assert.equal(defaultHtml.includes('model-graph-badge'), false)
+    assert.equal(defaultHtml.includes('tier-unassigned'), false)
     assert.equal(defaultHtml.includes('tier-design'), false)
     assert.equal(defaultHtml.includes('tier-rule'), false)
-    assert.ok(defaultHtml.includes('model-graph-badge tier-choice'))
-    assert.ok(defaultHtml.includes('model-graph-badge tier-group'))
-    assert.ok(defaultHtml.includes('model-graph-badge tier-unassigned'))
+    assert.equal(defaultHtml.includes('model-graph-move-btn'), false)
+    assert.equal(defaultHtml.includes('model-graph-move-menu'), false)
+    assert.equal(defaultHtml.includes('<a '), false)
+    assert.equal(defaultHtml.includes('/src/images/types/'), false)
+    assert.ok(defaultHtml.includes('model-graph-type-icon type-root'))
+    assert.ok(defaultHtml.includes('title="Model"'))
+    assert.ok(defaultHtml.includes('model-graph-type-icon type-choice'))
+    assert.ok(defaultHtml.includes('title="Choice"'))
+    assert.ok(defaultHtml.includes('model-graph-type-icon type-group'))
+    assert.ok(defaultHtml.includes('title="Brick Group"'))
+    assert.ok(defaultHtml.includes('model-graph-type-icon type-part'))
+    assert.ok(defaultHtml.includes('title="Part"'))
+    assert.ok(defaultHtml.includes('draggable="true"'))
     assert.ok(defaultHtml.includes('model-graph-variants-btn'))
-    assert.ok(defaultHtml.includes('model-graph-move-btn'))
     assert.ok(defaultHtml.includes('model-graph-row is-focused-module'))
     assert.ok(defaultHtml.includes('aria-current="true"'))
     assert.ok(defaultHtml.includes('model-graph-selection-move-select'))
     assert.ok(defaultHtml.includes('Move 1 to Group'))
     assert.ok(defaultHtml.includes('value="pt_fc_board.ldr"'))
     assert.equal(defaultHtml.includes('value="__ROOT__"'), false)
-    assert.ok(defaultHtml.includes('Fc Board</span></a><span class="model-graph-badge tier-group">Group</span><span class="model-graph-count">2 bricks</span>'))
+    assert.ok(defaultHtml.includes('Fc Board</span></button><span class="model-graph-count">2 bricks</span>'))
 
-    // showDesignRules: true reveals ct_* and ft_cst_* tiers
+    // showDesignRules: true reveals ct_* and ft_cst_* nodes with Design/Rule icons (still no text badges)
     const withRulesHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(ModelGraph, {
             model: initialScene,
@@ -422,12 +439,15 @@ test('ModelGraph + reparentPartsInDocument preserve transforms, update leafPartC
             onRevealInVariants: noop
         })
     )
-    assert.ok(withRulesHtml.includes('model-graph-badge tier-design'))
-    assert.ok(withRulesHtml.includes('model-graph-badge tier-rule'))
+    assert.equal(withRulesHtml.includes('model-graph-badge'), false)
+    assert.ok(withRulesHtml.includes('model-graph-type-icon type-design'))
+    assert.ok(withRulesHtml.includes('title="Design"'))
+    assert.ok(withRulesHtml.includes('model-graph-type-icon type-rule'))
+    assert.ok(withRulesHtml.includes('title="Rule"'))
     assert.ok(withRulesHtml.includes('title="Show Ultralight'))
     assert.ok(withRulesHtml.includes('in Variants"'))
 
-    // readOnly: true hides move buttons and selection move dropdown while keeping Variants reveal
+    // readOnly: true hides selection move dropdown and disables draggable while keeping Variants reveal
     const readOnlyHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(ModelGraph, {
             model: initialScene,
@@ -439,6 +459,7 @@ test('ModelGraph + reparentPartsInDocument preserve transforms, update leafPartC
     )
     assert.equal(readOnlyHtml.includes('model-graph-move-btn'), false)
     assert.equal(readOnlyHtml.includes('model-graph-selection-move-select'), false)
+    assert.equal(readOnlyHtml.includes('draggable="true"'), false)
     assert.ok(readOnlyHtml.includes('model-graph-variants-btn'))
 
     // Step 1 integration: Move loose-root-brick into pt_fc_board.ldr (placed at (0, -8, 0) in ft_mc_flight_controller)
@@ -470,8 +491,8 @@ test('ModelGraph + reparentPartsInDocument preserve transforms, update leafPartC
             onRevealInVariants: noop
         })
     )
-    assert.equal(afterMoveInHtml.includes('tier-unassigned'), false)
-    assert.ok(afterMoveInHtml.includes('Fc Board</span></a><span class="model-graph-badge tier-group">Group</span><span class="model-graph-count">3 bricks</span>'))
+    assert.equal(afterMoveInHtml.includes('model-graph-badge'), false)
+    assert.ok(afterMoveInHtml.includes('Fc Board</span></button><span class="model-graph-count">3 bricks</span>'))
     assert.ok(afterMoveInHtml.includes('<option value="__ROOT__">Root (Unassigned)</option>'))
 
     // Step 2 integration: Move fc-gyro (at local (0, -8, 0) inside pt_fc_board at (0, -8, 0)) back to Root (null)
@@ -493,6 +514,209 @@ test('ModelGraph + reparentPartsInDocument preserve transforms, update leafPartC
             onRevealInVariants: noop
         })
     )
-    assert.ok(afterMoveOutHtml.includes('model-graph-badge tier-unassigned'))
-    assert.ok(afterMoveOutHtml.includes('Fc Board</span></a><span class="model-graph-badge tier-group">Group</span><span class="model-graph-count">2 bricks</span>'))
+    assert.equal(afterMoveOutHtml.includes('model-graph-badge'), false)
+    assert.ok(afterMoveOutHtml.includes('Fc Board</span></button><span class="model-graph-count">2 bricks</span>'))
+})
+
+test('resolveModelGraphNodeKind classifies UVR, submodel, brick, and Three.js leaf types with distinct SVG icons', () => {
+    const root = new Group()
+    root.name = 'main.ldr'
+
+    const designNode = new Group()
+    designNode.name = 'ct_ultralight.ldr'
+    designNode.userData['submodel'] = 'ct_ultralight.ldr'
+    designNode.userData['isSubmodel'] = true
+
+    const ruleNode = new Group()
+    ruleNode.name = 'ft_cst_battery.ldr'
+    ruleNode.userData['submodel'] = 'ft_cst_battery.ldr'
+    ruleNode.userData['isSubmodel'] = true
+
+    const choiceNode = new Group()
+    choiceNode.name = 'ft_propulsion.ldr'
+    choiceNode.userData['submodel'] = 'ft_propulsion.ldr'
+    choiceNode.userData['isSubmodel'] = true
+
+    const groupNode = new Group()
+    groupNode.name = 'pt_prop_mount.ldr'
+    groupNode.userData['submodel'] = 'pt_prop_mount.ldr'
+    groupNode.userData['isSubmodel'] = true
+
+    const submodelNode = new Group()
+    submodelNode.name = 'wing_assembly.ldr'
+    submodelNode.userData['submodel'] = 'wing_assembly.ldr'
+    submodelNode.userData['isSubmodel'] = true
+
+    const datPart = new Group()
+    datPart.name = '3001.dat'
+    datPart.userData['id'] = 'brick-1'
+
+    const lineNode = new LineSegments()
+    lineNode.name = 'Outline Edges'
+
+    const boneNode = new Bone()
+    boneNode.name = 'Hinge Bone'
+
+    const cameraNode = new PerspectiveCamera()
+    cameraNode.name = 'Detail Camera'
+
+    const objectNode = new Object3D()
+    objectNode.name = 'Anchor Helper'
+
+    root.add(designNode, ruleNode, choiceNode, groupNode, submodelNode, datPart, lineNode, boneNode, cameraNode, objectNode)
+
+    assert.equal(resolveModelGraphNodeKind(root, true), 'root')
+    assert.equal(resolveModelGraphNodeKind(designNode, false), 'design')
+    assert.equal(resolveModelGraphNodeKind(ruleNode, false), 'rule')
+    assert.equal(resolveModelGraphNodeKind(choiceNode, false), 'choice')
+    assert.equal(resolveModelGraphNodeKind(groupNode, false), 'group')
+    assert.equal(resolveModelGraphNodeKind(submodelNode, false), 'submodel')
+    assert.equal(resolveModelGraphNodeKind(datPart, false), 'part')
+    assert.equal(resolveModelGraphNodeKind(lineNode, false), 'line')
+    assert.equal(resolveModelGraphNodeKind(boneNode, false), 'bone')
+    assert.equal(resolveModelGraphNodeKind(cameraNode, false), 'camera')
+    assert.equal(resolveModelGraphNodeKind(objectNode, false), 'object')
+
+    const html = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraph, {
+            model: root,
+            showDesignRules: true
+        })
+    )
+    assert.equal(html.includes('<img'), false)
+    assert.ok(html.includes('model-graph-type-icon type-submodel'))
+    assert.ok(html.includes('title="Submodel / Reference"'))
+    assert.ok(html.includes('model-graph-type-icon type-line'))
+    assert.ok(html.includes('title="Line"'))
+    assert.ok(html.includes('model-graph-type-icon type-bone'))
+    assert.ok(html.includes('title="Bone"'))
+    assert.ok(html.includes('model-graph-type-icon type-camera'))
+    assert.ok(html.includes('title="Camera"'))
+    assert.ok(html.includes('model-graph-type-icon type-object'))
+    assert.ok(html.includes('title="Object"'))
+})
+
+test('ModelGraph brick DnD helpers enforce container targets, multi-select, same-container, and readOnly guards + group-to-group/root reparenting', () => {
+    const root = new Group()
+    root.name = 'drone.ldr'
+
+    const designNode = new Group()
+    designNode.name = 'ct_sport.ldr'
+    designNode.userData['submodel'] = 'ct_sport.ldr'
+    designNode.userData['isSubmodel'] = true
+
+    const ruleNode = new Group()
+    ruleNode.name = 'ft_cst_clearance.ldr'
+    ruleNode.userData['submodel'] = 'ft_cst_clearance.ldr'
+    ruleNode.userData['isSubmodel'] = true
+
+    const choiceNode = new Group()
+    choiceNode.name = 'ft_frame.ldr'
+    choiceNode.userData['submodel'] = 'ft_frame.ldr'
+    choiceNode.userData['isSubmodel'] = true
+
+    const groupA = new Group()
+    groupA.name = 'pt_fc_board.ldr'
+    groupA.userData['submodel'] = 'pt_fc_board.ldr'
+    groupA.userData['isSubmodel'] = true
+
+    const groupB = new Group()
+    groupB.name = 'pt_battery_tray.ldr'
+    groupB.userData['submodel'] = 'pt_battery_tray.ldr'
+    groupB.userData['isSubmodel'] = true
+
+    const submodelNode = new Group()
+    submodelNode.name = 'custom_arm.ldr'
+    submodelNode.userData['submodel'] = 'custom_arm.ldr'
+    submodelNode.userData['isSubmodel'] = true
+
+    const leafBrick = new Group()
+    leafBrick.name = '3001.dat'
+    leafBrick.userData['id'] = 'brick-a'
+
+    root.add(designNode, ruleNode, choiceNode, groupA, groupB, submodelNode, leafBrick)
+
+    const rootTarget = resolveModelGraphBrickDropTarget(root, true, { canReparent: true })
+    const groupATarget = resolveModelGraphBrickDropTarget(groupA, false, { canReparent: true })
+    const groupBTarget = resolveModelGraphBrickDropTarget(groupB, false, { canReparent: true })
+    const submodelTarget = resolveModelGraphBrickDropTarget(submodelNode, false, { canReparent: true })
+    const choiceTarget = resolveModelGraphBrickDropTarget(choiceNode, false, { canReparent: true })
+    const designTarget = resolveModelGraphBrickDropTarget(designNode, false, { canReparent: true })
+    const ruleTarget = resolveModelGraphBrickDropTarget(ruleNode, false, { canReparent: true })
+    const brickTarget = resolveModelGraphBrickDropTarget(leafBrick, false, { canReparent: true })
+    const readOnlyGroupTarget = resolveModelGraphBrickDropTarget(groupA, false, { readOnly: true, canReparent: true })
+    const disabledReparentRoot = resolveModelGraphBrickDropTarget(root, true, { canReparent: false })
+
+    assert.deepEqual(rootTarget, { isDropContainer: true, targetSubmodelName: null, nodeKind: 'root' })
+    assert.deepEqual(groupATarget, { isDropContainer: true, targetSubmodelName: 'pt_fc_board.ldr', nodeKind: 'group' })
+    assert.deepEqual(submodelTarget, { isDropContainer: true, targetSubmodelName: 'custom_arm.ldr', nodeKind: 'submodel' })
+    assert.equal(choiceTarget.isDropContainer, false)
+    assert.equal(designTarget.isDropContainer, false)
+    assert.equal(ruleTarget.isDropContainer, false)
+    assert.equal(brickTarget.isDropContainer, false)
+    assert.equal(readOnlyGroupTarget.isDropContainer, false)
+    assert.equal(disabledReparentRoot.isDropContainer, false)
+
+    // 1. Root brick -> Group A (accepted), Root brick -> Root (rejected same-container), Root brick -> Choice/Leaf (rejected)
+    const rootDrag = { partIds: ['loose-1'], sourceContainers: new Set<string | null>([null]) }
+    assert.equal(canAcceptModelGraphBrickDrop(groupATarget, rootDrag), true)
+    assert.equal(canAcceptModelGraphBrickDrop(submodelTarget, rootDrag), true)
+    assert.equal(canAcceptModelGraphBrickDrop(rootTarget, rootDrag), false)
+    assert.equal(canAcceptModelGraphBrickDrop(choiceTarget, rootDrag), false)
+    assert.equal(canAcceptModelGraphBrickDrop(brickTarget, rootDrag), false)
+    assert.equal(canAcceptModelGraphBrickDrop(readOnlyGroupTarget, rootDrag), false)
+
+    // 2. Group A brick -> Group B / Submodel / Root (accepted), Group A brick -> Group A (rejected same-container)
+    const groupADrag = { partIds: ['fc-gyro'], sourceContainers: new Set<string | null>(['pt_fc_board.ldr']) }
+    assert.equal(canAcceptModelGraphBrickDrop(groupATarget, groupADrag), false)
+    assert.equal(canAcceptModelGraphBrickDrop(groupBTarget, groupADrag), true)
+    assert.equal(canAcceptModelGraphBrickDrop(submodelTarget, groupADrag), true)
+    assert.equal(canAcceptModelGraphBrickDrop(rootTarget, groupADrag), true)
+
+    // 3. Multi-select across Root + Group A -> can drop onto Group A (moves root brick) and Root (moves group A brick)
+    const mixedMultiDrag = { partIds: ['loose-1', 'fc-gyro'], sourceContainers: new Set<string | null>([null, 'pt_fc_board.ldr']) }
+    assert.equal(canAcceptModelGraphBrickDrop(groupATarget, mixedMultiDrag), true)
+    assert.equal(canAcceptModelGraphBrickDrop(rootTarget, mixedMultiDrag), true)
+    assert.equal(canAcceptModelGraphBrickDrop(groupBTarget, mixedMultiDrag), true)
+
+    // 4. Synthetic MIME-only check (before activeDragRef fallback or empty dragState)
+    assert.equal(canAcceptModelGraphBrickDrop(groupATarget, null, ['text/plain']), false)
+    assert.equal(canAcceptModelGraphBrickDrop(groupATarget, null, [MODEL_GRAPH_BRICK_DRAG_MIME]), true)
+    assert.equal(canAcceptModelGraphBrickDrop(readOnlyGroupTarget, null, [MODEL_GRAPH_BRICK_DRAG_MIME]), false)
+
+    // 5. End-to-end reparent between groups + multi-select move to Root
+    const baseDoc = createFpvDroneUvrDocument()
+    const docWithSecondGroup: CustomLDrawDocument = {
+        ...baseDoc,
+        parts: [
+            ...baseDoc.parts,
+            {
+                id: 'loose-1',
+                name: '3001.dat',
+                color: '4',
+                position: { x: 10, y: 0, z: 20 },
+                orientation: [...IDENTITY_ORIENTATION_16]
+            }
+        ],
+        submodels: [
+            ...baseDoc.submodels,
+            {
+                name: 'pt_battery_tray.ldr',
+                parts: []
+            }
+        ]
+    }
+    const movedIntoTray = reparentPartsInDocument(docWithSecondGroup, ['loose-1', 'fc-gyro'], 'pt_battery_tray.ldr')
+    const traySub = movedIntoTray.submodels.find(s => s.name === 'pt_battery_tray.ldr')
+    const fcSub = movedIntoTray.submodels.find(s => s.name === 'pt_fc_board.ldr')
+    assert.ok(traySub && fcSub)
+    assert.equal(traySub.parts.map(p => p.id).sort().join(','), 'fc-gyro,loose-1')
+    assert.equal(fcSub.parts.some(p => p.id === 'fc-gyro'), false)
+    assert.equal(movedIntoTray.parts.some(p => p.id === 'loose-1'), false)
+
+    const movedBackToRoot = reparentPartsInDocument(movedIntoTray, ['fc-gyro', 'loose-1'], null)
+    const trayAfterRoot = movedBackToRoot.submodels.find(s => s.name === 'pt_battery_tray.ldr')
+    assert.equal(trayAfterRoot?.parts.length, 0)
+    assert.ok(movedBackToRoot.parts.some(p => p.id === 'fc-gyro'))
+    assert.ok(movedBackToRoot.parts.some(p => p.id === 'loose-1'))
 })

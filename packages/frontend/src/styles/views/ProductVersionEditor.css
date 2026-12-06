@@ -1286,7 +1286,7 @@ main.view.product-version-editor .editor-tree-panel div.widget.model_graph {
     padding: var(--space-lg);
 }
 
-main.view.product-version-editor .editor-tree-panel div.widget.model_graph a {
+main.view.product-version-editor .editor-tree-panel div.widget.model_graph .model-graph-node-btn {
     cursor: pointer;
 }
 

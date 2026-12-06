@@ -521,7 +521,16 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
 
     const modelGraphSrc = resolveFrontendSrcFile('scripts', 'components', 'widgets', 'ModelGraph.tsx')
     assert.ok(modelGraphSrc.includes('model-graph-variants-btn'))
-    assert.ok(modelGraphSrc.includes('model-graph-move-btn'))
+    assert.equal(modelGraphSrc.includes('model-graph-move-btn'), false)
+    assert.equal(modelGraphSrc.includes('model-graph-move-menu'), false)
+    assert.equal(modelGraphSrc.includes('model-graph-badge'), false)
+    assert.equal(modelGraphSrc.includes('/src/images/types/'), false)
+    assert.ok(modelGraphSrc.includes('model-graph-node-btn'))
+    assert.ok(modelGraphSrc.includes('model-graph-type-icon'))
+    assert.ok(modelGraphSrc.includes('MODEL_GRAPH_BRICK_DRAG_MIME'))
+    assert.ok(modelGraphSrc.includes('is-drop-eligible'))
+    assert.ok(modelGraphSrc.includes('is-drop-target'))
+    assert.ok(modelGraphSrc.includes('is-dragging-node'))
     assert.ok(modelGraphSrc.includes('Show Design Rules'))
 
     const rootCss = resolveFrontendSrcFile('styles', 'root.css')
@@ -538,7 +547,14 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
 
     const modelGraphCss = resolveFrontendSrcFile('styles', 'widgets', 'ModelGraph.css')
     assert.ok(modelGraphCss.includes('.model-graph-variants-btn'))
-    assert.ok(modelGraphCss.includes('.model-graph-move-btn.active'))
+    assert.ok(modelGraphCss.includes('.model-graph-node-btn'))
+    assert.ok(modelGraphCss.includes('.model-graph-type-icon'))
+    assert.ok(modelGraphCss.includes('.is-drop-eligible'))
+    assert.ok(modelGraphCss.includes('.is-drop-target'))
+    assert.ok(modelGraphCss.includes('.is-dragging-node'))
+    assert.equal(modelGraphCss.includes('.model-graph-move-btn'), false)
+    assert.equal(modelGraphCss.includes('.model-graph-move-menu'), false)
+    assert.equal(modelGraphCss.includes('.model-graph-badge'), false)
 
     const fileViewSrc = resolveFrontendSrcFile('scripts', 'components', 'widgets', 'FileView3D.tsx')
     assert.ok(fileViewSrc.includes('<SignatureSidebar'))

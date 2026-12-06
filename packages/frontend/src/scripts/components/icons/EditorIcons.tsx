@@ -639,6 +639,88 @@ export const DragHandleIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
     </>
 )
 
+export const DesignConfigIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <polygon points='12 2 2 7 12 12 22 7 12 2'/>
+        <polyline points='2 17 12 22 22 17'/>
+        <polyline points='2 12 12 17 22 12'/>
+    </>
+)
+
+export const RuleConstraintIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <path d='M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'/>
+        <polyline points='9 12 11 14 15 10'/>
+    </>
+)
+
+export const ChoiceNodeIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <circle cx='6' cy='6' r='2.5'/>
+        <circle cx='18' cy='12' r='2.5'/>
+        <circle cx='6' cy='18' r='2.5'/>
+        <path d='M8.5 7.2L15.5 10.8'/>
+        <path d='M8.5 16.8L15.5 13.2'/>
+    </>
+)
+
+export const PartGroupIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <rect x='3' y='3' width='8' height='8' rx='1.5'/>
+        <rect x='13' y='3' width='8' height='8' rx='1.5'/>
+        <rect x='3' y='13' width='18' height='8' rx='1.5'/>
+    </>
+)
+
+export const SubmodelRefIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <path d='M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z'/>
+        <line x1='9' y1='13' x2='15' y2='13'/>
+    </>
+)
+
+export const LineNodeIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <polyline points='4 18 10 10 15 14 20 6'/>
+        <circle cx='4' cy='18' r='1.5'/>
+        <circle cx='20' cy='6' r='1.5'/>
+    </>
+)
+
+export const BoneNodeIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <circle cx='6' cy='6' r='2.5'/>
+        <circle cx='18' cy='18' r='2.5'/>
+        <line x1='7.8' y1='7.8' x2='16.2' y2='16.2'/>
+    </>
+)
+
+export const CameraNodeIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <path d='M23 7l-7 5 7 5V7z'/>
+        <rect x='1' y='5' width='15' height='14' rx='2' ry='2'/>
+    </>
+)
+
+export const ObjectNodeIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <circle cx='12' cy='12' r='3.5'/>
+        <line x1='12' y1='2' x2='12' y2='6'/>
+        <line x1='12' y1='18' x2='12' y2='22'/>
+        <line x1='2' y1='12' x2='6' y2='12'/>
+        <line x1='18' y1='12' x2='22' y2='12'/>
+    </>
+)
+
 export const OPERATION_ICON_COMPONENTS: { [type: string]: React.FC<EditorIconProps> } = {
     insert: PlusIcon,
     delete: MinusIcon,

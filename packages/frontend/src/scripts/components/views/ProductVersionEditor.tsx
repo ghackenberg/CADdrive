@@ -3072,6 +3072,19 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         navigateAway()
     }, [navigateAway])
 
+    const handleDefaultInsertHierarchyNode = React.useCallback(async (request: ModelGraphInsertNodeRequest) => {
+        const activeModel = modelRef.current
+        if (isReadOnly || !activeModel) {
+            return
+        }
+        const serialized = serializeCustomLDrawGroup(activeModel)
+        const doc: CustomLDrawDocument = Array.isArray(serialized)
+            ? { version: 2, parts: serialized, submodels: [] }
+            : serialized
+        const result = insertUvrHierarchyNode(doc, request)
+        await applyDocument(result.document, { markModified: true })
+    }, [applyDocument, isReadOnly])
+
     if (!isAllowedModel) {
         return <LoadingView/>
     }
@@ -3102,19 +3115,6 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             extraActions={resolvedToolbarActions}
         />
     )
-
-    const handleDefaultInsertHierarchyNode = React.useCallback(async (request: ModelGraphInsertNodeRequest) => {
-        const activeModel = modelRef.current
-        if (isReadOnly || !activeModel) {
-            return
-        }
-        const serialized = serializeCustomLDrawGroup(activeModel)
-        const doc: CustomLDrawDocument = Array.isArray(serialized)
-            ? { version: 2, parts: serialized, submodels: [] }
-            : serialized
-        const result = insertUvrHierarchyNode(doc, request)
-        await applyDocument(result.document, { markModified: true })
-    }, [applyDocument, isReadOnly])
 
     const leftSidebar = (
         <HistoryTreeDrawer

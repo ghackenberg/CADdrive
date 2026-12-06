@@ -22,6 +22,8 @@ import {
 } from './port-utils.mjs'
 import {
     buildFirebaseEmulatorArgs,
+    exportEmulatorSnapshot,
+    inspectEmulatorSeedState,
     parseStartEmulatorsArgs,
     resolveFirebaseCli
 } from './start-emulators.mjs'
@@ -442,4 +444,148 @@ test('CLI resolvers prefer direct node scripts and fall back cleanly when missin
     })
     assert.equal(wpFallback.command, 'npm')
     assert.equal(wpFallback.shell, true)
+})
+
+function createMockFetch({
+    authAccounts = [{ localId: 'demo-user', email: 'demo@caddrive.com' }],
+    demoUserDoc = { fields: { userId: { stringValue: 'demo-user' }, deleted: { nullValue: null } } },
+    demoPublicDoc = { fields: { userId: { stringValue: 'demo-user' }, deleted: { nullValue: null } } },
+    hasProducts = true,
+    hasLdrawIndex = true,
+    hasProdPub = false,
+    hasUMgr = false
+} = {}) {
+    const jsonRes = (status, body) => ({
+        status,
+        ok: status >= 200 && status < 300,
+        async text() {
+            return JSON.stringify(body)
+        }
+    })
+    return async (url, options = {}) => {
+        if (url.includes('/accounts:query')) {
+            return jsonRes(200, { recordsCount: authAccounts.length, userInfo: authAccounts })
+        }
+        if (url.includes('/accounts:lookup')) {
+            const parsed = JSON.parse(options.body || '{}')
+            const target = String(parsed.email?.[0] || '').toLowerCase()
+            const matched = authAccounts.filter(a => String(a.email || '').toLowerCase() === target)
+            return jsonRes(200, { users: matched })
+        }
+        if (url.includes('/documents/products?pageSize=1')) {
+            return jsonRes(200, { documents: hasProducts ? [{ name: 'products/demo-product' }] : [] })
+        }
+        if (url.includes('ldraw-library%2Fldraw-index.json')) {
+            return jsonRes(hasLdrawIndex ? 200 : 404, {})
+        }
+        if (url.endsWith('/documents/products/prod-pub')) {
+            return hasProdPub ? jsonRes(200, { fields: { productId: { stringValue: 'prod-pub' } } }) : jsonRes(404, {})
+        }
+        if (url.endsWith('/documents/users/u-mgr')) {
+            return hasUMgr ? jsonRes(200, { fields: { userId: { stringValue: 'u-mgr' } } }) : jsonRes(404, {})
+        }
+        const demoUser = authAccounts.find(a => String(a.email || '').toLowerCase() === 'demo@caddrive.com')
+        if (demoUser && url.endsWith(`/documents/users/${encodeURIComponent(demoUser.localId)}`)) {
+            return demoUserDoc ? jsonRes(200, demoUserDoc) : jsonRes(404, {})
+        }
+        if (demoUser && url.endsWith(`/documents/users_public/${encodeURIComponent(demoUser.localId)}`)) {
+            return demoPublicDoc ? jsonRes(200, demoPublicDoc) : jsonRes(404, {})
+        }
+        return jsonRes(404, {})
+    }
+}
+
+test('inspectEmulatorSeedState validates healthy demo auth/firestore mapping and flags missing or polluted states', async () => {
+    const healthy = await inspectEmulatorSeedState({ fetchFn: createMockFetch() })
+    assert.equal(healthy.needsSeed, false)
+    assert.equal(healthy.demoUid, 'demo-user')
+    assert.equal(healthy.demoUserExists, true)
+    assert.equal(healthy.demoPublicExists, true)
+    assert.equal(healthy.hasRulesTestPollution, false)
+
+    const missingDemoAuth = await inspectEmulatorSeedState({
+        fetchFn: createMockFetch({
+            authAccounts: [{ localId: 'other-user', email: 'other@caddrive.com' }]
+        })
+    })
+    assert.equal(missingDemoAuth.demoUid, null)
+    assert.equal(missingDemoAuth.needsSeed, true)
+
+    const missingDemoFirestore = await inspectEmulatorSeedState({
+        fetchFn: createMockFetch({
+            demoUserDoc: null
+        })
+    })
+    assert.equal(missingDemoFirestore.demoUid, 'demo-user')
+    assert.equal(missingDemoFirestore.demoUserExists, false)
+    assert.equal(missingDemoFirestore.needsSeed, true)
+
+    const softDeletedDemoUser = await inspectEmulatorSeedState({
+        fetchFn: createMockFetch({
+            demoUserDoc: { fields: { userId: { stringValue: 'demo-user' }, deleted: { integerValue: '1700000000' } } }
+        })
+    })
+    assert.equal(softDeletedDemoUser.demoUserExists, false)
+    assert.equal(softDeletedDemoUser.needsSeed, true)
+
+    const missingDemoPublic = await inspectEmulatorSeedState({
+        fetchFn: createMockFetch({
+            demoPublicDoc: null
+        })
+    })
+    assert.equal(missingDemoPublic.demoPublicExists, false)
+    assert.equal(missingDemoPublic.needsSeed, true)
+
+    const polluted = await inspectEmulatorSeedState({
+        fetchFn: createMockFetch({
+            hasProdPub: true
+        })
+    })
+    assert.equal(polluted.hasRulesTestPollution, true)
+    assert.equal(polluted.needsSeed, true)
+})
+
+test('exportEmulatorSnapshot posts directly to Emulator Hub without Origin header and verifies metadata', async () => {
+    const calls = []
+    await exportEmulatorSnapshot({
+        hubUrl: 'http://127.0.0.1:4400',
+        exportDir: 'C:\\tmp\\emu-export',
+        mkdirSyncFn: () => {},
+        existsSyncFn: path => path.endsWith('firebase-export-metadata.json'),
+        fetchFn: async (url, options) => {
+            calls.push({ url, options })
+            return {
+                ok: true,
+                status: 200,
+                async text() {
+                    return '{"message":"OK"}'
+                }
+            }
+        }
+    })
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].url, 'http://127.0.0.1:4400/_admin/export')
+    assert.equal(calls[0].options.method, 'POST')
+    assert.equal(calls[0].options.headers.origin, undefined)
+    assert.deepEqual(JSON.parse(calls[0].options.body), {
+        path: 'C:\\tmp\\emu-export',
+        initiatedBy: 'emulators:export'
+    })
+
+    await assert.rejects(
+        () =>
+            exportEmulatorSnapshot({
+                exportDir: 'C:\\tmp\\emu-export',
+                mkdirSyncFn: () => {},
+                existsSyncFn: () => false,
+                fetchFn: async () => ({
+                    ok: true,
+                    status: 200,
+                    async text() {
+                        return '{}'
+                    }
+                })
+            }),
+        /without metadata file/
+    )
 })

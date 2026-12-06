@@ -17,7 +17,6 @@ const __filename = fileURLToPath(import.meta.url)
 const ROOT_DIR = resolve(__filename, '..', '..')
 const EMULATOR_DATA_REL = './.firebase/emulator-data'
 const EMULATOR_DATA_DIR = resolve(ROOT_DIR, '.firebase', 'emulator-data')
-const EMULATOR_EXPORT_STAGING_REL = './.firebase/emulator-data-staging'
 const EMULATOR_EXPORT_STAGING_DIR = resolve(ROOT_DIR, '.firebase', 'emulator-data-staging')
 const PROJECT_ID = 'caddrive-dev'
 const STORAGE_BUCKET = 'caddrive-dev.firebasestorage.app'
@@ -197,40 +196,125 @@ async function waitForEmulatorsReady(childState, timeoutMs = 90000) {
     throw new Error(`Timed out after ${Math.round(timeoutMs / 1000)}s waiting for Firebase Emulators on 127.0.0.1`)
 }
 
-export async function inspectEmulatorSeedState() {
-    const authRes = await fetchJson(
-        `http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/${PROJECT_ID}/accounts:query`,
-        {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                Authorization: 'Bearer owner'
-            },
-            body: '{}'
-        }
-    )
-    const authCount = Number(authRes.json?.recordsCount || authRes.json?.userInfo?.length || 0)
+function isFirestoreDocActive(docJson) {
+    if (!docJson || typeof docJson !== 'object' || !docJson.fields) {
+        return false
+    }
+    const deletedField = docJson.fields.deleted
+    return deletedField == null || 'nullValue' in deletedField
+}
 
-    const fsRes = await fetchJson(
-        `http://127.0.0.1:8080/v1/projects/${PROJECT_ID}/databases/(default)/documents/products?pageSize=1`,
-        {
-            headers: {
-                Authorization: 'Bearer owner'
+export async function inspectEmulatorSeedState({ fetchFn = fetch } = {}) {
+    const fetchJsonWith = async (url, options) => {
+        const res = await fetchFn(url, options)
+        const text = await res.text()
+        let json = null
+        try {
+            json = JSON.parse(text)
+        } catch {
+            // leave null
+        }
+        return { status: res.status, ok: res.ok, json, text }
+    }
+
+    const [authRes, lookupRes, fsRes, storageRes, prodPubRes, uMgrRes] = await Promise.all([
+        fetchJsonWith(
+            `http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/${PROJECT_ID}/accounts:query`,
+            {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: 'Bearer owner'
+                },
+                body: '{}'
             }
-        }
-    )
-    const firestoreHasProducts = Array.isArray(fsRes.json?.documents) && fsRes.json.documents.length > 0
+        ),
+        fetchJsonWith(
+            `http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/${PROJECT_ID}/accounts:lookup`,
+            {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: 'Bearer owner'
+                },
+                body: JSON.stringify({ email: ['demo@caddrive.com'] })
+            }
+        ).catch(() => ({ status: 0, ok: false, json: null, text: '' })),
+        fetchJsonWith(
+            `http://127.0.0.1:8080/v1/projects/${PROJECT_ID}/databases/(default)/documents/products?pageSize=1`,
+            {
+                headers: {
+                    Authorization: 'Bearer owner'
+                }
+            }
+        ),
+        fetchFn(
+            `http://127.0.0.1:9199/v0/b/${STORAGE_BUCKET}/o/ldraw-library%2Fldraw-index.json`
+        ),
+        fetchJsonWith(
+            `http://127.0.0.1:8080/v1/projects/${PROJECT_ID}/databases/(default)/documents/products/prod-pub`,
+            {
+                headers: {
+                    Authorization: 'Bearer owner'
+                }
+            }
+        ),
+        fetchJsonWith(
+            `http://127.0.0.1:8080/v1/projects/${PROJECT_ID}/databases/(default)/documents/users/u-mgr`,
+            {
+                headers: {
+                    Authorization: 'Bearer owner'
+                }
+            }
+        )
+    ])
 
-    const storageRes = await fetch(
-        `http://127.0.0.1:9199/v0/b/${STORAGE_BUCKET}/o/ldraw-library%2Fldraw-index.json`
-    )
+    const authCount = Number(authRes.json?.recordsCount || authRes.json?.userInfo?.length || 0)
+    const queriedDemo = Array.isArray(authRes.json?.userInfo)
+        ? authRes.json.userInfo.find(u => String(u?.email || '').toLowerCase() === 'demo@caddrive.com')
+        : null
+    const lookedUpDemo = Array.isArray(lookupRes.json?.users)
+        ? lookupRes.json.users.find(u => String(u?.email || '').toLowerCase() === 'demo@caddrive.com') || lookupRes.json.users[0]
+        : null
+    const demoUid = String(lookedUpDemo?.localId || queriedDemo?.localId || '') || null
+
+    const firestoreHasProducts = Array.isArray(fsRes.json?.documents) && fsRes.json.documents.length > 0
     const storageHasLdrawIndex = storageRes.status === 200
+    const hasRulesTestPollution = prodPubRes.ok || uMgrRes.ok
+
+    let demoUserExists = false
+    let demoPublicExists = false
+    if (demoUid) {
+        const [demoUserRes, demoPubRes] = await Promise.all([
+            fetchJsonWith(
+                `http://127.0.0.1:8080/v1/projects/${PROJECT_ID}/databases/(default)/documents/users/${encodeURIComponent(demoUid)}`,
+                { headers: { Authorization: 'Bearer owner' } }
+            ),
+            fetchJsonWith(
+                `http://127.0.0.1:8080/v1/projects/${PROJECT_ID}/databases/(default)/documents/users_public/${encodeURIComponent(demoUid)}`,
+                { headers: { Authorization: 'Bearer owner' } }
+            )
+        ])
+        demoUserExists = demoUserRes.ok && isFirestoreDocActive(demoUserRes.json)
+        demoPublicExists = demoPubRes.ok && isFirestoreDocActive(demoPubRes.json)
+    }
+
+    const demoAuthValid = Boolean(demoUid) && demoUserExists && demoPublicExists
 
     return {
         authCount,
         firestoreHasProducts,
         storageHasLdrawIndex,
-        needsSeed: authCount === 0 || !firestoreHasProducts || !storageHasLdrawIndex
+        demoUid,
+        demoUserExists,
+        demoPublicExists,
+        hasRulesTestPollution,
+        needsSeed:
+            authCount === 0 ||
+            !firestoreHasProducts ||
+            !storageHasLdrawIndex ||
+            !demoAuthValid ||
+            hasRulesTestPollution
     }
 }
 
@@ -244,7 +328,35 @@ function replaceDirSafely(sourceDir, targetDir) {
     }
 }
 
-function seedAndExport(forceReseed, firebaseCli) {
+export async function exportEmulatorSnapshot({
+    hubUrl = 'http://127.0.0.1:4400',
+    exportDir = EMULATOR_EXPORT_STAGING_DIR,
+    fetchFn = fetch,
+    mkdirSyncFn = mkdirSync,
+    existsSyncFn = existsSync
+} = {}) {
+    mkdirSyncFn(exportDir, { recursive: true })
+    const res = await fetchFn(`${hubUrl}/_admin/export`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+            path: exportDir,
+            initiatedBy: 'emulators:export'
+        })
+    })
+    if (!res.ok) {
+        const bodyText = await res.text().catch(() => '')
+        throw new Error(`Emulator snapshot export failed (${res.status}): ${bodyText || 'unknown error'}`)
+    }
+    const metadataPath = join(exportDir, 'firebase-export-metadata.json')
+    if (!existsSyncFn(metadataPath)) {
+        throw new Error(`Emulator snapshot export succeeded without metadata file at ${metadataPath}`)
+    }
+}
+
+async function seedAndExport(forceReseed) {
     const migrateArgs = [resolve(ROOT_DIR, 'scripts', 'migrate-to-firebase.mjs'), '--env', 'emulator']
     if (forceReseed) {
         migrateArgs.push('--force')
@@ -253,12 +365,7 @@ function seedAndExport(forceReseed, firebaseCli) {
     mkdirSync(resolve(ROOT_DIR, '.firebase'), { recursive: true })
     rmSync(EMULATOR_EXPORT_STAGING_DIR, { recursive: true, force: true })
     try {
-        runSyncCommand(
-            firebaseCli.command,
-            [...firebaseCli.argsPrefix, `--project=${PROJECT_ID}`, 'emulators:export', EMULATOR_EXPORT_STAGING_REL, '--force'],
-            'Emulator snapshot export',
-            { shell: firebaseCli.shell }
-        )
+        await exportEmulatorSnapshot({ exportDir: EMULATOR_EXPORT_STAGING_DIR })
         replaceDirSafely(EMULATOR_EXPORT_STAGING_DIR, EMULATOR_DATA_DIR)
     } finally {
         rmSync(EMULATOR_EXPORT_STAGING_DIR, { recursive: true, force: true })
@@ -368,13 +475,18 @@ export async function main(argv = process.argv.slice(2)) {
         if (!opts.noSeed && !shutdownPromise) {
             const state = await inspectEmulatorSeedState()
             if (opts.reseed || state.needsSeed) {
+                const forceReseed =
+                    opts.reseed ||
+                    state.hasRulesTestPollution ||
+                    !state.demoUserExists ||
+                    !state.demoPublicExists
                 console.log(
-                    `[emulators] Seeding local emulators (reseed=${opts.reseed}, auth=${state.authCount}, products=${state.firestoreHasProducts}, ldrawIndex=${state.storageHasLdrawIndex})...`
+                    `[emulators] Seeding local emulators (reseed=${opts.reseed}, force=${forceReseed}, auth=${state.authCount}, demoUid=${state.demoUid || 'missing'}, demoUser=${state.demoUserExists}, demoPublic=${state.demoPublicExists}, pollution=${state.hasRulesTestPollution}, products=${state.firestoreHasProducts}, ldrawIndex=${state.storageHasLdrawIndex})...`
                 )
-                seedAndExport(opts.reseed, firebaseCli)
+                await seedAndExport(forceReseed)
             } else {
                 console.log(
-                    `[emulators] Existing emulator data detected (auth=${state.authCount}, products=present, ldrawIndex=present).`
+                    `[emulators] Existing emulator data detected (auth=${state.authCount}, demoUid=${state.demoUid}, products=present, ldrawIndex=present).`
                 )
             }
         }

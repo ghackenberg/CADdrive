@@ -52,7 +52,7 @@
         "loc": "npm run loc --workspaces",
         "emulators": "node scripts/start-emulators.mjs",
         "emulators:seed": "node scripts/migrate-to-firebase.mjs --env emulator",
-        "test:rules": "firebase emulators:exec --only firestore,storage \"npm --workspace=productboard-functions test\"",
+        "test:rules": "npm --workspace=productboard-functions test",
         "migrate:dev": "node scripts/migrate-to-firebase.mjs --env dev",
         "migrate:staging": "node scripts/migrate-to-firebase.mjs --env staging",
         "migrate:prod": "node scripts/migrate-to-firebase.mjs --env prod",

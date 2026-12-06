@@ -184,7 +184,33 @@ function makeSimulationCommentDoc(productId, simulationId, commentId, uid, overr
 
 let testEnv
 
+function assertNotTargetingSharedDevEmulators(env = process.env) {
+    if (env.CADDRIVE_ALLOW_DEV_EMULATOR_WIPE === '1') {
+        return
+    }
+    const fsHost = String(env.FIRESTORE_EMULATOR_HOST || '').trim().toLowerCase()
+    const stHost = String(env.FIREBASE_STORAGE_EMULATOR_HOST || '').trim().toLowerCase()
+    const isDevFirestore = /(?:^|\/\/)(?:127\.0\.0\.1|localhost|0\.0\.0\.0|\[::1\]):8080$/.test(fsHost)
+    const isDevStorage = /(?:^|\/\/)(?:127\.0\.0\.1|localhost|0\.0\.0\.0|\[::1\]):9199$/.test(stHost)
+    if (isDevFirestore || isDevStorage) {
+        throw new Error(
+            `Refusing to run rules.test.mjs against shared dev emulator ports ` +
+            `(FIRESTORE_EMULATOR_HOST=${fsHost || '<unset>'}, FIREBASE_STORAGE_EMULATOR_HOST=${stHost || '<unset>'}) ` +
+            `because beforeEach() wipes all Firestore and Storage data. Run "npm test" or "npm run test:rules" for isolated ephemeral emulators, ` +
+            `or set CADDRIVE_ALLOW_DEV_EMULATOR_WIPE=1 if wiping the dev emulator is intentional.`
+        )
+    }
+    if ((!fsHost || !stHost) && env.CADDRIVE_ISOLATED_RULES_EMULATORS !== '1') {
+        throw new Error(
+            'Refusing to run rules.test.mjs without isolated FIRESTORE_EMULATOR_HOST and FIREBASE_STORAGE_EMULATOR_HOST ' +
+            'because initializeTestEnvironment() would fall back to firebase.json dev ports (8080/9199) and wipe dev data. ' +
+            'Run "npm test" or "npm run test:rules" instead.'
+        )
+    }
+}
+
 before(async () => {
+    assertNotTargetingSharedDevEmulators()
     testEnv = await initializeTestEnvironment({
         projectId: process.env.GCLOUD_PROJECT || 'caddrive-dev',
         firestore: { rules: FIRESTORE_RULES },

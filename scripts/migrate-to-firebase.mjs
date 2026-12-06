@@ -894,8 +894,44 @@ async function main() {
             }
         }
 
+        // Clean up rules-test fixture pollution on emulator runs
+        if (opts.env === 'emulator' && !opts.dryRun && (!opts.only || shouldRunStep(opts, 'users') || shouldRunStep(opts, 'data'))) {
+            const seededProductIds = new Set(allProducts.map(p => String(p.productId)))
+            const seededUserIds = new Set(allUsers.map(u => String(u.userId)))
+            for (const testPid of ['prod-pub', 'prod-priv']) {
+                if (!seededProductIds.has(testPid)) {
+                    await db.recursiveDelete(db.collection('products').doc(testPid)).catch(() => {})
+                }
+            }
+            for (const testUid of ['u-mgr', 'u-eng', 'u-cust', 'u-out', 'u-del']) {
+                if (!seededUserIds.has(testUid)) {
+                    await db.collection('users').doc(testUid).delete().catch(() => {})
+                    await db.collection('users_public').doc(testUid).delete().catch(() => {})
+                }
+            }
+            await db.collection('authOtpTokens').doc('tok-1').delete().catch(() => {})
+        }
+
         // 2. Users -> Firebase Auth + users + users_public + avatars
         if (shouldRunStep(opts, 'users')) {
+            if (opts.env === 'emulator' && !opts.dryRun) {
+                const seededEmailToUid = new Map()
+                for (const u of allUsers) {
+                    const email = String(u.email).trim().toLowerCase()
+                    seededEmailToUid.set(email, String(u.userId))
+                }
+                for (const [seededEmail, canonicalUid] of seededEmailToUid.entries()) {
+                    const dupSnap = await db.collection('users').where('email', '==', seededEmail).get()
+                    for (const docSnap of dupSnap.docs) {
+                        if (docSnap.id !== canonicalUid) {
+                            console.warn(`[migrate] Removing orphan user doc users/${docSnap.id} for ${seededEmail} (canonical uid=${canonicalUid})`)
+                            await db.collection('users').doc(docSnap.id).delete()
+                            await db.collection('users_public').doc(docSnap.id).delete()
+                        }
+                    }
+                }
+            }
+
             const userOps = []
             for (const u of allUsers) {
                 const userId = String(u.userId)
@@ -914,14 +950,33 @@ async function main() {
                     if (authEmail !== email) {
                         console.warn(`[migrate] Legacy email "${email}" for user ${userId} mapped to Auth email "${authEmail}"`)
                     }
-                    try {
-                        await auth.getUser(userId)
+                    const existingByEmail = await auth.getUserByEmail(authEmail).catch(err => {
+                        if (err?.code === 'auth/user-not-found') {
+                            return null
+                        }
+                        throw err
+                    })
+                    if (existingByEmail && existingByEmail.uid !== userId) {
+                        if (opts.env === 'emulator' || opts.env === 'dev') {
+                            console.warn(`[migrate] Deleting stale Auth account ${existingByEmail.uid} for ${authEmail} before recreating uid=${userId}`)
+                            await auth.deleteUser(existingByEmail.uid)
+                        } else {
+                            throw new Error(`[migrate] Auth email "${authEmail}" already belongs to uid=${existingByEmail.uid} (expected uid=${userId})`)
+                        }
+                    }
+                    const existingByUid = await auth.getUser(userId).catch(err => {
+                        if (err?.code === 'auth/user-not-found') {
+                            return null
+                        }
+                        throw err
+                    })
+                    if (existingByUid) {
                         await auth.updateUser(userId, {
                             email: authEmail,
                             emailVerified: true,
                             ...(name ? { displayName: name } : {})
                         })
-                    } catch {
+                    } else {
                         await auth.createUser({
                             uid: userId,
                             email: authEmail,

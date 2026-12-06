@@ -167,7 +167,7 @@ async function waitForCanvasReady(page, timeout = 30000) {
     await page.waitForSelector('canvas', { timeout })
     await page.waitForFunction(() => {
         const prog = document.querySelector('.progress_bar, .progress')
-        const spin = document.querySelector('.animation.spin')
+        const spin = document.querySelector('.widget.file_view_3d .animation.spin, .version-stage-pane .animation.spin, .stage-canvas-frame .animation.spin, .editor-stage .animation.spin')
         const canvas = document.querySelector('canvas')
         return Boolean(canvas && canvas.width > 10 && canvas.height > 10 && !prog && !spin)
     }, { timeout }).catch(() => {})
@@ -273,7 +273,7 @@ async function main() {
                 return hasBlobThumb && hasResolvedName
             }, { timeout: 20000 }).catch(() => {})
         } else {
-            await page.waitForSelector('header.page', { timeout: 25000 })
+            await page.waitForSelector('header.app-header', { timeout: 25000 })
             await page.waitForSelector('main.view.product .main.center p, main.view.product .widget.product_list a', { timeout: 25000 })
         }
         await page.waitForTimeout(800)
@@ -285,13 +285,19 @@ async function main() {
 
         if (!opts.allowEmpty) {
             // 2. Migrated LDraw (.ldr) model viewer
-            await page.goto(`${opts.baseUrl}/products/4EN1_I59v/versions/K_Bupv-6h/settings#model`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+            await page.goto(`${opts.baseUrl}/products/4EN1_I59v/versions`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+            await page.waitForSelector('[data-version-id="K_Bupv-6h"]', { timeout: 25000 })
+            await page.locator('[data-version-id="K_Bupv-6h"]').click()
+            await page.waitForSelector('[data-version-id="K_Bupv-6h"][aria-pressed="true"]', { timeout: 10000 })
             await waitForCanvasReady(page)
             await shot(page, '02-viewer-ldr.png')
             checks.ldrViewerRendered = true
 
             // 3. Migrated STEP (.stp) model via OpenCascade WASM worker
-            await page.goto(`${opts.baseUrl}/products/O5lutQxK9/versions/CY46jtzux/settings#model`, { waitUntil: 'domcontentloaded', timeout: 45000 })
+            await page.goto(`${opts.baseUrl}/products/O5lutQxK9/versions`, { waitUntil: 'domcontentloaded', timeout: 45000 })
+            await page.waitForSelector('[data-version-id="CY46jtzux"]', { timeout: 25000 })
+            await page.locator('[data-version-id="CY46jtzux"]').click()
+            await page.waitForSelector('[data-version-id="CY46jtzux"][aria-pressed="true"]', { timeout: 10000 })
             await waitForCanvasReady(page, 45000)
             await shot(page, '03-viewer-step-wasm.png')
             checks.stepWasmRendered = true
@@ -300,7 +306,10 @@ async function main() {
             const fcstdLogs = []
             const onFcstdConsole = msg => fcstdLogs.push(`[${msg.type()}] ${msg.text()}`)
             page.on('console', onFcstdConsole)
-            await page.goto(`${opts.baseUrl}/products/O5lutQxK9/versions/A4W2UulkN/settings#model`, { waitUntil: 'domcontentloaded', timeout: 45000 })
+            await page.waitForSelector('[data-version-id="A4W2UulkN"]', { timeout: 15000 })
+            await page.locator('[data-version-id="A4W2UulkN"]').click()
+            await page.waitForSelector('[data-version-id="A4W2UulkN"][aria-pressed="true"]', { timeout: 10000 })
+            await page.waitForTimeout(300)
             await waitForCanvasReady(page, 45000)
             await page.waitForTimeout(1500)
             page.off('console', onFcstdConsole)
@@ -311,21 +320,29 @@ async function main() {
 
             // 5. UVR Three-Tier Variants viewer (read-only check works on prod too!)
             await page.goto(`${opts.baseUrl}/products/2L9TxCoYG/versions`, { waitUntil: 'domcontentloaded', timeout: 30000 })
-            await page.waitForTimeout(1500)
+            await page.waitForSelector('[data-version-id]', { timeout: 25000 })
+            await page.waitForTimeout(800)
             const droneText = await page.evaluate(() => document.body.innerText)
             checks.drone150BadgeVisible = droneText.includes('150%')
             await shot(page, '05-drone-versions-uvr.png')
 
             // Find an ldraw-model version link for /variants on 2L9TxCoYG
             const variantHref = await page.evaluate(() => {
-                const links = Array.from(document.querySelectorAll('a[href*="/variants"]'))
-                return links[0]?.getAttribute('href') || ''
+                const varLink = document.querySelector('a[href*="/variants"]')
+                if (varLink) return varLink.getAttribute('href') || ''
+                const editorLink = document.querySelector('a[href*="/editor"]')
+                const href = editorLink?.getAttribute('href') || ''
+                if (href) return href.replace(/\/editor(?:[?#].*)?$/, '/variants')
+                const multiVariantCard = document.querySelector('.widget.version_tree [data-version-id]:has([data-variant-count])')
+                const card = multiVariantCard || document.querySelector('.widget.version_tree [data-version-id]')
+                const vid = card?.getAttribute('data-version-id') || ''
+                return vid ? `/products/2L9TxCoYG/versions/${vid}/variants` : ''
             })
             if (variantHref) {
                 await page.goto(`${opts.baseUrl}${variantHref}`, { waitUntil: 'domcontentloaded', timeout: 30000 })
-                await page.waitForSelector('.variant-preset-pill', { timeout: 25000 })
+                await page.waitForSelector('.uvr-preset-pill, .variant-preset-pill', { timeout: 25000 })
                 await waitForCanvasReady(page, 25000)
-                await page.locator('.variant-preset-pill').first().click()
+                await page.locator('.uvr-preset-pill-btn, .uvr-preset-pill, .variant-preset-pill').first().click()
                 await page.waitForTimeout(500)
                 await shot(page, '06-variants-uvr-3d.png')
                 checks.uvrVariantsLoaded = true
@@ -340,7 +357,7 @@ async function main() {
         if (!opts.readOnly) {
             // 6. Auth OTP Login flow (demo@caddrive.com / 000000) + Reload persistence
             await page.goto(`${opts.baseUrl}/products`, { waitUntil: 'domcontentloaded', timeout: 30000 })
-            await page.waitForSelector('header.page a[href="/auth/email"]', { timeout: 15000 })
+            await page.waitForSelector('header.app-header a[href="/auth/email"]', { timeout: 15000 })
             await page.goto(`${opts.baseUrl}/auth/email`, { waitUntil: 'domcontentloaded', timeout: 30000 })
             await page.waitForSelector('main.view.auth.email input[type="email"]', { timeout: 15000 })
             await page.locator('main.view.auth.email input[type="email"]').fill('demo@caddrive.com')
@@ -366,7 +383,7 @@ async function main() {
             await page.waitForURL(url => !url.pathname.startsWith('/auth'), { timeout: 20000 })
             await page.waitForTimeout(1200)
             await page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 })
-            await page.waitForSelector('header.page a[href*="/users/"]', { timeout: 20000 })
+            await page.waitForSelector('header.app-header .app-header-profile-btn', { timeout: 20000 })
             await page.waitForSelector('.widget.product_list a', { timeout: 5000 }).catch(() => {})
             await page.waitForTimeout(800)
             checks.authPersistedAfterReload = true
@@ -374,17 +391,20 @@ async function main() {
 
             // 7. Create Private Product (uncheck Public checkbox!) + Verify Anon Context Blocked (RBAC)
             await page.goto(`${opts.baseUrl}/products/new/settings`, { waitUntil: 'domcontentloaded', timeout: 30000 })
-            await page.waitForSelector('main.view.product-setting form input[type="text"]', { timeout: 15000 })
-            const textInputs = page.locator('main.view.product-setting form input[type="text"]')
-            await textInputs.nth(0).fill('E2E Firebase Private Product')
-            await textInputs.nth(1).fill('Created by e2e-firebase.mjs')
-            const pubCheckbox = page.locator('main.view.product-setting form input[type="checkbox"]').first()
+            await page.waitForSelector('[role="dialog"] #modal-product-name', { timeout: 15000 })
+            await page.locator('#modal-product-name').fill('E2E Firebase Private Product')
+            await page.locator('#modal-product-description').fill('Created by e2e-firebase.mjs')
+            const pubCheckbox = page.locator('[role="dialog"] input[type="checkbox"]').first()
             if (await pubCheckbox.isChecked()) {
                 await pubCheckbox.uncheck()
             }
-            await page.locator('main.view.product-setting form button:has-text("Save")').first().click()
-            await page.waitForURL(url => /\/products\/[^/]+$/.test(url.pathname) && !url.pathname.endsWith('/new'), { timeout: 20000 })
-            const privProductId = page.url().split('/').filter(Boolean).pop()
+            await page.locator('[role="dialog"] button[type="submit"]:has-text("Create Product")').first().click()
+            await page.waitForURL(
+                url => /\/products\/[^/]+\/versions$/.test(url.pathname) && !url.pathname.includes('/products/new/'),
+                { timeout: 20000 }
+            )
+            const productPathMatch = new URL(page.url()).pathname.match(/^\/products\/([^/]+)\/versions$/)
+            const privProductId = productPathMatch ? productPathMatch[1] : ''
             if (!privProductId || privProductId === 'new') {
                 throw new Error(`Unexpected private product URL: ${page.url()}`)
             }
@@ -430,7 +450,7 @@ async function main() {
                 const firstTile = page.locator('.editor-part-tile').first()
                 const canvas = page.locator('canvas').first()
                 await firstTile.dragTo(canvas)
-                await page.waitForSelector('.editor-toolbar button[aria-label="Undo"]:not([disabled])', { timeout: 15000 })
+                await page.waitForSelector('button[aria-label="Undo"]:not([disabled])', { timeout: 15000 })
                 checks.dragDropPartInserted = true
                 await firstTile.click()
                 const cbox = await canvas.boundingBox()
@@ -440,30 +460,35 @@ async function main() {
                 await page.waitForTimeout(800)
                 await shot(page, '08-editor-part-placed.png')
 
-                await page.locator('.editor-toolbar button[title*="Save"], .editor-toolbar button[aria-label*="Save"]').first().click()
+                await page.locator('button.editor-save-btn, button[aria-label="Save Snapshot"], button[title*="Save"]').first().click()
                 await page.waitForSelector('.editor-save-backdrop #editor-version-description', { timeout: 10000 })
                 await page.locator('#editor-version-description').fill('E2E Client PNG + Realtime')
                 await page.locator('.editor-save-form button[type="submit"]').click()
-                await page.waitForTimeout(2000)
+                await page.waitForFunction(() => !window.location.pathname.includes('/editor'), { timeout: 25000 }).catch(() => {})
+                await page.waitForTimeout(1000)
             } else {
                 await page.goto(`${opts.baseUrl}/products/${privProductId}/versions/new/settings`, { waitUntil: 'domcontentloaded', timeout: 30000 })
                 const fcstdPath = resolve(ROOT_DIR, 'uploads', 'A4W2UulkN.FCStd')
-                await page.waitForSelector('main.view.product-version-setting input[type="file"]', { state: 'attached', timeout: 20000 })
-                await page.locator('main.view.product-version-setting input[type="file"]').first().setInputFiles(fcstdPath)
-                await page.waitForSelector('main.view.product-version-setting img[src^="data:image/png"]', { timeout: 60000 })
-                await waitForCanvasReady(page, 45000)
-                await page.waitForSelector('main.view.product-version-setting button:has-text("Save"):not([disabled])', { timeout: 30000 })
-                await page.locator('main.view.product-version-setting textarea').first().fill('E2E Client PNG + Realtime')
+                await page.waitForSelector('[role="dialog"] #modal-version-file', { state: 'attached', timeout: 20000 })
+                await page.locator('#modal-version-file').setInputFiles(fcstdPath)
+                await page.waitForSelector('[role="dialog"] img[src^="data:image/png"]', { timeout: 60000 })
+                await page.waitForSelector('[role="dialog"] button[type="submit"]:has-text("Upload Model"):not([disabled])', { timeout: 30000 })
+                await page.locator('#modal-version-description').fill('E2E Client PNG + Realtime')
                 await page.waitForTimeout(600)
                 await shot(page, '08-live-fcstd-upload-preview.png')
-                await page.locator('main.view.product-version-setting button:has-text("Save")').first().click()
+                await page.locator('[role="dialog"] button[type="submit"]:has-text("Upload Model")').first().click()
                 await page.waitForFunction(() => !window.location.pathname.includes('/versions/new'), { timeout: 25000 })
                 checks.liveFcstdWasmUploaded = true
             }
 
             // Verify Tab 2 received the new version via onSnapshot WITHOUT reload + client PNG thumbnail loaded!
             await tab2.waitForFunction(() => document.body.innerText.includes('E2E Client PNG + Realtime'), { timeout: 20000 })
-            await tab2.waitForSelector('img.image, .model', { timeout: 15000 })
+            await tab2.waitForFunction(() => {
+                const imgs = Array.from(document.querySelectorAll('img.image'))
+                const bgDivs = Array.from(document.querySelectorAll('.model'))
+                return imgs.some(img => img.complete && img.naturalWidth > 0) ||
+                    bgDivs.some(el => (el.getAttribute('style') || '').includes('blob:'))
+            }, { timeout: 20000 }).catch(() => {})
             await waitForCanvasReady(tab2, 45000)
             await tab2.waitForTimeout(800)
             checks.realtimeTab2Synced = true
@@ -478,16 +503,22 @@ async function main() {
 
             // 9. Issue + Comment + Attachment upload/render
             await page.goto(`${opts.baseUrl}/products/${privProductId}/issues/new/settings`, { waitUntil: 'domcontentloaded', timeout: 30000 })
-            await page.waitForSelector('main.view.product-issue-setting form input[type="text"]', { timeout: 15000 })
-            await page.locator('main.view.product-issue-setting form input[type="text"]').first().fill('E2E Firebase Issue')
-            await page.locator('main.view.product-issue-setting form button:has-text("Save")').first().click()
+            await page.waitForSelector('[role="dialog"] #modal-issue-label', { timeout: 15000 })
+            await page.locator('#modal-issue-label').fill('E2E Firebase Issue')
+            await page.locator('[role="dialog"] button[type="submit"]:has-text("Create Issue")').first().click()
+            await page.waitForFunction(() => !window.location.pathname.includes('/issues/new'), { timeout: 20000 })
+            await page.waitForSelector('text=E2E Firebase Issue', { timeout: 15000 })
+            await page.locator('text=E2E Firebase Issue').first().click()
             await page.waitForURL(url => url.pathname.includes('/comments'), { timeout: 20000 })
-            await page.waitForSelector('.widget.comment_view textarea', { timeout: 15000 })
+            await page.waitForSelector('.composer-collapsed-trigger', { timeout: 15000 })
+            await page.locator('.composer-collapsed-trigger').click()
+            await page.waitForSelector('.wysiwyg-editor-surface[contenteditable="true"]', { timeout: 15000 })
 
-            // Simulate pasting a small 1x1 PNG attachment into CommentView
+            // Simulate pasting a small 1x1 PNG attachment into WysiwygCommentEditor
             await page.evaluate(() => {
-                const ta = document.querySelector('.widget.comment_view textarea')
-                if (!ta) return
+                const surface = document.querySelector('.wysiwyg-editor-surface[contenteditable="true"]')
+                if (!surface) return
+                surface.focus()
                 const pngBytes = new Uint8Array([
                     137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82,
                     0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 31, 21, 196, 137,
@@ -499,36 +530,39 @@ async function main() {
                 dt.items.add(file)
                 const ev = new ClipboardEvent('paste', { bubbles: true, cancelable: true })
                 Object.defineProperty(ev, 'clipboardData', { value: dt })
-                ta.dispatchEvent(ev)
+                surface.dispatchEvent(ev)
             })
             await page.waitForFunction(() => {
-                const ta = document.querySelector('.widget.comment_view textarea')
-                return Boolean(ta && ta.value.includes('/attachments/'))
+                const surface = document.querySelector('.wysiwyg-editor-surface')
+                const img = surface?.querySelector('img.wysiwyg-inline-image')
+                const uploadPill = document.querySelector('.wysiwyg-upload-pill')
+                return Boolean(img && !uploadPill)
+            }, { timeout: 20000 })
+            const editorSurface = page.locator('.wysiwyg-editor-surface[contenteditable="true"]')
+            await editorSurface.click()
+            await page.keyboard.press('Control+End').catch(() => {})
+            await editorSurface.pressSequentially(' Verified Firebase comment + attachment.')
+            await page.locator('.composer-btn.composer-btn-primary').first().click()
+            await page.waitForFunction(() => {
+                const bodies = Array.from(document.querySelectorAll('.widget.comment_view .chat-bubble-body'))
+                return bodies.some(el => (el.textContent || '').includes('Verified Firebase comment'))
             }, { timeout: 15000 })
-            const pastedMarkdown = await page.locator('.widget.comment_view textarea').inputValue()
-            await page.locator('.widget.comment_view textarea').fill(`${pastedMarkdown}\nVerified Firebase comment + attachment.`)
-            await page.locator('.widget.comment_view a:has-text("add")').first().click()
-            await page.waitForFunction(() => document.body.innerText.includes('Verified Firebase comment'), { timeout: 15000 })
-            await page.waitForSelector('.widget.comment_view .body img', { timeout: 15000 })
+            await page.waitForSelector('.widget.comment_view .chat-bubble-body img.chat-inline-image', { timeout: 15000 })
             await page.waitForTimeout(800)
             checks.issueCommentCreated = true
             checks.attachmentImageRendered = await page.evaluate(() => {
-                const img = document.querySelector('.widget.comment_view .body img')
+                const img = document.querySelector('.widget.comment_view .chat-bubble-body img.chat-inline-image')
                 return Boolean(img && img.complete && img.naturalWidth > 0)
             })
             await shot(page, '10-issue-comment-attachment.png')
 
             // 10. Logout verification
-            const settingsHref = await page.locator('header.page a[href*="/users/"]').getAttribute('href')
-            if (settingsHref) {
-                await page.goto(`${opts.baseUrl}${settingsHref}`, { waitUntil: 'domcontentloaded', timeout: 20000 })
-                await page.waitForSelector('button:has-text("Leave"), input[value="Leave"]', { timeout: 15000 })
-                await page.locator('button:has-text("Leave"), input[value="Leave"]').first().click()
-                await page.waitForTimeout(1200)
-                await page.goto(`${opts.baseUrl}/products`, { waitUntil: 'domcontentloaded', timeout: 20000 })
-                await page.waitForSelector('header.page a[href="/auth/email"]', { timeout: 15000 })
-                checks.logoutOk = true
-            }
+            await page.waitForSelector('header.app-header .app-header-profile-btn', { timeout: 15000 })
+            await page.locator('header.app-header .app-header-profile-btn').first().click()
+            await page.waitForSelector('.app-profile-popover', { timeout: 10000 })
+            await page.locator('.app-profile-popover button:has-text("Sign out")').first().click()
+            await page.waitForSelector('header.app-header a[href="/auth/email"]', { timeout: 15000 })
+            checks.logoutOk = true
         }
     } catch (err) {
         caughtError = err

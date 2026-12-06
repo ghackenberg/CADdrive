@@ -21,6 +21,11 @@ import {
 } from 'productboard-ldraw'
 
 import {
+    OtpAuthProvider,
+    OtpAuthStore,
+    resolveVerifiedOtpUser
+} from './otp-auth'
+import {
     DEFAULT_SMTP_FROM,
     DEFAULT_SMTP_HOST,
     DEFAULT_SMTP_PORT,
@@ -316,65 +321,76 @@ export const verifyEmailOtp = onRequest({ cors: true }, async (req, res) => {
         return
     }
 
-    const email = verification.email
-    const usersSnap = await db.collection('users')
-        .where('email', '==', email)
-        .where('deleted', '==', null)
-        .limit(1)
-        .get()
-
-    let userRecord: Record<string, unknown>
-    if (usersSnap.empty || !usersSnap.docs[0]) {
-        const userId = shortid()
-        const now = Date.now()
-        userRecord = {
-            userId,
-            email,
-            name: null,
-            pictureId: null,
-            consent: false,
-            emailNotification: true,
-            admin: false,
-            created: now,
-            updated: now,
-            deleted: null,
-            schemaVersion: SCHEMA_VERSION
-        }
-        const batch = db.batch()
-        batch.set(db.collection('users').doc(userId), userRecord)
-        batch.set(db.collection('users_public').doc(userId), {
-            userId,
-            name: null,
-            nameLower: null,
-            pictureId: null,
-            created: now,
-            updated: now,
-            deleted: null,
-            schemaVersion: SCHEMA_VERSION
-        })
-        await batch.commit()
-    } else {
-        userRecord = usersSnap.docs[0].data() as Record<string, unknown>
-    }
-
-    const uid = String(userRecord['userId'])
-    const isAdmin = Boolean(userRecord['admin'])
+    const email = verification.email.trim().toLowerCase()
     const auth = getAdminAuth()
 
-    try {
-        await auth.getUser(uid)
-    } catch {
-        await auth.createUser({
-            uid,
-            email,
-            emailVerified: true,
-            displayName: typeof userRecord['name'] === 'string' ? userRecord['name'] : undefined
-        })
+    const store: OtpAuthStore = {
+        async getUserById(uid) {
+            const snap = await db.collection('users').doc(uid).get()
+            return snap.exists ? (snap.data() as Record<string, unknown>) : null
+        },
+        async getPublicUserById(uid) {
+            const snap = await db.collection('users_public').doc(uid).get()
+            return snap.exists ? (snap.data() as Record<string, unknown>) : null
+        },
+        async findActiveUsersByEmail(targetEmail) {
+            const snap = await db.collection('users')
+                .where('email', '==', targetEmail)
+                .where('deleted', '==', null)
+                .get()
+            return snap.docs.map(docSnap => ({
+                id: docSnap.id,
+                data: docSnap.data() as Record<string, unknown>
+            }))
+        },
+        async writeUserBundle({ uid, userRecord, publicRecord, deleteOrphanIds }) {
+            const batch = db.batch()
+            batch.set(db.collection('users').doc(uid), userRecord, { merge: true })
+            batch.set(db.collection('users_public').doc(uid), publicRecord, { merge: true })
+            for (const orphanId of deleteOrphanIds) {
+                if (orphanId && orphanId !== uid) {
+                    batch.delete(db.collection('users').doc(orphanId))
+                    batch.delete(db.collection('users_public').doc(orphanId))
+                }
+            }
+            await batch.commit()
+        }
     }
-    await auth.setCustomUserClaims(uid, { admin: isAdmin })
-    const customToken = await auth.createCustomToken(uid, { admin: isAdmin })
 
-    res.status(200).json({ customToken, user: userRecord })
+    const authProvider: OtpAuthProvider = {
+        async getUserByEmail(targetEmail) {
+            const record = await auth.getUserByEmail(targetEmail)
+            return {
+                uid: record.uid,
+                email: record.email,
+                displayName: record.displayName
+            }
+        },
+        async createUser(input) {
+            const record = await auth.createUser(input)
+            return {
+                uid: record.uid,
+                email: record.email,
+                displayName: record.displayName
+            }
+        },
+        async setCustomUserClaims(uid, claims) {
+            await auth.setCustomUserClaims(uid, claims)
+        },
+        async createCustomToken(uid, claims) {
+            return auth.createCustomToken(uid, claims)
+        }
+    }
+
+    const result = await resolveVerifiedOtpUser({
+        email,
+        store,
+        auth: authProvider,
+        generateId: shortid,
+        schemaVersion: SCHEMA_VERSION
+    })
+
+    res.status(200).json({ customToken: result.customToken, user: result.user })
 })
 
 export const onUserWrite = onDocumentWritten('users/{userId}', async event => {

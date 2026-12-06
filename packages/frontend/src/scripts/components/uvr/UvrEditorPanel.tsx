@@ -467,11 +467,44 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
         })
     }
 
+    const validation = React.useMemo(
+        () => (uvrModel.isUvrModel ? validateUvrSelection(uvrModel, effectiveSelectedFeatureIds) : null),
+        [effectiveSelectedFeatureIds, uvrModel]
+    )
+
+    const conflictFeatureIds = React.useMemo(() => {
+        const ids = new Set<string>()
+        if (!validation) {
+            return ids
+        }
+        for (const v of validation.violations) {
+            if (v.sourceFeatureId) {
+                ids.add(v.sourceFeatureId)
+            }
+            for (const tid of v.targetFeatureIds) {
+                ids.add(tid)
+            }
+            for (const cid of v.conflictingFeatureIds) {
+                ids.add(cid)
+            }
+        }
+        return ids
+    }, [validation])
+
+    const compareConfig = uvrModel.configurations.find(c => c.id === effectiveComparePresetId)
+    const compareDeltaBadges = React.useMemo(() => {
+        if (!uvrModel.isUvrModel || !validation || !effectiveCompareActive || !compareConfig) {
+            return []
+        }
+        const compareValidation = validateUvrSelection(uvrModel, compareConfig.id)
+        return computeBomDeltaLabels(validation.bom, compareValidation.bom)
+    }, [compareConfig, effectiveCompareActive, uvrModel, validation])
+
     // ------------------------------------------------------------------------
     // Non-UVR Onboarding
     // ------------------------------------------------------------------------
 
-    if (!uvrModel.isUvrModel) {
+    if (!uvrModel.isUvrModel || !validation) {
         return (
             <div className='uvr-editor-panel uvr-onboarding'>
                 <div className='uvr-onboarding-hero'>
@@ -518,24 +551,8 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
     // Active UVR State Calculations
     // ------------------------------------------------------------------------
 
-    const validation = validateUvrSelection(uvrModel, effectiveSelectedFeatureIds)
     const activeKitCount = validation.bom.length
     const activeBrickCount = validation.bom.reduce((sum, item) => sum + item.totalLeafParts, 0)
-    const conflictFeatureIds = React.useMemo(() => {
-        const ids = new Set<string>()
-        for (const v of validation.violations) {
-            if (v.sourceFeatureId) {
-                ids.add(v.sourceFeatureId)
-            }
-            for (const tid of v.targetFeatureIds) {
-                ids.add(tid)
-            }
-            for (const cid of v.conflictingFeatureIds) {
-                ids.add(cid)
-            }
-        }
-        return ids
-    }, [validation.violations])
 
     const matchingConfig = uvrModel.configurations.find(cfg =>
         sameFeatureSet(cfg.requiredFeatures, effectiveSelectedFeatureIds)
@@ -942,16 +959,6 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
         uvrModel,
         newConfigFeatures.length > 0 ? newConfigFeatures : effectiveSelectedFeatureIds
     )
-
-    // Compare A⇄B delta badges
-    const compareConfig = uvrModel.configurations.find(c => c.id === effectiveComparePresetId)
-    const compareDeltaBadges = React.useMemo(() => {
-        if (!effectiveCompareActive || !compareConfig) {
-            return []
-        }
-        const compareValidation = validateUvrSelection(uvrModel, compareConfig.id)
-        return computeBomDeltaLabels(validation.bom, compareValidation.bom)
-    }, [compareConfig, effectiveCompareActive, uvrModel, validation.bom])
 
     const renderModeContent = (panelMode: FeatureTreeMode) => (
         <>

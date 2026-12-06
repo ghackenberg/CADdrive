@@ -240,6 +240,7 @@ test('Phase 6b monochrome icons use .app-mono-icon without inverting colored ass
         'src/scripts/components/widgets/CommentView.tsx',
         'src/scripts/components/widgets/ProductImage.tsx',
         'src/scripts/components/widgets/FileView3D.tsx',
+        'src/scripts/components/widgets/ModelTreeDiff.tsx',
         'src/scripts/components/widgets/ProductView3D.tsx'
     ]
 
@@ -254,8 +255,7 @@ test('Phase 6b monochrome icons use .app-mono-icon without inverting colored ass
         'src/scripts/components/merge/MergeCards.tsx',
         'src/scripts/components/views/ProductVersionMergeModal.tsx',
         'src/scripts/components/widgets/UserPicture.tsx',
-        'src/scripts/components/values/ProductUserPicture.tsx',
-        'src/scripts/components/widgets/ModelTreeDiff.tsx'
+        'src/scripts/components/values/ProductUserPicture.tsx'
     ]
     for (const relPath of coloredAssetHolders) {
         const src = readFrontendFile(relPath)

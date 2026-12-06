@@ -234,7 +234,7 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
                         onClick={() => handleSelectNode(node)}
                         aria-pressed={isSelected}
                     >
-                        <img src={iconSrc} alt='' className='icon small model-tree-diff-type-icon'/>
+                        <img src={iconSrc} alt='' className='icon small app-mono-icon model-tree-diff-type-icon'/>
                         <span className='model-tree-diff-node-label'>
                             <span className='model-tree-diff-name'>{displayName}</span>
                             {isRenamed && node.snapshotB && (

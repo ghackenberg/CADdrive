@@ -130,6 +130,7 @@ export const MembersCircleChart: React.FC<MembersCircleChartProps> = ({
                 activeId={resolvedMetric}
                 onChange={id => handleMetricChange(id as MembersCircleMetric)}
                 ariaLabel='Circle scale metric'
+                idPrefix='members-metric'
                 mode='filter'
                 variant='segmented'
                 size='sm'

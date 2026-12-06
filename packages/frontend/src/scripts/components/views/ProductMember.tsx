@@ -23,7 +23,7 @@ import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
 import { Toolbar, ToolbarButton, ToolbarSpacer } from '../toolbar/Toolbar'
 import { ProductUserName } from '../values/ProductUserName'
 import { ProductUserPicture } from '../values/ProductUserPicture'
-import { MEMBERS_METRIC_TABS, MembersCircleChart } from '../widgets/MembersCircleChart'
+import { MembersCircleChart } from '../widgets/MembersCircleChart'
 import { Column, Table } from '../widgets/Table'
 
 import RightIcon from '/src/images/chart.png'
@@ -229,11 +229,8 @@ export const ProductMemberView = () => {
             keepMounted={true}
             bodyScrollable={false}
             ariaLabel='Team overview sidebar'
-            tabs={MEMBERS_METRIC_TABS}
-            activeTab={metric}
-            onTabChange={id => setMetric(id as MembersCircleMetric)}
-            tabsAriaLabel='Circle scale metric'
-            tabsIdPrefix='members-metric'
+            title='Team Overview'
+            titleIcon={<MembersIcon/>}
             onClose={() => handleSetStageSidebarOpen(false)}
             headerActions={(
                 <button
@@ -254,7 +251,6 @@ export const ProductMemberView = () => {
                 issues={issues || []}
                 metric={metric}
                 onMetricChange={setMetric}
-                hideMetricTabs={true}
                 onSelectMember={member => openModal(`/products/${productId}/members/${member.memberId}/settings`)}
             />
         </SignatureSidebar>

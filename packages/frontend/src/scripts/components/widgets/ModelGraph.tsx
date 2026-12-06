@@ -4,12 +4,16 @@ import { Group, Object3D } from 'three'
 
 import {
     canonicalizeUvrId,
+    classifyUvrConstraintExpression,
     ModelGraphInsertNodeKind,
     parseUvrSubmodelName,
+    UvrConstraintViolation,
     UvrFeatureNature,
     UvrFeaturePresence,
     UvrGroupLogic,
-    UvrLocalConstraint
+    UvrLocalConstraint,
+    UvrLocalConstraintType,
+    validateBooleanExpression
 } from 'productboard-ldraw'
 
 import { CADDRIVE_PART_MIME, formatPartMarkdown } from '../../functions/commentContent'
@@ -27,12 +31,14 @@ import {
     ConflictIcon,
     DesignConfigIcon,
     EditorIconProps,
+    ExcludesIcon,
     LineNodeIcon,
     LockIcon,
     ObjectNodeIcon,
     PartGroupIcon,
     PartIcon,
     PlusIcon,
+    RequiresIcon,
     RuleConstraintIcon,
     SubmodelRefIcon,
     TreeIcon,
@@ -52,6 +58,8 @@ export type ModelGraphNodeKind =
     | 'root'
     | 'design'
     | 'rule'
+    | 'requires'
+    | 'excludes'
     | 'choice'
     | 'choice-xor'
     | 'choice-or'
@@ -65,6 +73,30 @@ export type ModelGraphNodeKind =
     | 'camera'
     | 'object'
 
+export type ModelGraphDialogKind =
+    | ModelGraphInsertNodeKind
+    | 'constraint-requires'
+    | 'constraint-excludes'
+    | 'constraint-formula'
+
+export interface ModelGraphConstraintRowModel {
+    key: string
+    scope: 'local' | 'global'
+    type: UvrLocalConstraintType
+    sourceFeatureId: string
+    targetFeatureId: string
+    constraintId?: string
+}
+
+export interface ModelGraphConstraintRequest {
+    scope: 'local' | 'global'
+    type: UvrLocalConstraintType
+    sourceFeatureId: string
+    targetFeatureId?: string
+    name?: string
+    expression?: string
+}
+
 const NODE_TYPE_META: Record<ModelGraphNodeKind, {
     label: string
     Icon: React.FC<EditorIconProps>
@@ -72,6 +104,8 @@ const NODE_TYPE_META: Record<ModelGraphNodeKind, {
     root: { label: 'Model', Icon: TreeIcon },
     design: { label: 'Design', Icon: DesignConfigIcon },
     rule: { label: 'Rule', Icon: RuleConstraintIcon },
+    requires: { label: 'Requires', Icon: RequiresIcon },
+    excludes: { label: 'Excludes', Icon: ExcludesIcon },
     choice: { label: 'Choice', Icon: ChoiceNodeIcon },
     'choice-xor': { label: 'Pick 1 Variant Group', Icon: VariantXorIcon },
     'choice-or': { label: 'Pick 1+ Variant Group', Icon: VariantOrIcon },
@@ -94,8 +128,8 @@ export interface ModelGraphInsertNodeRequest {
 }
 
 export interface ModelGraphInsertNodeOption {
-    kind: ModelGraphInsertNodeKind
-    section: 'features' | 'component' | 'groups'
+    kind: ModelGraphDialogKind
+    section: 'features' | 'component' | 'groups' | 'rules'
     sectionLabel: string
     label: string
     description: string
@@ -196,14 +230,51 @@ export const MODEL_GRAPH_INSERT_NODE_OPTIONS: readonly ModelGraphInsertNodeOptio
         nodeKind: 'choice',
         Icon: ChoiceNodeIcon,
         supportsPresence: true
+    },
+    {
+        kind: 'constraint-requires',
+        section: 'rules',
+        sectionLabel: 'Rules',
+        label: 'Requires Rule',
+        description: 'Source feature requires target feature',
+        placeholder: '',
+        nodeKind: 'requires',
+        Icon: RequiresIcon
+    },
+    {
+        kind: 'constraint-excludes',
+        section: 'rules',
+        sectionLabel: 'Rules',
+        label: 'Excludes Rule',
+        description: 'Source feature cannot combine with target feature',
+        placeholder: '',
+        nodeKind: 'excludes',
+        Icon: ExcludesIcon
+    },
+    {
+        kind: 'constraint-formula',
+        section: 'rules',
+        sectionLabel: 'Rules',
+        label: 'Custom Formula',
+        description: 'Global boolean compatibility expression',
+        placeholder: 'e.g. Lift Rule',
+        nodeKind: 'rule',
+        Icon: RuleConstraintIcon
     }
 ]
 
 const MODEL_GRAPH_INSERT_SECTIONS: readonly { id: ModelGraphInsertNodeOption['section']; label: string }[] = [
     { id: 'features', label: 'Features' },
     { id: 'component', label: 'Component' },
-    { id: 'groups', label: 'Groups' }
+    { id: 'groups', label: 'Groups' },
+    { id: 'rules', label: 'Rules' }
 ]
+
+export function isConstraintDialogKind(
+    kind: ModelGraphDialogKind
+): kind is 'constraint-requires' | 'constraint-excludes' | 'constraint-formula' {
+    return kind === 'constraint-requires' || kind === 'constraint-excludes' || kind === 'constraint-formula'
+}
 
 export interface ModelGraphPartDragMeta {
     productId: string
@@ -239,6 +310,11 @@ export interface ModelGraphProps {
     onToggleFeatureSelection?: (featureId: string) => void
     variantDisplayMode?: ViewportDisplayMode
     onVariantDisplayModeChange?: (mode: ViewportDisplayMode) => void
+    uvrFeatureOptions?: { id: string; label: string }[]
+    constraintViolations?: UvrConstraintViolation[]
+    onInsertConstraint?: (request: ModelGraphConstraintRequest) => Promise<void> | void
+    onRemoveConstraint?: (row: ModelGraphConstraintRowModel) => Promise<void> | void
+    onFocusFeature?: (featureId: string) => void
 }
 
 type NodeUvrTier = 'configuration' | 'constraint' | 'feature' | 'part' | 'other'
@@ -247,6 +323,7 @@ interface NodeUvrTierInfo {
     tier: NodeUvrTier | null
     canonicalId: string
     rawName: string
+    expression?: string
     presence?: UvrFeaturePresence
     nature?: UvrFeatureNature
     groupLogic?: UvrGroupLogic
@@ -273,6 +350,9 @@ interface TreeAnalysis {
     defaultCollapsedPaths: Set<string>
     nodeMetaByPath: Map<string, { submodelName: string | null; nodeKind: ModelGraphNodeKind; parentPath: string | null }>
     pathsByCanonicalUvrId: Map<string, string[]>
+    featureOptions: { id: string; label: string }[]
+    localConstraintsByFeature: Map<string, UvrLocalConstraint[]>
+    globalSimpleConstraints: { id: string; type: UvrLocalConstraintType; sourceId: string; targetId: string }[]
 }
 
 function getRawNodeName(object: Object3D): string {
@@ -324,11 +404,20 @@ function resolveUvrTierInfo(object: Object3D, isRoot: boolean): NodeUvrTierInfo 
         return { tier: null, canonicalId: '', rawName }
     }
     const canonicalId = canonicalizeUvrId(parsed.id || rawName)
-    if (parsed.tier === 'configuration' || parsed.tier === 'constraint') {
+    if (parsed.tier === 'configuration') {
         return {
             tier: parsed.tier,
             canonicalId,
             rawName,
+            displayLabel: formatModelGraphNodeName(rawName)
+        }
+    }
+    if (parsed.tier === 'constraint') {
+        return {
+            tier: parsed.tier,
+            canonicalId,
+            rawName,
+            expression: parsed.expression,
             displayLabel: formatModelGraphNodeName(rawName)
         }
     }
@@ -426,6 +515,9 @@ function analyzeModelTree(root: Group): TreeAnalysis {
     const defaultCollapsedPaths = new Set<string>()
     const nodeMetaByPath = new Map<string, { submodelName: string | null; nodeKind: ModelGraphNodeKind; parentPath: string | null }>()
     const pathsByCanonicalUvrId = new Map<string, string[]>()
+    const featureOptionsById = new Map<string, { id: string; label: string }>()
+    const localConstraintsByFeature = new Map<string, UvrLocalConstraint[]>()
+    const globalSimpleConstraints: { id: string; type: UvrLocalConstraintType; sourceId: string; targetId: string }[] = []
 
     const visit = (
         node: Object3D,
@@ -470,6 +562,28 @@ function analyzeModelTree(root: Group): TreeAnalysis {
             pathsByCanonicalUvrId.set(tierInfo.canonicalId, list)
         }
 
+        if (tierInfo.tier === 'feature' && tierInfo.canonicalId) {
+            if (!featureOptionsById.has(tierInfo.canonicalId)) {
+                featureOptionsById.set(tierInfo.canonicalId, {
+                    id: tierInfo.canonicalId,
+                    label: tierInfo.displayLabel || humanizeUvrIdentifier(tierInfo.rawName) || tierInfo.canonicalId
+                })
+            }
+            if (tierInfo.localConstraints && tierInfo.localConstraints.length > 0 && !localConstraintsByFeature.has(tierInfo.canonicalId)) {
+                localConstraintsByFeature.set(tierInfo.canonicalId, tierInfo.localConstraints)
+            }
+        } else if (tierInfo.tier === 'constraint' && tierInfo.expression) {
+            const simple = classifyUvrConstraintExpression(tierInfo.expression)
+            if (simple) {
+                globalSimpleConstraints.push({
+                    id: tierInfo.canonicalId,
+                    type: simple.type,
+                    sourceId: simple.sourceId,
+                    targetId: simple.targetId
+                })
+            }
+        }
+
         if (isLeafBrickNode(node, isRoot)) {
             const partId = String(node.userData?.['id'] || '')
             if (partId) {
@@ -500,7 +614,10 @@ function analyzeModelTree(root: Group): TreeAnalysis {
         defaultCollapsedKeys,
         defaultCollapsedPaths,
         nodeMetaByPath,
-        pathsByCanonicalUvrId
+        pathsByCanonicalUvrId,
+        featureOptions: Array.from(featureOptionsById.values()),
+        localConstraintsByFeature,
+        globalSimpleConstraints
     }
 }
 
@@ -567,8 +684,15 @@ export function resolveModelGraphNodeKind(object: Object3D, isRoot: boolean): Mo
         switch (tierInfo.tier) {
             case 'configuration':
                 return 'design'
-            case 'constraint':
+            case 'constraint': {
+                const simple = tierInfo.expression
+                    ? classifyUvrConstraintExpression(tierInfo.expression)
+                    : null
+                if (simple) {
+                    return simple.type === 'REQ' ? 'requires' : 'excludes'
+                }
                 return 'rule'
+            }
             case 'feature':
                 if (tierInfo.groupLogic === 'xor') {
                     return 'choice-xor'
@@ -617,8 +741,21 @@ export function resolveModelGraphNodeKind(object: Object3D, isRoot: boolean): Mo
 
 export function canNodeHostInsertKind(
     parentKind: ModelGraphNodeKind,
-    insertKind: ModelGraphInsertNodeKind
+    insertKind: ModelGraphDialogKind
 ): boolean {
+    if (insertKind === 'constraint-formula') {
+        return parentKind === 'root'
+    }
+    if (insertKind === 'constraint-requires' || insertKind === 'constraint-excludes') {
+        return (
+            parentKind === 'root'
+            || parentKind === 'choice'
+            || parentKind === 'choice-xor'
+            || parentKind === 'choice-or'
+            || parentKind === 'choice-mandatory'
+            || parentKind === 'choice-optional'
+        )
+    }
     if (parentKind === 'root') {
         return true
     }
@@ -643,7 +780,7 @@ export function canNodeHostAnyInsert(parentKind: ModelGraphNodeKind): boolean {
 
 export function getCompatibleInsertParents(
     model: Group,
-    insertKind: ModelGraphInsertNodeKind
+    insertKind: ModelGraphDialogKind
 ): ModelGraphInsertParentOption[] {
     const options: ModelGraphInsertParentOption[] = []
     const seenSubmodels = new Set<string>()
@@ -765,6 +902,57 @@ function parseBrickDragPayload(rawPayload: string): {
     }
 }
 
+function findLocalConstraintViolation(
+    violations: readonly UvrConstraintViolation[] | undefined,
+    row: ModelGraphConstraintRowModel
+): string | undefined {
+    if (!violations || violations.length === 0) {
+        return undefined
+    }
+    const expectedKind = row.type === 'REQ' ? 'local_req' : 'local_excl'
+    const sourceNorm = row.sourceFeatureId.toLowerCase()
+    const targetNorm = row.targetFeatureId.toLowerCase()
+    for (const violation of violations) {
+        if (violation.kind !== expectedKind) {
+            continue
+        }
+        const vSource = canonicalizeUvrId(violation.sourceFeatureId || '').toLowerCase()
+        if (vSource !== sourceNorm) {
+            continue
+        }
+        const targetsMatch = violation.targetFeatureIds.some(
+            target => canonicalizeUvrId(target).toLowerCase() === targetNorm
+        )
+        const conflictsMatch = violation.conflictingFeatureIds.some(
+            target => canonicalizeUvrId(target).toLowerCase() === targetNorm
+        )
+        if (targetsMatch || (row.type === 'EXCL' && conflictsMatch)) {
+            return violation.message
+        }
+    }
+    return undefined
+}
+
+function findGlobalConstraintViolation(
+    violations: readonly UvrConstraintViolation[] | undefined,
+    constraintId: string
+): string | undefined {
+    if (!violations || violations.length === 0 || !constraintId) {
+        return undefined
+    }
+    const targetNorm = canonicalizeUvrId(constraintId).toLowerCase()
+    for (const violation of violations) {
+        if (violation.kind !== 'global_cst' && violation.kind !== 'syntax_error') {
+            continue
+        }
+        const vSource = canonicalizeUvrId(violation.sourceFeatureId || '').toLowerCase()
+        if (vSource === targetNorm) {
+            return violation.message
+        }
+    }
+    return undefined
+}
+
 interface SharedNodeProps {
     highlighted?: string[]
     marked?: string[]
@@ -781,7 +969,8 @@ interface SharedNodeProps {
     collapseOverrides: Record<string, boolean>
     onToggleCollapse: (collapseKey: string, defaultCollapsed: boolean) => void
     canReparent: boolean
-    canInsertNode: boolean
+    canInsertHierarchyNode: boolean
+    canInsertConstraint: boolean
     onOpenInsertForNode: (parentSubmodelName: string | null, parentKind: ModelGraphNodeKind) => void
     onMoveBricks: (partIds: string[], targetSubmodelName: string | null) => void
     activeDragRef: React.MutableRefObject<ModelGraphBrickDragState | null>
@@ -798,6 +987,95 @@ interface SharedNodeProps {
     selectedFeatureSet: Set<string>
     activeFeatureSet: Set<string>
     onToggleFeatureSelection?: (featureId: string) => void
+    featureLabelById: ReadonlyMap<string, string>
+    constraintViolations?: readonly UvrConstraintViolation[]
+    onRemoveConstraint?: (row: ModelGraphConstraintRowModel) => Promise<void> | void
+    onFocusFeature?: (featureId: string) => void
+    onRevealInVariants?: (targetId: string, tier?: 'feature' | 'part' | 'configuration') => void
+}
+
+export const ConstraintRow: React.FC<{
+    row: ModelGraphConstraintRowModel
+    targetLabel: string
+    parentVariantInactive?: boolean
+    violationMessage?: string
+    readOnly?: boolean
+    onFocusFeature?: (featureId: string) => void
+    onRemoveConstraint?: (row: ModelGraphConstraintRowModel) => Promise<void> | void
+}> = ({
+    row,
+    targetLabel,
+    parentVariantInactive = false,
+    violationMessage,
+    readOnly = false,
+    onFocusFeature,
+    onRemoveConstraint
+}) => {
+    const isViolated = Boolean(violationMessage)
+    const kind: ModelGraphNodeKind = row.type === 'REQ' ? 'requires' : 'excludes'
+    const meta = NODE_TYPE_META[kind]
+    const RowIcon = meta.Icon
+    const relationText = row.type === 'REQ' ? 'Requires' : 'Excludes'
+    const rowClasses = [
+        'model-graph-row',
+        'model-graph-constraint-row',
+        parentVariantInactive ? 'is-variant-inactive' : '',
+        isViolated ? 'is-violated' : ''
+    ].filter(Boolean).join(' ')
+    const btnTitle = violationMessage
+        ? `${violationMessage} — Click to focus ${targetLabel}`
+        : `Focus ${targetLabel}`
+
+    return (
+        <div className='model-graph-node'>
+            <div className='model-graph-row-wrap'>
+                <div className={rowClasses}>
+                    <span className='model-graph-toggle-spacer' aria-hidden='true'/>
+                    <button
+                        type='button'
+                        className='model-graph-node-btn'
+                        title={btnTitle}
+                        onClick={event => {
+                            event.stopPropagation()
+                            onFocusFeature?.(row.targetFeatureId)
+                        }}
+                    >
+                        <span
+                            className={`model-graph-type-icon type-${kind}`}
+                            title={meta.label}
+                            aria-hidden='true'
+                        >
+                            <RowIcon/>
+                        </span>
+                        <span>{relationText} {targetLabel}</span>
+                    </button>
+                    {isViolated && (
+                        <span
+                            className='model-graph-constraint-conflict'
+                            title={violationMessage}
+                            aria-label={violationMessage}
+                        >
+                            <ConflictIcon/>
+                        </span>
+                    )}
+                    {!readOnly && onRemoveConstraint && (
+                        <button
+                            type='button'
+                            className='model-graph-constraint-remove-btn'
+                            aria-label={`Remove ${meta.label.toLowerCase()} rule for ${targetLabel}`}
+                            title={`Remove ${meta.label.toLowerCase()} rule for ${targetLabel}`}
+                            onClick={event => {
+                                event.stopPropagation()
+                                void onRemoveConstraint(row)
+                            }}
+                        >
+                            ×
+                        </button>
+                    )}
+                </div>
+            </div>
+        </div>
+    )
 }
 
 const NodeItem: React.FC<{
@@ -833,6 +1111,35 @@ const NodeItem: React.FC<{
         isFocusedModule && 'focused'
     ].filter(Boolean).join(' ')
 
+    const localConstraintRows = React.useMemo<ModelGraphConstraintRowModel[]>(() => {
+        if (tierInfo.tier !== 'feature' || !tierInfo.canonicalId || !tierInfo.localConstraints) {
+            return []
+        }
+        const rows: ModelGraphConstraintRowModel[] = []
+        const seenKeys = new Set<string>()
+        for (const constraint of tierInfo.localConstraints) {
+            for (const rawTarget of constraint.targets) {
+                const targetId = canonicalizeUvrId(rawTarget)
+                if (!targetId) {
+                    continue
+                }
+                const key = `${tierInfo.canonicalId}:${constraint.type}:${targetId}`
+                if (seenKeys.has(key)) {
+                    continue
+                }
+                seenKeys.add(key)
+                rows.push({
+                    key,
+                    scope: 'local',
+                    type: constraint.type,
+                    sourceFeatureId: tierInfo.canonicalId,
+                    targetFeatureId: targetId
+                })
+            }
+        }
+        return rows
+    }, [tierInfo.canonicalId, tierInfo.localConstraints, tierInfo.tier])
+
     const visibleChildren = React.useMemo(() => {
         if (!isGroup) {
             return []
@@ -843,7 +1150,7 @@ const NodeItem: React.FC<{
     }, [isGroup, object.children])
 
     const collapseKey = getNodeCollapseKey(object, path)
-    const hasChildren = visibleChildren.length > 0
+    const hasChildren = visibleChildren.length > 0 || localConstraintRows.length > 0
     const isDefaultCollapsed = shared.defaultCollapsedPaths.has(path)
     const collapseOverride = shared.collapseOverrides[collapseKey]
     const isCollapsed = hasChildren && (collapseOverride !== undefined ? collapseOverride : isDefaultCollapsed)
@@ -882,18 +1189,48 @@ const NodeItem: React.FC<{
         && (!shared.activeDragState || isDropEligible)
     )
 
+    const simpleConstraint = React.useMemo(
+        () => (tierInfo.tier === 'constraint' && tierInfo.expression
+            ? classifyUvrConstraintExpression(tierInfo.expression)
+            : null),
+        [tierInfo.expression, tierInfo.tier]
+    )
+
+    const resolveFeatureDisplayLabel = (featureId: string): string => (
+        shared.featureLabelById.get(featureId)
+        || shared.featureLabelById.get(featureId.toLowerCase())
+        || humanizeUvrIdentifier(featureId)
+        || featureId
+    )
+
     const rawDisplaySource = isGroup ? (rawName || object.name) : (object.name || rawName)
-    const displayName = rawDisplaySource
-        ? formatModelGraphNodeName(rawDisplaySource)
-        : (object.parent && object.parent.type !== 'Scene' && !object.parent.userData?.['isModelAnchor']
-            ? 'Anonymous'
-            : 'Model')
+    const displayName = tierInfo.tier === 'constraint' && simpleConstraint
+        ? `${resolveFeatureDisplayLabel(simpleConstraint.sourceId)} ${simpleConstraint.type === 'REQ' ? 'requires' : 'excludes'} ${resolveFeatureDisplayLabel(simpleConstraint.targetId)}`
+        : (rawDisplaySource
+            ? formatModelGraphNodeName(rawDisplaySource)
+            : (object.parent && object.parent.type !== 'Scene' && !object.parent.userData?.['isModelAnchor']
+                ? 'Anonymous'
+                : 'Model'))
     const parentTierInfo = !isRoot && object.parent ? resolveUvrTierInfo(object.parent, false) : null
     const parentGroupLogic = parentTierInfo?.tier === 'feature' ? parentTierInfo.groupLogic : undefined
     const parentContextClass = dropTargetInfo.nodeKind === 'choice' && (parentGroupLogic === 'xor' || parentGroupLogic === 'or')
         ? `is-${parentGroupLogic}-option`
         : ''
-    const nodeButtonTitle = buildFeatureTooltip(tierInfo, parentGroupLogic)
+    const nodeButtonTitle = tierInfo.tier === 'constraint'
+        ? (formatModelGraphNodeName(rawName) || tierInfo.expression || undefined)
+        : buildFeatureTooltip(tierInfo, parentGroupLogic)
+
+    const globalConstraintViolationMessage = tierInfo.tier === 'constraint'
+        ? findGlobalConstraintViolation(shared.constraintViolations, tierInfo.canonicalId)
+        : undefined
+    const isGlobalConstraintViolated = Boolean(globalConstraintViolationMessage)
+
+    const canAddChildHere = !shared.readOnly && MODEL_GRAPH_INSERT_NODE_OPTIONS.some(option => {
+        const allowed = isConstraintDialogKind(option.kind)
+            ? shared.canInsertConstraint
+            : shared.canInsertHierarchyNode
+        return allowed && canNodeHostInsertKind(dropTargetInfo.nodeKind, option.kind)
+    })
 
     const isXorChoice = parentGroupLogic === 'xor'
     const isOrChoice = parentGroupLogic === 'or'
@@ -1094,6 +1431,7 @@ const NodeItem: React.FC<{
                         'model-graph-row',
                         isFocusedModule ? 'is-focused-module' : '',
                         isVariantInactive ? 'is-variant-inactive' : '',
+                        isGlobalConstraintViolated ? 'is-violated' : '',
                         isDraggingThisNode ? 'is-dragging-node' : '',
                         isDropEligible ? 'is-drop-eligible' : '',
                         isDropActive ? 'is-drop-target' : ''
@@ -1165,6 +1503,11 @@ const NodeItem: React.FC<{
                                 return
                             }
                             click(object)
+                            if (tierInfo.tier === 'configuration' && tierInfo.canonicalId) {
+                                shared.onRevealInVariants?.(tierInfo.canonicalId, 'configuration')
+                            } else if (tierInfo.tier === 'constraint' && simpleConstraint?.targetId) {
+                                shared.onFocusFeature?.(simpleConstraint.targetId)
+                            }
                         }}
                         draggable={canDragNode || undefined}
                         onDragStart={canDragNode ? handleDragStart : undefined}
@@ -1183,7 +1526,7 @@ const NodeItem: React.FC<{
                         >
                             <NodeTypeIcon/>
                         </span>
-                        {rawDisplaySource ? (
+                        {(rawDisplaySource || (tierInfo.tier === 'constraint' && simpleConstraint)) ? (
                             <span>{displayName}</span>
                         ) : (
                             object.parent && object.parent.type !== 'Scene' && !object.parent.userData?.['isModelAnchor'] ? (
@@ -1200,7 +1543,39 @@ const NodeItem: React.FC<{
                         </span>
                     )}
 
-                    {!shared.readOnly && shared.canInsertNode && canNodeHostAnyInsert(dropTargetInfo.nodeKind) && (
+                    {isGlobalConstraintViolated && (
+                        <span
+                            className='model-graph-constraint-conflict'
+                            title={globalConstraintViolationMessage}
+                            aria-label={globalConstraintViolationMessage}
+                        >
+                            <ConflictIcon/>
+                        </span>
+                    )}
+
+                    {tierInfo.tier === 'constraint' && !shared.readOnly && shared.onRemoveConstraint && (
+                        <button
+                            type='button'
+                            className='model-graph-constraint-remove-btn'
+                            aria-label={`Remove rule ${displayName}`}
+                            title={`Remove rule ${formatModelGraphNodeName(rawName) || displayName}`}
+                            onClick={event => {
+                                event.stopPropagation()
+                                void shared.onRemoveConstraint?.({
+                                    key: tierInfo.canonicalId || rawName,
+                                    scope: 'global',
+                                    type: simpleConstraint?.type ?? 'REQ',
+                                    sourceFeatureId: simpleConstraint?.sourceId ?? '',
+                                    targetFeatureId: simpleConstraint?.targetId ?? '',
+                                    constraintId: tierInfo.canonicalId || rawName
+                                })
+                            }}
+                        >
+                            ×
+                        </button>
+                    )}
+
+                    {canAddChildHere && (
                         <button
                             type='button'
                             className='model-graph-row-add-btn'
@@ -1220,6 +1595,19 @@ const NodeItem: React.FC<{
             {hasChildren && !isCollapsed && (
                 <div>
                     <ul>
+                        {localConstraintRows.map(row => (
+                            <li key={row.key}>
+                                <ConstraintRow
+                                    row={row}
+                                    targetLabel={resolveFeatureDisplayLabel(row.targetFeatureId)}
+                                    parentVariantInactive={isVariantInactive}
+                                    violationMessage={findLocalConstraintViolation(shared.constraintViolations, row)}
+                                    readOnly={shared.readOnly}
+                                    onFocusFeature={shared.onFocusFeature}
+                                    onRemoveConstraint={shared.onRemoveConstraint}
+                                />
+                            </li>
+                        ))}
                         {visibleChildren.map(({ child, originalIndex }) => (
                             <li key={originalIndex}>
                                 <NodeItem
@@ -1240,19 +1628,30 @@ const NodeItem: React.FC<{
 
 export interface ModelGraphInsertDialogProps {
     open: boolean
-    insertKind: ModelGraphInsertNodeKind
+    insertKind: ModelGraphDialogKind
     insertName: string
     insertParent: string | null
     insertPresence: Extract<UvrFeaturePresence, 'mandatory' | 'optional'>
     compatibleParents: readonly ModelGraphInsertParentOption[]
+    featureOptions?: readonly { id: string; label: string }[]
+    insertSourceFeatureId?: string
+    insertTargetFeatureId?: string
+    insertFormula?: string
+    duplicateRuleError?: string | null
+    ruleConflictWarning?: string | null
+    allowNodeInsert?: boolean
+    allowConstraints?: boolean
     isInserting?: boolean
     error?: string | null
     portal?: boolean
     nameInputRef?: React.RefObject<HTMLInputElement>
-    onSelectKind: (kind: ModelGraphInsertNodeKind) => void
+    onSelectKind: (kind: ModelGraphDialogKind) => void
     onChangeName: (name: string) => void
     onChangeParent: (parentSubmodelName: string | null) => void
     onChangePresence: (presence: Extract<UvrFeaturePresence, 'mandatory' | 'optional'>) => void
+    onChangeSourceFeature?: (featureId: string) => void
+    onChangeTargetFeature?: (featureId: string) => void
+    onChangeFormula?: (formula: string) => void
     onSubmit: React.FormEventHandler<HTMLFormElement>
     onClose: () => void
 }
@@ -1264,6 +1663,14 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
     insertParent,
     insertPresence,
     compatibleParents,
+    featureOptions = [],
+    insertSourceFeatureId,
+    insertTargetFeatureId,
+    insertFormula = '',
+    duplicateRuleError,
+    ruleConflictWarning,
+    allowNodeInsert = true,
+    allowConstraints = true,
     isInserting = false,
     error,
     portal = true,
@@ -1272,14 +1679,84 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
     onChangeName,
     onChangeParent,
     onChangePresence,
+    onChangeSourceFeature,
+    onChangeTargetFeature,
+    onChangeFormula,
     onSubmit,
     onClose
 }) => {
     const internalNameInputRef = React.useRef<HTMLInputElement>(null)
     const resolvedNameInputRef = nameInputRef ?? internalNameInputRef
+    const sourceSelectRef = React.useRef<HTMLSelectElement>(null)
     const activeInsertOption = React.useMemo(
         () => MODEL_GRAPH_INSERT_NODE_OPTIONS.find(option => option.kind === insertKind) || MODEL_GRAPH_INSERT_NODE_OPTIONS[0],
         [insertKind]
+    )
+
+    const isRuleSelectMode = insertKind === 'constraint-requires' || insertKind === 'constraint-excludes'
+    const isFormulaMode = insertKind === 'constraint-formula'
+    const isConstraintMode = isRuleSelectMode || isFormulaMode
+
+    const resolvedSourceId = React.useMemo(() => {
+        if (insertSourceFeatureId && featureOptions.some(opt => opt.id === insertSourceFeatureId)) {
+            return insertSourceFeatureId
+        }
+        const parentCanon = insertParent ? canonicalizeUvrId(insertParent) : ''
+        if (parentCanon && featureOptions.some(opt => opt.id === parentCanon)) {
+            return parentCanon
+        }
+        return featureOptions[0]?.id || ''
+    }, [featureOptions, insertParent, insertSourceFeatureId])
+
+    const targetFeatureOptions = React.useMemo(
+        () => featureOptions.filter(opt => opt.id !== resolvedSourceId),
+        [featureOptions, resolvedSourceId]
+    )
+
+    const resolvedTargetId = React.useMemo(() => {
+        if (
+            insertTargetFeatureId
+            && insertTargetFeatureId !== resolvedSourceId
+            && targetFeatureOptions.some(opt => opt.id === insertTargetFeatureId)
+        ) {
+            return insertTargetFeatureId
+        }
+        return targetFeatureOptions[0]?.id || ''
+    }, [insertTargetFeatureId, resolvedSourceId, targetFeatureOptions])
+
+    const formulaValidation = React.useMemo(() => {
+        const trimmed = insertFormula.trim()
+        if (!isFormulaMode || !trimmed) {
+            return null
+        }
+        return validateBooleanExpression(trimmed)
+    }, [insertFormula, isFormulaMode])
+
+    const visibleSections = React.useMemo(() => {
+        return MODEL_GRAPH_INSERT_SECTIONS.filter(section => {
+            if (section.id === 'rules') {
+                return allowConstraints
+            }
+            return allowNodeInsert
+        })
+    }, [allowConstraints, allowNodeInsert])
+
+    const resolvedRuleError = isRuleSelectMode
+        ? (duplicateRuleError || (resolvedSourceId && resolvedTargetId && resolvedSourceId === resolvedTargetId
+            ? 'Source and target features must be different.'
+            : null))
+        : (isFormulaMode && formulaValidation && !formulaValidation.valid
+            ? (formulaValidation.error || 'Invalid boolean expression.')
+            : null)
+
+    const displayedError = error || resolvedRuleError
+
+    const submitDisabled = isInserting || (
+        isRuleSelectMode
+            ? (!resolvedSourceId || !resolvedTargetId || resolvedSourceId === resolvedTargetId || Boolean(duplicateRuleError))
+            : isFormulaMode
+                ? (!insertName.trim() || !insertFormula.trim() || Boolean(formulaValidation && !formulaValidation.valid))
+                : !insertName.trim()
     )
 
     return (
@@ -1295,15 +1772,17 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
             busy={isInserting}
             portal={portal}
             className='model-graph-insert-modal'
-            title='Add Node'
+            title={isConstraintMode ? 'Add Compatibility Rule' : 'Add Node'}
             titleIcon={
                 <span className='app-confirm-header-icon app-confirm-header-icon--primary' aria-hidden='true'>
                     <PlusIcon size={16}/>
                 </span>
             }
-            subtitle='Insert a feature, component, or group into the parts tree.'
+            subtitle={isConstraintMode
+                ? 'Add a compatibility constraint between features in the parts tree.'
+                : 'Insert a feature, component, group, or rule into the parts tree.'}
             closeLabel='Cancel add node'
-            initialFocusRef={resolvedNameInputRef}
+            initialFocusRef={isRuleSelectMode ? sourceSelectRef : resolvedNameInputRef}
             footer={
                 <>
                     <button
@@ -1318,10 +1797,10 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
                     <button
                         type='submit'
                         className='button fill green editor-icon-btn'
-                        disabled={isInserting || !insertName.trim()}
+                        disabled={submitDisabled}
                     >
                         <PlusIcon/>
-                        <span>{isInserting ? 'Inserting…' : 'Insert Node'}</span>
+                        <span>{isInserting ? 'Inserting…' : (isConstraintMode ? 'Add Rule' : 'Insert Node')}</span>
                     </button>
                 </>
             }
@@ -1330,7 +1809,7 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
                 <div className='app-modal-field'>
                     <span className='app-modal-label'>Node type</span>
                     <div className='model-graph-insert-groups' role='radiogroup' aria-label='Node type'>
-                        {MODEL_GRAPH_INSERT_SECTIONS.map(section => (
+                        {visibleSections.map(section => (
                             <div key={section.id} className='model-graph-insert-group'>
                                 <span className='model-graph-insert-group-label'>{section.label}</span>
                                 <div className='model-graph-insert-chips'>
@@ -1365,72 +1844,164 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
                     <p className='app-modal-hint'>{activeInsertOption.description}</p>
                 </div>
 
-                <div className='app-modal-field'>
-                    <label htmlFor='model-graph-insert-name'>Name</label>
-                    <input
-                        id='model-graph-insert-name'
-                        ref={resolvedNameInputRef}
-                        type='text'
-                        className='app-modal-input'
-                        aria-label='Node name'
-                        placeholder={activeInsertOption.placeholder}
-                        value={insertName}
-                        onChange={event => onChangeName(event.currentTarget.value)}
-                        disabled={isInserting}
-                    />
-                </div>
+                {isRuleSelectMode ? (
+                    <>
+                        {featureOptions.length < 2 ? (
+                            <p className='app-modal-hint'>
+                                Add at least two features to define a requires or excludes rule.
+                            </p>
+                        ) : (
+                            <div className='app-modal-grid-2'>
+                                <div className='app-modal-field'>
+                                    <label htmlFor='model-graph-insert-source'>Source feature</label>
+                                    <select
+                                        id='model-graph-insert-source'
+                                        ref={sourceSelectRef}
+                                        className='app-modal-select'
+                                        aria-label='Source feature'
+                                        value={resolvedSourceId}
+                                        onChange={event => onChangeSourceFeature?.(event.currentTarget.value)}
+                                        disabled={isInserting}
+                                    >
+                                        {featureOptions.map(option => (
+                                            <option key={option.id} value={option.id}>
+                                                {option.label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
 
-                <div className={activeInsertOption.supportsPresence ? 'app-modal-grid-2' : undefined}>
-                    <div className='app-modal-field'>
-                        <label htmlFor='model-graph-insert-parent'>Parent</label>
-                        <select
-                            id='model-graph-insert-parent'
-                            className='app-modal-select'
-                            aria-label='Parent node'
-                            value={insertParent ?? '__ROOT__'}
-                            onChange={event => {
-                                const val = event.currentTarget.value
-                                onChangeParent(val === '__ROOT__' ? null : val)
-                            }}
-                            disabled={isInserting}
-                        >
-                            {compatibleParents.map(parentOption => (
-                                <option
-                                    key={parentOption.submodelName ?? '__ROOT__'}
-                                    value={parentOption.submodelName ?? '__ROOT__'}
-                                >
-                                    {parentOption.depth > 0
-                                        ? `${'\u00A0\u00A0'.repeat(Math.min(parentOption.depth, 4))}${parentOption.label}`
-                                        : parentOption.label}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
-
-                    {activeInsertOption.supportsPresence && (
+                                <div className='app-modal-field'>
+                                    <label htmlFor='model-graph-insert-target'>
+                                        {insertKind === 'constraint-requires' ? 'Required feature' : 'Excluded feature'}
+                                    </label>
+                                    <select
+                                        id='model-graph-insert-target'
+                                        className='app-modal-select'
+                                        aria-label='Target feature'
+                                        value={resolvedTargetId}
+                                        onChange={event => onChangeTargetFeature?.(event.currentTarget.value)}
+                                        disabled={isInserting}
+                                    >
+                                        {targetFeatureOptions.map(option => (
+                                            <option key={option.id} value={option.id}>
+                                                {option.label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                            </div>
+                        )}
+                        {ruleConflictWarning && !displayedError && (
+                            <div className='app-modal-notice'>
+                                <span>{ruleConflictWarning}</span>
+                            </div>
+                        )}
+                    </>
+                ) : isFormulaMode ? (
+                    <>
                         <div className='app-modal-field'>
-                            <label htmlFor='model-graph-insert-presence'>Presence</label>
-                            <select
-                                id='model-graph-insert-presence'
-                                className='app-modal-select'
-                                aria-label='Group presence'
-                                value={insertPresence}
-                                onChange={event => {
-                                    onChangePresence(event.currentTarget.value === 'optional' ? 'optional' : 'mandatory')
-                                }}
+                            <label htmlFor='model-graph-insert-name'>Rule name</label>
+                            <input
+                                id='model-graph-insert-name'
+                                ref={resolvedNameInputRef}
+                                type='text'
+                                className='app-modal-input'
+                                aria-label='Rule name'
+                                placeholder={activeInsertOption.placeholder}
+                                value={insertName}
+                                onChange={event => onChangeName(event.currentTarget.value)}
                                 disabled={isInserting}
-                            >
-                                <option value='mandatory'>Always included</option>
-                                <option value='optional'>Optional</option>
-                            </select>
+                            />
                         </div>
-                    )}
-                </div>
 
-                {error && (
+                        <div className='app-modal-field'>
+                            <label htmlFor='model-graph-insert-formula'>Boolean formula</label>
+                            <input
+                                id='model-graph-insert-formula'
+                                type='text'
+                                className='app-modal-input'
+                                aria-label='Boolean formula'
+                                placeholder='e.g. ft_c_frame_large -> ft_c_prop_large'
+                                value={insertFormula}
+                                onChange={event => onChangeFormula?.(event.currentTarget.value)}
+                                disabled={isInserting}
+                            />
+                            <p className='app-modal-hint'>
+                                Supports feature IDs with -&gt;, &lt;-&gt;, &amp;, |, !, and parentheses (saved globally at build root).
+                            </p>
+                        </div>
+                    </>
+                ) : (
+                    <>
+                        <div className='app-modal-field'>
+                            <label htmlFor='model-graph-insert-name'>Name</label>
+                            <input
+                                id='model-graph-insert-name'
+                                ref={resolvedNameInputRef}
+                                type='text'
+                                className='app-modal-input'
+                                aria-label='Node name'
+                                placeholder={activeInsertOption.placeholder}
+                                value={insertName}
+                                onChange={event => onChangeName(event.currentTarget.value)}
+                                disabled={isInserting}
+                            />
+                        </div>
+
+                        <div className={activeInsertOption.supportsPresence ? 'app-modal-grid-2' : undefined}>
+                            <div className='app-modal-field'>
+                                <label htmlFor='model-graph-insert-parent'>Parent</label>
+                                <select
+                                    id='model-graph-insert-parent'
+                                    className='app-modal-select'
+                                    aria-label='Parent node'
+                                    value={insertParent ?? '__ROOT__'}
+                                    onChange={event => {
+                                        const val = event.currentTarget.value
+                                        onChangeParent(val === '__ROOT__' ? null : val)
+                                    }}
+                                    disabled={isInserting}
+                                >
+                                    {compatibleParents.map(parentOption => (
+                                        <option
+                                            key={parentOption.submodelName ?? '__ROOT__'}
+                                            value={parentOption.submodelName ?? '__ROOT__'}
+                                        >
+                                            {parentOption.depth > 0
+                                                ? `${'\u00A0\u00A0'.repeat(Math.min(parentOption.depth, 4))}${parentOption.label}`
+                                                : parentOption.label}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            {activeInsertOption.supportsPresence && (
+                                <div className='app-modal-field'>
+                                    <label htmlFor='model-graph-insert-presence'>Presence</label>
+                                    <select
+                                        id='model-graph-insert-presence'
+                                        className='app-modal-select'
+                                        aria-label='Group presence'
+                                        value={insertPresence}
+                                        onChange={event => {
+                                            onChangePresence(event.currentTarget.value === 'optional' ? 'optional' : 'mandatory')
+                                        }}
+                                        disabled={isInserting}
+                                    >
+                                        <option value='mandatory'>Always included</option>
+                                        <option value='optional'>Optional</option>
+                                    </select>
+                                </div>
+                            )}
+                        </div>
+                    </>
+                )}
+
+                {displayedError && (
                     <div className='app-modal-error' role='alert'>
                         <ConflictIcon/>
-                        <span>{error}</span>
+                        <span>{displayedError}</span>
                     </div>
                 )}
             </div>
@@ -1458,10 +2029,13 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
     const [activeDragState, setActiveDragState] = React.useState<ModelGraphBrickDragState | null>(null)
     const [dropTargetPath, setDropTargetPath] = React.useState<string | null>(null)
     const [isInsertOpen, setIsInsertOpen] = React.useState(false)
-    const [insertKind, setInsertKind] = React.useState<ModelGraphInsertNodeKind>('feature-mandatory')
+    const [insertKind, setInsertKind] = React.useState<ModelGraphDialogKind>('feature-mandatory')
     const [insertPresence, setInsertPresence] = React.useState<'mandatory' | 'optional'>('mandatory')
     const [insertName, setInsertName] = React.useState('')
     const [insertParent, setInsertParent] = React.useState<string | null>(null)
+    const [insertSourceFeatureId, setInsertSourceFeatureId] = React.useState('')
+    const [insertTargetFeatureId, setInsertTargetFeatureId] = React.useState('')
+    const [insertFormula, setInsertFormula] = React.useState('')
     const [isInserting, setIsInserting] = React.useState(false)
     const [insertError, setInsertError] = React.useState<string | null>(null)
 
@@ -1470,6 +2044,23 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
     const suppressClickUntilRef = React.useRef<number>(0)
     const focusedAnchorRef = React.useRef<HTMLDivElement | null>(null)
     const insertNameInputRef = React.useRef<HTMLInputElement | null>(null)
+
+    const featureOptions = React.useMemo(
+        () => (props.uvrFeatureOptions !== undefined ? props.uvrFeatureOptions : analysis.featureOptions),
+        [analysis.featureOptions, props.uvrFeatureOptions]
+    )
+
+    const featureLabelById = React.useMemo(() => {
+        const map = new Map<string, string>()
+        for (const option of featureOptions) {
+            const canon = canonicalizeUvrId(option.id)
+            if (canon) {
+                map.set(canon, option.label)
+                map.set(canon.toLowerCase(), option.label)
+            }
+        }
+        return map
+    }, [featureOptions])
 
     const selectedBrickIds = React.useMemo(() => {
         const ids: string[] = []
@@ -1517,7 +2108,9 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
     }, [])
 
     const canReparent = Boolean(!props.readOnly && props.onReparentParts)
-    const canInsertNode = Boolean(!props.readOnly && props.onInsertNode)
+    const canInsertHierarchyNode = Boolean(!props.readOnly && props.onInsertNode)
+    const canInsertConstraint = Boolean(!props.readOnly && props.onInsertConstraint)
+    const canOpenInsertModal = canInsertHierarchyNode || canInsertConstraint
 
     React.useEffect(() => {
         if (!canReparent) {
@@ -1529,10 +2122,10 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
     }, [canReparent])
 
     React.useEffect(() => {
-        if (!canInsertNode && isInsertOpen) {
+        if (!canOpenInsertModal && isInsertOpen) {
             setIsInsertOpen(false)
         }
-    }, [canInsertNode, isInsertOpen])
+    }, [canOpenInsertModal, isInsertOpen])
 
     const compatibleInsertParents = React.useMemo(
         () => getCompatibleInsertParents(props.model, insertKind),
@@ -1554,7 +2147,74 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         [insertKind]
     )
 
-    const resolveDefaultParentForKind = React.useCallback((targetKind: ModelGraphInsertNodeKind): string | null => {
+    const effectiveConstraintSourceId = React.useMemo(() => {
+        if (insertSourceFeatureId && featureOptions.some(opt => opt.id === insertSourceFeatureId)) {
+            return insertSourceFeatureId
+        }
+        const parentCanon = effectiveInsertParent ? canonicalizeUvrId(effectiveInsertParent) : ''
+        if (parentCanon && featureOptions.some(opt => opt.id === parentCanon)) {
+            return parentCanon
+        }
+        return featureOptions[0]?.id || ''
+    }, [effectiveInsertParent, featureOptions, insertSourceFeatureId])
+
+    const effectiveConstraintTargetId = React.useMemo(() => {
+        if (
+            insertTargetFeatureId
+            && insertTargetFeatureId !== effectiveConstraintSourceId
+            && featureOptions.some(opt => opt.id === insertTargetFeatureId)
+        ) {
+            return insertTargetFeatureId
+        }
+        return featureOptions.find(opt => opt.id !== effectiveConstraintSourceId)?.id || ''
+    }, [effectiveConstraintSourceId, featureOptions, insertTargetFeatureId])
+
+    const constraintRuleStatus = React.useMemo(() => {
+        if (insertKind !== 'constraint-requires' && insertKind !== 'constraint-excludes') {
+            return { duplicateError: null as string | null, conflictWarning: null as string | null }
+        }
+        const sourceId = canonicalizeUvrId(effectiveConstraintSourceId)
+        const targetId = canonicalizeUvrId(effectiveConstraintTargetId)
+        if (!sourceId || !targetId || sourceId === targetId) {
+            return { duplicateError: null, conflictWarning: null }
+        }
+        const type: UvrLocalConstraintType = insertKind === 'constraint-requires' ? 'REQ' : 'EXCL'
+        const oppositeType: UvrLocalConstraintType = type === 'REQ' ? 'EXCL' : 'REQ'
+        const scope: 'local' | 'global' = effectiveInsertParent !== null ? 'local' : 'global'
+
+        const localList = analysis.localConstraintsByFeature.get(sourceId) || []
+        const hasLocalSame = localList.some(c => c.type === type && c.targets.includes(targetId))
+        const hasLocalOpposite = localList.some(c => c.type === oppositeType && c.targets.includes(targetId))
+
+        const hasGlobalSame = analysis.globalSimpleConstraints.some(
+            c => c.type === type && (
+                (c.sourceId === sourceId && c.targetId === targetId)
+                || (type === 'EXCL' && c.sourceId === targetId && c.targetId === sourceId)
+            )
+        )
+        const hasGlobalOpposite = analysis.globalSimpleConstraints.some(
+            c => c.type === oppositeType && c.sourceId === sourceId && c.targetId === targetId
+        )
+
+        const duplicateExists = scope === 'local' ? hasLocalSame : hasGlobalSame
+        const oppositeExists = hasLocalOpposite || hasGlobalOpposite
+
+        return {
+            duplicateError: duplicateExists ? 'Rule already exists' : null,
+            conflictWarning: !duplicateExists && oppositeExists
+                ? 'Note: This feature already has an opposite rule for the selected target.'
+                : null
+        }
+    }, [
+        analysis.globalSimpleConstraints,
+        analysis.localConstraintsByFeature,
+        effectiveConstraintSourceId,
+        effectiveConstraintTargetId,
+        effectiveInsertParent,
+        insertKind
+    ])
+
+    const resolveDefaultParentForKind = React.useCallback((targetKind: ModelGraphDialogKind): string | null => {
         const selectedPaths = props.selected || []
         for (const selectedPath of selectedPaths) {
             let cursor: string | null = selectedPath
@@ -1572,13 +2232,29 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         return null
     }, [analysis.nodeMetaByPath, props.selected])
 
+    const syncConstraintDefaults = React.useCallback((parentSubmodelName: string | null) => {
+        const parentCanon = parentSubmodelName ? canonicalizeUvrId(parentSubmodelName) : ''
+        const nextSource = parentCanon && featureOptions.some(opt => opt.id === parentCanon)
+            ? parentCanon
+            : (featureOptions[0]?.id || '')
+        const nextTarget = featureOptions.find(opt => opt.id !== nextSource)?.id || ''
+        setInsertSourceFeatureId(nextSource)
+        setInsertTargetFeatureId(nextTarget)
+    }, [featureOptions])
+
     const handleOpenInsertForNode = React.useCallback((parentSubmodelName: string | null, parentKind: ModelGraphNodeKind) => {
-        if (!canInsertNode) {
+        if (!canOpenInsertModal) {
             return
         }
+        const isOptionAllowed = (opt: ModelGraphInsertNodeOption) => (
+            isConstraintDialogKind(opt.kind) ? canInsertConstraint : canInsertHierarchyNode
+        )
         let nextKind = insertKind
-        if (!canNodeHostInsertKind(parentKind, nextKind)) {
-            const fallbackOption = MODEL_GRAPH_INSERT_NODE_OPTIONS.find(option => canNodeHostInsertKind(parentKind, option.kind))
+        const currentOption = MODEL_GRAPH_INSERT_NODE_OPTIONS.find(opt => opt.kind === nextKind)
+        if (!currentOption || !isOptionAllowed(currentOption) || !canNodeHostInsertKind(parentKind, nextKind)) {
+            const fallbackOption = MODEL_GRAPH_INSERT_NODE_OPTIONS.find(
+                option => isOptionAllowed(option) && canNodeHostInsertKind(parentKind, option.kind)
+            )
             if (!fallbackOption) {
                 return
             }
@@ -1586,21 +2262,36 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
             setInsertKind(nextKind)
         }
         setInsertParent(parentSubmodelName)
+        syncConstraintDefaults(parentSubmodelName)
+        setInsertFormula('')
         setInsertError(null)
         setIsInsertOpen(true)
-    }, [canInsertNode, insertKind])
+    }, [canInsertConstraint, canInsertHierarchyNode, canOpenInsertModal, insertKind, syncConstraintDefaults])
 
-    const handleSelectInsertKind = React.useCallback((nextKind: ModelGraphInsertNodeKind) => {
+    const handleSelectInsertKind = React.useCallback((nextKind: ModelGraphDialogKind) => {
         setInsertKind(nextKind)
         setInsertError(null)
         const nextParents = getCompatibleInsertParents(props.model, nextKind)
         const keepsCurrentParent = insertParent === null || nextParents.some(
             option => option.submodelName !== null && option.submodelName.toLowerCase() === insertParent.toLowerCase()
         )
+        const resolvedParent = keepsCurrentParent ? insertParent : resolveDefaultParentForKind(nextKind)
         if (!keepsCurrentParent) {
-            setInsertParent(resolveDefaultParentForKind(nextKind))
+            setInsertParent(resolvedParent)
         }
-    }, [insertParent, props.model, resolveDefaultParentForKind])
+        if (nextKind === 'constraint-requires' || nextKind === 'constraint-excludes') {
+            if (!insertSourceFeatureId || !featureOptions.some(opt => opt.id === insertSourceFeatureId)) {
+                syncConstraintDefaults(resolvedParent)
+            }
+        }
+    }, [
+        featureOptions,
+        insertParent,
+        insertSourceFeatureId,
+        props.model,
+        resolveDefaultParentForKind,
+        syncConstraintDefaults
+    ])
 
     const handleCloseComposer = React.useCallback(() => {
         if (isInserting) {
@@ -1612,7 +2303,104 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
 
     const handleInsertSubmit = React.useCallback(async (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault()
-        if (!props.onInsertNode || !canInsertNode || isInserting) {
+        if (!canOpenInsertModal || isInserting) {
+            return
+        }
+
+        if (insertKind === 'constraint-requires' || insertKind === 'constraint-excludes') {
+            if (!props.onInsertConstraint || !canInsertConstraint) {
+                return
+            }
+            const sourceId = canonicalizeUvrId(effectiveConstraintSourceId)
+            const targetId = canonicalizeUvrId(effectiveConstraintTargetId)
+            if (!sourceId || !targetId) {
+                setInsertError('Select both source and target features.')
+                return
+            }
+            if (sourceId === targetId) {
+                setInsertError('Source and target features must be different.')
+                return
+            }
+            if (constraintRuleStatus.duplicateError) {
+                setInsertError(constraintRuleStatus.duplicateError)
+                return
+            }
+            const type: UvrLocalConstraintType = insertKind === 'constraint-requires' ? 'REQ' : 'EXCL'
+            const scope: 'local' | 'global' = effectiveInsertParent !== null ? 'local' : 'global'
+
+            const keysToExpand = new Set<string>([getNodeCollapseKey(props.model, '0')])
+            if (effectiveInsertParent) {
+                for (const key of analysis.collapseKeysBySubmodelName.get(effectiveInsertParent.toLowerCase()) || []) {
+                    keysToExpand.add(key)
+                }
+            }
+            setCollapseOverrides(prev => resolveExpandedOverrides(prev, keysToExpand, analysis.defaultCollapsedKeys))
+
+            setIsInserting(true)
+            setInsertError(null)
+            try {
+                await props.onInsertConstraint({
+                    scope,
+                    type,
+                    sourceFeatureId: sourceId,
+                    targetFeatureId: targetId,
+                    ...(scope === 'global' ? { name: `${sourceId}_${type.toLowerCase()}_${targetId}` } : {})
+                })
+                setIsInsertOpen(false)
+            } catch (err) {
+                setInsertError(err instanceof Error ? err.message : 'Could not add rule.')
+            } finally {
+                setIsInserting(false)
+            }
+            return
+        }
+
+        if (insertKind === 'constraint-formula') {
+            if (!props.onInsertConstraint || !canInsertConstraint) {
+                return
+            }
+            const trimmedName = insertName.trim()
+            if (!trimmedName) {
+                setInsertError('Enter a rule name.')
+                insertNameInputRef.current?.focus()
+                return
+            }
+            const trimmedFormula = insertFormula.trim()
+            if (!trimmedFormula) {
+                setInsertError('Enter a boolean formula.')
+                return
+            }
+            const check = validateBooleanExpression(trimmedFormula)
+            if (!check.valid) {
+                setInsertError(check.error || 'Invalid boolean expression.')
+                return
+            }
+
+            const keysToExpand = new Set<string>([getNodeCollapseKey(props.model, '0')])
+            setCollapseOverrides(prev => resolveExpandedOverrides(prev, keysToExpand, analysis.defaultCollapsedKeys))
+
+            setIsInserting(true)
+            setInsertError(null)
+            try {
+                await props.onInsertConstraint({
+                    scope: 'global',
+                    type: 'REQ',
+                    sourceFeatureId: '',
+                    name: trimmedName,
+                    expression: trimmedFormula
+                })
+                setInsertName('')
+                setInsertFormula('')
+                setIsInsertOpen(false)
+            } catch (err) {
+                setInsertError(err instanceof Error ? err.message : 'Could not add rule.')
+            } finally {
+                setIsInserting(false)
+            }
+            return
+        }
+
+        if (!props.onInsertNode || !canInsertHierarchyNode) {
             return
         }
         const trimmedName = insertName.trim()
@@ -1650,8 +2438,14 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         activeInsertOption.supportsPresence,
         analysis.collapseKeysBySubmodelName,
         analysis.defaultCollapsedKeys,
-        canInsertNode,
+        canInsertConstraint,
+        canInsertHierarchyNode,
+        canOpenInsertModal,
+        constraintRuleStatus.duplicateError,
+        effectiveConstraintSourceId,
+        effectiveConstraintTargetId,
         effectiveInsertParent,
+        insertFormula,
         insertKind,
         insertName,
         insertPresence,
@@ -1697,7 +2491,8 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         collapseOverrides,
         onToggleCollapse: handleToggleCollapse,
         canReparent,
-        canInsertNode,
+        canInsertHierarchyNode,
+        canInsertConstraint,
         onOpenInsertForNode: handleOpenInsertForNode,
         onMoveBricks: handleMoveBricks,
         activeDragRef,
@@ -1713,7 +2508,12 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         hasExplicitActiveFeatures,
         selectedFeatureSet,
         activeFeatureSet,
-        onToggleFeatureSelection: props.onToggleFeatureSelection
+        onToggleFeatureSelection: props.onToggleFeatureSelection,
+        featureLabelById,
+        constraintViolations: props.constraintViolations,
+        onRemoveConstraint: props.onRemoveConstraint,
+        onFocusFeature: props.onFocusFeature,
+        onRevealInVariants: props.onRevealInVariants
     }
 
     return (
@@ -1738,7 +2538,7 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
                 </div>
             )}
 
-            {canInsertNode && !hasChildrenOnRoot && (
+            {canInsertHierarchyNode && !hasChildrenOnRoot && (
                 <p className='model-graph-empty-hint'>
                     No nodes yet. Add a feature, component, or group to structure this model.
                 </p>
@@ -1752,12 +2552,20 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
             />
 
             <ModelGraphInsertDialog
-                open={canInsertNode && isInsertOpen}
+                open={canOpenInsertModal && isInsertOpen}
                 insertKind={insertKind}
                 insertName={insertName}
                 insertParent={effectiveInsertParent}
                 insertPresence={insertPresence}
                 compatibleParents={compatibleInsertParents}
+                featureOptions={featureOptions}
+                insertSourceFeatureId={effectiveConstraintSourceId}
+                insertTargetFeatureId={effectiveConstraintTargetId}
+                insertFormula={insertFormula}
+                duplicateRuleError={constraintRuleStatus.duplicateError}
+                ruleConflictWarning={constraintRuleStatus.conflictWarning}
+                allowNodeInsert={canInsertHierarchyNode}
+                allowConstraints={canInsertConstraint}
                 isInserting={isInserting}
                 error={insertError}
                 nameInputRef={insertNameInputRef}
@@ -1768,8 +2576,43 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
                         setInsertError(null)
                     }
                 }}
-                onChangeParent={setInsertParent}
+                onChangeParent={newParent => {
+                    setInsertParent(newParent)
+                    if (newParent) {
+                        const canon = canonicalizeUvrId(newParent)
+                        if (canon && featureOptions.some(opt => opt.id === canon)) {
+                            setInsertSourceFeatureId(canon)
+                            if (insertTargetFeatureId === canon) {
+                                setInsertTargetFeatureId(featureOptions.find(opt => opt.id !== canon)?.id || '')
+                            }
+                        }
+                    }
+                    if (insertError) {
+                        setInsertError(null)
+                    }
+                }}
                 onChangePresence={setInsertPresence}
+                onChangeSourceFeature={sourceId => {
+                    setInsertSourceFeatureId(sourceId)
+                    if (insertTargetFeatureId === sourceId) {
+                        setInsertTargetFeatureId(featureOptions.find(opt => opt.id !== sourceId)?.id || '')
+                    }
+                    if (insertError) {
+                        setInsertError(null)
+                    }
+                }}
+                onChangeTargetFeature={targetId => {
+                    setInsertTargetFeatureId(targetId)
+                    if (insertError) {
+                        setInsertError(null)
+                    }
+                }}
+                onChangeFormula={formula => {
+                    setInsertFormula(formula)
+                    if (insertError) {
+                        setInsertError(null)
+                    }
+                }}
                 onSubmit={event => {
                     void handleInsertSubmit(event)
                 }}

@@ -3,7 +3,7 @@ import * as React from 'react'
 import { Group, Object3D } from 'three'
 
 import { SimulationVerdictLevel, VersionRead } from 'productboard-common'
-import { AbstractOperation } from 'productboard-ldraw'
+import { AbstractOperation, UvrConstraintViolation } from 'productboard-ldraw'
 
 import { getInitialResolvedTheme, useOptionalTheme } from '../../contexts/Theme'
 import {
@@ -22,7 +22,12 @@ import { SignatureSidebar, SignatureSidebarEmpty, SignatureSidebarTab } from '..
 import { SignatureTabPanel } from '../tabs/SignatureTabs'
 import { ProductUserName } from '../values/ProductUserName'
 import { ProductUserPicture } from '../values/ProductUserPicture'
-import { ModelGraph, ModelGraphInsertNodeRequest } from '../widgets/ModelGraph'
+import {
+    ModelGraph,
+    ModelGraphConstraintRequest,
+    ModelGraphConstraintRowModel,
+    ModelGraphInsertNodeRequest
+} from '../widgets/ModelGraph'
 import { UserPictureWidget } from '../widgets/UserPicture'
 
 export interface EditorDrawerTab {
@@ -74,6 +79,11 @@ export interface HistoryTreeDrawerProps {
     onToggleFeatureSelection?: (featureId: string) => void
     variantDisplayMode?: ViewportDisplayMode
     onVariantDisplayModeChange?: (mode: ViewportDisplayMode) => void
+    uvrFeatureOptions?: { id: string; label: string }[]
+    constraintViolations?: UvrConstraintViolation[]
+    onInsertConstraint?: (request: ModelGraphConstraintRequest) => Promise<void> | void
+    onRemoveConstraint?: (row: ModelGraphConstraintRowModel) => Promise<void> | void
+    onFocusFeature?: (featureId: string) => void
 }
 
 function normalizeVersionId(versionId: string | null | undefined): string | null {
@@ -191,7 +201,12 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
     activeFeatureIds,
     onToggleFeatureSelection,
     variantDisplayMode,
-    onVariantDisplayModeChange
+    onVariantDisplayModeChange,
+    uvrFeatureOptions,
+    constraintViolations,
+    onInsertConstraint,
+    onRemoveConstraint,
+    onFocusFeature
 }) => {
     const [collapsedGroups, setCollapsedGroups] = React.useState<{ [groupKey: string]: boolean }>({})
     const [internalExpanded, setInternalExpanded] = React.useState(false)
@@ -304,6 +319,11 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                                 onToggleFeatureSelection={onToggleFeatureSelection}
                                 variantDisplayMode={variantDisplayMode}
                                 onVariantDisplayModeChange={onVariantDisplayModeChange}
+                                uvrFeatureOptions={uvrFeatureOptions}
+                                constraintViolations={constraintViolations}
+                                onInsertConstraint={onInsertConstraint}
+                                onRemoveConstraint={onRemoveConstraint}
+                                onFocusFeature={onFocusFeature}
                             />
                         ) : (
                             <SignatureSidebarEmpty className='editor-empty-state' title='No bricks in this model yet'/>

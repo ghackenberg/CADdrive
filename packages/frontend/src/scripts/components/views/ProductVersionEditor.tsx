@@ -39,7 +39,8 @@ import {
     selectbyId,
     setOriginalMaterial,
     updateBox,
-    updateHelper
+    updateHelper,
+    UvrConstraintViolation
 } from 'productboard-ldraw'
 
 import { LoadingView } from './Loading'
@@ -77,7 +78,11 @@ import { buildFemEditorSlotBundle, FEM_SIMULATION_TAB_ID } from '../editor/Simul
 import { CloseIcon, ConflictIcon } from '../icons/EditorIcons'
 import { BorderLayout, useCompactLayout } from '../layout/BorderLayout'
 import { ConfirmDialog } from '../modal/ConfirmDialog'
-import { ModelGraphInsertNodeRequest } from '../widgets/ModelGraph'
+import {
+    ModelGraphConstraintRequest,
+    ModelGraphConstraintRowModel,
+    ModelGraphInsertNodeRequest
+} from '../widgets/ModelGraph'
 import { ModelView3D } from '../widgets/ModelView3D'
 
 import LoadIcon from '/src/images/load.png'
@@ -162,6 +167,11 @@ export interface EditorSlotBundle {
     onToggleFeatureSelection?: (featureId: string) => void
     variantDisplayMode?: ViewportDisplayMode
     onVariantDisplayModeChange?: (mode: ViewportDisplayMode) => void
+    uvrFeatureOptions?: { id: string; label: string }[]
+    constraintViolations?: UvrConstraintViolation[]
+    onInsertConstraint?: (request: ModelGraphConstraintRequest) => Promise<void> | void
+    onRemoveConstraint?: (row: ModelGraphConstraintRowModel) => Promise<void> | void
+    onFocusFeature?: (featureId: string) => void
     simulations?: SimulationListItem[]
     onSelectSimulation?: (item: SimulationListItem) => void
     onPrepareSave?: () => void
@@ -3161,6 +3171,11 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             onToggleFeatureSelection={slotBundle?.onToggleFeatureSelection}
             variantDisplayMode={slotBundle?.variantDisplayMode}
             onVariantDisplayModeChange={slotBundle?.onVariantDisplayModeChange}
+            uvrFeatureOptions={slotBundle?.uvrFeatureOptions}
+            constraintViolations={slotBundle?.constraintViolations}
+            onInsertConstraint={slotBundle?.onInsertConstraint}
+            onRemoveConstraint={slotBundle?.onRemoveConstraint}
+            onFocusFeature={slotBundle?.onFocusFeature}
         />
     )
 

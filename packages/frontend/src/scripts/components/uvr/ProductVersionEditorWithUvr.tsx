@@ -5,6 +5,7 @@ import { Group, Object3D } from 'three'
 import { VersionClient } from 'productboard-client'
 import { VersionRead } from 'productboard-common'
 import {
+    addUvrLocalConstraintTarget,
     canonicalizeUvrId,
     createUvrPartModule,
     CustomLDrawDocument,
@@ -15,13 +16,16 @@ import {
     isEditableModelObject,
     parseCustomLDrawModel,
     parseUvrModel,
+    removeUvrGlobalConstraint,
+    removeUvrLocalConstraintTarget,
     reparentPartsInDocument,
+    updateUvrFeatureConstraints,
+    upsertUvrGlobalConstraint,
     UvrModel,
     validateUvrSelection
 } from 'productboard-ldraw'
 
-import { collectUvrSubmodelPaths, UvrEditorPanel, UvrTierTab } from './UvrEditorPanel'
-import { FeatureTreeMode } from './UvrFeatureTreeGraph'
+import { collectUvrSubmodelPaths, UvrEditorPanel } from './UvrEditorPanel'
 import { disposeReplayGroup, serializeCustomLDrawGroup } from '../../functions/editor'
 import { humanizeUvrIdentifier } from '../../functions/plainLabels'
 import { renderCleanPreviewBlob } from '../../functions/render'
@@ -45,7 +49,12 @@ import { CloseIcon, PartIcon, PinIcon, VariantsIcon } from '../icons/EditorIcons
 import { useCompactLayout } from '../layout/BorderLayout'
 import { ToolbarButton, ToolbarDropdown, ToolbarDropdownItem } from '../toolbar/Toolbar'
 import { EditorModelState, EditorSlotBridge, EditorSlotBundle, ProductVersionEditorView } from '../views/ProductVersionEditor'
-import { ModelGraphGroupTarget, ModelGraphInsertNodeRequest } from '../widgets/ModelGraph'
+import {
+    ModelGraphConstraintRequest,
+    ModelGraphConstraintRowModel,
+    ModelGraphGroupTarget,
+    ModelGraphInsertNodeRequest
+} from '../widgets/ModelGraph'
 
 const EMPTY_DOC: CustomLDrawDocument = { version: 2, parts: [], submodels: [] }
 
@@ -230,8 +239,6 @@ function arraysEqual(a: string[], b: string[]): boolean {
 
 export const ProductVersionEditorWithUvr: React.FC = () => {
     const isCompactLayout = useCompactLayout()
-    const [activeTierTab, setActiveTierTab] = React.useState<UvrTierTab>('configs')
-    const [panelMode, setPanelMode] = React.useState<FeatureTreeMode>('configure')
     const [previewDisplayMode, setPreviewDisplayMode] = React.useState<ViewportDisplayMode>('150-ghost')
     const [previewConfigId, setPreviewConfigId] = React.useState<string | null>(null)
     const [selectedFeatureIds, setSelectedFeatureIds] = React.useState<string[]>([])
@@ -239,8 +246,6 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
     const [highlightedIds, setHighlightedIds] = React.useState<string[]>([])
     const [activeInsertTarget, setActiveInsertTarget] = React.useState<InsertTargetAnchor | null>(null)
     const [lastEditedFeatureId, setLastEditedFeatureId] = React.useState<string | null>(null)
-    const [focusedFeatureId, setFocusedFeatureId] = React.useState<string | null>(null)
-    const [hoveredFeatureId, setHoveredFeatureId] = React.useState<string | null>(null)
     const [focusedPartModuleId, setFocusedPartModuleId] = React.useState<string | null>(null)
     const [showConflictsIn3D, setShowConflictsIn3D] = React.useState(false)
     const [isDrawerExpanded, setIsDrawerExpanded] = React.useState(false)
@@ -392,8 +397,6 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             lastDropResolutionRef.current = null
             setActiveInsertTarget(null)
             setLastEditedFeatureId(null)
-            setFocusedFeatureId(null)
-            setHoveredFeatureId(null)
             setFocusedPartModuleId(null)
             setCompareActive(false)
             setComparePresetId('')
@@ -409,8 +412,6 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
                 setHasUserEditedSelection(false)
                 setActiveInsertTarget(null)
                 setLastEditedFeatureId(null)
-                setFocusedFeatureId(null)
-                setHoveredFeatureId(null)
                 setFocusedPartModuleId(null)
                 setCompareActive(false)
                 setComparePresetId('')
@@ -766,10 +767,7 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
                 ? (humanizeUvrIdentifier(result.parentSubmodelName) || result.parentSubmodelName)
                 : 'Build Root'
             await bridge.applyDocument(result.document, { markModified: true })
-            if (result.submodelName.toLowerCase().startsWith('pt_')) {
-                setFocusedPartModuleId(result.canonicalId)
-            } else if (result.submodelName.toLowerCase().startsWith('ft_')) {
-                setFocusedFeatureId(result.canonicalId)
+            if (result.submodelName.toLowerCase().startsWith('pt_') || result.submodelName.toLowerCase().startsWith('ft_')) {
                 setFocusedPartModuleId(result.canonicalId)
             } else {
                 setFocusedPartModuleId(null)
@@ -777,13 +775,91 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             setStageNotice(`Added ${nodeLabel} under ${parentLabel}`)
         }
 
+        const handleFocusFeatureFromGraph = (featureId: string) => {
+            const canonical = canonicalizeUvrId(featureId)
+            if (!canonical) {
+                return
+            }
+            setFocusedPartModuleId(canonical)
+            setHighlightedIds([canonical])
+        }
+
+        const handleInsertConstraint = async (request: ModelGraphConstraintRequest) => {
+            if (bridge.isReadOnly || !bridge.model) {
+                return
+            }
+            const doc = toCustomDocument(serializeCustomLDrawGroup(bridge.model))
+            if (request.scope === 'local') {
+                const sourceId = canonicalizeUvrId(request.sourceFeatureId)
+                const targetId = canonicalizeUvrId(request.targetFeatureId || '')
+                const feat = uvrModel.features[sourceId]
+                if (!feat || !targetId) {
+                    return
+                }
+                const nextConstraints = addUvrLocalConstraintTarget(feat.localConstraints, request.type, targetId)
+                const nextDoc = updateUvrFeatureConstraints(doc, feat.id, nextConstraints)
+                await bridge.applyDocument(nextDoc, { markModified: true })
+                setFocusedPartModuleId(feat.id)
+                const sourceLabel = humanizeUvrIdentifier(feat.label || feat.id)
+                const targetLabel = humanizeUvrIdentifier(uvrModel.features[targetId]?.label || targetId)
+                const relationWord = request.type === 'EXCL' ? 'excludes' : 'requires'
+                setStageNotice(`Added rule: ${sourceLabel} ${relationWord} ${targetLabel}`)
+                return
+            }
+
+            const sourceId = canonicalizeUvrId(request.sourceFeatureId)
+            const targetId = canonicalizeUvrId(request.targetFeatureId || '')
+            const expr = request.expression?.trim()
+                || (sourceId && targetId
+                    ? (request.type === 'EXCL' ? `${sourceId} -> !${targetId}` : `${sourceId} -> ${targetId}`)
+                    : '')
+            if (!expr) {
+                return
+            }
+            const fallbackName = sourceId && targetId
+                ? `${sourceId}_${request.type.toLowerCase()}_${targetId}`
+                : 'rule'
+            const ruleName = request.name?.trim() || fallbackName
+            const nextDoc = upsertUvrGlobalConstraint(doc, ruleName, expr)
+            await bridge.applyDocument(nextDoc, { markModified: true })
+            const canonicalRuleId = `ft_cst_${ruleName.replace(/^ft_cst_/i, '').replace(/\s+/g, '_')}`
+            setFocusedPartModuleId(canonicalRuleId)
+            setStageNotice(`Added rule "${humanizeUvrIdentifier(ruleName)}"`)
+        }
+
+        const handleRemoveConstraint = async (row: ModelGraphConstraintRowModel) => {
+            if (bridge.isReadOnly || !bridge.model) {
+                return
+            }
+            const doc = toCustomDocument(serializeCustomLDrawGroup(bridge.model))
+            if (row.scope === 'local') {
+                const sourceId = canonicalizeUvrId(row.sourceFeatureId)
+                const feat = uvrModel.features[sourceId]
+                if (!feat) {
+                    return
+                }
+                const nextConstraints = removeUvrLocalConstraintTarget(feat.localConstraints, row.type, row.targetFeatureId)
+                const nextDoc = updateUvrFeatureConstraints(doc, feat.id, nextConstraints)
+                await bridge.applyDocument(nextDoc, { markModified: true })
+                setFocusedPartModuleId(feat.id)
+                setStageNotice(`Removed rule from "${humanizeUvrIdentifier(feat.label || feat.id)}"`)
+                return
+            }
+
+            const constraintId = row.constraintId || row.key
+            if (!constraintId) {
+                return
+            }
+            const nextDoc = removeUvrGlobalConstraint(doc, constraintId)
+            await bridge.applyDocument(nextDoc, { markModified: true })
+            setStageNotice(`Removed rule "${humanizeUvrIdentifier(constraintId)}"`)
+        }
+
         const handleInspectUvrFeature = (featureId: string) => {
             const canonical = canonicalizeUvrId(featureId)
-            setFocusedFeatureId(canonical)
-            setPanelMode('structure')
-            setActiveTierTab('features')
+            setFocusedPartModuleId(canonical)
             setHighlightedIds([canonical])
-            bridge.openInspectorTab('variants')
+            bridge.openInspectorTab('tree')
         }
 
         const handleRevealInVariants = (targetId: string, tier?: 'feature' | 'part' | 'configuration') => {
@@ -794,29 +870,16 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
                     setPreviewConfigId(cfg.id)
                     setSelectedFeatureIds([...cfg.requiredFeatures])
                 }
-                setPanelMode('configure')
-                setActiveTierTab('configs')
                 bridge.openInspectorTab('variants')
                 return
             }
             if (tier === 'part') {
-                setPanelMode('structure')
-                setActiveTierTab('parts')
                 setHighlightedIds([canonical])
                 setFocusedPartModuleId(canonical)
-                const ownerFeatureId = uvrModel.parts[canonical]?.usedByFeatures[0] ?? null
-                setFocusedFeatureId(ownerFeatureId)
-                bridge.openInspectorTab('variants')
+                bridge.openInspectorTab('tree')
                 return
             }
             handleInspectUvrFeature(canonical)
-        }
-
-        const handleInspectPartModule = (moduleId: string) => {
-            const canonical = canonicalizeUvrId(moduleId)
-            setFocusedPartModuleId(canonical)
-            setHighlightedIds([canonical])
-            bridge.openInspectorTab('tree')
         }
 
         const resolveInsertParent = (hoveredObject?: Object3D | null, activeModel?: Group): DropInsertTargetResult | null => {
@@ -938,14 +1001,9 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
                     <UvrEditorPanel
                         bridge={bridge}
                         uvrModel={uvrModel}
-                        activeTierTab={activeTierTab}
-                        onTierTabChange={setActiveTierTab}
                         previewConfigId={previewConfigId}
                         onPreviewConfigChange={handlePreviewChange}
-                        highlightedIds={highlightedIds}
                         onHighlightIdsChange={setHighlightedIds}
-                        mode={panelMode}
-                        onModeChange={setPanelMode}
                         previewDisplayMode={previewDisplayMode}
                         onPreviewDisplayModeChange={setPreviewDisplayMode}
                         selectedFeatureIds={activeSelectedFeatureIds}
@@ -953,12 +1011,6 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
                             setHasUserEditedSelection(true)
                             setSelectedFeatureIds(nextIds)
                         }}
-                        activeInsertTarget={activeInsertTarget}
-                        onActiveInsertTargetChange={setActiveInsertTarget}
-                        focusedFeatureId={focusedFeatureId}
-                        onFocusFeature={setFocusedFeatureId}
-                        hoveredFeatureId={hoveredFeatureId}
-                        onHoverFeature={setHoveredFeatureId}
                         showConflictsIn3D={showConflictsIn3D}
                         onShowConflictsIn3DChange={setShowConflictsIn3D}
                         compareActive={compareActive}
@@ -967,7 +1019,6 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
                         onComparePresetIdChange={setComparePresetId}
                         splitRatio={splitRatioPct}
                         onSplitRatioChange={setSplitRatioPct}
-                        onInspectPartModule={handleInspectPartModule}
                         onOpenDeriveSaveModal={handleOpenDeriveSaveModal}
                     />
                 )
@@ -1057,9 +1108,7 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
 
         const handleMakeBrickGroup = () => {
             if (bridge.isReadOnly || !bridge.model || selectedPartIds.length === 0) {
-                setPanelMode('structure')
-                setActiveTierTab('parts')
-                bridge.openInspectorTab('variants')
+                bridge.openInspectorTab('tree')
                 return
             }
             let nextIdx = Object.keys(uvrModel.parts).length + 1
@@ -1074,10 +1123,8 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             const friendlyLabel = humanizeUvrIdentifier(targetSubName)
             void bridge.applyDocument(reparented, { markModified: true }).then(() => {
                 setFocusedPartModuleId(canonicalizeUvrId(targetSubName))
-                setPanelMode('structure')
-                setActiveTierTab('parts')
                 setStageNotice(`Created Brick Group "${friendlyLabel}"`)
-                bridge.openInspectorTab('variants')
+                bridge.openInspectorTab('tree')
             })
         }
 
@@ -1119,6 +1166,13 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             </>
         ) : undefined
 
+        const uvrFeatureOptions = uvrModel.isUvrModel
+            ? Object.values(uvrModel.features).map(feat => ({
+                id: feat.id,
+                label: humanizeUvrIdentifier(feat.label || feat.id)
+            }))
+            : undefined
+
         return {
             extraHistoryTabs: [
                 ...extraHistoryTabs,
@@ -1145,6 +1199,11 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             onToggleFeatureSelection: uvrModel.isUvrModel ? handleToggleFeatureFromParts : undefined,
             variantDisplayMode: uvrModel.isUvrModel ? previewDisplayMode : undefined,
             onVariantDisplayModeChange: uvrModel.isUvrModel ? setPreviewDisplayMode : undefined,
+            uvrFeatureOptions,
+            constraintViolations: validation?.violations,
+            onInsertConstraint: uvrModel.isUvrModel && !bridge.isReadOnly ? handleInsertConstraint : undefined,
+            onRemoveConstraint: uvrModel.isUvrModel && !bridge.isReadOnly ? handleRemoveConstraint : undefined,
+            onFocusFeature: uvrModel.isUvrModel ? handleFocusFeatureFromGraph : undefined,
             stageStatusPill,
             simulations: femBundle.simulations,
             onSelectSimulation: femBundle.onSelectSimulation,
@@ -1157,23 +1216,19 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
         }
     }, [
         activeInsertTarget,
-        activeTierTab,
         compareActive,
         compareModel,
         editorState.model,
         effectiveComparePresetId,
         femSimulation,
-        focusedFeatureId,
         focusedPartModuleId,
         getUvrForBridge,
         hasUserEditedSelection,
         highlightedIds,
-        hoveredFeatureId,
         handleToggleDrawerExpanded,
         isDrawerExpanded,
         lastEditedFeatureId,
         modelSimulations,
-        panelMode,
         previewConfigId,
         previewDisplayMode,
         selectedFeatureIds,

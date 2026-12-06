@@ -21,8 +21,6 @@ import { formatDate } from '../../functions/time'
 import { useUsersMap } from '../../hooks/map'
 import { BurndownIcon, IssueIcon, MilestoneIcon, WorkloadIcon } from '../icons/EditorIcons'
 import { SignatureSidebarTab } from '../layout/SignatureSidebar'
-import { SignatureTabs } from '../tabs/SignatureTabs'
-import { ToolbarSelect, ToolbarSeparator } from '../toolbar/Toolbar'
 
 export interface PlanningOverviewStageProps {
     milestones: MilestoneRead[]
@@ -35,7 +33,6 @@ export interface PlanningOverviewStageProps {
     onStageModeChange: (mode: PlanningStageMode) => void
     onSelectIssue?: (issue: IssueRead) => void
     onEditMilestone?: (milestone: MilestoneRead) => void
-    hideStageTabs?: boolean
     now?: number
 }
 
@@ -56,7 +53,6 @@ export const PlanningOverviewStage: React.FC<PlanningOverviewStageProps> = ({
     onStageModeChange,
     onSelectIssue,
     onEditMilestone,
-    hideStageTabs = false,
     now
 }) => {
 
@@ -107,26 +103,10 @@ export const PlanningOverviewStage: React.FC<PlanningOverviewStageProps> = ({
         members,
         comments,
         usersById,
-        scope,
+        scope: 'all',
         now
     })
 
-    const stageSwitcher = hideStageTabs ? null : (
-        <div className='planning-stage-tabs'>
-            <SignatureTabs
-                items={PLANNING_STAGE_TABS}
-                activeId={stageMode}
-                onChange={id => onStageModeChange(id as PlanningStageMode)}
-                ariaLabel='Planning stage mode'
-                mode='filter'
-                variant='segmented'
-                size='sm'
-                overflow='stretch'
-            />
-        </div>
-    )
-
-    let contextControls: React.ReactNode = null
     let kpis: OverviewKpiItem[] = []
     let emptyState: { icon: React.ReactNode; title: string; description: string } | undefined
     let bodyContent: React.ReactNode = null
@@ -170,25 +150,6 @@ export const PlanningOverviewStage: React.FC<PlanningOverviewStageProps> = ({
         }
     } else if (stageMode === 'burndown') {
         stageClassName = 'planning_overview_stage'
-        contextControls = activeMilestones.length > 0 ? (
-            <ToolbarSelect
-                value={burndownMilestone ? burndownMilestone.milestoneId : ''}
-                ariaLabel='Select burndown milestone'
-                title='Select milestone for burndown chart'
-                onChange={event => {
-                    const nextId = event.currentTarget.value
-                    if (nextId) {
-                        onSelectScope(nextId)
-                    }
-                }}
-            >
-                {activeMilestones.map(milestone => (
-                    <option key={milestone.milestoneId} value={milestone.milestoneId}>
-                        {milestone.label}
-                    </option>
-                ))}
-            </ToolbarSelect>
-        ) : null
 
         if (!burndownMilestone) {
             emptyState = {
@@ -262,22 +223,6 @@ export const PlanningOverviewStage: React.FC<PlanningOverviewStageProps> = ({
         }
     } else {
         stageClassName = 'planning_overview_stage issues_overview_chart'
-        contextControls = (
-            <ToolbarSelect
-                value={scope}
-                ariaLabel='Select issue overview scope'
-                title='Filter issue statistics by milestone scope'
-                onChange={event => onSelectScope(event.currentTarget.value)}
-            >
-                <option value='all'>All issues</option>
-                <option value='unscheduled'>Backlog (Unscheduled)</option>
-                {activeMilestones.map(milestone => (
-                    <option key={milestone.milestoneId} value={milestone.milestoneId}>
-                        {milestone.label}
-                    </option>
-                ))}
-            </ToolbarSelect>
-        )
         kpis = buildIssuesOverviewKpis(overviewModel)
         if (activeIssues.length === 0) {
             emptyState = {
@@ -289,7 +234,7 @@ export const PlanningOverviewStage: React.FC<PlanningOverviewStageProps> = ({
             bodyContent = (
                 <IssuesOverviewContent
                     model={overviewModel}
-                    scope={scope}
+                    scope='all'
                     showWorkload={true}
                     showLateList={true}
                     onSelectIssue={onSelectIssue}
@@ -298,25 +243,9 @@ export const PlanningOverviewStage: React.FC<PlanningOverviewStageProps> = ({
         }
     }
 
-    const toolbarControls = hideStageTabs
-        ? contextControls
-        : (
-            <>
-                {stageSwitcher}
-                {contextControls ? (
-                    <>
-                        <ToolbarSeparator/>
-                        {contextControls}
-                    </>
-                ) : null}
-            </>
-        )
-
     return (
         <OverviewChartStage
             className={stageClassName}
-            toolbarLabel='Planning overview toolbar'
-            toolbarControls={toolbarControls}
             kpis={kpis}
             emptyState={emptyState}
         >

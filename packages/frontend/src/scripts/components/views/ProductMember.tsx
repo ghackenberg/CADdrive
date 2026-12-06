@@ -8,7 +8,6 @@ import { MemberRead } from 'productboard-common'
 import { LoadingView } from './Loading'
 import { useDisplayLocation } from '../../contexts/DisplayLocation'
 import { UserContext } from '../../contexts/User'
-import { MembersCircleMetric } from '../../functions/overviewCharts'
 import { useProduct } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
 import { useIssues, useMembers } from '../../hooks/list'
@@ -65,7 +64,6 @@ export const ProductMemberView = () => {
     const [deleteError, setDeleteError] = useState<string>()
     const [isStageSidebarOpen, setIsStageSidebarOpen] = useState<boolean>(() => !isCompactLayout || hash === '#model')
     const [isStageSidebarExpanded, setIsStageSidebarExpanded] = useState<boolean>(false)
-    const [metric, setMetric] = useState<MembersCircleMetric>('all')
     const prevProductIdRef = useRef(productId)
     const prevCompactRef = useRef(isCompactLayout)
     const prevHashRef = useRef(hash)
@@ -86,7 +84,6 @@ export const ProductMemberView = () => {
         if (productChanged) {
             setIsStageSidebarOpen(!isCompactLayout || hash === '#model')
             setIsStageSidebarExpanded(false)
-            setMetric('all')
             return
         }
         if (compactChanged) {
@@ -240,8 +237,6 @@ export const ProductMemberView = () => {
                 productId={productId}
                 members={members || []}
                 issues={issues || []}
-                metric={metric}
-                onMetricChange={setMetric}
                 onSelectMember={member => openModal(`/products/${productId}/members/${member.memberId}/settings`)}
             />
         </SignatureSidebar>

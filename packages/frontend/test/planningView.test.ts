@@ -617,11 +617,10 @@ test('PlanningOverviewStage SSR renders Roadmap, Burndown, Workload stages, Back
             onStageModeChange: () => undefined
         })
     )
-    assert.ok(roadmapHtml.includes('role="toolbar" aria-label="Planning overview toolbar"'))
-    assert.ok(roadmapHtml.includes('aria-label="Planning stage mode"'))
-    assert.ok(roadmapHtml.includes('>Roadmap<'))
-    assert.ok(roadmapHtml.includes('>Burndown<'))
-    assert.ok(roadmapHtml.includes('>Workload<'))
+    assert.equal(roadmapHtml.includes('role="toolbar"'), false)
+    assert.equal(roadmapHtml.includes('aria-label="Planning overview toolbar"'), false)
+    assert.equal(roadmapHtml.includes('aria-label="Planning stage mode"'), false)
+    assert.equal(roadmapHtml.includes('class="planning-stage-tabs"'), false)
     assert.equal(roadmapHtml.includes('Milestone filter'), false)
     assert.equal(roadmapHtml.includes('>Today<'), false)
     assert.equal(roadmapHtml.includes('>Issue Bars<'), false)
@@ -679,7 +678,10 @@ test('PlanningOverviewStage SSR renders Roadmap, Burndown, Workload stages, Back
             onEditMilestone: () => undefined
         })
     )
-    assert.ok(burndownHtml.includes('aria-label="Select burndown milestone"'))
+    assert.equal(burndownHtml.includes('role="toolbar"'), false)
+    assert.equal(burndownHtml.includes('aria-label="Planning overview toolbar"'), false)
+    assert.equal(burndownHtml.includes('aria-label="Select burndown milestone"'), false)
+    assert.equal(burndownHtml.includes('app-toolbar-separator'), false)
     assert.equal(burndownHtml.includes('>Target<'), false)
     assert.equal(burndownHtml.includes('>Actual<'), false)
     assert.equal(burndownHtml.includes('>Guides<'), false)
@@ -724,9 +726,12 @@ test('PlanningOverviewStage SSR renders Roadmap, Burndown, Workload stages, Back
         })
     )
     assert.ok(workloadHtml.includes('issues_overview_chart'))
-    assert.ok(workloadHtml.includes('aria-label="Select issue overview scope"'))
-    assert.ok(workloadHtml.includes('All issues'))
-    assert.ok(workloadHtml.includes('Backlog (Unscheduled)'))
+    assert.equal(workloadHtml.includes('role="toolbar"'), false)
+    assert.equal(workloadHtml.includes('aria-label="Planning overview toolbar"'), false)
+    assert.equal(workloadHtml.includes('aria-label="Select issue overview scope"'), false)
+    assert.equal(workloadHtml.includes('app-toolbar-separator'), false)
+    assert.ok(workloadHtml.includes('Scope: All issues'))
+    assert.equal(workloadHtml.includes('Backlog (Unscheduled)'), false)
     assert.equal(workloadHtml.includes('title="Hide assignee workload chart"'), false)
     assert.equal(workloadHtml.includes('>Late Issues<'), false)
     assert.equal(workloadHtml.includes('>Actions<'), false)
@@ -745,43 +750,6 @@ test('PlanningOverviewStage SSR renders Roadmap, Burndown, Workload stages, Back
         })
     )
     assert.ok(workloadEmptyHtml.includes('No issues recorded'))
-
-    // 5) hideStageTabs hides stage switcher and suppresses empty toolbar on roadmap
-    const roadmapHeaderTabsHtml = renderWithRouter(
-        React.createElement(PlanningOverviewStage, {
-            milestones: [msActive],
-            issues,
-            members,
-            comments,
-            scope: 'ms-1',
-            stageMode: 'roadmap',
-            hideStageTabs: true,
-            now: BASE_NOW,
-            onSelectScope: () => undefined,
-            onStageModeChange: () => undefined
-        })
-    )
-    assert.equal(roadmapHeaderTabsHtml.includes('Planning overview toolbar'), false)
-    assert.equal(roadmapHeaderTabsHtml.includes('class="planning-stage-tabs"'), false)
-
-    const burndownHeaderTabsHtml = renderWithRouter(
-        React.createElement(PlanningOverviewStage, {
-            milestones: [msActive],
-            issues,
-            members,
-            comments,
-            scope: 'ms-1',
-            stageMode: 'burndown',
-            hideStageTabs: true,
-            now: BASE_NOW,
-            onSelectScope: () => undefined,
-            onStageModeChange: () => undefined
-        })
-    )
-    assert.ok(burndownHeaderTabsHtml.includes('role="toolbar" aria-label="Planning overview toolbar"'))
-    assert.ok(burndownHeaderTabsHtml.includes('aria-label="Select burndown milestone"'))
-    assert.equal(burndownHeaderTabsHtml.includes('class="planning-stage-tabs"'), false)
-    assert.equal(burndownHeaderTabsHtml.includes('app-toolbar-separator'), false)
 })
 
 test('ProductIssue DnD helpers enforce Firestore update roles, resolve milestone/Backlog moves, and update optimistic groups cleanly', () => {
@@ -1169,14 +1137,19 @@ test('ProductIssueView SSR renders BorderLayout, Planning Overview SignatureSide
         const burndownHtml = renderAt('/products/prod-1/issues?stage=burndown')
         assert.ok(burndownHtml.includes('id="planning-stage-tab-burndown"'))
         assert.ok(/id="planning-stage-tab-burndown"[^>]*aria-selected="true"/.test(burndownHtml))
-        assert.ok(burndownHtml.includes('aria-label="Select burndown milestone"'))
+        assert.equal(burndownHtml.includes('aria-label="Planning overview toolbar"'), false)
+        assert.equal(burndownHtml.includes('aria-label="Select burndown milestone"'), false)
         assert.equal(burndownHtml.includes('app-toolbar-separator'), false)
+        assert.ok(burndownHtml.includes('Burndown: Sprint 1'))
+        assert.ok(burndownHtml.includes('widget burndown_chart'))
 
         const workloadHtml = renderAt('/products/prod-1/issues?stage=workload')
         assert.ok(workloadHtml.includes('id="planning-stage-tab-workload"'))
         assert.ok(/id="planning-stage-tab-workload"[^>]*aria-selected="true"/.test(workloadHtml))
-        assert.ok(workloadHtml.includes('aria-label="Select issue overview scope"'))
+        assert.equal(workloadHtml.includes('aria-label="Planning overview toolbar"'), false)
+        assert.equal(workloadHtml.includes('aria-label="Select issue overview scope"'), false)
         assert.equal(workloadHtml.includes('app-toolbar-separator'), false)
+        assert.ok(workloadHtml.includes('issues_overview_chart'))
     } finally {
         CacheAPI.getProduct = origGetProduct
         CacheAPI.getMembers = origGetMembers

@@ -589,7 +589,6 @@ export const ProductIssueView = () => {
                 comments={comments}
                 scope={stageScope}
                 stageMode={effectiveStageMode}
-                hideStageTabs={true}
                 onSelectScope={setStageScope}
                 onStageModeChange={nextStage => updatePlanningQuery({ stage: nextStage })}
                 onSelectIssue={issue => push(getIssueCommentsPath(issue))}

@@ -624,7 +624,7 @@ test('IssuesOverviewChart SSR: renders KPIs, 2x2 matrix, scope selector, late is
     assert.ok(emptyHtml.includes('No issues recorded'))
 })
 
-test('MembersCircleChart SSR: renders SVG team circle with clipped avatars, scaled node radii, role rings & toolbar', () => {
+test('MembersCircleChart SSR: renders SVG team circle with clipped avatars, scaled node radii, role rings & no toolbar', () => {
     const members: MemberRead[] = [
         makeMember({ memberId: 'm-mgr', userId: 'u-mgr', role: 'manager' }),
         makeMember({ memberId: 'm-eng', userId: 'u-eng', role: 'engineer' }),
@@ -662,17 +662,18 @@ test('MembersCircleChart SSR: renders SVG team circle with clipped avatars, scal
     assert.ok(html.includes('>MGR</text>'))
     assert.ok(html.includes('>ENG</text>'))
     assert.ok(html.includes('>CUST</text>'))
-    assert.ok(html.includes('aria-label="Circle scale metric"'))
-    assert.ok(html.includes('id="members-metric-tab-all"'))
-    assert.ok(html.includes('id="members-metric-tab-open"'))
-    assert.ok(/id="members-metric-tab-all"[^>]*aria-pressed="true"/.test(html))
-    assert.ok(/id="members-metric-tab-open"[^>]*aria-pressed="false"/.test(html))
-    assert.ok(html.includes('class="members-metric-tabs"'))
-    assert.ok(html.includes('app-toolbar-separator'))
-    assert.ok(html.includes('>All Issues<'))
-    assert.ok(html.includes('>Open Issues<'))
-    assert.ok(html.includes('aria-label="Filter members by role"'))
-    assert.ok(html.includes('>All roles</option>'))
+    assert.equal(html.includes('role="toolbar"'), false)
+    assert.equal(html.includes('Team members chart toolbar'), false)
+    assert.equal(html.includes('aria-label="Circle scale metric"'), false)
+    assert.equal(html.includes('id="members-metric-tab-all"'), false)
+    assert.equal(html.includes('id="members-metric-tab-open"'), false)
+    assert.equal(html.includes('class="members-metric-tabs"'), false)
+    assert.equal(html.includes('app-toolbar-separator'), false)
+    assert.equal(html.includes('>All Issues<'), false)
+    assert.equal(html.includes('>Open Issues<'), false)
+    assert.equal(html.includes('aria-label="Filter members by role"'), false)
+    assert.equal(html.includes('>All roles</option>'), false)
+    assert.equal(html.includes('>Show all roles<'), false)
     assert.equal(html.includes('>Labels<'), false)
     assert.equal(html.includes('>Actions<'), false)
     assert.equal(html.includes('>Reset team view<'), false)
@@ -695,10 +696,10 @@ test('MembersCircleChart SSR: renders SVG team circle with clipped avatars, scal
             metric: 'open'
         })
     )
-    assert.ok(openMetricHtml.includes('class="members-metric-tabs"'))
-    assert.ok(openMetricHtml.includes('app-toolbar-separator'))
-    assert.ok(/id="members-metric-tab-all"[^>]*aria-pressed="false"/.test(openMetricHtml))
-    assert.ok(/id="members-metric-tab-open"[^>]*aria-pressed="true"/.test(openMetricHtml))
+    assert.equal(openMetricHtml.includes('role="toolbar"'), false)
+    assert.equal(openMetricHtml.includes('class="members-metric-tabs"'), false)
+    assert.equal(openMetricHtml.includes('app-toolbar-separator'), false)
+    assert.equal(openMetricHtml.includes('aria-label="Filter members by role"'), false)
     assert.ok(openMetricHtml.includes('Open assignments'))
     assert.ok(openMetricHtml.includes('Node size reflects open assigned issues'))
     assert.ok(openMetricHtml.includes('data-user-id="u-mgr" data-role="manager" data-issues="0"'))
@@ -709,20 +710,6 @@ test('MembersCircleChart SSR: renders SVG team circle with clipped avatars, scal
     assert.ok(openMgrMatch && openEngMatch && openCustMatch)
     assert.ok(Number(openEngMatch[1]) > Number(openMgrMatch[1]))
     assert.equal(Number(openMgrMatch[1]), Number(openCustMatch[1]))
-
-    const hiddenTabsHtml = renderWithRouter(
-        React.createElement(MembersCircleChart, {
-            productId: 'prod-1',
-            members,
-            issues,
-            metric: 'open',
-            hideMetricTabs: true
-        })
-    )
-    assert.equal(hiddenTabsHtml.includes('class="members-metric-tabs"'), false)
-    assert.equal(hiddenTabsHtml.includes('app-toolbar-separator'), false)
-    assert.ok(hiddenTabsHtml.includes('aria-label="Filter members by role"'))
-    assert.ok(hiddenTabsHtml.includes('Open assignments'))
 
     const emptyHtml = renderWithRouter(
         React.createElement(MembersCircleChart, { productId: 'prod-1', members: [], issues: [] })
@@ -740,6 +727,7 @@ test('STEER amend 1+2 wiring: overview views show charts while issue detail side
     const overviewCss = resolveFrontendSrcFile('styles', 'widgets', 'OverviewCharts.css')
 
     assert.ok(issueView.includes('<PlanningOverviewStage'))
+    assert.equal(issueView.includes('hideStageTabs'), false)
     assert.equal(issueView.includes('ProductView3D'), false)
     assert.equal(issueView.includes('stageContextActions'), false)
     assert.equal(issueView.includes('toolbarActions'), false)
@@ -748,8 +736,8 @@ test('STEER amend 1+2 wiring: overview views show charts while issue detail side
     assert.ok(memberView.includes('<MembersCircleChart'))
     assert.ok(memberView.includes("title='Team Overview'"))
     assert.ok(memberView.includes('titleIcon={<MembersIcon/>}'))
-    assert.ok(memberView.includes('metric={metric}'))
-    assert.ok(memberView.includes('onMetricChange={setMetric}'))
+    assert.equal(memberView.includes('metric={metric}'), false)
+    assert.equal(memberView.includes('onMetricChange'), false)
     assert.equal(memberView.includes('MEMBERS_METRIC_TABS'), false)
     assert.equal(memberView.includes('hideMetricTabs'), false)
     assert.equal(memberView.includes('ProductView3D'), false)
@@ -757,6 +745,10 @@ test('STEER amend 1+2 wiring: overview views show charts while issue detail side
     assert.equal(memberView.includes('toolbarActions'), false)
     assert.ok(memberView.includes("text: 'Chart view'"))
 
+    assert.equal(planningStage.includes('hideStageTabs'), false)
+    assert.equal(planningStage.includes('planning-stage-tabs'), false)
+    assert.equal(planningStage.includes('Select burndown milestone'), false)
+    assert.equal(planningStage.includes('Select issue overview scope'), false)
     assert.equal(planningStage.includes('toolbarActions'), false)
     assert.equal(planningStage.includes('actionsMenuOpen'), false)
     assert.equal(planningStage.includes('onResetView'), false)
@@ -765,6 +757,11 @@ test('STEER amend 1+2 wiring: overview views show charts while issue detail side
     assert.equal(planningStage.includes('Today'), false)
     assert.equal(planningStage.includes('Guides'), false)
 
+    assert.equal(membersChart.includes('MEMBERS_METRIC_TABS'), false)
+    assert.equal(membersChart.includes('hideMetricTabs'), false)
+    assert.equal(membersChart.includes('members-metric-tabs'), false)
+    assert.equal(membersChart.includes('Filter members by role'), false)
+    assert.equal(membersChart.includes('roleFilter'), false)
     assert.equal(membersChart.includes('toolbarActions'), false)
     assert.equal(membersChart.includes('actionsMenuOpen'), false)
     assert.equal(membersChart.includes('onResetView'), false)
@@ -783,7 +780,7 @@ test('STEER amend 1+2 wiring: overview views show charts while issue detail side
     assert.equal(/overview_stage\s*>\s*\.app-toolbar\s*\{[^}]*flex-wrap:\s*wrap;/s.test(overviewCss), false)
 })
 
-test('ProductMemberView SSR renders BorderLayout, Team Overview SignatureSidebar, Team Chart toggle, and MembersCircleChart metrics', () => {
+test('ProductMemberView SSR renders BorderLayout, Team Overview SignatureSidebar, Team Chart toggle, and MembersCircleChart without sidebar toolbar', () => {
     assert.equal(isFullscreenWorkbenchPath('/products/prod-1/members'), false)
 
     const product: ProductRead = {
@@ -871,23 +868,23 @@ test('ProductMemberView SSR renders BorderLayout, Team Overview SignatureSidebar
         assert.ok(sidebarHeaderMarkup.includes('<svg'))
         assert.equal(sidebarHeaderMarkup.includes('All Issues'), false)
         assert.equal(sidebarHeaderMarkup.includes('Open Issues'), false)
-        assert.ok(memberHtml.includes('role="toolbar" aria-label="Team members chart toolbar"'))
-        assert.ok(memberHtml.includes('aria-label="Circle scale metric"'))
-        assert.ok(memberHtml.includes('id="members-metric-tab-all"'))
-        assert.ok(/id="members-metric-tab-all"[^>]*aria-pressed="true"/.test(memberHtml))
-        assert.ok(/id="members-metric-tab-open"[^>]*aria-pressed="false"/.test(memberHtml))
-        assert.equal(/id="members-metric-tab-all"[^>]*aria-selected/.test(memberHtml), false)
-        assert.ok(memberHtml.includes('class="members-metric-tabs"'))
-        assert.ok(memberHtml.includes('app-toolbar-separator'))
-        assert.ok(memberHtml.includes('aria-label="Filter members by role"'))
+        const sidebarStart = memberHtml.indexOf('aria-label="Team overview sidebar"')
+        assert.ok(sidebarStart > -1)
+        const sidebarMarkup = memberHtml.slice(sidebarStart)
+        assert.equal(sidebarMarkup.includes('role="toolbar"'), false)
+        assert.equal(sidebarMarkup.includes('Team members chart toolbar'), false)
+        assert.equal(sidebarMarkup.includes('aria-label="Circle scale metric"'), false)
+        assert.equal(sidebarMarkup.includes('members-metric-tab-all'), false)
+        assert.equal(sidebarMarkup.includes('members-metric-tab-open'), false)
+        assert.equal(sidebarMarkup.includes('class="members-metric-tabs"'), false)
+        assert.equal(sidebarMarkup.includes('app-toolbar-separator'), false)
+        assert.equal(sidebarMarkup.includes('aria-label="Filter members by role"'), false)
+        assert.equal(sidebarMarkup.includes('All Issues'), false)
+        assert.equal(sidebarMarkup.includes('Open Issues'), false)
         assert.ok(memberHtml.includes('product-sidebar-expand-btn'))
         assert.ok(memberHtml.includes('sig-sidebar-close-btn'))
-        assert.ok(memberHtml.includes('All Issues'))
-        assert.ok(memberHtml.includes('Open Issues'))
-        assert.ok(memberHtml.includes('class="sig-tab-icon"'))
-        assert.match(memberHtml, /id="members-metric-tab-all"[^>]*>(?:(?!<\/button>).)*?class="sig-tab-icon"(?:(?!<\/button>).)*?<svg(?:(?!<\/button>).)*?<span class="sig-tab-label">All Issues<\/span>/)
-        assert.match(memberHtml, /id="members-metric-tab-open"[^>]*>(?:(?!<\/button>).)*?class="sig-tab-icon"(?:(?!<\/button>).)*?<svg(?:(?!<\/button>).)*?<span class="sig-tab-label">Open Issues<\/span>/)
         assert.ok(memberHtml.includes('svg class="members-circle-svg"'))
+        assert.ok(memberHtml.includes('Team Circle &amp; Role Distribution'))
     } finally {
         CacheAPI.getProduct = origGetProduct
         CacheAPI.getMembers = origGetMembers

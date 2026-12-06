@@ -15,7 +15,7 @@ export interface OverviewKpiItem {
 
 export interface OverviewChartStageProps {
     className?: string
-    toolbarLabel: string
+    toolbarLabel?: string
     toolbarControls?: React.ReactNode
     toolbarActions?: ToolbarDropdownItem[]
     actionsMenuOpen?: boolean
@@ -71,7 +71,7 @@ export const OverviewChartStage: React.FC<OverviewChartStageProps> = ({
     return (
         <div className={['widget', 'overview_stage', className || ''].filter(Boolean).join(' ')}>
             {hasToolbar ? (
-                <Toolbar label={toolbarLabel}>
+                <Toolbar label={toolbarLabel || 'Overview toolbar'}>
                     {toolbarControls}
                     {dropdownItems.length > 0 ? (
                         <>

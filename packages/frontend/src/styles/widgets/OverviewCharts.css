@@ -390,20 +390,6 @@ div.widget.overview_stage > .app-toolbar .app-toolbar-select {
     max-width: 14rem;
 }
 
-div.planning-stage-tabs {
-    display: inline-flex;
-    align-items: center;
-    min-width: 13.5rem;
-    flex: 0 0 auto;
-}
-
-div.members-metric-tabs {
-    display: inline-flex;
-    align-items: center;
-    min-width: 10.5rem;
-    flex: 0 0 auto;
-}
-
 div.planning-burndown-box {
     width: 100%;
     height: 20rem;

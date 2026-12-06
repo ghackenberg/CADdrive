@@ -3,6 +3,38 @@
 <head>
     <meta charset="utf-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+    <meta name="color-scheme" content="light dark"/>
+    <meta name="theme-color" content="#f6f8fa" data-react-helmet="true"/>
+    <script>
+        (function () {
+            var storageKey = 'caddrive_theme';
+            var preference = 'system';
+            try {
+                var stored = window.localStorage && window.localStorage.getItem(storageKey);
+                if (stored === 'light' || stored === 'dark' || stored === 'system') {
+                    preference = stored;
+                }
+            } catch (e) {
+                preference = 'system';
+            }
+            var prefersDark = false;
+            try {
+                prefersDark = Boolean(
+                    window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+                );
+            } catch (e) {
+                prefersDark = false;
+            }
+            var resolved = preference === 'dark' || (preference === 'system' && prefersDark) ? 'dark' : 'light';
+            var root = document.documentElement;
+            root.setAttribute('data-theme', resolved);
+            root.style.colorScheme = resolved;
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) {
+                meta.setAttribute('content', resolved === 'dark' ? '#161b22' : '#f6f8fa');
+            }
+        })();
+    </script>
     <title><%= htmlWebpackPlugin.options.title %></title>
 </head>
 <body></body>

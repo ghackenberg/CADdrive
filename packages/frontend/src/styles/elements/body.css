@@ -1,6 +1,10 @@
 body {
     margin: 0;
 
+    background-color: var(--surface-canvas);
+    color: var(--ink-primary);
+    color-scheme: var(--color-scheme, light dark);
+
     font-family: Arial, sans-serif;
 
     line-height: 150%;

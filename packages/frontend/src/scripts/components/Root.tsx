@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { Helmet } from 'react-helmet'
 import { Route, Switch, Redirect, useLocation } from 'react-router-dom'
 
 import { AuthSession, CacheAPI, MqttAPI } from 'productboard-client'
@@ -16,6 +17,7 @@ import { IssueContext } from '../contexts/Issue'
 import { MemberContext } from '../contexts/Member'
 import { MilestoneContext } from '../contexts/Milestone'
 import { ProductContext } from '../contexts/Product'
+import { getThemeMetaColor, ThemeProvider, useTheme } from '../contexts/Theme'
 import { UserContext } from '../contexts/User'
 import { VersionContext } from '../contexts/Version'
 import {
@@ -29,6 +31,15 @@ import { buildRootInitHistoryPlan } from '../hooks/navigation'
 const AuthRouter = React.lazy(() => import('./routers/Auth'))
 const ProductsRouter = React.lazy(() => import('./routers/Products'))
 const UsersRouter = React.lazy(() => import('./routers/Users'))
+
+const ThemeHelmet: React.FC = () => {
+    const { resolvedTheme } = useTheme()
+    return (
+        <Helmet htmlAttributes={{ 'data-theme': resolvedTheme }}>
+            <meta name="theme-color" content={getThemeMetaColor(resolvedTheme)}/>
+        </Helmet>
+    )
+}
 
 const Root = () => {
 
@@ -125,7 +136,9 @@ const Root = () => {
     // RETURN
 
     return (
-        <AuthContext.Provider value={{ authContextToken, setAuthContextToken, authContextUser, setAuthContextUser }}>
+        <ThemeProvider>
+            <ThemeHelmet/>
+            <AuthContext.Provider value={{ authContextToken, setAuthContextToken, authContextUser, setAuthContextUser }}>
             <UserContext.Provider value={{ contextUser, setContextUser: intercept }}>
                 <ProductContext.Provider value={{ contextProduct, setContextProduct }}>
                     <MemberContext.Provider value={{ contextMember, setContextMember }}>
@@ -169,6 +182,7 @@ const Root = () => {
                 </ProductContext.Provider>
             </UserContext.Provider>
         </AuthContext.Provider>
+        </ThemeProvider>
     )
 }
 

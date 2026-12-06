@@ -7,6 +7,7 @@ import { BrowserRouter } from 'react-router-dom'
 
 import { AppHeaderBoot } from './components/layout/AppHeaderBoot'
 import { LoadingView } from './components/views/Loading'
+import { getInitialResolvedTheme, getThemeMetaColor } from './contexts/Theme'
 import './plausible'
 import './worker'
 
@@ -25,6 +26,9 @@ const Fallback = () => {
     )
 }
 
+// Resolve initial theme synchronously for Fallback Helmet
+const bootTheme = getInitialResolvedTheme()
+
 // Create root
 const root = document.createElement('div')
 // Append root
@@ -32,7 +36,8 @@ document.body.appendChild(root)
 // Render root
 ReactDOM.render((
     <BrowserRouter>
-        <Helmet htmlAttributes={{ lang: 'en' }}>
+        <Helmet htmlAttributes={{ lang: 'en', 'data-theme': bootTheme }}>
+            <meta name="theme-color" content={getThemeMetaColor(bootTheme)}/>
             <title>CADdrive — Playful 3D Brick CAD &amp; Variants</title>
             <link rel="icon" href={AppIcon}/>
         </Helmet>

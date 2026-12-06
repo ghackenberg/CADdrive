@@ -708,6 +708,15 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.ok(modelGraphSrc.includes('model-graph-variant-selector'))
     assert.ok(modelGraphSrc.includes('model-graph-variant-mode-select'))
     assert.ok(modelGraphSrc.includes('is-variant-inactive'))
+    assert.ok(modelGraphSrc.includes('ModelGraphFormulaBuilder'))
+    assert.ok(modelGraphSrc.includes('validateFormulaBuilder'))
+    assert.ok(modelGraphSrc.includes('canonicalizeFormulaExpression'))
+
+    const formulaBuilderSrc = resolveFrontendSrcFile('scripts', 'components', 'widgets', 'ModelGraphFormulaBuilder.tsx')
+    assert.ok(formulaBuilderSrc.includes('model-graph-formula-tokens'))
+    assert.ok(formulaBuilderSrc.includes("role='toolbar'"))
+    assert.ok(formulaBuilderSrc.includes('aria-live'))
+    assert.ok(formulaBuilderSrc.includes('model-graph-insert-formula'))
 
     const rootCss = resolveFrontendSrcFile('styles', 'root.css')
     assert.ok(rootCss.includes('@import url(./components/uvr-feature-tree.css);'))
@@ -756,6 +765,9 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.equal(modelGraphCss.includes('.model-graph-move-btn'), false)
     assert.equal(modelGraphCss.includes('.model-graph-move-menu'), false)
     assert.equal(modelGraphCss.includes('.model-graph-badge'), false)
+    assert.ok(modelGraphCss.includes('.model-graph-formula-token'))
+    assert.ok(modelGraphCss.includes('.model-graph-formula-palette'))
+    assert.ok(modelGraphCss.includes('#model-graph-insert-formula[readonly]'))
 
     const fileViewSrc = resolveFrontendSrcFile('scripts', 'components', 'widgets', 'FileView3D.tsx')
     assert.ok(fileViewSrc.includes('<SignatureSidebar'))

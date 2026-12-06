@@ -12,13 +12,18 @@ import {
     UvrFeaturePresence,
     UvrGroupLogic,
     UvrLocalConstraint,
-    UvrLocalConstraintType,
-    validateBooleanExpression
+    UvrLocalConstraintType
 } from 'productboard-ldraw'
 
+import { ModelGraphFormulaBuilder } from './ModelGraphFormulaBuilder'
 import { CADDRIVE_PART_MIME, formatPartMarkdown } from '../../functions/commentContent'
 import { comparePath } from '../../functions/path'
 import { formatModelGraphNodeName, humanizeUvrIdentifier } from '../../functions/plainLabels'
+import {
+    canonicalizeFormulaExpression,
+    FormulaFeatureOption,
+    validateFormulaBuilder
+} from '../../functions/uvrFormulaBuilder'
 import { ViewportDisplayMode } from '../../functions/uvrStudioHelpers'
 import {
     AbortIcon,
@@ -310,7 +315,7 @@ export interface ModelGraphProps {
     onToggleFeatureSelection?: (featureId: string) => void
     variantDisplayMode?: ViewportDisplayMode
     onVariantDisplayModeChange?: (mode: ViewportDisplayMode) => void
-    uvrFeatureOptions?: { id: string; label: string }[]
+    uvrFeatureOptions?: FormulaFeatureOption[]
     constraintViolations?: UvrConstraintViolation[]
     onInsertConstraint?: (request: ModelGraphConstraintRequest) => Promise<void> | void
     onRemoveConstraint?: (row: ModelGraphConstraintRowModel) => Promise<void> | void
@@ -350,7 +355,7 @@ interface TreeAnalysis {
     defaultCollapsedPaths: Set<string>
     nodeMetaByPath: Map<string, { submodelName: string | null; nodeKind: ModelGraphNodeKind; parentPath: string | null }>
     pathsByCanonicalUvrId: Map<string, string[]>
-    featureOptions: { id: string; label: string }[]
+    featureOptions: FormulaFeatureOption[]
     localConstraintsByFeature: Map<string, UvrLocalConstraint[]>
     globalSimpleConstraints: { id: string; type: UvrLocalConstraintType; sourceId: string; targetId: string }[]
 }
@@ -515,7 +520,7 @@ function analyzeModelTree(root: Group): TreeAnalysis {
     const defaultCollapsedPaths = new Set<string>()
     const nodeMetaByPath = new Map<string, { submodelName: string | null; nodeKind: ModelGraphNodeKind; parentPath: string | null }>()
     const pathsByCanonicalUvrId = new Map<string, string[]>()
-    const featureOptionsById = new Map<string, { id: string; label: string }>()
+    const featureOptionsById = new Map<string, FormulaFeatureOption>()
     const localConstraintsByFeature = new Map<string, UvrLocalConstraint[]>()
     const globalSimpleConstraints: { id: string; type: UvrLocalConstraintType; sourceId: string; targetId: string }[] = []
 
@@ -525,7 +530,8 @@ function analyzeModelTree(root: Group): TreeAnalysis {
         isRoot: boolean,
         parentSubmodelName: string | null,
         parentPath: string | null,
-        ancestorCollapseKeys: string[]
+        ancestorCollapseKeys: string[],
+        parentFeatureLabel: string | null
     ) => {
         const currentKey = getNodeCollapseKey(node, path)
         collapseKeysByPath.set(path, ancestorCollapseKeys)
@@ -562,13 +568,17 @@ function analyzeModelTree(root: Group): TreeAnalysis {
             pathsByCanonicalUvrId.set(tierInfo.canonicalId, list)
         }
 
+        let featureLabelForChildren = parentFeatureLabel
         if (tierInfo.tier === 'feature' && tierInfo.canonicalId) {
+            const resolvedFeatureLabel = tierInfo.displayLabel || humanizeUvrIdentifier(tierInfo.rawName) || tierInfo.canonicalId
             if (!featureOptionsById.has(tierInfo.canonicalId)) {
                 featureOptionsById.set(tierInfo.canonicalId, {
                     id: tierInfo.canonicalId,
-                    label: tierInfo.displayLabel || humanizeUvrIdentifier(tierInfo.rawName) || tierInfo.canonicalId
+                    label: resolvedFeatureLabel,
+                    ...(parentFeatureLabel ? { groupLabel: parentFeatureLabel } : {})
                 })
             }
+            featureLabelForChildren = resolvedFeatureLabel
             if (tierInfo.localConstraints && tierInfo.localConstraints.length > 0 && !localConstraintsByFeature.has(tierInfo.canonicalId)) {
                 localConstraintsByFeature.set(tierInfo.canonicalId, tierInfo.localConstraints)
             }
@@ -596,16 +606,17 @@ function analyzeModelTree(root: Group): TreeAnalysis {
             ? null
             : (isGroupNode(node, false) ? (tierInfo.rawName || parentSubmodelName) : parentSubmodelName)
         const nextAncestors = [...ancestorCollapseKeys, currentKey]
+        const nextParentFeatureLabel = isRoot ? null : featureLabelForChildren
 
         node.children.forEach((child, idx) => {
             if (!child.name) {
                 return
             }
-            visit(child, `${path}-${idx}`, false, nextParentSubmodel, path, nextAncestors)
+            visit(child, `${path}-${idx}`, false, nextParentSubmodel, path, nextAncestors, nextParentFeatureLabel)
         })
     }
 
-    visit(root, '0', true, null, null, [])
+    visit(root, '0', true, null, null, [], null)
 
     return {
         brickByPath,
@@ -1633,7 +1644,7 @@ export interface ModelGraphInsertDialogProps {
     insertParent: string | null
     insertPresence: Extract<UvrFeaturePresence, 'mandatory' | 'optional'>
     compatibleParents: readonly ModelGraphInsertParentOption[]
-    featureOptions?: readonly { id: string; label: string }[]
+    featureOptions?: readonly FormulaFeatureOption[]
     insertSourceFeatureId?: string
     insertTargetFeatureId?: string
     insertFormula?: string
@@ -1724,13 +1735,34 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
         return targetFeatureOptions[0]?.id || ''
     }, [insertTargetFeatureId, resolvedSourceId, targetFeatureOptions])
 
+    const featureLabelById = React.useMemo(() => {
+        const map = new Map<string, string>()
+        for (const option of featureOptions) {
+            const canon = canonicalizeUvrId(option.id) || option.id.trim()
+            if (canon) {
+                map.set(canon, option.label)
+                map.set(canon.toLowerCase(), option.label)
+            }
+        }
+        return map
+    }, [featureOptions])
+
+    const knownFeatureIds = React.useMemo(
+        () => featureOptions.map(opt => canonicalizeUvrId(opt.id) || opt.id.trim()).filter(Boolean),
+        [featureOptions]
+    )
+
     const formulaValidation = React.useMemo(() => {
-        const trimmed = insertFormula.trim()
-        if (!isFormulaMode || !trimmed) {
+        if (!isFormulaMode) {
             return null
         }
-        return validateBooleanExpression(trimmed)
-    }, [insertFormula, isFormulaMode])
+        return validateFormulaBuilder(insertFormula, {
+            knownFeatureIds,
+            labelOf: featureLabelById,
+            ruleName: insertName,
+            checkSemantics: true
+        })
+    }, [featureLabelById, insertFormula, insertName, isFormulaMode, knownFeatureIds])
 
     const visibleSections = React.useMemo(() => {
         return MODEL_GRAPH_INSERT_SECTIONS.filter(section => {
@@ -1745,8 +1777,8 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
         ? (duplicateRuleError || (resolvedSourceId && resolvedTargetId && resolvedSourceId === resolvedTargetId
             ? 'Source and target features must be different.'
             : null))
-        : (isFormulaMode && formulaValidation && !formulaValidation.valid
-            ? (formulaValidation.error || 'Invalid boolean expression.')
+        : (isFormulaMode
+            ? (formulaValidation?.alertError?.message ?? null)
             : null)
 
     const displayedError = error || resolvedRuleError
@@ -1764,7 +1796,7 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
             open={open}
             onClose={onClose}
             variant='dialog'
-            size='md'
+            size={isFormulaMode ? 'lg' : 'md'}
             surface='form'
             tone='primary'
             as='form'
@@ -1798,6 +1830,7 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
                         type='submit'
                         className='button fill green editor-icon-btn'
                         disabled={submitDisabled}
+                        aria-describedby={submitDisabled && displayedError ? 'model-graph-insert-error' : undefined}
                     >
                         <PlusIcon/>
                         <span>{isInserting ? 'Inserting…' : (isConstraintMode ? 'Add Rule' : 'Insert Node')}</span>
@@ -1916,20 +1949,15 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
                         </div>
 
                         <div className='app-modal-field'>
-                            <label htmlFor='model-graph-insert-formula'>Boolean formula</label>
-                            <input
-                                id='model-graph-insert-formula'
-                                type='text'
-                                className='app-modal-input'
-                                aria-label='Boolean formula'
-                                placeholder='e.g. ft_c_frame_large -> ft_c_prop_large'
+                            <ModelGraphFormulaBuilder
+                                open={open}
                                 value={insertFormula}
-                                onChange={event => onChangeFormula?.(event.currentTarget.value)}
+                                featureOptions={featureOptions}
+                                validation={formulaValidation ?? undefined}
                                 disabled={isInserting}
+                                showInlineError={false}
+                                onChange={next => onChangeFormula?.(next)}
                             />
-                            <p className='app-modal-hint'>
-                                Supports feature IDs with -&gt;, &lt;-&gt;, &amp;, |, !, and parentheses (saved globally at build root).
-                            </p>
                         </div>
                     </>
                 ) : (
@@ -1999,7 +2027,7 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
                 )}
 
                 {displayedError && (
-                    <div className='app-modal-error' role='alert'>
+                    <div id='model-graph-insert-error' className='app-modal-error' role='alert'>
                         <ConflictIcon/>
                         <span>{displayedError}</span>
                     </div>
@@ -2061,6 +2089,11 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         }
         return map
     }, [featureOptions])
+
+    const knownFeatureIds = React.useMemo(
+        () => featureOptions.map(opt => canonicalizeUvrId(opt.id) || opt.id.trim()).filter(Boolean),
+        [featureOptions]
+    )
 
     const selectedBrickIds = React.useMemo(() => {
         const ids: string[] = []
@@ -2370,11 +2403,17 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
                 setInsertError('Enter a boolean formula.')
                 return
             }
-            const check = validateBooleanExpression(trimmedFormula)
+            const check = validateFormulaBuilder(trimmedFormula, {
+                knownFeatureIds,
+                labelOf: featureLabelById,
+                ruleName: trimmedName,
+                checkSemantics: true
+            })
             if (!check.valid) {
-                setInsertError(check.error || 'Invalid boolean expression.')
+                setInsertError(check.alertError?.message || check.firstError?.message || 'Invalid boolean expression.')
                 return
             }
+            const canonicalExpression = canonicalizeFormulaExpression(trimmedFormula)
 
             const keysToExpand = new Set<string>([getNodeCollapseKey(props.model, '0')])
             setCollapseOverrides(prev => resolveExpandedOverrides(prev, keysToExpand, analysis.defaultCollapsedKeys))
@@ -2387,7 +2426,7 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
                     type: 'REQ',
                     sourceFeatureId: '',
                     name: trimmedName,
-                    expression: trimmedFormula
+                    expression: canonicalExpression || trimmedFormula
                 })
                 setInsertName('')
                 setInsertFormula('')
@@ -2445,11 +2484,13 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         effectiveConstraintSourceId,
         effectiveConstraintTargetId,
         effectiveInsertParent,
+        featureLabelById,
         insertFormula,
         insertKind,
         insertName,
         insertPresence,
         isInserting,
+        knownFeatureIds,
         props
     ])
 

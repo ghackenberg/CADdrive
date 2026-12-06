@@ -36,6 +36,8 @@ import {
     resolveModelGraphBrickDropTarget,
     resolveModelGraphNodeKind
 } from '../src/scripts/components/widgets/ModelGraph'
+import { ModelGraphFormulaBuilder } from '../src/scripts/components/widgets/ModelGraphFormulaBuilder'
+import { type FormulaFeatureOption } from '../src/scripts/functions/uvrFormulaBuilder'
 import {
     IDENTITY_ORIENTATION_16,
     toggleUvrFeatureSelection
@@ -1993,5 +1995,205 @@ test('ModelGraph click handlers invoke onFocusFeature, onRemoveConstraint, and o
         assert.ok(designBtn)
         designBtn.click()
         assert.deepEqual(revealed, [{ id: 'ct_ultralight', tier: 'configuration' }])
+    })
+})
+
+test('C1: ModelGraphFormulaBuilder and ModelGraphInsertDialog render grouped accessible formula builder markup', async () => {
+    const loader = createMockLDrawLoader()
+    const baseDoc = createFpvDroneUvrDocument()
+    const scene = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(baseDoc))
+    const noop = (): void => undefined
+
+    const featureOptions: FormulaFeatureOption[] = [
+        { id: 'ft_c_frame_small', label: 'Frame Small', groupLabel: 'Frame Size' },
+        { id: 'ft_c_cover_small', label: 'Cover Small', groupLabel: 'Top Cover' },
+        { id: 'ft_c_prop_large', label: 'Prop Large', groupLabel: 'Propellers' }
+    ]
+
+    const formulaDialogHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraphInsertDialog, {
+            open: true,
+            portal: false,
+            insertKind: 'constraint-formula',
+            insertName: 'Frame Cover Rule',
+            insertParent: null,
+            insertPresence: 'mandatory',
+            compatibleParents: getCompatibleInsertParents(scene, 'constraint-formula'),
+            featureOptions,
+            insertFormula: 'ft_c_frame_small -> ft_c_cover_small',
+            onSelectKind: noop,
+            onChangeName: noop,
+            onChangeParent: noop,
+            onChangePresence: noop,
+            onSubmit: noop,
+            onClose: noop
+        })
+    )
+
+    assert.ok(formulaDialogHtml.includes('app-modal--lg'))
+    assert.ok(formulaDialogHtml.includes('model-graph-formula-builder'))
+    assert.ok(formulaDialogHtml.includes('role="group" class="model-graph-formula-tokens" aria-label="Formula tokens"'))
+    assert.ok(formulaDialogHtml.includes('class="model-graph-formula-toolbar" role="toolbar" aria-label="Insert operator"'))
+    assert.ok(formulaDialogHtml.includes('aria-label="Search features"'))
+    assert.ok(formulaDialogHtml.includes('id="model-graph-formula-palette"'))
+    assert.ok(formulaDialogHtml.includes('role="group" aria-label="Frame Size"'))
+    assert.ok(formulaDialogHtml.includes('aria-label="Insert feature Frame Small"'))
+    assert.ok(formulaDialogHtml.includes('aria-label="Boolean formula"'))
+    assert.ok(formulaDialogHtml.includes('readonly=""'))
+    assert.ok(formulaDialogHtml.includes('aria-pressed="false"'))
+    assert.ok(formulaDialogHtml.includes('id="model-graph-formula-status" class="model-graph-formula-status" aria-live="polite"'))
+    assert.ok(formulaDialogHtml.includes('Reads as:'))
+    assert.ok(formulaDialogHtml.includes('Frame Small REQUIRES Cover Small'))
+    assert.ok(formulaDialogHtml.includes('Formula is valid.'))
+
+    const tokensEnd = formulaDialogHtml.indexOf('model-graph-formula-mirrors')
+    assert.ok(tokensEnd > 0)
+    const tokenSectionHtml = formulaDialogHtml.slice(0, tokensEnd)
+    assert.ok(tokenSectionHtml.includes('>Frame Small<'))
+    assert.ok(tokenSectionHtml.includes('>Cover Small<'))
+    assert.equal(tokenSectionHtml.includes('ft_c_frame_small'), false)
+    assert.equal(tokenSectionHtml.includes('ft_c_cover_small'), false)
+})
+
+test('C2: ModelGraphInsertDialog and ModelGraphFormulaBuilder render invalid, valid, and mixed_and_or quickfix states', async () => {
+    const loader = createMockLDrawLoader()
+    const baseDoc = createFpvDroneUvrDocument()
+    const scene = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(baseDoc))
+    const noop = (): void => undefined
+
+    const featureOptions: FormulaFeatureOption[] = [
+        { id: 'ft_c_frame_small', label: 'Frame Small', groupLabel: 'Frame Size' },
+        { id: 'ft_c_cover_small', label: 'Cover Small', groupLabel: 'Top Cover' },
+        { id: 'ft_c_prop_large', label: 'Prop Large', groupLabel: 'Propellers' }
+    ]
+
+    const unclosedHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraphInsertDialog, {
+            open: true,
+            portal: false,
+            insertKind: 'constraint-formula',
+            insertName: 'Unclosed Rule',
+            insertParent: null,
+            insertPresence: 'mandatory',
+            compatibleParents: getCompatibleInsertParents(scene, 'constraint-formula'),
+            featureOptions,
+            insertFormula: '(ft_c_frame_small',
+            onSelectKind: noop,
+            onChangeName: noop,
+            onChangeParent: noop,
+            onChangePresence: noop,
+            onSubmit: noop,
+            onClose: noop
+        })
+    )
+    assert.equal((unclosedHtml.match(/role="alert"/g) || []).length, 1)
+    assert.ok(unclosedHtml.includes('id="model-graph-insert-error"'))
+    assert.ok(unclosedHtml.includes('aria-describedby="model-graph-insert-error"'))
+    assert.ok(unclosedHtml.includes('>Close it<'))
+    assert.match(unclosedHtml, /<button type="submit"[^>]*disabled=""[^>]*>/)
+
+    const mixedHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraphInsertDialog, {
+            open: true,
+            portal: false,
+            insertKind: 'constraint-formula',
+            insertName: 'Mixed Precedence Rule',
+            insertParent: null,
+            insertPresence: 'mandatory',
+            compatibleParents: getCompatibleInsertParents(scene, 'constraint-formula'),
+            featureOptions,
+            insertFormula: 'ft_c_frame_small & ft_c_cover_small | ft_c_prop_large',
+            onSelectKind: noop,
+            onChangeName: noop,
+            onChangeParent: noop,
+            onChangePresence: noop,
+            onSubmit: noop,
+            onClose: noop
+        })
+    )
+    assert.equal(mixedHtml.includes('role="alert"'), false)
+    assert.ok(mixedHtml.includes('app-modal-notice model-graph-formula-notice'))
+    assert.ok(mixedHtml.includes('>Add parentheses<'))
+    assert.ok(mixedHtml.includes('Formula is valid.'))
+    assert.doesNotMatch(mixedHtml, /<button type="submit"[^>]*disabled=""[^>]*>/)
+})
+
+test('C3: ModelGraphFormulaBuilder interactive Mock-DOM flow (features, operator cycle, NOT, undo, clear, expert mode)', async () => {
+    const featureOptions: FormulaFeatureOption[] = [
+        { id: 'ft_x', label: 'Carbon Frame', groupLabel: 'Frame' },
+        { id: 'ft_y', label: 'Long Prop', groupLabel: 'Props' }
+    ]
+
+    const ControlledBuilder: React.FC = () => {
+        const [value, setValue] = React.useState('')
+        return React.createElement(
+            'div',
+            null,
+            React.createElement('output', null, value),
+            React.createElement(ModelGraphFormulaBuilder, {
+                value,
+                featureOptions,
+                onChange: setValue
+            })
+        )
+    }
+
+    await withLocalMockDom(({ root, findButtonByAriaLabel, findButtonByText }) => {
+        ReactDOM.render(React.createElement(ControlledBuilder), root as unknown as Element)
+
+        const readExpr = () => root.querySelectorAll('output')[0]?.textContent || ''
+        assert.equal(readExpr(), '')
+
+        const feat1Btn = findButtonByAriaLabel('Insert feature Carbon Frame')
+        assert.ok(feat1Btn)
+        feat1Btn.click()
+        assert.equal(readExpr(), 'ft_x')
+
+        const feat2Btn = findButtonByAriaLabel('Insert feature Long Prop')
+        assert.ok(feat2Btn)
+        feat2Btn.click()
+        assert.equal(readExpr(), 'ft_x & ft_y')
+
+        const opChip = root.querySelectorAll('button').find(
+            btn => (btn.getAttribute('aria-label') || '').startsWith('Operator AND')
+        )
+        assert.ok(opChip)
+        opChip.click()
+        assert.equal(readExpr(), 'ft_x | ft_y')
+
+        const notBtn = findButtonByAriaLabel('Toggle NOT')
+        assert.ok(notBtn)
+        notBtn.click()
+        assert.equal(readExpr(), 'ft_x | !ft_y')
+
+        const undoBtn = findButtonByAriaLabel('Undo formula edit')
+        assert.ok(undoBtn)
+        assert.equal(undoBtn.disabled, false)
+        undoBtn.click()
+        assert.equal(readExpr(), 'ft_x | ft_y')
+
+        const clearBtn = findButtonByAriaLabel('Clear formula')
+        assert.ok(clearBtn)
+        clearBtn.click()
+        assert.equal(readExpr(), '')
+
+        const expertBtn = findButtonByText('Edit as text')
+        assert.ok(expertBtn)
+        assert.equal(expertBtn.getAttribute('aria-pressed'), 'false')
+
+        assert.ok(expertBtn.textContent?.includes('Edit as text'))
+
+        const syntaxInputBefore = root.querySelectorAll('input').find(
+            el => el.getAttribute('id') === 'model-graph-insert-formula'
+        )
+        assert.ok(syntaxInputBefore)
+        assert.equal(syntaxInputBefore.getAttribute('aria-readonly'), 'true')
+        assert.notEqual(syntaxInputBefore.getAttribute('readonly'), null)
+
+        expertBtn.click()
+        assert.equal(expertBtn.getAttribute('aria-pressed'), 'true')
+        assert.ok(expertBtn.textContent?.includes('Back to builder'))
+        assert.equal(syntaxInputBefore.getAttribute('aria-readonly'), null)
+        assert.equal(syntaxInputBefore.getAttribute('readonly'), null)
     })
 })

@@ -45,11 +45,13 @@ import { useCompactLayout } from '../layout/BorderLayout'
 import { ToolbarButton, ToolbarDropdown, ToolbarDropdownItem } from '../toolbar/Toolbar'
 import { EditorModelState, EditorSlotBridge, EditorSlotBundle, ProductVersionEditorView } from '../views/ProductVersionEditor'
 import {
+    applyModelGraphNodeUpdate,
     ModelGraphConstraintRequest,
     ModelGraphConstraintRowModel,
     ModelGraphGroupTarget,
     ModelGraphInsertNodeRequest,
-    ModelGraphUpdateConstraintRequest
+    ModelGraphUpdateConstraintRequest,
+    ModelGraphUpdateNodeRequest
 } from '../widgets/ModelGraph'
 
 const EMPTY_DOC: CustomLDrawDocument = { version: 2, parts: [], submodels: [] }
@@ -532,6 +534,36 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             setStageNotice(`Added ${nodeLabel} under ${parentLabel}`)
         }
 
+        const handleUpdateHierarchyNode = async (request: ModelGraphUpdateNodeRequest) => {
+            if (bridge.isReadOnly || !bridge.model) {
+                return
+            }
+            const doc = toCustomDocument(serializeCustomLDrawGroup(bridge.model))
+            const result = applyModelGraphNodeUpdate(doc, request)
+            if (result.changed) {
+                await bridge.applyDocument(result.document, { markModified: true })
+            }
+            if (result.previousCanonicalId && result.canonicalId && result.previousCanonicalId !== result.canonicalId) {
+                setSelectedFeatureIds(prev => prev.map(
+                    id => (canonicalizeUvrId(id) === result.previousCanonicalId ? result.canonicalId : id)
+                ))
+                setLastEditedFeatureId(prev => (
+                    prev && canonicalizeUvrId(prev) === result.previousCanonicalId ? result.canonicalId : prev
+                ))
+                setHighlightedIds(prev => prev.map(
+                    id => (canonicalizeUvrId(id) === result.previousCanonicalId ? result.canonicalId : id)
+                ))
+            }
+            const updatedLabel = humanizeUvrIdentifier(result.submodelName) || result.submodelName
+            const lowerSub = result.submodelName.toLowerCase()
+            if (lowerSub.startsWith('pt_') || lowerSub.startsWith('ft_')) {
+                setFocusedPartModuleId(result.canonicalId)
+            }
+            if (result.changed) {
+                setStageNotice(`Updated "${updatedLabel}"`)
+            }
+        }
+
         const handleFocusFeatureFromGraph = (featureId: string) => {
             const canonical = canonicalizeUvrId(featureId)
             if (!canonical) {
@@ -918,6 +950,7 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             onToggleDrawerExpanded: handleToggleDrawerExpanded,
             onReparentParts: handleReparentParts,
             onInsertNode: !bridge.isReadOnly ? handleInsertHierarchyNode : undefined,
+            onUpdateNode: !bridge.isReadOnly ? handleUpdateHierarchyNode : undefined,
             focusedPartModuleId,
             onInspectUvrFeature: handleInspectUvrFeature,
             uvrVariantSelectionEnabled: uvrModel.isUvrModel,

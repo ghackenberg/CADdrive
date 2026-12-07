@@ -29,10 +29,25 @@ div.widget.model_graph .model-graph-toolbar-actions {
     gap: var(--space-sm);
 }
 
-div.widget.model_graph .model-graph-row-add-btn > svg.editor-icon {
+div.widget.model_graph .model-graph-row-add-btn > svg.editor-icon,
+div.widget.model_graph .model-graph-row-edit-btn > svg.editor-icon {
     width: 0.85rem;
     height: 0.85rem;
     flex: 0 0 auto;
+}
+
+.app-modal.model-graph-insert-modal .model-graph-edit-type-badge {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: calc(var(--space-sm) - 2px);
+    padding: calc(var(--space-sm) - 2px) var(--space-sm);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    background: var(--surface-subtle);
+    color: var(--ink-secondary);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
 }
 
 .app-modal.model-graph-insert-modal .model-graph-insert-groups {
@@ -381,6 +396,7 @@ div.widget.model_graph .model-graph-save-variant-btn:focus-visible,
 div.widget.model_graph .model-graph-save-variant-input:focus-visible,
 div.widget.model_graph .model-graph-save-variant-actions > button:focus-visible,
 div.widget.model_graph .model-graph-row-add-btn:focus-visible,
+div.widget.model_graph .model-graph-row-edit-btn:focus-visible,
 div.widget.model_graph .model-graph-constraint-edit-btn:focus-visible,
 div.widget.model_graph .model-graph-constraint-remove-btn:focus-visible {
     outline: 2px solid var(--accent-focus);
@@ -523,7 +539,8 @@ div.widget.model_graph .model-graph-count {
     flex: 0 0 auto;
 }
 
-div.widget.model_graph .model-graph-row-add-btn {
+div.widget.model_graph .model-graph-row-add-btn,
+div.widget.model_graph .model-graph-row-edit-btn {
     appearance: none;
     -webkit-appearance: none;
     display: inline-flex;
@@ -544,7 +561,9 @@ div.widget.model_graph .model-graph-row-add-btn {
 }
 
 div.widget.model_graph .model-graph-row:hover .model-graph-row-add-btn,
-div.widget.model_graph .model-graph-row-add-btn:focus-visible {
+div.widget.model_graph .model-graph-row-add-btn:focus-visible,
+div.widget.model_graph .model-graph-row:hover .model-graph-row-edit-btn,
+div.widget.model_graph .model-graph-row-edit-btn:focus-visible {
     opacity: 1;
 }
 
@@ -552,6 +571,13 @@ div.widget.model_graph .model-graph-row-add-btn:hover {
     background: var(--surface-card);
     border-color: var(--border-control);
     color: var(--accent-primary-ink);
+    opacity: 1;
+}
+
+div.widget.model_graph .model-graph-row-edit-btn:hover {
+    background: var(--surface-hover);
+    border-color: var(--border-control-hover);
+    color: var(--ink-strong);
     opacity: 1;
 }
 
@@ -1213,6 +1239,7 @@ div.widget.model_graph .model-graph-constraint-remove-btn:hover {
     div.widget.model_graph .model-graph-toggle-btn,
     div.widget.model_graph .model-graph-variant-selector,
     div.widget.model_graph .model-graph-row-add-btn,
+    div.widget.model_graph .model-graph-row-edit-btn,
     div.widget.model_graph .model-graph-constraint-edit-btn,
     div.widget.model_graph .model-graph-constraint-remove-btn {
         min-width: 2.75rem;

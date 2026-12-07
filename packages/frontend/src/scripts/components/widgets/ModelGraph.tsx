@@ -5,8 +5,13 @@ import { Group, Object3D } from 'three'
 import {
     canonicalizeUvrId,
     classifyUvrConstraintExpression,
+    CustomLDrawDocument,
+    CustomLDrawModel,
     ModelGraphInsertNodeKind,
+    normalizeCustomLDrawModel,
     parseUvrSubmodelName,
+    renameUvrSubmodel,
+    updateUvrFeatureMetadata,
     UvrConstraintViolation,
     UvrFeatureNature,
     UvrFeaturePresence,
@@ -137,6 +142,110 @@ export interface ModelGraphInsertNodeRequest {
     name: string
     parentSubmodelName: string | null
     presence?: Extract<UvrFeaturePresence, 'mandatory' | 'optional'>
+}
+
+export interface ModelGraphUpdateNodeRequest {
+    submodelName: string
+    nodeKind: ModelGraphNodeKind
+    name: string
+    kind?: ModelGraphInsertNodeKind
+    presence?: Extract<UvrFeaturePresence, 'mandatory' | 'optional'>
+}
+
+export interface ApplyModelGraphNodeUpdateResult {
+    document: CustomLDrawDocument
+    previousSubmodelName: string
+    submodelName: string
+    previousCanonicalId: string
+    canonicalId: string
+    changed: boolean
+}
+
+export function applyModelGraphNodeUpdate(
+    input: CustomLDrawModel,
+    request: ModelGraphUpdateNodeRequest
+): ApplyModelGraphNodeUpdateResult {
+    const doc = normalizeCustomLDrawModel(input)
+    const requestCanonicalId = canonicalizeUvrId(request.submodelName)
+    const subIdx = doc.submodels.findIndex(
+        sub => sub.name === request.submodelName
+            || (Boolean(requestCanonicalId) && canonicalizeUvrId(sub.name) === requestCanonicalId)
+    )
+    if (subIdx === -1) {
+        return {
+            document: doc,
+            previousSubmodelName: request.submodelName,
+            submodelName: request.submodelName,
+            previousCanonicalId: requestCanonicalId,
+            canonicalId: requestCanonicalId,
+            changed: false
+        }
+    }
+
+    const previousSubmodelName = doc.submodels[subIdx].name
+    const parsed = parseUvrSubmodelName(previousSubmodelName)
+    const previousCanonicalId = canonicalizeUvrId(previousSubmodelName)
+    const trimmedName = request.name.trim()
+    const currentDisplayLabel = parsed.tier === 'feature' || parsed.tier === 'part'
+        ? parsed.label.trim()
+        : (formatModelGraphNodeName(previousSubmodelName) || (parsed.tier === 'other' ? parsed.label.trim() : previousSubmodelName))
+
+    let nextDoc: CustomLDrawDocument = doc
+    if (parsed.tier === 'feature') {
+        const nameChanged = Boolean(trimmedName) && trimmedName !== currentDisplayLabel
+        const nextNature = parsed.nature
+        let nextPresence = parsed.presence
+        let nextGroupLogic = parsed.groupLogic
+
+        if (parsed.nature === 'concrete') {
+            if (parsed.presence !== 'derived') {
+                if (request.kind === 'feature-mandatory') {
+                    nextPresence = 'mandatory'
+                } else if (request.kind === 'feature-optional') {
+                    nextPresence = 'optional'
+                } else if (request.presence === 'mandatory' || request.presence === 'optional') {
+                    nextPresence = request.presence
+                }
+            }
+            nextGroupLogic = 'none'
+        } else {
+            if (request.kind === 'group-xor') {
+                nextGroupLogic = 'xor'
+            } else if (request.kind === 'group-or') {
+                nextGroupLogic = 'or'
+            } else if (request.kind === 'group-feature') {
+                nextGroupLogic = 'none'
+            }
+            if (parsed.presence !== 'derived' && (request.presence === 'mandatory' || request.presence === 'optional')) {
+                nextPresence = request.presence
+            }
+        }
+
+        const metadataChanged = nextPresence !== parsed.presence || nextGroupLogic !== parsed.groupLogic
+        if (nameChanged || metadataChanged) {
+            nextDoc = updateUvrFeatureMetadata(doc, previousSubmodelName, {
+                ...(nameChanged ? { label: trimmedName } : {}),
+                presence: nextPresence,
+                nature: nextNature,
+                groupLogic: nextGroupLogic
+            })
+        }
+    } else if (parsed.tier === 'part' || parsed.tier === 'other') {
+        if (trimmedName && trimmedName !== currentDisplayLabel) {
+            nextDoc = renameUvrSubmodel(doc, previousSubmodelName, trimmedName)
+        }
+    }
+
+    const updatedSubmodelName = nextDoc.submodels[subIdx]?.name || previousSubmodelName
+    const updatedCanonicalId = canonicalizeUvrId(updatedSubmodelName)
+    return {
+        document: nextDoc,
+        previousSubmodelName,
+        submodelName: updatedSubmodelName,
+        previousCanonicalId,
+        canonicalId: updatedCanonicalId,
+        changed: updatedSubmodelName !== previousSubmodelName
+    }
 }
 
 export interface ModelGraphInsertNodeOption {
@@ -313,6 +422,7 @@ export interface ModelGraphProps {
     readOnly?: boolean
     onReparentParts?: (partIds: string[], targetSubmodelName: string | null) => void
     onInsertNode?: (request: ModelGraphInsertNodeRequest) => Promise<void> | void
+    onUpdateNode?: (request: ModelGraphUpdateNodeRequest) => Promise<void> | void
     focusedPartModuleId?: string | null
     onInspectUvrFeature?: (featureId: string) => void
     uvrVariantSelectionEnabled?: boolean
@@ -361,6 +471,7 @@ interface TreeAnalysis {
     defaultCollapsedKeys: Set<string>
     defaultCollapsedPaths: Set<string>
     nodeMetaByPath: Map<string, { submodelName: string | null; nodeKind: ModelGraphNodeKind; parentPath: string | null }>
+    nodeKindBySubmodelName: Map<string, ModelGraphNodeKind>
     pathsByCanonicalUvrId: Map<string, string[]>
     featureOptions: FormulaFeatureOption[]
     localConstraintsByFeature: Map<string, UvrLocalConstraint[]>
@@ -530,6 +641,7 @@ function analyzeModelTree(root: Group): TreeAnalysis {
     const defaultCollapsedKeys = new Set<string>()
     const defaultCollapsedPaths = new Set<string>()
     const nodeMetaByPath = new Map<string, { submodelName: string | null; nodeKind: ModelGraphNodeKind; parentPath: string | null }>()
+    const nodeKindBySubmodelName = new Map<string, ModelGraphNodeKind>()
     const pathsByCanonicalUvrId = new Map<string, string[]>()
     const featureOptionsById = new Map<string, FormulaFeatureOption>()
     const localConstraintsByFeature = new Map<string, UvrLocalConstraint[]>()
@@ -568,6 +680,9 @@ function analyzeModelTree(root: Group): TreeAnalysis {
 
         if (ownSubmodelName) {
             const subKey = ownSubmodelName.toLowerCase()
+            if (!nodeKindBySubmodelName.has(subKey)) {
+                nodeKindBySubmodelName.set(subKey, nodeKind)
+            }
             const existing = collapseKeysBySubmodelName.get(subKey) || []
             for (const key of [...ancestorCollapseKeys, currentKey]) {
                 if (!existing.includes(key)) {
@@ -647,6 +762,7 @@ function analyzeModelTree(root: Group): TreeAnalysis {
         defaultCollapsedKeys,
         defaultCollapsedPaths,
         nodeMetaByPath,
+        nodeKindBySubmodelName,
         pathsByCanonicalUvrId,
         featureOptions: Array.from(featureOptionsById.values()),
         localConstraintsByFeature,
@@ -791,16 +907,17 @@ export function canNodeHostInsertKind(
         )
     }
     if (parentKind === 'root') {
-        return true
+        return insertKind !== 'feature-choice'
+    }
+    if (parentKind === 'choice-xor' || parentKind === 'choice-or') {
+        return insertKind === 'feature-choice'
     }
     if (
         parentKind === 'choice'
-        || parentKind === 'choice-xor'
-        || parentKind === 'choice-or'
         || parentKind === 'choice-mandatory'
         || parentKind === 'choice-optional'
     ) {
-        return true
+        return insertKind !== 'feature-choice'
     }
     if (parentKind === 'group' || parentKind === 'submodel') {
         return insertKind === 'group-brick' || insertKind === 'component'
@@ -825,13 +942,15 @@ export function getCompatibleInsertParents(
         }
         const nodeKind = resolveModelGraphNodeKind(object, isRoot)
         if (isRoot) {
-            options.push({
-                submodelName: null,
-                label: 'Build Root (Top-level)',
-                nodeKind,
-                depth: 0,
-                path
-            })
+            if (canNodeHostInsertKind('root', insertKind)) {
+                options.push({
+                    submodelName: null,
+                    label: 'Build Root (Top-level)',
+                    nodeKind,
+                    depth: 0,
+                    path
+                })
+            }
         } else if (isGroupNode(object, false) && canNodeHostInsertKind(nodeKind, insertKind)) {
             const rawName = getRawNodeName(object)
             const dedupeKey = rawName.toLowerCase()
@@ -990,6 +1109,92 @@ function findGlobalConstraintViolation(
     return undefined
 }
 
+interface EditableNodeConfig {
+    submodelName: string
+    nodeKind: ModelGraphNodeKind
+    name: string
+    dialogKind: ModelGraphInsertNodeKind
+    presence?: Extract<UvrFeaturePresence, 'mandatory' | 'optional'>
+    isDerivedFeature?: boolean
+    canSwitchGroupLogic?: boolean
+}
+
+function resolveEditableNodeConfig(
+    rawName: string,
+    tierInfo: NodeUvrTierInfo,
+    nodeKind: ModelGraphNodeKind,
+    parentGroupLogic?: UvrGroupLogic
+): EditableNodeConfig | null {
+    if (!rawName || tierInfo.tier === 'configuration' || tierInfo.tier === 'constraint') {
+        return null
+    }
+    const cleanName = tierInfo.displayLabel || formatModelGraphNodeName(rawName) || rawName
+    if (nodeKind === 'group') {
+        return {
+            submodelName: rawName,
+            nodeKind,
+            name: cleanName,
+            dialogKind: 'group-brick'
+        }
+    }
+    if (nodeKind === 'submodel' && tierInfo.tier !== 'feature') {
+        return {
+            submodelName: rawName,
+            nodeKind,
+            name: cleanName,
+            dialogKind: 'component'
+        }
+    }
+    if (tierInfo.tier === 'feature') {
+        const isChoiceParent = parentGroupLogic === 'xor' || parentGroupLogic === 'or'
+        if (tierInfo.nature === 'concrete') {
+            if (tierInfo.presence === 'derived' || isChoiceParent) {
+                return {
+                    submodelName: rawName,
+                    nodeKind,
+                    name: cleanName,
+                    dialogKind: 'feature-choice',
+                    isDerivedFeature: true
+                }
+            }
+            const presence: Extract<UvrFeaturePresence, 'mandatory' | 'optional'> = tierInfo.presence === 'optional'
+                ? 'optional'
+                : 'mandatory'
+            return {
+                submodelName: rawName,
+                nodeKind,
+                name: cleanName,
+                dialogKind: presence === 'optional' ? 'feature-optional' : 'feature-mandatory',
+                presence
+            }
+        }
+        const isDerived = tierInfo.presence === 'derived'
+        const presence: Extract<UvrFeaturePresence, 'mandatory' | 'optional'> | undefined = isDerived
+            ? undefined
+            : (tierInfo.presence === 'optional' ? 'optional' : 'mandatory')
+        if (tierInfo.groupLogic === 'xor' || tierInfo.groupLogic === 'or') {
+            return {
+                submodelName: rawName,
+                nodeKind,
+                name: cleanName,
+                dialogKind: tierInfo.groupLogic === 'xor' ? 'group-xor' : 'group-or',
+                presence,
+                isDerivedFeature: isDerived,
+                canSwitchGroupLogic: true
+            }
+        }
+        return {
+            submodelName: rawName,
+            nodeKind,
+            name: cleanName,
+            dialogKind: 'group-feature',
+            presence,
+            isDerivedFeature: isDerived
+        }
+    }
+    return null
+}
+
 interface SharedNodeProps {
     highlighted?: string[]
     marked?: string[]
@@ -1009,6 +1214,8 @@ interface SharedNodeProps {
     canInsertHierarchyNode: boolean
     canInsertConstraint: boolean
     onOpenInsertForNode: (parentSubmodelName: string | null, parentKind: ModelGraphNodeKind) => void
+    onUpdateNode?: (request: ModelGraphUpdateNodeRequest) => Promise<void> | void
+    onOpenEditNode?: (node: EditableNodeConfig) => void
     onMoveBricks: (partIds: string[], targetSubmodelName: string | null) => void
     activeDragRef: React.MutableRefObject<ModelGraphBrickDragState | null>
     activeDragState: ModelGraphBrickDragState | null
@@ -1278,6 +1485,13 @@ const NodeItem: React.FC<{
             : shared.canInsertHierarchyNode
         return allowed && canNodeHostInsertKind(dropTargetInfo.nodeKind, option.kind)
     })
+
+    const editableNodeConfig = React.useMemo(
+        () => (isRoot || !isGroup
+            ? null
+            : resolveEditableNodeConfig(rawName, tierInfo, dropTargetInfo.nodeKind, parentGroupLogic)),
+        [dropTargetInfo.nodeKind, isGroup, isRoot, parentGroupLogic, rawName, tierInfo]
+    )
 
     const isXorChoice = parentGroupLogic === 'xor'
     const isOrChoice = parentGroupLogic === 'or'
@@ -1552,6 +1766,24 @@ const NodeItem: React.FC<{
                                 shared.onFocusFeature?.(simpleConstraint.targetId)
                             }
                         }}
+                        onDoubleClick={event => {
+                            if (shared.readOnly) {
+                                return
+                            }
+                            if (tierInfo.tier === 'constraint' && shared.onUpdateConstraint) {
+                                event.stopPropagation()
+                                shared.onOpenEditConstraint?.({
+                                    constraintId: tierInfo.canonicalId || rawName,
+                                    name: formatModelGraphNodeName(rawName) || tierInfo.canonicalId || rawName,
+                                    expression: tierInfo.expression || ''
+                                })
+                                return
+                            }
+                            if (editableNodeConfig && shared.onUpdateNode) {
+                                event.stopPropagation()
+                                shared.onOpenEditNode?.(editableNodeConfig)
+                            }
+                        }}
                         draggable={canDragNode || undefined}
                         onDragStart={canDragNode ? handleDragStart : undefined}
                         onDragEnd={canDragNode ? handleDragEnd : undefined}
@@ -1651,6 +1883,21 @@ const NodeItem: React.FC<{
                             <PlusIcon/>
                         </button>
                     )}
+
+                    {editableNodeConfig && !shared.readOnly && shared.onUpdateNode && (
+                        <button
+                            type='button'
+                            className='model-graph-row-edit-btn'
+                            aria-label={`Edit node ${displayName}`}
+                            title={`Edit ${displayName}`}
+                            onClick={event => {
+                                event.stopPropagation()
+                                shared.onOpenEditNode?.(editableNodeConfig)
+                            }}
+                        >
+                            <EditIcon/>
+                        </button>
+                    )}
                 </div>
             </div>
 
@@ -1703,6 +1950,9 @@ export interface ModelGraphInsertDialogProps {
     dialogMode?: 'create' | 'edit'
     editingConstraintId?: string | null
     existingConstraintIds?: readonly string[]
+    parentNodeKind?: ModelGraphNodeKind
+    editingNodeIsDerived?: boolean
+    editingNodeCanSwitchGroupLogic?: boolean
     insertKind: ModelGraphDialogKind
     insertName: string
     insertParent: string | null
@@ -1736,6 +1986,9 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
     dialogMode = 'create',
     editingConstraintId = null,
     existingConstraintIds = [],
+    parentNodeKind,
+    editingNodeIsDerived = false,
+    editingNodeCanSwitchGroupLogic = false,
     insertKind,
     insertName,
     insertParent,
@@ -1767,15 +2020,54 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
     const resolvedNameInputRef = nameInputRef ?? internalNameInputRef
     const sourceSelectRef = React.useRef<HTMLSelectElement>(null)
     const tokenRowRef = React.useRef<HTMLDivElement>(null)
+
+    const resolvedParentKind = React.useMemo<ModelGraphNodeKind | null>(() => {
+        if (parentNodeKind) {
+            return parentNodeKind
+        }
+        if (insertParent === null) {
+            return compatibleParents.some(option => option.submodelName === null) ? 'root' : null
+        }
+        const match = compatibleParents.find(
+            option => option.submodelName !== null && option.submodelName.toLowerCase() === insertParent.toLowerCase()
+        )
+        return match?.nodeKind ?? null
+    }, [compatibleParents, insertParent, parentNodeKind])
+
+    const allowedOptions = React.useMemo(() => {
+        return MODEL_GRAPH_INSERT_NODE_OPTIONS.filter(option => {
+            const permittedByHandler = isConstraintDialogKind(option.kind)
+                ? allowConstraints
+                : allowNodeInsert
+            if (!permittedByHandler) {
+                return false
+            }
+            if (!resolvedParentKind) {
+                return true
+            }
+            return canNodeHostInsertKind(resolvedParentKind, option.kind)
+        })
+    }, [allowConstraints, allowNodeInsert, resolvedParentKind])
+
     const activeInsertOption = React.useMemo(
-        () => MODEL_GRAPH_INSERT_NODE_OPTIONS.find(option => option.kind === insertKind) || MODEL_GRAPH_INSERT_NODE_OPTIONS[0],
-        [insertKind]
+        () => allowedOptions.find(option => option.kind === insertKind)
+            || MODEL_GRAPH_INSERT_NODE_OPTIONS.find(option => option.kind === insertKind)
+            || allowedOptions[0]
+            || MODEL_GRAPH_INSERT_NODE_OPTIONS[0],
+        [allowedOptions, insertKind]
     )
 
     const isRuleSelectMode = insertKind === 'constraint-requires' || insertKind === 'constraint-excludes'
     const isFormulaMode = insertKind === 'constraint-formula'
     const isConstraintMode = isRuleSelectMode || isFormulaMode
     const isEditMode = dialogMode === 'edit'
+    const isEditRuleMode = isEditMode && isConstraintMode
+    const isEditNodeMode = isEditMode && !isConstraintMode
+    const isConcreteFeatureEdit = isEditNodeMode && (insertKind === 'feature-mandatory' || insertKind === 'feature-optional')
+    const showEditPresence = isEditNodeMode
+        && !editingNodeIsDerived
+        && (Boolean(activeInsertOption.supportsPresence) || isConcreteFeatureEdit)
+    const ActiveTypeIcon = activeInsertOption.Icon
 
     const resolvedSourceId = React.useMemo(() => {
         if (insertSourceFeatureId && featureOptions.some(opt => opt.id === insertSourceFeatureId)) {
@@ -1854,13 +2146,10 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
     }, [duplicateRuleError, featureLabelById, hasDuplicateFormulaName, insertFormula, insertName, isFormulaMode, knownFeatureIds])
 
     const visibleSections = React.useMemo(() => {
-        return MODEL_GRAPH_INSERT_SECTIONS.filter(section => {
-            if (section.id === 'rules') {
-                return allowConstraints
-            }
-            return allowNodeInsert
-        })
-    }, [allowConstraints, allowNodeInsert])
+        return MODEL_GRAPH_INSERT_SECTIONS.filter(
+            section => allowedOptions.some(option => option.section === section.id)
+        )
+    }, [allowedOptions])
 
     const resolvedRuleError = isRuleSelectMode
         ? (duplicateRuleError || (resolvedSourceId && resolvedTargetId && resolvedSourceId === resolvedTargetId
@@ -1893,18 +2182,20 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
             busy={isInserting}
             portal={portal}
             className='model-graph-insert-modal'
-            title={isEditMode ? 'Edit Compatibility Rule' : (isConstraintMode ? 'Add Compatibility Rule' : 'Add Node')}
+            title={isEditRuleMode ? 'Edit Compatibility Rule' : (isEditNodeMode ? 'Edit Node' : (isConstraintMode ? 'Add Compatibility Rule' : 'Add Node'))}
             titleIcon={
                 <span className='app-confirm-header-icon app-confirm-header-icon--primary' aria-hidden='true'>
                     {isEditMode ? <EditIcon size={16}/> : <PlusIcon size={16}/>}
                 </span>
             }
-            subtitle={isEditMode
+            subtitle={isEditRuleMode
                 ? 'Edit a compatibility constraint between features in the parts tree.'
-                : (isConstraintMode
-                    ? 'Add a compatibility constraint between features in the parts tree.'
-                    : 'Insert a feature, component, group, or rule into the parts tree.')}
-            closeLabel={isEditMode ? 'Cancel edit rule' : 'Cancel add node'}
+                : (isEditNodeMode
+                    ? 'Update the node name or properties.'
+                    : (isConstraintMode
+                        ? 'Add a compatibility constraint between features in the parts tree.'
+                        : 'Insert a feature, component, group, or rule into the parts tree.'))}
+            closeLabel={isEditRuleMode ? 'Cancel edit rule' : (isEditNodeMode ? 'Cancel edit node' : 'Cancel add node')}
             initialFocusRef={isRuleSelectMode ? sourceSelectRef : (isFormulaMode && isEditMode ? tokenRowRef : resolvedNameInputRef)}
             footer={
                 <>
@@ -1924,7 +2215,7 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
                         aria-describedby={submitDisabled && displayedError ? 'model-graph-insert-error' : undefined}
                     >
                         {isEditMode ? <CheckIcon/> : <PlusIcon/>}
-                        <span>{isInserting ? (isEditMode ? 'Saving…' : 'Inserting…') : (isEditMode ? 'Save Rule' : (isConstraintMode ? 'Add Rule' : 'Insert Node'))}</span>
+                        <span>{isInserting ? (isEditMode ? 'Saving…' : 'Inserting…') : (isEditRuleMode ? 'Save Rule' : (isEditNodeMode ? 'Save Changes' : (isConstraintMode ? 'Add Rule' : 'Insert Node')))}</span>
                     </button>
                 </>
             }
@@ -1938,7 +2229,7 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
                                 <div key={section.id} className='model-graph-insert-group'>
                                     <span className='model-graph-insert-group-label'>{section.label}</span>
                                     <div className='model-graph-insert-chips'>
-                                        {MODEL_GRAPH_INSERT_NODE_OPTIONS.filter(option => option.section === section.id).map(option => {
+                                        {allowedOptions.filter(option => option.section === section.id).map(option => {
                                             const OptionIcon = option.Icon
                                             const isSelected = insertKind === option.kind
                                             return (
@@ -2057,6 +2348,18 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
                     </>
                 ) : (
                     <>
+                        {isEditNodeMode && (
+                            <div className='app-modal-field'>
+                                <span className='app-modal-label'>Node type</span>
+                                <div className='model-graph-edit-type-badge'>
+                                    <span className={`model-graph-type-icon type-${activeInsertOption.nodeKind}`} aria-hidden='true'>
+                                        <ActiveTypeIcon/>
+                                    </span>
+                                    <span>{activeInsertOption.label}</span>
+                                </div>
+                            </div>
+                        )}
+
                         <div className='app-modal-field'>
                             <label htmlFor='model-graph-insert-name'>Name</label>
                             <input
@@ -2072,52 +2375,96 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
                             />
                         </div>
 
-                        <div className={activeInsertOption.supportsPresence ? 'app-modal-grid-2' : undefined}>
-                            <div className='app-modal-field'>
-                                <label htmlFor='model-graph-insert-parent'>Parent</label>
-                                <select
-                                    id='model-graph-insert-parent'
-                                    className='app-modal-select'
-                                    aria-label='Parent node'
-                                    value={insertParent ?? '__ROOT__'}
-                                    onChange={event => {
-                                        const val = event.currentTarget.value
-                                        onChangeParent(val === '__ROOT__' ? null : val)
-                                    }}
-                                    disabled={isInserting}
-                                >
-                                    {compatibleParents.map(parentOption => (
-                                        <option
-                                            key={parentOption.submodelName ?? '__ROOT__'}
-                                            value={parentOption.submodelName ?? '__ROOT__'}
-                                        >
-                                            {parentOption.depth > 0
-                                                ? `${'\u00A0\u00A0'.repeat(Math.min(parentOption.depth, 4))}${parentOption.label}`
-                                                : parentOption.label}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
+                        {isEditNodeMode ? (
+                            (editingNodeCanSwitchGroupLogic || showEditPresence) && (
+                                <div className={editingNodeCanSwitchGroupLogic && showEditPresence ? 'app-modal-grid-2' : undefined}>
+                                    {editingNodeCanSwitchGroupLogic && (
+                                        <div className='app-modal-field'>
+                                            <label htmlFor='model-graph-edit-group-logic'>Selection mode</label>
+                                            <select
+                                                id='model-graph-edit-group-logic'
+                                                className='app-modal-select'
+                                                aria-label='Selection mode'
+                                                value={insertKind === 'group-or' ? 'group-or' : 'group-xor'}
+                                                onChange={event => {
+                                                    onSelectKind(event.currentTarget.value === 'group-or' ? 'group-or' : 'group-xor')
+                                                }}
+                                                disabled={isInserting}
+                                            >
+                                                <option value='group-xor'>Pick 1 (exclusive)</option>
+                                                <option value='group-or'>Pick 1+ (multi-select)</option>
+                                            </select>
+                                        </div>
+                                    )}
 
-                            {activeInsertOption.supportsPresence && (
+                                    {showEditPresence && (
+                                        <div className='app-modal-field'>
+                                            <label htmlFor='model-graph-insert-presence'>Presence</label>
+                                            <select
+                                                id='model-graph-insert-presence'
+                                                className='app-modal-select'
+                                                aria-label={isConcreteFeatureEdit ? 'Feature presence' : 'Group presence'}
+                                                value={insertPresence}
+                                                onChange={event => {
+                                                    onChangePresence(event.currentTarget.value === 'optional' ? 'optional' : 'mandatory')
+                                                }}
+                                                disabled={isInserting}
+                                            >
+                                                <option value='mandatory'>Always included</option>
+                                                <option value='optional'>Optional</option>
+                                            </select>
+                                        </div>
+                                    )}
+                                </div>
+                            )
+                        ) : (
+                            <div className={activeInsertOption.supportsPresence ? 'app-modal-grid-2' : undefined}>
                                 <div className='app-modal-field'>
-                                    <label htmlFor='model-graph-insert-presence'>Presence</label>
+                                    <label htmlFor='model-graph-insert-parent'>Parent</label>
                                     <select
-                                        id='model-graph-insert-presence'
+                                        id='model-graph-insert-parent'
                                         className='app-modal-select'
-                                        aria-label='Group presence'
-                                        value={insertPresence}
+                                        aria-label='Parent node'
+                                        value={insertParent ?? '__ROOT__'}
                                         onChange={event => {
-                                            onChangePresence(event.currentTarget.value === 'optional' ? 'optional' : 'mandatory')
+                                            const val = event.currentTarget.value
+                                            onChangeParent(val === '__ROOT__' ? null : val)
                                         }}
                                         disabled={isInserting}
                                     >
-                                        <option value='mandatory'>Always included</option>
-                                        <option value='optional'>Optional</option>
+                                        {compatibleParents.map(parentOption => (
+                                            <option
+                                                key={parentOption.submodelName ?? '__ROOT__'}
+                                                value={parentOption.submodelName ?? '__ROOT__'}
+                                            >
+                                                {parentOption.depth > 0
+                                                    ? `${'\u00A0\u00A0'.repeat(Math.min(parentOption.depth, 4))}${parentOption.label}`
+                                                    : parentOption.label}
+                                            </option>
+                                        ))}
                                     </select>
                                 </div>
-                            )}
-                        </div>
+
+                                {activeInsertOption.supportsPresence && (
+                                    <div className='app-modal-field'>
+                                        <label htmlFor='model-graph-insert-presence'>Presence</label>
+                                        <select
+                                            id='model-graph-insert-presence'
+                                            className='app-modal-select'
+                                            aria-label='Group presence'
+                                            value={insertPresence}
+                                            onChange={event => {
+                                                onChangePresence(event.currentTarget.value === 'optional' ? 'optional' : 'mandatory')
+                                            }}
+                                            disabled={isInserting}
+                                        >
+                                            <option value='mandatory'>Always included</option>
+                                            <option value='optional'>Optional</option>
+                                        </select>
+                                    </div>
+                                )}
+                            </div>
+                        )}
                     </>
                 )}
 
@@ -2154,6 +2501,10 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
     const [isInsertOpen, setIsInsertOpen] = React.useState(false)
     const [dialogMode, setDialogMode] = React.useState<'create' | 'edit'>('create')
     const [editingConstraintId, setEditingConstraintId] = React.useState<string | null>(null)
+    const [editingNodeSubmodelName, setEditingNodeSubmodelName] = React.useState<string | null>(null)
+    const [editingNodeKind, setEditingNodeKind] = React.useState<ModelGraphNodeKind | null>(null)
+    const [editingNodeIsDerived, setEditingNodeIsDerived] = React.useState(false)
+    const [editingNodeCanSwitchGroupLogic, setEditingNodeCanSwitchGroupLogic] = React.useState(false)
     const [insertKind, setInsertKind] = React.useState<ModelGraphDialogKind>('feature-mandatory')
     const [insertPresence, setInsertPresence] = React.useState<'mandatory' | 'optional'>('mandatory')
     const [insertName, setInsertName] = React.useState('')
@@ -2243,9 +2594,10 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
 
     const canReparent = Boolean(!props.readOnly && props.onReparentParts)
     const canInsertHierarchyNode = Boolean(!props.readOnly && props.onInsertNode)
+    const canUpdateNode = Boolean(!props.readOnly && props.onUpdateNode)
     const canInsertConstraint = Boolean(!props.readOnly && props.onInsertConstraint)
     const canUpdateConstraint = Boolean(!props.readOnly && props.onUpdateConstraint)
-    const canOpenInsertModal = canInsertHierarchyNode || canInsertConstraint || canUpdateConstraint
+    const canOpenInsertModal = canInsertHierarchyNode || canUpdateNode || canInsertConstraint || canUpdateConstraint
 
     const existingConstraintIds = React.useMemo(
         () => analysis.globalConstraints.map(cst => cst.id),
@@ -2273,14 +2625,24 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
     )
 
     const effectiveInsertParent = React.useMemo(() => {
-        if (insertParent === null) {
-            return null
+        const supportsRoot = compatibleInsertParents.some(option => option.submodelName === null)
+        if (insertParent !== null) {
+            const match = compatibleInsertParents.find(
+                option => option.submodelName !== null && option.submodelName.toLowerCase() === insertParent.toLowerCase()
+            )
+            if (match) {
+                return match.submodelName
+            }
         }
-        const match = compatibleInsertParents.find(
-            option => option.submodelName !== null && option.submodelName.toLowerCase() === insertParent.toLowerCase()
-        )
-        return match ? match.submodelName : null
+        return supportsRoot ? null : (compatibleInsertParents[0]?.submodelName ?? null)
     }, [compatibleInsertParents, insertParent])
+
+    const effectiveInsertParentKind = React.useMemo<ModelGraphNodeKind>(() => {
+        if (!effectiveInsertParent) {
+            return 'root'
+        }
+        return analysis.nodeKindBySubmodelName.get(effectiveInsertParent.toLowerCase()) ?? 'root'
+    }, [analysis.nodeKindBySubmodelName, effectiveInsertParent])
 
     const activeInsertOption = React.useMemo(
         () => MODEL_GRAPH_INSERT_NODE_OPTIONS.find(option => option.kind === insertKind) || MODEL_GRAPH_INSERT_NODE_OPTIONS[0],
@@ -2403,6 +2765,11 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         }
         setDialogMode('create')
         setEditingConstraintId(null)
+        setEditingNodeSubmodelName(null)
+        setEditingNodeKind(null)
+        setEditingNodeIsDerived(false)
+        setEditingNodeCanSwitchGroupLogic(false)
+        setInsertPresence('mandatory')
         setInsertName('')
         setInsertParent(parentSubmodelName)
         syncConstraintDefaults(parentSubmodelName)
@@ -2417,6 +2784,10 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         }
         setDialogMode('edit')
         setEditingConstraintId(constraint.constraintId)
+        setEditingNodeSubmodelName(null)
+        setEditingNodeKind(null)
+        setEditingNodeIsDerived(false)
+        setEditingNodeCanSwitchGroupLogic(false)
         setInsertKind('constraint-formula')
         setInsertName(constraint.name)
         setInsertFormula(constraint.expression)
@@ -2425,13 +2796,37 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         setIsInsertOpen(true)
     }, [canUpdateConstraint])
 
+    const handleOpenEditNode = React.useCallback((node: EditableNodeConfig) => {
+        if (!canUpdateNode) {
+            return
+        }
+        setDialogMode('edit')
+        setEditingConstraintId(null)
+        setEditingNodeSubmodelName(node.submodelName)
+        setEditingNodeKind(node.nodeKind)
+        setEditingNodeIsDerived(Boolean(node.isDerivedFeature))
+        setEditingNodeCanSwitchGroupLogic(Boolean(node.canSwitchGroupLogic))
+        setInsertKind(node.dialogKind)
+        setInsertPresence(node.presence ?? 'mandatory')
+        setInsertName(node.name)
+        setInsertFormula('')
+        setInsertParent(null)
+        setInsertError(null)
+        setIsInsertOpen(true)
+    }, [canUpdateNode])
+
     const handleSelectInsertKind = React.useCallback((nextKind: ModelGraphDialogKind) => {
         setInsertKind(nextKind)
         setInsertError(null)
+        if (dialogMode === 'edit') {
+            return
+        }
         const nextParents = getCompatibleInsertParents(props.model, nextKind)
-        const keepsCurrentParent = insertParent === null || nextParents.some(
-            option => option.submodelName !== null && option.submodelName.toLowerCase() === insertParent.toLowerCase()
-        )
+        const keepsCurrentParent = insertParent === null
+            ? nextParents.some(option => option.submodelName === null)
+            : nextParents.some(
+                option => option.submodelName !== null && option.submodelName.toLowerCase() === insertParent.toLowerCase()
+            )
         const resolvedParent = keepsCurrentParent ? insertParent : resolveDefaultParentForKind(nextKind)
         if (!keepsCurrentParent) {
             setInsertParent(resolvedParent)
@@ -2442,6 +2837,7 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
             }
         }
     }, [
+        dialogMode,
         featureOptions,
         insertParent,
         insertSourceFeatureId,
@@ -2457,6 +2853,11 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         setIsInsertOpen(false)
         setDialogMode('create')
         setEditingConstraintId(null)
+        setEditingNodeSubmodelName(null)
+        setEditingNodeKind(null)
+        setEditingNodeIsDerived(false)
+        setEditingNodeCanSwitchGroupLogic(false)
+        setInsertPresence('mandatory')
         setInsertName('')
         setInsertFormula('')
         setInsertError(null)
@@ -2597,7 +2998,59 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
             return
         }
 
-        if (!props.onInsertNode || !canInsertHierarchyNode) {
+        if (dialogMode === 'edit' && editingNodeSubmodelName && editingNodeKind) {
+            if (!props.onUpdateNode || !canUpdateNode) {
+                return
+            }
+            const trimmedName = insertName.trim()
+            if (!trimmedName) {
+                setInsertError('Enter a node name.')
+                insertNameInputRef.current?.focus()
+                return
+            }
+            const isHierarchyKind = !isConstraintDialogKind(insertKind)
+            const requestedKind = isHierarchyKind ? insertKind : undefined
+            const includePresence = !editingNodeIsDerived && (
+                requestedKind === 'feature-mandatory'
+                || requestedKind === 'feature-optional'
+                || requestedKind === 'group-xor'
+                || requestedKind === 'group-or'
+                || requestedKind === 'group-feature'
+            )
+            const resolvedPresence: Extract<UvrFeaturePresence, 'mandatory' | 'optional'> | undefined = includePresence
+                ? (requestedKind === 'feature-optional'
+                    ? 'optional'
+                    : (requestedKind === 'feature-mandatory' ? 'mandatory' : insertPresence))
+                : undefined
+
+            setIsInserting(true)
+            setInsertError(null)
+            try {
+                await props.onUpdateNode({
+                    submodelName: editingNodeSubmodelName,
+                    nodeKind: editingNodeKind,
+                    name: trimmedName,
+                    ...(requestedKind ? { kind: requestedKind } : {}),
+                    ...(resolvedPresence ? { presence: resolvedPresence } : {})
+                })
+                setDialogMode('create')
+                setEditingConstraintId(null)
+                setEditingNodeSubmodelName(null)
+                setEditingNodeKind(null)
+                setEditingNodeIsDerived(false)
+                setEditingNodeCanSwitchGroupLogic(false)
+                setInsertPresence('mandatory')
+                setInsertName('')
+                setIsInsertOpen(false)
+            } catch (err) {
+                setInsertError(err instanceof Error ? err.message : 'Could not update node.')
+            } finally {
+                setIsInserting(false)
+            }
+            return
+        }
+
+        if (!props.onInsertNode || !canInsertHierarchyNode || isConstraintDialogKind(insertKind)) {
             return
         }
         const trimmedName = insertName.trim()
@@ -2639,9 +3092,13 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         canInsertHierarchyNode,
         canOpenInsertModal,
         canUpdateConstraint,
+        canUpdateNode,
         constraintRuleStatus.duplicateError,
         dialogMode,
         editingConstraintId,
+        editingNodeIsDerived,
+        editingNodeKind,
+        editingNodeSubmodelName,
         effectiveConstraintSourceId,
         effectiveConstraintTargetId,
         effectiveInsertParent,
@@ -2727,6 +3184,8 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         canInsertHierarchyNode,
         canInsertConstraint,
         onOpenInsertForNode: handleOpenInsertForNode,
+        onUpdateNode: props.onUpdateNode,
+        onOpenEditNode: handleOpenEditNode,
         onMoveBricks: handleMoveBricks,
         activeDragRef,
         activeDragState,
@@ -2834,6 +3293,9 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
                 dialogMode={dialogMode}
                 editingConstraintId={editingConstraintId}
                 existingConstraintIds={existingConstraintIds}
+                parentNodeKind={dialogMode === 'create' ? effectiveInsertParentKind : undefined}
+                editingNodeIsDerived={editingNodeIsDerived}
+                editingNodeCanSwitchGroupLogic={editingNodeCanSwitchGroupLogic}
                 insertKind={insertKind}
                 insertName={insertName}
                 insertParent={effectiveInsertParent}
@@ -2859,6 +3321,20 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
                 }}
                 onChangeParent={newParent => {
                     setInsertParent(newParent)
+                    const nextParentKind: ModelGraphNodeKind = newParent
+                        ? (analysis.nodeKindBySubmodelName.get(newParent.toLowerCase()) ?? 'root')
+                        : 'root'
+                    if (!canNodeHostInsertKind(nextParentKind, insertKind)) {
+                        const fallbackOption = MODEL_GRAPH_INSERT_NODE_OPTIONS.find(option => {
+                            const permitted = isConstraintDialogKind(option.kind)
+                                ? canInsertConstraint
+                                : canInsertHierarchyNode
+                            return permitted && canNodeHostInsertKind(nextParentKind, option.kind)
+                        })
+                        if (fallbackOption) {
+                            setInsertKind(fallbackOption.kind)
+                        }
+                    }
                     if (newParent) {
                         const canon = canonicalizeUvrId(newParent)
                         if (canon && featureOptions.some(opt => opt.id === canon)) {
@@ -2872,7 +3348,15 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
                         setInsertError(null)
                     }
                 }}
-                onChangePresence={setInsertPresence}
+                onChangePresence={nextPresence => {
+                    setInsertPresence(nextPresence)
+                    if (dialogMode === 'edit' && (insertKind === 'feature-mandatory' || insertKind === 'feature-optional')) {
+                        setInsertKind(nextPresence === 'optional' ? 'feature-optional' : 'feature-mandatory')
+                    }
+                    if (insertError) {
+                        setInsertError(null)
+                    }
+                }}
                 onChangeSourceFeature={sourceId => {
                     setInsertSourceFeatureId(sourceId)
                     if (insertTargetFeatureId === sourceId) {

@@ -24,6 +24,7 @@ import {
     UvrFeatureTreeGraph
 } from '../src/scripts/components/uvr/UvrFeatureTreeGraph'
 import {
+    applyModelGraphNodeUpdate,
     canAcceptModelGraphBrickDrop,
     canNodeHostAnyInsert,
     canNodeHostInsertKind,
@@ -35,6 +36,7 @@ import {
     type ModelGraphConstraintRowModel,
     ModelGraphInsertDialog,
     type ModelGraphUpdateConstraintRequest,
+    type ModelGraphUpdateNodeRequest,
     resolveModelGraphBrickDropTarget,
     resolveModelGraphNodeKind
 } from '../src/scripts/components/widgets/ModelGraph'
@@ -856,19 +858,39 @@ test('ModelGraph insert node UI supports features, components, and groups withou
         assert.equal(option.label.toLowerCase().includes('brick '), option.kind === 'group-brick')
     }
 
-    // 2. Container host rules enforce valid UVR / Three.js hierarchy
+    // 2. Container host rules enforce valid UVR / Three.js hierarchy & context-sensitive options
     assert.equal(canNodeHostInsertKind('root', 'feature-mandatory'), true)
+    assert.equal(canNodeHostInsertKind('root', 'feature-choice'), false)
     assert.equal(canNodeHostInsertKind('choice-xor', 'feature-choice'), true)
+    assert.equal(canNodeHostInsertKind('choice-xor', 'constraint-requires'), true)
+    assert.equal(canNodeHostInsertKind('choice-xor', 'constraint-excludes'), true)
+    assert.equal(canNodeHostInsertKind('choice-xor', 'feature-mandatory'), false)
+    assert.equal(canNodeHostInsertKind('choice-xor', 'feature-optional'), false)
+    assert.equal(canNodeHostInsertKind('choice-xor', 'group-brick'), false)
+    assert.equal(canNodeHostInsertKind('choice-xor', 'component'), false)
+    assert.equal(canNodeHostInsertKind('choice-xor', 'group-xor'), false)
+    assert.equal(canNodeHostInsertKind('choice-xor', 'constraint-formula'), false)
+    assert.equal(canNodeHostInsertKind('choice-or', 'feature-choice'), true)
+    assert.equal(canNodeHostInsertKind('choice-or', 'constraint-excludes'), true)
+    assert.equal(canNodeHostInsertKind('choice-or', 'feature-mandatory'), false)
+    assert.equal(canNodeHostInsertKind('choice-or', 'group-brick'), false)
+    assert.equal(canNodeHostInsertKind('choice-or', 'component'), false)
+    assert.equal(canNodeHostInsertKind('choice-or', 'constraint-formula'), false)
+    assert.equal(canNodeHostInsertKind('choice', 'feature-choice'), false)
+    assert.equal(canNodeHostInsertKind('choice-mandatory', 'feature-choice'), false)
     assert.equal(canNodeHostInsertKind('choice-mandatory', 'group-brick'), true)
+    assert.equal(canNodeHostInsertKind('choice-optional', 'feature-choice'), false)
     assert.equal(canNodeHostInsertKind('group', 'group-brick'), true)
     assert.equal(canNodeHostInsertKind('group', 'component'), true)
     assert.equal(canNodeHostInsertKind('group', 'feature-mandatory'), false)
+    assert.equal(canNodeHostInsertKind('group', 'feature-choice'), false)
     assert.equal(canNodeHostInsertKind('submodel', 'component'), true)
+    assert.equal(canNodeHostInsertKind('submodel', 'group-brick'), true)
+    assert.equal(canNodeHostInsertKind('submodel', 'feature-choice'), false)
     assert.equal(canNodeHostInsertKind('submodel', 'group-xor'), false)
     assert.equal(canNodeHostInsertKind('root', 'constraint-requires'), true)
     assert.equal(canNodeHostInsertKind('choice', 'constraint-requires'), true)
     assert.equal(canNodeHostInsertKind('choice-xor', 'constraint-requires'), true)
-    assert.equal(canNodeHostInsertKind('choice-or', 'constraint-excludes'), true)
     assert.equal(canNodeHostInsertKind('choice-mandatory', 'constraint-requires'), true)
     assert.equal(canNodeHostInsertKind('choice-optional', 'constraint-excludes'), true)
     assert.equal(canNodeHostInsertKind('group', 'constraint-requires'), false)
@@ -937,6 +959,18 @@ test('ModelGraph insert node UI supports features, components, and groups withou
     const formulaParents = getCompatibleInsertParents(root, 'constraint-formula').map(p => p.submodelName)
     assert.deepEqual(formulaParents, [null])
 
+    assert.deepEqual(getCompatibleInsertParents(root, 'feature-choice').map(p => p.submodelName), [])
+    const xorGroupNode = new Group()
+    xorGroupNode.name = 'ft_ma_xor_size.ldr'
+    xorGroupNode.userData['submodel'] = 'ft_ma_xor_size.ldr'
+    xorGroupNode.userData['isSubmodel'] = true
+    root.add(xorGroupNode)
+    assert.deepEqual(
+        getCompatibleInsertParents(root, 'feature-choice').map(p => p.submodelName),
+        ['ft_ma_xor_size.ldr']
+    )
+    root.remove(xorGroupNode)
+
     // 4. Empty model with onInsertNode renders empty hint and root row "+" button (no top-bar Add Node trigger or inline composer)
     const emptyRoot = new Group()
     emptyRoot.name = 'empty.ldr'
@@ -994,7 +1028,7 @@ test('ModelGraph insert node UI supports features, components, and groups withou
     assert.equal(editableSceneHtml.includes('model-graph-insert-composer'), false)
     assert.equal(editableSceneHtml.includes('role="dialog"'), false)
 
-    // 7. Insert modal popup renders accessible Modal dialog with all 8 non-brick options, icons, compatible parents, Presence selector, and zero brick types
+    // 7. Insert modal popup renders accessible Modal dialog with context-sensitive options, icons, compatible parents, Presence selector, and zero brick types
     const xorDialogHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(ModelGraphInsertDialog, {
             open: true,
@@ -1024,9 +1058,13 @@ test('ModelGraph insert node UI supports features, components, and groups withou
     assert.ok(xorDialogHtml.includes('Groups'))
     assert.ok(xorDialogHtml.includes('Rules'))
     for (const option of MODEL_GRAPH_INSERT_NODE_OPTIONS) {
-        assert.ok(xorDialogHtml.includes(`<span>${option.label}</span>`), `Missing option label ${option.label}`)
-        assert.ok(xorDialogHtml.includes(`model-graph-type-icon type-${option.nodeKind}`), `Missing option icon class for ${option.kind}`)
+        const expectedVisible = option.kind !== 'feature-choice' && option.kind !== 'constraint-formula'
+        assert.equal(xorDialogHtml.includes(`<span>${option.label}</span>`), expectedVisible, `Unexpected visibility for option label ${option.label}`)
+        if (expectedVisible) {
+            assert.ok(xorDialogHtml.includes(`model-graph-type-icon type-${option.nodeKind}`), `Missing option icon class for ${option.kind}`)
+        }
     }
+    assert.equal(xorDialogHtml.includes('type-rule'), false)
     assert.equal(xorDialogHtml.includes('type-part'), false)
     assert.equal(xorDialogHtml.includes('3001.dat'), false)
     assert.ok(xorDialogHtml.includes('aria-label="Node name"'))
@@ -1047,6 +1085,7 @@ test('ModelGraph insert node UI supports features, components, and groups withou
         React.createElement(ModelGraphInsertDialog, {
             open: true,
             portal: false,
+            parentNodeKind: 'root',
             insertKind: 'feature-mandatory',
             insertName: '',
             insertParent: null,
@@ -1061,7 +1100,66 @@ test('ModelGraph insert node UI supports features, components, and groups withou
         })
     )
     assert.equal(featureDialogHtml.includes('aria-label="Group presence"'), false)
+    assert.equal(featureDialogHtml.includes('<span>Choice Option</span>'), false)
+    assert.ok(featureDialogHtml.includes('<span>Required Feature</span>'))
+    assert.ok(featureDialogHtml.includes('<span>Custom Formula</span>'))
     assert.match(featureDialogHtml, /<button type="submit"[^>]*disabled=""[^>]*>/)
+
+    const xorContextDialogHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraphInsertDialog, {
+            open: true,
+            portal: false,
+            parentNodeKind: 'choice-xor',
+            insertKind: 'feature-choice',
+            insertName: '',
+            insertParent: 'ft_ma_xor_size.ldr',
+            insertPresence: 'mandatory',
+            compatibleParents: [
+                { submodelName: 'ft_ma_xor_size.ldr', label: 'Size', nodeKind: 'choice-xor', depth: 1, path: '0-0' }
+            ],
+            onSelectKind: noop,
+            onChangeName: noop,
+            onChangeParent: noop,
+            onChangePresence: noop,
+            onSubmit: noop,
+            onClose: noop
+        })
+    )
+    assert.ok(xorContextDialogHtml.includes('<span class="model-graph-insert-group-label">Features</span>'))
+    assert.ok(xorContextDialogHtml.includes('<span class="model-graph-insert-group-label">Rules</span>'))
+    assert.ok(xorContextDialogHtml.includes('<span>Choice Option</span>'))
+    assert.ok(xorContextDialogHtml.includes('<span>Requires Rule</span>'))
+    assert.ok(xorContextDialogHtml.includes('<span>Excludes Rule</span>'))
+    assert.equal(xorContextDialogHtml.includes('<span class="model-graph-insert-group-label">Component</span>'), false)
+    assert.equal(xorContextDialogHtml.includes('<span class="model-graph-insert-group-label">Groups</span>'), false)
+    assert.equal(xorContextDialogHtml.includes('<span>Required Feature</span>'), false)
+    assert.equal(xorContextDialogHtml.includes('<span>Custom Formula</span>'), false)
+
+    const brickGroupContextDialogHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraphInsertDialog, {
+            open: true,
+            portal: false,
+            parentNodeKind: 'group',
+            insertKind: 'group-brick',
+            insertName: '',
+            insertParent: 'pt_tray.ldr',
+            insertPresence: 'mandatory',
+            compatibleParents: getCompatibleInsertParents(root, 'group-brick'),
+            onSelectKind: noop,
+            onChangeName: noop,
+            onChangeParent: noop,
+            onChangePresence: noop,
+            onSubmit: noop,
+            onClose: noop
+        })
+    )
+    assert.ok(brickGroupContextDialogHtml.includes('<span class="model-graph-insert-group-label">Component</span>'))
+    assert.ok(brickGroupContextDialogHtml.includes('<span class="model-graph-insert-group-label">Groups</span>'))
+    assert.ok(brickGroupContextDialogHtml.includes('<span>Component</span>'))
+    assert.ok(brickGroupContextDialogHtml.includes('<span>Brick Group</span>'))
+    assert.equal(brickGroupContextDialogHtml.includes('<span class="model-graph-insert-group-label">Features</span>'), false)
+    assert.equal(brickGroupContextDialogHtml.includes('<span class="model-graph-insert-group-label">Rules</span>'), false)
+    assert.equal(brickGroupContextDialogHtml.includes('<span>Pick 1 Group</span>'), false)
 })
 
 test('ModelGraph renders inline radio/checkbox variant selectors for XOR, OR, and optional features without breaking part counts or readOnly display mode', async () => {
@@ -1492,6 +1590,9 @@ class LocalMockElement extends LocalMockNode {
     offsetParent: LocalMockElement | null = null
     private _disabled = false
     private _value = ''
+    selected = false
+    defaultSelected = false
+    multiple = false
     selectionStart = 0
     selectionEnd = 0
 
@@ -1504,6 +1605,10 @@ class LocalMockElement extends LocalMockNode {
 
     get children(): LocalMockElement[] {
         return this.childNodes.filter((n): n is LocalMockElement => n.nodeType === 1)
+    }
+
+    get options(): LocalMockElement[] {
+        return this.querySelectorAll('option')
     }
 
     get className(): string {
@@ -1532,12 +1637,24 @@ class LocalMockElement extends LocalMockNode {
     }
 
     get value(): string {
+        if (this.tagName === 'SELECT') {
+            if (this._value) {
+                return this._value
+            }
+            const selectedOpt = this.querySelectorAll('option').find(opt => opt.selected)
+            return selectedOpt?.value ?? this.querySelectorAll('option')[0]?.value ?? ''
+        }
         return this._value || this.attributes.get('value') || ''
     }
 
     set value(next: string) {
         this._value = String(next)
         this.attributes.set('value', this._value)
+        if (this.tagName === 'SELECT') {
+            for (const opt of this.querySelectorAll('option')) {
+                opt.selected = opt.value === this._value
+            }
+        }
     }
 
     get type(): string {
@@ -2733,5 +2850,495 @@ test('ModelGraph inline Save as Named Variant validates empty names, submits new
         renderGraph(false)
         assert.equal(root.querySelectorAll('form').length, 0)
         assert.equal(findButtonByText('Save as Named Variant'), undefined)
+    })
+})
+
+test('ModelGraph context-sensitive Add Node modal filters options by clicked parent and auto-adjusts kind on parent change', async () => {
+    const loader = createMockLDrawLoader()
+    const scene = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(createExtendedDroneDoc()))
+    const noop = (): void => undefined
+    const valueDescriptor = Object.getOwnPropertyDescriptor(LocalMockElement.prototype, 'value')
+
+    await withLocalMockDom(async ({ doc, root, findButtonByAriaLabel }) => {
+        ReactDOM.render(
+            React.createElement(ModelGraph, {
+                model: scene,
+                onInsertNode: noop,
+                onInsertConstraint: noop
+            }),
+            root as unknown as Element
+        )
+
+        const readDialogRadios = (dialog: LocalMockElement) =>
+            dialog.querySelectorAll('button')
+                .filter(btn => btn.getAttribute('role') === 'radio')
+                .map(btn => ({
+                    label: btn.textContent.trim(),
+                    checked: btn.getAttribute('aria-checked') === 'true'
+                }))
+
+        // 1. Open on Flight Controller (choice-mandatory): excludes Choice Option & Custom Formula
+        const addUnderMandatoryBtn = findButtonByAriaLabel('Add child node under Flight Controller')
+        assert.ok(addUnderMandatoryBtn)
+        addUnderMandatoryBtn.click()
+
+        let dialog = doc.body.querySelectorAll('form').find(el => el.getAttribute('role') === 'dialog')
+        assert.ok(dialog)
+        const mandatoryRadios = readDialogRadios(dialog)
+        assert.equal(mandatoryRadios.some(r => r.label === 'Choice Option'), false)
+        assert.equal(mandatoryRadios.some(r => r.label === 'Custom Formula'), false)
+        assert.equal(mandatoryRadios.some(r => r.label === 'Required Feature'), true)
+
+        // Select Brick Group -> parent dropdown includes Build Root & Fc Board (pt_fc_board.ldr)
+        const brickGroupChip = dialog.querySelectorAll('button').find(
+            btn => btn.getAttribute('role') === 'radio' && btn.textContent.trim() === 'Brick Group'
+        )
+        assert.ok(brickGroupChip)
+        brickGroupChip.click()
+
+        const parentSelect = dialog.querySelectorAll('select').find(
+            el => el.getAttribute('id') === 'model-graph-insert-parent'
+        )
+        assert.ok(parentSelect)
+        assert.ok(parentSelect.options.some(opt => opt.value === '__ROOT__'))
+        assert.ok(parentSelect.options.some(opt => opt.value === 'pt_fc_board.ldr'))
+
+        // Changing parent to Build Root reveals Custom Formula while keeping Choice Option hidden
+        valueDescriptor?.set?.call(parentSelect, '__ROOT__')
+        parentSelect.dispatchEvent({
+            type: 'change',
+            bubbles: true,
+            cancelable: true,
+            preventDefault: () => {},
+            stopPropagation: () => {}
+        })
+        const rootRadios = readDialogRadios(dialog)
+        assert.equal(rootRadios.some(r => r.label === 'Choice Option'), false)
+        assert.equal(rootRadios.some(r => r.label === 'Custom Formula'), true)
+
+        // Changing parent to Brick Group (pt_fc_board.ldr) narrows options strictly to Component & Brick Group
+        valueDescriptor?.set?.call(parentSelect, 'pt_fc_board.ldr')
+        parentSelect.dispatchEvent({
+            type: 'change',
+            bubbles: true,
+            cancelable: true,
+            preventDefault: () => {},
+            stopPropagation: () => {}
+        })
+        const groupRadios = readDialogRadios(dialog)
+        assert.deepEqual(groupRadios.map(r => r.label), ['Component', 'Brick Group'])
+        assert.equal(groupRadios.find(r => r.label === 'Brick Group')?.checked, true)
+
+        dialog.querySelectorAll('button').find(btn => btn.textContent.trim() === 'Cancel')?.click()
+        assert.equal(doc.body.querySelectorAll('form').length, 0)
+
+        // 2. Re-open on Frame Size (choice-xor): auto-switches previous Brick Group kind -> Choice Option & excludes Build Root
+        const addUnderXorBtn = findButtonByAriaLabel('Add child node under Frame Size')
+        assert.ok(addUnderXorBtn)
+        addUnderXorBtn.click()
+
+        dialog = doc.body.querySelectorAll('form').find(el => el.getAttribute('role') === 'dialog')
+        assert.ok(dialog)
+        const xorRadios = readDialogRadios(dialog)
+        assert.deepEqual(xorRadios.map(r => r.label), ['Choice Option', 'Requires Rule', 'Excludes Rule'])
+        assert.equal(xorRadios.find(r => r.label === 'Choice Option')?.checked, true)
+
+        const xorParentSelect = dialog.querySelectorAll('select').find(
+            el => el.getAttribute('id') === 'model-graph-insert-parent'
+        )
+        assert.ok(xorParentSelect)
+        assert.equal(xorParentSelect.options.some(opt => opt.value === '__ROOT__'), false)
+
+        dialog.querySelectorAll('button').find(btn => btn.textContent.trim() === 'Cancel')?.click()
+        assert.equal(doc.body.querySelectorAll('form').length, 0)
+
+        // 3. Re-open on Fc Board (group): auto-switches Choice Option -> Component & hides Features/Rules
+        const addUnderGroupBtn = findButtonByAriaLabel('Add child node under Fc Board')
+        assert.ok(addUnderGroupBtn)
+        addUnderGroupBtn.click()
+
+        dialog = doc.body.querySelectorAll('form').find(el => el.getAttribute('role') === 'dialog')
+        assert.ok(dialog)
+        const brickGroupRadios = readDialogRadios(dialog)
+        assert.deepEqual(brickGroupRadios.map(r => r.label), ['Component', 'Brick Group'])
+        assert.equal(brickGroupRadios.find(r => r.label === 'Component')?.checked, true)
+    })
+})
+
+test('applyModelGraphNodeUpdate handles renaming, presence/logic switches, ID propagation, no-op, and category guards', () => {
+    const base = createExtendedDroneDoc()
+    const withComp = insertUvrHierarchyNode(base, {
+        kind: 'component',
+        name: 'Arm Assembly',
+        parentSubmodelName: 'ft_mc_flight_controller.ldr'
+    }, () => 'comp-arm').document
+
+    // 1. Rename pt_* brick group
+    const brickRename = applyModelGraphNodeUpdate(withComp, {
+        submodelName: 'pt_fc_board.ldr',
+        nodeKind: 'group',
+        name: 'Power Board',
+        kind: 'group-brick'
+    })
+    assert.equal(brickRename.changed, true)
+    assert.equal(brickRename.previousSubmodelName, 'pt_fc_board.ldr')
+    assert.equal(brickRename.submodelName, 'pt_Power_Board.ldr')
+    assert.ok(brickRename.document.submodels.some(s => s.name === 'pt_Power_Board.ldr'))
+    assert.equal(brickRename.document.submodels.some(s => s.name === 'pt_fc_board.ldr'), false)
+    const fcSubAfterBrickRename = brickRename.document.submodels.find(s => s.name === 'ft_mc_flight_controller.ldr')
+    assert.ok(fcSubAfterBrickRename?.parts.some(p => p.submodel === 'pt_Power_Board.ldr'))
+
+    // 2. Rename plain .ldr component
+    const insertedCompSub = withComp.submodels.find(s => /arm_assembly/i.test(s.name))
+    assert.ok(insertedCompSub)
+    const compRename = applyModelGraphNodeUpdate(brickRename.document, {
+        submodelName: insertedCompSub.name,
+        nodeKind: 'submodel',
+        name: 'Wing Assembly',
+        kind: 'component'
+    })
+    assert.equal(compRename.changed, true)
+    assert.equal(compRename.submodelName, 'Wing_Assembly.ldr')
+    assert.ok(compRename.document.submodels.some(s => s.name === 'Wing_Assembly.ldr'))
+    assert.equal(compRename.document.submodels.some(s => s.name === insertedCompSub.name), false)
+
+    // 3. Rename choice ft_c_* propagates ID into ct_* configs, local REQ/EXCL, and global ft_cst_*
+    const choiceRename = applyModelGraphNodeUpdate(compRename.document, {
+        submodelName: 'ft_c_frame_small (EXCL: ft_c_batt_large, ft_c_prop_large) (REQ: ft_c_cover_small).ldr',
+        nodeKind: 'choice',
+        name: 'Mini Frame',
+        kind: 'feature-choice'
+    })
+    assert.equal(choiceRename.changed, true)
+    assert.equal(choiceRename.previousCanonicalId, 'ft_c_frame_small')
+    assert.equal(choiceRename.canonicalId, 'ft_c_Mini_Frame')
+    assert.ok(choiceRename.submodelName.startsWith('ft_c_Mini_Frame '))
+    assert.ok(choiceRename.document.submodels.some(s => s.name.includes('ct_ultralight') && s.name.includes('ft_c_Mini_Frame')))
+    assert.ok(choiceRename.document.submodels.some(s => s.name.includes('ct_ultralight') && !s.name.includes('ft_c_frame_small')))
+    assert.ok(choiceRename.document.submodels.some(s => s.name.startsWith('ft_c_cover_small (REQ: ft_c_Mini_Frame)')))
+    assert.ok(choiceRename.document.submodels.some(s => s.name.startsWith('ft_cst_small_clearance') && s.name.includes('ft_c_Mini_Frame')))
+    const parsedAfterChoiceRename = parseUvrModel(choiceRename.document)
+    assert.ok(parsedAfterChoiceRename.features['ft_c_Mini_Frame'])
+    assert.equal(Boolean(parsedAfterChoiceRename.features['ft_c_frame_small']), false)
+
+    // 4. Concrete feature presence toggle: ft_mc_* <-> ft_oc_*
+    const toOptional = applyModelGraphNodeUpdate(choiceRename.document, {
+        submodelName: 'ft_mc_flight_controller.ldr',
+        nodeKind: 'choice-mandatory',
+        name: 'Flight Controller',
+        kind: 'feature-optional',
+        presence: 'optional'
+    })
+    assert.equal(toOptional.changed, true)
+    assert.equal(toOptional.submodelName, 'ft_oc_flight_controller.ldr')
+    assert.equal(toOptional.canonicalId, 'ft_oc_flight_controller')
+
+    const backToMandatory = applyModelGraphNodeUpdate(toOptional.document, {
+        submodelName: 'ft_oc_flight_controller.ldr',
+        nodeKind: 'choice-optional',
+        name: 'Flight Controller',
+        kind: 'feature-mandatory',
+        presence: 'mandatory'
+    })
+    assert.equal(backToMandatory.changed, true)
+    assert.equal(backToMandatory.submodelName, 'ft_mc_flight_controller.ldr')
+    assert.equal(backToMandatory.canonicalId, 'ft_mc_flight_controller')
+
+    // 5. Group logic + presence switch: ft_ma_xor_* <-> ft_oa_or_*
+    const xorToOrOptional = applyModelGraphNodeUpdate(backToMandatory.document, {
+        submodelName: 'ft_ma_xor_frame_size.ldr',
+        nodeKind: 'choice-xor',
+        name: 'Chassis Size',
+        kind: 'group-or',
+        presence: 'optional'
+    })
+    assert.equal(xorToOrOptional.changed, true)
+    assert.equal(xorToOrOptional.submodelName, 'ft_oa_or_Chassis_Size.ldr')
+
+    const orToXorMandatory = applyModelGraphNodeUpdate(xorToOrOptional.document, {
+        submodelName: 'ft_oa_or_Chassis_Size.ldr',
+        nodeKind: 'choice-or',
+        name: 'Chassis Size',
+        kind: 'group-xor',
+        presence: 'mandatory'
+    })
+    assert.equal(orToXorMandatory.changed, true)
+    assert.equal(orToXorMandatory.submodelName, 'ft_ma_xor_Chassis_Size.ldr')
+
+    // 6. No-op when nothing changes
+    const noOp = applyModelGraphNodeUpdate(orToXorMandatory.document, {
+        submodelName: 'ft_ma_xor_Chassis_Size.ldr',
+        nodeKind: 'choice-xor',
+        name: 'Chassis Size',
+        kind: 'group-xor',
+        presence: 'mandatory'
+    })
+    assert.equal(noOp.changed, false)
+    assert.equal(noOp.submodelName, 'ft_ma_xor_Chassis_Size.ldr')
+
+    // 7. Disallowed category switches are safely ignored
+    const guardBrick = applyModelGraphNodeUpdate(withComp, {
+        submodelName: 'pt_fc_board.ldr',
+        nodeKind: 'group',
+        name: 'Fc Board',
+        kind: 'feature-mandatory',
+        presence: 'mandatory'
+    })
+    assert.equal(guardBrick.changed, false)
+    assert.equal(guardBrick.submodelName, 'pt_fc_board.ldr')
+
+    const guardConcrete = applyModelGraphNodeUpdate(withComp, {
+        submodelName: 'ft_mc_flight_controller.ldr',
+        nodeKind: 'choice-mandatory',
+        name: 'Flight Controller',
+        kind: 'group-xor',
+        presence: 'optional'
+    })
+    assert.ok(guardConcrete.submodelName.startsWith('ft_oc_'))
+    assert.equal(guardConcrete.submodelName.includes('_xor_'), false)
+
+    const guardDerivedChoice = applyModelGraphNodeUpdate(withComp, {
+        submodelName: 'ft_c_frame_small (EXCL: ft_c_batt_large, ft_c_prop_large) (REQ: ft_c_cover_small).ldr',
+        nodeKind: 'choice',
+        name: 'Frame Small',
+        kind: 'feature-optional',
+        presence: 'optional'
+    })
+    assert.equal(guardDerivedChoice.changed, false)
+    assert.ok(guardDerivedChoice.submodelName.startsWith('ft_c_frame_small '))
+})
+
+test('ModelGraph Edit Node modal renders edit triggers safely, opens via button or dblclick, and submits typed updates', async () => {
+    const loader = createMockLDrawLoader()
+    const base = createExtendedDroneDoc()
+    const withComp = insertUvrHierarchyNode(base, {
+        kind: 'component',
+        name: 'Arm Assembly',
+        parentSubmodelName: 'ft_mc_flight_controller.ldr'
+    }, () => 'comp-arm').document
+    const scene = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(withComp))
+    const noop = (): void => undefined
+
+    // SSR: edit buttons render for editable nodes when onUpdateNode is set, suppressed for root/constraints/readOnly/missing handler
+    const editableHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraph, {
+            model: scene,
+            onUpdateNode: noop,
+            onUpdateConstraint: noop
+        })
+    )
+    assert.ok(editableHtml.includes('model-graph-row-edit-btn'))
+    assert.ok(editableHtml.includes('aria-label="Edit node Flight Controller"'))
+    assert.ok(editableHtml.includes('aria-label="Edit node Frame Size"'))
+    assert.ok(editableHtml.includes('aria-label="Edit node Frame Small"'))
+    assert.ok(editableHtml.includes('aria-label="Edit node Fc Board"'))
+    assert.ok(editableHtml.includes('aria-label="Edit node Arm Assembly"'))
+    assert.equal(editableHtml.includes('aria-label="Edit node Model"'), false)
+    assert.equal(editableHtml.includes('aria-label="Edit node Lift Rule"'), false)
+
+    const readOnlyHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraph, {
+            model: scene,
+            readOnly: true,
+            onUpdateNode: noop
+        })
+    )
+    assert.equal(readOnlyHtml.includes('model-graph-row-edit-btn'), false)
+
+    const noHandlerHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraph, {
+            model: scene
+        })
+    )
+    assert.equal(noHandlerHtml.includes('model-graph-row-edit-btn'), false)
+
+    const updates: ModelGraphUpdateNodeRequest[] = []
+    const valueDescriptor = Object.getOwnPropertyDescriptor(LocalMockElement.prototype, 'value')
+
+    await withLocalMockDom(async ({ doc, root, findButtonByAriaLabel, findButtonByText }) => {
+        ReactDOM.render(
+            React.createElement(ModelGraph, {
+                model: scene,
+                onUpdateNode: req => {
+                    updates.push(req)
+                },
+                onUpdateConstraint: noop
+            }),
+            root as unknown as Element
+        )
+
+        const setControlValue = (el: LocalMockElement, nextValue: string, eventType: 'keyup' | 'change') => {
+            if (eventType === 'keyup') {
+                el.focus()
+                el.dispatchEvent({
+                    type: 'focusin',
+                    bubbles: true,
+                    cancelable: true,
+                    preventDefault: () => {},
+                    stopPropagation: () => {}
+                })
+                valueDescriptor?.set?.call(el, nextValue)
+                el.dispatchEvent({
+                    type: 'keyup',
+                    bubbles: true,
+                    cancelable: true,
+                    preventDefault: () => {},
+                    stopPropagation: () => {}
+                })
+                el.dispatchEvent({
+                    type: 'focusout',
+                    bubbles: true,
+                    cancelable: true,
+                    preventDefault: () => {},
+                    stopPropagation: () => {}
+                })
+                return
+            }
+            valueDescriptor?.set?.call(el, nextValue)
+            el.dispatchEvent({
+                type: 'change',
+                bubbles: true,
+                cancelable: true,
+                preventDefault: () => {},
+                stopPropagation: () => {}
+            })
+        }
+
+        // 1. Brick group (Fc Board): Name only, static type badge, no radiogroup/presence/logic/parent select
+        const editBrickGroupBtn = findButtonByAriaLabel('Edit node Fc Board')
+        assert.ok(editBrickGroupBtn)
+        editBrickGroupBtn.click()
+
+        let dialog = doc.body.querySelectorAll('form').find(el => el.getAttribute('role') === 'dialog')
+        assert.ok(dialog)
+        assert.ok(dialog.textContent.includes('Edit Node'))
+        assert.ok(dialog.textContent.includes('Save Changes'))
+        assert.equal(dialog.querySelectorAll('div').some(el => el.getAttribute('role') === 'radiogroup'), false)
+        assert.ok(dialog.querySelectorAll('div').some(el => el.className.includes('model-graph-edit-type-badge') && el.textContent.includes('Brick Group')))
+        assert.equal(dialog.querySelectorAll('select').length, 0)
+
+        const nameInput1 = dialog.querySelectorAll('input').find(el => el.getAttribute('id') === 'model-graph-insert-name')
+        assert.ok(nameInput1)
+        assert.equal(nameInput1.value, 'Fc Board')
+        setControlValue(nameInput1, 'Power Board', 'keyup')
+        dialog.dispatchEvent({ type: 'submit', bubbles: true, cancelable: true, preventDefault: () => {}, stopPropagation: () => {} })
+        await Promise.resolve()
+
+        assert.deepEqual(updates[0], {
+            submodelName: 'pt_fc_board.ldr',
+            nodeKind: 'group',
+            name: 'Power Board',
+            kind: 'group-brick'
+        })
+        assert.equal(doc.body.querySelectorAll('form').length, 0)
+
+        // 2. Component & derived Choice Option: Name only, no Presence/Selection mode
+        const editCompBtn = findButtonByAriaLabel('Edit node Arm Assembly')
+        assert.ok(editCompBtn)
+        editCompBtn.click()
+        dialog = doc.body.querySelectorAll('form').find(el => el.getAttribute('role') === 'dialog')
+        assert.ok(dialog)
+        assert.ok(dialog.querySelectorAll('div').some(el => el.className.includes('model-graph-edit-type-badge') && el.textContent.includes('Component')))
+        assert.equal(dialog.querySelectorAll('select').length, 0)
+        dialog.querySelectorAll('button').find(btn => btn.textContent.trim() === 'Cancel')?.click()
+        assert.equal(doc.body.querySelectorAll('form').length, 0)
+
+        const editChoiceBtn = findButtonByAriaLabel('Edit node Frame Small')
+        assert.ok(editChoiceBtn)
+        editChoiceBtn.click()
+        dialog = doc.body.querySelectorAll('form').find(el => el.getAttribute('role') === 'dialog')
+        assert.ok(dialog)
+        assert.ok(dialog.querySelectorAll('div').some(el => el.className.includes('model-graph-edit-type-badge') && el.textContent.includes('Choice Option')))
+        assert.equal(dialog.querySelectorAll('select').length, 0)
+        dialog.querySelectorAll('button').find(btn => btn.textContent.trim() === 'Cancel')?.click()
+        assert.equal(doc.body.querySelectorAll('form').length, 0)
+
+        // 3. Double-click on concrete mandatory feature opens Edit Node with Name + Feature presence (Always included -> Optional)
+        const fcNodeBtn = findButtonByText('Flight Controller')
+        assert.ok(fcNodeBtn)
+        fcNodeBtn.dispatchEvent({
+            type: 'dblclick',
+            bubbles: true,
+            cancelable: true,
+            preventDefault: () => {},
+            stopPropagation: () => {}
+        })
+
+        dialog = doc.body.querySelectorAll('form').find(el => el.getAttribute('role') === 'dialog')
+        assert.ok(dialog)
+        assert.ok(dialog.textContent.includes('Edit Node'))
+        assert.ok(dialog.querySelectorAll('div').some(el => el.className.includes('model-graph-edit-type-badge') && el.textContent.includes('Required Feature')))
+        const presenceSelect = dialog.querySelectorAll('select').find(el => el.getAttribute('aria-label') === 'Feature presence')
+        assert.ok(presenceSelect)
+        assert.equal(presenceSelect.value, 'mandatory')
+        assert.equal(dialog.querySelectorAll('select').some(el => el.getAttribute('id') === 'model-graph-edit-group-logic'), false)
+        assert.equal(dialog.querySelectorAll('select').some(el => el.getAttribute('id') === 'model-graph-insert-parent'), false)
+
+        setControlValue(presenceSelect, 'optional', 'change')
+        dialog.dispatchEvent({ type: 'submit', bubbles: true, cancelable: true, preventDefault: () => {}, stopPropagation: () => {} })
+        await Promise.resolve()
+
+        assert.deepEqual(updates[1], {
+            submodelName: 'ft_mc_flight_controller.ldr',
+            nodeKind: 'choice-mandatory',
+            name: 'Flight Controller',
+            kind: 'feature-optional',
+            presence: 'optional'
+        })
+        assert.equal(doc.body.querySelectorAll('form').length, 0)
+
+        // 4. Variant group (Frame Size): Name + Selection mode (Pick 1 -> Pick 1+) + Group presence
+        const editXorBtn = findButtonByAriaLabel('Edit node Frame Size')
+        assert.ok(editXorBtn)
+        editXorBtn.click()
+
+        dialog = doc.body.querySelectorAll('form').find(el => el.getAttribute('role') === 'dialog')
+        assert.ok(dialog)
+        const nameInput4 = dialog.querySelectorAll('input').find(el => el.getAttribute('id') === 'model-graph-insert-name')
+        const logicSelect = dialog.querySelectorAll('select').find(el => el.getAttribute('id') === 'model-graph-edit-group-logic')
+        const groupPresenceSelect = dialog.querySelectorAll('select').find(el => el.getAttribute('aria-label') === 'Group presence')
+        assert.ok(nameInput4)
+        assert.ok(logicSelect)
+        assert.ok(groupPresenceSelect)
+        assert.equal(logicSelect.value, 'group-xor')
+        assert.equal(groupPresenceSelect.value, 'mandatory')
+
+        setControlValue(nameInput4, 'Chassis Size', 'keyup')
+        setControlValue(logicSelect, 'group-or', 'change')
+        setControlValue(groupPresenceSelect, 'optional', 'change')
+        dialog.dispatchEvent({ type: 'submit', bubbles: true, cancelable: true, preventDefault: () => {}, stopPropagation: () => {} })
+        await Promise.resolve()
+
+        assert.deepEqual(updates[2], {
+            submodelName: 'ft_ma_xor_frame_size.ldr',
+            nodeKind: 'choice-xor',
+            name: 'Chassis Size',
+            kind: 'group-or',
+            presence: 'optional'
+        })
+        assert.equal(doc.body.querySelectorAll('form').length, 0)
+
+        // 5. readOnly suppresses dblclick opening Edit Node
+        ReactDOM.render(
+            React.createElement(ModelGraph, {
+                model: scene,
+                readOnly: true,
+                onUpdateNode: req => {
+                    updates.push(req)
+                }
+            }),
+            root as unknown as Element
+        )
+        const roNodeBtn = findButtonByText('Flight Controller')
+        assert.ok(roNodeBtn)
+        roNodeBtn.dispatchEvent({
+            type: 'dblclick',
+            bubbles: true,
+            cancelable: true,
+            preventDefault: () => {},
+            stopPropagation: () => {}
+        })
+        assert.equal(doc.body.querySelectorAll('form').length, 0)
+        assert.equal(updates.length, 3)
     })
 })

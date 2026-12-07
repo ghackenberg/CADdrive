@@ -80,10 +80,12 @@ import { CloseIcon, ConflictIcon } from '../icons/EditorIcons'
 import { BorderLayout, useCompactLayout } from '../layout/BorderLayout'
 import { ConfirmDialog } from '../modal/ConfirmDialog'
 import {
+    applyModelGraphNodeUpdate,
     ModelGraphConstraintRequest,
     ModelGraphConstraintRowModel,
     ModelGraphInsertNodeRequest,
-    ModelGraphUpdateConstraintRequest
+    ModelGraphUpdateConstraintRequest,
+    ModelGraphUpdateNodeRequest
 } from '../widgets/ModelGraph'
 import { ModelView3D } from '../widgets/ModelView3D'
 
@@ -166,6 +168,7 @@ export interface EditorSlotBundle {
     onToggleDrawerExpanded?: () => void
     onReparentParts?: (partIds: string[], targetSubmodelName: string | null) => void
     onInsertNode?: (request: ModelGraphInsertNodeRequest) => Promise<void> | void
+    onUpdateNode?: (request: ModelGraphUpdateNodeRequest) => Promise<void> | void
     focusedPartModuleId?: string | null
     onInspectUvrFeature?: (featureId: string) => void
     uvrVariantSelectionEnabled?: boolean
@@ -3158,6 +3161,21 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         await applyDocument(result.document, { markModified: true })
     }, [applyDocument, isReadOnly])
 
+    const handleDefaultUpdateHierarchyNode = React.useCallback(async (request: ModelGraphUpdateNodeRequest) => {
+        const activeModel = modelRef.current
+        if (isReadOnly || !activeModel) {
+            return
+        }
+        const serialized = serializeCustomLDrawGroup(activeModel)
+        const doc: CustomLDrawDocument = Array.isArray(serialized)
+            ? { version: 2, parts: serialized, submodels: [] }
+            : serialized
+        const result = applyModelGraphNodeUpdate(doc, request)
+        if (result.changed) {
+            await applyDocument(result.document, { markModified: true })
+        }
+    }, [applyDocument, isReadOnly])
+
     if (!isAllowedModel) {
         return <LoadingView/>
     }
@@ -3225,6 +3243,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             readOnly={isReadOnly}
             onReparentParts={slotBundle?.onReparentParts}
             onInsertNode={slotBundle?.onInsertNode ?? (!isReadOnly ? handleDefaultInsertHierarchyNode : undefined)}
+            onUpdateNode={slotBundle?.onUpdateNode ?? (!isReadOnly ? handleDefaultUpdateHierarchyNode : undefined)}
             focusedPartModuleId={slotBundle?.focusedPartModuleId}
             onInspectUvrFeature={slotBundle?.onInspectUvrFeature}
             uvrVariantSelectionEnabled={slotBundle?.uvrVariantSelectionEnabled}

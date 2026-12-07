@@ -27,7 +27,8 @@ import {
     ModelGraphConstraintRequest,
     ModelGraphConstraintRowModel,
     ModelGraphInsertNodeRequest,
-    ModelGraphUpdateConstraintRequest
+    ModelGraphUpdateConstraintRequest,
+    ModelGraphUpdateNodeRequest
 } from '../widgets/ModelGraph'
 import { UserPictureWidget } from '../widgets/UserPicture'
 
@@ -71,6 +72,7 @@ export interface HistoryTreeDrawerProps {
     readOnly?: boolean
     onReparentParts?: (partIds: string[], targetSubmodelName: string | null) => void
     onInsertNode?: (request: ModelGraphInsertNodeRequest) => Promise<void> | void
+    onUpdateNode?: (request: ModelGraphUpdateNodeRequest) => Promise<void> | void
     focusedPartModuleId?: string | null
     onInspectUvrFeature?: (featureId: string) => void
     uvrVariantSelectionEnabled?: boolean
@@ -194,6 +196,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
     readOnly = false,
     onReparentParts,
     onInsertNode,
+    onUpdateNode,
     focusedPartModuleId,
     onInspectUvrFeature,
     uvrVariantSelectionEnabled,
@@ -310,6 +313,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                                 readOnly={readOnly}
                                 onReparentParts={onReparentParts}
                                 onInsertNode={onInsertNode}
+                                onUpdateNode={onUpdateNode}
                                 focusedPartModuleId={focusedPartModuleId}
                                 onInspectUvrFeature={onInspectUvrFeature}
                                 uvrVariantSelectionEnabled={uvrVariantSelectionEnabled}

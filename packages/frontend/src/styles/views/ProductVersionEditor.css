@@ -685,12 +685,13 @@ main.view.product-version-editor .editor-drawer-tab-panel {
 main.view.product-version-editor .editor-palette-colors {
     display: flex;
     align-items: center;
+    flex-wrap: nowrap;
     gap: var(--space-sm);
     min-width: 0;
 }
 
 main.view.product-version-editor .editor-palette-colors .editor-quick-colors {
-    flex: 0 1 auto;
+    flex: 1 1 auto;
     min-width: 0;
 }
 
@@ -702,7 +703,10 @@ main.view.product-version-editor .editor-quick-colors {
     display: flex;
     align-items: center;
     gap: var(--space-sm);
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    overflow: hidden;
+    padding: calc(var(--space-sm) - 2px) 0 calc(var(--space-sm) - 2px) calc(var(--space-sm) - 2px);
+    margin: calc(2px - var(--space-sm)) 0 calc(2px - var(--space-sm)) calc(2px - var(--space-sm));
 }
 
 main.view.product-version-editor .editor-quick-color-btn {
@@ -1447,17 +1451,6 @@ main.view.product-version-editor .editor-empty-hint {
     }
 
     main.view.product-version-editor .editor-grid-label {
-        display: none;
-    }
-
-    main.view.product-version-editor .editor-drawer.docked .editor-quick-colors {
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        scrollbar-width: none;
-        padding: var(--space-sm) var(--space-sm);
-    }
-
-    main.view.product-version-editor .editor-drawer.docked .editor-quick-colors::-webkit-scrollbar {
         display: none;
     }
 

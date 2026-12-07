@@ -221,6 +221,48 @@ export function serializeCustomLDrawGroup(activeModel: Group): CustomLDrawModel 
         return parts
 }
 
+/**
+ * Collects unique LDraw material codes used by editable parts in a scene group,
+ * ordered by frequency descending (tie-broken by first appearance).
+ */
+export function collectModelColorCodes(targetModel: Group | undefined): string[] {
+    if (!targetModel) {
+        return []
+    }
+    const counts = new Map<string, { count: number; firstIndex: number }>()
+    let nextIndex = 0
+    const visit = (node: Object3D): void => {
+        for (const child of node.children) {
+            if (!isEditableModelObject(child) || child.userData?.['isTransientNewPart']) {
+                continue
+            }
+            if (child.userData?.['isSubmodel']) {
+                visit(child)
+                continue
+            }
+            let code = '16'
+            try {
+                code = getObjectMaterialCode(child)
+            } catch {
+                // default LDraw color
+            }
+            if (!code) {
+                continue
+            }
+            const existing = counts.get(code)
+            if (existing) {
+                existing.count += 1
+            } else {
+                counts.set(code, { count: 1, firstIndex: nextIndex++ })
+            }
+        }
+    }
+    visit(targetModel)
+    return Array.from(counts.entries())
+        .sort((a, b) => b[1].count - a[1].count || a[1].firstIndex - b[1].firstIndex)
+        .map(([code]) => code)
+}
+
 function collectMaterialWithEdges(material: Material | Material[] | undefined | null, target: Set<Material>): void {
         if (!material) {
                 return

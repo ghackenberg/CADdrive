@@ -47,7 +47,7 @@ import { LoadingView } from './Loading'
 import { useOptionalHeaderWorkbench } from '../../contexts/HeaderWorkbench'
 import { UserContext } from '../../contexts/User'
 import { VersionContext } from '../../contexts/Version'
-import { COLOR_S, COLOR_X, COLOR_Y, COLOR_Z, createScene, disposeReplayGroup, serializeCustomLDrawGroup } from '../../functions/editor'
+import { COLOR_S, COLOR_X, COLOR_Y, COLOR_Z, collectModelColorCodes, createScene, disposeReplayGroup, serializeCustomLDrawGroup } from '../../functions/editor'
 import { getGhostBaseMaterial, isGhostMaterial, markGhostMaterial, removeExistingFemOverlays, resolveNonGhostMaterial } from '../../functions/femOverlay'
 import { buildPartNameIndex, collectScenePartNameIndex } from '../../functions/operationSummary'
 import {
@@ -2798,6 +2798,12 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         return prev.modelRevision
     }, [effectiveOperationIndex, externalEditCount, model, operations, revision])
 
+    const modelColorCodes = React.useMemo(() => {
+        void revision
+        void modelRevision
+        return collectModelColorCodes(model)
+    }, [model, modelRevision, revision])
+
     const totalPendingCount = pendingOperationsCount + externalEditCount
     const hasUnsavedChanges = !isReadOnly && totalPendingCount > 0
 
@@ -3354,6 +3360,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             selectedPartName={selection.part?.name}
             activePlacementBlock={activePlacementBlock}
             availableMaterials={availableMaterials}
+            modelColorCodes={modelColorCodes}
             selectedMaterial={selectedMaterial}
             onSelectColor={onColorChanged}
             onNewPartDragStart={onNewPartDragStart}

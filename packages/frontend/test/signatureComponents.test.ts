@@ -6,7 +6,7 @@ import test from 'node:test'
 import * as React from 'react'
 import * as ReactDOMServer from 'react-dom/server'
 import { StaticRouter } from 'react-router-dom'
-import { Group, MeshBasicMaterial } from 'three'
+import { BoxGeometry, Group, Mesh, MeshBasicMaterial } from 'three'
 
 import { createFpvDroneUvrDocument, parseUvrModel } from 'productboard-ldraw'
 
@@ -31,6 +31,7 @@ import {
 import { UvrEditorPanel } from '../src/scripts/components/uvr/UvrEditorPanel'
 import type { EditorSlotBridge } from '../src/scripts/components/views/ProductVersionEditor'
 import { DisplayLocationContext } from '../src/scripts/contexts/DisplayLocation'
+import { collectModelColorCodes } from '../src/scripts/functions/editor'
 
 function resolveFrontendSrcFile(...segments: string[]): string {
     const candidates = [
@@ -1101,4 +1102,136 @@ test('PartPaletteDrawer SSR: renders Simulations tab in right sidebar and places
     assert.equal(simulationHtml.includes('editor-palette-colors'), false)
     assert.ok(simulationHtml.includes('class="editor-extra-tab-panel"'))
     assert.ok(simulationHtml.includes('Strength Test Panel'))
+})
+
+test('collectModelColorCodes: collects deduplicated model colors sorted by frequency and first appearance, ignoring transient/non-editable objects', () => {
+    assert.deepEqual(collectModelColorCodes(undefined), [])
+
+    const makeMat = (code: string) => {
+        const mat = new MeshBasicMaterial()
+        mat.userData = { code }
+        return mat
+    }
+    const makePart = (name: string, code: string, extraUserData?: Record<string, unknown>) => {
+        const partGroup = new Group()
+        partGroup.name = name
+        if (extraUserData) {
+            partGroup.userData = { ...extraUserData }
+        }
+        partGroup.add(new Mesh(new BoxGeometry(1, 1, 1), makeMat(code)))
+        return partGroup
+    }
+
+    const emptyModel = new Group()
+    assert.deepEqual(collectModelColorCodes(emptyModel), [])
+
+    const model = new Group()
+    // Non-editable helpers and transient drag part must be ignored
+    const boxHelper = new Group()
+    boxHelper.name = 'box'
+    boxHelper.add(new Mesh(new BoxGeometry(1, 1, 1), makeMat('99')))
+    model.add(boxHelper)
+
+    const manipulator = new Group()
+    manipulator.name = 'manipulator'
+    manipulator.add(new Mesh(new BoxGeometry(1, 1, 1), makeMat('88')))
+    model.add(manipulator)
+
+    model.add(makePart('3005.dat', '71', { isTransientNewPart: true }))
+
+    // First appearance: '4' (2 parts), then '14' (2 parts), then '1' (3 parts)
+    model.add(makePart('3005.dat', '4'))
+    model.add(makePart('3004.dat', '14'))
+    model.add(makePart('3001.dat', '1'))
+    model.add(makePart('3002.dat', '14'))
+
+    // Submodel containing 2x '1' and 1x '4'
+    const submodel = new Group()
+    submodel.name = 'submodel-1'
+    submodel.userData = { isSubmodel: true }
+    submodel.add(makePart('3024.dat', '1'))
+    submodel.add(makePart('3023b.dat', '1'))
+    submodel.add(makePart('3020.dat', '4'))
+    model.add(submodel)
+
+    // Expected order: '1' (count 3), then '4' (count 2, appeared before '14'), then '14' (count 2)
+    assert.deepEqual(collectModelColorCodes(model), ['1', '4', '14'])
+})
+
+test('PartPaletteDrawer SSR: displays provided modelColorCodes in order and hides quick row when modelColorCodes is empty', () => {
+    const redMat = new MeshBasicMaterial({ color: 0xdc2626 })
+    redMat.name = 'Bright Red'
+    redMat.userData = { code: '4' }
+
+    const blueMat = new MeshBasicMaterial({ color: 0x2563eb })
+    blueMat.name = 'Bright Blue'
+    blueMat.userData = { code: '1' }
+
+    const yellowMat = new MeshBasicMaterial({ color: 0xfacc15 })
+    yellowMat.name = 'Bright Yellow'
+    yellowMat.userData = { code: '14' }
+
+    const withModelColorsHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(PartPaletteDrawer, {
+            isOpen: true,
+            docked: true,
+            activeTab: 'bricks',
+            availableMaterials: [redMat, blueMat, yellowMat],
+            modelColorCodes: ['1', '4', '1', '999'],
+            selectedMaterial: blueMat,
+            onSelectColor: () => {},
+            onNewPartDragStart: () => {},
+            onTogglePlacement: () => {}
+        })
+    )
+
+    assert.ok(withModelColorsHtml.includes('role="group" aria-label="Model colors"'))
+    const quickBtns = withModelColorsHtml.match(/class="editor-quick-color-btn[^"]*"/g) ?? []
+    assert.equal(quickBtns.length, 2)
+    assert.ok(withModelColorsHtml.includes('aria-label="Color Bright Blue"'))
+    assert.ok(withModelColorsHtml.includes('aria-label="Color Bright Red"'))
+    assert.equal(withModelColorsHtml.includes('aria-label="Color Bright Yellow"'), false)
+    assert.ok(
+        withModelColorsHtml.indexOf('aria-label="Color Bright Blue"')
+        < withModelColorsHtml.indexOf('aria-label="Color Bright Red"')
+    )
+    assert.ok(withModelColorsHtml.includes('class="editor-swatch-wrapper"'))
+
+    const emptyModelColorsHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(PartPaletteDrawer, {
+            isOpen: true,
+            docked: true,
+            activeTab: 'bricks',
+            availableMaterials: [redMat, blueMat, yellowMat],
+            modelColorCodes: [],
+            selectedMaterial: redMat,
+            onSelectColor: () => {},
+            onNewPartDragStart: () => {},
+            onTogglePlacement: () => {}
+        })
+    )
+
+    assert.equal(emptyModelColorsHtml.includes('editor-quick-colors'), false)
+    assert.ok(emptyModelColorsHtml.includes('class="editor-palette-colors"'))
+    assert.ok(emptyModelColorsHtml.includes('class="editor-swatch-wrapper"'))
+    assert.ok(emptyModelColorsHtml.includes('title="More colors: Bright Red"'))
+
+    const partPaletteSrc = resolveFrontendSrcFile('scripts', 'components', 'editor', 'PartPaletteDrawer.tsx')
+    assert.ok(partPaletteSrc.includes("align={quickColors.length > 0 ? 'right' : 'left'}"))
+    const editorViewSrc = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionEditor.tsx')
+    assert.ok(editorViewSrc.includes('collectModelColorCodes(model)'))
+    assert.ok(editorViewSrc.includes('modelColorCodes={modelColorCodes}'))
+
+    const editorCss = resolveFrontendSrcFile('styles', 'views', 'ProductVersionEditor.css')
+    assert.ok(
+        /main\.view\.product-version-editor\s+\.editor-palette-colors\s*\{[^}]*flex-wrap:\s*nowrap;/s.test(editorCss)
+    )
+    assert.ok(
+        /main\.view\.product-version-editor\s+\.editor-palette-colors\s+\.editor-quick-colors\s*\{[^}]*flex:\s*1 1 auto;[^}]*min-width:\s*0;/s.test(editorCss)
+    )
+    assert.ok(
+        /main\.view\.product-version-editor\s+\.editor-quick-colors\s*\{[^}]*flex-wrap:\s*nowrap;[^}]*overflow:\s*hidden;/s.test(editorCss)
+    )
+    assert.equal(/\.editor-quick-colors\s*\{[^}]*flex-wrap:\s*wrap;/s.test(editorCss), false)
+    assert.equal(/\.editor-quick-colors\s*\{[^}]*overflow-x:\s*auto;/s.test(editorCss), false)
 })

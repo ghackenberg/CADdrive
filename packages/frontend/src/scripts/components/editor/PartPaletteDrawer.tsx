@@ -43,6 +43,7 @@ export interface PartPaletteDrawerProps {
     selectedPartName?: string
     activePlacementBlock?: string
     availableMaterials?: Material[]
+    modelColorCodes?: string[]
     selectedMaterial?: Material
     onSelectColor: (material: Material, event: React.MouseEvent) => void
     onNewPartDragStart: (event: React.DragEvent, file: string) => void
@@ -69,6 +70,7 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
     selectedPartName,
     activePlacementBlock,
     availableMaterials,
+    modelColorCodes,
     selectedMaterial,
     onSelectColor,
     onNewPartDragStart,
@@ -382,11 +384,27 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
                 byCode.set(String(code), mat)
             }
         }
+        if (modelColorCodes !== undefined) {
+            const seen = new Set<string>()
+            const matched: Material[] = []
+            for (const rawCode of modelColorCodes) {
+                const code = String(rawCode)
+                if (seen.has(code)) {
+                    continue
+                }
+                seen.add(code)
+                const mat = byCode.get(code)
+                if (mat) {
+                    matched.push(mat)
+                }
+            }
+            return matched
+        }
         const matched = BASIC_COLOR_CODES
             .map(code => byCode.get(code))
             .filter((mat): mat is Material => Boolean(mat))
         return matched.length > 0 ? matched : availableMaterials.slice(0, 8)
-    }, [availableMaterials])
+    }, [availableMaterials, modelColorCodes])
 
     const categoryItems = React.useMemo<SignatureTabItem[]>(() => [
         { id: 'all', label: 'All' },
@@ -452,7 +470,11 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
         <>
             <div className='editor-palette-colors'>
                 {quickColors.length > 0 && (
-                    <div className='editor-quick-colors' role='group' aria-label='Quick basic colors'>
+                    <div
+                        className='editor-quick-colors'
+                        role='group'
+                        aria-label={modelColorCodes !== undefined ? 'Model colors' : 'Quick basic colors'}
+                    >
                         {quickColors.map(mat => {
                             const code = String(mat.userData?.code ?? '')
                             const matName = mat.name ? mat.name.trim() : `Color ${code}`

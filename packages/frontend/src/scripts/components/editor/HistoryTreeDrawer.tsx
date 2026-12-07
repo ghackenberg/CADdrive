@@ -81,6 +81,7 @@ export interface HistoryTreeDrawerProps {
     selectedFeatureIds?: string[]
     activeFeatureIds?: string[]
     onToggleFeatureSelection?: (featureId: string) => void
+    onActivateFeatureSelection?: (featureIds: readonly string[]) => void
     canSaveCurrentVariant?: boolean
     onSaveCurrentVariant?: (name: string) => Promise<void> | void
     uvrFeatureOptions?: FormulaFeatureOption[]
@@ -206,6 +207,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
     selectedFeatureIds,
     activeFeatureIds,
     onToggleFeatureSelection,
+    onActivateFeatureSelection,
     canSaveCurrentVariant,
     onSaveCurrentVariant,
     uvrFeatureOptions,
@@ -325,6 +327,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                                 selectedFeatureIds={selectedFeatureIds}
                                 activeFeatureIds={activeFeatureIds}
                                 onToggleFeatureSelection={onToggleFeatureSelection}
+                                onActivateFeatureSelection={onActivateFeatureSelection}
                                 canSaveCurrentVariant={canSaveCurrentVariant}
                                 onSaveCurrentVariant={onSaveCurrentVariant}
                                 uvrFeatureOptions={uvrFeatureOptions}

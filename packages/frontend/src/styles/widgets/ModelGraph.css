@@ -260,6 +260,10 @@ div.widget.model_graph .model-graph-row:hover {
     background: var(--surface-hover);
 }
 
+div.widget.model_graph .model-graph-row.is-choice-clickable {
+    cursor: pointer;
+}
+
 div.widget.model_graph .model-graph-row.is-focused-module {
     background: var(--accent-info-bg);
     border-color: var(--accent-info-border);

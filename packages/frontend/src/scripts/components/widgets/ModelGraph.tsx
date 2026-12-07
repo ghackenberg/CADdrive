@@ -568,6 +568,7 @@ export interface ModelGraphProps {
     selectedFeatureIds?: string[]
     activeFeatureIds?: string[]
     onToggleFeatureSelection?: (featureId: string) => void
+    onActivateFeatureSelection?: (featureIds: readonly string[]) => void
     canSaveCurrentVariant?: boolean
     onSaveCurrentVariant?: (name: string) => Promise<void> | void
     uvrFeatureOptions?: FormulaFeatureOption[]
@@ -1438,6 +1439,7 @@ interface SharedNodeProps {
     selectedFeatureSet: Set<string>
     activeFeatureSet: Set<string>
     onToggleFeatureSelection?: (featureId: string) => void
+    onActivateFeatureSelection?: (featureIds: readonly string[]) => void
     featureLabelById: ReadonlyMap<string, string>
     constraintViolations?: readonly UvrConstraintViolation[]
     onUpdateConstraint?: (request: ModelGraphUpdateConstraintRequest) => Promise<void> | void
@@ -1561,8 +1563,9 @@ const NodeItem: React.FC<{
     object: Object3D
     parentSubmodelName: string | null
     parentVariantInactive?: boolean
+    ancestorChoiceIds?: readonly string[]
     shared: SharedNodeProps
-}> = ({ path, object, parentSubmodelName, parentVariantInactive = false, shared }) => {
+}> = ({ path, object, parentSubmodelName, parentVariantInactive = false, ancestorChoiceIds = [], shared }) => {
     const isRoot = path === '0'
     const rawName = getRawNodeName(object)
     const isGroup = isGroupNode(object, isRoot)
@@ -1751,6 +1754,41 @@ const NodeItem: React.FC<{
         isFeatureVariantInactive
         || (parentVariantInactive && !isOptionChecked)
     )
+    const ownChoiceId = showVariantSelector && tierInfo.canonicalId ? tierInfo.canonicalId : null
+    const choiceChainToActivate = React.useMemo(() => {
+        const raw = ownChoiceId ? [...ancestorChoiceIds, ownChoiceId] : [...ancestorChoiceIds]
+        const out: string[] = []
+        const seen = new Set<string>()
+        for (const id of raw) {
+            const canon = canonicalizeUvrId(id)
+            if (canon && !seen.has(canon)) {
+                seen.add(canon)
+                out.push(canon)
+            }
+        }
+        return out
+    }, [ancestorChoiceIds, ownChoiceId])
+    const canActivateChoiceChain = Boolean(
+        shared.hasVariantSelection
+        && tierInfo.tier !== 'constraint'
+        && choiceChainToActivate.length > 0
+    )
+    const activateChoiceChain = () => {
+        if (!canActivateChoiceChain) {
+            return
+        }
+        if (shared.onActivateFeatureSelection) {
+            shared.onActivateFeatureSelection(choiceChainToActivate)
+            return
+        }
+        if (shared.onToggleFeatureSelection) {
+            for (const id of choiceChainToActivate) {
+                if (!shared.selectedFeatureSet.has(id) && !shared.activeFeatureSet.has(id)) {
+                    shared.onToggleFeatureSelection(id)
+                }
+            }
+        }
+    }
 
     const handleDragStart = (event: React.DragEvent<HTMLButtonElement>) => {
         if (!canDragNode) {
@@ -1941,9 +1979,16 @@ const NodeItem: React.FC<{
                         isGlobalConstraintViolated ? 'is-violated' : '',
                         isDraggingThisNode ? 'is-dragging-node' : '',
                         isDropEligible ? 'is-drop-eligible' : '',
-                        isDropActive ? 'is-drop-target' : ''
+                        isDropActive ? 'is-drop-target' : '',
+                        canActivateChoiceChain ? 'is-choice-clickable' : ''
                     ].filter(Boolean).join(' ')}
                     aria-current={isFocusedModule ? 'true' : undefined}
+                    onClick={canActivateChoiceChain ? () => {
+                        if (Date.now() < shared.suppressClickUntilRef.current) {
+                            return
+                        }
+                        activateChoiceChain()
+                    } : undefined}
                     onDragEnter={dropTargetInfo.isDropContainer ? handleRowDragEnter : undefined}
                     onDragOver={dropTargetInfo.isDropContainer ? handleRowDragOver : undefined}
                     onDragLeave={dropTargetInfo.isDropContainer ? handleRowDragLeave : undefined}
@@ -1976,7 +2021,14 @@ const NodeItem: React.FC<{
                                 className={`model-graph-variant-selector is-radio${isOptionChecked ? ' is-checked' : ''}`}
                                 onClick={event => {
                                     event.stopPropagation()
-                                    shared.onToggleFeatureSelection?.(tierInfo.canonicalId)
+                                    if (Date.now() < shared.suppressClickUntilRef.current) {
+                                        return
+                                    }
+                                    if (shared.onActivateFeatureSelection) {
+                                        shared.onActivateFeatureSelection(choiceChainToActivate)
+                                    } else {
+                                        shared.onToggleFeatureSelection?.(tierInfo.canonicalId)
+                                    }
                                 }}
                             >
                                 <span className='model-graph-variant-radio-dot'/>
@@ -1991,7 +2043,14 @@ const NodeItem: React.FC<{
                                 className={`model-graph-variant-selector is-checkbox${isOptionChecked ? ' is-checked' : ''}`}
                                 onClick={event => {
                                     event.stopPropagation()
-                                    shared.onToggleFeatureSelection?.(tierInfo.canonicalId)
+                                    if (Date.now() < shared.suppressClickUntilRef.current) {
+                                        return
+                                    }
+                                    if (!isOptionChecked && canActivateChoiceChain) {
+                                        activateChoiceChain()
+                                    } else {
+                                        shared.onToggleFeatureSelection?.(tierInfo.canonicalId)
+                                    }
                                 }}
                             >
                                 {isOptionChecked && <CheckIcon/>}
@@ -2170,6 +2229,7 @@ const NodeItem: React.FC<{
                                     object={child}
                                     parentSubmodelName={nextParentSubmodel}
                                     parentVariantInactive={isVariantInactive}
+                                    ancestorChoiceIds={choiceChainToActivate}
                                     shared={shared}
                                 />
                             </li>
@@ -3558,7 +3618,11 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         props.onReparentParts?.(partIds, targetSubmodelName)
     }, [props.onReparentParts])
 
-    const hasVariantSelection = Boolean(props.uvrVariantSelectionEnabled || props.onToggleFeatureSelection)
+    const hasVariantSelection = Boolean(
+        props.uvrVariantSelectionEnabled
+        || props.onActivateFeatureSelection
+        || props.onToggleFeatureSelection
+    )
     const hasExplicitActiveFeatures = props.activeFeatureIds !== undefined
     const selectedFeatureSet = React.useMemo(
         () => new Set((props.selectedFeatureIds || []).map(id => canonicalizeUvrId(id)).filter(Boolean)),
@@ -3644,6 +3708,7 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         selectedFeatureSet,
         activeFeatureSet,
         onToggleFeatureSelection: props.onToggleFeatureSelection,
+        onActivateFeatureSelection: props.onActivateFeatureSelection,
         featureLabelById,
         constraintViolations: props.constraintViolations,
         onUpdateConstraint: props.onUpdateConstraint,

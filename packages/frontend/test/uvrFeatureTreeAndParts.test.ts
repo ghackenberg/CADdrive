@@ -48,6 +48,7 @@ import {
 import { ModelGraphFormulaBuilder } from '../src/scripts/components/widgets/ModelGraphFormulaBuilder'
 import { type FormulaFeatureOption } from '../src/scripts/functions/uvrFormulaBuilder'
 import {
+    activateUvrFeatureSelection,
     IDENTITY_ORIENTATION_16,
     toggleUvrFeatureSelection
 } from '../src/scripts/functions/uvrStudioHelpers'
@@ -4091,5 +4092,430 @@ test('ModelGraph local ConstraintRow edit triggers respect readOnly/onUpdateCons
         assert.equal(doc.body.querySelectorAll('form').length, 0)
         assert.equal(updates.length, 2)
         assert.deepEqual(focusedIds, [])
+    })
+})
+
+function createChoiceActivationTestDoc(): CustomLDrawDocument {
+    const part = (id: string, name: string, submodel?: string) => ({
+        id,
+        name,
+        ...(submodel ? { submodel } : {}),
+        color: '16',
+        position: { x: 0, y: 0, z: 0 },
+        orientation: [...IDENTITY_ORIENTATION_16]
+    })
+
+    return {
+        version: 2,
+        rootName: 'choice-activation-kit.ldr',
+        parts: [
+            part('p-core', 'ft_mc_core.ldr', 'ft_mc_core.ldr'),
+            part('p-outer', 'ft_ma_xor_outer.ldr', 'ft_ma_xor_outer.ldr'),
+            part('p-extras', 'ft_oa_or_extras.ldr', 'ft_oa_or_extras.ldr'),
+            part('p-payload', 'ft_oc_payload.ldr', 'ft_oc_payload.ldr'),
+            part('p-cst', 'ft_cst_radar_rule(ft_c_alpha -> ft_oc_radar).ldr', 'ft_cst_radar_rule(ft_c_alpha -> ft_oc_radar).ldr')
+        ],
+        submodels: [
+            {
+                name: 'ft_mc_core.ldr',
+                parts: [part('p-core-pt', 'pt_core_chassis.ldr', 'pt_core_chassis.ldr')]
+            },
+            {
+                name: 'pt_core_chassis.ldr',
+                parts: [part('b-core', '3001.dat')]
+            },
+            {
+                name: 'ft_ma_xor_outer.ldr',
+                parts: [
+                    part('p-alpha', 'ft_c_alpha (REQ: ft_oc_radar).ldr', 'ft_c_alpha (REQ: ft_oc_radar).ldr'),
+                    part('p-beta', 'ft_a_xor_beta.ldr', 'ft_a_xor_beta.ldr'),
+                    part('p-gamma', 'ft_c_gamma.ldr', 'ft_c_gamma.ldr')
+                ]
+            },
+            {
+                name: 'ft_c_alpha (REQ: ft_oc_radar).ldr',
+                parts: [part('p-alpha-pt', 'pt_alpha_pod.ldr', 'pt_alpha_pod.ldr')]
+            },
+            {
+                name: 'pt_alpha_pod.ldr',
+                parts: [part('b-alpha', '3005.dat')]
+            },
+            {
+                name: 'ft_a_xor_beta.ldr',
+                parts: [
+                    part('p-beta-one', 'ft_c_beta_one.ldr', 'ft_c_beta_one.ldr'),
+                    part('p-beta-two', 'ft_c_beta_two.ldr', 'ft_c_beta_two.ldr')
+                ]
+            },
+            {
+                name: 'ft_c_beta_one.ldr',
+                parts: [part('b-beta-one', '3002.dat')]
+            },
+            {
+                name: 'ft_c_beta_two.ldr',
+                parts: [part('p-beta-two-pt', 'pt_beta_two_parts.ldr', 'pt_beta_two_parts.ldr')]
+            },
+            {
+                name: 'pt_beta_two_parts.ldr',
+                parts: [part('b-beta-two', '3003.dat')]
+            },
+            {
+                name: 'ft_c_gamma.ldr',
+                parts: [part('p-gamma-core', 'ft_ma_xor_gamma_core.ldr', 'ft_ma_xor_gamma_core.ldr')]
+            },
+            {
+                name: 'ft_ma_xor_gamma_core.ldr',
+                parts: [
+                    part('p-gamma-left', 'ft_c_gamma_left.ldr', 'ft_c_gamma_left.ldr'),
+                    part('p-gamma-right', 'ft_c_gamma_right.ldr', 'ft_c_gamma_right.ldr')
+                ]
+            },
+            {
+                name: 'ft_c_gamma_left.ldr',
+                parts: [part('p-wing-sub', 'wing_sub.ldr', 'wing_sub.ldr')]
+            },
+            {
+                name: 'wing_sub.ldr',
+                parts: [part('b-wing', '3022.dat')]
+            },
+            {
+                name: 'ft_c_gamma_right.ldr',
+                parts: []
+            },
+            {
+                name: 'ft_oa_or_extras.ldr',
+                parts: [
+                    part('p-radar', 'ft_oc_radar.ldr', 'ft_oc_radar.ldr'),
+                    part('p-beacon', 'ft_oc_beacon.ldr', 'ft_oc_beacon.ldr')
+                ]
+            },
+            {
+                name: 'ft_oc_radar.ldr',
+                parts: [part('p-radar-pt', 'pt_radar_unit.ldr', 'pt_radar_unit.ldr')]
+            },
+            {
+                name: 'pt_radar_unit.ldr',
+                parts: [part('b-radar', '3024.dat')]
+            },
+            {
+                name: 'ft_oc_beacon.ldr',
+                parts: []
+            },
+            {
+                name: 'ft_oc_payload.ldr',
+                parts: [part('p-payload-pt', 'pt_payload_tray.ldr', 'pt_payload_tray.ldr')]
+            },
+            {
+                name: 'pt_payload_tray.ldr',
+                parts: [part('b-payload', '3020.dat')]
+            },
+            {
+                name: 'ft_cst_radar_rule(ft_c_alpha -> ft_oc_radar).ldr',
+                parts: []
+            }
+        ]
+    }
+}
+
+test('ModelGraph choice node clicks activate choices across row, name, icon, count, and selectors while stopping propagation on controls and preserving readOnly', async () => {
+    const loader = createMockLDrawLoader()
+    const docData = createChoiceActivationTestDoc()
+    const scene = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(docData))
+
+    await withLocalMockDom(async ({ doc, root, findButtonByAriaLabel, findButtonByText }) => {
+        const activatedChains: string[][] = []
+        const toggledIds: string[] = []
+        const clickedObjects: string[] = []
+        const removedRules: ModelGraphConstraintRowModel[] = []
+
+        const renderGraph = (options: {
+            selectedFeatureIds: string[]
+            activeFeatureIds: string[]
+            readOnly?: boolean
+        }) => {
+            ReactDOM.render(
+                React.createElement(ModelGraph, {
+                    model: scene,
+                    readOnly: options.readOnly,
+                    click: obj => clickedObjects.push(obj.name),
+                    selectedFeatureIds: options.selectedFeatureIds,
+                    activeFeatureIds: options.activeFeatureIds,
+                    onActivateFeatureSelection: ids => activatedChains.push([...ids]),
+                    onToggleFeatureSelection: id => toggledIds.push(id),
+                    onInsertNode: () => {},
+                    onUpdateNode: () => {},
+                    onUpdateConstraint: () => {},
+                    onRemoveConstraint: row => {
+                        removedRules.push(row)
+                    }
+                }),
+                root as unknown as Element
+            )
+        }
+
+        renderGraph({
+            selectedFeatureIds: ['ft_c_alpha'],
+            activeFeatureIds: ['ft_mc_core', 'ft_ma_xor_outer', 'ft_c_alpha']
+        })
+
+        const findRowForNodeLabel = (label: string) =>
+            getAllModelGraphRows(root).find(row =>
+                row.querySelectorAll('button').some(
+                    btn => btn.className.split(/\s+/).includes('model-graph-node-btn') && btn.textContent.trim() === label
+                )
+            )
+
+        const alphaRow = findRowForNodeLabel('Alpha')
+        const betaRow = findRowForNodeLabel('Beta')
+        const betaOneRow = findRowForNodeLabel('Beta One')
+        const radarRow = findRowForNodeLabel('Radar')
+        const payloadRow = findRowForNodeLabel('Payload')
+        const coreRow = findRowForNodeLabel('Core')
+        const outerRow = findRowForNodeLabel('Outer')
+        const globalCstRow = findRowForNodeLabel('Alpha requires Radar')
+
+        assert.ok(alphaRow?.className.includes('is-choice-clickable'))
+        assert.ok(betaRow?.className.includes('is-choice-clickable'))
+        assert.ok(betaOneRow?.className.includes('is-choice-clickable'))
+        assert.ok(radarRow?.className.includes('is-choice-clickable'))
+        assert.ok(payloadRow?.className.includes('is-choice-clickable'))
+        assert.equal(coreRow?.className.includes('is-choice-clickable'), false)
+        assert.equal(outerRow?.className.includes('is-choice-clickable'), false)
+        assert.equal(globalCstRow?.className.includes('is-choice-clickable'), false)
+
+        // 1. Controls stopPropagation: Expand/Collapse, Add, Edit, and ConstraintRow do not trigger choice activation
+        const collapseAlphaBtn = findButtonByAriaLabel('Collapse Alpha')
+        assert.ok(collapseAlphaBtn)
+        collapseAlphaBtn.click()
+        assert.equal(findButtonByAriaLabel('Expand Alpha')?.getAttribute('aria-expanded'), 'false')
+        findButtonByAriaLabel('Expand Alpha')!.click()
+        assert.equal(findButtonByAriaLabel('Collapse Alpha')?.getAttribute('aria-expanded'), 'true')
+
+        const addUnderAlphaBtn = findButtonByAriaLabel('Add child node under Alpha')
+        assert.ok(addUnderAlphaBtn)
+        addUnderAlphaBtn.click()
+        assert.equal(doc.body.querySelectorAll('form').length, 1)
+        const findModalCancel = () => doc.body.querySelectorAll('button').find(btn => btn.textContent.trim() === 'Cancel')
+        findModalCancel()!.click()
+        assert.equal(doc.body.querySelectorAll('form').length, 0)
+
+        const editAlphaBtn = findButtonByAriaLabel('Edit node Alpha')
+        assert.ok(editAlphaBtn)
+        editAlphaBtn.click()
+        assert.equal(doc.body.querySelectorAll('form').length, 1)
+        findModalCancel()!.click()
+        assert.equal(doc.body.querySelectorAll('form').length, 0)
+
+        const reqRadarBtn = findButtonByText('Requires Radar')
+        assert.ok(reqRadarBtn)
+        reqRadarBtn.click()
+        assert.equal(doc.body.querySelectorAll('form').length, 1)
+        findModalCancel()!.click()
+
+        const removeReqRadarBtn = findButtonByAriaLabel('Remove requires rule for Radar')
+        assert.ok(removeReqRadarBtn)
+        removeReqRadarBtn.click()
+        assert.equal(removedRules.length, 1)
+
+        globalCstRow?.click()
+        assert.deepEqual(activatedChains, [])
+        assert.deepEqual(toggledIds, [])
+
+        // 2. Clicking .model-graph-node-btn (name), icon span, .model-graph-count, and .model-graph-row activates choice
+        const radarBtn = findButtonByText('Radar')
+        assert.ok(radarBtn)
+        radarBtn.click()
+        assert.deepEqual(activatedChains, [['ft_oa_or_extras', 'ft_oc_radar']])
+        assert.ok(clickedObjects.some(name => name.startsWith('ft_oc_radar')))
+
+        const beaconBtn = findButtonByText('Beacon')
+        const beaconIcon = beaconBtn?.querySelectorAll('span').find(el => el.className.includes('model-graph-type-icon'))
+        assert.ok(beaconIcon)
+        beaconIcon.click()
+        assert.deepEqual(activatedChains, [
+            ['ft_oa_or_extras', 'ft_oc_radar'],
+            ['ft_oa_or_extras', 'ft_oc_beacon']
+        ])
+
+        const payloadCountSpan = payloadRow?.querySelectorAll('span').find(el => el.className.includes('model-graph-count'))
+        assert.ok(payloadCountSpan)
+        payloadCountSpan.click()
+        assert.deepEqual(activatedChains, [
+            ['ft_oa_or_extras', 'ft_oc_radar'],
+            ['ft_oa_or_extras', 'ft_oc_beacon'],
+            ['ft_oc_payload']
+        ])
+
+        betaOneRow!.click()
+        assert.deepEqual(activatedChains, [
+            ['ft_oa_or_extras', 'ft_oc_radar'],
+            ['ft_oa_or_extras', 'ft_oc_beacon'],
+            ['ft_oc_payload'],
+            ['ft_a_xor_beta', 'ft_c_beta_one']
+        ])
+
+        // 3. Radio and unchecked Checkbox activate choice chain without bubbling duplicate calls
+        activatedChains.length = 0
+        findButtonByAriaLabel('Choose Beta Two')!.click()
+        assert.deepEqual(activatedChains, [['ft_a_xor_beta', 'ft_c_beta_two']])
+        assert.deepEqual(toggledIds, [])
+
+        findButtonByAriaLabel('Show Radar')!.click()
+        assert.deepEqual(activatedChains, [
+            ['ft_a_xor_beta', 'ft_c_beta_two'],
+            ['ft_oa_or_extras', 'ft_oc_radar']
+        ])
+        assert.deepEqual(toggledIds, [])
+
+        // 4. Clicking name/row on already-active OR / Optional choice does NOT deactivate it; checkbox indicator does
+        activatedChains.length = 0
+        renderGraph({
+            selectedFeatureIds: ['ft_c_alpha', 'ft_oa_or_extras', 'ft_oc_radar', 'ft_oc_payload'],
+            activeFeatureIds: ['ft_mc_core', 'ft_ma_xor_outer', 'ft_c_alpha', 'ft_oa_or_extras', 'ft_oc_radar', 'ft_oc_payload']
+        })
+        findButtonByText('Radar')!.click()
+        findRowForNodeLabel('Payload')!.click()
+        assert.deepEqual(activatedChains, [['ft_oa_or_extras', 'ft_oc_radar'], ['ft_oc_payload']])
+        assert.deepEqual(toggledIds, [])
+
+        findButtonByAriaLabel('Hide Radar')!.click()
+        assert.deepEqual(toggledIds, ['ft_oc_radar'])
+
+        // 5. readOnly: true keeps choice activation enabled across row, name, radio, and checkbox
+        activatedChains.length = 0
+        toggledIds.length = 0
+        renderGraph({
+            selectedFeatureIds: ['ft_c_alpha', 'ft_oc_radar'],
+            activeFeatureIds: ['ft_mc_core', 'ft_ma_xor_outer', 'ft_c_alpha', 'ft_oa_or_extras', 'ft_oc_radar'],
+            readOnly: true
+        })
+        assert.ok(findRowForNodeLabel('Beta One')?.className.includes('is-choice-clickable'))
+        findButtonByText('Beta One')!.click()
+        findButtonByAriaLabel('Choose Alpha')!.click()
+        findButtonByAriaLabel('Hide Radar')!.click()
+        assert.deepEqual(activatedChains, [['ft_a_xor_beta', 'ft_c_beta_one'], ['ft_c_alpha']])
+        assert.deepEqual(toggledIds, ['ft_oc_radar'])
+    })
+})
+
+test('ModelGraph child node clicks inside choices recursively activate full choice chain (atomic and toggle fallback)', async () => {
+    const loader = createMockLDrawLoader()
+    const docData = createChoiceActivationTestDoc()
+    const uvr = parseUvrModel(docData)
+    const scene = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(docData))
+
+    await withLocalMockDom(async ({ root, findButtonByAriaLabel, findButtonByText }) => {
+        const activatedCalls: string[][] = []
+        let currentSelected = ['ft_c_alpha']
+
+        const StatefulAtomicGraph: React.FC = () => {
+            const [selected, setSelected] = React.useState<string[]>(['ft_c_alpha'])
+            currentSelected = selected
+            const validation = React.useMemo(() => validateUvrSelection(uvr, selected), [selected])
+            return React.createElement(ModelGraph, {
+                model: scene,
+                selectedFeatureIds: selected,
+                activeFeatureIds: validation.activeFeatureIds,
+                onActivateFeatureSelection: ids => {
+                    activatedCalls.push([...ids])
+                    setSelected(prev => activateUvrFeatureSelection(uvr, prev, ids))
+                },
+                onToggleFeatureSelection: id => {
+                    setSelected(prev => toggleUvrFeatureSelection(uvr, prev, id))
+                }
+            })
+        }
+
+        ReactDOM.render(React.createElement(StatefulAtomicGraph), root as unknown as Element)
+
+        // 1. Direct leaf brick (*.dat) under nested choice ft_c_beta_one
+        findButtonByAriaLabel('Expand Beta One')!.click()
+        assert.deepEqual(activatedCalls, [])
+        assert.deepEqual(currentSelected, ['ft_c_alpha'])
+        findButtonByText('2×3 Brick')!.click()
+        assert.deepEqual(activatedCalls, [['ft_a_xor_beta', 'ft_c_beta_one']])
+        assert.equal(currentSelected.includes('ft_c_alpha'), false)
+        assert.equal(currentSelected.includes('ft_a_xor_beta'), true)
+        assert.equal(currentSelected.includes('ft_c_beta_one'), true)
+        assert.equal(validateUvrSelection(uvr, currentSelected).valid, true)
+
+        // 2. Mandatory nested Pick-1 header (ft_ma_xor_gamma_core) under ft_c_gamma
+        activatedCalls.length = 0
+        findButtonByText('Gamma Core')!.click()
+        assert.deepEqual(activatedCalls, [['ft_c_gamma']])
+        assert.equal(currentSelected.includes('ft_c_gamma'), true)
+        assert.equal(currentSelected.includes('ft_a_xor_beta'), false)
+
+        // 3. Brick Group (pt_beta_two_parts) inside nested choice ft_c_beta_two
+        activatedCalls.length = 0
+        findButtonByText('Beta Two Parts')!.click()
+        assert.deepEqual(activatedCalls, [['ft_a_xor_beta', 'ft_c_beta_two']])
+        assert.equal(currentSelected.includes('ft_c_gamma'), false)
+        assert.equal(currentSelected.includes('ft_a_xor_beta'), true)
+        assert.equal(currentSelected.includes('ft_c_beta_two'), true)
+
+        // Reset to ft_c_alpha, then click brick inside pt_beta_two_parts
+        findButtonByAriaLabel('Choose Alpha')!.click()
+        activatedCalls.length = 0
+        findButtonByAriaLabel('Expand Beta Two Parts')!.click()
+        assert.deepEqual(activatedCalls, [])
+        findButtonByText('2×2 Brick')!.click()
+        assert.deepEqual(activatedCalls, [['ft_a_xor_beta', 'ft_c_beta_two']])
+        assert.equal(currentSelected.includes('ft_c_beta_two'), true)
+
+        // 4. Non-UVR Submodel (wing_sub.ldr) & brick inside it under ft_c_gamma -> ft_ma_xor_gamma_core -> ft_c_gamma_left
+        activatedCalls.length = 0
+        findButtonByText('Wing Sub')!.click()
+        assert.deepEqual(activatedCalls, [['ft_c_gamma', 'ft_c_gamma_left']])
+        assert.equal(currentSelected.includes('ft_c_gamma'), true)
+        assert.equal(currentSelected.includes('ft_c_gamma_left'), true)
+        assert.equal(validateUvrSelection(uvr, currentSelected).valid, true)
+
+        findButtonByAriaLabel('Choose Alpha')!.click()
+        activatedCalls.length = 0
+        findButtonByAriaLabel('Expand Wing Sub')!.click()
+        assert.deepEqual(activatedCalls, [])
+        findButtonByText('2×2 Plate')!.click()
+        assert.deepEqual(activatedCalls, [['ft_c_gamma', 'ft_c_gamma_left']])
+        assert.equal(currentSelected.includes('ft_c_gamma'), true)
+        assert.equal(currentSelected.includes('ft_c_gamma_left'), true)
+
+        // 5. Nested Choice header (ft_a_xor_beta) -> nested child choice (ft_c_beta_two)
+        findButtonByAriaLabel('Choose Alpha')!.click()
+        activatedCalls.length = 0
+        findButtonByText('Beta')!.click()
+        assert.deepEqual(activatedCalls, [['ft_a_xor_beta']])
+        assert.equal(currentSelected.includes('ft_a_xor_beta'), true)
+        assert.equal(currentSelected.includes('ft_c_alpha'), false)
+
+        activatedCalls.length = 0
+        findButtonByText('Beta Two')!.click()
+        assert.deepEqual(activatedCalls, [['ft_a_xor_beta', 'ft_c_beta_two']])
+        assert.equal(currentSelected.includes('ft_c_beta_two'), true)
+
+        // 6. Fallback mode without onActivateFeatureSelection uses onToggleFeatureSelection only for inactive chain IDs
+        const fallbackToggled: string[] = []
+        const renderFallback = (selectedIds: string[], activeIds: string[]) => {
+            ReactDOM.render(
+                React.createElement(ModelGraph, {
+                    model: scene,
+                    selectedFeatureIds: selectedIds,
+                    activeFeatureIds: activeIds,
+                    onToggleFeatureSelection: id => fallbackToggled.push(id)
+                }),
+                root as unknown as Element
+            )
+        }
+
+        renderFallback(['ft_c_alpha'], ['ft_mc_core', 'ft_ma_xor_outer', 'ft_c_alpha'])
+        findButtonByText('Wing Sub')!.click()
+        assert.deepEqual(fallbackToggled, ['ft_c_gamma', 'ft_c_gamma_left'])
+
+        fallbackToggled.length = 0
+        renderFallback(['ft_a_xor_beta', 'ft_c_beta_one'], ['ft_mc_core', 'ft_ma_xor_outer', 'ft_a_xor_beta', 'ft_c_beta_one'])
+        findButtonByAriaLabel('Expand Beta Two Parts')!.click()
+        assert.deepEqual(fallbackToggled, [])
+        findButtonByText('2×2 Brick')!.click()
+        assert.deepEqual(fallbackToggled, ['ft_c_beta_two'])
     })
 })

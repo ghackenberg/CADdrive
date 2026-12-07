@@ -6,6 +6,7 @@ import {
     CustomLDrawModelPart,
     CustomLDrawSubmodel,
     parseUvrSubmodelName,
+    UvrFeatureNode,
     UvrModel,
     validateUvrSelection
 } from 'productboard-ldraw'
@@ -61,59 +62,234 @@ export function findMatchingUvrConfigurationId(
     return match ? match.id : null
 }
 
+function normalizeFeatureIds(ids: readonly string[]): string[] {
+    const normalized: string[] = []
+    const seen = new Set<string>()
+    for (const id of ids) {
+        const canon = canonicalizeUvrId(id)
+        if (canon && !seen.has(canon)) {
+            seen.add(canon)
+            normalized.push(canon)
+        }
+    }
+    return normalized
+}
+
+function getUvrFeatureNode(uvrModel: UvrModel, featureId: string): UvrFeatureNode | undefined {
+    const canon = canonicalizeUvrId(featureId)
+    return (canon ? uvrModel.features[canon] : undefined) ?? uvrModel.features[featureId]
+}
+
+function isSelectableChoiceNode(node: UvrFeatureNode, uvrModel: UvrModel): boolean {
+    if (node.presence === 'optional') {
+        return true
+    }
+    return node.parentIds.some(pid => {
+        const parent = getUvrFeatureNode(uvrModel, pid)
+        return Boolean(parent && parent.nature === 'abstract' && (parent.groupLogic === 'xor' || parent.groupLogic === 'or'))
+    })
+}
+
+function hasAncestorInSet(
+    uvrModel: UvrModel,
+    startId: string,
+    targetSet: ReadonlySet<string>
+): boolean {
+    const visited = new Set<string>()
+    const stack = [canonicalizeUvrId(startId)]
+    while (stack.length > 0) {
+        const currentId = stack.pop()
+        if (!currentId || visited.has(currentId)) {
+            continue
+        }
+        visited.add(currentId)
+        if (targetSet.has(currentId)) {
+            return true
+        }
+        const node = getUvrFeatureNode(uvrModel, currentId)
+        if (node) {
+            for (const pid of node.parentIds) {
+                const canonPid = canonicalizeUvrId(pid)
+                if (canonPid && !visited.has(canonPid)) {
+                    stack.push(canonPid)
+                }
+            }
+        }
+    }
+    return false
+}
+
+/**
+ * Idempotently activates one or more target features along with their full UVR choice chain
+ * (outermost to innermost), clearing conflicting XOR siblings and their descendants.
+ */
+export function activateUvrFeatureSelection(
+    uvrModel: UvrModel,
+    selectedFeatureIds: readonly string[],
+    targetFeatureIds: string | readonly string[]
+): string[] {
+    const normalizedSelected = normalizeFeatureIds(selectedFeatureIds)
+    const rawTargets = typeof targetFeatureIds === 'string' ? [targetFeatureIds] : targetFeatureIds
+    const normalizedTargets = normalizeFeatureIds(rawTargets)
+    if (normalizedTargets.length === 0) {
+        return normalizedSelected
+    }
+
+    const explicitTargetSet = new Set(normalizedTargets)
+    const chainOuterToInner: string[] = []
+    const seenInChain = new Set<string>()
+
+    for (const targetId of normalizedTargets) {
+        const branchInnerToOuter: string[] = []
+        const visited = new Set<string>()
+        let currentId = targetId
+        while (currentId && !visited.has(currentId)) {
+            const node = getUvrFeatureNode(uvrModel, currentId)
+            if (!node) {
+                break
+            }
+            const canonicalNodeId = canonicalizeUvrId(node.id) || currentId
+            visited.add(currentId)
+            visited.add(canonicalNodeId)
+            branchInnerToOuter.push(canonicalNodeId)
+            const preferredParentId = node.parentIds.length > 1
+                ? node.parentIds.find(pid => hasAncestorInSet(uvrModel, pid, explicitTargetSet))
+                : undefined
+            const nextParentId = preferredParentId ?? node.parentIds[0]
+            currentId = nextParentId ? canonicalizeUvrId(nextParentId) : ''
+        }
+        branchInnerToOuter.reverse()
+        for (const fid of branchInnerToOuter) {
+            if (!seenInChain.has(fid)) {
+                seenInChain.add(fid)
+                chainOuterToInner.push(fid)
+            }
+        }
+    }
+
+    if (chainOuterToInner.length === 0) {
+        return normalizedSelected
+    }
+
+    let nextSelected = [...normalizedSelected]
+    for (const fid of chainOuterToInner) {
+        const node = getUvrFeatureNode(uvrModel, fid)
+        if (!node) {
+            continue
+        }
+        const nodeId = canonicalizeUvrId(node.id) || fid
+        const xorParents = node.parentIds
+            .map(pid => getUvrFeatureNode(uvrModel, pid))
+            .filter((p): p is UvrFeatureNode => Boolean(p && p.nature === 'abstract' && p.groupLogic === 'xor'))
+
+        if (xorParents.length > 0) {
+            const toRemove = new Set<string>()
+            for (const xorParent of xorParents) {
+                for (const rawSiblingId of xorParent.childFeatureIds) {
+                    const sibId = canonicalizeUvrId(rawSiblingId)
+                    if (!sibId || sibId === nodeId) {
+                        continue
+                    }
+                    toRemove.add(sibId)
+                    for (const descId of collectFeatureDescendantIds(uvrModel, sibId)) {
+                        toRemove.add(descId)
+                    }
+                }
+            }
+            if (toRemove.size > 0) {
+                nextSelected = nextSelected.filter(id => !toRemove.has(id))
+            }
+        }
+
+        if (isSelectableChoiceNode(node, uvrModel) && !nextSelected.includes(nodeId)) {
+            nextSelected.push(nodeId)
+        }
+    }
+
+    return nextSelected
+}
+
 export function toggleUvrFeatureSelection(
     uvrModel: UvrModel,
     selectedFeatureIds: readonly string[],
     featureId: string
 ): string[] {
+    const normalizedSelected = normalizeFeatureIds(selectedFeatureIds)
+    const seen = new Set(normalizedSelected)
     const targetId = canonicalizeUvrId(featureId)
-    const node = uvrModel.features[targetId] ?? uvrModel.features[featureId]
-
-    const normalizedSelected: string[] = []
-    const seen = new Set<string>()
-    for (const id of selectedFeatureIds) {
-        const canon = canonicalizeUvrId(id)
-        if (canon && !seen.has(canon)) {
-            seen.add(canon)
-            normalizedSelected.push(canon)
-        }
-    }
+    const node = getUvrFeatureNode(uvrModel, featureId)
 
     if (!node) {
         return normalizedSelected
     }
 
     const nodeId = canonicalizeUvrId(node.id) || targetId
-    const xorParent = node.parentIds
-        .map(pid => uvrModel.features[canonicalizeUvrId(pid)] ?? uvrModel.features[pid])
-        .find(p => p && p.nature === 'abstract' && p.groupLogic === 'xor')
-
-    if (xorParent) {
-        const toRemove = new Set<string>()
-        for (const rawSiblingId of xorParent.childFeatureIds) {
-            const sibId = canonicalizeUvrId(rawSiblingId)
-            if (!sibId || sibId === nodeId) {
-                continue
-            }
-            toRemove.add(sibId)
-            for (const descId of collectFeatureDescendantIds(uvrModel, sibId)) {
-                toRemove.add(descId)
-            }
-        }
-        const withoutSiblings = normalizedSelected.filter(id => !toRemove.has(id))
-        return withoutSiblings.includes(nodeId) ? withoutSiblings : [...withoutSiblings, nodeId]
-    }
+    const hasXorParent = node.parentIds.some(pid => {
+        const parent = getUvrFeatureNode(uvrModel, pid)
+        return Boolean(parent && parent.nature === 'abstract' && parent.groupLogic === 'xor')
+    })
 
     const descendantIds = collectFeatureDescendantIds(uvrModel, nodeId)
     const hasSelectedDescendant = Array.from(descendantIds).some(descId => seen.has(descId))
-    const shouldDeselect = seen.has(nodeId) || (node.presence === 'optional' && hasSelectedDescendant)
+    const shouldDeselect = !hasXorParent && (seen.has(nodeId) || (node.presence === 'optional' && hasSelectedDescendant))
 
-    if (shouldDeselect) {
-        const toRemove = new Set<string>([nodeId, ...descendantIds])
-        return normalizedSelected.filter(id => !toRemove.has(id))
+    if (!shouldDeselect) {
+        return activateUvrFeatureSelection(uvrModel, normalizedSelected, nodeId)
     }
 
-    return [...normalizedSelected, nodeId]
+    const toRemove = new Set<string>([nodeId, ...descendantIds])
+    let remaining = normalizedSelected.filter(id => !toRemove.has(id))
+    let remainingSet = new Set(remaining)
+
+    // Remove empty optional abstract or/xor ancestors so deactivating the last option avoids group_or/group_xor violations
+    const queue = node.parentIds.map(pid => canonicalizeUvrId(pid)).filter(Boolean)
+    const processed = new Set<string>()
+    while (queue.length > 0) {
+        const ancestorId = queue.shift()
+        if (!ancestorId || processed.has(ancestorId)) {
+            continue
+        }
+        processed.add(ancestorId)
+        const ancestor = getUvrFeatureNode(uvrModel, ancestorId)
+        if (!ancestor) {
+            continue
+        }
+        const canonicalAncestorId = canonicalizeUvrId(ancestor.id) || ancestorId
+        const isAbstractGroup = ancestor.nature === 'abstract' && (ancestor.groupLogic === 'or' || ancestor.groupLogic === 'xor')
+        const isDirectXorChild = ancestor.parentIds.some(pid => {
+            const p = getUvrFeatureNode(uvrModel, pid)
+            return Boolean(p && p.nature === 'abstract' && p.groupLogic === 'xor')
+        })
+        const canCleanupAncestor = isAbstractGroup && (
+            ancestor.presence === 'optional'
+            || (ancestor.presence === 'derived' && !isDirectXorChild)
+        )
+        let removedAncestor = false
+        if (canCleanupAncestor && remainingSet.has(canonicalAncestorId)) {
+            const ancDescendants = collectFeatureDescendantIds(uvrModel, canonicalAncestorId)
+            const hasSelectedAncDesc = remaining.some(id => ancDescendants.has(id))
+            const hasMandatoryChild = ancestor.childFeatureIds.some(cid => getUvrFeatureNode(uvrModel, cid)?.presence === 'mandatory')
+            if (!hasSelectedAncDesc && !hasMandatoryChild) {
+                remaining = remaining.filter(id => id !== canonicalAncestorId)
+                remainingSet = new Set(remaining)
+                removedAncestor = true
+            }
+        }
+        for (const nextPid of ancestor.parentIds) {
+            const nextCanon = canonicalizeUvrId(nextPid)
+            if (!nextCanon) {
+                continue
+            }
+            if (removedAncestor) {
+                processed.delete(nextCanon)
+            }
+            if (!processed.has(nextCanon)) {
+                queue.push(nextCanon)
+            }
+        }
+    }
+
+    return remaining
 }
 
 export function defaultFeatureSelection(uvr: UvrModel): string[] {

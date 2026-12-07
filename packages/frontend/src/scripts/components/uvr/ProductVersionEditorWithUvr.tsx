@@ -29,6 +29,7 @@ import { serializeCustomLDrawGroup } from '../../functions/editor'
 import { humanizeUvrIdentifier } from '../../functions/plainLabels'
 import { FormulaFeatureOption } from '../../functions/uvrFormulaBuilder'
 import {
+    activateUvrFeatureSelection,
     defaultFeatureSelection,
     DropInsertTargetResult,
     findMatchingUvrConfigurationId,
@@ -454,6 +455,32 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
                 return
             }
             const nextIds = toggleUvrFeatureSelection(uvrModel, activeSelectedFeatureIds, canonId || featureId)
+            setHasUserEditedSelection(true)
+            setSelectedFeatureIds(nextIds)
+            setPreviewConfigId(findMatchingUvrConfigurationId(uvrModel, nextIds))
+        }
+
+        const handleActivateFeatureFromParts = (featureIds: readonly string[]) => {
+            if (!uvrModel.isUvrModel || featureIds.length === 0) {
+                return
+            }
+            const resolvedIds = featureIds
+                .map(id => {
+                    const canonId = canonicalizeUvrId(id)
+                    if (canonId && uvrModel.features[canonId]) {
+                        return canonId
+                    }
+                    return uvrModel.features[id] ? id : ''
+                })
+                .filter(Boolean)
+            if (resolvedIds.length === 0) {
+                return
+            }
+            const nextIds = activateUvrFeatureSelection(uvrModel, activeSelectedFeatureIds, resolvedIds)
+            if (sameFeatureSet(nextIds, activeSelectedFeatureIds)) {
+                return
+            }
+            isPreparingSaveRef.current = false
             setHasUserEditedSelection(true)
             setSelectedFeatureIds(nextIds)
             setPreviewConfigId(findMatchingUvrConfigurationId(uvrModel, nextIds))
@@ -1005,6 +1032,7 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             selectedFeatureIds: uvrModel.isUvrModel ? activeSelectedFeatureIds : undefined,
             activeFeatureIds: validation?.activeFeatureIds,
             onToggleFeatureSelection: uvrModel.isUvrModel ? handleToggleFeatureFromParts : undefined,
+            onActivateFeatureSelection: uvrModel.isUvrModel ? handleActivateFeatureFromParts : undefined,
             canSaveCurrentVariant,
             onSaveCurrentVariant: canSaveCurrentVariant ? handleSaveCurrentVariant : undefined,
             uvrFeatureOptions,

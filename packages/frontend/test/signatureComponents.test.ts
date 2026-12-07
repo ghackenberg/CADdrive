@@ -850,6 +850,7 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.ok(modelGraphCss.includes('#model-graph-insert-formula[readonly]'))
     assert.match(modelGraphCss, /div\.widget\.model_graph\s*\{[^}]*box-sizing:\s*border-box;[^}]*min-width:\s*100%;[^}]*width:\s*fit-content;/s)
     assert.match(modelGraphCss, /div\.widget\.model_graph\s+\.model-graph-row\s*\{[^}]*display:\s*flex;[^}]*width:\s*100%;[^}]*min-width:\s*max-content;[^}]*white-space:\s*nowrap;/s)
+    assert.match(modelGraphCss, /div\.widget\.model_graph\s+\.model-graph-row\.is-choice-clickable\s*\{[^}]*cursor:\s*pointer;/s)
 
     const fileViewCss = resolveFrontendSrcFile('styles', 'widgets', 'FileView3D.css')
     assert.match(fileViewCss, /div\.widget\.file_view_3d\s*>\s*aside\.file-view-graph-sidebar\s+\.sig-sidebar-body\.is-scrollable\s*\{[^}]*overflow:\s*auto;/s)

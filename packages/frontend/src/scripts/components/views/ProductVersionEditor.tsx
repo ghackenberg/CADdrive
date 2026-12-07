@@ -177,6 +177,7 @@ export interface EditorSlotBundle {
     selectedFeatureIds?: string[]
     activeFeatureIds?: string[]
     onToggleFeatureSelection?: (featureId: string) => void
+    onActivateFeatureSelection?: (featureIds: readonly string[]) => void
     canSaveCurrentVariant?: boolean
     onSaveCurrentVariant?: (name: string) => Promise<void> | void
     uvrFeatureOptions?: FormulaFeatureOption[]
@@ -3338,6 +3339,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             selectedFeatureIds={slotBundle?.selectedFeatureIds}
             activeFeatureIds={slotBundle?.activeFeatureIds}
             onToggleFeatureSelection={slotBundle?.onToggleFeatureSelection}
+            onActivateFeatureSelection={slotBundle?.onActivateFeatureSelection}
             canSaveCurrentVariant={slotBundle?.canSaveCurrentVariant}
             onSaveCurrentVariant={slotBundle?.onSaveCurrentVariant}
             uvrFeatureOptions={slotBundle?.uvrFeatureOptions}

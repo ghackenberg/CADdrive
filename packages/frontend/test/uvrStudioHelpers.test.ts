@@ -7,11 +7,13 @@ import {
     createFpvDroneUvrDocument,
     CustomLDrawDocument,
     parseUvrModel,
-    UvrModel
+    UvrModel,
+    validateUvrSelection
 } from 'productboard-ldraw'
 
 import { PlainConstraintMessage } from '../src/scripts/functions/plainLabels'
 import {
+    activateUvrFeatureSelection,
     applyConstraintAutoFixSelection,
     defaultFeatureSelection,
     findMatchingUvrConfigurationId,
@@ -564,4 +566,277 @@ test('toggleUvrFeatureSelection and findMatchingUvrConfigurationId handle XOR si
         toggleUvrFeatureSelection(uvr, ['ft_c_frame_small.ldr'], 'ft_nonexistent'),
         ['ft_c_frame_small']
     )
+})
+
+function makeTestPart(id: string, name: string, submodel?: string) {
+    return {
+        id,
+        name,
+        ...(submodel ? { submodel } : {}),
+        color: '16',
+        position: { x: 0, y: 0, z: 0 },
+        orientation: [...IDENTITY_ORIENTATION_16]
+    }
+}
+
+test('activateUvrFeatureSelection handles XOR-in-XOR, OR-in-XOR, Optional-in-Choice, idempotency, and multi-parent chains', () => {
+    const nestedDoc: CustomLDrawDocument = {
+        version: 2,
+        rootName: 'nested-choices.ldr',
+        parts: [
+            makeTestPart('p-outer', 'ft_ma_xor_outer.ldr', 'ft_ma_xor_outer.ldr'),
+            makeTestPart('p-opt-bay', 'ft_oc_payload_bay.ldr', 'ft_oc_payload_bay.ldr'),
+            makeTestPart('p-opt-sensors', 'ft_oa_or_sensors.ldr', 'ft_oa_or_sensors.ldr')
+        ],
+        submodels: [
+            {
+                name: 'ft_ma_xor_outer.ldr',
+                parts: [
+                    makeTestPart('p-outer-a', 'ft_c_outer_a.ldr', 'ft_c_outer_a.ldr'),
+                    makeTestPart('p-outer-b', 'ft_a_xor_outer_b.ldr', 'ft_a_xor_outer_b.ldr'),
+                    makeTestPart('p-outer-c', 'ft_c_outer_c.ldr', 'ft_c_outer_c.ldr'),
+                    makeTestPart('p-outer-or', 'ft_a_or_outer_d.ldr', 'ft_a_or_outer_d.ldr')
+                ]
+            },
+            {
+                name: 'ft_c_outer_a.ldr',
+                parts: [makeTestPart('b-outer-a', '3001.dat')]
+            },
+            {
+                name: 'ft_a_xor_outer_b.ldr',
+                parts: [
+                    makeTestPart('p-inner-1', 'ft_c_inner_1.ldr', 'ft_c_inner_1.ldr'),
+                    makeTestPart('p-inner-2', 'ft_c_inner_2.ldr', 'ft_c_inner_2.ldr')
+                ]
+            },
+            {
+                name: 'ft_c_inner_1.ldr',
+                parts: [makeTestPart('b-inner-1', '3002.dat')]
+            },
+            {
+                name: 'ft_c_inner_2.ldr',
+                parts: [makeTestPart('b-inner-2', '3003.dat')]
+            },
+            {
+                name: 'ft_c_outer_c.ldr',
+                parts: [
+                    makeTestPart('p-mand-inner', 'ft_ma_xor_inner.ldr', 'ft_ma_xor_inner.ldr')
+                ]
+            },
+            {
+                name: 'ft_ma_xor_inner.ldr',
+                parts: [
+                    makeTestPart('p-sub-1', 'ft_c_sub_1.ldr', 'ft_c_sub_1.ldr'),
+                    makeTestPart('p-sub-2', 'ft_c_sub_2.ldr', 'ft_c_sub_2.ldr')
+                ]
+            },
+            { name: 'ft_c_sub_1.ldr', parts: [] },
+            { name: 'ft_c_sub_2.ldr', parts: [] },
+            {
+                name: 'ft_a_or_outer_d.ldr',
+                parts: [
+                    makeTestPart('p-d-opt1', 'ft_oc_outer_d_opt1.ldr', 'ft_oc_outer_d_opt1.ldr'),
+                    makeTestPart('p-d-opt2', 'ft_oc_outer_d_opt2.ldr', 'ft_oc_outer_d_opt2.ldr')
+                ]
+            },
+            { name: 'ft_oc_outer_d_opt1.ldr', parts: [] },
+            { name: 'ft_oc_outer_d_opt2.ldr', parts: [] },
+            {
+                name: 'ft_oc_payload_bay.ldr',
+                parts: [
+                    makeTestPart('p-mount-a', 'ft_oc_mount_left.ldr', 'ft_oc_mount_left.ldr'),
+                    makeTestPart('p-mount-b', 'ft_oc_mount_right.ldr', 'ft_oc_mount_right.ldr')
+                ]
+            },
+            { name: 'ft_oc_mount_left.ldr', parts: [] },
+            { name: 'ft_oc_mount_right.ldr', parts: [] },
+            {
+                name: 'ft_oa_or_sensors.ldr',
+                parts: [
+                    makeTestPart('p-gps', 'ft_oc_gps_module.ldr', 'ft_oc_gps_module.ldr'),
+                    makeTestPart('p-lidar', 'ft_oc_lidar_module.ldr', 'ft_oc_lidar_module.ldr')
+                ]
+            },
+            { name: 'ft_oc_gps_module.ldr', parts: [] },
+            { name: 'ft_oc_lidar_module.ldr', parts: [] }
+        ]
+    }
+    const uvr = parseUvrModel(nestedDoc)
+
+    // 1. XOR-in-XOR via abstract derived XOR child (ft_ma_xor_outer -> ft_a_xor_outer_b -> ft_c_inner_2)
+    const fromOuterAToInner2 = activateUvrFeatureSelection(uvr, ['ft_c_outer_a'], 'ft_c_inner_2')
+    assert.equal(fromOuterAToInner2.includes('ft_c_outer_a'), false)
+    assert.equal(fromOuterAToInner2.includes('ft_a_xor_outer_b'), true)
+    assert.equal(fromOuterAToInner2.includes('ft_c_inner_2'), true)
+    assert.equal(validateUvrSelection(uvr, fromOuterAToInner2).valid, true)
+
+    // Switching back from nested ft_c_inner_2 -> ft_c_outer_a clears both ft_a_xor_outer_b and its descendants
+    const backToOuterA = activateUvrFeatureSelection(uvr, fromOuterAToInner2, 'ft_c_outer_a')
+    assert.equal(backToOuterA.includes('ft_c_outer_a'), true)
+    assert.equal(backToOuterA.includes('ft_a_xor_outer_b'), false)
+    assert.equal(backToOuterA.includes('ft_c_inner_2'), false)
+    assert.equal(validateUvrSelection(uvr, backToOuterA).valid, true)
+
+    // 2. XOR-in-XOR via concrete option containing mandatory nested XOR group (ft_c_outer_c -> ft_ma_xor_inner -> ft_c_sub_2)
+    const toSub2 = activateUvrFeatureSelection(uvr, backToOuterA, 'ft_c_sub_2')
+    assert.equal(toSub2.includes('ft_c_outer_a'), false)
+    assert.equal(toSub2.includes('ft_c_outer_c'), true)
+    assert.equal(toSub2.includes('ft_c_sub_2'), true)
+    assert.equal(toSub2.includes('ft_ma_xor_inner'), false)
+    assert.equal(validateUvrSelection(uvr, toSub2).valid, true)
+
+    const backFromSub2 = activateUvrFeatureSelection(uvr, toSub2, 'ft_c_outer_a')
+    assert.equal(backFromSub2.includes('ft_c_outer_a'), true)
+    assert.equal(backFromSub2.includes('ft_c_outer_c'), false)
+    assert.equal(backFromSub2.includes('ft_c_sub_2'), false)
+    assert.equal(validateUvrSelection(uvr, backFromSub2).valid, true)
+
+    // 3. OR-in-XOR (ft_ma_xor_outer -> ft_a_or_outer_d -> ft_oc_outer_d_opt1)
+    const toOrInXor = activateUvrFeatureSelection(uvr, backFromSub2, 'ft_oc_outer_d_opt1')
+    assert.equal(toOrInXor.includes('ft_c_outer_a'), false)
+    assert.equal(toOrInXor.includes('ft_a_or_outer_d'), true)
+    assert.equal(toOrInXor.includes('ft_oc_outer_d_opt1'), true)
+    assert.equal(validateUvrSelection(uvr, toOrInXor).valid, true)
+
+    // 4. Optional-in-Choice & standalone OR group activation + idempotency
+    const withMountAndGps = activateUvrFeatureSelection(
+        uvr,
+        toOrInXor,
+        ['ft_oc_mount_left', 'ft_oc_gps_module']
+    )
+    assert.equal(withMountAndGps.includes('ft_oc_payload_bay'), true)
+    assert.equal(withMountAndGps.includes('ft_oc_mount_left'), true)
+    assert.equal(withMountAndGps.includes('ft_oa_or_sensors'), true)
+    assert.equal(withMountAndGps.includes('ft_oc_gps_module'), true)
+    assert.equal(validateUvrSelection(uvr, withMountAndGps).valid, true)
+
+    // Re-activating an already active OR / optional choice chain keeps it active (idempotent)
+    const reActivatedOr = activateUvrFeatureSelection(uvr, withMountAndGps, ['ft_oa_or_sensors', 'ft_oc_gps_module'])
+    assert.equal(sameFeatureSet(reActivatedOr, withMountAndGps), true)
+    const reActivatedOptional = activateUvrFeatureSelection(uvr, withMountAndGps, 'ft_oc_payload_bay')
+    assert.equal(sameFeatureSet(reActivatedOptional, withMountAndGps), true)
+
+    // Empty or unknown target is a safe no-op
+    assert.deepEqual(activateUvrFeatureSelection(uvr, ['ft_c_outer_a.ldr'], []), ['ft_c_outer_a'])
+    assert.deepEqual(activateUvrFeatureSelection(uvr, ['ft_c_outer_a.ldr'], 'ft_nonexistent'), ['ft_c_outer_a'])
+})
+
+test('toggleUvrFeatureSelection activates nested chains and cleans up empty optional or/xor ancestors on last-child deselection', () => {
+    const doc: CustomLDrawDocument = {
+        version: 2,
+        rootName: 'nested-cleanup.ldr',
+        parts: [
+            makeTestPart('p-xor', 'ft_ma_xor_frame.ldr', 'ft_ma_xor_frame.ldr'),
+            makeTestPart('p-sensors', 'ft_oa_or_sensors.ldr', 'ft_oa_or_sensors.ldr'),
+            makeTestPart('p-payload', 'ft_oc_payload_bay.ldr', 'ft_oc_payload_bay.ldr'),
+            makeTestPart('p-opt-xor', 'ft_oa_xor_gimbal.ldr', 'ft_oa_xor_gimbal.ldr')
+        ],
+        submodels: [
+            {
+                name: 'ft_ma_xor_frame.ldr',
+                parts: [
+                    makeTestPart('p-fa', 'ft_c_frame_a.ldr', 'ft_c_frame_a.ldr'),
+                    makeTestPart('p-fb', 'ft_a_xor_frame_b.ldr', 'ft_a_xor_frame_b.ldr')
+                ]
+            },
+            { name: 'ft_c_frame_a.ldr', parts: [] },
+            {
+                name: 'ft_a_xor_frame_b.ldr',
+                parts: [
+                    makeTestPart('p-fb1', 'ft_c_frame_b1.ldr', 'ft_c_frame_b1.ldr'),
+                    makeTestPart('p-fb2', 'ft_c_frame_b2.ldr', 'ft_c_frame_b2.ldr')
+                ]
+            },
+            { name: 'ft_c_frame_b1.ldr', parts: [] },
+            { name: 'ft_c_frame_b2.ldr', parts: [] },
+            {
+                name: 'ft_oa_or_sensors.ldr',
+                parts: [
+                    makeTestPart('p-gps', 'ft_oc_gps_module.ldr', 'ft_oc_gps_module.ldr'),
+                    makeTestPart('p-lidar', 'ft_oc_lidar_module.ldr', 'ft_oc_lidar_module.ldr')
+                ]
+            },
+            { name: 'ft_oc_gps_module.ldr', parts: [] },
+            { name: 'ft_oc_lidar_module.ldr', parts: [] },
+            {
+                name: 'ft_oc_payload_bay.ldr',
+                parts: [
+                    makeTestPart('p-mounts', 'ft_oa_or_mounts.ldr', 'ft_oa_or_mounts.ldr')
+                ]
+            },
+            {
+                name: 'ft_oa_or_mounts.ldr',
+                parts: [
+                    makeTestPart('p-m1', 'ft_c_mount_iso.ldr', 'ft_c_mount_iso.ldr')
+                ]
+            },
+            { name: 'ft_c_mount_iso.ldr', parts: [] },
+            {
+                name: 'ft_oa_xor_gimbal.ldr',
+                parts: [
+                    makeTestPart('p-gimbal-or', 'ft_oa_or_gimbal_opts.ldr', 'ft_oa_or_gimbal_opts.ldr'),
+                    makeTestPart('p-gimbal-fixed', 'ft_c_gimbal_fixed.ldr', 'ft_c_gimbal_fixed.ldr')
+                ]
+            },
+            {
+                name: 'ft_oa_or_gimbal_opts.ldr',
+                parts: [
+                    makeTestPart('p-gimbal-stab', 'ft_oc_gimbal_stab.ldr', 'ft_oc_gimbal_stab.ldr')
+                ]
+            },
+            { name: 'ft_oc_gimbal_stab.ldr', parts: [] },
+            { name: 'ft_c_gimbal_fixed.ldr', parts: [] }
+        ]
+    }
+    const uvr = parseUvrModel(doc)
+
+    // Nested toggle onto ft_c_frame_b2 activates parent ft_a_xor_frame_b and clears ft_c_frame_a
+    const nestedSwitched = toggleUvrFeatureSelection(uvr, ['ft_c_frame_a'], 'ft_c_frame_b2')
+    assert.equal(nestedSwitched.includes('ft_c_frame_a'), false)
+    assert.equal(nestedSwitched.includes('ft_a_xor_frame_b'), true)
+    assert.equal(nestedSwitched.includes('ft_c_frame_b2'), true)
+    assert.equal(validateUvrSelection(uvr, nestedSwitched).valid, true)
+
+    // Toggle on ft_oc_gps_module & ft_oc_lidar_module activates ft_oa_or_sensors; removing last leaves no group_or violation
+    const withGps = toggleUvrFeatureSelection(uvr, nestedSwitched, 'ft_oc_gps_module')
+    const withBothSensors = toggleUvrFeatureSelection(uvr, withGps, 'ft_oc_lidar_module')
+    assert.equal(withBothSensors.includes('ft_oa_or_sensors'), true)
+
+    const onlyLidar = toggleUvrFeatureSelection(uvr, withBothSensors, 'ft_oc_gps_module')
+    assert.equal(onlyLidar.includes('ft_oa_or_sensors'), true)
+    assert.equal(onlyLidar.includes('ft_oc_lidar_module'), true)
+    assert.equal(validateUvrSelection(uvr, onlyLidar).valid, true)
+
+    const noSensors = toggleUvrFeatureSelection(uvr, onlyLidar, 'ft_oc_lidar_module')
+    assert.equal(noSensors.includes('ft_oc_lidar_module'), false)
+    assert.equal(noSensors.includes('ft_oa_or_sensors'), false)
+    assert.equal(validateUvrSelection(uvr, noSensors).valid, true)
+
+    // Optional concrete parent (ft_oc_payload_bay) -> optional abstract OR (ft_oa_or_mounts) -> ft_c_mount_iso
+    const withMount = toggleUvrFeatureSelection(uvr, noSensors, 'ft_c_mount_iso')
+    assert.equal(withMount.includes('ft_oc_payload_bay'), true)
+    assert.equal(withMount.includes('ft_oa_or_mounts'), true)
+    assert.equal(withMount.includes('ft_c_mount_iso'), true)
+    assert.equal(validateUvrSelection(uvr, withMount).valid, true)
+
+    const withoutMount = toggleUvrFeatureSelection(uvr, withMount, 'ft_c_mount_iso')
+    assert.equal(withoutMount.includes('ft_c_mount_iso'), false)
+    assert.equal(withoutMount.includes('ft_oa_or_mounts'), false)
+    assert.equal(withoutMount.includes('ft_oc_payload_bay'), true)
+    assert.equal(validateUvrSelection(uvr, withoutMount).valid, true)
+
+    // Cascading cleanup: optional abstract XOR (ft_oa_xor_gimbal) -> optional abstract OR (ft_oa_or_gimbal_opts) -> ft_oc_gimbal_stab
+    const withGimbalStab = toggleUvrFeatureSelection(uvr, ['ft_c_frame_a'], 'ft_oc_gimbal_stab')
+    assert.equal(withGimbalStab.includes('ft_oa_xor_gimbal'), true)
+    assert.equal(withGimbalStab.includes('ft_oa_or_gimbal_opts'), true)
+    assert.equal(withGimbalStab.includes('ft_oc_gimbal_stab'), true)
+    assert.equal(validateUvrSelection(uvr, withGimbalStab).valid, true)
+
+    const afterGimbalDeselect = toggleUvrFeatureSelection(uvr, withGimbalStab, 'ft_oc_gimbal_stab')
+    assert.equal(afterGimbalDeselect.includes('ft_oc_gimbal_stab'), false)
+    assert.equal(afterGimbalDeselect.includes('ft_oa_or_gimbal_opts'), false)
+    assert.equal(afterGimbalDeselect.includes('ft_oa_xor_gimbal'), false)
+    const gimbalValidation = validateUvrSelection(uvr, afterGimbalDeselect)
+    assert.equal(gimbalValidation.valid, true)
+    assert.equal(gimbalValidation.violations.some(v => v.kind === 'group_or' || v.kind === 'group_xor'), false)
 })

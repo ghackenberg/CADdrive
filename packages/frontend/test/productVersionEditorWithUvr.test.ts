@@ -155,13 +155,16 @@ test('ProductVersionEditorWithUvr, ProductVersionEditor, and CSS preserve P3-D w
         'upsertUvrConfiguration',
         'createUvrPartModule',
         'ToolbarDropdown',
+        'activateUvrFeatureSelection',
         'toggleUvrFeatureSelection',
         'findMatchingUvrConfigurationId',
+        'handleActivateFeatureFromParts',
         'handleToggleFeatureFromParts',
         'canSaveCurrentVariant',
         'handleSaveCurrentVariant',
         'uvrVariantSelectionEnabled: uvrModel.isUvrModel',
         'onToggleFeatureSelection:',
+        'onActivateFeatureSelection:',
         'onSaveCurrentVariant:',
         'editor-stage-pill-clear',
         'editor-stage-pill-target',
@@ -196,6 +199,7 @@ test('ProductVersionEditorWithUvr, ProductVersionEditor, and CSS preserve P3-D w
         'selectedFeatureIds={slotBundle?.selectedFeatureIds}',
         'activeFeatureIds={slotBundle?.activeFeatureIds}',
         'onToggleFeatureSelection={slotBundle?.onToggleFeatureSelection}',
+        'onActivateFeatureSelection={slotBundle?.onActivateFeatureSelection}',
         'canSaveCurrentVariant={slotBundle?.canSaveCurrentVariant}',
         'onSaveCurrentVariant={slotBundle?.onSaveCurrentVariant}'
     ]
@@ -211,6 +215,10 @@ test('ProductVersionEditorWithUvr, ProductVersionEditor, and CSS preserve P3-D w
     assert.ok(editorCss.includes('.editor-stage-pill-clear'))
     assert.ok(editorCss.includes('.editor-stage-pill-target'))
     assert.ok(editorCss.includes('.editor-stage-pill-notice'))
+
+    const historyDrawerTsx = resolveFrontendSrcFile('scripts', 'components', 'editor', 'HistoryTreeDrawer.tsx')
+    assert.ok(historyDrawerTsx.includes('onActivateFeatureSelection?: (featureIds: readonly string[]) => void'))
+    assert.ok(historyDrawerTsx.includes('onActivateFeatureSelection={onActivateFeatureSelection}'))
 })
 
 test('ProductVersionEditor and ProductVersionEditorWithUvr wire revealInsertedNode across all insert paths and clear stale reveal state', () => {

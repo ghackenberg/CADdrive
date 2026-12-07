@@ -16,7 +16,7 @@ import {
     resetOrbitControls,
     stabilizeModelGridHelpers
 } from '../../functions/modelFraming'
-import { buildDynamicGridGroup, computeDynamicGridSpec, disposeDynamicGridGroup } from '../../functions/modelGrid'
+import { buildDynamicGridGroup, computeDynamicGridSpec, disposeDynamicGridGroup, DynamicGridSpec } from '../../functions/modelGrid'
 import { comparePath } from '../../functions/path'
 import { initializeCamera, initializeOrbit, initializeRenderer, initializeScene, syncSceneLightingTheme } from '../../functions/render'
 import {
@@ -122,10 +122,14 @@ export class ModelView3D extends React.Component<Props> {
     private mountedModel?: Group
     private modelVariantOverlay?: Group
     private modelGridGroup?: Group
+    private modelGridSpec?: DynamicGridSpec
     private compareAnchor?: Group
     private mountedCompareModel?: Group
     private compareVariantOverlay?: Group
     private compareGridGroup?: Group
+    private compareGridSpec?: DynamicGridSpec
+    private pendingGridFrame?: number
+    private pendingGridUsesTimeout = false
     private modelGridWorldY = 0
     private lastGridRevision?: number
     private lastGridWorldY?: number
@@ -282,6 +286,8 @@ export class ModelView3D extends React.Component<Props> {
             disposeDynamicGridGroup(this.modelGridGroup)
             this.modelGridGroup = undefined
         }
+        this.cancelPendingBackgroundGridRefresh()
+        this.modelGridSpec = undefined
         if (this.mountedModel && this.modelAnchor) {
             this.modelAnchor.remove(this.mountedModel)
         }
@@ -294,6 +300,7 @@ export class ModelView3D extends React.Component<Props> {
             disposeDynamicGridGroup(this.compareGridGroup)
             this.compareGridGroup = undefined
         }
+        this.compareGridSpec = undefined
         if (this.mountedCompareModel && this.compareAnchor) {
             this.compareAnchor.remove(this.mountedCompareModel)
         }
@@ -394,8 +401,42 @@ export class ModelView3D extends React.Component<Props> {
     }
 
     refreshBackgroundGrid() {
-        this.rebuildBackgroundGrids()
+        this.cancelPendingBackgroundGridRefresh()
+        this.rebuildBackgroundGrids({ recompute: true })
         this.paint()
+    }
+
+    scheduleBackgroundGridRefresh() {
+        if (this.pendingGridFrame !== undefined) {
+            return
+        }
+        const run = () => {
+            this.pendingGridFrame = undefined
+            this.pendingGridUsesTimeout = false
+            this.rebuildBackgroundGrids({ recompute: true })
+            this.paint()
+        }
+        if (typeof requestAnimationFrame === 'function') {
+            this.pendingGridUsesTimeout = false
+            this.pendingGridFrame = requestAnimationFrame(run)
+        } else {
+            this.pendingGridUsesTimeout = true
+            this.pendingGridFrame = setTimeout(run, 0) as unknown as number
+        }
+    }
+
+    private cancelPendingBackgroundGridRefresh() {
+        if (this.pendingGridFrame !== undefined) {
+            if (this.pendingGridUsesTimeout) {
+                clearTimeout(this.pendingGridFrame)
+            } else if (typeof cancelAnimationFrame === 'function') {
+                cancelAnimationFrame(this.pendingGridFrame)
+            } else {
+                clearTimeout(this.pendingGridFrame)
+            }
+            this.pendingGridFrame = undefined
+            this.pendingGridUsesTimeout = false
+        }
     }
 
     getGridPositionAt(clientX: number, clientY: number): Vector3 | null {
@@ -525,12 +566,12 @@ export class ModelView3D extends React.Component<Props> {
         const hasModelChanged = this.mountedModel !== this.props.model
         const hasCompareChanged = this.mountedCompareModel !== this.props.compareModel
         const sceneChanged = hasModelChanged || hasCompareChanged || this.update !== this.props.update
-        const gridChanged =
+        const gridGeometryPropsChanged =
             sceneChanged ||
-            themeChanged ||
             this.lastGridRevision !== this.props.gridRevision ||
             this.lastGridWorldY !== this.props.gridWorldY ||
             this.lastShowBackgroundGrid !== this.props.showBackgroundGrid
+        const gridChanged = gridGeometryPropsChanged || themeChanged
         if (sceneChanged) {
             // Update
             this.update = this.props.update
@@ -615,7 +656,7 @@ export class ModelView3D extends React.Component<Props> {
             this.lastGridRevision = this.props.gridRevision
             this.lastGridWorldY = this.props.gridWorldY
             this.lastShowBackgroundGrid = this.props.showBackgroundGrid
-            this.rebuildBackgroundGrids()
+            this.rebuildBackgroundGrids({ recompute: gridGeometryPropsChanged })
         }
         // Setting highlight and select
         if (this.props.model && ((this.props.highlighted && this.props.highlighted.length > 0) || (this.props.marked && this.props.marked.length > 0))) {
@@ -639,7 +680,11 @@ export class ModelView3D extends React.Component<Props> {
         return resized
     }
 
-    private rebuildBackgroundGrids() {
+    private rebuildBackgroundGrids(options?: { recompute?: boolean }) {
+        const recompute = options?.recompute ?? true
+        if (recompute) {
+            this.cancelPendingBackgroundGridRefresh()
+        }
         if (this.modelGridGroup) {
             disposeDynamicGridGroup(this.modelGridGroup)
             this.modelGridGroup = undefined
@@ -649,15 +694,23 @@ export class ModelView3D extends React.Component<Props> {
             this.compareGridGroup = undefined
         }
         if (this.props.showBackgroundGrid === false) {
+            if (recompute) {
+                this.modelGridSpec = undefined
+                this.compareGridSpec = undefined
+            }
             this.modelGridWorldY = typeof this.props.gridWorldY === 'number' && Number.isFinite(this.props.gridWorldY)
                 ? this.props.gridWorldY
                 : 0
             return
         }
         if (this.mountedModel) {
-            const spec = computeDynamicGridSpec(this.mountedModel, {
-                gridWorldY: this.props.gridWorldY
-            })
+            let spec = !recompute ? this.modelGridSpec : undefined
+            if (!spec) {
+                spec = computeDynamicGridSpec(this.mountedModel, {
+                    gridWorldY: this.props.gridWorldY
+                })
+            }
+            this.modelGridSpec = spec
             this.modelGridWorldY = spec.worldY
             const gridGroup = buildDynamicGridGroup(spec, { theme: this.currentTheme })
             if (this.modelAnchor) {
@@ -667,17 +720,24 @@ export class ModelView3D extends React.Component<Props> {
             }
             this.modelGridGroup = gridGroup
         } else {
+            this.modelGridSpec = undefined
             this.modelGridWorldY = typeof this.props.gridWorldY === 'number' && Number.isFinite(this.props.gridWorldY)
                 ? this.props.gridWorldY
                 : 0
         }
         if (this.mountedCompareModel && this.compareAnchor) {
-            const compareSpec = computeDynamicGridSpec(this.mountedCompareModel, {
-                gridWorldY: this.props.gridWorldY
-            })
+            let compareSpec = !recompute ? this.compareGridSpec : undefined
+            if (!compareSpec) {
+                compareSpec = computeDynamicGridSpec(this.mountedCompareModel, {
+                    gridWorldY: this.props.gridWorldY
+                })
+            }
+            this.compareGridSpec = compareSpec
             const compareGrid = buildDynamicGridGroup(compareSpec, { theme: this.currentTheme })
             this.compareAnchor.add(compareGrid)
             this.compareGridGroup = compareGrid
+        } else {
+            this.compareGridSpec = undefined
         }
     }
 
@@ -718,7 +778,7 @@ export class ModelView3D extends React.Component<Props> {
         if (this.scene) {
             syncSceneLightingTheme(this.scene, nextTheme)
         }
-        this.rebuildBackgroundGrids()
+        this.rebuildBackgroundGrids({ recompute: false })
         updateVariantCollageOverlayColor(
             this.modelVariantOverlay,
             getVariantCollageOverlayColor('primary', nextTheme)

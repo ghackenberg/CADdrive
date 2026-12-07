@@ -1209,7 +1209,9 @@ test('3D theme helpers, preview cache keys, and ModelView3D sync lighting, overl
             modelVariantOverlay: Group
             compareVariantOverlay: Group
             modelGridGroup?: Group
+            modelGridSpec?: { projection?: unknown }
             compareGridGroup?: Group
+            compareGridSpec?: { projection?: unknown }
             lastCanvasWidth: number
             lastCanvasHeight: number
             lastPixelRatio: number
@@ -1266,13 +1268,24 @@ test('3D theme helpers, preview cache keys, and ModelView3D sync lighting, overl
         assert.equal(view.modelGridGroup?.userData?.['theme'], 'dark')
         assert.equal(view.compareGridGroup?.userData?.['theme'], 'dark')
         let darkGridOutlineHex = -1
+        let darkContourOutlineHex = -1
         view.modelGridGroup?.traverse(node => {
             if (node.name === 'dynamic_grid_bbox_outline' && node instanceof LineSegments && node.material instanceof LineBasicMaterial) {
                 darkGridOutlineHex = node.material.color.getHex()
+            } else if (node.name === 'dynamic_grid_contour_outline' && node instanceof LineSegments && node.material instanceof LineBasicMaterial) {
+                darkContourOutlineHex = node.material.color.getHex()
             }
         })
         assert.equal(darkGridOutlineHex, getDynamicGridPalette('dark').bboxOutline)
+        assert.equal(darkContourOutlineHex, getDynamicGridPalette('dark').contourOutline)
         assert.ok(renderCount >= 1)
+
+        const darkSpecRef = view.modelGridSpec
+        const darkCompareSpecRef = view.compareGridSpec
+        const darkProjectionRef = view.modelGridSpec?.projection
+        const darkSummary = view.modelGridGroup?.userData?.['gridSpecSummary'] as Record<string, unknown>
+        assert.ok(darkSpecRef)
+        assert.ok(darkSummary && typeof darkSummary['projectionPixelSize'] === 'number')
 
         // Then switch DOM theme back to light and call reload() with unchanged model/compareModel props
         const rendersBeforeReload = renderCount
@@ -1282,16 +1295,25 @@ test('3D theme helpers, preview cache keys, and ModelView3D sync lighting, overl
         assert.equal(view.currentTheme, 'light')
         assert.equal(view.modelGridGroup?.userData?.['theme'], 'light')
         assert.equal(view.compareGridGroup?.userData?.['theme'], 'light')
+        assert.equal(view.modelGridSpec, darkSpecRef)
+        assert.equal(view.compareGridSpec, darkCompareSpecRef)
+        assert.equal(view.modelGridSpec?.projection, darkProjectionRef)
+        const lightSummary = view.modelGridGroup?.userData?.['gridSpecSummary'] as Record<string, unknown>
+        assert.equal(lightSummary?.['projectionPixelSize'], darkSummary['projectionPixelSize'])
         assert.equal(primaryOverlayMat.color.getHex(), VARIANT_COLLAGE_BOX_PRIMARY_COLOR)
         assert.equal(compareOverlayMat.color.getHex(), VARIANT_COLLAGE_BOX_COMPARE_COLOR)
         assert.equal(compareStepMat.color.getHex(), getStepEdgeColor('light'))
         let lightGridOutlineHex = -1
+        let lightContourOutlineHex = -1
         view.modelGridGroup?.traverse(node => {
             if (node.name === 'dynamic_grid_bbox_outline' && node instanceof LineSegments && node.material instanceof LineBasicMaterial) {
                 lightGridOutlineHex = node.material.color.getHex()
+            } else if (node.name === 'dynamic_grid_contour_outline' && node instanceof LineSegments && node.material instanceof LineBasicMaterial) {
+                lightContourOutlineHex = node.material.color.getHex()
             }
         })
         assert.equal(lightGridOutlineHex, getDynamicGridPalette('light').bboxOutline)
+        assert.equal(lightContourOutlineHex, getDynamicGridPalette('light').contourOutline)
         assert.ok(renderCount > rendersBeforeReload)
     })
 })

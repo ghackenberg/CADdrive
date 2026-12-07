@@ -312,8 +312,6 @@ test('buildDynamicGridGroup & disposeDynamicGridGroup: layers strictly below wor
     assert.equal(isIgnoredDiffObject(gridGroup), true)
 
     const expectedNames = [
-        DYNAMIC_GRID_BBOX_CELLS_NAME,
-        DYNAMIC_GRID_FOOTPRINT_CONTOUR_NAME,
         DYNAMIC_GRID_LINES_NAME,
         DYNAMIC_GRID_BBOX_OUTLINE_NAME,
         DYNAMIC_GRID_CONTOUR_OUTLINE_NAME
@@ -323,7 +321,30 @@ test('buildDynamicGridGroup & disposeDynamicGridGroup: layers strictly below wor
         assert.ok(child, `Missing expected dynamic grid child: ${childName}`)
         assert.equal(isDynamicGridObject(child), true)
     }
+    assert.equal(gridGroup.getObjectByName(DYNAMIC_GRID_BBOX_CELLS_NAME), undefined)
     assert.equal(gridGroup.getObjectByName(DYNAMIC_GRID_FOOTPRINT_INTERIOR_NAME), undefined)
+    assert.equal(gridGroup.getObjectByName(DYNAMIC_GRID_FOOTPRINT_CONTOUR_NAME), undefined)
+
+    const summary = gridGroup.userData['gridSpecSummary'] as Record<string, unknown>
+    assert.equal(summary['projectionLoopCount'], 1)
+    assert.equal(summary['projectionHoleCount'], 0)
+    assert.equal(summary['projectionPixelSize'], 2.5)
+    assert.equal(summary['projectionDegraded'], false)
+
+    const contourChild = gridGroup.getObjectByName(DYNAMIC_GRID_CONTOUR_OUTLINE_NAME) as LineSegments
+    assert.ok(contourChild instanceof LineSegments)
+    assert.equal(contourChild.userData['loopCount'], 1)
+    assert.equal(contourChild.userData['holeCount'], 0)
+    assert.equal(contourChild.userData['pixelSize'], 2.5)
+    assert.equal(spec.contourEdges.length, 6)
+    assert.ok(spec.cellContourEdges.length >= 6)
+    const hasSharedSeam = spec.contourEdges.some(seg =>
+        Math.abs(seg.x1 - 20) < 1e-6 &&
+        Math.abs(seg.x2 - 20) < 1e-6 &&
+        Math.min(seg.z1, seg.z2) >= -1e-6 &&
+        Math.max(seg.z1, seg.z2) <= 20 + 1e-6
+    )
+    assert.equal(hasSharedSeam, false)
 
     // Every vertex Y must sit strictly below gridWorldY (= 24) to avoid Z-fighting
     const layerYs: number[] = []
@@ -336,7 +357,7 @@ test('buildDynamicGridGroup & disposeDynamicGridGroup: layers strictly below wor
             layerYs.push(y)
         }
     })
-    assert.ok(layerYs.length >= 5)
+    assert.ok(layerYs.length >= 3)
 
     // Raycaster must never hit dynamic grid nodes
     const raycaster = new Raycaster(new Vector3(10, 100, 10), new Vector3(0, -1, 0))
@@ -372,7 +393,7 @@ test('buildDynamicGridGroup & disposeDynamicGridGroup: layers strictly below wor
     disposeDynamicGridGroup(gridGroup)
     assert.equal(gridGroup.parent, null)
     assert.equal(gridGroup.children.length, 0)
-    assert.ok(disposedCount >= 5)
+    assert.ok(disposedCount >= 3)
     assert.equal(computeModelContentBox(model).isEmpty(), false)
     assert.deepEqual(new Box3().copy(computeModelContentBox(model)).min.toArray(), baselineBox.min.toArray())
 })
@@ -388,6 +409,9 @@ test('Source contracts: ModelView3D, Editor, EditorWithUvr, Merge & FileView3D w
     assert.ok(modelViewSrc.includes('this.modelAnchor.add(gridGroup)'))
     assert.ok(modelViewSrc.includes('this.compareAnchor.add(compareGrid)'))
     assert.ok(modelViewSrc.includes('refreshBackgroundGrid()'))
+    assert.ok(modelViewSrc.includes('scheduleBackgroundGridRefresh()'))
+    assert.ok(modelViewSrc.includes('cancelAnimationFrame'))
+    assert.ok(modelViewSrc.includes('modelGridSpec'))
     assert.ok(modelViewSrc.includes('gridRevision?: number'))
     assert.ok(modelViewSrc.includes('gridWorldY?: number'))
     assert.ok(modelViewSrc.includes('showBackgroundGrid?: boolean'))
@@ -396,6 +420,7 @@ test('Source contracts: ModelView3D, Editor, EditorWithUvr, Merge & FileView3D w
     const editorSrc = readPkgFile('frontend', 'src', 'scripts', 'components', 'views', 'ProductVersionEditor.tsx')
     assert.equal(editorSrc.includes('new GridHelper'), false)
     assert.ok(editorSrc.includes('viewRef.current.refreshBackgroundGrid()'))
+    assert.ok(editorSrc.includes('viewRef.current.scheduleBackgroundGridRefresh()'))
     assert.ok(editorSrc.includes('gridRevision={gridRevision}'))
     assert.ok(editorSrc.includes('gridWorldY={gridHeight * GRIDLOCK.y}'))
 

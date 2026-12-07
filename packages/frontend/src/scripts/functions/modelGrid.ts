@@ -17,6 +17,8 @@ import {
     MeshBasicMaterial,
     Object3D,
     Points,
+    ShapeUtils,
+    Vector2,
     Vector3
 } from 'three'
 
@@ -31,6 +33,7 @@ import {
     isFiniteBox,
     isIgnoredFramingObject
 } from './modelFraming'
+import { computeProjectedOutline, ProjectedOutline } from './modelProjection'
 import { isVariantCollageGroup } from './variantCollageLayout'
 import { getInitialResolvedTheme, ResolvedTheme } from '../contexts/Theme'
 
@@ -47,6 +50,8 @@ export const DYNAMIC_GRID_FOOTPRINT_CONTOUR_NAME = 'dynamic_grid_footprint_conto
 export const DYNAMIC_GRID_LINES_NAME = 'dynamic_grid_lines'
 export const DYNAMIC_GRID_BBOX_OUTLINE_NAME = 'dynamic_grid_bbox_outline'
 export const DYNAMIC_GRID_CONTOUR_OUTLINE_NAME = 'dynamic_grid_contour_outline'
+export const DYNAMIC_GRID_PROJECTION_FILL_NAME = 'dynamic_grid_projection_fill'
+export const PROJECTION_FILL_ENABLED = false
 
 export const CELL_EMPTY = 0
 export const CELL_BBOX = 1
@@ -95,11 +100,9 @@ export function getDynamicGridPalette(theme: ResolvedTheme = getInitialResolvedT
     return theme === 'dark' ? DARK_DYNAMIC_GRID_PALETTE : LIGHT_DYNAMIC_GRID_PALETTE
 }
 
-const BBOX_CELL_OPACITY = 0.13
-const FOOTPRINT_INTERIOR_OPACITY = 0.17
-const FOOTPRINT_CONTOUR_OPACITY = 0.28
 const BBOX_OUTLINE_OPACITY = 0.72
-const CONTOUR_OUTLINE_OPACITY = 0.92
+const CONTOUR_OUTLINE_OPACITY = 0.95
+const PROJECTION_FILL_OPACITY = 0.10
 
 const SNAP_EPS = 1e-5
 const SAT_INSET_RATIO = 1e-4
@@ -130,6 +133,7 @@ export interface DynamicGridOptions {
     gridWorldY?: number
     isLDraw?: boolean
     maxCellsPerAxis?: number
+    projection?: boolean
 }
 
 export interface DynamicGridSpec {
@@ -165,6 +169,8 @@ export interface DynamicGridSpec {
     footprintInteriorCells: DynamicGridCellCoord[]
     footprintContourCells: DynamicGridCellCoord[]
     contourEdges: DynamicGridEdgeSegment[]
+    cellContourEdges: DynamicGridEdgeSegment[]
+    projection: ProjectedOutline | null
 }
 
 function normalizePositiveFinite(value: number | undefined): number | undefined {
@@ -810,8 +816,8 @@ function buildContourEdges(
 }
 
 /**
- * Computes world-aligned dynamic grid bounds (+2 cell padding per side) and 2-level cell classifications
- * separating the model bounding box from the rasterized XZ footprint/contour cells.
+ * Computes world-aligned dynamic grid bounds (+2 cell padding per side), cell classifications,
+ * and the sub-cell 2D contour projection (`spec.projection`) when enabled.
  */
 export function computeDynamicGridSpec(
     root: Object3D | null | undefined,
@@ -870,7 +876,9 @@ export function computeDynamicGridSpec(
             footprintCells: [],
             footprintInteriorCells: [],
             footprintContourCells: [],
-            contourEdges: []
+            contourEdges: [],
+            cellContourEdges: [],
+            projection: null
         }
     }
 
@@ -987,7 +995,11 @@ export function computeDynamicGridSpec(
         }
     }
 
-    const contourEdges = buildContourEdges(occupied, cols, rows, gridMinCellX, gridMinCellZ, cellSize)
+    const cellContourEdges = buildContourEdges(occupied, cols, rows, gridMinCellX, gridMinCellZ, cellSize)
+    const projection = options?.projection !== false
+        ? computeProjectedOutline(root, { cellSize, contentBox })
+        : null
+    const contourEdges = projection ? projection.segments : cellContourEdges
 
     return {
         isEmpty: false,
@@ -1021,7 +1033,9 @@ export function computeDynamicGridSpec(
         footprintCells,
         footprintInteriorCells,
         footprintContourCells,
-        contourEdges
+        contourEdges,
+        cellContourEdges,
+        projection
     }
 }
 
@@ -1034,69 +1048,75 @@ function tagDynamicGridNode<T extends Object3D>(node: T, name: string, renderOrd
     return node
 }
 
-function buildCellQuadMesh(
-    cells: DynamicGridCellCoord[],
+function buildProjectionFillMesh(
+    projection: ProjectedOutline,
     y: number,
-    colorHex: number,
-    opacity: number,
-    name: string,
-    renderOrder: number
+    colorHex: number
 ): Mesh | null {
-    if (cells.length === 0) {
+    const outerLoops = projection.loops.filter(loop => !loop.isHole)
+    if (outerLoops.length === 0) {
         return null
     }
-    const vertexCount = cells.length * 4
-    const positions = new Float32Array(vertexCount * 3)
-    const indices = vertexCount > 65535
-        ? new Uint32Array(cells.length * 6)
-        : new Uint16Array(cells.length * 6)
+    const holeLoops = projection.loops.filter(loop => loop.isHole).map(loop => {
+        const pts: Vector2[] = []
+        for (let i = 0; i + 1 < loop.points.length; i += 2) {
+            pts.push(new Vector2(loop.points[i], loop.points[i + 1]))
+        }
+        return pts
+    })
 
-    for (let i = 0; i < cells.length; i++) {
-        const cell = cells[i]
-        const vBase = i * 4
-        const pBase = vBase * 3
+    const positions: number[] = []
+    const indices: number[] = []
+    let vertexOffset = 0
 
-        positions[pBase] = cell.minX
-        positions[pBase + 1] = y
-        positions[pBase + 2] = cell.minZ
+    for (const outer of outerLoops) {
+        const contour: Vector2[] = []
+        for (let i = 0; i + 1 < outer.points.length; i += 2) {
+            contour.push(new Vector2(outer.points[i], outer.points[i + 1]))
+        }
+        if (contour.length < 3) {
+            continue
+        }
+        try {
+            const faces = ShapeUtils.triangulateShape(contour, holeLoops)
+            const combined = [...contour]
+            for (const hole of holeLoops) {
+                combined.push(...hole)
+            }
+            for (const v of combined) {
+                positions.push(v.x, y, v.y)
+            }
+            for (const tri of faces) {
+                if (tri.length === 3) {
+                    indices.push(vertexOffset + tri[0], vertexOffset + tri[1], vertexOffset + tri[2])
+                }
+            }
+            vertexOffset += combined.length
+        } catch {
+            // Skip projection fill if triangulation fails on degenerate loops.
+        }
+    }
 
-        positions[pBase + 3] = cell.maxX
-        positions[pBase + 4] = y
-        positions[pBase + 5] = cell.minZ
-
-        positions[pBase + 6] = cell.maxX
-        positions[pBase + 7] = y
-        positions[pBase + 8] = cell.maxZ
-
-        positions[pBase + 9] = cell.minX
-        positions[pBase + 10] = y
-        positions[pBase + 11] = cell.maxZ
-
-        const iBase = i * 6
-        indices[iBase] = vBase
-        indices[iBase + 1] = vBase + 1
-        indices[iBase + 2] = vBase + 2
-        indices[iBase + 3] = vBase
-        indices[iBase + 4] = vBase + 2
-        indices[iBase + 5] = vBase + 3
+    if (indices.length === 0) {
+        return null
     }
 
     const geometry = new BufferGeometry()
-    geometry.setAttribute('position', new BufferAttribute(positions, 3))
-    geometry.setIndex(new BufferAttribute(indices, 1))
+    geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
+    geometry.setIndex(indices)
     geometry.computeBoundingBox()
     geometry.computeBoundingSphere()
 
     const material = new MeshBasicMaterial({
         color: colorHex,
         transparent: true,
-        opacity,
+        opacity: PROJECTION_FILL_OPACITY,
         depthWrite: false,
         depthTest: true,
         side: DoubleSide
     })
 
-    return tagDynamicGridNode(new Mesh(geometry, material), name, renderOrder)
+    return tagDynamicGridNode(new Mesh(geometry, material), DYNAMIC_GRID_PROJECTION_FILL_NAME, -2)
 }
 
 function buildGridLines(spec: DynamicGridSpec, palette: DynamicGridPalette): LineSegments {
@@ -1207,7 +1227,7 @@ function buildEdgeSegmentsLine(
 
 /**
  * Builds a self-contained world-space Three.js Group containing rectangular padded grid lines,
- * Level-1 bounding-box cell fills + frame, and Level-2 projected model footprint/contour cells + outline.
+ * the snapped bounding-box outline, and the exact projected 2D silhouette/hole contour outline.
  */
 export function buildDynamicGridGroup(spec: DynamicGridSpec, options?: { theme?: ResolvedTheme }): Group {
     const resolvedTheme = options?.theme ?? getInitialResolvedTheme()
@@ -1226,43 +1246,22 @@ export function buildDynamicGridGroup(spec: DynamicGridSpec, options?: { theme?:
         bboxOnlyCellCount: spec.bboxOnlyCells.length,
         footprintCellCount: spec.footprintCells.length,
         footprintInteriorCellCount: spec.footprintInteriorCells.length,
-        footprintContourCellCount: spec.footprintContourCells.length
+        footprintContourCellCount: spec.footprintContourCells.length,
+        projectionLoopCount: spec.projection ? spec.projection.loops.length : 0,
+        projectionHoleCount: spec.projection ? spec.projection.loops.filter(loop => loop.isHole).length : 0,
+        projectionPixelSize: spec.projection ? spec.projection.pixelSize : null,
+        projectionDegraded: spec.projection ? spec.projection.stats.degraded : false
     }
 
-    const bboxMesh = buildCellQuadMesh(
-        spec.bboxOnlyCells,
-        spec.worldY - spec.yOffset * 1.4,
-        palette.bboxCell,
-        BBOX_CELL_OPACITY,
-        DYNAMIC_GRID_BBOX_CELLS_NAME,
-        -3
-    )
-    if (bboxMesh) {
-        group.add(bboxMesh)
-    }
-
-    const footprintInteriorMesh = buildCellQuadMesh(
-        spec.footprintInteriorCells,
-        spec.worldY - spec.yOffset * 1.15,
-        palette.footprintInterior,
-        FOOTPRINT_INTERIOR_OPACITY,
-        DYNAMIC_GRID_FOOTPRINT_INTERIOR_NAME,
-        -2
-    )
-    if (footprintInteriorMesh) {
-        group.add(footprintInteriorMesh)
-    }
-
-    const footprintContourMesh = buildCellQuadMesh(
-        spec.footprintContourCells,
-        spec.worldY - spec.yOffset * 1.1,
-        palette.footprintContour,
-        FOOTPRINT_CONTOUR_OPACITY,
-        DYNAMIC_GRID_FOOTPRINT_CONTOUR_NAME,
-        -2
-    )
-    if (footprintContourMesh) {
-        group.add(footprintContourMesh)
+    if (PROJECTION_FILL_ENABLED && spec.projection) {
+        const fillMesh = buildProjectionFillMesh(
+            spec.projection,
+            spec.worldY - spec.yOffset * 1.1,
+            palette.footprintContour
+        )
+        if (fillMesh) {
+            group.add(fillMesh)
+        }
     }
 
     group.add(buildGridLines(spec, palette))
@@ -1296,6 +1295,9 @@ export function buildDynamicGridGroup(spec: DynamicGridSpec, options?: { theme?:
         -1
     )
     if (contourOutline) {
+        contourOutline.userData['loopCount'] = spec.projection ? spec.projection.loops.length : 0
+        contourOutline.userData['holeCount'] = spec.projection ? spec.projection.loops.filter(loop => loop.isHole).length : 0
+        contourOutline.userData['pixelSize'] = spec.projection ? spec.projection.pixelSize : spec.cellSize
         group.add(contourOutline)
     }
 

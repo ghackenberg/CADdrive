@@ -1437,7 +1437,11 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             const x = Math.round((pos.x - offsetRef.current.x) / GRIDLOCK.x) * GRIDLOCK.x + offsetRef.current.x - partPos.x
             const z = Math.round((-pos.z - offsetRef.current.z) / GRIDLOCK.z) * GRIDLOCK.z + offsetRef.current.z - partPos.z
             moveBy(x, 0, z)
-            updateEditorGrid()
+            if (viewRef.current) {
+                viewRef.current.scheduleBackgroundGridRefresh()
+            } else {
+                updateEditorGrid()
+            }
             if (boxRef.current) {
                 updateBox(selectionRef.current, boxRef.current)
             }
@@ -1682,7 +1686,11 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
 
         moveTo(x, y, z)
         activeModel.updateMatrixWorld(true)
-        updateEditorGrid(activeModel)
+        if (!finalizeDrop && viewRef.current) {
+            viewRef.current.scheduleBackgroundGridRefresh()
+        } else {
+            updateEditorGrid(activeModel)
+        }
         if (boxRef.current) {
             updateBox(selectionRef.current, boxRef.current)
         }
@@ -1934,7 +1942,11 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     function onAxisDrag(pos: Vector3, axis: string) {
         if (selectionRef.current.parts.length > 0) {
             moveByAxis(axis, pos)
-            updateEditorGrid()
+            if (viewRef.current) {
+                viewRef.current.scheduleBackgroundGridRefresh()
+            } else {
+                updateEditorGrid()
+            }
             if (boxRef.current) {
                 updateBox(selectionRef.current, boxRef.current)
             }

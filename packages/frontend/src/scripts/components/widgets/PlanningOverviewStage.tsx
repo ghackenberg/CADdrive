@@ -19,8 +19,9 @@ import {
 } from '../../functions/planningView'
 import { formatDate } from '../../functions/time'
 import { useUsersMap } from '../../hooks/map'
-import { BurndownIcon, IssueIcon, MilestoneIcon, WorkloadIcon } from '../icons/EditorIcons'
+import { BurndownIcon, ChevronLeftIcon, ChevronRightIcon, IssueIcon, MilestoneIcon, WorkloadIcon } from '../icons/EditorIcons'
 import { SignatureSidebarTab } from '../layout/SignatureSidebar'
+import { ToolbarButton, ToolbarGroup, ToolbarSelect } from '../toolbar/Toolbar'
 
 export interface PlanningOverviewStageProps {
     milestones: MilestoneRead[]
@@ -107,6 +108,7 @@ export const PlanningOverviewStage: React.FC<PlanningOverviewStageProps> = ({
         now
     })
 
+    let toolbarControls: React.ReactNode
     let kpis: OverviewKpiItem[] = []
     let emptyState: { icon: React.ReactNode; title: string; description: string } | undefined
     let bodyContent: React.ReactNode = null
@@ -150,6 +152,66 @@ export const PlanningOverviewStage: React.FC<PlanningOverviewStageProps> = ({
         }
     } else if (stageMode === 'burndown') {
         stageClassName = 'planning_overview_stage'
+        const burndownMilestones = roadmapModel.entries.map(entry => entry.milestone)
+        const burndownIndex = burndownMilestone
+            ? burndownMilestones.findIndex(milestone => milestone.milestoneId === burndownMilestone.milestoneId)
+            : -1
+        const prevBurndownMilestone = burndownIndex > 0 ? burndownMilestones[burndownIndex - 1] : undefined
+        const nextBurndownMilestone = burndownIndex >= 0 && burndownIndex < burndownMilestones.length - 1
+            ? burndownMilestones[burndownIndex + 1]
+            : undefined
+
+        if (burndownMilestone && burndownMilestones.length > 0) {
+            toolbarControls = (
+                <>
+                    <ToolbarSelect
+                        value={burndownMilestone.milestoneId}
+                        ariaLabel='Select burndown milestone'
+                        title='Select milestone for burndown chart'
+                        onChange={event => {
+                            const nextId = event.currentTarget.value
+                            if (nextId) {
+                                onSelectScope(nextId)
+                            }
+                        }}
+                    >
+                        {burndownMilestones.map(milestone => (
+                            <option key={milestone.milestoneId} value={milestone.milestoneId}>
+                                {milestone.label}
+                            </option>
+                        ))}
+                    </ToolbarSelect>
+                    <ToolbarGroup label='Switch burndown milestone'>
+                        <ToolbarButton
+                            icon={<ChevronLeftIcon size={16}/>}
+                            ariaLabel='Previous milestone'
+                            title={prevBurndownMilestone
+                                ? `Previous milestone: ${prevBurndownMilestone.label}`
+                                : 'No previous milestone'}
+                            disabled={!prevBurndownMilestone}
+                            onClick={() => {
+                                if (prevBurndownMilestone) {
+                                    onSelectScope(prevBurndownMilestone.milestoneId)
+                                }
+                            }}
+                        />
+                        <ToolbarButton
+                            icon={<ChevronRightIcon size={16}/>}
+                            ariaLabel='Next milestone'
+                            title={nextBurndownMilestone
+                                ? `Next milestone: ${nextBurndownMilestone.label}`
+                                : 'No next milestone'}
+                            disabled={!nextBurndownMilestone}
+                            onClick={() => {
+                                if (nextBurndownMilestone) {
+                                    onSelectScope(nextBurndownMilestone.milestoneId)
+                                }
+                            }}
+                        />
+                    </ToolbarGroup>
+                </>
+            )
+        }
 
         if (!burndownMilestone) {
             emptyState = {
@@ -246,6 +308,8 @@ export const PlanningOverviewStage: React.FC<PlanningOverviewStageProps> = ({
     return (
         <OverviewChartStage
             className={stageClassName}
+            toolbarLabel={toolbarControls ? 'Burndown milestone toolbar' : undefined}
+            toolbarControls={toolbarControls}
             kpis={kpis}
             emptyState={emptyState}
         >

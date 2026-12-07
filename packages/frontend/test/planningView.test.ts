@@ -663,7 +663,7 @@ test('PlanningOverviewStage SSR renders Roadmap, Burndown, Workload stages, Back
     assert.ok(roadmapBacklogOnlyHtml.includes('Create a milestone to organize issues on a timeline.'))
     assert.ok(roadmapBacklogOnlyHtml.includes('Backlog (Unscheduled)'))
 
-    // 3) Burndown stage
+    // 3) Burndown stage with single milestone + multi-milestone toolbar switching
     const burndownHtml = renderWithRouter(
         React.createElement(PlanningOverviewStage, {
             milestones: [msActive],
@@ -678,9 +678,13 @@ test('PlanningOverviewStage SSR renders Roadmap, Burndown, Workload stages, Back
             onEditMilestone: () => undefined
         })
     )
-    assert.equal(burndownHtml.includes('role="toolbar"'), false)
-    assert.equal(burndownHtml.includes('aria-label="Planning overview toolbar"'), false)
-    assert.equal(burndownHtml.includes('aria-label="Select burndown milestone"'), false)
+    assert.ok(burndownHtml.includes('role="toolbar" aria-label="Burndown milestone toolbar"'))
+    assert.ok(burndownHtml.includes('aria-label="Select burndown milestone"'))
+    assert.ok(burndownHtml.includes('aria-label="Switch burndown milestone"'))
+    assert.ok(burndownHtml.includes('aria-label="Previous milestone"'))
+    assert.ok(burndownHtml.includes('aria-label="Next milestone"'))
+    assert.ok(/<button[^>]*\bdisabled=""[^>]*aria-label="Previous milestone"/.test(burndownHtml))
+    assert.ok(/<button[^>]*\bdisabled=""[^>]*aria-label="Next milestone"/.test(burndownHtml))
     assert.equal(burndownHtml.includes('app-toolbar-separator'), false)
     assert.equal(burndownHtml.includes('>Target<'), false)
     assert.equal(burndownHtml.includes('>Actual<'), false)
@@ -696,6 +700,88 @@ test('PlanningOverviewStage SSR renders Roadmap, Burndown, Workload stages, Back
     assert.ok(burndownHtml.includes('widget burndown_chart'))
     assert.ok(burndownHtml.includes('>Edit milestone<'))
 
+    const msEarlier = makeMilestone({
+        milestoneId: 'ms-0',
+        label: 'Sprint 0',
+        start: BASE_NOW - 20 * DAY_MS,
+        end: BASE_NOW - 10 * DAY_MS
+    })
+    const msLater = makeMilestone({
+        milestoneId: 'ms-2',
+        label: 'Sprint 2',
+        start: BASE_NOW + 10 * DAY_MS,
+        end: BASE_NOW + 20 * DAY_MS
+    })
+    const msDeleted = makeMilestone({
+        milestoneId: 'ms-del',
+        label: 'Deleted Sprint',
+        deleted: 1
+    })
+    const multiBurndownHtml = renderWithRouter(
+        React.createElement(PlanningOverviewStage, {
+            milestones: [msLater, msDeleted, msActive, msEarlier],
+            issues: [
+                ...issues,
+                makeIssue({ issueId: 'i4', number: 4, milestoneId: 'ms-2', state: 'open' })
+            ],
+            members,
+            comments,
+            scope: 'all',
+            stageMode: 'burndown',
+            now: BASE_NOW,
+            onSelectScope: () => undefined,
+            onStageModeChange: () => undefined
+        })
+    )
+    assert.ok(multiBurndownHtml.includes('<option value="ms-0">Sprint 0</option><option selected="" value="ms-1">Sprint 1</option><option value="ms-2">Sprint 2</option>'))
+    assert.equal(multiBurndownHtml.includes('Deleted Sprint'), false)
+    assert.ok(multiBurndownHtml.includes('title="Previous milestone: Sprint 0" aria-label="Previous milestone"'))
+    assert.ok(multiBurndownHtml.includes('title="Next milestone: Sprint 2" aria-label="Next milestone"'))
+    assert.equal(/<button[^>]*\bdisabled=""[^>]*aria-label="Previous milestone"/.test(multiBurndownHtml), false)
+    assert.equal(/<button[^>]*\bdisabled=""[^>]*aria-label="Next milestone"/.test(multiBurndownHtml), false)
+
+    const earliestBurndownHtml = renderWithRouter(
+        React.createElement(PlanningOverviewStage, {
+            milestones: [msLater, msActive, msEarlier],
+            issues: [
+                ...issues,
+                makeIssue({ issueId: 'i4', number: 4, milestoneId: 'ms-2', state: 'open' })
+            ],
+            members,
+            comments,
+            scope: 'ms-0',
+            stageMode: 'burndown',
+            now: BASE_NOW,
+            onSelectScope: () => undefined,
+            onStageModeChange: () => undefined
+        })
+    )
+    assert.ok(earliestBurndownHtml.includes('<option selected="" value="ms-0">Sprint 0</option>'))
+    assert.ok(earliestBurndownHtml.includes('Burndown: Sprint 0'))
+    assert.ok(/<button[^>]*\bdisabled=""[^>]*aria-label="Previous milestone"/.test(earliestBurndownHtml))
+    assert.equal(/<button[^>]*\bdisabled=""[^>]*aria-label="Next milestone"/.test(earliestBurndownHtml), false)
+
+    const switchedBurndownHtml = renderWithRouter(
+        React.createElement(PlanningOverviewStage, {
+            milestones: [msLater, msActive, msEarlier],
+            issues: [
+                ...issues,
+                makeIssue({ issueId: 'i4', number: 4, milestoneId: 'ms-2', state: 'open' })
+            ],
+            members,
+            comments,
+            scope: 'ms-2',
+            stageMode: 'burndown',
+            now: BASE_NOW,
+            onSelectScope: () => undefined,
+            onStageModeChange: () => undefined
+        })
+    )
+    assert.ok(switchedBurndownHtml.includes('<option selected="" value="ms-2">Sprint 2</option>'))
+    assert.ok(switchedBurndownHtml.includes('Burndown: Sprint 2'))
+    assert.equal(/<button[^>]*\bdisabled=""[^>]*aria-label="Previous milestone"/.test(switchedBurndownHtml), false)
+    assert.ok(/<button[^>]*\bdisabled=""[^>]*aria-label="Next milestone"/.test(switchedBurndownHtml))
+
     const burndownEmptyHtml = renderWithRouter(
         React.createElement(PlanningOverviewStage, {
             milestones: [],
@@ -709,6 +795,7 @@ test('PlanningOverviewStage SSR renders Roadmap, Burndown, Workload stages, Back
         })
     )
     assert.ok(burndownEmptyHtml.includes('No milestone available'))
+    assert.equal(burndownEmptyHtml.includes('role="toolbar"'), false)
     assert.equal(burndownEmptyHtml.includes('app-toolbar-separator'), false)
 
     // 4) Workload stage
@@ -1137,8 +1224,10 @@ test('ProductIssueView SSR renders BorderLayout, Planning Overview SignatureSide
         const burndownHtml = renderAt('/products/prod-1/issues?stage=burndown')
         assert.ok(burndownHtml.includes('id="planning-stage-tab-burndown"'))
         assert.ok(/id="planning-stage-tab-burndown"[^>]*aria-selected="true"/.test(burndownHtml))
-        assert.equal(burndownHtml.includes('aria-label="Planning overview toolbar"'), false)
-        assert.equal(burndownHtml.includes('aria-label="Select burndown milestone"'), false)
+        assert.ok(burndownHtml.includes('role="toolbar" aria-label="Burndown milestone toolbar"'))
+        assert.ok(burndownHtml.includes('aria-label="Select burndown milestone"'))
+        assert.ok(burndownHtml.includes('aria-label="Previous milestone"'))
+        assert.ok(burndownHtml.includes('aria-label="Next milestone"'))
         assert.equal(burndownHtml.includes('app-toolbar-separator'), false)
         assert.ok(burndownHtml.includes('Burndown: Sprint 1'))
         assert.ok(burndownHtml.includes('widget burndown_chart'))

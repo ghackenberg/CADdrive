@@ -747,7 +747,8 @@ test('STEER amend 1+2 wiring: overview views show charts while issue detail side
 
     assert.equal(planningStage.includes('hideStageTabs'), false)
     assert.equal(planningStage.includes('planning-stage-tabs'), false)
-    assert.equal(planningStage.includes('Select burndown milestone'), false)
+    assert.ok(planningStage.includes('Select burndown milestone'))
+    assert.ok(planningStage.includes('Burndown milestone toolbar'))
     assert.equal(planningStage.includes('Select issue overview scope'), false)
     assert.equal(planningStage.includes('toolbarActions'), false)
     assert.equal(planningStage.includes('actionsMenuOpen'), false)

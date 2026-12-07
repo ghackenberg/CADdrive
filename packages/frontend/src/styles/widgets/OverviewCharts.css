@@ -390,6 +390,11 @@ div.widget.overview_stage > .app-toolbar .app-toolbar-select {
     max-width: 14rem;
 }
 
+div.widget.overview_stage.planning_overview_stage > .app-toolbar .app-toolbar-select {
+    flex: 1 1 10rem;
+    max-width: none;
+}
+
 div.planning-burndown-box {
     width: 100%;
     height: 20rem;

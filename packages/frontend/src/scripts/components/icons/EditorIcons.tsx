@@ -153,21 +153,14 @@ export const ArrowDownIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
 
 export const GridDownIcon = ArrowDownIcon
 
-export const JumpUpIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+export const ResetGridIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
     props,
     <>
-        <line x1='5' y1='4' x2='19' y2='4'/>
-        <line x1='12' y1='20' x2='12' y2='8'/>
-        <polyline points='7 13 12 8 17 13'/>
-    </>
-)
-
-export const JumpDownIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
-    props,
-    <>
-        <line x1='5' y1='20' x2='19' y2='20'/>
-        <line x1='12' y1='4' x2='12' y2='16'/>
-        <polyline points='7 11 12 16 17 11'/>
+        <line x1='4' y1='12' x2='20' y2='12'/>
+        <line x1='12' y1='2' x2='12' y2='8'/>
+        <polyline points='8 4 12 8 16 4'/>
+        <line x1='12' y1='22' x2='12' y2='16'/>
+        <polyline points='8 20 12 16 16 20'/>
     </>
 )
 

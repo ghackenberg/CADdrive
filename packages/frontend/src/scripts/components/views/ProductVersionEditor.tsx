@@ -52,7 +52,6 @@ import { VersionContext } from '../../contexts/Version'
 import { COLOR_S, COLOR_X, COLOR_Y, COLOR_Z, collectModelColorCodes, createScene, disposeReplayGroup, serializeCustomLDrawGroup } from '../../functions/editor'
 import { getGhostBaseMaterial, isGhostMaterial, markGhostMaterial, removeExistingFemOverlays, resolveNonGhostMaterial } from '../../functions/femOverlay'
 import { buildGraphProxyTree, computeSelectedGraphPaths } from '../../functions/instanceSelection'
-import { computeJumpGridHeight } from '../../functions/modelGrid'
 import { buildPartNameIndex, collectScenePartNameIndex } from '../../functions/operationSummary'
 import {
     cloneCleanEditableObject,
@@ -223,27 +222,6 @@ const TRANSPARENT_DRAG_IMAGE = (() => {
     img.src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>'
     return img
 })()
-
-function getEditableChildren(targetModel: Group | undefined): Object3D[] {
-    if (!targetModel) {
-        return []
-    }
-    const result: Object3D[] = []
-    const visit = (node: Object3D) => {
-        for (const child of node.children) {
-            if (!isEditableModelObject(child)) {
-                continue
-            }
-            if (child.userData['isSubmodel']) {
-                visit(child)
-            } else {
-                result.push(child)
-            }
-        }
-    }
-    visit(targetModel)
-    return result
-}
 
 function getObjectPositionInModel(model: Group | undefined, obj: Object3D): Vector3 {
     if (!model || !obj.parent || obj.parent === model) {
@@ -2245,7 +2223,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         }
     }
 
-    // Copy, Paste, Delete, JumpGrid
+    // Copy, Paste, Delete
     function copySelection() {
         const currentParts = selectionRef.current.parts
         if (currentParts.length === 0) {
@@ -2462,18 +2440,6 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                 hasParentIds ? parentIds : undefined
             )
         ])
-    }
-
-    function jumpGrid(up: boolean) {
-        const activeModel = modelRef.current
-        if (!activeModel) {
-            return
-        }
-        const partList = selectionRef.current.parts.length > 0
-            ? selectionRef.current.parts
-            : getEditableChildren(activeModel)
-
-        setGridHeight(computeJumpGridHeight(activeModel, partList, up, GRIDLOCK.y))
     }
 
     const handleUndo = React.useCallback(() => {
@@ -3354,8 +3320,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             onTogglePalette={handleTogglePalette}
             onGridUp={() => setGridHeight(prev => prev + 1)}
             onGridDown={() => setGridHeight(prev => prev - 1)}
-            onJumpGridUp={() => jumpGrid(true)}
-            onJumpGridDown={() => jumpGrid(false)}
+            onResetGrid={() => setGridHeight(0)}
             onResetCamera={() => viewRef.current?.resetCamera()}
             onCancelPlacement={() => setActivePlacementBlock(undefined)}
         />

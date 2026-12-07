@@ -15,7 +15,7 @@ import {
     ContextualSelectionBar
 } from '../src/scripts/components/editor/ContextualSelectionBar'
 import { EditorBottomToolbar, EditorToolbar } from '../src/scripts/components/editor/EditorToolbar'
-import { PinIcon, VariantsIcon } from '../src/scripts/components/icons/EditorIcons'
+import { PinIcon, ResetCameraIcon, ResetGridIcon, RotateIcon, VariantsIcon } from '../src/scripts/components/icons/EditorIcons'
 import {
     BorderLayout,
     isFullscreenWorkbenchPath
@@ -694,8 +694,7 @@ test('EditorBottomToolbar: renders shared Toolbar with Steps, Grid/Camera contro
             onTogglePalette: () => {},
             onGridUp: () => {},
             onGridDown: () => {},
-            onJumpGridUp: () => {},
-            onJumpGridDown: () => {},
+            onResetGrid: () => {},
             onResetCamera: () => {},
             onCancelPlacement: () => {}
         })
@@ -710,8 +709,21 @@ test('EditorBottomToolbar: renders shared Toolbar with Steps, Grid/Camera contro
     assert.ok(standaloneHtml.includes('<strong>2</strong>'))
     assert.ok(standaloneHtml.includes('aria-label="Move insertion grid upwards"'))
     assert.ok(standaloneHtml.includes('aria-label="Move insertion grid downwards"'))
-    assert.ok(standaloneHtml.includes('aria-label="Snap grid to highest part"'))
-    assert.ok(standaloneHtml.includes('aria-label="Snap grid to lowest part"'))
+    assert.ok(standaloneHtml.includes('title="Reset insertion grid to level 0" aria-label="Reset insertion grid to level 0"'))
+    assert.equal(standaloneHtml.includes('aria-label="Snap grid to highest part"'), false)
+    assert.equal(standaloneHtml.includes('aria-label="Snap grid to lowest part"'), false)
+    const gridGroupStart = standaloneHtml.indexOf('class="app-toolbar-group editor-grid-group"')
+    const gridSepIndex = standaloneHtml.indexOf('class="app-toolbar-separator"', gridGroupStart)
+    assert.ok(gridGroupStart >= 0 && gridSepIndex > gridGroupStart)
+    const gridControlSection = standaloneHtml.slice(gridGroupStart, gridSepIndex)
+    assert.equal(gridControlSection.match(/<button\b/g)?.length, 3)
+    const resetGridSvg = ReactDOMServer.renderToStaticMarkup(React.createElement(ResetGridIcon))
+    const resetCameraSvg = ReactDOMServer.renderToStaticMarkup(React.createElement(ResetCameraIcon))
+    const rotateSvg = ReactDOMServer.renderToStaticMarkup(React.createElement(RotateIcon))
+    assert.ok(resetGridSvg.includes('stroke="currentColor"'))
+    assert.notEqual(resetGridSvg, resetCameraSvg)
+    assert.notEqual(resetGridSvg, rotateSvg)
+    assert.ok(gridControlSection.includes(resetGridSvg))
     assert.ok(standaloneHtml.includes('class="app-toolbar-separator" role="separator" aria-orientation="vertical"'))
     assert.ok(standaloneHtml.includes('aria-label="Reset camera"'))
     assert.ok(standaloneHtml.includes('class="editor-placement-pill"'))
@@ -747,8 +759,7 @@ test('EditorBottomToolbar: renders shared Toolbar with Steps, Grid/Camera contro
                 onTogglePalette: () => {},
                 onGridUp: () => {},
                 onGridDown: () => {},
-                onJumpGridUp: () => {},
-                onJumpGridDown: () => {},
+                onResetGrid: () => {},
                 onResetCamera: () => {},
                 onCancelPlacement: () => {}
             }),

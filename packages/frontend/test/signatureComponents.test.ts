@@ -12,7 +12,7 @@ import { createFpvDroneUvrDocument, parseUvrModel } from 'productboard-ldraw'
 
 import type { EditorDrawerTab } from '../src/scripts/components/editor/HistoryTreeDrawer'
 import { PartPaletteDrawer } from '../src/scripts/components/editor/PartPaletteDrawer'
-import { BurndownIcon, ChevronLeftIcon, ChevronRightIcon, HistoryIcon, PartIcon, TreeIcon, WorkloadIcon } from '../src/scripts/components/icons/EditorIcons'
+import { BurndownIcon, ChevronLeftIcon, ChevronRightIcon, HistoryIcon, PartIcon, ResetCameraIcon, ResetGridIcon, RotateIcon, TreeIcon, WorkloadIcon } from '../src/scripts/components/icons/EditorIcons'
 import { BorderLayout } from '../src/scripts/components/layout/BorderLayout'
 import {
     SignatureSidebar,
@@ -236,6 +236,14 @@ test('SignatureSidebar and BorderLayout: support anti-stacking header, subcompon
         )
     )
     assert.ok(planningIconsHtml.includes('class="icon editor-icon"'))
+
+    const resetGridSvg = ReactDOMServer.renderToStaticMarkup(React.createElement(ResetGridIcon))
+    const resetCameraSvg = ReactDOMServer.renderToStaticMarkup(React.createElement(ResetCameraIcon))
+    const rotateSvg = ReactDOMServer.renderToStaticMarkup(React.createElement(RotateIcon))
+    assert.ok(resetGridSvg.includes('class="icon editor-icon"'))
+    assert.ok(resetGridSvg.includes('stroke="currentColor"'))
+    assert.notEqual(resetGridSvg, resetCameraSvg)
+    assert.notEqual(resetGridSvg, rotateSvg)
 
     const titledHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(
@@ -476,8 +484,18 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     const editorToolbarSrc = resolveFrontendSrcFile('scripts', 'components', 'editor', 'EditorToolbar.tsx')
     assert.ok(editorToolbarSrc.includes("title='Toggle Steps & Parts drawer'"))
     assert.ok(editorToolbarSrc.includes("ariaLabel='Toggle Steps & Parts drawer'"))
+    assert.ok(editorToolbarSrc.includes('<ResetGridIcon/>'))
+    assert.ok(editorToolbarSrc.includes("title='Reset insertion grid to level 0'"))
+    assert.ok(editorToolbarSrc.includes("ariaLabel='Reset insertion grid to level 0'"))
+    assert.equal(editorToolbarSrc.includes('JumpUpIcon'), false)
+    assert.equal(editorToolbarSrc.includes('JumpDownIcon'), false)
+    assert.equal(editorToolbarSrc.includes('onJumpGridUp'), false)
+    assert.equal(editorToolbarSrc.includes('onJumpGridDown'), false)
 
     const editorViewSrc = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionEditor.tsx')
+    assert.ok(editorViewSrc.includes('onResetGrid={() => setGridHeight(0)}'))
+    assert.equal(editorViewSrc.includes('onJumpGridUp'), false)
+    assert.equal(editorViewSrc.includes('onJumpGridDown'), false)
     assert.ok(editorViewSrc.includes("leftAriaLabel='Steps and parts sidebar'"))
     assert.ok(editorViewSrc.includes('onToggleDrawerExpanded={handleToggleHistoryExpanded}'))
     assert.ok(editorViewSrc.includes('isExpanded={isPaletteExpanded}'))

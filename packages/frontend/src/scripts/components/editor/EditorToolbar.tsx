@@ -6,12 +6,11 @@ import {
     GridDownIcon,
     GridUpIcon,
     HistoryIcon,
-    JumpDownIcon,
-    JumpUpIcon,
     PartIcon,
     PlacementIcon,
     RedoIcon,
     ResetCameraIcon,
+    ResetGridIcon,
     SaveIcon,
     UndoIcon
 } from '../icons/EditorIcons'
@@ -125,8 +124,7 @@ export interface EditorBottomToolbarProps {
     onTogglePalette: () => void
     onGridUp: () => void
     onGridDown: () => void
-    onJumpGridUp: () => void
-    onJumpGridDown: () => void
+    onResetGrid: () => void
     onResetCamera: () => void
     onCancelPlacement: () => void
     embedded?: boolean
@@ -143,8 +141,7 @@ export const EditorBottomToolbar: React.FC<EditorBottomToolbarProps> = ({
     onTogglePalette,
     onGridUp,
     onGridDown,
-    onJumpGridUp,
-    onJumpGridDown,
+    onResetGrid,
     onResetCamera,
     onCancelPlacement,
     embedded = false,
@@ -192,16 +189,10 @@ export const EditorBottomToolbar: React.FC<EditorBottomToolbarProps> = ({
                 onClick={onGridDown}
             />
             <ToolbarButton
-                icon={<JumpUpIcon/>}
-                title='Snap grid to highest part'
-                ariaLabel='Snap grid to highest part'
-                onClick={onJumpGridUp}
-            />
-            <ToolbarButton
-                icon={<JumpDownIcon/>}
-                title='Snap grid to lowest part'
-                ariaLabel='Snap grid to lowest part'
-                onClick={onJumpGridDown}
+                icon={<ResetGridIcon/>}
+                title='Reset insertion grid to level 0'
+                ariaLabel='Reset insertion grid to level 0'
+                onClick={onResetGrid}
             />
             <ToolbarSeparator/>
             <ToolbarButton

@@ -5,6 +5,14 @@ export type ResolvedTheme = 'light' | 'dark'
 
 export const THEME_STORAGE_KEY = 'caddrive_theme'
 
+export const THEME_PREFERENCE_ORDER: readonly ThemePreference[] = ['system', 'light', 'dark']
+
+export const THEME_OPTION_LABELS: Record<ThemePreference, string> = {
+    system: 'System',
+    light: 'Light',
+    dark: 'Dark'
+}
+
 export const THEME_META_COLORS: Record<ResolvedTheme, string> = {
     light: '#f6f8fa',
     dark: '#161b22'
@@ -42,6 +50,27 @@ export function normalizeThemePreference(
     fallback: ThemePreference = 'system'
 ): ThemePreference {
     return isThemePreference(value) ? value : fallback
+}
+
+export function getNextThemePreference(current: ThemePreference): ThemePreference {
+    const normalized = normalizeThemePreference(current)
+    const idx = THEME_PREFERENCE_ORDER.indexOf(normalized)
+    return THEME_PREFERENCE_ORDER[(idx + 1) % THEME_PREFERENCE_ORDER.length]
+}
+
+export function getResolvedThemeLabel(resolvedTheme: ResolvedTheme): string {
+    return resolvedTheme === 'dark' ? 'Dark' : 'Light'
+}
+
+export function formatThemeLabel(
+    theme: ThemePreference,
+    resolvedTheme: ResolvedTheme
+): string {
+    const normalized = normalizeThemePreference(theme)
+    if (normalized === 'system') {
+        return `${THEME_OPTION_LABELS.system} (${getResolvedThemeLabel(resolvedTheme)})`
+    }
+    return THEME_OPTION_LABELS[normalized]
 }
 
 export function getThemeMetaColor(resolvedTheme: ResolvedTheme): string {
@@ -146,6 +175,8 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
         defaultTheme !== undefined ? normalizeThemePreference(defaultTheme) : readStoredThemePreference()
     ))
     const [systemPrefersDark, setSystemPrefersDark] = React.useState<boolean>(() => getSystemPrefersDark())
+    const themeRef = React.useRef<ThemePreference>(theme)
+    themeRef.current = theme
 
     const resolvedTheme = React.useMemo<ResolvedTheme>(
         () => resolveTheme(theme, systemPrefersDark),
@@ -171,8 +202,11 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
         }
         setSystemPrefersDark(Boolean(mediaQuery.matches))
 
-        const handleChange = (event: MediaQueryListEvent) => {
-            setSystemPrefersDark(Boolean(event.matches))
+        const handleChange = (event?: Partial<MediaQueryListEvent>) => {
+            const nextMatches = typeof event?.matches === 'boolean'
+                ? event.matches
+                : Boolean(mediaQuery?.matches)
+            setSystemPrefersDark(nextMatches)
         }
 
         if (typeof mediaQuery.addEventListener === 'function') {
@@ -207,15 +241,17 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
 
     const setTheme = React.useCallback((next: ThemePreference) => {
         const normalized = normalizeThemePreference(next)
+        themeRef.current = normalized
         setThemeState(normalized)
         persistThemePreference(normalized)
     }, [])
 
     const toggleTheme = React.useCallback(() => {
-        const next: ThemePreference = resolvedTheme === 'dark' ? 'light' : 'dark'
+        const next = getNextThemePreference(themeRef.current)
+        themeRef.current = next
         setThemeState(next)
         persistThemePreference(next)
-    }, [resolvedTheme])
+    }, [])
 
     const value = React.useMemo<ThemeContextValue>(() => ({
         theme,

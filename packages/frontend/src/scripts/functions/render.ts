@@ -122,11 +122,16 @@ export function reset(model: Group, camera: PerspectiveCamera, orbit: OrbitContr
     applyCameraResetToBox(box, camera, orbit)
 }
 
-export function render(model: Group, width: number, height: number): Promise<{ blob: Blob, dataUrl: string }> {
+export function render(
+    model: Group,
+    width: number,
+    height: number,
+    theme: ResolvedTheme = getInitialResolvedTheme()
+): Promise<{ blob: Blob, dataUrl: string }> {
     const task = renderQueue.then(() => new Promise<{ blob: Blob, dataUrl: string }>((resolve, reject) => {
         try {
             const { scene, camera, renderer, orbit } = getOffscreenContext()
-            syncSceneLightingTheme(scene, getInitialResolvedTheme())
+            syncSceneLightingTheme(scene, theme)
 
             // Scene
             scene.remove(scene.children[scene.children.length - 1])
@@ -249,7 +254,12 @@ function syncCleanClonedTree(
     }
 }
 
-export async function renderCleanPreviewBlob(sourceGroup: Group, width = 1000, height = 1000): Promise<Blob | null> {
+export async function renderCleanPreviewBlob(
+    sourceGroup: Group,
+    width = 1000,
+    height = 1000,
+    theme: ResolvedTheme = getInitialResolvedTheme()
+): Promise<Blob | null> {
     const previewGroup = new Group()
     previewGroup.position.copy(sourceGroup.position)
     previewGroup.rotation.copy(sourceGroup.rotation)
@@ -274,7 +284,7 @@ export async function renderCleanPreviewBlob(sourceGroup: Group, width = 1000, h
         return null
     }
     try {
-        const result = await render(previewGroup, width, height)
+        const result = await render(previewGroup, width, height, theme)
         return result.blob || null
     } catch {
         return null
@@ -328,31 +338,61 @@ function traceRoundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w
     ctx.closePath()
 }
 
+export interface VariantLabelPillStyle {
+    fill: string
+    stroke: string
+    text: string
+    shadow: string
+}
+
+const VARIANT_LABEL_PILL_STYLES: Record<ResolvedTheme, VariantLabelPillStyle> = {
+    light: {
+        fill: 'rgba(255, 255, 255, 0.94)',
+        stroke: 'rgba(37, 99, 235, 0.78)',
+        text: '#1e3a8a',
+        shadow: 'rgba(15, 23, 42, 0.18)'
+    },
+    dark: {
+        fill: 'rgba(28, 35, 45, 0.92)',
+        stroke: 'rgba(96, 165, 250, 0.78)',
+        text: '#bfdbfe',
+        shadow: 'rgba(0, 0, 0, 0.42)'
+    }
+}
+
+export function getVariantLabelPillStyle(
+    theme: ResolvedTheme = getInitialResolvedTheme()
+): VariantLabelPillStyle {
+    return VARIANT_LABEL_PILL_STYLES[theme]
+}
+
 function drawVariantLabelPill(
     ctx: CanvasRenderingContext2D,
     text: string,
-    pos: ResolvedVariantLabelPosition
+    pos: ResolvedVariantLabelPosition,
+    theme: ResolvedTheme = getInitialResolvedTheme()
 ): void {
     const width = pos.right - pos.left
     const height = pos.bottom - pos.top
+    const pillStyle = getVariantLabelPillStyle(theme)
 
     ctx.save()
-    ctx.shadowColor = 'rgba(15, 23, 42, 0.18)'
+    ctx.shadowColor = pillStyle.shadow
     ctx.shadowBlur = 6
     ctx.shadowOffsetX = 0
     ctx.shadowOffsetY = 2
     traceRoundedRect(ctx, pos.left, pos.top, width, height, height * 0.5)
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.94)'
+    ctx.fillStyle = pillStyle.fill
     ctx.fill()
 
     ctx.shadowColor = 'transparent'
     ctx.shadowBlur = 0
     ctx.shadowOffsetY = 0
     ctx.lineWidth = 2.5
-    ctx.strokeStyle = 'rgba(37, 99, 235, 0.78)'
+    ctx.strokeStyle = pillStyle.stroke
     ctx.stroke()
 
-    ctx.fillStyle = '#1e3a8a'
+    ctx.fillStyle = pillStyle.text
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.fillText(text, pos.centerX, pos.centerY + 0.5)
@@ -460,7 +500,7 @@ export function renderVariantCollagePreview(
                 projected.forEach((entry, idx) => {
                     const pos = resolvedByIndex.get(entry.index)
                     if (pos) {
-                        drawVariantLabelPill(ctx, truncatedLabels[idx], pos)
+                        drawVariantLabelPill(ctx, truncatedLabels[idx], pos, theme)
                     }
                 })
             }

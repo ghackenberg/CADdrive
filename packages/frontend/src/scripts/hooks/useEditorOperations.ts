@@ -281,7 +281,7 @@ export function useEditorOperations({
                 )
 
                 try {
-                    const result = await render(prepared, 150, 150)
+                    const result = await render(prepared, 150, 150, thumbnailThemeRef.current)
                     if (!mountedRef.current || activeThumbnailRunRef.current !== runId) {
                         break
                     }

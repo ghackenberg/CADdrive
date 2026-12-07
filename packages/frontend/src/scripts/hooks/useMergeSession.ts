@@ -22,6 +22,7 @@ import {
 
 import { OperationThumbnailMap } from './useEditorOperations'
 import { isLDrawVersionType, loadVersionAsCustomLDrawDocument } from './useProductUvrSummaries'
+import { getInitialResolvedTheme, ResolvedTheme, useOptionalTheme } from '../contexts/Theme'
 import {
     collectObjectPathsByIds,
     createScene,
@@ -182,6 +183,9 @@ export function useMergeSession({
 
     const [isSaving, setIsSaving] = React.useState<boolean>(false)
     const [saveError, setSaveError] = React.useState<string>()
+
+    const resolvedTheme = useOptionalTheme()?.resolvedTheme ?? getInitialResolvedTheme()
+    const thumbnailThemeRef = React.useRef<ResolvedTheme>(resolvedTheme)
 
     // Refs for cancellation-safe async queues
     const mountedRef = React.useRef<boolean>(true)
@@ -465,6 +469,20 @@ export function useMergeSession({
         }
     }, [mergePlan, focusedConflictId, stage, requestThumbnail])
 
+    React.useEffect(() => {
+        if (thumbnailThemeRef.current === resolvedTheme) {
+            return
+        }
+        thumbnailThemeRef.current = resolvedTheme
+        activeThumbRunRef.current += 1
+        thumbnailsRef.current = {}
+        setThumbnails({})
+        setThumbnailsGenerating(false)
+        if (requestedThumbIdsRef.current.size > 0) {
+            setRequestedThumbVersion(prev => prev + 1)
+        }
+    }, [resolvedTheme])
+
     // Cancellable, yield-based lazy WebGL thumbnail generator
     React.useEffect(() => {
         if (!thumbnailsEnabled || !mergePlan || !availableMaterials || mergePlan.steps.length === 0) {
@@ -505,7 +523,7 @@ export function useMergeSession({
                             }
                             const prepared = await renderPreparation(op, replayModel.clone(), materials, LDRAW_LOADER)
                             try {
-                                const rendered = await render(prepared, 150, 150)
+                                const rendered = await render(prepared, 150, 150, thumbnailThemeRef.current)
                                 if (!mountedRef.current || activeThumbRunRef.current !== runId) {
                                     break
                                 }
@@ -528,7 +546,7 @@ export function useMergeSession({
                             }
                             const prepared = await renderPreparation(op, previewBase, materials, LDRAW_LOADER)
                             try {
-                                const rendered = await render(prepared, 150, 150)
+                                const rendered = await render(prepared, 150, 150, thumbnailThemeRef.current)
                                 if (!mountedRef.current || activeThumbRunRef.current !== runId) {
                                     break
                                 }
@@ -915,7 +933,7 @@ export function useMergeSession({
 
             const modelBlob = new Blob([JSON.stringify(ldrawModel)], { type: 'application/x-ldraw-model' })
             const deltaBlob = new Blob([JSON.stringify(finalizedDelta)], { type: 'application/x-ldraw-delta' })
-            const imageBlob = await renderCleanPreviewBlob(saveModel)
+            const imageBlob = await renderCleanPreviewBlob(saveModel, 1000, 1000, thumbnailThemeRef.current)
 
             const newVers = await VersionClient.addVersion(
                 productId,

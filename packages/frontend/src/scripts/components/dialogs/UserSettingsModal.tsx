@@ -3,12 +3,12 @@ import { Redirect, useHistory, useParams } from 'react-router'
 
 import { UserRead } from 'productboard-common'
 
-import { getInitialResolvedTheme, ThemePreference, useOptionalTheme } from '../../contexts/Theme'
+import { getInitialResolvedTheme, getResolvedThemeLabel, ThemePreference, useOptionalTheme } from '../../contexts/Theme'
 import { UserContext } from '../../contexts/User'
 import { useUser } from '../../hooks/entity'
 import { useModalRoute } from '../../hooks/useModalRoute'
 import { UserForm, useUserForm } from '../forms/UserForm'
-import { MoonIcon, SunIcon, SystemThemeIcon } from '../icons/EditorIcons'
+import { THEME_MODE_ITEMS, ThemePreferenceIcon } from '../layout/ThemeMenu'
 import { FormModalFooter, FormModalReadOnlyNotice } from '../modal/FormModalFooter'
 import { Modal } from '../modal/Modal'
 
@@ -43,11 +43,6 @@ export const UserSettingsModalContent: React.FC<UserSettingsModalContentProps> =
     const themeContext = useOptionalTheme()
     const themePreference: ThemePreference = themeContext?.theme ?? 'system'
     const resolvedTheme = themeContext?.resolvedTheme ?? getInitialResolvedTheme()
-    const themeOptions: Array<{ value: ThemePreference, label: string, icon: React.ReactNode }> = [
-        { value: 'system', label: 'System', icon: <SystemThemeIcon size={15}/> },
-        { value: 'light', label: 'Light', icon: <SunIcon size={15}/> },
-        { value: 'dark', label: 'Dark', icon: <MoonIcon size={15}/> }
-    ]
     const form = useUserForm({
         userId,
         user,
@@ -90,7 +85,7 @@ export const UserSettingsModalContent: React.FC<UserSettingsModalContentProps> =
                     <div className='app-modal-field'>
                         <span className='app-modal-label'>Appearance</span>
                         <div className='editor-bump-group' role='radiogroup' aria-label='Theme preference'>
-                            {themeOptions.map(option => {
+                            {THEME_MODE_ITEMS.map(option => {
                                 const selected = themePreference === option.value
                                 return (
                                     <button
@@ -101,7 +96,7 @@ export const UserSettingsModalContent: React.FC<UserSettingsModalContentProps> =
                                         className={`editor-bump-option${selected ? ' selected' : ''}`}
                                         onClick={() => themeContext?.setTheme(option.value)}
                                     >
-                                        {option.icon}
+                                        <ThemePreferenceIcon preference={option.value} size={15}/>
                                         <span>{option.label}</span>
                                     </button>
                                 )
@@ -109,7 +104,7 @@ export const UserSettingsModalContent: React.FC<UserSettingsModalContentProps> =
                         </div>
                         {themePreference === 'system' && (
                             <p className='app-modal-hint'>
-                                Follows system preference (currently {resolvedTheme === 'dark' ? 'Dark' : 'Light'}).
+                                Follows system preference (currently {getResolvedThemeLabel(resolvedTheme)}).
                             </p>
                         )}
                     </div>

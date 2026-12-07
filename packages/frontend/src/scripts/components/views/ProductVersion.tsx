@@ -16,11 +16,12 @@ import {
 } from './ProductVersionContent'
 import { ProductVersionMergeModal } from './ProductVersionMergeModal'
 import { useDisplayLocation } from '../../contexts/DisplayLocation'
+import { getInitialResolvedTheme, useOptionalTheme } from '../../contexts/Theme'
 import { UserContext } from '../../contexts/User'
 import { VersionContext } from '../../contexts/Version'
 import { pickMergeSourceVersion } from '../../functions/mergeHelpers'
 import { humanizeUvrIdentifier } from '../../functions/plainLabels'
-import { buildVersionVariantCollagePreview } from '../../functions/variantCollage'
+import { buildVersionVariantCollagePreview, makeVariantPreviewCacheKey } from '../../functions/variantCollage'
 import { useProduct } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
 import { useMembers, useVersions } from '../../hooks/list'
@@ -118,6 +119,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
     const { contextUser } = useContext(UserContext)
     const { contextVersion, setContextVersion } = useContext(VersionContext)
     const { pathname, search, hash } = useDisplayLocation()
+    const resolvedTheme = useOptionalTheme()?.resolvedTheme ?? getInitialResolvedTheme()
     const { productId } = useParams<{ productId: string }>()
     const modelListUrl = `${pathname}${search}`
     const isCompactLayout = useCompactLayout()
@@ -295,8 +297,8 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
         let cancelled = false
 
         for (const { version, summary } of collageTargets) {
-            const batchKey = `${version.versionId}:${version.updated}`
-            void buildVersionVariantCollagePreview(version, summary).then(dataUrl => {
+            const batchKey = makeVariantPreviewCacheKey(version, resolvedTheme)
+            void buildVersionVariantCollagePreview(version, summary, resolvedTheme).then(dataUrl => {
                 if (cancelled) {
                     return
                 }
@@ -324,7 +326,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
         return () => {
             cancelled = true
         }
-    }, [collageTargets])
+    }, [collageTargets, resolvedTheme])
 
     const updateSplitFromClientX = useCallback((clientX: number) => {
         const stageEl = splitStageRef.current
@@ -674,7 +676,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                             )}
                             renderPreview={renderSingleVersionPreview}
                             renderVariantCollagePreview={(version, variantNames) => {
-                                const batchKey = `${version.versionId}:${version.updated}`
+                                const batchKey = makeVariantPreviewCacheKey(version, resolvedTheme)
                                 const dataUrl = variantCollagePreviews[batchKey]
                                 const labelsText = variantNames.map(name => humanizeUvrIdentifier(name) || name).join(', ')
                                 if (dataUrl) {

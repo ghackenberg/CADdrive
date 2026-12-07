@@ -326,6 +326,7 @@ span.app-header-logo-slot:hover {
 
 /* Profile Menu & Auth Controls */
 
+.app-header-theme,
 .app-header-profile {
     position: relative;
     display: flex;
@@ -520,6 +521,41 @@ span.app-header-logo-slot:hover {
     color: inherit;
 }
 
+.app-profile-menu-section-label {
+    padding: var(--space-sm) var(--space-sm) 0;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    color: var(--header-ink-muted);
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+}
+
+.app-profile-menu-item.is-selected {
+    background-color: var(--accent-primary-tint);
+    color: var(--accent-primary-ink);
+    font-weight: 600;
+}
+
+.app-profile-menu-item.is-selected:hover {
+    background-color: var(--accent-primary-tint-hover);
+}
+
+.app-profile-menu-meta {
+    font-size: var(--font-size-xs);
+    color: var(--header-ink-muted);
+    font-weight: 500;
+}
+
+.app-profile-menu-item.is-selected .app-profile-menu-meta {
+    color: var(--accent-primary-ink);
+}
+
+.app-profile-menu-check {
+    margin-left: auto;
+    flex: 0 0 auto;
+    color: var(--accent-primary-ink);
+}
+
 /* Row 2: GitHub-style Product Nav Tabs */
 
 nav.product-nav-tabs {
@@ -642,6 +678,13 @@ nav.product-nav-tabs .product-nav-tab.is-active .product-nav-tab-count {
     .app-header-signin-btn {
         min-width: 44px;
         min-height: 44px;
+    }
+
+    .app-header-theme-btn {
+        min-width: 44px;
+        min-height: 44px;
+        width: 44px;
+        height: 44px;
     }
 
     .app-header-legal {

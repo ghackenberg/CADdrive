@@ -502,7 +502,8 @@ export class ModelView3D extends React.Component<Props> {
 
     private reload(): boolean {
         const latestTheme = getInitialResolvedTheme()
-        if (latestTheme !== this.currentTheme) {
+        const themeChanged = latestTheme !== this.currentTheme
+        if (themeChanged) {
             this.currentTheme = latestTheme
             if (this.scene) {
                 syncSceneLightingTheme(this.scene, latestTheme)
@@ -526,6 +527,7 @@ export class ModelView3D extends React.Component<Props> {
         const sceneChanged = hasModelChanged || hasCompareChanged || this.update !== this.props.update
         const gridChanged =
             sceneChanged ||
+            themeChanged ||
             this.lastGridRevision !== this.props.gridRevision ||
             this.lastGridWorldY !== this.props.gridWorldY ||
             this.lastShowBackgroundGrid !== this.props.showBackgroundGrid
@@ -591,6 +593,24 @@ export class ModelView3D extends React.Component<Props> {
             this.hasUserInteractedWithCamera = false
             this.resetCamera()
         }
+        if (themeChanged) {
+            if (!hasModelChanged && this.modelVariantOverlay) {
+                updateVariantCollageOverlayColor(
+                    this.modelVariantOverlay,
+                    getVariantCollageOverlayColor('primary', this.currentTheme)
+                )
+            }
+            if (!hasCompareChanged && this.compareVariantOverlay) {
+                updateVariantCollageOverlayColor(
+                    this.compareVariantOverlay,
+                    getVariantCollageOverlayColor('compare', this.currentTheme)
+                )
+            }
+            if (!sceneChanged) {
+                this.syncModelTreeTheme(this.mountedModel, this.currentTheme)
+                this.syncModelTreeTheme(this.mountedCompareModel, this.currentTheme)
+            }
+        }
         if (gridChanged) {
             this.lastGridRevision = this.props.gridRevision
             this.lastGridWorldY = this.props.gridWorldY
@@ -612,7 +632,7 @@ export class ModelView3D extends React.Component<Props> {
         this.lastSplitRatio = this.props.splitRatio
         // Resize
         const resized = this.resize()
-        if (!resized && (sceneChanged || gridChanged || hadHighlight || hasHighlight || hadSelect || hasSelect || hasSplitChanged)) {
+        if (!resized && (sceneChanged || themeChanged || gridChanged || hadHighlight || hasHighlight || hadSelect || hasSelect || hasSplitChanged)) {
             this.paint()
             return true
         }

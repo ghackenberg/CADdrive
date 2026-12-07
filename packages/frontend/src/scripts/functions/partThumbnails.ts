@@ -1,6 +1,7 @@
 import { disposeObjectResources } from 'productboard-ldraw'
 
 import { render } from './render'
+import { getInitialResolvedTheme, ResolvedTheme } from '../contexts/Theme'
 import { parseLDrawModel } from '../loaders/ldraw'
 
 const CACHE_NAME = 'caddrive-ldraw-thumbnails-v1'
@@ -9,6 +10,10 @@ const IN_FLIGHT = new Map<string, Promise<string | null>>()
 
 function normalizeBlockKey(block: string): string {
     return block.replace(/\\/g, '/').replace(/^.*\//, '').replace(/\.(?:png|dat)$/i, '').toLowerCase()
+}
+
+function makePartThumbnailCacheKey(block: string, theme: ResolvedTheme): string {
+    return `${normalizeBlockKey(block)}:${theme}`
 }
 
 function getCacheStorage(): CacheStorage | null {
@@ -57,39 +62,46 @@ async function writePersistentThumbnail(key: string, blob: Blob): Promise<void> 
     }
 }
 
-export function getCachedPartThumbnailSync(block: string): string | undefined {
-    return MEMORY_CACHE.get(normalizeBlockKey(block))
+export function getCachedPartThumbnailSync(
+    block: string,
+    theme: ResolvedTheme = getInitialResolvedTheme()
+): string | undefined {
+    return MEMORY_CACHE.get(makePartThumbnailCacheKey(block, theme))
 }
 
-export function getOrRenderPartThumbnail(block: string): Promise<string | null> {
-    const key = normalizeBlockKey(block)
-    const cached = MEMORY_CACHE.get(key)
+export function getOrRenderPartThumbnail(
+    block: string,
+    theme: ResolvedTheme = getInitialResolvedTheme()
+): Promise<string | null> {
+    const blockKey = normalizeBlockKey(block)
+    const cacheKey = `${blockKey}:${theme}`
+    const cached = MEMORY_CACHE.get(cacheKey)
     if (cached) {
         return Promise.resolve(cached)
     }
-    const pending = IN_FLIGHT.get(key)
+    const pending = IN_FLIGHT.get(cacheKey)
     if (pending) {
         return pending
     }
     const task = (async (): Promise<string | null> => {
-        const persisted = await readPersistentThumbnail(key)
+        const persisted = await readPersistentThumbnail(cacheKey)
         if (persisted) {
-            MEMORY_CACHE.set(key, persisted)
+            MEMORY_CACHE.set(cacheKey, persisted)
             return persisted
         }
-        const file = `${key}.dat`
+        const file = `${blockKey}.dat`
         const parsed = await parseLDrawModel(file, `1 16 0 0 0 1 0 0 0 1 0 0 0 1 ${file}`, undefined, false)
         try {
-            const result = await render(parsed, 160, 160)
-            MEMORY_CACHE.set(key, result.dataUrl)
-            await writePersistentThumbnail(key, result.blob)
+            const result = await render(parsed, 160, 160, theme)
+            MEMORY_CACHE.set(cacheKey, result.dataUrl)
+            await writePersistentThumbnail(cacheKey, result.blob)
             return result.dataUrl
         } finally {
             disposeObjectResources(parsed)
         }
     })().catch(() => null).finally(() => {
-        IN_FLIGHT.delete(key)
+        IN_FLIGHT.delete(cacheKey)
     })
-    IN_FLIGHT.set(key, task)
+    IN_FLIGHT.set(cacheKey, task)
     return task
 }

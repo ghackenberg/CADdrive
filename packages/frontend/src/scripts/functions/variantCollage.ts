@@ -30,6 +30,7 @@ import {
     VARIANT_COLLAGE_GROUP_FLAG,
     VariantCollageEntry
 } from './variantCollageLayout'
+import { getInitialResolvedTheme, ResolvedTheme } from '../contexts/Theme'
 import { LDRAW_LOADER, loadMaterials } from '../loaders/ldraw'
 
 export * from './variantCollageLayout'
@@ -182,8 +183,11 @@ export async function buildVariantCollageFromPath(path: string): Promise<Group |
     return buildVariantCollageGroupFromDocument(doc)
 }
 
-function makeVariantPreviewCacheKey(version: VersionRead): string {
-    return `${version.versionId}:${version.updated}`
+export function makeVariantPreviewCacheKey(
+    version: Pick<VersionRead, 'versionId' | 'updated'>,
+    theme: ResolvedTheme = getInitialResolvedTheme()
+): string {
+    return `${version.versionId}:${version.updated}:${theme}`
 }
 
 async function readCachedVariantPreviewDataUrl(cacheKey: string): Promise<string | undefined> {
@@ -231,7 +235,8 @@ async function writeCachedVariantPreviewDataUrl(cacheKey: string, dataUrl: strin
 
 export async function buildVersionVariantCollagePreview(
     version: VersionRead,
-    summary?: UvrVersionSummary
+    summary?: UvrVersionSummary,
+    theme: ResolvedTheme = getInitialResolvedTheme()
 ): Promise<string | null> {
     if (summary && (!summary.isUvr || summary.variantNames.length < 2)) {
         return null
@@ -240,7 +245,7 @@ export async function buildVersionVariantCollagePreview(
         return null
     }
 
-    const cacheKey = makeVariantPreviewCacheKey(version)
+    const cacheKey = makeVariantPreviewCacheKey(version, theme)
     const existingInflight = VARIANT_PREVIEW_INFLIGHT.get(cacheKey)
     if (existingInflight) {
         return existingInflight
@@ -272,7 +277,8 @@ export async function buildVersionVariantCollagePreview(
             const rendered = await renderVariantCollagePreview(
                 collageGroup,
                 VARIANT_PREVIEW_WIDTH,
-                VARIANT_PREVIEW_HEIGHT
+                VARIANT_PREVIEW_HEIGHT,
+                theme
             )
             await writeCachedVariantPreviewDataUrl(cacheKey, rendered.dataUrl)
             return rendered.dataUrl

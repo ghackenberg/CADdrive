@@ -14,6 +14,7 @@ import {
     validateUvrSelection
 } from 'productboard-ldraw'
 
+import { getInitialResolvedTheme, useOptionalTheme } from '../../contexts/Theme'
 import { disposeReplayGroup, serializeCustomLDrawGroup } from '../../functions/editor'
 import { humanizeUvrIdentifier, humanizeUvrViolation } from '../../functions/plainLabels'
 import { renderCleanPreviewBlob } from '../../functions/render'
@@ -82,6 +83,8 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
     showConflictsIn3D,
     onShowConflictsIn3DChange
 }) => {
+    const resolvedTheme = useOptionalTheme()?.resolvedTheme ?? getInitialResolvedTheme()
+
     const [internalSelectedFeatureIds, setInternalSelectedFeatureIds] = React.useState<string[]>(() =>
         uvrModel.isUvrModel ? defaultFeatureSelection(uvrModel) : []
     )
@@ -233,7 +236,7 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
             const hasGeometry = derived.derivedDocument.parts.length > 0
                 || derived.derivedDocument.submodels.some(sub => sub.parts.length > 0)
             const docJson = JSON.stringify(derived.derivedDocument)
-            const signature = `${cfg.id}::${docJson}`
+            const signature = `${cfg.id}::${resolvedTheme}::${docJson}`
             return { id: cfg.id, signature, hasGeometry, docJson }
         })
 
@@ -283,7 +286,7 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
                     const group = await parseCustomLDrawModel(LDRAW_LOADER, loadMaterials(), entry.docJson)
                     try {
                         group.rotation.x = Math.PI
-                        const blob = await renderCleanPreviewBlob(group, 320, 200)
+                        const blob = await renderCleanPreviewBlob(group, 320, 200, resolvedTheme)
                         if (blob && !cancelled) {
                             objectUrl = URL.createObjectURL(blob)
                         }
@@ -310,7 +313,7 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
         return () => {
             cancelled = true
         }
-    }, [uvrModel])
+    }, [uvrModel, resolvedTheme])
 
     React.useEffect(() => () => {
         if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {

@@ -6,6 +6,7 @@ import { ensureLDrawIndex, hasLDrawPartThumbnailSync, resolveLDrawPartUrlSync } 
 
 import { ColorSwatchPopover } from './ContextualSelectionBar'
 import type { EditorDrawerTab } from './HistoryTreeDrawer'
+import { getInitialResolvedTheme, useOptionalTheme } from '../../contexts/Theme'
 import { getCachedPartThumbnailSync, getOrRenderPartThumbnail } from '../../functions/partThumbnails'
 import { getPlainPartLabel, getPlainPartSearchText } from '../../functions/plainLabels'
 import { getMaterialColor } from '../../loaders/ldraw'
@@ -98,6 +99,10 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
     const [failedThumbs, setFailedThumbs] = React.useState<Record<string, boolean>>({})
     const isMountedRef = React.useRef(true)
     const requestedFallbacksRef = React.useRef<Set<string>>(new Set())
+    const resolvedTheme = useOptionalTheme()?.resolvedTheme ?? getInitialResolvedTheme()
+    const resolvedThemeRef = React.useRef(resolvedTheme)
+    resolvedThemeRef.current = resolvedTheme
+    const prevThemeRef = React.useRef(resolvedTheme)
 
     React.useEffect(() => {
         isMountedRef.current = true
@@ -111,8 +116,18 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
         }
     }, [])
 
+    React.useEffect(() => {
+        if (prevThemeRef.current === resolvedTheme) {
+            return
+        }
+        prevThemeRef.current = resolvedTheme
+        requestedFallbacksRef.current.clear()
+        setFallbackThumbs({})
+        setFailedThumbs({})
+    }, [resolvedTheme])
+
     const requestFallbackThumbnail = React.useCallback((block: string) => {
-        const cached = getCachedPartThumbnailSync(block)
+        const cached = getCachedPartThumbnailSync(block, resolvedTheme)
         if (cached) {
             setFallbackThumbs(prev => (prev[block] === cached ? prev : { ...prev, [block]: cached }))
             return
@@ -121,8 +136,9 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
             return
         }
         requestedFallbacksRef.current.add(block)
-        void getOrRenderPartThumbnail(block).then(dataUrl => {
-            if (!isMountedRef.current) {
+        const requestTheme = resolvedTheme
+        void getOrRenderPartThumbnail(block, requestTheme).then(dataUrl => {
+            if (!isMountedRef.current || resolvedThemeRef.current !== requestTheme) {
                 return
             }
             if (dataUrl) {
@@ -131,7 +147,7 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
                 setFailedThumbs(prev => ({ ...prev, [block]: true }))
             }
         })
-    }, [])
+    }, [resolvedTheme])
 
     React.useEffect(() => {
         if (!ldrawIndexReady) {
@@ -591,7 +607,7 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
                                             if (failedThumbs[block]) {
                                                 return <span className='editor-part-fallback-icon' aria-hidden='true'><PartIcon/></span>
                                             }
-                                            const fallbackSrc = fallbackThumbs[block] || getCachedPartThumbnailSync(block)
+                                            const fallbackSrc = fallbackThumbs[block] || getCachedPartThumbnailSync(block, resolvedTheme)
                                             if (!fallbackSrc && hasLDrawPartThumbnailSync(block) === false) {
                                                 return <span className='editor-part-fallback-icon' aria-hidden='true'><PartIcon/></span>
                                             }
@@ -682,7 +698,7 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
                         if (failedThumbs[touchGhost.block]) {
                             return <span className='editor-part-fallback-icon' aria-hidden='true'><PartIcon/></span>
                         }
-                        const fallbackSrc = fallbackThumbs[touchGhost.block] || getCachedPartThumbnailSync(touchGhost.block)
+                        const fallbackSrc = fallbackThumbs[touchGhost.block] || getCachedPartThumbnailSync(touchGhost.block, resolvedTheme)
                         if (!fallbackSrc && hasLDrawPartThumbnailSync(touchGhost.block) === false) {
                             return <span className='editor-part-fallback-icon' aria-hidden='true'><PartIcon/></span>
                         }

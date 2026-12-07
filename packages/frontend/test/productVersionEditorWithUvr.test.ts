@@ -4,10 +4,11 @@ import * as path from 'node:path'
 import test from 'node:test'
 
 import * as React from 'react'
+import * as ReactDOM from 'react-dom'
 import * as ReactDOMServer from 'react-dom/server'
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial } from 'three'
+import { BoxGeometry, Group, Material, Mesh, MeshBasicMaterial } from 'three'
 
-import { createFpvDroneUvrDocument, findUvrConfiguration, parseUvrModel } from 'productboard-ldraw'
+import { createFpvDroneUvrDocument, findUvrConfiguration, parseUvrModel, removeUvrConfiguration, type UvrModel } from 'productboard-ldraw'
 
 import { HistoryTreeDrawer } from '../src/scripts/components/editor/HistoryTreeDrawer'
 import {
@@ -17,6 +18,7 @@ import {
 } from '../src/scripts/components/uvr/ProductVersionEditorWithUvr'
 import { UvrEditorPanel } from '../src/scripts/components/uvr/UvrEditorPanel'
 import { buildGraphProxyTree, type EditorSlotBridge } from '../src/scripts/components/views/ProductVersionEditor'
+import { type ResolvedTheme } from '../src/scripts/contexts/Theme'
 import { humanizeUvrIdentifier } from '../src/scripts/functions/plainLabels'
 import {
     activateUvrFeatureSelection,
@@ -24,6 +26,10 @@ import {
     sameFeatureSet,
     toggleUvrFeatureSelection
 } from '../src/scripts/functions/uvrStudioHelpers'
+import {
+    useUvrVariantPreviews,
+    type UvrVariantPreviewRendererDeps
+} from '../src/scripts/hooks/useUvrVariantPreviews'
 
 function resolveFrontendSrcFile(...segments: string[]): string {
     const candidates = [
@@ -200,10 +206,10 @@ test('ProductVersionEditorWithUvr, ProductVersionEditor, and CSS preserve P3-D w
     assert.equal(editorUvrTsx.includes('collectGhostMarkedPaths'), false)
     assert.equal(editorUvrTsx.includes('handleRevealInVariants'), false)
     assert.equal(/<button[^>]*uvr-selection-wrap-btn/.test(editorUvrTsx), false)
-    assert.match(
-        editorUvrTsx,
-        /const extraHistoryTabs = \[\s*\{\s*id:\s*'variants',\s*label:\s*'Variants',\s*icon:\s*<VariantsIcon\/>,\s*render:/s
-    )
+    assert.equal(editorUvrTsx.includes("id: 'variants'"), false)
+    assert.equal(editorUvrTsx.includes('extraHistoryTabs'), false)
+    assert.equal(editorUvrTsx.includes('<UvrEditorPanel'), false)
+    assert.ok(editorUvrTsx.includes('useUvrVariantPreviews(currentUvr, resolvedTheme)'))
 
     const drawerBridgeProps = [
         'isDrawerExpanded={slotBundle?.isDrawerExpanded}',
@@ -245,11 +251,15 @@ test('ProductVersionEditorWithUvr, ProductVersionEditor, and CSS preserve P3-D w
     assert.ok(historyDrawerTsx.includes('onActivateFeatureSelection={onActivateFeatureSelection}'))
 })
 
-test('ProductVersionEditorWithUvr state sync keeps previewConfigId, UvrEditorPanel, and HistoryTreeDrawer Named Variants toolbar synchronized', () => {
+test('ProductVersionEditorWithUvr state sync keeps previewConfigId and HistoryTreeDrawer Named Variants toolbar synchronized', () => {
     const editorUvrTsx = resolveFrontendSrcFile('scripts', 'components', 'uvr', 'ProductVersionEditorWithUvr.tsx')
     assert.match(
         editorUvrTsx,
-        /onSelectedFeatureIdsChange=\{nextIds => \{[\s\S]*?setSelectedFeatureIds\(nextIds\)[\s\S]*?setPreviewConfigId\(findMatchingUvrConfigurationId\(uvrModel, nextIds\)\)[\s\S]*?\}\}/
+        /const handleToggleFeatureFromParts = \(featureId: string\) => \{[\s\S]*?setSelectedFeatureIds\(nextIds\)[\s\S]*?setPreviewConfigId\(findMatchingUvrConfigurationId\(uvrModel, nextIds\)\)[\s\S]*?\}/
+    )
+    assert.match(
+        editorUvrTsx,
+        /const handleActivateFeatureFromParts = \(featureIds: readonly string\[\]\) => \{[\s\S]*?setSelectedFeatureIds\(nextIds\)[\s\S]*?setPreviewConfigId\(findMatchingUvrConfigurationId\(uvrModel, nextIds\)\)[\s\S]*?\}/
     )
     assert.match(
         editorUvrTsx,
@@ -480,4 +490,321 @@ test('ProductVersionEditor and ModelGraph enforce 3D canvas selection sync contr
         modelGraphTsx,
         /const addedPaths = prev\.analysis === analysis\s*\?\s*currentSelected\.filter\(path => !prev\.paths\.has\(path\)\)\s*:\s*currentSelected[\s\S]*?collectSelectedExpandKeys\(analysis,\s*addedPaths\)/
     )
+})
+
+async function withHookDom(run: (root: Element) => Promise<void>): Promise<void> {
+    class HookMockNode {
+        nodeType: number
+        ownerDocument: unknown = null
+        childNodes: HookMockNode[] = []
+        parentNode: HookMockNode | null = null
+        nodeValue: string | null = null
+        constructor(nodeType: number, ownerDocument: unknown = null) {
+            this.nodeType = nodeType
+            this.ownerDocument = ownerDocument
+        }
+        get firstChild(): HookMockNode | null {
+            return this.childNodes[0] ?? null
+        }
+        get nextSibling(): HookMockNode | null {
+            if (!this.parentNode) {
+                return null
+            }
+            const idx = this.parentNode.childNodes.indexOf(this)
+            return idx >= 0 && idx + 1 < this.parentNode.childNodes.length ? this.parentNode.childNodes[idx + 1] : null
+        }
+        get textContent(): string {
+            if (this.nodeType === 3) {
+                return this.nodeValue ?? ''
+            }
+            return this.childNodes.map(c => c.textContent).join('')
+        }
+        set textContent(value: string) {
+            if (this.nodeType === 3) {
+                this.nodeValue = value
+                return
+            }
+            this.childNodes = []
+            if (value && this.ownerDocument && typeof (this.ownerDocument as { createTextNode?: unknown }).createTextNode === 'function') {
+                this.appendChild((this.ownerDocument as { createTextNode: (t: string) => HookMockNode }).createTextNode(value))
+            }
+        }
+        appendChild(child: HookMockNode): HookMockNode {
+            if (child.parentNode) {
+                const idx = child.parentNode.childNodes.indexOf(child)
+                if (idx >= 0) {
+                    child.parentNode.childNodes.splice(idx, 1)
+                }
+            }
+            child.parentNode = this
+            this.childNodes.push(child)
+            return child
+        }
+        insertBefore(child: HookMockNode, ref: HookMockNode | null): HookMockNode {
+            if (!ref) {
+                return this.appendChild(child)
+            }
+            if (child.parentNode) {
+                const oldIdx = child.parentNode.childNodes.indexOf(child)
+                if (oldIdx >= 0) {
+                    child.parentNode.childNodes.splice(oldIdx, 1)
+                }
+            }
+            const idx = this.childNodes.indexOf(ref)
+            child.parentNode = this
+            if (idx >= 0) {
+                this.childNodes.splice(idx, 0, child)
+            } else {
+                this.childNodes.push(child)
+            }
+            return child
+        }
+        removeChild(child: HookMockNode): HookMockNode {
+            const idx = this.childNodes.indexOf(child)
+            if (idx >= 0) {
+                this.childNodes.splice(idx, 1)
+                child.parentNode = null
+            }
+            return child
+        }
+        contains(other: HookMockNode | null): boolean {
+            let cur: HookMockNode | null = other
+            while (cur) {
+                if (cur === this) {
+                    return true
+                }
+                cur = cur.parentNode
+            }
+            return false
+        }
+    }
+    class HookMockElement extends HookMockNode {
+        tagName: string
+        nodeName: string
+        namespaceURI = 'http://www.w3.org/1999/xhtml'
+        children: HookMockElement[] = []
+        style: Record<string, string> = {}
+        dataset: Record<string, string> = {}
+        constructor(tagName: string, ownerDocument: unknown = null) {
+            super(1, ownerDocument)
+            this.tagName = tagName.toUpperCase()
+            this.nodeName = this.tagName
+        }
+        override appendChild(child: HookMockNode): HookMockNode {
+            super.appendChild(child)
+            if (child instanceof HookMockElement && !this.children.includes(child)) {
+                this.children.push(child)
+            }
+            return child
+        }
+        override removeChild(child: HookMockNode): HookMockNode {
+            super.removeChild(child)
+            if (child instanceof HookMockElement) {
+                const idx = this.children.indexOf(child)
+                if (idx >= 0) {
+                    this.children.splice(idx, 1)
+                }
+            }
+            return child
+        }
+        setAttribute(): void {}
+        removeAttribute(): void {}
+        addEventListener(): void {}
+        removeEventListener(): void {}
+    }
+
+    const g = globalThis as unknown as {
+        document?: unknown
+        window?: unknown
+        Node?: unknown
+        HTMLElement?: unknown
+    }
+    const prevDocument = g.document
+    const prevWindow = g.window
+    const prevNode = g.Node
+    const prevHTMLElement = g.HTMLElement
+    const doc = {
+        nodeType: 9,
+        documentElement: null as unknown as HookMockElement,
+        body: null as unknown as HookMockElement,
+        activeElement: null as unknown as HookMockElement | null,
+        createElement: (tag: string) => new HookMockElement(tag, doc),
+        createElementNS: (_ns: string, tag: string) => new HookMockElement(tag, doc),
+        createTextNode: (text: string) => {
+            const node = new HookMockNode(3, doc)
+            node.nodeValue = text
+            return node
+        },
+        contains: (other: HookMockNode | null) => doc.documentElement.contains(other),
+        addEventListener: () => {},
+        removeEventListener: () => {}
+    }
+    doc.documentElement = new HookMockElement('html', doc)
+    doc.body = new HookMockElement('body', doc)
+    doc.documentElement.appendChild(doc.body)
+    doc.activeElement = doc.body
+    const root = new HookMockElement('div', doc)
+    doc.body.appendChild(root)
+    g.document = doc
+    g.Node = HookMockNode
+    g.HTMLElement = HookMockElement
+    g.window = {
+        document: doc,
+        HTMLIFrameElement: class MockHTMLIFrameElement {},
+        getSelection: (): null => null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        setTimeout: globalThis.setTimeout.bind(globalThis),
+        clearTimeout: globalThis.clearTimeout.bind(globalThis),
+        requestAnimationFrame: () => 1,
+        cancelAnimationFrame: () => {}
+    }
+
+    try {
+        await run(root as unknown as Element)
+    } finally {
+        ReactDOM.unmountComponentAtNode(root as unknown as Element)
+        await new Promise(resolve => setTimeout(resolve, 15))
+        if (prevDocument === undefined) {
+            delete g.document
+        } else {
+            g.document = prevDocument
+        }
+        if (prevWindow === undefined) {
+            delete g.window
+        } else {
+            g.window = prevWindow
+        }
+        if (prevNode === undefined) {
+            delete g.Node
+        } else {
+            g.Node = prevNode
+        }
+        if (prevHTMLElement === undefined) {
+            delete g.HTMLElement
+        } else {
+            g.HTMLElement = prevHTMLElement
+        }
+    }
+}
+
+test('useUvrVariantPreviews generates background variant previews, caches by signature, revokes stale URLs, disposes groups, and cleans up on unmount', async () => {
+    const flush = () => new Promise(resolve => setTimeout(resolve, 25))
+    const baseDoc = createFpvDroneUvrDocument()
+    const baseUvr = parseUvrModel(baseDoc)
+    assert.ok(baseUvr.configurations.length >= 2)
+
+    let urlSeq = 0
+    let renderCalls = 0
+    let disposeCalls = 0
+    let probeDraws = 0
+    let latestPreviews: Record<string, string | null> = {}
+    const parsedRotations: number[] = []
+    const revokedUrls: string[] = []
+    const sharedMaterials = [new MeshBasicMaterial()]
+    const seenSharedMaterials: Material[][] = []
+    let failVariantJsonToken: string | null = null
+
+    const deps: UvrVariantPreviewRendererDeps = {
+        parseModel: async docJson => {
+            const group = new Group()
+            group.userData['docJson'] = docJson
+            return group
+        },
+        renderPreviewBlob: async (group, width, height, theme) => {
+            renderCalls += 1
+            parsedRotations.push(group.rotation.x)
+            assert.equal(width, 320)
+            assert.equal(height, 200)
+            if (failVariantJsonToken && String(group.userData['docJson'] || '').includes(failVariantJsonToken)) {
+                throw new Error('simulated render failure')
+            }
+            return { size: 42, type: `image/png;theme=${theme}` } as unknown as Blob
+        },
+        disposeGroup: (_group, mats) => {
+            disposeCalls += 1
+            seenSharedMaterials.push(mats)
+        },
+        getSharedMaterials: () => sharedMaterials,
+        createObjectUrl: blob => {
+            urlSeq += 1
+            return `blob:mock-${urlSeq}-${blob.type}`
+        },
+        revokeObjectUrl: url => {
+            revokedUrls.push(url)
+        }
+    }
+
+    const Probe: React.FC<{ uvrModel: UvrModel; theme: ResolvedTheme }> = ({ uvrModel, theme }) => {
+        probeDraws += 1
+        latestPreviews = useUvrVariantPreviews(uvrModel, theme, deps)
+        return React.createElement('div', null, Object.keys(latestPreviews).join(','))
+    }
+
+    await withHookDom(async root => {
+        // 1. Initial mount generates previews for all configurations and disposes each temporary Group in finally
+        ReactDOM.render(React.createElement(Probe, { uvrModel: baseUvr, theme: 'light' }), root)
+        await flush()
+
+        assert.equal(renderCalls, baseUvr.configurations.length)
+        assert.equal(disposeCalls, baseUvr.configurations.length)
+        assert.ok(parsedRotations.every(rot => rot === Math.PI))
+        assert.ok(seenSharedMaterials.every(mats => mats === sharedMaterials))
+        assert.equal(revokedUrls.length, 0)
+        const lightUrls = { ...latestPreviews }
+        for (const cfg of baseUvr.configurations) {
+            assert.match(String(lightUrls[cfg.id]), /^blob:mock-\d+-image\/png;theme=light$/)
+        }
+
+        // 2. New UvrModel object identity with identical derived signatures reuses cache with 0 extra renders & 0 state churn
+        const drawsBeforeCacheCheck = probeDraws
+        const clonedUvr = parseUvrModel(createFpvDroneUvrDocument())
+        ReactDOM.render(React.createElement(Probe, { uvrModel: clonedUvr, theme: 'light' }), root)
+        await flush()
+        assert.equal(renderCalls, baseUvr.configurations.length)
+        assert.equal(revokedUrls.length, 0)
+        assert.equal(probeDraws, drawsBeforeCacheCheck + 1)
+        assert.deepEqual(latestPreviews, lightUrls)
+
+        // 3. Theme switch invalidates signatures, revokes all prior light URLs, and renders dark previews
+        ReactDOM.render(React.createElement(Probe, { uvrModel: clonedUvr, theme: 'dark' }), root)
+        await flush()
+        assert.equal(renderCalls, baseUvr.configurations.length * 2)
+        assert.equal(disposeCalls, baseUvr.configurations.length * 2)
+        for (const cfg of baseUvr.configurations) {
+            assert.ok(revokedUrls.includes(String(lightUrls[cfg.id])))
+            assert.match(String(latestPreviews[cfg.id]), /^blob:mock-\d+-image\/png;theme=dark$/)
+        }
+        const darkUrls = { ...latestPreviews }
+
+        // 4. Removing a configuration revokes only the removed entry and leaves remaining cached entries untouched
+        const removedCfg = clonedUvr.configurations[1]!
+        const keptCfg = clonedUvr.configurations[0]!
+        const reducedDoc = removeUvrConfiguration(baseDoc, removedCfg.id)
+        const reducedUvr = parseUvrModel(reducedDoc)
+        ReactDOM.render(React.createElement(Probe, { uvrModel: reducedUvr, theme: 'dark' }), root)
+        await flush()
+        assert.ok(revokedUrls.includes(String(darkUrls[removedCfg.id])))
+        assert.equal(revokedUrls.includes(String(darkUrls[keptCfg.id])), false)
+        assert.equal(latestPreviews[keptCfg.id], darkUrls[keptCfg.id])
+        assert.equal(latestPreviews[removedCfg.id], undefined)
+
+        // 5. Render failure still invokes disposeGroup in finally and safely maps failed preview to null
+        failVariantJsonToken = 'pt_fc_board.ldr'
+        ReactDOM.render(React.createElement(Probe, { uvrModel: reducedUvr, theme: 'light' }), root)
+        await flush()
+        assert.equal(latestPreviews[keptCfg.id], null)
+        assert.equal(disposeCalls, baseUvr.configurations.length * 2 + reducedUvr.configurations.length)
+
+        // Restore valid render for keptCfg and verify unmount revokes all active cached URLs
+        failVariantJsonToken = null
+        ReactDOM.render(React.createElement(Probe, { uvrModel: reducedUvr, theme: 'dark' }), root)
+        await flush()
+        const activeUrlBeforeUnmount = latestPreviews[keptCfg.id]
+        assert.match(String(activeUrlBeforeUnmount), /^blob:mock-/)
+
+        ReactDOM.unmountComponentAtNode(root)
+        await flush()
+        assert.ok(revokedUrls.includes(String(activeUrlBeforeUnmount)))
+    })
 })

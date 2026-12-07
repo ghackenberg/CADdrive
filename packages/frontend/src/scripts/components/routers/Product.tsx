@@ -119,7 +119,7 @@ const ProductRouter = () => {
                     path="/products/:productId/versions/:versionId/variants"
                     render={({ match, location }) => {
                         const params = new URLSearchParams(location.search || '')
-                        params.set('tab', 'variants')
+                        params.set('tab', 'tree')
                         return (
                             <Redirect
                                 to={{

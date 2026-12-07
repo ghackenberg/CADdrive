@@ -1212,7 +1212,7 @@ test('ProductVersion source contracts: disables Model Tree in ProductVersion, re
 
     const productRouterSrc = readScript('components', 'routers', 'Product.tsx')
     assert.ok(productRouterSrc.includes('path="/products/:productId/versions/:versionId/variants"'))
-    assert.ok(productRouterSrc.includes("params.set('tab', 'variants')"))
+    assert.ok(productRouterSrc.includes("params.set('tab', 'tree')"))
     assert.ok(productRouterSrc.includes('pathname: `/products/${match.params[\'productId\']}/versions/${match.params[\'versionId\']}/editor`'))
     assert.ok(productRouterSrc.includes('component={ProductVersionEditorWithUvr}'))
 

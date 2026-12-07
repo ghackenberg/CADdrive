@@ -798,7 +798,7 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     assert.ok(productTsx.includes('!isFullscreenWorkbenchPath(pathname) && <ProductNavTabs/>'))
     assert.ok(productTsx.includes('/products/:productId/versions/:versionId/compare'))
     assert.ok(productTsx.includes('path="/products/:productId/versions/:versionId/variants"'))
-    assert.ok(productTsx.includes("params.set('tab', 'variants')"))
+    assert.ok(productTsx.includes("params.set('tab', 'tree')"))
     assert.ok(productTsx.includes('component={ProductVersionEditorWithUvr}'))
     assert.equal(productTsx.includes('ProductVersionVariant'), false)
     assert.match(borderCss, /main\.view\.border-layout\s*\{[^}]*flex:\s*1 1 0%;[^}]*min-height:\s*0;/s)

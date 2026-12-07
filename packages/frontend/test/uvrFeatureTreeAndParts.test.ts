@@ -1428,6 +1428,7 @@ test('ModelGraph collapses leaf group nodes above bricks by default while keepin
 
 interface MockDomEvent {
     type: string
+    key?: string
     target?: unknown
     currentTarget?: unknown
     bubbles?: boolean
@@ -2791,7 +2792,7 @@ test('ModelGraph filters out nested ct_* Named Variants while keeping features, 
     assert.ok(html.includes('2×4 Brick'))
 })
 
-test('HistoryTreeDrawer inline Save as Named Variant validates empty names, surfaces save errors, submits new variant, and auto-closes on save/tab switch', async () => {
+test('HistoryTreeDrawer Save as Named Variant modal keeps toolbar single-line, validates empty names, surfaces save errors, submits new variant, and closes cleanly', async () => {
     const loader = createMockLDrawLoader()
     const scene = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(createFpvDroneUvrDocument()))
     const namedVariants = [
@@ -2868,7 +2869,7 @@ test('HistoryTreeDrawer inline Save as Named Variant validates empty names, surf
         })
     }
 
-    await withLocalMockDom(async ({ root, findButtonByText }) => {
+    await withLocalMockDom(async ({ doc, root, findButtonByText }) => {
         const renderDrawer = (canSave: boolean, activeTab = 'tree') => {
             ReactDOM.render(
                 React.createElement(HistoryTreeDrawer, {
@@ -2886,13 +2887,29 @@ test('HistoryTreeDrawer inline Save as Named Variant validates empty names, surf
                 root as unknown as Element
             )
         }
+        const findModalForm = () =>
+            doc.body.querySelectorAll('form').find(
+                el => el.getAttribute('role') === 'dialog' && el.className.includes('editor-save-variant-modal')
+            )
+        const findModalInput = () =>
+            findModalForm()?.querySelectorAll('input').find(
+                el => el.getAttribute('aria-label') === 'New named variant name'
+            )
+        const findModalAlert = () =>
+            findModalForm()?.querySelectorAll('div').find(el => el.getAttribute('role') === 'alert')
+        const findModalButtonByText = (text: string) =>
+            findModalForm()?.querySelectorAll('button').find(btn => btn.textContent.trim() === text)
 
         renderDrawer(true)
         const triggerBtn = findButtonByText('Save as Named Variant')
         assert.ok(triggerBtn)
         triggerBtn.click()
+        await flushReactEffects()
 
-        const form = root.querySelectorAll('form').find(el => el.className.includes('editor-parts-variants-form'))
+        // Trigger button stays mounted in the toolbar (no layout jump) and modal form renders in doc.body portal
+        assert.ok(findButtonByText('Save as Named Variant'))
+        assert.equal(root.querySelectorAll('form').length, 0)
+        const form = findModalForm()
         assert.ok(form)
 
         // Empty submit renders validation alert without invoking callback
@@ -2905,14 +2922,12 @@ test('HistoryTreeDrawer inline Save as Named Variant validates empty names, surf
         })
         await Promise.resolve()
         assert.equal(savedNames.length, 0)
-        let alertEl = root.querySelectorAll('div').find(el => el.getAttribute('role') === 'alert')
+        let alertEl = findModalAlert()
         assert.ok(alertEl)
         assert.ok(alertEl.textContent.includes('Enter a variant name.'))
 
-        // Rejected save promise surfaces error message and keeps form open
-        const input = root.querySelectorAll('input').find(
-            el => el.getAttribute('aria-label') === 'New named variant name'
-        )
+        // Rejected save promise surfaces error message and keeps modal open
+        const input = findModalInput()
         assert.ok(input)
         shouldRejectNextSave = true
         typeVariantName(input, 'Ultralight')
@@ -2924,15 +2939,15 @@ test('HistoryTreeDrawer inline Save as Named Variant validates empty names, surf
             stopPropagation: () => {}
         })
         await flushReactEffects()
-        alertEl = root.querySelectorAll('div').find(el => el.getAttribute('role') === 'alert')
+        alertEl = findModalAlert()
         assert.ok(alertEl)
         assert.ok(alertEl.textContent.includes('Named variant "Ultralight" already exists.'))
-        assert.equal(root.querySelectorAll('form').length, 1)
+        assert.ok(findModalForm())
 
-        // Typing a new valid name clears error and submitting invokes callback and closes form
+        // Typing a new valid name clears error and submitting invokes callback and closes modal
         shouldRejectNextSave = false
         typeVariantName(input, 'Racing')
-        assert.equal(root.querySelectorAll('div').find(el => el.getAttribute('role') === 'alert'), undefined)
+        assert.equal(findModalAlert(), undefined)
         form.dispatchEvent({
             type: 'submit',
             bubbles: true,
@@ -2943,43 +2958,64 @@ test('HistoryTreeDrawer inline Save as Named Variant validates empty names, surf
         await flushReactEffects()
 
         assert.deepEqual(savedNames, ['Racing'])
-        assert.equal(root.querySelectorAll('form').length, 0)
+        assert.equal(findModalForm(), undefined)
 
-        // Cancel button closes form cleanly
+        // Cancel button closes modal cleanly
         const triggerBeforeCancel = findButtonByText('Save as Named Variant')
         assert.ok(triggerBeforeCancel)
         triggerBeforeCancel.click()
-        assert.equal(root.querySelectorAll('form').length, 1)
-        const cancelBtn = findButtonByText('Cancel')
+        await flushReactEffects()
+        assert.ok(findModalForm())
+        const cancelBtn = findModalButtonByText('Cancel')
         assert.ok(cancelBtn)
         cancelBtn.click()
-        assert.equal(root.querySelectorAll('form').length, 0)
+        await flushReactEffects()
+        assert.equal(findModalForm(), undefined)
 
-        // Re-open form and verify flipping canSaveCurrentVariant -> false auto-closes toolbar form
+        // Escape key closes modal cleanly
+        const triggerBeforeEscape = findButtonByText('Save as Named Variant')
+        assert.ok(triggerBeforeEscape)
+        triggerBeforeEscape.click()
+        await flushReactEffects()
+        assert.ok(findModalForm())
+        doc.dispatchEvent({
+            type: 'keydown',
+            key: 'Escape',
+            bubbles: true,
+            cancelable: true,
+            preventDefault: () => {},
+            stopPropagation: () => {}
+        })
+        await flushReactEffects()
+        assert.equal(findModalForm(), undefined)
+
+        // Re-open modal and verify flipping canSaveCurrentVariant -> false auto-closes modal
         const triggerAgain = findButtonByText('Save as Named Variant')
         assert.ok(triggerAgain)
         triggerAgain.click()
-        assert.equal(root.querySelectorAll('form').length, 1)
+        await flushReactEffects()
+        assert.ok(findModalForm())
 
         renderDrawer(false)
         await flushReactEffects()
-        assert.equal(root.querySelectorAll('form').length, 0)
+        assert.equal(findModalForm(), undefined)
         assert.equal(findButtonByText('Save as Named Variant'), undefined)
 
-        // Re-open form and verify switching activeTab away from 'tree' auto-closes form
+        // Re-open modal and verify switching activeTab away from 'tree' auto-closes modal
         renderDrawer(true, 'tree')
         await flushReactEffects()
         const triggerBeforeTabSwitch = findButtonByText('Save as Named Variant')
         assert.ok(triggerBeforeTabSwitch)
         triggerBeforeTabSwitch.click()
-        assert.equal(root.querySelectorAll('form').length, 1)
+        await flushReactEffects()
+        assert.ok(findModalForm())
 
         renderDrawer(true, 'history')
         await flushReactEffects()
-        assert.equal(root.querySelectorAll('form').length, 0)
+        assert.equal(findModalForm(), undefined)
         renderDrawer(true, 'tree')
         await flushReactEffects()
-        assert.equal(root.querySelectorAll('form').length, 0)
+        assert.equal(findModalForm(), undefined)
         assert.ok(findButtonByText('Save as Named Variant'))
     })
 })

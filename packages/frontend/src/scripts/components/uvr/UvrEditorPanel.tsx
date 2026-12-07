@@ -5,8 +5,6 @@ import { Group, Object3D } from 'three'
 import {
     canonicalizeUvrId,
     CustomLDrawDocument,
-    deriveUvrVariant,
-    parseCustomLDrawModel,
     parseUvrModel,
     removeUvrConfiguration,
     upsertUvrConfiguration,
@@ -15,16 +13,15 @@ import {
 } from 'productboard-ldraw'
 
 import { getInitialResolvedTheme, useOptionalTheme } from '../../contexts/Theme'
-import { disposeReplayGroup, serializeCustomLDrawGroup } from '../../functions/editor'
+import { serializeCustomLDrawGroup } from '../../functions/editor'
 import { humanizeUvrIdentifier, humanizeUvrViolation } from '../../functions/plainLabels'
-import { renderCleanPreviewBlob } from '../../functions/render'
 import {
     applyConstraintAutoFixSelection,
     defaultFeatureSelection,
     findMatchingUvrConfigurationId,
     sameFeatureSet
 } from '../../functions/uvrStudioHelpers'
-import { LDRAW_LOADER, loadMaterials } from '../../loaders/ldraw'
+import { useUvrVariantPreviews } from '../../hooks/useUvrVariantPreviews'
 import {
     AddIcon,
     CheckIcon,
@@ -99,9 +96,8 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
     const [newConfigFeatures, setNewConfigFeatures] = React.useState<string[]>([])
     const [newConfigError, setNewConfigError] = React.useState<string | null>(null)
 
-    // Preview image cache
-    const previewCacheRef = React.useRef<Map<string, { signature: string; url: string | null }>>(new Map())
-    const [previewUrls, setPreviewUrls] = React.useState<Record<string, string | null>>({})
+    // Background variant thumbnail previews
+    const previewUrls = useUvrVariantPreviews(uvrModel, resolvedTheme)
 
     const effectiveSelectedFeatureIds = selectedFeatureIds ?? internalSelectedFeatureIds
     const effectivePreviewConfigId = previewConfigId !== undefined ? previewConfigId : internalPreviewConfigId
@@ -208,123 +204,6 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
         () => (uvrModel.isUvrModel ? validateUvrSelection(uvrModel, effectiveSelectedFeatureIds) : null),
         [effectiveSelectedFeatureIds, uvrModel]
     )
-
-    // Render offscreen preview thumbnails for Named Variants
-    React.useEffect(() => {
-        if (
-            !uvrModel.isUvrModel
-            || uvrModel.configurations.length === 0
-            || typeof window === 'undefined'
-            || typeof URL === 'undefined'
-            || typeof URL.createObjectURL !== 'function'
-        ) {
-            if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
-                for (const cached of previewCacheRef.current.values()) {
-                    if (cached.url) {
-                        URL.revokeObjectURL(cached.url)
-                    }
-                }
-            }
-            previewCacheRef.current.clear()
-            setPreviewUrls({})
-            return undefined
-        }
-
-        let cancelled = false
-        const nextEntries = uvrModel.configurations.map(cfg => {
-            const derived = deriveUvrVariant(uvrModel, cfg.id, { allowInvalid: true })
-            const hasGeometry = derived.derivedDocument.parts.length > 0
-                || derived.derivedDocument.submodels.some(sub => sub.parts.length > 0)
-            const docJson = JSON.stringify(derived.derivedDocument)
-            const signature = `${cfg.id}::${resolvedTheme}::${docJson}`
-            return { id: cfg.id, signature, hasGeometry, docJson }
-        })
-
-        const activeIds = new Set(nextEntries.map(entry => entry.id))
-        for (const [cachedId, cached] of previewCacheRef.current.entries()) {
-            if (!activeIds.has(cachedId)) {
-                if (cached.url) {
-                    URL.revokeObjectURL(cached.url)
-                }
-                previewCacheRef.current.delete(cachedId)
-            }
-        }
-
-        const initialUrls: Record<string, string | null> = {}
-        const missingEntries: typeof nextEntries = []
-        for (const entry of nextEntries) {
-            const cached = previewCacheRef.current.get(entry.id)
-            if (cached && cached.signature === entry.signature) {
-                initialUrls[entry.id] = cached.url
-            } else {
-                if (cached?.url) {
-                    URL.revokeObjectURL(cached.url)
-                }
-                previewCacheRef.current.delete(entry.id)
-                if (!entry.hasGeometry) {
-                    previewCacheRef.current.set(entry.id, { signature: entry.signature, url: null })
-                    initialUrls[entry.id] = null
-                } else {
-                    initialUrls[entry.id] = null
-                    missingEntries.push(entry)
-                }
-            }
-        }
-        setPreviewUrls(initialUrls)
-
-        if (missingEntries.length === 0) {
-            return undefined
-        }
-
-        void (async () => {
-            for (const entry of missingEntries) {
-                if (cancelled) {
-                    return
-                }
-                let objectUrl: string | null = null
-                try {
-                    const group = await parseCustomLDrawModel(LDRAW_LOADER, loadMaterials(), entry.docJson)
-                    try {
-                        group.rotation.x = Math.PI
-                        const blob = await renderCleanPreviewBlob(group, 320, 200, resolvedTheme)
-                        if (blob && !cancelled) {
-                            objectUrl = URL.createObjectURL(blob)
-                        }
-                    } finally {
-                        disposeReplayGroup(group, LDRAW_LOADER.materials || [])
-                    }
-                } catch {
-                    objectUrl = null
-                }
-                if (cancelled) {
-                    if (objectUrl) {
-                        URL.revokeObjectURL(objectUrl)
-                    }
-                    return
-                }
-                previewCacheRef.current.set(entry.id, { signature: entry.signature, url: objectUrl })
-                setPreviewUrls(prev => ({
-                    ...prev,
-                    [entry.id]: objectUrl
-                }))
-            }
-        })()
-
-        return () => {
-            cancelled = true
-        }
-    }, [uvrModel, resolvedTheme])
-
-    React.useEffect(() => () => {
-        if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
-            for (const cached of previewCacheRef.current.values()) {
-                if (cached.url) {
-                    URL.revokeObjectURL(cached.url)
-                }
-            }
-        }
-        previewCacheRef.current.clear()
-    }, [])
 
     // ------------------------------------------------------------------------
     // Active UVR State Calculations

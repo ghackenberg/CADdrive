@@ -474,7 +474,7 @@ test('Source contracts: ModelView3D, Editor, EditorWithUvr, Merge & FileView3D w
     assert.equal(editorWithUvrSrc.includes('splitRatio:'), false)
     const productRouterSrc = readPkgFile('frontend', 'src', 'scripts', 'components', 'routers', 'Product.tsx')
     assert.ok(productRouterSrc.includes('path="/products/:productId/versions/:versionId/variants"'))
-    assert.ok(productRouterSrc.includes("params.set('tab', 'variants')"))
+    assert.ok(productRouterSrc.includes("params.set('tab', 'tree')"))
 })
 
 test('Dynamic grid theme styling: light mode preserves crisp defaults while dark mode tones down lines, outlines & opacities', () => {

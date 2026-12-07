@@ -25,7 +25,8 @@ import {
     validateUvrSelection
 } from 'productboard-ldraw'
 
-import { collectUvrSubmodelPaths, UvrEditorPanel } from './UvrEditorPanel'
+import { collectUvrSubmodelPaths } from './UvrEditorPanel'
+import { getInitialResolvedTheme, useOptionalTheme } from '../../contexts/Theme'
 import { serializeCustomLDrawGroup } from '../../functions/editor'
 import { humanizeUvrIdentifier } from '../../functions/plainLabels'
 import { FormulaFeatureOption } from '../../functions/uvrFormulaBuilder'
@@ -41,6 +42,7 @@ import {
 } from '../../functions/uvrStudioHelpers'
 import { useFemSimulation } from '../../hooks/useFemSimulation'
 import { useModelSimulations } from '../../hooks/useModelSimulations'
+import { useUvrVariantPreviews } from '../../hooks/useUvrVariantPreviews'
 import { buildFemEditorSlotBundle } from '../editor/SimulationPanel'
 import { CloseIcon, PartIcon, PinIcon, VariantsIcon } from '../icons/EditorIcons'
 import { useCompactLayout } from '../layout/BorderLayout'
@@ -200,7 +202,6 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
     const [activeInsertTarget, setActiveInsertTarget] = React.useState<InsertTargetAnchor | null>(null)
     const [lastEditedFeatureId, setLastEditedFeatureId] = React.useState<string | null>(null)
     const [focusedPartModuleId, setFocusedPartModuleId] = React.useState<string | null>(null)
-    const [showConflictsIn3D, setShowConflictsIn3D] = React.useState(false)
     const [isDrawerExpanded, setIsDrawerExpanded] = React.useState(false)
     React.useEffect(() => {
         if (isCompactLayout) {
@@ -304,6 +305,8 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
         () => getUvrForModel(editorState.model, editorState.revision),
         [editorState.model, editorState.revision, getUvrForModel]
     )
+    const resolvedTheme = useOptionalTheme()?.resolvedTheme ?? getInitialResolvedTheme()
+    useUvrVariantPreviews(currentUvr, resolvedTheme)
 
     // Sync query params (?preset=...), model switches, and stale selection IDs
     React.useEffect(() => {
@@ -830,10 +833,7 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
 
         const femBundle = buildFemEditorSlotBundle(bridge, femSimulation, modelSimulations)
 
-        const conflictIds = showConflictsIn3D && uvrModel.isUvrModel
-            ? collectConflictFeatureIds(uvrModel, activeTarget)
-            : []
-        const uvrHighlightedPaths = collectUvrSubmodelPaths(bridge.model, [...highlightedIds, ...conflictIds])
+        const uvrHighlightedPaths = collectUvrSubmodelPaths(bridge.model, highlightedIds)
         const femHighlightedPaths = femBundle.highlightedPaths ?? []
         const mergedHighlightedPaths = Array.from(new Set([...uvrHighlightedPaths, ...femHighlightedPaths]))
         const highlightedPaths = mergedHighlightedPaths.length > 0 ? mergedHighlightedPaths : undefined
@@ -845,32 +845,6 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
                 submodelName: part.submodelName
             }))
             : []
-
-        const extraHistoryTabs = [
-            {
-                id: 'variants',
-                label: 'Variants',
-                icon: <VariantsIcon/>,
-                render: () => (
-                    <UvrEditorPanel
-                        bridge={bridge}
-                        uvrModel={uvrModel}
-                        previewConfigId={previewConfigId}
-                        onPreviewConfigChange={handlePreviewChange}
-                        onHighlightIdsChange={setHighlightedIds}
-                        selectedFeatureIds={activeSelectedFeatureIds}
-                        onSelectedFeatureIdsChange={nextIds => {
-                            isPreparingSaveRef.current = false
-                            setHasUserEditedSelection(true)
-                            setSelectedFeatureIds(nextIds)
-                            setPreviewConfigId(findMatchingUvrConfigurationId(uvrModel, nextIds))
-                        }}
-                        showConflictsIn3D={showConflictsIn3D}
-                        onShowConflictsIn3DChange={setShowConflictsIn3D}
-                    />
-                )
-            }
-        ]
 
         const resolvedPreviewCfg = previewConfigId
             ? findUvrConfiguration(uvrModel, previewConfigId)
@@ -1042,7 +1016,6 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             : undefined
 
         return {
-            extraHistoryTabs,
             extraPaletteTabs: femBundle.extraPaletteTabs,
             extraSelectionActions,
             highlightedPaths,
@@ -1104,7 +1077,6 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
         modelSimulations,
         previewConfigId,
         selectedFeatureIds,
-        showConflictsIn3D,
         stageNotice
     ])
 

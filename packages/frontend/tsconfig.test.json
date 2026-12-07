@@ -40,6 +40,7 @@
         "src/scripts/hooks/useFemSimulation.ts",
         "src/scripts/hooks/useModelSimulations.ts",
         "src/scripts/hooks/useTableState.ts",
+        "src/scripts/hooks/useUvrVariantPreviews.ts",
         "src/scripts/loaders/ldraw.ts",
         "src/scripts/components/editor/SimulationCommentsThread.tsx",
         "src/scripts/components/editor/SimulationDetailView.tsx",

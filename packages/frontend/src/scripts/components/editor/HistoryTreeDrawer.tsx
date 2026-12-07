@@ -17,8 +17,9 @@ import { formatDateHourMinute, formatTime } from '../../functions/time'
 import { FormulaFeatureOption } from '../../functions/uvrFormulaBuilder'
 import { OperationThumbnailMap, TimeTravelBranch } from '../../hooks/useEditorOperations'
 import { SimulationListItem } from '../../hooks/useModelSimulations'
-import { ChevronDownIcon, ChevronRightIcon, ConflictIcon, EditorOperationIcon, HistoryIcon, PlusIcon, TreeIcon, VariantsIcon } from '../icons/EditorIcons'
+import { AbortIcon, ChevronDownIcon, ChevronRightIcon, ConflictIcon, EditorOperationIcon, HistoryIcon, PlusIcon, SaveIcon, TreeIcon, VariantsIcon } from '../icons/EditorIcons'
 import { SignatureSidebar, SignatureSidebarEmpty, SignatureSidebarTab } from '../layout/SignatureSidebar'
+import { Modal } from '../modal/Modal'
 import { SignatureTabPanel } from '../tabs/SignatureTabs'
 import { ProductUserName } from '../values/ProductUserName'
 import { ProductUserPicture } from '../values/ProductUserPicture'
@@ -234,6 +235,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
     const [saveVariantName, setSaveVariantName] = React.useState('')
     const [isSavingVariant, setIsSavingVariant] = React.useState(false)
     const [saveVariantError, setSaveVariantError] = React.useState<string | null>(null)
+    const saveVariantInputRef = React.useRef<HTMLInputElement>(null)
     const resolvedTheme = useOptionalTheme()?.resolvedTheme ?? getInitialResolvedTheme()
     const controlledExpanded = isDrawerExpanded !== undefined ? isDrawerExpanded : expandedFallback
     const effectiveExpanded = controlledExpanded ?? internalExpanded
@@ -286,7 +288,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
 
     const activeExtraTab = extraTabs.find(tab => tab.id === activeTab)
     const resolvedTab = activeExtraTab ? activeExtraTab.id : activeTab === 'tree' ? 'tree' : 'history'
-    const resolvedSize = resolvedTab === 'variants' ? 'wide' : 'standard'
+    const resolvedSize = 'standard'
     const showPartsVariantsToolbar = resolvedTab === 'tree' && Boolean(uvrVariantSelectionEnabled)
     const showSaveCurrentVariant = Boolean(!readOnly && canSaveCurrentVariant && onSaveCurrentVariant)
 
@@ -298,6 +300,15 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
             setIsSavingVariant(false)
         }
     }, [showPartsVariantsToolbar, showSaveCurrentVariant])
+
+    const handleCloseSaveVariantModal = React.useCallback(() => {
+        if (isSavingVariant) {
+            return
+        }
+        setIsSaveVariantOpen(false)
+        setSaveVariantName('')
+        setSaveVariantError(null)
+    }, [isSavingVariant])
 
     const handleSaveVariantSubmit = React.useCallback(async (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault()
@@ -367,7 +378,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                     </select>
                 </div>
 
-                {showSaveCurrentVariant && !isSaveVariantOpen && (
+                {showSaveCurrentVariant && (
                     <button
                         type='button'
                         className='button fill green editor-parts-variants-save-btn'
@@ -381,57 +392,12 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                     </button>
                 )}
             </div>
-
-            {showSaveCurrentVariant && isSaveVariantOpen && (
-                <form className='editor-parts-variants-form' onSubmit={handleSaveVariantSubmit}>
-                    <input
-                        type='text'
-                        className='editor-parts-variants-input'
-                        aria-label='New named variant name'
-                        placeholder='Variant name (e.g. Racing)'
-                        value={saveVariantName}
-                        disabled={isSavingVariant}
-                        onChange={event => {
-                            setSaveVariantName(event.currentTarget.value)
-                            if (saveVariantError) {
-                                setSaveVariantError(null)
-                            }
-                        }}
-                    />
-                    {saveVariantError && (
-                        <div className='editor-parts-variants-error' role='alert'>
-                            <ConflictIcon/>
-                            <span>{saveVariantError}</span>
-                        </div>
-                    )}
-                    <div className='editor-parts-variants-actions'>
-                        <button
-                            type='submit'
-                            className='button fill green'
-                            disabled={isSavingVariant}
-                        >
-                            {isSavingVariant ? 'Saving…' : 'Save Variant'}
-                        </button>
-                        <button
-                            type='button'
-                            className='button stroke gray'
-                            disabled={isSavingVariant}
-                            onClick={() => {
-                                setIsSaveVariantOpen(false)
-                                setSaveVariantName('')
-                                setSaveVariantError(null)
-                            }}
-                        >
-                            Cancel
-                        </button>
-                    </div>
-                </form>
-            )}
         </div>
     )
 
     return (
-        <SignatureSidebar
+        <>
+            <SignatureSidebar
             side='left'
             mode={docked ? 'docked' : (embeddedInSheet ? 'sheet' : 'floating')}
             size={resolvedSize}
@@ -725,5 +691,69 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                 )}
             </SignatureTabPanel>
         </SignatureSidebar>
+        <Modal
+            open={Boolean(showPartsVariantsToolbar && showSaveCurrentVariant && isSaveVariantOpen)}
+            onClose={handleCloseSaveVariantModal}
+            as='form'
+            onSubmit={handleSaveVariantSubmit}
+            variant='dialog'
+            size='sm'
+            busy={isSavingVariant}
+            className='editor-save-variant-modal'
+            title='Save as Named Variant'
+            titleIcon={<VariantsIcon/>}
+            closeLabel='Cancel save variant'
+            initialFocusRef={saveVariantInputRef}
+            footer={
+                <>
+                    <button
+                        type='button'
+                        className='button stroke gray editor-icon-btn'
+                        disabled={isSavingVariant}
+                        onClick={handleCloseSaveVariantModal}
+                    >
+                        <AbortIcon/>
+                        <span>Cancel</span>
+                    </button>
+                    <button
+                        type='submit'
+                        className='button fill green editor-icon-btn'
+                        disabled={isSavingVariant}
+                    >
+                        <SaveIcon/>
+                        <span>{isSavingVariant ? 'Saving…' : 'Save Variant'}</span>
+                    </button>
+                </>
+            }
+        >
+            <div className='app-modal-fields'>
+                <div className='app-modal-field'>
+                    <label htmlFor='editor-variant-name'>Variant name</label>
+                    <input
+                        id='editor-variant-name'
+                        ref={saveVariantInputRef}
+                        type='text'
+                        className='app-modal-input'
+                        aria-label='New named variant name'
+                        placeholder='Variant name (e.g. Racing)'
+                        value={saveVariantName}
+                        disabled={isSavingVariant}
+                        onChange={event => {
+                            setSaveVariantName(event.currentTarget.value)
+                            if (saveVariantError) {
+                                setSaveVariantError(null)
+                            }
+                        }}
+                    />
+                </div>
+                {saveVariantError && (
+                    <div className='app-modal-error' role='alert'>
+                        <ConflictIcon/>
+                        <span>{saveVariantError}</span>
+                    </div>
+                )}
+            </div>
+        </Modal>
+        </>
     )
 }

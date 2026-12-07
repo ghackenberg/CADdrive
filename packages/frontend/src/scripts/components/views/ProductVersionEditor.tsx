@@ -490,8 +490,9 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
 
     const urlQuery = React.useMemo(() => {
         const params = new URLSearchParams(location.search || '')
+        const rawTab = params.get('tab')?.trim() || null
         return {
-            tab: params.get('tab')?.trim() || null,
+            tab: rawTab === 'variants' ? 'tree' : rawTab,
             preset: params.get('preset')?.trim() || null,
             view: params.get('view')?.trim() || null
         }
@@ -3412,7 +3413,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             rightOpen={isPaletteOpen}
             leftExpanded={Boolean(slotBundle?.isDrawerExpanded ?? localHistoryExpanded)}
             rightExpanded={isPaletteExpanded}
-            leftSize={historyTab === 'variants' ? 'wide' : 'standard'}
+            leftSize='standard'
             rightSize={activeResolvedPaletteTab === FEM_SIMULATION_TAB_ID ? 'wide' : 'standard'}
             rightPassthrough={isDraggingNewPart}
             onBackdropClick={() => {

@@ -2,8 +2,6 @@ import * as React from 'react'
 
 import { Group, Object3D } from 'three'
 
-import { VersionClient } from 'productboard-client'
-import { VersionRead } from 'productboard-common'
 import {
     addUvrLocalConstraintTarget,
     canonicalizeUvrId,
@@ -14,22 +12,21 @@ import {
     findUvrConfiguration,
     insertUvrHierarchyNode,
     isEditableModelObject,
-    parseCustomLDrawModel,
     parseUvrModel,
     removeUvrGlobalConstraint,
     removeUvrLocalConstraintTarget,
     reparentPartsInDocument,
     updateUvrFeatureConstraints,
     updateUvrGlobalConstraint,
+    upsertUvrConfiguration,
     upsertUvrGlobalConstraint,
     UvrModel,
     validateUvrSelection
 } from 'productboard-ldraw'
 
 import { collectUvrSubmodelPaths, UvrEditorPanel } from './UvrEditorPanel'
-import { disposeReplayGroup, serializeCustomLDrawGroup } from '../../functions/editor'
+import { serializeCustomLDrawGroup } from '../../functions/editor'
 import { humanizeUvrIdentifier } from '../../functions/plainLabels'
-import { renderCleanPreviewBlob } from '../../functions/render'
 import { FormulaFeatureOption } from '../../functions/uvrFormulaBuilder'
 import {
     defaultFeatureSelection,
@@ -38,14 +35,10 @@ import {
     InsertTargetAnchor,
     resolveDropInsertTarget,
     sameFeatureSet,
-    toggleUvrFeatureSelection,
-    ViewportDisplayMode
+    toggleUvrFeatureSelection
 } from '../../functions/uvrStudioHelpers'
-import { computeNextSemVer, SemVerBump } from '../../hooks/useEditorOperations'
 import { useFemSimulation } from '../../hooks/useFemSimulation'
 import { useModelSimulations } from '../../hooks/useModelSimulations'
-import { LDRAW_LOADER, loadMaterials } from '../../loaders/ldraw'
-import { EditorSaveModal } from '../editor/EditorSaveModal'
 import { buildFemEditorSlotBundle } from '../editor/SimulationPanel'
 import { CloseIcon, PartIcon, PinIcon, VariantsIcon } from '../icons/EditorIcons'
 import { useCompactLayout } from '../layout/BorderLayout'
@@ -60,10 +53,6 @@ import {
 } from '../widgets/ModelGraph'
 
 const EMPTY_DOC: CustomLDrawDocument = { version: 2, parts: [], submodels: [] }
-
-function isValidViewportDisplayMode(value: string | null | undefined): value is ViewportDisplayMode {
-    return value === '100' || value === '150-ghost' || value === '150-all'
-}
 
 export function applyVisibilityFilter(
     activeModel: Group,
@@ -103,50 +92,6 @@ export function applyVisibilityFilter(
 
     visit(activeModel, true)
     return changed
-}
-
-export function collectGhostMarkedPaths(
-    activeModel: Group | undefined,
-    activeSubmodels: Set<string>
-): { markedPaths: string[]; hasSubmodels: boolean } {
-    if (!activeModel) {
-        return { markedPaths: [], hasSubmodels: false }
-    }
-    const paths: string[] = []
-    let hasSubmodels = false
-
-    const visit = (node: Object3D, path: string, parentActive: boolean) => {
-        for (let idx = 0; idx < node.children.length; idx++) {
-            const child = node.children[idx]
-            if (!isEditableModelObject(child)) {
-                continue
-            }
-            const childPath = `${path}-${idx}`
-            if (child.userData?.['isSubmodel']) {
-                hasSubmodels = true
-                if (!parentActive) {
-                    continue
-                }
-                const subName = String(child.userData['submodel'] || child.name || '')
-                if (!activeSubmodels.has(subName)) {
-                    continue
-                }
-                const hasNestedSubmodel = child.children.some(
-                    nested => isEditableModelObject(nested) && Boolean(nested.userData?.['isSubmodel'])
-                )
-                if (hasNestedSubmodel) {
-                    visit(child, childPath, true)
-                } else {
-                    paths.push(childPath)
-                }
-            } else if (parentActive) {
-                paths.push(childPath)
-            }
-        }
-    }
-
-    visit(activeModel, '0', true)
-    return { markedPaths: paths, hasSubmodels }
 }
 
 export function collectConflictFeatureIds(uvrModel: UvrModel, selectedTarget: string | string[]): string[] {
@@ -242,7 +187,6 @@ function arraysEqual(a: string[], b: string[]): boolean {
 
 export const ProductVersionEditorWithUvr: React.FC = () => {
     const isCompactLayout = useCompactLayout()
-    const [previewDisplayMode, setPreviewDisplayMode] = React.useState<ViewportDisplayMode>('150-ghost')
     const [previewConfigId, setPreviewConfigId] = React.useState<string | null>(null)
     const [selectedFeatureIds, setSelectedFeatureIds] = React.useState<string[]>([])
     const [hasUserEditedSelection, setHasUserEditedSelection] = React.useState(false)
@@ -260,25 +204,7 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
     const handleToggleDrawerExpanded = React.useCallback(() => {
         setIsDrawerExpanded(prev => !prev)
     }, [])
-    const [compareActive, setCompareActive] = React.useState(false)
-    const [comparePresetId, setComparePresetId] = React.useState('')
-    const [splitRatioPct, setSplitRatioPct] = React.useState(50)
-    const [compareModel, setCompareModel] = React.useState<Group | undefined>(undefined)
     const [stageNotice, setStageNotice] = React.useState<string | null>(null)
-    const [deriveSaveState, setDeriveSaveState] = React.useState<{
-        isOpen: boolean
-        featureIds: string[]
-        description: string
-        bump: SemVerBump
-        isSaving: boolean
-        errorMessage?: string
-    }>({
-        isOpen: false,
-        featureIds: [],
-        description: '',
-        bump: 'minor',
-        isSaving: false
-    })
 
     const [editorState, setEditorState] = React.useState<{
         productId: string
@@ -288,9 +214,7 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
         modelRevision: number
         hasUnsavedChanges: boolean
         canCreateSimulation: boolean
-        versions?: VersionRead[]
         requestedVariantPreset?: string | null
-        requestedVariantView?: string | null
     }>({
         productId: '',
         versionId: '',
@@ -310,9 +234,7 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             && prev.modelRevision === next.modelRevision
             && prev.hasUnsavedChanges === next.hasUnsavedChanges
             && prev.canCreateSimulation === next.canCreateSimulation
-            && prev.versions === next.versions
             && prev.requestedVariantPreset === next.requestedVariantPreset
-            && prev.requestedVariantView === next.requestedVariantView
                 ? prev
                 : {
                     productId: next.productId,
@@ -322,9 +244,7 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
                     modelRevision: next.modelRevision,
                     hasUnsavedChanges: next.hasUnsavedChanges,
                     canCreateSimulation: next.canCreateSimulation,
-                    versions: next.versions,
-                    requestedVariantPreset: next.requestedVariantPreset,
-                    requestedVariantView: next.requestedVariantView
+                    requestedVariantPreset: next.requestedVariantPreset
                 }
         ))
     }, [])
@@ -347,8 +267,7 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
 
     const mutateModelRef = React.useRef<EditorSlotBridge['mutateModel'] | null>(null)
     const lastDropResolutionRef = React.useRef<DropInsertTargetResult | null>(null)
-    const compareModelRef = React.useRef<Group | undefined>(undefined)
-    const compareRequestTokenRef = React.useRef(0)
+    const isPreparingSaveRef = React.useRef(false)
     const lastSyncedModelRef = React.useRef<Group | undefined>(undefined)
     const lastSyncedQueryKeyRef = React.useRef<string>('')
     const wasUvrModelRef = React.useRef(false)
@@ -380,29 +299,17 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
         [editorState.model, editorState.revision, getUvrForModel]
     )
 
-    const effectiveComparePresetId = React.useMemo(() => {
-        if (!currentUvr.isUvrModel || currentUvr.configurations.length === 0) {
-            return ''
-        }
-        if (comparePresetId && currentUvr.configurations.some(c => c.id === comparePresetId)) {
-            return comparePresetId
-        }
-        const alternate = currentUvr.configurations.find(c => c.id !== previewConfigId)
-        return alternate?.id ?? currentUvr.configurations[0]?.id ?? ''
-    }, [comparePresetId, currentUvr.configurations, currentUvr.isUvrModel, previewConfigId])
-
-    // Sync query params (?preset=...&view=...), model switches, and stale selection IDs
+    // Sync query params (?preset=...), model switches, and stale selection IDs
     React.useEffect(() => {
         const modelChanged = editorState.model !== lastSyncedModelRef.current
         if (modelChanged) {
+            isPreparingSaveRef.current = false
             lastSyncedModelRef.current = editorState.model
             lastSyncedQueryKeyRef.current = ''
             lastDropResolutionRef.current = null
             setActiveInsertTarget(null)
             setLastEditedFeatureId(null)
             setFocusedPartModuleId(null)
-            setCompareActive(false)
-            setComparePresetId('')
             setHighlightedIds([])
             setStageNotice(null)
         }
@@ -416,25 +323,17 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
                 setActiveInsertTarget(null)
                 setLastEditedFeatureId(null)
                 setFocusedPartModuleId(null)
-                setCompareActive(false)
-                setComparePresetId('')
             }
             return
         }
 
-        const queryKey = `${editorState.requestedVariantPreset || ''}|${editorState.requestedVariantView || ''}`
+        const queryKey = editorState.requestedVariantPreset || ''
         const queryChanged = queryKey !== lastSyncedQueryKeyRef.current
         const transitionedToUvr = !wasUvrModelRef.current
         wasUvrModelRef.current = true
 
         if (queryChanged) {
             lastSyncedQueryKeyRef.current = queryKey
-            if (isValidViewportDisplayMode(editorState.requestedVariantView)) {
-                setPreviewDisplayMode(editorState.requestedVariantView)
-            } else if (modelChanged || transitionedToUvr) {
-                setPreviewDisplayMode('150-ghost')
-            }
-
             if (editorState.requestedVariantPreset) {
                 const matched = findUvrConfiguration(currentUvr, editorState.requestedVariantPreset)
                 if (matched) {
@@ -467,8 +366,7 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
     }, [
         currentUvr,
         editorState.model,
-        editorState.requestedVariantPreset,
-        editorState.requestedVariantView
+        editorState.requestedVariantPreset
     ])
 
     // Auto-clear transient stage notices
@@ -482,14 +380,14 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
         return () => window.clearTimeout(timerId)
     }, [stageNotice])
 
-    // Synchronize 3D visibility filter whenever display mode, selection, or model revision changes
+    // Synchronize 3D visibility filter whenever selection or model revision changes (always Design Only)
     React.useEffect(() => {
         const activeModel = editorState.model
-        if (!activeModel) {
+        if (!activeModel || isPreparingSaveRef.current) {
             return
         }
         let targetSubmodels: Set<string> | null = null
-        if (currentUvr.isUvrModel && previewDisplayMode === '100') {
+        if (currentUvr.isUvrModel) {
             const target = (hasUserEditedSelection || selectedFeatureIds.length > 0)
                 ? selectedFeatureIds
                 : (previewConfigId || defaultFeatureSelection(currentUvr))
@@ -509,156 +407,6 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
         editorState.revision,
         hasUserEditedSelection,
         previewConfigId,
-        previewDisplayMode,
-        selectedFeatureIds
-    ])
-
-    // Manage async compareModel lifecycle + GPU resource disposal
-    React.useEffect(() => {
-        const disposePrevCompare = () => {
-            const prev = compareModelRef.current
-            if (prev) {
-                compareModelRef.current = undefined
-                disposeReplayGroup(prev, LDRAW_LOADER.materials || [])
-            }
-            setCompareModel(undefined)
-        }
-
-        if (!compareActive || !currentUvr.isUvrModel || !effectiveComparePresetId) {
-            compareRequestTokenRef.current += 1
-            disposePrevCompare()
-            return undefined
-        }
-
-        const derived = deriveUvrVariant(currentUvr, effectiveComparePresetId, { allowInvalid: true })
-        const token = ++compareRequestTokenRef.current
-        let cancelled = false
-
-        void (async () => {
-            try {
-                const group = await parseCustomLDrawModel(
-                    LDRAW_LOADER,
-                    loadMaterials(),
-                    JSON.stringify(derived.derivedDocument)
-                )
-                if (cancelled || compareRequestTokenRef.current !== token) {
-                    disposeReplayGroup(group, LDRAW_LOADER.materials || [])
-                    return
-                }
-                group.rotation.x = Math.PI
-                const prev = compareModelRef.current
-                compareModelRef.current = group
-                setCompareModel(group)
-                if (prev && prev !== group) {
-                    disposeReplayGroup(prev, LDRAW_LOADER.materials || [])
-                }
-            } catch {
-                if (!cancelled && compareRequestTokenRef.current === token) {
-                    disposePrevCompare()
-                }
-            }
-        })()
-
-        return () => {
-            cancelled = true
-        }
-    }, [compareActive, currentUvr, effectiveComparePresetId])
-
-    // Dispose compareModel cleanly on unmount
-    React.useEffect(() => () => {
-        const prev = compareModelRef.current
-        if (prev) {
-            compareModelRef.current = undefined
-            disposeReplayGroup(prev, LDRAW_LOADER.materials || [])
-        }
-    }, [])
-
-    const currentVersion = React.useMemo(
-        () => editorState.versions?.find(v => v.versionId === editorState.versionId),
-        [editorState.versionId, editorState.versions]
-    )
-
-    const deriveNextSemVer = React.useMemo(
-        () => computeNextSemVer(editorState.versions || [], currentVersion, deriveSaveState.bump),
-        [currentVersion, deriveSaveState.bump, editorState.versions]
-    )
-
-    const handleConfirmDeriveSave = React.useCallback(async () => {
-        const activeModel = editorState.model
-        if (!activeModel || !editorState.productId) {
-            setDeriveSaveState(prev => ({ ...prev, errorMessage: 'No active model to save.' }))
-            return
-        }
-        setDeriveSaveState(prev => ({ ...prev, isSaving: true, errorMessage: undefined }))
-        try {
-            const doc = toCustomDocument(serializeCustomLDrawGroup(activeModel))
-            const uvr = parseUvrModel(doc)
-            const targetIds = deriveSaveState.featureIds.length > 0 ? deriveSaveState.featureIds : selectedFeatureIds
-            const derived = deriveUvrVariant(uvr, targetIds, { allowInvalid: false })
-            if (!derived.validation.valid) {
-                setDeriveSaveState(prev => ({
-                    ...prev,
-                    isSaving: false,
-                    errorMessage: 'Please resolve part fit issues before saving a standalone copy.'
-                }))
-                return
-            }
-
-            const { major, minor, patch } = computeNextSemVer(
-                editorState.versions || [],
-                currentVersion,
-                deriveSaveState.bump
-            )
-            const baseVersionIds = editorState.versionId && editorState.versionId !== 'new'
-                ? [editorState.versionId]
-                : []
-            const modelJson = JSON.stringify(derived.derivedDocument)
-            const modelBlob = new Blob([modelJson], { type: 'application/x-ldraw-model' })
-            const deltaBlob = new Blob([JSON.stringify([])], { type: 'application/x-ldraw-delta' })
-
-            let imageBlob: Blob | null = null
-            try {
-                const previewGroup = await parseCustomLDrawModel(LDRAW_LOADER, loadMaterials(), modelJson)
-                try {
-                    previewGroup.rotation.x = Math.PI
-                    imageBlob = await renderCleanPreviewBlob(previewGroup)
-                } finally {
-                    disposeReplayGroup(previewGroup, LDRAW_LOADER.materials || [])
-                }
-            } catch {
-                imageBlob = null
-            }
-
-            const finalDescription = deriveSaveState.description.trim() || 'Standalone copy'
-            await VersionClient.addVersion(
-                editorState.productId,
-                { baseVersionIds, major, minor, patch, description: finalDescription },
-                { model: modelBlob, delta: deltaBlob, image: imageBlob }
-            )
-
-            setDeriveSaveState(prev => ({
-                ...prev,
-                isOpen: false,
-                isSaving: false,
-                errorMessage: undefined
-            }))
-            setStageNotice(`Saved standalone copy v${major}.${minor}.${patch}`)
-        } catch (err) {
-            setDeriveSaveState(prev => ({
-                ...prev,
-                isSaving: false,
-                errorMessage: err instanceof Error ? err.message : 'Failed to save snapshot'
-            }))
-        }
-    }, [
-        currentVersion,
-        deriveSaveState.bump,
-        deriveSaveState.description,
-        deriveSaveState.featureIds,
-        editorState.model,
-        editorState.productId,
-        editorState.versionId,
-        editorState.versions,
         selectedFeatureIds
     ])
 
@@ -680,11 +428,9 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
         const validation = uvrModel.isUvrModel
             ? validateUvrSelection(uvrModel, activeTarget)
             : null
-        const derived = uvrModel.isUvrModel
-            ? deriveUvrVariant(uvrModel, activeTarget, { allowInvalid: true })
-            : null
 
         const handlePreviewChange = (nextConfigId: string | null) => {
+            isPreparingSaveRef.current = false
             setPreviewConfigId(nextConfigId)
             if (nextConfigId) {
                 const cfg = findUvrConfiguration(uvrModel, nextConfigId)
@@ -699,6 +445,7 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             if (!uvrModel.isUvrModel) {
                 return
             }
+            isPreparingSaveRef.current = false
             const canonId = canonicalizeUvrId(featureId)
             if (!uvrModel.features[canonId] && !uvrModel.features[featureId]) {
                 return
@@ -707,34 +454,41 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             setHasUserEditedSelection(true)
             setSelectedFeatureIds(nextIds)
             setPreviewConfigId(findMatchingUvrConfigurationId(uvrModel, nextIds))
-            if (previewDisplayMode === '150-all') {
-                setPreviewDisplayMode('150-ghost')
-            }
         }
 
         const handlePrepareSave = () => {
-            setPreviewConfigId(null)
+            isPreparingSaveRef.current = true
             setHighlightedIds([])
-            setPreviewDisplayMode('150-all')
             if (bridge.model) {
                 applyVisibilityFilter(bridge.model, null)
             }
         }
 
-        const handleOpenDeriveSaveModal = (featureIds?: string[]) => {
-            const chosenIds = featureIds && featureIds.length > 0 ? featureIds : selectedFeatureIds
-            const matchedCfg = previewConfigId
-                ? findUvrConfiguration(uvrModel, previewConfigId)
-                : uvrModel.configurations.find(c => sameFeatureSet(c.requiredFeatures, chosenIds))
-            const label = matchedCfg ? humanizeUvrIdentifier(matchedCfg.name) : 'Custom Design'
-            setDeriveSaveState({
-                isOpen: true,
-                featureIds: [...chosenIds],
-                description: `Standalone copy: ${label}`,
-                bump: 'minor',
-                isSaving: false,
-                errorMessage: undefined
-            })
+        const matchingConfigId = uvrModel.isUvrModel
+            ? findMatchingUvrConfigurationId(uvrModel, activeSelectedFeatureIds)
+            : null
+        const canSaveCurrentVariant = Boolean(uvrModel.isUvrModel && !bridge.isReadOnly && !matchingConfigId)
+
+        const handleSaveCurrentVariant = async (name: string) => {
+            if (bridge.isReadOnly || !bridge.model || !uvrModel.isUvrModel) {
+                return
+            }
+            const trimmed = name.trim()
+            const cleanBase = trimmed.replace(/^ct_/i, '').replace(/\s+/g, '_')
+            if (!cleanBase) {
+                throw new Error('Enter a valid variant name.')
+            }
+            const canonicalId = `ct_${cleanBase}`
+            if (uvrModel.configurations.some(c => c.id.toLowerCase() === canonicalId.toLowerCase())) {
+                throw new Error(`Named variant "${humanizeUvrIdentifier(canonicalId)}" already exists.`)
+            }
+            const doc = toCustomDocument(serializeCustomLDrawGroup(bridge.model))
+            const nextDoc = upsertUvrConfiguration(doc, trimmed, activeSelectedFeatureIds)
+            await bridge.applyDocument(nextDoc, { markModified: true })
+            setPreviewConfigId(canonicalId)
+            setHasUserEditedSelection(true)
+            setSelectedFeatureIds([...activeSelectedFeatureIds])
+            setStageNotice(`Saved variant "${humanizeUvrIdentifier(canonicalId)}"`)
         }
 
         const handleReparentParts = (partIds: string[], targetSubmodelName: string | null) => {
@@ -880,26 +634,6 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             bridge.openInspectorTab('tree')
         }
 
-        const handleRevealInVariants = (targetId: string, tier?: 'feature' | 'part' | 'configuration') => {
-            const canonical = canonicalizeUvrId(targetId)
-            if (tier === 'configuration') {
-                const cfg = findUvrConfiguration(uvrModel, canonical)
-                if (cfg) {
-                    setPreviewConfigId(cfg.id)
-                    setSelectedFeatureIds([...cfg.requiredFeatures])
-                }
-                bridge.openInspectorTab('variants')
-                return
-            }
-            if (tier === 'part') {
-                setHighlightedIds([canonical])
-                setFocusedPartModuleId(canonical)
-                bridge.openInspectorTab('tree')
-                return
-            }
-            handleInspectUvrFeature(canonical)
-        }
-
         const resolveInsertParent = (hoveredObject?: Object3D | null, activeModel?: Group): DropInsertTargetResult | null => {
             const targetModel = activeModel ?? bridge.model
             if (!targetModel) {
@@ -988,19 +722,6 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
         const mergedHighlightedPaths = Array.from(new Set([...uvrHighlightedPaths, ...femHighlightedPaths]))
         const highlightedPaths = mergedHighlightedPaths.length > 0 ? mergedHighlightedPaths : undefined
 
-        let markedPaths: string[] | undefined
-        let preserveOriginalOnMarked: boolean | undefined
-        if (uvrModel.isUvrModel && previewDisplayMode === '150-ghost' && derived) {
-            const ghostInfo = collectGhostMarkedPaths(bridge.model, new Set(derived.activeSubmodelNames))
-            if (ghostInfo.markedPaths.length > 0) {
-                markedPaths = ghostInfo.markedPaths
-                preserveOriginalOnMarked = true
-            } else if (ghostInfo.hasSubmodels) {
-                markedPaths = ['__none__']
-                preserveOriginalOnMarked = true
-            }
-        }
-
         const partGroupTargets: ModelGraphGroupTarget[] = uvrModel.isUvrModel
             ? Object.values(uvrModel.parts).map(part => ({
                 id: part.id,
@@ -1022,22 +743,14 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
                         previewConfigId={previewConfigId}
                         onPreviewConfigChange={handlePreviewChange}
                         onHighlightIdsChange={setHighlightedIds}
-                        previewDisplayMode={previewDisplayMode}
-                        onPreviewDisplayModeChange={setPreviewDisplayMode}
                         selectedFeatureIds={activeSelectedFeatureIds}
                         onSelectedFeatureIdsChange={nextIds => {
+                            isPreparingSaveRef.current = false
                             setHasUserEditedSelection(true)
                             setSelectedFeatureIds(nextIds)
                         }}
                         showConflictsIn3D={showConflictsIn3D}
                         onShowConflictsIn3DChange={setShowConflictsIn3D}
-                        compareActive={compareActive}
-                        onCompareActiveChange={setCompareActive}
-                        comparePresetId={effectiveComparePresetId}
-                        onComparePresetIdChange={setComparePresetId}
-                        splitRatio={splitRatioPct}
-                        onSplitRatioChange={setSplitRatioPct}
-                        onOpenDeriveSaveModal={handleOpenDeriveSaveModal}
                     />
                 )
             }
@@ -1056,11 +769,7 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
         const stageStatusPill = showStatusPill ? (
             <div className='editor-stage-status-pill' role='status'>
                 {uvrModel.isUvrModel ? (
-                    previewDisplayMode === '150-all' ? (
-                        <span>
-                            Full Kit · {uvrModel.configurations.length} Design{uvrModel.configurations.length === 1 ? '' : 's'}
-                        </span>
-                    ) : activePreviewCfg ? (
+                    activePreviewCfg ? (
                         <span>Viewing Design: {humanizeUvrIdentifier(activePreviewCfg.name)}</span>
                     ) : (
                         <span>Custom mix</span>
@@ -1206,10 +915,6 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             ],
             extraSelectionActions,
             highlightedPaths,
-            markedPaths,
-            preserveOriginalOnMarked,
-            compareModel: compareActive ? compareModel : undefined,
-            splitRatio: compareActive && compareModel ? splitRatioPct / 100 : undefined,
             resolveInsertParent: uvrModel.isUvrModel ? resolveInsertParent : undefined,
             onPartInsertedIntoSubmodel: uvrModel.isUvrModel ? onPartInsertedIntoSubmodel : undefined,
             isDrawerExpanded,
@@ -1217,14 +922,13 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             onReparentParts: handleReparentParts,
             onInsertNode: !bridge.isReadOnly ? handleInsertHierarchyNode : undefined,
             focusedPartModuleId,
-            onRevealInVariants: handleRevealInVariants,
             onInspectUvrFeature: handleInspectUvrFeature,
             uvrVariantSelectionEnabled: uvrModel.isUvrModel,
             selectedFeatureIds: uvrModel.isUvrModel ? activeSelectedFeatureIds : undefined,
             activeFeatureIds: validation?.activeFeatureIds,
             onToggleFeatureSelection: uvrModel.isUvrModel ? handleToggleFeatureFromParts : undefined,
-            variantDisplayMode: uvrModel.isUvrModel ? previewDisplayMode : undefined,
-            onVariantDisplayModeChange: uvrModel.isUvrModel ? setPreviewDisplayMode : undefined,
+            canSaveCurrentVariant,
+            onSaveCurrentVariant: canSaveCurrentVariant ? handleSaveCurrentVariant : undefined,
             uvrFeatureOptions,
             constraintViolations: validation?.violations,
             onInsertConstraint: uvrModel.isUvrModel && !bridge.isReadOnly ? handleInsertConstraint : undefined,
@@ -1238,15 +942,15 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
                 handlePrepareSave()
                 femBundle.onPrepareSave?.()
             },
-            onVersionSaved: femBundle.onVersionSaved,
+            onVersionSaved: async version => {
+                isPreparingSaveRef.current = false
+                await femBundle.onVersionSaved?.(version)
+            },
             onDisposeOverlay: femBundle.onDisposeOverlay
         }
     }, [
         activeInsertTarget,
-        compareActive,
-        compareModel,
         editorState.model,
-        effectiveComparePresetId,
         femSimulation,
         focusedPartModuleId,
         getUvrForBridge,
@@ -1257,41 +961,15 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
         lastEditedFeatureId,
         modelSimulations,
         previewConfigId,
-        previewDisplayMode,
         selectedFeatureIds,
         showConflictsIn3D,
-        splitRatioPct,
         stageNotice
     ])
 
-    const baseVersionLabel = currentVersion
-        ? `${currentVersion.major}.${currentVersion.minor}.${currentVersion.patch}`
-        : undefined
-
     return (
-        <>
-            <ProductVersionEditorView
-                slotProvider={slotProvider}
-                onModelStateChange={handleModelStateChange}
-            />
-            <EditorSaveModal
-                isOpen={deriveSaveState.isOpen}
-                description={deriveSaveState.description}
-                bump={deriveSaveState.bump}
-                nextSemVer={deriveNextSemVer}
-                baseVersionLabel={baseVersionLabel}
-                pendingOperationsCount={0}
-                isSaving={deriveSaveState.isSaving}
-                errorMessage={deriveSaveState.errorMessage}
-                onDescriptionChange={value => setDeriveSaveState(prev => ({ ...prev, description: value }))}
-                onBumpChange={nextBump => setDeriveSaveState(prev => ({ ...prev, bump: nextBump }))}
-                onConfirmSave={handleConfirmDeriveSave}
-                onCancel={() => {
-                    if (!deriveSaveState.isSaving) {
-                        setDeriveSaveState(prev => ({ ...prev, isOpen: false, errorMessage: undefined }))
-                    }
-                }}
-            />
-        </>
+        <ProductVersionEditorView
+            slotProvider={slotProvider}
+            onModelStateChange={handleModelStateChange}
+        />
     )
 }

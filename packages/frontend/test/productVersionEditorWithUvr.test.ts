@@ -10,7 +10,6 @@ import { createFpvDroneUvrDocument, parseUvrModel } from 'productboard-ldraw'
 import {
     applyVisibilityFilter,
     collectConflictFeatureIds,
-    collectGhostMarkedPaths,
     serializeModelWithInsertedPart
 } from '../src/scripts/components/uvr/ProductVersionEditorWithUvr'
 import { buildGraphProxyTree } from '../src/scripts/components/views/ProductVersionEditor'
@@ -88,42 +87,6 @@ test('applyVisibilityFilter supports dryRun inspection, nested active submodels,
     assert.equal(brickUnderInactive.visible, true)
 })
 
-test('collectGhostMarkedPaths marks active leaf submodels and root bricks while skipping inactive XOR siblings', () => {
-    const root = new Group()
-    const ftXor = makeSubmodelGroup('ft_ma_xor_frame.ldr', 'ft-xor')
-    const ftSmall = makeSubmodelGroup('ft_c_frame_small.ldr', 'ft-small')
-    const ptSmall = makeSubmodelGroup('pt_frame_small.ldr', 'pt-small')
-    ptSmall.add(makeBrickMesh('b-1'))
-    ftSmall.add(ptSmall)
-
-    const ftLarge = makeSubmodelGroup('ft_c_frame_large.ldr', 'ft-large')
-    const ptLarge = makeSubmodelGroup('pt_frame_large.ldr', 'pt-large')
-    ptLarge.add(makeBrickMesh('b-2'))
-    ftLarge.add(ptLarge)
-
-    ftXor.add(ftSmall, ftLarge)
-    const rootBrick = makeBrickMesh('b-root')
-    root.add(ftXor, rootBrick)
-
-    const activeSet = new Set(['ft_ma_xor_frame.ldr', 'ft_c_frame_small.ldr', 'pt_frame_small.ldr'])
-    const ghostResult = collectGhostMarkedPaths(root, activeSet)
-
-    assert.equal(ghostResult.hasSubmodels, true)
-    assert.deepEqual(ghostResult.markedPaths, ['0-0-0-0', '0-1'])
-
-    // Empty active set still preserves root bricks ('0-1')
-    const emptyWithRootBrick = collectGhostMarkedPaths(root, new Set())
-    assert.equal(emptyWithRootBrick.hasSubmodels, true)
-    assert.deepEqual(emptyWithRootBrick.markedPaths, ['0-1'])
-
-    // Submodel-only model with empty active set still reports hasSubmodels so caller can pass ['__none__']
-    const submodelOnlyRoot = new Group()
-    submodelOnlyRoot.add(makeSubmodelGroup('ft_only.ldr', 'ft-only'))
-    const emptyGhost = collectGhostMarkedPaths(submodelOnlyRoot, new Set())
-    assert.equal(emptyGhost.hasSubmodels, true)
-    assert.deepEqual(emptyGhost.markedPaths, [])
-})
-
 test('collectConflictFeatureIds returns conflicting IDs only on invalid UVR selection', () => {
     const uvr = parseUvrModel(createFpvDroneUvrDocument())
     assert.deepEqual(collectConflictFeatureIds(uvr, uvr.configurations[0]!.requiredFeatures), [])
@@ -184,23 +147,22 @@ test('ProductVersionEditorWithUvr, ProductVersionEditor, and CSS preserve P3-D w
     const editorCss = resolveFrontendSrcFile('styles', 'views', 'ProductVersionEditor.css')
 
     const requiredUvrTokens = [
-        'splitRatioPct / 100',
         'applyVisibilityFilter',
-        'preserveOriginalOnMarked',
+        'isPreparingSaveRef',
         'reparentPartsInDocument',
         'ensureUvrPartModuleForFeature',
         'deriveUvrVariant',
+        'upsertUvrConfiguration',
         'createUvrPartModule',
-        'disposeReplayGroup',
-        'rotation.x = Math.PI',
-        'EditorSaveModal',
         'ToolbarDropdown',
         'toggleUvrFeatureSelection',
         'findMatchingUvrConfigurationId',
         'handleToggleFeatureFromParts',
+        'canSaveCurrentVariant',
+        'handleSaveCurrentVariant',
         'uvrVariantSelectionEnabled: uvrModel.isUvrModel',
         'onToggleFeatureSelection:',
-        'variantDisplayMode:',
+        'onSaveCurrentVariant:',
         'editor-stage-pill-clear',
         'editor-stage-pill-target',
         'editor-stage-pill-notice',
@@ -213,6 +175,11 @@ test('ProductVersionEditorWithUvr, ProductVersionEditor, and CSS preserve P3-D w
     assert.equal(editorUvrTsx.includes('extraToolbarActions'), false)
     assert.equal(editorUvrTsx.includes('uvr-toolbar-switch'), false)
     assert.equal(editorUvrTsx.includes('Show All'), false)
+    assert.equal(editorUvrTsx.includes('previewDisplayMode'), false)
+    assert.equal(editorUvrTsx.includes('compareActive'), false)
+    assert.equal(editorUvrTsx.includes('EditorSaveModal'), false)
+    assert.equal(editorUvrTsx.includes('collectGhostMarkedPaths'), false)
+    assert.equal(editorUvrTsx.includes('handleRevealInVariants'), false)
     assert.equal(/<button[^>]*uvr-selection-wrap-btn/.test(editorUvrTsx), false)
 
     const drawerBridgeProps = [
@@ -220,18 +187,19 @@ test('ProductVersionEditorWithUvr, ProductVersionEditor, and CSS preserve P3-D w
         'readOnly={isReadOnly}',
         'onReparentParts={slotBundle?.onReparentParts}',
         'focusedPartModuleId={slotBundle?.focusedPartModuleId}',
-        'onRevealInVariants={slotBundle?.onRevealInVariants}',
         'onInspectUvrFeature={slotBundle?.onInspectUvrFeature}',
         'uvrVariantSelectionEnabled={slotBundle?.uvrVariantSelectionEnabled}',
         'selectedFeatureIds={slotBundle?.selectedFeatureIds}',
         'activeFeatureIds={slotBundle?.activeFeatureIds}',
         'onToggleFeatureSelection={slotBundle?.onToggleFeatureSelection}',
-        'variantDisplayMode={slotBundle?.variantDisplayMode}',
-        'onVariantDisplayModeChange={slotBundle?.onVariantDisplayModeChange}'
+        'canSaveCurrentVariant={slotBundle?.canSaveCurrentVariant}',
+        'onSaveCurrentVariant={slotBundle?.onSaveCurrentVariant}'
     ]
     for (const prop of drawerBridgeProps) {
         assert.ok(editorTsx.includes(prop), `ProductVersionEditor.tsx missing ${prop}`)
     }
+    assert.equal(editorTsx.includes('onRevealInVariants'), false)
+    assert.equal(editorTsx.includes('variantDisplayMode'), false)
     assert.equal(editorTsx.includes('showDesignRules'), false)
     assert.equal(editorTsx.includes('onMoveSelectionToGroup'), false)
     assert.equal(editorTsx.includes('partGroupTargets'), false)

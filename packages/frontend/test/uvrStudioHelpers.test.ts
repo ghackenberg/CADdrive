@@ -7,14 +7,12 @@ import {
     createFpvDroneUvrDocument,
     CustomLDrawDocument,
     parseUvrModel,
-    UvrBomEntry,
     UvrModel
 } from 'productboard-ldraw'
 
 import { PlainConstraintMessage } from '../src/scripts/functions/plainLabels'
 import {
     applyConstraintAutoFixSelection,
-    computeBomDeltaLabels,
     defaultFeatureSelection,
     findMatchingUvrConfigurationId,
     IDENTITY_ORIENTATION_16,
@@ -195,27 +193,6 @@ test('applyConstraintAutoFixSelection deselects conflicting XOR siblings and app
         selectFeatureIds: ['ft_c_cover_large', 'ft_c_prop_large']
     })
     assert.deepEqual(noModelFix, ['ft_c_cover_large', 'ft_c_prop_large'])
-})
-
-test('computeBomDeltaLabels computes signed human-readable diffs and respects limit', () => {
-    const baseBom: UvrBomEntry[] = [
-        { moduleId: 'pt_a', label: '3001.dat', submodelName: 'pt_a.ldr', instances: 2, leafPartsPerInstance: 1, totalLeafParts: 2 },
-        { moduleId: 'pt_b', label: '3005.dat', submodelName: 'pt_b.ldr', instances: 4, leafPartsPerInstance: 1, totalLeafParts: 4 },
-        { moduleId: 'pt_same', label: '3020.dat', submodelName: 'pt_same.ldr', instances: 1, leafPartsPerInstance: 1, totalLeafParts: 1 }
-    ]
-    const compareBom: UvrBomEntry[] = [
-        { moduleId: 'pt_a', label: '3001.dat', submodelName: 'pt_a.ldr', instances: 5, leafPartsPerInstance: 1, totalLeafParts: 5 },
-        { moduleId: 'pt_b', label: '3005.dat', submodelName: 'pt_b.ldr', instances: 2, leafPartsPerInstance: 1, totalLeafParts: 2 },
-        { moduleId: 'pt_same', label: '3020.dat', submodelName: 'pt_same.ldr', instances: 1, leafPartsPerInstance: 1, totalLeafParts: 1 },
-        { moduleId: '3004.dat', label: 'Brick 1x2', submodelName: '3004.dat', instances: 3, leafPartsPerInstance: 1, totalLeafParts: 3 }
-    ]
-
-    const diffs = computeBomDeltaLabels(baseBom, compareBom)
-    assert.deepEqual(diffs, ['+3 A', '-2 B', '+3 1×2 Brick'])
-
-    const limited = computeBomDeltaLabels(baseBom, compareBom, 2)
-    assert.deepEqual(limited, ['+3 A', '-2 B'])
-    assert.deepEqual(computeBomDeltaLabels(baseBom, compareBom, 0), [])
 })
 
 test('resolveDropInsertTarget resolves P1 pin -> P2 raycast -> P3 variant -> P4 root with visibility and constraint guards', () => {

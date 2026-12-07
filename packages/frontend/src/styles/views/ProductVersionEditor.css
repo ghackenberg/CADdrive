@@ -1530,107 +1530,6 @@ main.view.product-version-editor .uvr-editor-panel {
     overflow: hidden;
 }
 
-main.view.product-version-editor .uvr-panel-header {
-    flex: 0 0 auto;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-sm);
-    padding: var(--space-sm);
-    background: var(--surface-subtle);
-    border-bottom: 1px solid var(--border-subtle);
-}
-
-main.view.product-version-editor .uvr-display-tabs {
-    width: 100%;
-    min-width: 0;
-}
-
-main.view.product-version-editor .uvr-quick-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: calc(var(--space-sm) - 2px);
-}
-
-main.view.product-version-editor .uvr-compare-panel {
-    flex: 0 0 auto;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-sm);
-    padding: var(--space-sm);
-    background: var(--surface-muted);
-    border-bottom: 1px solid var(--border-subtle);
-}
-
-main.view.product-version-editor .uvr-compare-controls {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-sm);
-}
-
-main.view.product-version-editor .uvr-compare-label,
-main.view.product-version-editor .uvr-compare-split {
-    display: flex;
-    flex-direction: column;
-    gap: calc(var(--space-sm) - 2px);
-    flex: 1 1 8rem;
-    min-width: 0;
-    font-size: var(--font-size-xs);
-    font-weight: 600;
-    color: var(--ink-label);
-}
-
-main.view.product-version-editor .uvr-compare-label select {
-    width: 100%;
-    min-width: 0;
-    padding: calc(var(--space-sm) - 2px) var(--space-sm);
-    border: 1px solid var(--border-control);
-    border-radius: var(--radius-sm);
-    background: var(--surface-card);
-    color: var(--ink-primary);
-    font-family: inherit;
-    font-size: var(--font-size-xs);
-    box-sizing: border-box;
-}
-
-main.view.product-version-editor .uvr-compare-split input[type='range'] {
-    width: 100%;
-    cursor: pointer;
-    accent-color: var(--accent-focus);
-}
-
-main.view.product-version-editor .uvr-compare-deltas {
-    display: flex;
-    flex-wrap: wrap;
-    gap: calc(var(--space-sm) - 2px);
-}
-
-main.view.product-version-editor .uvr-delta-badge {
-    display: inline-flex;
-    align-items: center;
-    padding: 0 calc(var(--space-sm) - 2px);
-    border-radius: var(--radius-pill);
-    font-size: var(--font-size-xs);
-    font-weight: 700;
-    line-height: 1.45;
-    border: 1px solid var(--border-subtle);
-    background: var(--surface-card);
-    color: var(--ink-label);
-}
-
-main.view.product-version-editor .uvr-delta-badge.tone-add {
-    background: var(--accent-primary-tint);
-    border-color: var(--accent-primary);
-    color: var(--accent-primary-ink);
-}
-
-main.view.product-version-editor .uvr-delta-badge.tone-remove {
-    background: var(--accent-danger-bg);
-    border-color: var(--accent-danger-border);
-    color: var(--accent-danger-ink);
-}
-
 main.view.product-version-editor .uvr-status-note {
     flex: 0 0 auto;
     display: flex;
@@ -1676,17 +1575,11 @@ main.view.product-version-editor .uvr-section-head {
     color: var(--ink-label);
 }
 
-main.view.product-version-editor .uvr-presets-section,
-main.view.product-version-editor .uvr-bom-section {
+main.view.product-version-editor .uvr-presets-section {
     display: flex;
     flex-direction: column;
     gap: var(--space-sm);
     min-width: 0;
-}
-
-main.view.product-version-editor .uvr-bom-section {
-    padding-top: var(--space-sm);
-    border-top: 1px solid var(--border-subtle);
 }
 
 main.view.product-version-editor .uvr-variants-empty {
@@ -1701,83 +1594,145 @@ main.view.product-version-editor .uvr-variants-empty .sig-sidebar-empty-icon svg
     color: var(--accent-focus);
 }
 
-main.view.product-version-editor .uvr-preset-pills {
+main.view.product-version-editor .uvr-variant-list {
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: calc(var(--space-sm) - 2px);
+    flex-direction: column;
+    gap: var(--space-sm);
+    min-width: 0;
 }
 
-main.view.product-version-editor .uvr-preset-pill {
-    display: inline-flex;
-    align-items: center;
+main.view.product-version-editor .uvr-variant-card {
+    display: flex;
+    align-items: stretch;
     border: 1px solid var(--border-control);
-    border-radius: var(--radius-pill);
+    border-radius: var(--radius-md);
     background: var(--surface-card);
     color: var(--ink-primary);
     overflow: hidden;
     box-sizing: border-box;
+    transition: border-color 0.15s ease, background 0.15s ease;
 }
 
-main.view.product-version-editor .uvr-preset-pill.active {
+main.view.product-version-editor .uvr-variant-card:hover {
+    background: var(--surface-hover);
+}
+
+main.view.product-version-editor .uvr-variant-card.active {
     background: var(--accent-info-bg);
     border-color: var(--accent-focus);
     color: var(--accent-info-ink);
 }
 
-main.view.product-version-editor .uvr-preset-pill.custom {
-    padding: calc(var(--space-sm) - 2px) var(--space-sm);
-    font-size: var(--font-size-xs);
-    font-weight: 600;
-}
-
-main.view.product-version-editor .uvr-preset-pill-btn {
+main.view.product-version-editor .uvr-variant-card-btn {
     appearance: none;
     -webkit-appearance: none;
-    display: inline-flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
     align-items: center;
-    gap: calc(var(--space-sm) - 2px);
+    gap: var(--space-sm);
     margin: 0;
-    padding: calc(var(--space-sm) - 2px) var(--space-sm);
+    padding: var(--space-sm);
     border: 0;
     background: transparent;
     color: inherit;
     font-family: inherit;
-    font-size: var(--font-size-xs);
-    font-weight: 600;
+    text-align: left;
     cursor: pointer;
 }
 
-main.view.product-version-editor .uvr-preset-mark {
+main.view.product-version-editor .uvr-variant-card-btn:focus-visible,
+main.view.product-version-editor .uvr-variant-delete:focus-visible {
+    outline: 2px solid var(--accent-focus);
+    outline-offset: -2px;
+}
+
+main.view.product-version-editor .uvr-variant-thumb {
+    width: 4.5rem;
+    height: 3rem;
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    background: var(--surface-canvas);
+    overflow: hidden;
+    box-sizing: border-box;
+}
+
+main.view.product-version-editor .uvr-variant-thumb-img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+}
+
+main.view.product-version-editor .uvr-variant-thumb-placeholder {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    color: var(--ink-muted);
+}
+
+main.view.product-version-editor .uvr-variant-thumb-placeholder svg.editor-icon {
+    width: 1.2rem;
+    height: 1.2rem;
+}
+
+main.view.product-version-editor .uvr-variant-meta {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--space-sm) - 2px);
+}
+
+main.view.product-version-editor .uvr-variant-title {
+    font-size: var(--font-size-sm);
+    font-weight: 700;
+    color: var(--ink-strong);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+main.view.product-version-editor .uvr-variant-card.active .uvr-variant-title {
+    color: var(--accent-info-ink);
+}
+
+main.view.product-version-editor .uvr-variant-status {
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--space-sm) - 2px);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+}
+
+main.view.product-version-editor .uvr-variant-status svg.editor-icon {
+    width: 0.85rem;
+    height: 0.85rem;
     flex: 0 0 auto;
 }
 
-main.view.product-version-editor .uvr-preset-mark svg.editor-icon {
-    width: 0.85rem;
-    height: 0.85rem;
+main.view.product-version-editor .uvr-variant-status.valid {
+    color: var(--accent-primary-ink);
 }
 
-main.view.product-version-editor .uvr-preset-mark.valid {
-    color: var(--accent-primary);
+main.view.product-version-editor .uvr-variant-status.invalid {
+    color: var(--accent-danger-ink);
 }
 
-main.view.product-version-editor .uvr-preset-mark.invalid {
-    color: var(--accent-danger);
-}
-
-main.view.product-version-editor .uvr-preset-delete {
+main.view.product-version-editor .uvr-variant-delete {
     appearance: none;
     -webkit-appearance: none;
+    flex: 0 0 auto;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 1.5rem;
-    min-height: 1.5rem;
+    min-width: 2rem;
     margin: 0;
-    padding: 0 calc(var(--space-sm) - 2px);
+    padding: 0 var(--space-sm);
     border: 0;
     border-left: 1px solid var(--border-subtle);
     background: transparent;
@@ -1785,14 +1740,27 @@ main.view.product-version-editor .uvr-preset-delete {
     cursor: pointer;
 }
 
-main.view.product-version-editor .uvr-preset-delete:hover {
+main.view.product-version-editor .uvr-variant-delete:hover {
     background: var(--accent-danger-bg);
     color: var(--accent-danger-ink);
 }
 
-main.view.product-version-editor .uvr-preset-delete svg.editor-icon {
-    width: 0.78rem;
-    height: 0.78rem;
+main.view.product-version-editor .uvr-variant-delete svg.editor-icon {
+    width: 0.85rem;
+    height: 0.85rem;
+}
+
+main.view.product-version-editor .uvr-custom-mix-banner {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    padding: calc(var(--space-sm) - 2px) var(--space-sm);
+    border: 1px dashed var(--accent-focus);
+    border-radius: var(--radius-pill);
+    background: var(--accent-info-bg);
+    color: var(--accent-info-ink);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
 }
 
 main.view.product-version-editor .uvr-validation-banner {
@@ -1890,89 +1858,6 @@ main.view.product-version-editor .uvr-autofix-btn {
     flex: 0 0 auto;
 }
 
-main.view.product-version-editor .uvr-accordion-toggle {
-    appearance: none;
-    -webkit-appearance: none;
-    flex: 1 1 auto;
-    min-width: 0;
-    display: inline-flex;
-    align-items: center;
-    gap: calc(var(--space-sm) - 2px);
-    margin: 0;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    color: var(--ink-strong);
-    font-family: inherit;
-    font-size: var(--font-size-sm);
-    font-weight: 700;
-    text-align: left;
-    cursor: pointer;
-}
-
-main.view.product-version-editor .uvr-accordion-toggle svg.editor-icon {
-    width: 0.95rem;
-    height: 0.95rem;
-    flex: 0 0 auto;
-    color: var(--ink-muted);
-}
-
-main.view.product-version-editor .uvr-bom-toggle {
-    width: 100%;
-    padding: calc(var(--space-sm) - 2px) 0;
-}
-
-main.view.product-version-editor .uvr-bom-list {
-    display: flex;
-    flex-direction: column;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-sm);
-    background: var(--surface-card);
-    overflow: hidden;
-}
-
-main.view.product-version-editor .uvr-bom-row {
-    display: flex;
-    align-items: center;
-    gap: var(--space-sm);
-    padding: calc(var(--space-sm) - 2px) var(--space-sm);
-    border-bottom: 1px solid var(--border-subtle);
-    font-size: var(--font-size-xs);
-}
-
-main.view.product-version-editor .uvr-bom-row:last-child {
-    border-bottom: 0;
-}
-
-main.view.product-version-editor .uvr-bom-count {
-    flex: 0 0 auto;
-    font-weight: 700;
-    color: var(--accent-info-ink);
-    font-variant-numeric: tabular-nums;
-}
-
-main.view.product-version-editor .uvr-bom-name {
-    flex: 1 1 auto;
-    min-width: 0;
-    font-weight: 600;
-    color: var(--ink-strong);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-main.view.product-version-editor .uvr-bom-part-label {
-    font-weight: 400;
-    color: var(--ink-muted);
-}
-
-main.view.product-version-editor .uvr-bom-bricks {
-    flex: 0 0 auto;
-    color: var(--ink-secondary);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-}
-
 main.view.product-version-editor .uvr-mini-btn {
     display: inline-flex;
     align-items: center;
@@ -2008,6 +1893,24 @@ main.view.product-version-editor .uvr-inline-form input {
     color: var(--ink-primary);
     box-sizing: border-box;
     min-width: 0;
+}
+
+main.view.product-version-editor .uvr-inline-error {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--space-sm) - 2px);
+    padding: calc(var(--space-sm) - 2px) var(--space-sm);
+    border: 1px solid var(--accent-danger-border);
+    border-radius: var(--radius-sm);
+    background: var(--accent-danger-bg);
+    color: var(--accent-danger-ink);
+    font-size: var(--font-size-xs);
+}
+
+main.view.product-version-editor .uvr-inline-error svg.editor-icon {
+    width: 0.85rem;
+    height: 0.85rem;
+    flex: 0 0 auto;
 }
 
 main.view.product-version-editor .uvr-feature-checklist {
@@ -2072,15 +1975,14 @@ main.view.product-version-editor .uvr-form-actions {
     }
 
     main.view.product-version-editor .uvr-mini-btn,
-    main.view.product-version-editor .uvr-preset-pill-btn,
-    main.view.product-version-editor .uvr-preset-delete,
-    main.view.product-version-editor .uvr-accordion-toggle,
+    main.view.product-version-editor .uvr-variant-card-btn,
+    main.view.product-version-editor .uvr-variant-delete,
     main.view.product-version-editor .uvr-conflicts-toggle,
     main.view.product-version-editor .uvr-check-chip {
         min-height: 2.75rem;
     }
 
-    main.view.product-version-editor .uvr-preset-delete {
+    main.view.product-version-editor .uvr-variant-delete {
         min-width: 2.75rem;
     }
 }

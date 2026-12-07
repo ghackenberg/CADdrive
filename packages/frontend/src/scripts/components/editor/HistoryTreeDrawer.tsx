@@ -15,7 +15,6 @@ import {
 } from '../../functions/operationSummary'
 import { formatDateHourMinute, formatTime } from '../../functions/time'
 import { FormulaFeatureOption } from '../../functions/uvrFormulaBuilder'
-import { ViewportDisplayMode } from '../../functions/uvrStudioHelpers'
 import { OperationThumbnailMap, TimeTravelBranch } from '../../hooks/useEditorOperations'
 import { SimulationListItem } from '../../hooks/useModelSimulations'
 import { ChevronDownIcon, ChevronRightIcon, EditorOperationIcon, HistoryIcon, TreeIcon } from '../icons/EditorIcons'
@@ -73,14 +72,13 @@ export interface HistoryTreeDrawerProps {
     onReparentParts?: (partIds: string[], targetSubmodelName: string | null) => void
     onInsertNode?: (request: ModelGraphInsertNodeRequest) => Promise<void> | void
     focusedPartModuleId?: string | null
-    onRevealInVariants?: (targetId: string, tier?: 'feature' | 'part' | 'configuration') => void
     onInspectUvrFeature?: (featureId: string) => void
     uvrVariantSelectionEnabled?: boolean
     selectedFeatureIds?: string[]
     activeFeatureIds?: string[]
     onToggleFeatureSelection?: (featureId: string) => void
-    variantDisplayMode?: ViewportDisplayMode
-    onVariantDisplayModeChange?: (mode: ViewportDisplayMode) => void
+    canSaveCurrentVariant?: boolean
+    onSaveCurrentVariant?: (name: string) => Promise<void> | void
     uvrFeatureOptions?: FormulaFeatureOption[]
     constraintViolations?: UvrConstraintViolation[]
     onInsertConstraint?: (request: ModelGraphConstraintRequest) => Promise<void> | void
@@ -197,14 +195,13 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
     onReparentParts,
     onInsertNode,
     focusedPartModuleId,
-    onRevealInVariants,
     onInspectUvrFeature,
     uvrVariantSelectionEnabled,
     selectedFeatureIds,
     activeFeatureIds,
     onToggleFeatureSelection,
-    variantDisplayMode,
-    onVariantDisplayModeChange,
+    canSaveCurrentVariant,
+    onSaveCurrentVariant,
     uvrFeatureOptions,
     constraintViolations,
     onInsertConstraint,
@@ -315,14 +312,13 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                                 onReparentParts={onReparentParts}
                                 onInsertNode={onInsertNode}
                                 focusedPartModuleId={focusedPartModuleId}
-                                onRevealInVariants={onRevealInVariants}
                                 onInspectUvrFeature={onInspectUvrFeature}
                                 uvrVariantSelectionEnabled={uvrVariantSelectionEnabled}
                                 selectedFeatureIds={selectedFeatureIds}
                                 activeFeatureIds={activeFeatureIds}
                                 onToggleFeatureSelection={onToggleFeatureSelection}
-                                variantDisplayMode={variantDisplayMode}
-                                onVariantDisplayModeChange={onVariantDisplayModeChange}
+                                canSaveCurrentVariant={canSaveCurrentVariant}
+                                onSaveCurrentVariant={onSaveCurrentVariant}
                                 uvrFeatureOptions={uvrFeatureOptions}
                                 constraintViolations={constraintViolations}
                                 onInsertConstraint={onInsertConstraint}

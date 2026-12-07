@@ -25,7 +25,6 @@ import {
     toReadableFormula,
     validateFormulaBuilder
 } from '../../functions/uvrFormulaBuilder'
-import { ViewportDisplayMode } from '../../functions/uvrStudioHelpers'
 import {
     AbortIcon,
     BoneNodeIcon,
@@ -315,14 +314,13 @@ export interface ModelGraphProps {
     onReparentParts?: (partIds: string[], targetSubmodelName: string | null) => void
     onInsertNode?: (request: ModelGraphInsertNodeRequest) => Promise<void> | void
     focusedPartModuleId?: string | null
-    onRevealInVariants?: (targetId: string, tier?: 'feature' | 'part' | 'configuration') => void
     onInspectUvrFeature?: (featureId: string) => void
     uvrVariantSelectionEnabled?: boolean
     selectedFeatureIds?: string[]
     activeFeatureIds?: string[]
     onToggleFeatureSelection?: (featureId: string) => void
-    variantDisplayMode?: ViewportDisplayMode
-    onVariantDisplayModeChange?: (mode: ViewportDisplayMode) => void
+    canSaveCurrentVariant?: boolean
+    onSaveCurrentVariant?: (name: string) => Promise<void> | void
     uvrFeatureOptions?: FormulaFeatureOption[]
     constraintViolations?: UvrConstraintViolation[]
     onInsertConstraint?: (request: ModelGraphConstraintRequest) => Promise<void> | void
@@ -509,6 +507,9 @@ export function isLeafModelGraphGroupNode(object: Object3D, isRoot: boolean): bo
         if (!child.name) {
             continue
         }
+        if (resolveUvrTierInfo(child, false).tier === 'configuration') {
+            continue
+        }
         hasVisibleChild = true
         if (isGroupNode(child, false)) {
             return false
@@ -544,6 +545,11 @@ function analyzeModelTree(root: Group): TreeAnalysis {
         ancestorCollapseKeys: string[],
         parentFeatureLabel: string | null
     ) => {
+        const tierInfo = resolveUvrTierInfo(node, isRoot)
+        if (!isRoot && tierInfo.tier === 'configuration') {
+            return
+        }
+
         const currentKey = getNodeCollapseKey(node, path)
         collapseKeysByPath.set(path, ancestorCollapseKeys)
         if (isLeafModelGraphGroupNode(node, isRoot)) {
@@ -559,8 +565,6 @@ function analyzeModelTree(root: Group): TreeAnalysis {
             nodeKind,
             parentPath
         })
-
-        const tierInfo = resolveUvrTierInfo(node, isRoot)
 
         if (ownSubmodelName) {
             const subKey = ownSubmodelName.toLowerCase()
@@ -816,6 +820,9 @@ export function getCompatibleInsertParents(
     const seenSubmodels = new Set<string>()
 
     const visit = (object: Object3D, path: string, isRoot: boolean, depth: number) => {
+        if (!isRoot && resolveUvrTierInfo(object, false).tier === 'configuration') {
+            return
+        }
         const nodeKind = resolveModelGraphNodeKind(object, isRoot)
         if (isRoot) {
             options.push({
@@ -1023,7 +1030,6 @@ interface SharedNodeProps {
     onOpenEditConstraint?: (constraint: { constraintId: string; name: string; expression: string }) => void
     onRemoveConstraint?: (row: ModelGraphConstraintRowModel) => Promise<void> | void
     onFocusFeature?: (featureId: string) => void
-    onRevealInVariants?: (targetId: string, tier?: 'feature' | 'part' | 'configuration') => void
 }
 
 export const ConstraintRow: React.FC<{
@@ -1177,7 +1183,7 @@ const NodeItem: React.FC<{
         }
         return object.children
             .map((child, originalIndex) => ({ child, originalIndex }))
-            .filter(({ child }) => Boolean(child.name))
+            .filter(({ child }) => Boolean(child.name) && resolveUvrTierInfo(child, false).tier !== 'configuration')
     }, [isGroup, object.children])
 
     const collapseKey = getNodeCollapseKey(object, path)
@@ -1542,9 +1548,7 @@ const NodeItem: React.FC<{
                                 return
                             }
                             click(object)
-                            if (tierInfo.tier === 'configuration' && tierInfo.canonicalId) {
-                                shared.onRevealInVariants?.(tierInfo.canonicalId, 'configuration')
-                            } else if (tierInfo.tier === 'constraint' && simpleConstraint?.targetId) {
+                            if (tierInfo.tier === 'constraint' && simpleConstraint?.targetId) {
                                 shared.onFocusFeature?.(simpleConstraint.targetId)
                             }
                         }}
@@ -2159,6 +2163,10 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
     const [insertFormula, setInsertFormula] = React.useState('')
     const [isInserting, setIsInserting] = React.useState(false)
     const [insertError, setInsertError] = React.useState<string | null>(null)
+    const [isSaveVariantOpen, setIsSaveVariantOpen] = React.useState(false)
+    const [saveVariantName, setSaveVariantName] = React.useState('')
+    const [isSavingVariant, setIsSavingVariant] = React.useState(false)
+    const [saveVariantError, setSaveVariantError] = React.useState<string | null>(null)
 
     const activeDragRef = React.useRef<ModelGraphBrickDragState | null>(null)
     const dragDepthByPathRef = React.useRef<Record<string, number>>({})
@@ -2662,13 +2670,43 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         () => new Set((props.activeFeatureIds || []).map(id => canonicalizeUvrId(id)).filter(Boolean)),
         [props.activeFeatureIds]
     )
-    const showVariantDisplayModeSelect = Boolean(
-        hasVariantSelection
-        && props.variantDisplayMode
-        && props.onVariantDisplayModeChange
-    )
+    const showSaveCurrentVariant = Boolean(!props.readOnly && props.canSaveCurrentVariant && props.onSaveCurrentVariant)
 
-    const hasChildrenOnRoot = props.model.children.some(child => Boolean(child.name))
+    React.useEffect(() => {
+        if (!showSaveCurrentVariant) {
+            setIsSaveVariantOpen(false)
+            setSaveVariantName('')
+            setSaveVariantError(null)
+            setIsSavingVariant(false)
+        }
+    }, [showSaveCurrentVariant])
+
+    const handleSaveVariantSubmit = React.useCallback(async (event: React.FormEvent<HTMLFormElement>) => {
+        event.preventDefault()
+        if (!props.onSaveCurrentVariant || isSavingVariant) {
+            return
+        }
+        const trimmed = saveVariantName.trim()
+        if (!trimmed) {
+            setSaveVariantError('Enter a variant name.')
+            return
+        }
+        setIsSavingVariant(true)
+        setSaveVariantError(null)
+        try {
+            await props.onSaveCurrentVariant(trimmed)
+            setSaveVariantName('')
+            setIsSaveVariantOpen(false)
+        } catch (err) {
+            setSaveVariantError(err instanceof Error ? err.message : 'Could not save variant.')
+        } finally {
+            setIsSavingVariant(false)
+        }
+    }, [isSavingVariant, props, saveVariantName])
+
+    const hasChildrenOnRoot = props.model.children.some(
+        child => Boolean(child.name) && resolveUvrTierInfo(child, false).tier !== 'configuration'
+    )
 
     const shared: SharedNodeProps = {
         highlighted: props.highlighted,
@@ -2709,29 +2747,72 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         onUpdateConstraint: props.onUpdateConstraint,
         onOpenEditConstraint: handleOpenEditConstraint,
         onRemoveConstraint: props.onRemoveConstraint,
-        onFocusFeature: props.onFocusFeature,
-        onRevealInVariants: props.onRevealInVariants
+        onFocusFeature: props.onFocusFeature
     }
 
     return (
         <div className='widget model_graph'>
-            {showVariantDisplayModeSelect && (
+            {showSaveCurrentVariant && (
                 <div className='model-graph-toolbar'>
-                    <div className='model-graph-toolbar-actions'>
-                        <select
-                            className='model-graph-variant-mode-select'
-                            aria-label='3D variant display mode'
-                            title='3D variant display mode'
-                            value={props.variantDisplayMode}
-                            onChange={event => {
-                                props.onVariantDisplayModeChange?.(event.currentTarget.value as ViewportDisplayMode)
-                            }}
-                        >
-                            <option value='100'>Design Only</option>
-                            <option value='150-ghost'>Ghost Kit</option>
-                            <option value='150-all'>Full Kit</option>
-                        </select>
-                    </div>
+                    {!isSaveVariantOpen ? (
+                        <div className='model-graph-toolbar-actions'>
+                            <button
+                                type='button'
+                                className='button fill green model-graph-save-variant-btn'
+                                onClick={() => {
+                                    setSaveVariantError(null)
+                                    setIsSaveVariantOpen(true)
+                                }}
+                            >
+                                <PlusIcon/>
+                                <span>Save as Named Variant</span>
+                            </button>
+                        </div>
+                    ) : (
+                        <form className='model-graph-save-variant-form' onSubmit={handleSaveVariantSubmit}>
+                            <input
+                                type='text'
+                                className='model-graph-save-variant-input'
+                                aria-label='New named variant name'
+                                placeholder='Variant name (e.g. Racing)'
+                                value={saveVariantName}
+                                disabled={isSavingVariant}
+                                onChange={event => {
+                                    setSaveVariantName(event.currentTarget.value)
+                                    if (saveVariantError) {
+                                        setSaveVariantError(null)
+                                    }
+                                }}
+                            />
+                            {saveVariantError && (
+                                <div className='model-graph-save-variant-error' role='alert'>
+                                    <ConflictIcon/>
+                                    <span>{saveVariantError}</span>
+                                </div>
+                            )}
+                            <div className='model-graph-save-variant-actions'>
+                                <button
+                                    type='submit'
+                                    className='button fill green'
+                                    disabled={isSavingVariant}
+                                >
+                                    {isSavingVariant ? 'Saving…' : 'Save Variant'}
+                                </button>
+                                <button
+                                    type='button'
+                                    className='button stroke gray'
+                                    disabled={isSavingVariant}
+                                    onClick={() => {
+                                        setIsSaveVariantOpen(false)
+                                        setSaveVariantName('')
+                                        setSaveVariantError(null)
+                                    }}
+                                >
+                                    Cancel
+                                </button>
+                            </div>
+                        </form>
+                    )}
                 </div>
             )}
 

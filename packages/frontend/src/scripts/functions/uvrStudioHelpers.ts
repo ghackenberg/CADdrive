@@ -6,15 +6,11 @@ import {
     CustomLDrawModelPart,
     CustomLDrawSubmodel,
     parseUvrSubmodelName,
-    UvrBomEntry,
     UvrModel,
     validateUvrSelection
 } from 'productboard-ldraw'
 
-import { getPlainPartLabel, humanizeUvrIdentifier, PlainConstraintMessage } from './plainLabels'
-
-export type ViewportDisplayMode = '100' | '150-ghost' | '150-all'
-export type SaveModalMode = 'derive-100' | 'save-preset'
+import { humanizeUvrIdentifier, PlainConstraintMessage } from './plainLabels'
 
 export const IDENTITY_ORIENTATION_16: number[] = [
     1, 0, 0, 0,
@@ -229,33 +225,6 @@ export function applyConstraintAutoFixSelection(
         }
     }
     return next
-}
-
-export function computeBomDeltaLabels(
-    baseBom: UvrBomEntry[],
-    compareBom: UvrBomEntry[],
-    limit = 5
-): string[] {
-    const countMap = (bom: UvrBomEntry[]): Map<string, number> => {
-        const m = new Map<string, number>()
-        for (const item of bom) {
-            const label = getPlainPartLabel(item.moduleId) || humanizeUvrIdentifier(item.label)
-            m.set(label, (m.get(label) || 0) + item.instances)
-        }
-        return m
-    }
-    const mapA = countMap(baseBom)
-    const mapB = countMap(compareBom)
-    const keys = Array.from(new Set([...mapA.keys(), ...mapB.keys()]))
-    const diffs: string[] = []
-    for (const k of keys) {
-        const a = mapA.get(k) || 0
-        const b = mapB.get(k) || 0
-        if (b !== a) {
-            diffs.push(`${b > a ? '+' : ''}${b - a} ${k}`)
-        }
-    }
-    return diffs.slice(0, Math.max(0, limit))
 }
 
 export interface InsertTargetAnchor {

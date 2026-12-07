@@ -109,9 +109,34 @@ div.widget.model_graph .model-graph-empty-hint {
     font-size: var(--font-size-xs);
 }
 
-div.widget.model_graph .model-graph-variant-mode-select {
+div.widget.model_graph .model-graph-save-variant-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--space-sm) - 2px);
+}
+
+div.widget.model_graph .model-graph-save-variant-btn > svg.editor-icon,
+div.widget.model_graph .model-graph-save-variant-error > svg.editor-icon {
+    width: 0.9rem;
+    height: 0.9rem;
+    flex: 0 0 auto;
+}
+
+div.widget.model_graph .model-graph-save-variant-form {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    padding: var(--space-sm);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    background: var(--surface-subtle);
+}
+
+div.widget.model_graph .model-graph-save-variant-input {
+    width: 100%;
     min-width: 0;
-    max-width: 100%;
+    box-sizing: border-box;
     padding: calc(var(--space-sm) - 2px) var(--space-sm);
     border: 1px solid var(--border-control);
     border-radius: var(--radius-sm);
@@ -119,7 +144,25 @@ div.widget.model_graph .model-graph-variant-mode-select {
     color: var(--ink-primary);
     font-family: inherit;
     font-size: var(--font-size-xs);
-    font-weight: 600;
+}
+
+div.widget.model_graph .model-graph-save-variant-error {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--space-sm) - 2px);
+    padding: calc(var(--space-sm) - 2px) var(--space-sm);
+    border: 1px solid var(--accent-danger-border);
+    border-radius: var(--radius-sm);
+    background: var(--accent-danger-bg);
+    color: var(--accent-danger-ink);
+    font-size: var(--font-size-xs);
+}
+
+div.widget.model_graph .model-graph-save-variant-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
 }
 
 div.widget.model_graph ul {
@@ -334,7 +377,9 @@ div.widget.model_graph .model-graph-node-btn {
 div.widget.model_graph .model-graph-node-btn:focus-visible,
 div.widget.model_graph .model-graph-toggle-btn:focus-visible,
 div.widget.model_graph .model-graph-variant-selector:focus-visible,
-div.widget.model_graph .model-graph-variant-mode-select:focus-visible,
+div.widget.model_graph .model-graph-save-variant-btn:focus-visible,
+div.widget.model_graph .model-graph-save-variant-input:focus-visible,
+div.widget.model_graph .model-graph-save-variant-actions > button:focus-visible,
 div.widget.model_graph .model-graph-row-add-btn:focus-visible,
 div.widget.model_graph .model-graph-constraint-edit-btn:focus-visible,
 div.widget.model_graph .model-graph-constraint-remove-btn:focus-visible {
@@ -1175,7 +1220,9 @@ div.widget.model_graph .model-graph-constraint-remove-btn:hover {
     }
 
     div.widget.model_graph .model-graph-node-btn,
-    div.widget.model_graph .model-graph-variant-mode-select,
+    div.widget.model_graph .model-graph-save-variant-btn,
+    div.widget.model_graph .model-graph-save-variant-input,
+    div.widget.model_graph .model-graph-save-variant-actions > button,
     .app-modal.model-graph-insert-modal .model-graph-insert-chip,
     .app-modal.model-graph-insert-modal .model-graph-formula-action-btn,
     .app-modal.model-graph-insert-modal .model-graph-formula-mode-switch,

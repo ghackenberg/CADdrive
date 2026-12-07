@@ -62,7 +62,7 @@ import { getPlainPartLabel } from '../../functions/plainLabels'
 import { renderCleanPreviewBlob } from '../../functions/render'
 import { computeColor } from '../../functions/tree'
 import { FormulaFeatureOption } from '../../functions/uvrFormulaBuilder'
-import { DropInsertTargetResult, resolveDropInsertTarget, ViewportDisplayMode } from '../../functions/uvrStudioHelpers'
+import { DropInsertTargetResult, resolveDropInsertTarget } from '../../functions/uvrStudioHelpers'
 import { useVersion } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
 import { useMembers, useVersions } from '../../hooks/list'
@@ -161,14 +161,13 @@ export interface EditorSlotBundle {
     onReparentParts?: (partIds: string[], targetSubmodelName: string | null) => void
     onInsertNode?: (request: ModelGraphInsertNodeRequest) => Promise<void> | void
     focusedPartModuleId?: string | null
-    onRevealInVariants?: (targetId: string, tier?: 'feature' | 'part' | 'configuration') => void
     onInspectUvrFeature?: (featureId: string) => void
     uvrVariantSelectionEnabled?: boolean
     selectedFeatureIds?: string[]
     activeFeatureIds?: string[]
     onToggleFeatureSelection?: (featureId: string) => void
-    variantDisplayMode?: ViewportDisplayMode
-    onVariantDisplayModeChange?: (mode: ViewportDisplayMode) => void
+    canSaveCurrentVariant?: boolean
+    onSaveCurrentVariant?: (name: string) => Promise<void> | void
     uvrFeatureOptions?: FormulaFeatureOption[]
     constraintViolations?: UvrConstraintViolation[]
     onInsertConstraint?: (request: ModelGraphConstraintRequest) => Promise<void> | void
@@ -3166,14 +3165,13 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             onReparentParts={slotBundle?.onReparentParts}
             onInsertNode={slotBundle?.onInsertNode ?? (!isReadOnly ? handleDefaultInsertHierarchyNode : undefined)}
             focusedPartModuleId={slotBundle?.focusedPartModuleId}
-            onRevealInVariants={slotBundle?.onRevealInVariants}
             onInspectUvrFeature={slotBundle?.onInspectUvrFeature}
             uvrVariantSelectionEnabled={slotBundle?.uvrVariantSelectionEnabled}
             selectedFeatureIds={slotBundle?.selectedFeatureIds}
             activeFeatureIds={slotBundle?.activeFeatureIds}
             onToggleFeatureSelection={slotBundle?.onToggleFeatureSelection}
-            variantDisplayMode={slotBundle?.variantDisplayMode}
-            onVariantDisplayModeChange={slotBundle?.onVariantDisplayModeChange}
+            canSaveCurrentVariant={slotBundle?.canSaveCurrentVariant}
+            onSaveCurrentVariant={slotBundle?.onSaveCurrentVariant}
             uvrFeatureOptions={slotBundle?.uvrFeatureOptions}
             constraintViolations={slotBundle?.constraintViolations}
             onInsertConstraint={slotBundle?.onInsertConstraint}

@@ -1467,7 +1467,7 @@ test('Draft auto-commit, HistoryTreeDrawer navigation, requestedSimulation guard
     assert.match(editorTsx, /VersionClient\.addVersion\([\s\S]*await slotBundleRef\.current\?\.onVersionSaved\?\.\(newVers\)/)
     assert.ok(simPanelTsx.includes('modelSimulations.commitDraftsToVersion(savedVersion.versionId)'))
     assert.ok(editorTsx.includes('onVersionSaved: femBundle.onVersionSaved'))
-    assert.ok(editorUvrTsx.includes('onVersionSaved: femBundle.onVersionSaved'))
+    assert.ok(editorUvrTsx.includes('await femBundle.onVersionSaved?.(version)'))
     assert.ok(editorTsx.includes('simulations: femBundle.simulations'))
     assert.ok(editorUvrTsx.includes('simulations: femBundle.simulations'))
 

@@ -416,8 +416,7 @@ test('ModelGraph + reparentPartsInDocument preserve transforms, update leafPartC
             model: initialScene,
             selected: [`0-${looseIdx}`],
             focusedPartModuleId: 'pt_fc_board',
-            onReparentParts: noop,
-            onRevealInVariants: noop
+            onReparentParts: noop
         })
     )
     assert.equal(defaultHtml.includes('Show Design Rules'), false)
@@ -435,15 +434,15 @@ test('ModelGraph + reparentPartsInDocument preserve transforms, update leafPartC
     assert.equal(defaultHtml.includes('/src/images/types/'), false)
     assert.ok(defaultHtml.includes('model-graph-type-icon type-root'))
     assert.ok(defaultHtml.includes('title="Model"'))
-    assert.ok(defaultHtml.includes('model-graph-type-icon type-design'))
-    assert.ok(defaultHtml.includes('title="Design"'))
+    assert.equal(defaultHtml.includes('model-graph-type-icon type-design'), false)
+    assert.equal(defaultHtml.includes('title="Design"'), false)
     assert.ok(defaultHtml.includes('model-graph-type-icon type-requires'))
     assert.ok(defaultHtml.includes('title="Requires"'))
     assert.ok(defaultHtml.includes('model-graph-type-icon type-excludes'))
     assert.ok(defaultHtml.includes('title="Excludes"'))
     assert.equal(defaultHtml.includes('model-graph-type-icon type-rule'), false)
-    assert.ok(defaultHtml.includes('<span>Ultralight</span>'))
-    assert.ok(defaultHtml.includes('<span>Long Range</span>'))
+    assert.equal(defaultHtml.includes('<span>Ultralight</span>'), false)
+    assert.equal(defaultHtml.includes('<span>Long Range</span>'), false)
     assert.ok(defaultHtml.includes('<span>Frame Large requires Prop Large</span>'))
     assert.ok(defaultHtml.includes('title="Lift Rule"'))
     assert.ok(defaultHtml.includes('<span>Frame Small excludes Prop Large</span>'))
@@ -479,11 +478,10 @@ test('ModelGraph + reparentPartsInDocument preserve transforms, update leafPartC
             model: initialScene,
             readOnly: true,
             selected: [`0-${looseIdx}`],
-            onReparentParts: noop,
-            onRevealInVariants: noop
+            onReparentParts: noop
         })
     )
-    assert.ok(readOnlyHtml.includes('model-graph-type-icon type-design'))
+    assert.equal(readOnlyHtml.includes('model-graph-type-icon type-design'), false)
     assert.ok(readOnlyHtml.includes('model-graph-type-icon type-requires'))
     assert.ok(readOnlyHtml.includes('model-graph-type-icon type-excludes'))
     assert.equal(readOnlyHtml.includes('Show Design Rules'), false)
@@ -518,8 +516,7 @@ test('ModelGraph + reparentPartsInDocument preserve transforms, update leafPartC
         React.createElement(ModelGraph, {
             model: sceneAfterMoveIn,
             selected: [`0-${fcAfterIdx}-${ptAfterIdx}-${gyroIdx}`],
-            onReparentParts: noop,
-            onRevealInVariants: noop
+            onReparentParts: noop
         })
     )
     assert.equal(afterMoveInHtml.includes('model-graph-badge'), false)
@@ -541,8 +538,7 @@ test('ModelGraph + reparentPartsInDocument preserve transforms, update leafPartC
     const afterMoveOutHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(ModelGraph, {
             model: sceneAfterMoveOut,
-            onReparentParts: noop,
-            onRevealInVariants: noop
+            onReparentParts: noop
         })
     )
     assert.equal(afterMoveOutHtml.includes('model-graph-badge'), false)
@@ -674,7 +670,8 @@ test('resolveModelGraphNodeKind classifies UVR, submodel, brick, and Three.js le
         })
     )
     assert.equal(html.includes('<img'), false)
-    assert.ok(html.includes('model-graph-type-icon type-design'))
+    assert.equal(html.includes('model-graph-type-icon type-design'), false)
+    assert.equal(html.includes('<span>Ultralight</span>'), false)
     assert.ok(html.includes('model-graph-type-icon type-rule'))
     assert.ok(html.includes('title="Rule"'))
     assert.ok(html.includes('<span>Complex Mix</span>'))
@@ -986,13 +983,12 @@ test('ModelGraph insert node UI supports features, components, and groups withou
     )
     assert.ok(editableSceneHtml.includes('Fc Board</span></button><span class="model-graph-count">2 bricks</span><button type="button" class="model-graph-row-add-btn"'))
     assert.ok(editableSceneHtml.includes('<span>Payload Mount</span>'))
-    assert.ok(editableSceneHtml.includes('<span>Ultralight</span>'))
+    assert.equal(editableSceneHtml.includes('<span>Ultralight</span>'), false)
     assert.ok(editableSceneHtml.includes('<span>Frame Large requires Prop Large</span>'))
     assert.ok(editableSceneHtml.includes('title="Lift Rule"'))
     assert.ok(editableSceneHtml.includes('<span>Frame Small excludes Prop Large</span>'))
     assert.ok(editableSceneHtml.includes('title="Small Clearance"'))
     assert.ok(editableSceneHtml.includes('title="Submodel / Reference"'))
-    assert.equal(editableSceneHtml.includes('Add child node under Ultralight'), false)
     assert.equal(editableSceneHtml.includes('Add child node under Frame Large requires Prop Large'), false)
     assert.equal(editableSceneHtml.includes('Add child node under Frame Small excludes Prop Large'), false)
     assert.equal(editableSceneHtml.includes('model-graph-insert-composer'), false)
@@ -1121,9 +1117,7 @@ test('ModelGraph renders inline radio/checkbox variant selectors for XOR, OR, an
             uvrVariantSelectionEnabled: true,
             selectedFeatureIds: selectedIds,
             activeFeatureIds: activeIds,
-            onToggleFeatureSelection: noop,
-            variantDisplayMode: '150-ghost',
-            onVariantDisplayModeChange: noop
+            onToggleFeatureSelection: noop
         })
     )
 
@@ -1147,13 +1141,12 @@ test('ModelGraph renders inline radio/checkbox variant selectors for XOR, OR, an
     assert.equal(variantPartsHtml.includes('aria-label="Choose Frame Size"'), false)
     assert.equal(variantPartsHtml.includes('aria-label="Show Frame Size"'), false)
 
-    // Inactive variants get is-variant-inactive row class; readOnly still keeps variant mode switcher while removed top-bar actions stay absent
+    // Inactive variants get is-variant-inactive row class; display-mode switcher and removed top-bar actions stay absent
     assert.ok(variantPartsHtml.includes('is-variant-inactive'))
-    assert.ok(variantPartsHtml.includes('model-graph-variant-mode-select'))
-    assert.ok(variantPartsHtml.includes('aria-label="3D variant display mode"'))
-    assert.ok(variantPartsHtml.includes('Design Only'))
-    assert.ok(variantPartsHtml.includes('Ghost Kit'))
-    assert.ok(variantPartsHtml.includes('Full Kit'))
+    assert.equal(variantPartsHtml.includes('model-graph-variant-mode-select'), false)
+    assert.equal(variantPartsHtml.includes('Design Only'), false)
+    assert.equal(variantPartsHtml.includes('Ghost Kit'), false)
+    assert.equal(variantPartsHtml.includes('Full Kit'), false)
     assert.equal(variantPartsHtml.includes('Show Design Rules'), false)
     assert.equal(variantPartsHtml.includes('model-graph-add-trigger'), false)
     assert.equal(variantPartsHtml.includes('model-graph-selection-move-select'), false)
@@ -1499,6 +1492,8 @@ class LocalMockElement extends LocalMockNode {
     offsetParent: LocalMockElement | null = null
     private _disabled = false
     private _value = ''
+    selectionStart = 0
+    selectionEnd = 0
 
     constructor(tagName: string, ownerDocument: LocalMockDocument, namespaceURI = 'http://www.w3.org/1999/xhtml') {
         super(1, ownerDocument)
@@ -1543,6 +1538,14 @@ class LocalMockElement extends LocalMockNode {
     set value(next: string) {
         this._value = String(next)
         this.attributes.set('value', this._value)
+    }
+
+    get type(): string {
+        return this.attributes.get('type') || ''
+    }
+
+    set type(value: string) {
+        this.attributes.set('type', String(value))
     }
 
     focus(): void {
@@ -1607,6 +1610,10 @@ class LocalMockElement extends LocalMockNode {
             stopPropagation: () => {}
         })
     }
+
+    attachEvent(): void {}
+
+    detachEvent(): void {}
 }
 
 class LocalMockDocument {
@@ -1690,6 +1697,7 @@ async function withLocalMockDom(
         innerWidth: 1024,
         innerHeight: 768,
         HTMLIFrameElement: class MockHTMLIFrameElement {},
+        getSelection: (): null => null,
         addEventListener: () => {},
         removeEventListener: () => {},
         setTimeout: globalThis.setTimeout.bind(globalThis),
@@ -1971,14 +1979,13 @@ test('ModelGraph renders local ConstraintRows, violation markers, readOnly guard
     assert.doesNotMatch(validFormulaDialogHtml, /<button type="submit"[^>]*disabled=""[^>]*>/)
 })
 
-test('ModelGraph click handlers invoke onFocusFeature, onRemoveConstraint, and onRevealInVariants', async () => {
+test('ModelGraph click handlers invoke onFocusFeature and onRemoveConstraint while hiding Named Variants from Parts tree', async () => {
     const loader = createMockLDrawLoader()
     const baseDoc = createFpvDroneUvrDocument()
     const scene = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(baseDoc))
 
     const focusedIds: string[] = []
     const removedRows: ModelGraphConstraintRowModel[] = []
-    const revealed: { id: string; tier?: string }[] = []
 
     await withLocalMockDom(({ root, findButtonByAriaLabel, findButtonByText }) => {
         ReactDOM.render(
@@ -1987,9 +1994,6 @@ test('ModelGraph click handlers invoke onFocusFeature, onRemoveConstraint, and o
                 onFocusFeature: id => focusedIds.push(id),
                 onRemoveConstraint: row => {
                     removedRows.push(row)
-                },
-                onRevealInVariants: (id, tier) => {
-                    revealed.push({ id, tier })
                 }
             }),
             root as unknown as Element
@@ -2027,10 +2031,8 @@ test('ModelGraph click handlers invoke onFocusFeature, onRemoveConstraint, and o
         assert.equal(removedRows[1].sourceFeatureId, 'ft_c_frame_large')
         assert.equal(removedRows[1].targetFeatureId, 'ft_c_prop_large')
 
-        const designBtn = findButtonByText('Ultralight')
-        assert.ok(designBtn)
-        designBtn.click()
-        assert.deepEqual(revealed, [{ id: 'ct_ultralight', tier: 'configuration' }])
+        assert.equal(findButtonByText('Ultralight'), undefined)
+        assert.equal(findButtonByText('Long Range'), undefined)
     })
 })
 
@@ -2536,7 +2538,6 @@ test('C7: ModelGraph aligns childless Excludes, Requires, Rule, Named Variant, a
         )
 
         const expectedLeafLabels = [
-            'Ultralight',
             'Frame Large requires Prop Large',
             'Frame Small excludes Prop Large',
             'Complex Mix',
@@ -2547,6 +2548,7 @@ test('C7: ModelGraph aligns childless Excludes, Requires, Rule, Named Variant, a
             'Empty Tray',
             '2×4 Brick'
         ]
+        assert.equal(defaultRows.has('Ultralight'), false)
         for (const label of expectedLeafLabels) {
             const info = defaultRows.get(label)
             assert.ok(info, `Missing leaf row "${label}"`)
@@ -2563,6 +2565,7 @@ test('C7: ModelGraph aligns childless Excludes, Requires, Rule, Named Variant, a
 
         // With variant selectors enabled: childless optional feature leaf starts directly with selector (no toggle spacer)
         const variantRows = findRowFirstChildClasses(true)
+        assert.equal(variantRows.has('Ultralight'), false)
         const ledRow = variantRows.get('Led Kit')
         assert.ok(ledRow)
         assert.equal(ledRow.firstChildClasses.includes('model-graph-toggle-spacer'), false)
@@ -2573,12 +2576,162 @@ test('C7: ModelGraph aligns childless Excludes, Requires, Rule, Named Variant, a
         assert.ok(gpsRow.firstChildClasses.includes('model-graph-toggle-btn'))
         assert.ok(gpsRow.secondChildClasses.includes('model-graph-variant-selector'))
 
-        const namedVariantRow = variantRows.get('Ultralight')
-        assert.ok(namedVariantRow)
-        assert.ok(namedVariantRow.firstChildClasses.includes('model-graph-node-btn'))
-
         const localExcludesRow = variantRows.get('Excludes Batt Large')
         assert.ok(localExcludesRow)
         assert.ok(localExcludesRow.firstChildClasses.includes('model-graph-node-btn'))
+    })
+})
+
+test('ModelGraph filters out nested ct_* Named Variants while keeping features, brick groups, constraints, and bricks', async () => {
+    const loader = createMockLDrawLoader()
+    const baseDoc = createFpvDroneUvrDocument()
+    const docWithTopBrick: CustomLDrawDocument = {
+        ...baseDoc,
+        parts: [
+            ...baseDoc.parts,
+            {
+                id: 'loose-top-brick',
+                name: '3001.dat',
+                color: '4',
+                position: { x: 0, y: 0, z: 0 },
+                orientation: [...IDENTITY_ORIENTATION_16]
+            }
+        ]
+    }
+    const scene = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(docWithTopBrick))
+
+    const nestedConfig = new Group()
+    nestedConfig.name = 'ct_nested_custom (ft_c_frame_small).ldr'
+    nestedConfig.userData['submodel'] = 'ct_nested_custom (ft_c_frame_small).ldr'
+    nestedConfig.userData['isSubmodel'] = true
+    const fcGroup = scene.children.find(c => c.userData['submodel'] === 'ft_mc_flight_controller.ldr') as Group
+    assert.ok(fcGroup)
+    fcGroup.add(nestedConfig)
+
+    const html = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraph, {
+            model: scene
+        })
+    )
+    assert.equal(html.includes('Ultralight'), false)
+    assert.equal(html.includes('Nested Custom'), false)
+    assert.equal(html.includes('type-design'), false)
+    assert.ok(html.includes('Flight Controller'))
+    assert.ok(html.includes('Fc Board'))
+    assert.ok(html.includes('Frame Large requires Prop Large'))
+    assert.ok(html.includes('2×4 Brick'))
+})
+
+test('ModelGraph inline Save as Named Variant validates empty names, submits new variant, and auto-closes when configuration becomes saved', async () => {
+    const loader = createMockLDrawLoader()
+    const scene = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(createFpvDroneUvrDocument()))
+
+    const hiddenReadOnlyHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraph, {
+            model: scene,
+            readOnly: true,
+            canSaveCurrentVariant: true,
+            onSaveCurrentVariant: () => {}
+        })
+    )
+    assert.equal(hiddenReadOnlyHtml.includes('Save as Named Variant'), false)
+
+    const hiddenAlreadySavedHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraph, {
+            model: scene,
+            canSaveCurrentVariant: false,
+            onSaveCurrentVariant: () => {}
+        })
+    )
+    assert.equal(hiddenAlreadySavedHtml.includes('Save as Named Variant'), false)
+
+    const savedNames: string[] = []
+    await withLocalMockDom(async ({ root, findButtonByText }) => {
+        const renderGraph = (canSave: boolean) => {
+            ReactDOM.render(
+                React.createElement(ModelGraph, {
+                    model: scene,
+                    canSaveCurrentVariant: canSave,
+                    onSaveCurrentVariant: async name => {
+                        savedNames.push(name)
+                    }
+                }),
+                root as unknown as Element
+            )
+        }
+
+        renderGraph(true)
+        const triggerBtn = findButtonByText('Save as Named Variant')
+        assert.ok(triggerBtn)
+        triggerBtn.click()
+
+        const form = root.querySelectorAll('form').find(el => el.className.includes('model-graph-save-variant-form'))
+        assert.ok(form)
+
+        // Empty submit renders validation alert without invoking callback
+        form.dispatchEvent({
+            type: 'submit',
+            bubbles: true,
+            cancelable: true,
+            preventDefault: () => {},
+            stopPropagation: () => {}
+        })
+        await Promise.resolve()
+        assert.equal(savedNames.length, 0)
+        const alertEl = root.querySelectorAll('div').find(el => el.getAttribute('role') === 'alert')
+        assert.ok(alertEl)
+        assert.ok(alertEl.textContent.includes('Enter a variant name.'))
+
+        // Typing a valid name and submitting invokes callback and closes form
+        const input = root.querySelectorAll('input').find(
+            el => el.getAttribute('aria-label') === 'New named variant name'
+        )
+        assert.ok(input)
+        input.focus()
+        input.dispatchEvent({
+            type: 'focusin',
+            bubbles: true,
+            cancelable: true,
+            preventDefault: () => {},
+            stopPropagation: () => {}
+        })
+        const valueDescriptor = Object.getOwnPropertyDescriptor(LocalMockElement.prototype, 'value')
+        valueDescriptor?.set?.call(input, 'Racing')
+        input.dispatchEvent({
+            type: 'keyup',
+            bubbles: true,
+            cancelable: true,
+            preventDefault: () => {},
+            stopPropagation: () => {}
+        })
+        input.dispatchEvent({
+            type: 'focusout',
+            bubbles: true,
+            cancelable: true,
+            preventDefault: () => {},
+            stopPropagation: () => {}
+        })
+        form.dispatchEvent({
+            type: 'submit',
+            bubbles: true,
+            cancelable: true,
+            preventDefault: () => {},
+            stopPropagation: () => {}
+        })
+        await Promise.resolve()
+        await Promise.resolve()
+
+        assert.deepEqual(savedNames, ['Racing'])
+        assert.equal(root.querySelectorAll('form').length, 0)
+
+        // Re-open form and verify flipping canSaveCurrentVariant -> false auto-closes toolbar
+        const triggerAgain = findButtonByText('Save as Named Variant')
+        assert.ok(triggerAgain)
+        triggerAgain.click()
+        assert.equal(root.querySelectorAll('form').length, 1)
+
+        renderGraph(false)
+        assert.equal(root.querySelectorAll('form').length, 0)
+        assert.equal(findButtonByText('Save as Named Variant'), undefined)
     })
 })

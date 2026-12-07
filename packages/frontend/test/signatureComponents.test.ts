@@ -500,12 +500,23 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.equal(simHistorySrc.includes("variant='pill'"), false)
 
     const uvrEditorSrc = resolveFrontendSrcFile('scripts', 'components', 'uvr', 'UvrEditorPanel.tsx')
-    assert.ok(uvrEditorSrc.includes('<SignatureTabs'))
+    assert.equal(uvrEditorSrc.includes('<SignatureTabs'), false)
     assert.ok(uvrEditorSrc.includes('<SignatureSidebarEmpty'))
     assert.ok(uvrEditorSrc.includes('uvr-variants-empty'))
     assert.ok(uvrEditorSrc.includes('uvr-variants-body'))
     assert.ok(uvrEditorSrc.includes('Named Variants'))
     assert.ok(uvrEditorSrc.includes('Save Variant'))
+    assert.ok(uvrEditorSrc.includes('uvr-variant-list'))
+    assert.ok(uvrEditorSrc.includes('uvr-variant-card'))
+    assert.ok(uvrEditorSrc.includes('uvr-variant-thumb'))
+    assert.ok(uvrEditorSrc.includes('renderCleanPreviewBlob'))
+    assert.ok(uvrEditorSrc.includes('canSaveCurrentMix'))
+    assert.ok(uvrEditorSrc.includes('uvr-inline-error'))
+    assert.equal(uvrEditorSrc.includes('Compare A'), false)
+    assert.equal(uvrEditorSrc.includes('Export .ldr'), false)
+    assert.equal(uvrEditorSrc.includes('Export .uvl'), false)
+    assert.equal(uvrEditorSrc.includes('Save Copy'), false)
+    assert.equal(uvrEditorSrc.includes('Parts Used'), false)
     assert.equal(uvrEditorSrc.includes('uvr-expand-btn'), false)
     assert.equal(uvrEditorSrc.includes('<SignatureTabPanel'), false)
     assert.equal(uvrEditorSrc.includes('<SignatureSidebarSearch'), false)
@@ -624,8 +635,8 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.ok(productRouterSrc.includes('component={ProductVersionEditorWithUvr}'))
 
     assert.equal(uvrEditorSrc.includes("idPrefix='uvr-mode'"), false)
-    assert.ok(uvrEditorSrc.includes("idPrefix='uvr-display'"))
-    assert.ok(uvrEditorSrc.includes("variant='segmented'"))
+    assert.equal(uvrEditorSrc.includes("idPrefix='uvr-display'"), false)
+    assert.equal(uvrEditorSrc.includes("variant='segmented'"), false)
     assert.equal(uvrEditorSrc.includes('<SignatureSidebarSearch'), false)
     assert.equal(uvrEditorSrc.includes('<UvrFeatureTreeGraph'), false)
 
@@ -636,9 +647,14 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.equal(editorWithUvrSrc.includes('onMoveSelectionToGroup:'), false)
     assert.equal(editorWithUvrSrc.includes('activeTierTab'), false)
     assert.equal(editorWithUvrSrc.includes('panelMode'), false)
+    assert.equal(editorWithUvrSrc.includes('handleRevealInVariants'), false)
     assert.ok(editorWithUvrSrc.includes('handleMoveSelectionToGroup'))
     assert.ok(editorWithUvrSrc.includes('insertUvrHierarchyNode'))
     assert.ok(editorWithUvrSrc.includes('updateUvrGlobalConstraint'))
+    assert.ok(editorWithUvrSrc.includes('upsertUvrConfiguration'))
+    assert.ok(editorWithUvrSrc.includes('canSaveCurrentVariant'))
+    assert.ok(editorWithUvrSrc.includes('onSaveCurrentVariant'))
+    assert.ok(editorWithUvrSrc.includes('isPreparingSaveRef'))
     assert.ok(editorWithUvrSrc.includes('onInsertNode: !bridge.isReadOnly ? handleInsertHierarchyNode : undefined'))
     assert.ok(editorWithUvrSrc.includes('uvrFeatureOptions'))
     assert.ok(editorWithUvrSrc.includes('groupLabel'))
@@ -647,8 +663,6 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.ok(editorWithUvrSrc.includes('onUpdateConstraint: uvrModel.isUvrModel && !bridge.isReadOnly ? handleUpdateConstraint : undefined'))
     assert.ok(editorWithUvrSrc.includes('onRemoveConstraint: uvrModel.isUvrModel && !bridge.isReadOnly ? handleRemoveConstraint : undefined'))
     assert.ok(editorWithUvrSrc.includes('onFocusFeature: uvrModel.isUvrModel ? handleFocusFeatureFromGraph : undefined'))
-    assert.match(editorWithUvrSrc, /if \(tier === 'configuration'\)[\s\S]*?bridge\.openInspectorTab\('variants'\)/)
-    assert.match(editorWithUvrSrc, /if \(tier === 'part'\)[\s\S]*?bridge\.openInspectorTab\('tree'\)/)
     assert.match(editorWithUvrSrc, /const handleMakeBrickGroup = \(\) => \{[\s\S]*?bridge\.openInspectorTab\('tree'\)/)
 
     assert.ok(historyDrawerSrc.includes('onInsertNode'))
@@ -711,7 +725,9 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.equal(modelGraphSrc.includes('model-graph-insert-composer'), false)
     assert.ok(modelGraphSrc.includes('PlusIcon'))
     assert.ok(modelGraphSrc.includes('model-graph-variant-selector'))
-    assert.ok(modelGraphSrc.includes('model-graph-variant-mode-select'))
+    assert.equal(modelGraphSrc.includes('model-graph-variant-mode-select'), false)
+    assert.ok(modelGraphSrc.includes('model-graph-save-variant-btn'))
+    assert.ok(modelGraphSrc.includes('model-graph-save-variant-form'))
     assert.ok(modelGraphSrc.includes('is-variant-inactive'))
     assert.ok(modelGraphSrc.includes('ModelGraphFormulaBuilder'))
     assert.ok(modelGraphSrc.includes('validateFormulaBuilder'))
@@ -740,8 +756,14 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.equal(editorCssSrc.includes('.uvr-cta-btn'), false)
     assert.ok(editorCssSrc.includes('.uvr-variants-body'))
     assert.ok(editorCssSrc.includes('.uvr-variants-empty'))
-    assert.ok(editorCssSrc.includes('.uvr-preset-delete'))
-    assert.ok(editorCssSrc.includes('.uvr-compare-panel'))
+    assert.ok(editorCssSrc.includes('.uvr-variant-list'))
+    assert.ok(editorCssSrc.includes('.uvr-variant-card'))
+    assert.ok(editorCssSrc.includes('.uvr-variant-thumb'))
+    assert.ok(editorCssSrc.includes('.uvr-variant-delete'))
+    assert.ok(editorCssSrc.includes('.uvr-custom-mix-banner'))
+    assert.equal(editorCssSrc.includes('.uvr-panel-header'), false)
+    assert.equal(editorCssSrc.includes('.uvr-compare-panel'), false)
+    assert.equal(editorCssSrc.includes('.uvr-bom-section'), false)
 
     const modelGraphCss = resolveFrontendSrcFile('styles', 'widgets', 'ModelGraph.css')
     assert.equal(modelGraphCss.includes('.model-graph-variants-btn'), false)
@@ -770,7 +792,9 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.ok(modelGraphCss.includes('.app-modal.model-graph-insert-modal'))
     assert.ok(modelGraphCss.includes('.model-graph-insert-chip'))
     assert.ok(modelGraphCss.includes('.model-graph-variant-selector'))
-    assert.ok(modelGraphCss.includes('.model-graph-variant-mode-select'))
+    assert.equal(modelGraphCss.includes('.model-graph-variant-mode-select'), false)
+    assert.ok(modelGraphCss.includes('.model-graph-save-variant-btn'))
+    assert.ok(modelGraphCss.includes('.model-graph-save-variant-form'))
     assert.ok(modelGraphCss.includes('.is-variant-inactive'))
     assert.equal(modelGraphCss.includes('.model-graph-move-btn'), false)
     assert.equal(modelGraphCss.includes('.model-graph-move-menu'), false)
@@ -833,7 +857,7 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.ok(issueThreadCss.includes('.wysiwyg-part-mode-switch'))
 })
 
-test('UvrEditorPanel: renders Named Variants workspace, BOM summary, and empty-variants state without legacy mode tabs', () => {
+test('UvrEditorPanel: renders vertical Named Variants cards with previews, gates Save Variant on unsaved mix, and removes Compare/Export/BOM controls', () => {
     const droneDoc = createFpvDroneUvrDocument()
     const droneUvr = parseUvrModel(droneDoc)
 
@@ -869,17 +893,34 @@ test('UvrEditorPanel: renders Named Variants workspace, BOM summary, and empty-v
     )
     assert.ok(droneHtml.includes('uvr-variants-body'))
     assert.ok(droneHtml.includes('Named Variants'))
-    assert.ok(droneHtml.includes('Save Variant'))
-    assert.ok(droneHtml.includes('uvr-preset-delete'))
-    assert.ok(droneHtml.includes('Compare A⇄B'))
-    assert.ok(droneHtml.includes('Export .ldr'))
-    assert.ok(droneHtml.includes('Export .uvl'))
-    assert.ok(droneHtml.includes('Save Copy…'))
-    assert.ok(droneHtml.includes('Parts Used ('))
+    assert.ok(droneHtml.includes('uvr-variant-list'))
+    assert.ok(droneHtml.includes('uvr-variant-card'))
+    assert.ok(droneHtml.includes('uvr-variant-thumb'))
+    assert.ok(droneHtml.includes('uvr-variant-delete'))
+    assert.equal(droneHtml.includes('Save Variant'), false)
+    assert.equal(droneHtml.includes('uvr-custom-mix-banner'), false)
+    assert.equal(droneHtml.includes('uvr-panel-header'), false)
+    assert.equal(droneHtml.includes('Compare A⇄B'), false)
+    assert.equal(droneHtml.includes('Export .ldr'), false)
+    assert.equal(droneHtml.includes('Export .uvl'), false)
+    assert.equal(droneHtml.includes('Save Copy…'), false)
+    assert.equal(droneHtml.includes('Parts Used ('), false)
     assert.equal(droneHtml.includes('Compatibility Rules'), false)
     assert.equal(droneHtml.includes('Brick Groups'), false)
     assert.equal(droneHtml.includes('Structure'), false)
     assert.equal(droneHtml.includes('uvr-mode-'), false)
+
+    const unsavedMixHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(UvrEditorPanel, {
+            bridge: createBridge(false),
+            uvrModel: droneUvr,
+            selectedFeatureIds: ['ft_oa_or_sensors', 'ft_oc_gps_module']
+        })
+    )
+    assert.ok(unsavedMixHtml.includes('Save Variant'))
+    assert.ok(unsavedMixHtml.includes('uvr-custom-mix-banner'))
+    assert.ok(unsavedMixHtml.includes('Unsaved custom mix'))
+    assert.equal(unsavedMixHtml.includes('aria-pressed="true"'), false)
 
     const emptyVariantsUvr: ReturnType<typeof parseUvrModel> = {
         ...droneUvr,
@@ -894,17 +935,18 @@ test('UvrEditorPanel: renders Named Variants workspace, BOM summary, and empty-v
     assert.ok(emptyVariantsHtml.includes('uvr-variants-empty'))
     assert.ok(emptyVariantsHtml.includes('No named variants yet'))
     assert.ok(emptyVariantsHtml.includes('Save current mix as variant'))
-    assert.equal(emptyVariantsHtml.includes('uvr-preset-delete'), false)
+    assert.equal(emptyVariantsHtml.includes('uvr-variant-delete'), false)
 
     const readOnlyDroneHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(UvrEditorPanel, {
             bridge: createBridge(true),
-            uvrModel: droneUvr
+            uvrModel: droneUvr,
+            selectedFeatureIds: ['ft_oa_or_sensors', 'ft_oc_gps_module']
         })
     )
     assert.ok(readOnlyDroneHtml.includes('Named Variants'))
     assert.equal(readOnlyDroneHtml.includes('Save Variant'), false)
-    assert.equal(readOnlyDroneHtml.includes('uvr-preset-delete'), false)
+    assert.equal(readOnlyDroneHtml.includes('uvr-variant-delete'), false)
 
     const nonUvrModel = parseUvrModel({ version: 2, parts: [], submodels: [] })
     const nonUvrHtml = ReactDOMServer.renderToStaticMarkup(

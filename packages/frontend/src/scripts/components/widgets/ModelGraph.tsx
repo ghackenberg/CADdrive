@@ -18,7 +18,6 @@ import {
     updateUvrFeatureConstraints,
     updateUvrFeatureMetadata,
     UvrConstraintViolation,
-    UvrFeatureNature,
     UvrFeaturePresence,
     UvrGroupLogic,
     UvrLocalConstraint,
@@ -26,7 +25,17 @@ import {
 } from 'productboard-ldraw'
 
 import { ModelGraphFormulaBuilder } from './ModelGraphFormulaBuilder'
+import { ModelNodeTypeIcon, ModelTreeNodeShell, ModelTreeToggleButton, NODE_TYPE_META } from './ModelTreePrimitives'
 import { CADDRIVE_PART_MIME, formatPartMarkdown } from '../../functions/commentContent'
+import {
+    getRawNodeName,
+    isGroupNode,
+    isLeafBrickNode,
+    ModelGraphNodeKind,
+    NodeUvrTierInfo,
+    resolveModelGraphNodeKind,
+    resolveUvrTierInfo
+} from '../../functions/modelNodeKind'
 import { comparePath } from '../../functions/path'
 import { formatModelGraphNodeName, humanizeUvrIdentifier } from '../../functions/plainLabels'
 import {
@@ -37,27 +46,18 @@ import {
 } from '../../functions/uvrFormulaBuilder'
 import {
     AbortIcon,
-    BoneNodeIcon,
-    CameraNodeIcon,
     CheckIcon,
-    ChevronDownIcon,
-    ChevronRightIcon,
     ChoiceNodeIcon,
     ConflictIcon,
-    DesignConfigIcon,
     EditIcon,
     EditorIconProps,
     ExcludesIcon,
-    LineNodeIcon,
     LockIcon,
-    ObjectNodeIcon,
     PartGroupIcon,
-    PartIcon,
     PlusIcon,
     RequiresIcon,
     RuleConstraintIcon,
     SubmodelRefIcon,
-    TreeIcon,
     VariantOptionalIcon,
     VariantOrIcon,
     VariantXorIcon
@@ -66,28 +66,11 @@ import { Modal } from '../modal/Modal'
 import { UVR_PART_MODULE_DRAG_MIME } from '../uvr/UvrFeatureTreeGraph'
 
 export { isWideModelGraphViewport } from './LiveModelStage'
+export { resolveModelGraphNodeKind } from '../../functions/modelNodeKind'
 export type { ModelGraphInsertNodeKind }
+export type { ModelGraphNodeKind } from '../../functions/modelNodeKind'
 
 export const MODEL_GRAPH_BRICK_DRAG_MIME = 'application/x-caddrive-model-graph-bricks'
-
-export type ModelGraphNodeKind =
-    | 'root'
-    | 'design'
-    | 'rule'
-    | 'requires'
-    | 'excludes'
-    | 'choice'
-    | 'choice-xor'
-    | 'choice-or'
-    | 'choice-mandatory'
-    | 'choice-optional'
-    | 'group'
-    | 'submodel'
-    | 'part'
-    | 'line'
-    | 'bone'
-    | 'camera'
-    | 'object'
 
 export type ModelGraphDialogKind =
     | ModelGraphInsertNodeKind
@@ -133,29 +116,6 @@ export interface ModelGraphUpdateLocalConstraintRequest {
 export type ModelGraphUpdateConstraintRequest =
     | ModelGraphUpdateGlobalConstraintRequest
     | ModelGraphUpdateLocalConstraintRequest
-
-const NODE_TYPE_META: Record<ModelGraphNodeKind, {
-    label: string
-    Icon: React.FC<EditorIconProps>
-}> = {
-    root: { label: 'Model', Icon: TreeIcon },
-    design: { label: 'Design', Icon: DesignConfigIcon },
-    rule: { label: 'Rule', Icon: RuleConstraintIcon },
-    requires: { label: 'Requires', Icon: RequiresIcon },
-    excludes: { label: 'Excludes', Icon: ExcludesIcon },
-    choice: { label: 'Choice', Icon: ChoiceNodeIcon },
-    'choice-xor': { label: 'Pick 1 Variant Group', Icon: VariantXorIcon },
-    'choice-or': { label: 'Pick 1+ Variant Group', Icon: VariantOrIcon },
-    'choice-mandatory': { label: 'Always Included', Icon: LockIcon },
-    'choice-optional': { label: 'Optional Variant', Icon: VariantOptionalIcon },
-    group: { label: 'Brick Group', Icon: PartGroupIcon },
-    submodel: { label: 'Submodel / Reference', Icon: SubmodelRefIcon },
-    part: { label: 'Part', Icon: PartIcon },
-    line: { label: 'Line', Icon: LineNodeIcon },
-    bone: { label: 'Bone', Icon: BoneNodeIcon },
-    camera: { label: 'Camera', Icon: CameraNodeIcon },
-    object: { label: 'Object', Icon: ObjectNodeIcon }
-}
 
 export interface ModelGraphInsertNodeRequest {
     kind: ModelGraphInsertNodeKind
@@ -579,20 +539,6 @@ export interface ModelGraphProps {
     onFocusFeature?: (featureId: string) => void
 }
 
-type NodeUvrTier = 'configuration' | 'constraint' | 'feature' | 'part' | 'other'
-
-interface NodeUvrTierInfo {
-    tier: NodeUvrTier | null
-    canonicalId: string
-    rawName: string
-    expression?: string
-    presence?: UvrFeaturePresence
-    nature?: UvrFeatureNature
-    groupLogic?: UvrGroupLogic
-    localConstraints?: UvrLocalConstraint[]
-    displayLabel?: string
-}
-
 export interface ModelGraphBrickDragState {
     partIds: string[]
     sourceContainers: Set<string | null>
@@ -619,92 +565,6 @@ interface TreeAnalysis {
     localConstraintsByFeature: Map<string, UvrLocalConstraint[]>
     globalConstraints: { id: string; rawName: string; expression: string }[]
     globalSimpleConstraints: { id: string; type: UvrLocalConstraintType; sourceId: string; targetId: string }[]
-}
-
-function getRawNodeName(object: Object3D): string {
-    const sub = object.userData?.['submodel']
-    if (typeof sub === 'string' && sub.trim().length > 0) {
-        return sub.trim()
-    }
-    return (object.name || '').trim()
-}
-
-function isGroupNode(object: Object3D, isRoot: boolean): boolean {
-    if (isRoot) {
-        return true
-    }
-    if (object.userData?.['isSubmodel']) {
-        return true
-    }
-    const rawName = getRawNodeName(object)
-    if (!rawName) {
-        return false
-    }
-    if (/^(?:ct|ft|pt)_/i.test(rawName) || /\.(?:ldr|mpd)$/i.test(rawName)) {
-        return true
-    }
-    if (object instanceof Group && !rawName.toLowerCase().endsWith('.dat')) {
-        return object.children.some(child => Boolean(child.name))
-    }
-    return false
-}
-
-function isLeafBrickNode(object: Object3D, isRoot: boolean): boolean {
-    return !isRoot && !isGroupNode(object, false) && Boolean(object.name)
-}
-
-function isDatBrickNode(object: Object3D, isRoot: boolean): boolean {
-    if (!isLeafBrickNode(object, isRoot)) {
-        return false
-    }
-    return getRawNodeName(object).toLowerCase().endsWith('.dat')
-}
-
-function resolveUvrTierInfo(object: Object3D, isRoot: boolean): NodeUvrTierInfo {
-    const rawName = getRawNodeName(object)
-    if (isRoot || !rawName || !isGroupNode(object, false)) {
-        return { tier: null, canonicalId: '', rawName }
-    }
-    const parsed = parseUvrSubmodelName(rawName)
-    if (parsed.tier === 'other') {
-        return { tier: null, canonicalId: '', rawName }
-    }
-    const canonicalId = canonicalizeUvrId(parsed.id || rawName)
-    if (parsed.tier === 'configuration') {
-        return {
-            tier: parsed.tier,
-            canonicalId,
-            rawName,
-            displayLabel: formatModelGraphNodeName(rawName)
-        }
-    }
-    if (parsed.tier === 'constraint') {
-        return {
-            tier: parsed.tier,
-            canonicalId,
-            rawName,
-            expression: parsed.expression,
-            displayLabel: formatModelGraphNodeName(rawName)
-        }
-    }
-    if (parsed.tier === 'feature') {
-        return {
-            tier: parsed.tier,
-            canonicalId,
-            rawName,
-            presence: parsed.presence,
-            nature: parsed.nature,
-            groupLogic: parsed.groupLogic,
-            localConstraints: parsed.localConstraints,
-            displayLabel: parsed.label
-        }
-    }
-    return {
-        tier: parsed.tier,
-        canonicalId,
-        rawName,
-        displayLabel: parsed.label
-    }
 }
 
 function buildFeatureTooltip(
@@ -1036,70 +896,6 @@ function collectSelectedExpandKeys(analysis: TreeAnalysis, selectedPrefixes: rea
 
 function normalizeDropContainerKey(value: string | null): string | null {
     return value === null ? null : value.trim().toLowerCase()
-}
-
-export function resolveModelGraphNodeKind(object: Object3D, isRoot: boolean): ModelGraphNodeKind {
-    if (isRoot) {
-        return 'root'
-    }
-    if (isGroupNode(object, false)) {
-        const tierInfo = resolveUvrTierInfo(object, false)
-        switch (tierInfo.tier) {
-            case 'configuration':
-                return 'design'
-            case 'constraint': {
-                const simple = tierInfo.expression
-                    ? classifyUvrConstraintExpression(tierInfo.expression)
-                    : null
-                if (simple) {
-                    return simple.type === 'REQ' ? 'requires' : 'excludes'
-                }
-                return 'rule'
-            }
-            case 'feature':
-                if (tierInfo.groupLogic === 'xor') {
-                    return 'choice-xor'
-                }
-                if (tierInfo.groupLogic === 'or') {
-                    return 'choice-or'
-                }
-                if (tierInfo.presence === 'mandatory') {
-                    return 'choice-mandatory'
-                }
-                if (tierInfo.presence === 'optional') {
-                    return 'choice-optional'
-                }
-                return 'choice'
-            case 'part':
-                return 'group'
-            default:
-                return 'submodel'
-        }
-    }
-    if (isDatBrickNode(object, false)) {
-        return 'part'
-    }
-    switch (object.type) {
-        case 'LineSegments':
-        case 'Line':
-        case 'LineLoop':
-            return 'line'
-        case 'Bone':
-            return 'bone'
-        case 'PerspectiveCamera':
-        case 'OrthographicCamera':
-        case 'Camera':
-            return 'camera'
-        case 'Mesh':
-        case 'SkinnedMesh':
-        case 'InstancedMesh':
-        case 'Group':
-            return 'part'
-        case 'Object3D':
-            return object.userData?.['id'] ? 'part' : 'object'
-        default:
-            return 'part'
-    }
 }
 
 export function canNodeHostInsertKind(
@@ -1481,7 +1277,6 @@ export const ConstraintRow: React.FC<{
     const isViolated = Boolean(violationMessage)
     const kind: ModelGraphNodeKind = row.type === 'REQ' ? 'requires' : 'excludes'
     const meta = NODE_TYPE_META[kind]
-    const RowIcon = meta.Icon
     const relationText = row.type === 'REQ' ? 'Requires' : 'Excludes'
     const canEdit = !readOnly && Boolean(onEditConstraint)
     const rowClasses = [
@@ -1496,12 +1291,15 @@ export const ConstraintRow: React.FC<{
         : (violationMessage || `${relationText} ${targetLabel}`)
 
     return (
-        <div className='model-graph-node'>
-            <div className='model-graph-row-wrap'>
-                <div className={rowClasses}>
+        <ModelTreeNodeShell
+            nodeClassName='model-graph-node'
+            rowWrapClassName='model-graph-row-wrap'
+            rowClassName={rowClasses}
+            rowContent={(
+                <>
                     <button
                         type='button'
-                        className='model-graph-node-btn'
+                        className='model-tree-node-btn model-graph-node-btn'
                         title={btnTitle}
                         onClick={event => {
                             event.stopPropagation()
@@ -1518,13 +1316,7 @@ export const ConstraintRow: React.FC<{
                             onEditConstraint(row)
                         }}
                     >
-                        <span
-                            className={`model-graph-type-icon type-${kind}`}
-                            title={meta.label}
-                            aria-hidden='true'
-                        >
-                            <RowIcon/>
-                        </span>
+                        <ModelNodeTypeIcon kind={kind}/>
                         <span>{relationText} {targetLabel}</span>
                     </button>
                     {isViolated && (
@@ -1564,9 +1356,9 @@ export const ConstraintRow: React.FC<{
                             ×
                         </button>
                     )}
-                </div>
-            </div>
-        </div>
+                </>
+            )}
+        />
     )
 }
 
@@ -1598,6 +1390,7 @@ const NodeItem: React.FC<{
     const isRevealTarget = Boolean(shared.revealAnchorPath && shared.revealAnchorPath === path)
 
     const nodeButtonClasses = [
+        'model-tree-node-btn',
         'model-graph-node-btn',
         highlighted && 'highlighted',
         marked && 'marked',
@@ -1660,8 +1453,6 @@ const NodeItem: React.FC<{
         readOnly: shared.readOnly,
         canReparent: shared.canReparent
     })
-    const nodeMeta = NODE_TYPE_META[dropTargetInfo.nodeKind]
-    const NodeTypeIcon = nodeMeta.Icon
 
     const isPartModuleDrag = !shared.readOnly && tierInfo.tier === 'part' && Boolean(rawName)
     const isBrickReparentDrag = !shared.readOnly && shared.canReparent && isLeafBrick && Boolean(partId)
@@ -1965,61 +1756,58 @@ const NodeItem: React.FC<{
         : (isGroup ? (rawName || parentSubmodelName) : parentSubmodelName)
 
     return (
-        <div className='model-graph-node'>
-            <div className='model-graph-row-wrap'>
-                <div
-                    ref={isRevealTarget || isFocusedModule ? node => {
-                        if (isRevealTarget) {
-                            if (node) {
-                                shared.revealAnchorRef.current = { path, node }
-                            } else if (shared.revealAnchorRef.current?.path === path) {
-                                shared.revealAnchorRef.current = null
-                            }
-                        }
-                        if (isFocusedModule) {
-                            if (node) {
-                                shared.focusedAnchorRef.current = { path, node }
-                            } else if (shared.focusedAnchorRef.current?.path === path) {
-                                shared.focusedAnchorRef.current = null
-                            }
-                        }
-                    } : undefined}
-                    className={[
-                        'model-graph-row',
-                        isFocusedModule ? 'is-focused-module' : '',
-                        isVariantInactive ? 'is-variant-inactive' : '',
-                        isGlobalConstraintViolated ? 'is-violated' : '',
-                        isDraggingThisNode ? 'is-dragging-node' : '',
-                        isDropEligible ? 'is-drop-eligible' : '',
-                        isDropActive ? 'is-drop-target' : '',
-                        canActivateChoiceChain ? 'is-choice-clickable' : ''
-                    ].filter(Boolean).join(' ')}
-                    aria-current={isFocusedModule ? 'true' : undefined}
-                    onClick={canActivateChoiceChain ? () => {
-                        if (Date.now() < shared.suppressClickUntilRef.current) {
-                            return
-                        }
-                        activateChoiceChain()
-                    } : undefined}
-                    onDragEnter={dropTargetInfo.isDropContainer ? handleRowDragEnter : undefined}
-                    onDragOver={dropTargetInfo.isDropContainer ? handleRowDragOver : undefined}
-                    onDragLeave={dropTargetInfo.isDropContainer ? handleRowDragLeave : undefined}
-                    onDrop={dropTargetInfo.isDropContainer ? handleRowDrop : undefined}
-                >
+        <ModelTreeNodeShell
+            nodeClassName='model-graph-node'
+            rowWrapClassName='model-graph-row-wrap'
+            rowRef={isRevealTarget || isFocusedModule ? node => {
+                if (isRevealTarget) {
+                    if (node) {
+                        shared.revealAnchorRef.current = { path, node }
+                    } else if (shared.revealAnchorRef.current?.path === path) {
+                        shared.revealAnchorRef.current = null
+                    }
+                }
+                if (isFocusedModule) {
+                    if (node) {
+                        shared.focusedAnchorRef.current = { path, node }
+                    } else if (shared.focusedAnchorRef.current?.path === path) {
+                        shared.focusedAnchorRef.current = null
+                    }
+                }
+            } : undefined}
+            rowClassName={[
+                'model-graph-row',
+                isFocusedModule ? 'is-focused-module' : '',
+                isVariantInactive ? 'is-variant-inactive' : '',
+                isGlobalConstraintViolated ? 'is-violated' : '',
+                isDraggingThisNode ? 'is-dragging-node' : '',
+                isDropEligible ? 'is-drop-eligible' : '',
+                isDropActive ? 'is-drop-target' : '',
+                canActivateChoiceChain ? 'is-choice-clickable' : ''
+            ].filter(Boolean).join(' ')}
+            rowAriaCurrent={isFocusedModule ? 'true' : undefined}
+            onRowClick={canActivateChoiceChain ? () => {
+                if (Date.now() < shared.suppressClickUntilRef.current) {
+                    return
+                }
+                activateChoiceChain()
+            } : undefined}
+            onRowDragEnter={dropTargetInfo.isDropContainer ? handleRowDragEnter : undefined}
+            onRowDragOver={dropTargetInfo.isDropContainer ? handleRowDragOver : undefined}
+            onRowDragLeave={dropTargetInfo.isDropContainer ? handleRowDragLeave : undefined}
+            onRowDrop={dropTargetInfo.isDropContainer ? handleRowDrop : undefined}
+            rowContent={(
+                <>
                     {hasChildren && (
-                        <button
-                            type='button'
+                        <ModelTreeToggleButton
+                            expanded={!isCollapsed}
+                            label={displayName}
                             className='model-graph-toggle-btn'
-                            aria-expanded={!isCollapsed}
-                            aria-label={isCollapsed ? `Expand ${displayName}` : `Collapse ${displayName}`}
-                            title={isCollapsed ? `Expand ${displayName}` : `Collapse ${displayName}`}
                             onClick={event => {
                                 event.stopPropagation()
                                 shared.onToggleCollapse(collapseKey, isDefaultCollapsed)
                             }}
-                        >
-                            {isCollapsed ? <ChevronRightIcon/> : <ChevronDownIcon/>}
-                        </button>
+                        />
                     )}
 
                     {showVariantSelector && (
@@ -2107,17 +1895,7 @@ const NodeItem: React.FC<{
                         title={nodeButtonTitle}
                         className={nodeButtonClasses}
                     >
-                        <span
-                            className={[
-                                'model-graph-type-icon',
-                                `type-${dropTargetInfo.nodeKind}`,
-                                parentContextClass
-                            ].filter(Boolean).join(' ')}
-                            title={nodeMeta.label}
-                            aria-hidden='true'
-                        >
-                            <NodeTypeIcon/>
-                        </span>
+                        <ModelNodeTypeIcon kind={dropTargetInfo.nodeKind} className={parentContextClass}/>
                         {(rawDisplaySource || (tierInfo.tier === 'constraint' && simpleConstraint)) ? (
                             <span>{displayName}</span>
                         ) : (
@@ -2215,12 +1993,12 @@ const NodeItem: React.FC<{
                             <EditIcon/>
                         </button>
                     )}
-                </div>
-            </div>
-
+                </>
+            )}
+        >
             {hasChildren && !isCollapsed && (
                 <div>
-                    <ul>
+                    <ul className='model-tree-list'>
                         {localConstraintRows.map(row => (
                             <li key={row.key}>
                                 <ConstraintRow
@@ -2249,7 +2027,7 @@ const NodeItem: React.FC<{
                     </ul>
                 </div>
             )}
-        </div>
+        </ModelTreeNodeShell>
     )
 }
 
@@ -3715,7 +3493,7 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
     }
 
     return (
-        <div className='widget model_graph'>
+        <div className='widget model_graph model-tree'>
             {canInsertHierarchyNode && !hasChildrenOnRoot && (
                 <p className='model-graph-empty-hint'>
                     No nodes yet. Add a feature, component, or group to structure this model.

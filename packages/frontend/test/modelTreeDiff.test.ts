@@ -398,6 +398,16 @@ test('ModelTreeDiff SSR: renders waiting, identical, diff tree, diff-only filter
     assert.ok(diffHtml.includes('#4 (#c91a09)'))
     assert.ok(diffHtml.includes('#14 (#f2cd37)'))
     assert.ok(diffHtml.includes('10, 0, 0'))
+    assert.ok(diffHtml.includes('class="widget model-tree model-tree-diff"'))
+    assert.ok(diffHtml.includes('class="model-tree-list model-tree-diff-list root"'))
+    assert.ok(diffHtml.includes('class="model-tree-node model-tree-diff-node"'))
+    assert.ok(diffHtml.includes('class="model-tree-node-btn model-tree-diff-node-btn"'))
+    assert.ok(diffHtml.includes('model-tree-type-icon model-graph-type-icon type-root'))
+    assert.ok(diffHtml.includes('model-tree-type-icon model-graph-type-icon type-part'))
+    assert.ok(diffHtml.includes('<svg'))
+    assert.equal(diffHtml.includes('<img'), false)
+    assert.equal(diffHtml.includes('/src/images/types/'), false)
+    assert.ok(diffHtml.includes('>Part<'))
 
     const filteredOnlyHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(ModelTreeDiff, {
@@ -412,4 +422,72 @@ test('ModelTreeDiff SSR: renders waiting, identical, diff tree, diff-only filter
     assert.ok(filteredOnlyHtml.includes('2×4 Brick'))
     assert.ok(filteredOnlyHtml.includes('1×2 Brick'))
     assert.ok(filteredOnlyHtml.includes('1×1 Brick'))
+})
+
+test('computeModelTreeDiff & ModelTreeDiff SSR: classifies UVR nodeKind snapshots, detects UVR kind type diffs, and renders SVG node icons', () => {
+    const makeUvrGroup = (submodelName: string, id: string): Group => {
+        const group = new Group()
+        group.name = submodelName
+        group.userData['submodel'] = submodelName
+        group.userData['isSubmodel'] = true
+        group.userData['id'] = id
+        return group
+    }
+
+    const modelA = new Group()
+    modelA.name = 'main.ldr'
+    modelA.add(
+        makeUvrGroup('ct_ultralight.ldr', 'uvr-design'),
+        makeUvrGroup('ft_cst_req_cover(ft_c_frame_small -> ft_c_cover_small).ldr', 'uvr-req'),
+        makeUvrGroup('pt_prop_mount.ldr', 'uvr-group'),
+        makeUvrGroup('ft_ma_xor_frame_size.ldr', 'uvr-frame-kind')
+    )
+
+    const modelB = new Group()
+    modelB.name = 'main.ldr'
+    modelB.add(
+        makeUvrGroup('ct_ultralight.ldr', 'uvr-design'),
+        makeUvrGroup('ft_cst_excl_prop(!(ft_c_frame_small & ft_c_prop_large)).ldr', 'uvr-req'),
+        makeUvrGroup('pt_prop_mount.ldr', 'uvr-group'),
+        makeUvrGroup('ft_ma_or_frame_size.ldr', 'uvr-frame-kind')
+    )
+
+    const diff = computeModelTreeDiff(modelA, modelB)
+    assert.equal(diff.root.snapshotA?.nodeKind, 'root')
+
+    const designNode = diff.root.children.find(c => c.snapshotA?.stableId === 'id:uvr-design')
+    assert.equal(designNode?.snapshotA?.nodeKind, 'design')
+    assert.equal(designNode?.status, 'unchanged')
+
+    const groupNode = diff.root.children.find(c => c.snapshotA?.stableId === 'id:uvr-group')
+    assert.equal(groupNode?.snapshotA?.nodeKind, 'group')
+    assert.equal(groupNode?.status, 'unchanged')
+
+    const reqToExcl = diff.root.children.find(c => c.snapshotA?.stableId === 'id:uvr-req')
+    assert.equal(reqToExcl?.snapshotA?.nodeKind, 'requires')
+    assert.equal(reqToExcl?.snapshotB?.nodeKind, 'excludes')
+    assert.equal(reqToExcl?.changes.includes('type'), true)
+
+    const xorToOr = diff.root.children.find(c => c.snapshotA?.stableId === 'id:uvr-frame-kind')
+    assert.ok(xorToOr)
+    assert.equal(xorToOr.snapshotA?.nodeKind, 'choice-xor')
+    assert.equal(xorToOr.snapshotB?.nodeKind, 'choice-or')
+    assert.deepEqual(xorToOr.changes, ['renamed', 'type'])
+
+    const ssrHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelTreeDiff, {
+            modelA,
+            modelB,
+            initialSelectedKey: xorToOr.key
+        })
+    )
+    assert.ok(ssrHtml.includes('class="widget model-tree model-tree-diff"'))
+    assert.ok(ssrHtml.includes('model-graph-type-icon type-design'))
+    assert.ok(ssrHtml.includes('model-graph-type-icon type-requires'))
+    assert.ok(ssrHtml.includes('model-graph-type-icon type-group'))
+    assert.ok(ssrHtml.includes('model-graph-type-icon type-choice-xor'))
+    assert.ok(ssrHtml.includes('Pick 1 Variant Group'))
+    assert.ok(ssrHtml.includes('Pick 1+ Variant Group'))
+    assert.equal(ssrHtml.includes('<img'), false)
+    assert.equal(ssrHtml.includes('/src/images/types/'), false)
 })

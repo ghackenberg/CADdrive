@@ -17,6 +17,7 @@ import { getOriginalMaterial } from 'productboard-ldraw'
 
 import { FEM_OVERLAY_GROUP_NAME } from './femOverlay'
 import { isDynamicGridObject } from './modelFraming'
+import { ModelGraphNodeKind, resolveModelGraphNodeKind } from './modelNodeKind'
 import { formatModelGraphNodeName } from './plainLabels'
 import { isVariantCollageOverlay, VARIANT_COLLAGE_OVERLAY_NAME } from './variantCollageLayout'
 
@@ -43,6 +44,7 @@ export interface TreeDiffNodeSnapshot {
     name: string
     displayName: string
     objectType: string
+    nodeKind?: ModelGraphNodeKind
     path: string
     isSubmodel: boolean
     isLeafPart: boolean
@@ -368,6 +370,7 @@ function extractSubtree(obj: Object3D, path: string, isRoot: boolean): Extracted
     const radToDeg = 180 / Math.PI
     const isSubmodel = Boolean(obj.userData?.['isSubmodel'])
     const isLeafPart = isLeafDatPart(obj, isRoot)
+    const nodeKind = resolveModelGraphNodeKind(obj, isRoot)
 
     const displayName = isRoot
         ? (obj.name ? formatModelGraphNodeName(obj.name) : 'Model')
@@ -377,6 +380,7 @@ function extractSubtree(obj: Object3D, path: string, isRoot: boolean): Extracted
         name: obj.name || '',
         displayName,
         objectType: obj.type || 'Object3D',
+        nodeKind,
         path,
         isSubmodel,
         isLeafPart,
@@ -536,7 +540,11 @@ function detectOwnChanges(
     if (!isRoot && snapA.name.trim() !== snapB.name.trim()) {
         changes.push('renamed')
     }
-    if (snapA.objectType !== snapB.objectType || snapA.isSubmodel !== snapB.isSubmodel) {
+    if (
+        snapA.objectType !== snapB.objectType
+        || snapA.isSubmodel !== snapB.isSubmodel
+        || (snapA.nodeKind && snapB.nodeKind && snapA.nodeKind !== snapB.nodeKind)
+    ) {
         changes.push('type')
     }
     if (vec3Distance(snapA.position, snapB.position) > POSITION_EPS) {

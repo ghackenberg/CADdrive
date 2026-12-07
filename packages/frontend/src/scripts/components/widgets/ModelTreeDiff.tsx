@@ -6,6 +6,13 @@ import { Group } from 'three'
 import { VersionRead } from 'productboard-common'
 
 import {
+    ModelNodeTypeIcon,
+    ModelTreeNodeShell,
+    ModelTreeToggleButton,
+    NODE_TYPE_META
+} from './ModelTreePrimitives'
+import { resolveSnapshotNodeKind } from '../../functions/modelNodeKind'
+import {
     computeModelTreeDiff,
     filterModelTreeDiff,
     ModelTreeDiffNode,
@@ -14,26 +21,8 @@ import {
     TreeDiffNodeSnapshot,
     Vec3Tuple
 } from '../../functions/modelTreeDiff'
-import { ChevronDownIcon, ChevronRightIcon } from '../icons/EditorIcons'
 import { SignatureTabs } from '../tabs/SignatureTabs'
 import { formatVersionTag } from '../views/ProductVersionContent'
-
-import BoneIcon from '/src/images/types/Bone.png'
-import CameraIcon from '/src/images/types/Camera.png'
-import GroupIcon from '/src/images/types/Group.png'
-import LineIcon from '/src/images/types/Line.png'
-import MeshIcon from '/src/images/types/Mesh.png'
-import ObjectIcon from '/src/images/types/Object.png'
-
-const NODE_ICONS: Record<string, string> = {
-    Object3D: ObjectIcon,
-    Group: GroupIcon,
-    LineSegments: LineIcon,
-    Mesh: MeshIcon,
-    SkinnedMesh: MeshIcon,
-    Bone: BoneIcon,
-    PerspectiveCamera: CameraIcon
-}
 
 const CHANGE_LABELS: Record<TreeDiffChangeKind, string> = {
     moved: 'Moved',
@@ -118,6 +107,25 @@ function getStatusBadgeLabel(node: ModelTreeDiffNode, labels: { a: string; b: st
     return 'Same'
 }
 
+function formatSnapshotTypeLabel(
+    snapshot?: TreeDiffNodeSnapshot,
+    otherSnapshot?: TreeDiffNodeSnapshot
+): string {
+    if (!snapshot) {
+        return '—'
+    }
+    const kind = resolveSnapshotNodeKind(snapshot)
+    const label = NODE_TYPE_META[kind].label
+    if (
+        otherSnapshot &&
+        resolveSnapshotNodeKind(otherSnapshot) === kind &&
+        snapshot.objectType !== otherSnapshot.objectType
+    ) {
+        return `${label} (${snapshot.objectType})`
+    }
+    return label
+}
+
 export interface ModelTreeDiffProps {
     modelA?: Group
     modelB?: Group
@@ -167,7 +175,7 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
 
     if (!modelA || !modelB || !diffResult) {
         return (
-            <div className='widget model-tree-diff model-tree-diff-waiting'>
+            <div className='widget model-tree model-tree-diff model-tree-diff-waiting'>
                 <p className='compare-details-placeholder'>
                     Waiting for 3D geometry of both models...
                 </p>
@@ -205,7 +213,7 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
     const renderTreeNode = (node: ModelTreeDiffNode): React.ReactNode => {
         const primarySnapshot = node.snapshotA ?? node.snapshotB
         const displayName = primarySnapshot?.displayName || 'Model'
-        const iconSrc = NODE_ICONS[primarySnapshot?.objectType || 'Object3D'] || ObjectIcon
+        const nodeKind = resolveSnapshotNodeKind(primarySnapshot)
         const hasChildren = node.children.length > 0
         const isExpanded = !collapsedKeys.has(node.key)
         const isSelected = selectedNode?.key === node.key
@@ -213,66 +221,70 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
 
         return (
             <li key={node.key} className='model-tree-diff-item' role='treeitem' aria-expanded={hasChildren ? isExpanded : undefined} aria-selected={isSelected}>
-                <div className={`model-tree-diff-row status-${node.status}${isSelected ? ' is-selected' : ''}`}>
-                    {hasChildren ? (
-                        <button
-                            type='button'
-                            className='model-tree-diff-toggle'
-                            aria-label={isExpanded ? `Collapse ${displayName}` : `Expand ${displayName}`}
-                            aria-expanded={isExpanded}
-                            onClick={() => handleToggleExpand(node.key)}
-                        >
-                            {isExpanded ? <ChevronDownIcon/> : <ChevronRightIcon/>}
-                        </button>
-                    ) : (
-                        <span className='model-tree-diff-toggle-spacer' aria-hidden='true'/>
+                <ModelTreeNodeShell
+                    nodeClassName='model-tree-diff-node'
+                    rowWrapClassName='model-tree-diff-row-wrap'
+                    rowClassName={`model-tree-diff-row status-${node.status}${isSelected ? ' is-selected' : ''}`}
+                    rowContent={(
+                        <>
+                            {hasChildren ? (
+                                <ModelTreeToggleButton
+                                    expanded={isExpanded}
+                                    label={displayName}
+                                    className='model-tree-diff-toggle'
+                                    onClick={() => handleToggleExpand(node.key)}
+                                />
+                            ) : (
+                                <span className='model-tree-diff-toggle-spacer' aria-hidden='true'/>
+                            )}
+
+                            <button
+                                type='button'
+                                className='model-tree-node-btn model-tree-diff-node-btn'
+                                onClick={() => handleSelectNode(node)}
+                                aria-pressed={isSelected}
+                            >
+                                <ModelNodeTypeIcon kind={nodeKind} className='model-tree-diff-type-icon'/>
+                                <span className='model-tree-diff-node-label'>
+                                    <span className='model-tree-diff-name'>{displayName}</span>
+                                    {isRenamed && node.snapshotB && (
+                                        <span className='model-tree-diff-rename-note'>
+                                            vs {node.snapshotB.displayName}
+                                        </span>
+                                    )}
+                                </span>
+
+                                <span className='model-tree-diff-badges'>
+                                    {node.status === 'only-a' && (
+                                        <span className='model-tree-diff-badge status-only-a'>{labels.a} only</span>
+                                    )}
+                                    {node.status === 'only-b' && (
+                                        <span className='model-tree-diff-badge status-only-b'>{labels.b} only</span>
+                                    )}
+                                    {node.status === 'modified' && node.hasOwnChanges && (
+                                        <span className='model-tree-diff-badge status-modified'>Changed</span>
+                                    )}
+                                    {node.status === 'modified' && node.hasChildChanges && (
+                                        <span className='model-tree-diff-badge status-subtree'>
+                                            {node.diffCounts.totalDiffs} diff{node.diffCounts.totalDiffs === 1 ? '' : 's'}
+                                        </span>
+                                    )}
+                                    {node.changes.map(kind => (
+                                        <span key={kind} className={`model-tree-diff-chip chip-${kind}`}>
+                                            {CHANGE_LABELS[kind]}
+                                        </span>
+                                    ))}
+                                </span>
+                            </button>
+                        </>
                     )}
-
-                    <button
-                        type='button'
-                        className='model-tree-diff-node-btn'
-                        onClick={() => handleSelectNode(node)}
-                        aria-pressed={isSelected}
-                    >
-                        <img src={iconSrc} alt='' className='icon small app-mono-icon model-tree-diff-type-icon'/>
-                        <span className='model-tree-diff-node-label'>
-                            <span className='model-tree-diff-name'>{displayName}</span>
-                            {isRenamed && node.snapshotB && (
-                                <span className='model-tree-diff-rename-note'>
-                                    vs {node.snapshotB.displayName}
-                                </span>
-                            )}
-                        </span>
-
-                        <span className='model-tree-diff-badges'>
-                            {node.status === 'only-a' && (
-                                <span className='model-tree-diff-badge status-only-a'>{labels.a} only</span>
-                            )}
-                            {node.status === 'only-b' && (
-                                <span className='model-tree-diff-badge status-only-b'>{labels.b} only</span>
-                            )}
-                            {node.status === 'modified' && node.hasOwnChanges && (
-                                <span className='model-tree-diff-badge status-modified'>Changed</span>
-                            )}
-                            {node.status === 'modified' && node.hasChildChanges && (
-                                <span className='model-tree-diff-badge status-subtree'>
-                                    {node.diffCounts.totalDiffs} diff{node.diffCounts.totalDiffs === 1 ? '' : 's'}
-                                </span>
-                            )}
-                            {node.changes.map(kind => (
-                                <span key={kind} className={`model-tree-diff-chip chip-${kind}`}>
-                                    {CHANGE_LABELS[kind]}
-                                </span>
-                            ))}
-                        </span>
-                    </button>
-                </div>
-
-                {hasChildren && isExpanded && (
-                    <ul className='model-tree-diff-list' role='group'>
-                        {node.children.map(child => renderTreeNode(child))}
-                    </ul>
-                )}
+                >
+                    {hasChildren && isExpanded && (
+                        <ul className='model-tree-list model-tree-diff-list' role='group'>
+                            {node.children.map(child => renderTreeNode(child))}
+                        </ul>
+                    )}
+                </ModelTreeNodeShell>
             </li>
         )
     }
@@ -283,7 +295,7 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
     const showColorRow = Boolean(colorA.label !== '—' || colorB.label !== '—')
 
     return (
-        <div className='widget model-tree-diff'>
+        <div className='widget model-tree model-tree-diff'>
             <div className='model-tree-diff-summary' aria-label='Model tree diff summary'>
                 <span className='model-tree-diff-pill status-only-a'>{labels.a} only: {counts.onlyA}</span>
                 <span className='model-tree-diff-pill status-only-b'>{labels.b} only: {counts.onlyB}</span>
@@ -334,7 +346,7 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
 
             {visibleRoot ? (
                 <div className='model-tree-diff-tree-scroll'>
-                    <ul className='model-tree-diff-list root' role='tree' aria-label='Model tree diff hierarchy'>
+                    <ul className='model-tree-list model-tree-diff-list root' role='tree' aria-label='Model tree diff hierarchy'>
                         {renderTreeNode(visibleRoot)}
                     </ul>
                 </div>
@@ -379,8 +391,12 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
                         <span className='model-tree-diff-inspector-val'>{selectedNode.snapshotB?.name || '—'}</span>
 
                         <span className='model-tree-diff-inspector-prop'>Type</span>
-                        <span className='model-tree-diff-inspector-val'>{selectedNode.snapshotA?.objectType || '—'}</span>
-                        <span className='model-tree-diff-inspector-val'>{selectedNode.snapshotB?.objectType || '—'}</span>
+                        <span className='model-tree-diff-inspector-val'>
+                            {formatSnapshotTypeLabel(selectedNode.snapshotA, selectedNode.snapshotB)}
+                        </span>
+                        <span className='model-tree-diff-inspector-val'>
+                            {formatSnapshotTypeLabel(selectedNode.snapshotB, selectedNode.snapshotA)}
+                        </span>
 
                         <span className='model-tree-diff-inspector-prop'>Position</span>
                         <span className='model-tree-diff-inspector-val'>{formatVec3(selectedNode.snapshotA?.position)}</span>

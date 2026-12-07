@@ -1,11 +1,4 @@
 div.widget.model_graph {
-    --model-graph-toggle-size: 1.25rem;
-    --model-graph-row-border: 1px;
-    --model-graph-line-offset: calc(
-        var(--model-graph-row-border) + var(--space-sm) + (var(--model-graph-toggle-size) / 2) - 0.5px
-    );
-    --model-graph-branch-indent: var(--space-lg);
-    --model-graph-branch-pull: calc(-1 * var(--model-graph-branch-indent));
     box-sizing: border-box;
     min-width: 100%;
     width: fit-content;
@@ -110,64 +103,6 @@ div.widget.model_graph .model-graph-empty-hint {
     font-size: var(--font-size-xs);
 }
 
-div.widget.model_graph ul {
-    list-style: none;
-    margin: 0;
-    margin-left: var(--model-graph-line-offset);
-    padding: 0;
-    white-space: nowrap;
-}
-
-div.widget.model_graph li {
-    position: relative;
-    padding-left: var(--model-graph-branch-indent);
-}
-
-div.widget.model_graph li:not(:last-child)::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 0;
-    width: 0;
-    border-left: 1px dashed var(--border-control);
-    pointer-events: none;
-}
-
-div.widget.model_graph .model-graph-node {
-    display: flex;
-    flex-direction: column;
-}
-
-div.widget.model_graph .model-graph-row-wrap {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-}
-
-div.widget.model_graph li > .model-graph-node > .model-graph-row-wrap::before {
-    content: "";
-    position: absolute;
-    top: 50%;
-    left: var(--model-graph-branch-pull);
-    width: var(--model-graph-branch-indent);
-    height: 0;
-    border-top: 1px dashed var(--border-control);
-    transform: translateY(-50%);
-    pointer-events: none;
-}
-
-div.widget.model_graph li:last-child > .model-graph-node > .model-graph-row-wrap::after {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: var(--model-graph-branch-pull);
-    width: 0;
-    height: 50%;
-    border-left: 1px dashed var(--border-control);
-    pointer-events: none;
-}
-
 div.widget.model_graph .model-graph-row {
     display: flex;
     align-items: center;
@@ -175,12 +110,6 @@ div.widget.model_graph .model-graph-row {
     width: 100%;
     min-width: max-content;
     white-space: nowrap;
-    gap: calc(var(--space-sm) - 2px);
-    padding: calc(var(--space-sm) - 2px) var(--space-sm);
-    border-radius: var(--radius-sm);
-    border: var(--model-graph-row-border) solid transparent;
-    box-sizing: border-box;
-    transition: background-color 120ms ease, border-color 120ms ease;
 }
 
 div.widget.model_graph .model-graph-row:hover {
@@ -273,59 +202,6 @@ div.widget.model_graph .model-graph-variant-selector.is-checkbox > svg.editor-ic
     height: 0.8rem;
 }
 
-div.widget.model_graph .model-graph-toggle-btn {
-    appearance: none;
-    -webkit-appearance: none;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: var(--model-graph-toggle-size);
-    height: var(--model-graph-toggle-size);
-    padding: 0;
-    margin: 0;
-    border: 1px solid transparent;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--ink-muted);
-    box-sizing: border-box;
-    flex: 0 0 auto;
-    cursor: pointer;
-}
-
-div.widget.model_graph .model-graph-toggle-btn:hover {
-    background: var(--surface-card);
-    border-color: var(--border-control);
-    color: var(--ink-strong);
-}
-
-div.widget.model_graph .model-graph-toggle-btn > svg.editor-icon {
-    display: block;
-    width: 0.85rem;
-    height: 0.85rem;
-    margin: 0;
-    padding: 0;
-    flex: 0 0 auto;
-}
-
-div.widget.model_graph .model-graph-node-btn {
-    appearance: none;
-    -webkit-appearance: none;
-    display: inline-flex;
-    align-items: center;
-    gap: calc(var(--space-sm) - 2px);
-    padding: 0;
-    margin: 0;
-    border: 0;
-    border-radius: var(--radius-sm);
-    background: transparent;
-    color: var(--ink-secondary);
-    font-family: inherit;
-    font-size: inherit;
-    line-height: inherit;
-    text-align: left;
-    cursor: pointer;
-}
-
 div.widget.model_graph .model-graph-node-btn:focus-visible,
 div.widget.model_graph .model-graph-toggle-btn:focus-visible,
 div.widget.model_graph .model-graph-variant-selector:focus-visible,
@@ -376,7 +252,6 @@ div.widget.model_graph .model-graph-node-btn.focused {
     font-weight: 700;
 }
 
-div.widget.model_graph .model-graph-type-icon,
 .app-modal.model-graph-insert-modal .model-graph-type-icon {
     display: inline-flex;
     align-items: center;
@@ -387,83 +262,51 @@ div.widget.model_graph .model-graph-type-icon,
     color: var(--ink-secondary);
 }
 
-div.widget.model_graph .model-graph-type-icon > svg.editor-icon,
 .app-modal.model-graph-insert-modal .model-graph-type-icon > svg.editor-icon {
     width: 1rem;
     height: 1rem;
 }
 
-div.widget.model_graph .model-graph-type-icon.type-root,
 .app-modal.model-graph-insert-modal .model-graph-type-icon.type-root {
     color: var(--ink-strong);
 }
 
-div.widget.model_graph .model-graph-type-icon.type-design,
 .app-modal.model-graph-insert-modal .model-graph-type-icon.type-design {
     color: var(--accent-indigo-ink);
 }
 
-div.widget.model_graph .model-graph-type-icon.type-rule,
 .app-modal.model-graph-insert-modal .model-graph-type-icon.type-rule {
     color: var(--accent-warning-ink);
 }
 
-div.widget.model_graph .model-graph-type-icon.type-requires,
 .app-modal.model-graph-insert-modal .model-graph-type-icon.type-requires {
     color: var(--accent-info-ink);
 }
 
-div.widget.model_graph .model-graph-type-icon.type-excludes,
 .app-modal.model-graph-insert-modal .model-graph-type-icon.type-excludes {
     color: var(--accent-danger-ink);
 }
 
-div.widget.model_graph .model-graph-type-icon.type-choice,
-div.widget.model_graph .model-graph-type-icon.type-choice-or,
-div.widget.model_graph .model-graph-type-icon.type-choice-mandatory,
-div.widget.model_graph .model-graph-type-icon.type-choice.is-or-option,
 .app-modal.model-graph-insert-modal .model-graph-type-icon.type-choice,
 .app-modal.model-graph-insert-modal .model-graph-type-icon.type-choice-or,
 .app-modal.model-graph-insert-modal .model-graph-type-icon.type-choice-mandatory {
     color: var(--accent-info-ink);
 }
 
-div.widget.model_graph .model-graph-type-icon.type-choice-xor,
-div.widget.model_graph .model-graph-type-icon.type-choice.is-xor-option,
 .app-modal.model-graph-insert-modal .model-graph-type-icon.type-choice-xor {
     color: var(--accent-purple-ink);
 }
 
-div.widget.model_graph .model-graph-type-icon.type-choice-optional,
 .app-modal.model-graph-insert-modal .model-graph-type-icon.type-choice-optional {
     color: var(--ink-secondary);
 }
 
-div.widget.model_graph .model-graph-type-icon.type-group,
 .app-modal.model-graph-insert-modal .model-graph-type-icon.type-group {
     color: var(--accent-primary-ink);
 }
 
-div.widget.model_graph .model-graph-type-icon.type-submodel,
 .app-modal.model-graph-insert-modal .model-graph-type-icon.type-submodel {
     color: var(--accent-purple-ink);
-}
-
-div.widget.model_graph .model-graph-type-icon.type-part {
-    color: var(--ink-secondary);
-}
-
-div.widget.model_graph .model-graph-type-icon.type-line,
-div.widget.model_graph .model-graph-type-icon.type-object {
-    color: var(--ink-muted);
-}
-
-div.widget.model_graph .model-graph-type-icon.type-bone {
-    color: var(--accent-warning-ink);
-}
-
-div.widget.model_graph .model-graph-type-icon.type-camera {
-    color: var(--accent-info-ink);
 }
 
 div.widget.model_graph .model-graph-count {
@@ -480,8 +323,8 @@ div.widget.model_graph .model-graph-row-edit-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: var(--model-graph-toggle-size);
-    height: var(--model-graph-toggle-size);
+    width: var(--model-tree-toggle-size);
+    height: var(--model-tree-toggle-size);
     padding: 0;
     margin: 0;
     border: 1px solid transparent;
@@ -550,8 +393,8 @@ div.widget.model_graph .model-graph-constraint-remove-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: var(--model-graph-toggle-size);
-    height: var(--model-graph-toggle-size);
+    width: var(--model-tree-toggle-size);
+    height: var(--model-tree-toggle-size);
     padding: 0;
     margin: 0;
     border: 1px solid transparent;
@@ -1167,7 +1010,7 @@ div.widget.model_graph .model-graph-constraint-remove-btn:hover {
 
 @media screen and (max-width: 1023px), screen and (max-height: 500px) and (orientation: landscape) {
     div.widget.model_graph {
-        --model-graph-toggle-size: 2.75rem;
+        --model-tree-toggle-size: 2.75rem;
     }
 
     div.widget.model_graph .model-graph-toggle-btn,

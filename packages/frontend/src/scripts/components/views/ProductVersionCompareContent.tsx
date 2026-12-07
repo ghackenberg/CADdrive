@@ -14,10 +14,9 @@ import {
 import { getInitialResolvedTheme, useOptionalTheme } from '../../contexts/Theme'
 import { formatDateHourMinute } from '../../functions/time'
 import { computeColor } from '../../functions/tree'
-import { PartIcon, RotateIcon, TreeIcon } from '../icons/EditorIcons'
+import { PartIcon, TreeIcon } from '../icons/EditorIcons'
 import { BorderLayout } from '../layout/BorderLayout'
-import { SignatureSidebar, SignatureSidebarEmpty, SignatureSidebarSearch, SignatureSidebarTab } from '../layout/SignatureSidebar'
-import { getSignatureTabId, SignatureTabs } from '../tabs/SignatureTabs'
+import { SignatureSidebar, SignatureSidebarEmpty, SignatureSidebarSearch } from '../layout/SignatureSidebar'
 import { Toolbar, ToolbarGroup, ToolbarSpacer } from '../toolbar/Toolbar'
 import { ModelTreeDiff } from '../widgets/ModelTreeDiff'
 
@@ -132,7 +131,6 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
         [versionIdParam, orderedVersions]
     )
 
-    const [activeSlot, setActiveSlot] = useState<'A' | 'B'>('B')
     const [versionSearch, setVersionSearch] = useState('')
     const [splitRatio, setSplitRatio] = useState(0.5)
     const [isDraggingSplit, setIsDraggingSplit] = useState(false)
@@ -143,10 +141,6 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     const [loadedModels, setLoadedModels] = useState<{ model?: Group; compareModel?: Group }>(
         () => initialModels ?? {}
     )
-    const slotTabs = useMemo<SignatureSidebarTab[]>(() => [
-        { id: 'A', label: 'Pick A', icon: <PartIcon/>, tone: 'focus', panelId: 'compare-version-list' },
-        { id: 'B', label: 'Pick B', icon: <PartIcon/>, tone: 'primary', panelId: 'compare-version-list' }
-    ], [])
     const normalizedVersionSearch = versionSearch.trim().toLowerCase()
     const filteredVersions = useMemo(() => {
         if (!normalizedVersionSearch) {
@@ -264,25 +258,10 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     }
 
     const handlePickVersion = (picked: VersionRead) => {
-        let nextA = versionA
-        let nextB = versionB
-        if (activeSlot === 'A') {
-            if (picked.versionId === versionB.versionId) {
-                nextA = versionB
-                nextB = versionA
-            } else {
-                nextA = picked
-            }
-        } else {
-            if (picked.versionId === versionA.versionId) {
-                nextA = versionB
-                nextB = versionA
-            } else {
-                nextB = picked
-            }
-        }
-        if (nextA.versionId !== versionA.versionId || nextB.versionId !== versionB.versionId) {
-            onSelectVersionPair?.(nextA, nextB)
+        if (picked.versionId === versionA.versionId) {
+            onSelectVersionPair?.(versionB, versionA)
+        } else if (picked.versionId !== versionB.versionId) {
+            onSelectVersionPair?.(versionA, picked)
         }
     }
 
@@ -309,33 +288,6 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
             onClose={() => setLeftOpen(false)}
             closeLabel='Close Models sidebar'
             closeTitle='Close Models sidebar'
-            headerActions={(
-                <div className='compare-sidebar-actions'>
-                    <SignatureTabs
-                        idPrefix='compare-slot'
-                        mode='tabs'
-                        variant='segmented'
-                        size='sm'
-                        overflow='stretch'
-                        ariaLabel='Target compare slot'
-                        items={slotTabs}
-                        activeId={activeSlot}
-                        onChange={id => setActiveSlot(id as 'A' | 'B')}
-                        className='compare-slot-tabs'
-                        tabClassName='compare-slot-btn'
-                        activeTabClassName='active'
-                    />
-                    <button
-                        type='button'
-                        className='compare-slot-btn compare-swap-btn'
-                        onClick={handleSwap}
-                        title='Swap model A and model B'
-                    >
-                        <RotateIcon/>
-                        <span>Swap</span>
-                    </button>
-                </div>
-            )}
             subHeader={(
                 <SignatureSidebarSearch
                     value={versionSearch}
@@ -349,8 +301,6 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
         >
             <div
                 id='compare-version-list'
-                role='tabpanel'
-                aria-labelledby={getSignatureTabId('compare-slot', activeSlot)}
                 className='compare-version-list'
             >
                 {filteredVersions.length === 0 ? (
@@ -376,7 +326,7 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                             <button
                                 key={version.versionId}
                                 type='button'
-                                aria-pressed={activeSlot === 'A' ? isA : isB}
+                                aria-pressed={isB}
                                 className={`compare-version-item${isA ? ' is-a' : ''}${isB ? ' is-b' : ''}`}
                                 onClick={() => handlePickVersion(version)}
                             >
@@ -421,12 +371,6 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
             onClose={() => setRightOpen(false)}
             closeLabel='Close Details sidebar'
             closeTitle='Close Details sidebar'
-            headerActions={(
-                <div className='compare-diff-pair-badges'>
-                    <span className='badge blue'>A: {formatVersionTag(versionA)}</span>
-                    <span className='badge green'>B: {formatVersionTag(versionB)}</span>
-                </div>
-            )}
             bodyScrollable={false}
             bodyClassName='compare-details-body'
         >

@@ -240,7 +240,6 @@ test('Phase 6b monochrome icons use .app-mono-icon without inverting colored ass
         'src/scripts/components/widgets/CommentView.tsx',
         'src/scripts/components/widgets/ProductImage.tsx',
         'src/scripts/components/widgets/FileView3D.tsx',
-        'src/scripts/components/widgets/ModelTreeDiff.tsx',
         'src/scripts/components/widgets/ProductView3D.tsx'
     ]
 
@@ -270,6 +269,11 @@ test('Phase 6b monochrome icons use .app-mono-icon without inverting colored ass
 
     const editorSrc = readFrontendFile('src', 'scripts', 'components', 'views', 'ProductVersionEditor.tsx')
     assert.equal(editorSrc.includes('app-mono-icon'), false)
+
+    const modelTreeDiffSrc = readFrontendFile('src', 'scripts', 'components', 'widgets', 'ModelTreeDiff.tsx')
+    assert.equal(modelTreeDiffSrc.includes('app-mono-icon'), false)
+    assert.equal(modelTreeDiffSrc.includes('/src/images/types/'), false)
+    assert.ok(modelTreeDiffSrc.includes('<ModelNodeTypeIcon'))
 
     const badgeCss = readFrontendFile('src', 'styles', 'classes', 'badge.css')
     assert.equal(badgeCss.includes('--blue-alpha-50'), false)

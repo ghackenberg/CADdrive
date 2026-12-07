@@ -1,0 +1,224 @@
+/* Shared CAD / UVR Model Tree Primitives (ModelGraph & ModelTreeDiff) */
+
+.model-tree {
+    --model-tree-toggle-size: 1.25rem;
+    --model-tree-row-border: 1px;
+    --model-tree-line-offset: calc(
+        var(--model-tree-row-border) + var(--space-sm) + (var(--model-tree-toggle-size) / 2) - 0.5px
+    );
+    --model-tree-branch-indent: var(--space-lg);
+    --model-tree-branch-pull: calc(-1 * var(--model-tree-branch-indent));
+}
+
+.model-tree ul.model-tree-list {
+    list-style: none;
+    margin: 0;
+    margin-left: var(--model-tree-line-offset);
+    padding: 0;
+}
+
+.model-tree ul.model-tree-list.root {
+    margin-left: 0;
+}
+
+.model-tree ul.model-tree-list > li {
+    position: relative;
+    margin: 0;
+    padding: 0;
+    padding-left: var(--model-tree-branch-indent);
+}
+
+.model-tree ul.model-tree-list.root > li {
+    padding-left: 0;
+}
+
+.model-tree ul.model-tree-list:not(.root) > li:not(:last-child)::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 0;
+    border-left: 1px dashed var(--border-control);
+    pointer-events: none;
+}
+
+.model-tree .model-tree-node {
+    display: flex;
+    flex-direction: column;
+}
+
+.model-tree .model-tree-row-wrap {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+}
+
+.model-tree ul.model-tree-list:not(.root) > li > .model-tree-node > .model-tree-row-wrap::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: var(--model-tree-branch-pull);
+    width: var(--model-tree-branch-indent);
+    height: 0;
+    border-top: 1px dashed var(--border-control);
+    transform: translateY(-50%);
+    pointer-events: none;
+}
+
+.model-tree ul.model-tree-list:not(.root) > li:last-child > .model-tree-node > .model-tree-row-wrap::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: var(--model-tree-branch-pull);
+    width: 0;
+    height: 50%;
+    border-left: 1px dashed var(--border-control);
+    pointer-events: none;
+}
+
+.model-tree .model-tree-row {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--space-sm) - 2px);
+    padding: calc(var(--space-sm) - 2px) var(--space-sm);
+    border: var(--model-tree-row-border) solid transparent;
+    border-radius: var(--radius-sm);
+    box-sizing: border-box;
+    transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.model-tree .model-tree-toggle-btn {
+    appearance: none;
+    -webkit-appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--model-tree-toggle-size);
+    height: var(--model-tree-toggle-size);
+    padding: 0;
+    margin: 0;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--ink-muted);
+    box-sizing: border-box;
+    flex: 0 0 auto;
+    cursor: pointer;
+}
+
+.model-tree .model-tree-toggle-btn:hover {
+    background: var(--surface-card);
+    border-color: var(--border-control);
+    color: var(--ink-strong);
+}
+
+.model-tree .model-tree-toggle-btn:focus-visible,
+.model-tree .model-tree-node-btn:focus-visible {
+    outline: 2px solid var(--accent-focus);
+    outline-offset: 2px;
+}
+
+.model-tree .model-tree-toggle-btn > svg.editor-icon {
+    display: block;
+    width: 0.85rem;
+    height: 0.85rem;
+    margin: 0;
+    padding: 0;
+    flex: 0 0 auto;
+}
+
+.model-tree .model-tree-node-btn {
+    appearance: none;
+    -webkit-appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--space-sm) - 2px);
+    padding: 0;
+    margin: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--ink-secondary);
+    font-family: inherit;
+    font-size: inherit;
+    line-height: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.model-tree-type-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1rem;
+    height: 1rem;
+    flex: 0 0 auto;
+    color: var(--ink-secondary);
+}
+
+.model-tree-type-icon > svg.editor-icon {
+    width: 1rem;
+    height: 1rem;
+}
+
+.model-tree-type-icon.type-root {
+    color: var(--ink-strong);
+}
+
+.model-tree-type-icon.type-design {
+    color: var(--accent-indigo-ink);
+}
+
+.model-tree-type-icon.type-rule {
+    color: var(--accent-warning-ink);
+}
+
+.model-tree-type-icon.type-requires {
+    color: var(--accent-info-ink);
+}
+
+.model-tree-type-icon.type-excludes {
+    color: var(--accent-danger-ink);
+}
+
+.model-tree-type-icon.type-choice,
+.model-tree-type-icon.type-choice-or,
+.model-tree-type-icon.type-choice-mandatory,
+.model-tree-type-icon.type-choice.is-or-option {
+    color: var(--accent-info-ink);
+}
+
+.model-tree-type-icon.type-choice-xor,
+.model-tree-type-icon.type-choice.is-xor-option {
+    color: var(--accent-purple-ink);
+}
+
+.model-tree-type-icon.type-choice-optional {
+    color: var(--ink-secondary);
+}
+
+.model-tree-type-icon.type-group {
+    color: var(--accent-primary-ink);
+}
+
+.model-tree-type-icon.type-submodel {
+    color: var(--accent-purple-ink);
+}
+
+.model-tree-type-icon.type-part {
+    color: var(--ink-secondary);
+}
+
+.model-tree-type-icon.type-line,
+.model-tree-type-icon.type-object {
+    color: var(--ink-muted);
+}
+
+.model-tree-type-icon.type-bone {
+    color: var(--accent-warning-ink);
+}
+
+.model-tree-type-icon.type-camera {
+    color: var(--accent-info-ink);
+}

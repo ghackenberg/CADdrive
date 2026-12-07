@@ -147,47 +147,6 @@ main.view.product-version-merge .compare-sidebar-actions {
     min-width: 0;
 }
 
-main.view.product-version-compare .compare-slot-tabs {
-    min-width: 0;
-}
-
-main.view.product-version-compare .compare-slot-btn.compare-swap-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-sm);
-    height: 2.25rem;
-    min-height: 2.25rem;
-    padding: 0 var(--space-sm);
-    border: 1px solid var(--border-control);
-    border-radius: var(--radius-sm);
-    background: var(--surface-card);
-    color: var(--ink-label);
-    font-size: var(--font-size-xs);
-    font-weight: 600;
-    cursor: pointer;
-    white-space: nowrap;
-    box-sizing: border-box;
-}
-
-main.view.product-version-compare .compare-slot-btn.compare-swap-btn:hover {
-    background: var(--surface-hover);
-    border-color: var(--border-control-hover);
-    color: var(--ink-strong);
-}
-
-main.view.product-version-compare .compare-slot-btn.compare-swap-btn:focus-visible {
-    outline: 2px solid var(--accent-focus);
-    outline-offset: 2px;
-    box-shadow: 0 0 0 3px var(--accent-focus-ring);
-}
-
-main.view.product-version-compare .compare-slot-btn svg.editor-icon {
-    width: 0.875rem;
-    height: 0.875rem;
-    flex: 0 0 auto;
-}
-
 main.view.product-version-compare .compare-version-list {
     display: flex;
     flex-direction: column;
@@ -304,6 +263,9 @@ main.view.product-version-merge .compare-details-placeholder {
 
 main.view.product-version-compare .model-tree-diff,
 main.view.product-version-merge .model-tree-diff {
+    --model-tree-diff-connector-top: calc(
+        (var(--space-sm) - 2px) + (var(--space-sm) - 2px) + var(--model-tree-row-border) + (var(--model-tree-toggle-size) / 2)
+    );
     flex: 1 1 auto;
     min-width: 0;
     min-height: 0;
@@ -439,22 +401,30 @@ main.view.product-version-merge .model-tree-diff-tree-scroll {
     background: var(--surface-card);
 }
 
-main.view.product-version-compare .model-tree-diff-list,
-main.view.product-version-merge .model-tree-diff-list {
+main.view.product-version-compare ul.model-tree-list.model-tree-diff-list,
+main.view.product-version-merge ul.model-tree-list.model-tree-diff-list {
     list-style: none;
-    margin: 0;
+    margin-top: 0;
+    margin-bottom: 0;
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--space-sm);
+    gap: 0;
 }
 
-main.view.product-version-compare .model-tree-diff-list .model-tree-diff-list,
-main.view.product-version-merge .model-tree-diff-list .model-tree-diff-list {
-    margin-top: var(--space-sm);
-    margin-left: var(--space-sm);
-    padding-left: var(--space-sm);
-    border-left: 1px dashed var(--border-control);
+main.view.product-version-compare ul.model-tree-list:not(.root) > li > .model-tree-diff-node > .model-tree-diff-row-wrap,
+main.view.product-version-merge ul.model-tree-list:not(.root) > li > .model-tree-diff-node > .model-tree-diff-row-wrap {
+    padding-top: calc(var(--space-sm) - 2px);
+}
+
+main.view.product-version-compare ul.model-tree-list:not(.root) > li > .model-tree-diff-node > .model-tree-diff-row-wrap::before,
+main.view.product-version-merge ul.model-tree-list:not(.root) > li > .model-tree-diff-node > .model-tree-diff-row-wrap::before {
+    top: var(--model-tree-diff-connector-top);
+}
+
+main.view.product-version-compare ul.model-tree-list:not(.root) > li:last-child > .model-tree-diff-node > .model-tree-diff-row-wrap::after,
+main.view.product-version-merge ul.model-tree-list:not(.root) > li:last-child > .model-tree-diff-node > .model-tree-diff-row-wrap::after {
+    height: var(--model-tree-diff-connector-top);
 }
 
 main.view.product-version-compare .model-tree-diff-item,
@@ -511,11 +481,11 @@ main.view.product-version-merge .model-tree-diff-toggle {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 1.375rem;
-    height: 1.375rem;
+    width: var(--model-tree-toggle-size);
+    height: var(--model-tree-toggle-size);
     margin: 0;
     padding: 0;
-    border: 0;
+    border: 1px solid transparent;
     border-radius: var(--radius-sm);
     background: transparent;
     color: var(--ink-secondary);
@@ -525,26 +495,28 @@ main.view.product-version-merge .model-tree-diff-toggle {
 main.view.product-version-compare .model-tree-diff-toggle:hover,
 main.view.product-version-merge .model-tree-diff-toggle:hover {
     background: var(--surface-tint-active);
+    border-color: var(--border-control);
     color: var(--ink-strong);
 }
 
 main.view.product-version-compare .model-tree-diff-toggle svg.editor-icon,
 main.view.product-version-merge .model-tree-diff-toggle svg.editor-icon {
-    width: 0.875rem;
-    height: 0.875rem;
+    width: 0.85rem;
+    height: 0.85rem;
 }
 
 main.view.product-version-compare .model-tree-diff-toggle-spacer,
 main.view.product-version-merge .model-tree-diff-toggle-spacer {
     flex: 0 0 auto;
-    width: 1.375rem;
-    height: 1.375rem;
+    width: var(--model-tree-toggle-size);
+    height: var(--model-tree-toggle-size);
 }
 
 main.view.product-version-compare .model-tree-diff-node-btn,
 main.view.product-version-merge .model-tree-diff-node-btn {
     flex: 1 1 auto;
     min-width: 0;
+    min-height: var(--model-tree-toggle-size);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -564,7 +536,13 @@ main.view.product-version-merge .model-tree-diff-type-icon {
     flex: 0 0 auto;
     width: 1rem;
     height: 1rem;
-    object-fit: contain;
+}
+
+main.view.product-version-compare .model-tree-diff-row:not(.status-unchanged) .model-tree-type-icon.type-line,
+main.view.product-version-compare .model-tree-diff-row:not(.status-unchanged) .model-tree-type-icon.type-object,
+main.view.product-version-merge .model-tree-diff-row:not(.status-unchanged) .model-tree-type-icon.type-line,
+main.view.product-version-merge .model-tree-diff-row:not(.status-unchanged) .model-tree-type-icon.type-object {
+    color: var(--ink-secondary);
 }
 
 main.view.product-version-compare .model-tree-diff-node-label,
@@ -802,8 +780,6 @@ main.view.product-version-compare .compare-empty-card p {
 @media screen and (max-width: 1023px), screen and (max-height: 500px) and (orientation: landscape) {
     main.view.product-version-compare .compare-toolbar-btn,
     main.view.product-version-merge .compare-toolbar-btn,
-    main.view.product-version-compare .compare-slot-btn:not(.sig-tab),
-    main.view.product-version-compare .compare-swap-btn,
     main.view.product-version-compare .compare-version-item,
     main.view.product-version-compare .model-tree-diff-tool-btn,
     main.view.product-version-merge .model-tree-diff-tool-btn {
@@ -811,8 +787,7 @@ main.view.product-version-compare .compare-empty-card p {
     }
 
     main.view.product-version-compare .compare-toolbar-btn:not(.sig-tab),
-    main.view.product-version-merge .compare-toolbar-btn:not(.sig-tab),
-    main.view.product-version-compare .compare-slot-btn.compare-swap-btn {
+    main.view.product-version-merge .compare-toolbar-btn:not(.sig-tab) {
         height: 44px;
         min-height: 44px;
     }

@@ -8,6 +8,7 @@ import {
     BoxGeometry,
     BufferAttribute,
     BufferGeometry,
+    Color,
     Group,
     InstancedMesh,
     LineBasicMaterial,
@@ -22,7 +23,13 @@ import {
 } from 'three'
 
 import { FEM_OVERLAY_GROUP_NAME } from '../src/scripts/functions/femOverlay'
-import { computeModelContentBox, EDITOR_GRID_Y_OFFSET, isIgnoredFramingObject } from '../src/scripts/functions/modelFraming'
+import {
+    computeModelContentBox,
+    DARK_EDITOR_GRID_OPACITY,
+    EDITOR_GRID_OPACITY,
+    EDITOR_GRID_Y_OFFSET,
+    isIgnoredFramingObject
+} from '../src/scripts/functions/modelFraming'
 import {
     buildDynamicGridGroup,
     CELL_BBOX,
@@ -38,6 +45,8 @@ import {
     DYNAMIC_GRID_FOOTPRINT_INTERIOR_NAME,
     DYNAMIC_GRID_GROUP_NAME,
     DYNAMIC_GRID_LINES_NAME,
+    getDynamicGridOpacities,
+    getDynamicGridPalette,
     isDynamicGridObject
 } from '../src/scripts/functions/modelGrid'
 import { isIgnoredDiffObject } from '../src/scripts/functions/modelTreeDiff'
@@ -443,4 +452,68 @@ test('Source contracts: ModelView3D, Editor, EditorWithUvr, Merge & FileView3D w
     const productRouterSrc = readPkgFile('frontend', 'src', 'scripts', 'components', 'routers', 'Product.tsx')
     assert.ok(productRouterSrc.includes('path="/products/:productId/versions/:versionId/variants"'))
     assert.ok(productRouterSrc.includes("params.set('tab', 'variants')"))
+})
+
+test('Dynamic grid theme styling: light mode preserves crisp defaults while dark mode tones down lines, outlines & opacities', () => {
+    const lightPalette = getDynamicGridPalette('light')
+    const darkPalette = getDynamicGridPalette('dark')
+    const lightOpacities = getDynamicGridOpacities('light')
+    const darkOpacities = getDynamicGridOpacities('dark')
+
+    // Light mode stays completely unchanged
+    assert.equal(lightPalette.gridLine, 0x334155)
+    assert.equal(lightPalette.gridOriginLine, 0x0f172a)
+    assert.equal(lightPalette.bboxOutline, 0x475569)
+    assert.equal(lightPalette.contourOutline, 0x1d4ed8)
+    assert.equal(lightOpacities.gridLine, EDITOR_GRID_OPACITY)
+    assert.equal(lightOpacities.bboxOutline, 0.72)
+    assert.equal(lightOpacities.contourOutline, 0.95)
+
+    // Dark mode uses noticeably lower opacities so 3D parts dominate over the grid
+    assert.equal(darkOpacities.gridLine, DARK_EDITOR_GRID_OPACITY)
+    assert.ok(darkOpacities.gridLine < lightOpacities.gridLine * 0.5)
+    assert.ok(darkOpacities.bboxOutline < darkOpacities.gridLine)
+    assert.ok(darkOpacities.contourOutline < lightOpacities.contourOutline * 0.5)
+
+    const luminance = (hex: number) => {
+        const c = new Color(hex)
+        return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+    }
+    // Dark grid palette keeps subtle slate hierarchy: gridLine < originLine and muted bbox/contour colors
+    assert.ok(luminance(darkPalette.gridLine) < luminance(lightPalette.gridLine))
+    assert.ok(luminance(darkPalette.gridOriginLine) > luminance(darkPalette.gridLine))
+    assert.ok(luminance(darkPalette.bboxOutline) < luminance(darkPalette.gridOriginLine))
+    assert.ok(luminance(darkPalette.contourOutline) < 0.3)
+
+    // Built Three.js groups apply theme-specific materials and vertex colors
+    const model = new Group()
+    model.add(createLDrawBoxPart('brick.dat', 0, 20, 0, 24, 0, 20))
+    const spec = computeDynamicGridSpec(model, { isLDraw: true, gridWorldY: 0 })
+
+    const lightGroup = buildDynamicGridGroup(spec, { theme: 'light' })
+    const darkGroup = buildDynamicGridGroup(spec, { theme: 'dark' })
+
+    const lightLines = lightGroup.getObjectByName(DYNAMIC_GRID_LINES_NAME) as LineSegments
+    const darkLines = darkGroup.getObjectByName(DYNAMIC_GRID_LINES_NAME) as LineSegments
+    assert.equal((lightLines.material as LineBasicMaterial).opacity, lightOpacities.gridLine)
+    assert.equal((darkLines.material as LineBasicMaterial).opacity, darkOpacities.gridLine)
+
+    const darkLineColors = darkLines.geometry.getAttribute('color') as BufferAttribute
+    const firstDarkColor = new Color(darkLineColors.getX(0), darkLineColors.getY(0), darkLineColors.getZ(0))
+    assert.equal(firstDarkColor.getHex(), darkPalette.gridLine)
+
+    const lightBbox = lightGroup.getObjectByName(DYNAMIC_GRID_BBOX_OUTLINE_NAME) as LineSegments
+    const darkBbox = darkGroup.getObjectByName(DYNAMIC_GRID_BBOX_OUTLINE_NAME) as LineSegments
+    assert.equal((lightBbox.material as LineBasicMaterial).opacity, lightOpacities.bboxOutline)
+    assert.equal((darkBbox.material as LineBasicMaterial).opacity, darkOpacities.bboxOutline)
+    assert.equal((darkBbox.material as LineBasicMaterial).color.getHex(), darkPalette.bboxOutline)
+
+    const lightContour = lightGroup.getObjectByName(DYNAMIC_GRID_CONTOUR_OUTLINE_NAME) as LineSegments
+    const darkContour = darkGroup.getObjectByName(DYNAMIC_GRID_CONTOUR_OUTLINE_NAME) as LineSegments
+    assert.equal((lightContour.material as LineBasicMaterial).opacity, lightOpacities.contourOutline)
+    assert.equal((darkContour.material as LineBasicMaterial).opacity, darkOpacities.contourOutline)
+    assert.equal((darkContour.material as LineBasicMaterial).color.getHex(), darkPalette.contourOutline)
+
+    disposeDynamicGridGroup(lightGroup)
+    disposeDynamicGridGroup(darkGroup)
 })

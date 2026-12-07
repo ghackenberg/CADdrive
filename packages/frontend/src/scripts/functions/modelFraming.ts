@@ -20,10 +20,16 @@ import { isConditionalLineSegments, isEditableModelObject } from 'productboard-l
 
 import { FEM_OVERLAY_GROUP_NAME } from './femOverlay'
 import { isVariantCollageOverlay, VARIANT_COLLAGE_OVERLAY_NAME } from './variantCollageLayout'
+import { getInitialResolvedTheme, ResolvedTheme } from '../contexts/Theme'
 
 export const EDITOR_GRID_Y_OFFSET = 0.08
 export const EDITOR_GRID_OPACITY = 0.78
+export const DARK_EDITOR_GRID_OPACITY = 0.30
 export const DEFAULT_EMPTY_GRID_SPEC = { size: 240, divisions: 12 } as const
+
+export function getEditorGridOpacity(theme: ResolvedTheme = getInitialResolvedTheme()): number {
+    return theme === 'dark' ? DARK_EDITOR_GRID_OPACITY : EDITOR_GRID_OPACITY
+}
 export const DYNAMIC_GRID_GROUP_NAME = '__dynamic_grid__'
 
 export const DEFAULT_CAMERA_VIEW_DIRECTION = new Vector3(-2.3, 1, 2).normalize()
@@ -366,7 +372,10 @@ export function applyCameraResetToBox(
 /**
  * Offsets grid vertices slightly below resting bricks in LDraw-inverted models and disables depthWrite to prevent Z-fighting.
  */
-export function stabilizeEditorGridHelper(grid: GridHelper | null | undefined): void {
+export function stabilizeEditorGridHelper(
+    grid: GridHelper | null | undefined,
+    theme: ResolvedTheme = getInitialResolvedTheme()
+): void {
     if (!grid) {
         return
     }
@@ -389,17 +398,18 @@ export function stabilizeEditorGridHelper(grid: GridHelper | null | undefined): 
         grid.userData['isGridStabilized'] = true
     }
 
+    const targetOpacity = getEditorGridOpacity(theme)
     const materials = Array.isArray(grid.material) ? grid.material : [grid.material]
     for (const mat of materials) {
         if (mat instanceof LineBasicMaterial) {
             if (
                 !mat.transparent ||
-                mat.opacity !== EDITOR_GRID_OPACITY ||
+                mat.opacity !== targetOpacity ||
                 mat.depthWrite !== false ||
                 mat.depthTest !== true
             ) {
                 mat.transparent = true
-                mat.opacity = EDITOR_GRID_OPACITY
+                mat.opacity = targetOpacity
                 mat.depthWrite = false
                 mat.depthTest = true
                 mat.needsUpdate = true
@@ -412,13 +422,16 @@ export function stabilizeEditorGridHelper(grid: GridHelper | null | undefined): 
 /**
  * Stabilizes all GridHelper instances under a scene root.
  */
-export function stabilizeModelGridHelpers(root: Object3D | null | undefined): void {
+export function stabilizeModelGridHelpers(
+    root: Object3D | null | undefined,
+    theme: ResolvedTheme = getInitialResolvedTheme()
+): void {
     if (!root) {
         return
     }
     root.traverse(node => {
         if (node instanceof GridHelper) {
-            stabilizeEditorGridHelper(node)
+            stabilizeEditorGridHelper(node, theme)
         }
     })
 }

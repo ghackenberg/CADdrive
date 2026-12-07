@@ -26,6 +26,7 @@ import { isConditionalLineSegments, isEditableModelObject } from 'productboard-l
 
 import {
     computeModelContentBox,
+    DARK_EDITOR_GRID_OPACITY,
     DYNAMIC_GRID_GROUP_NAME,
     EDITOR_GRID_OPACITY,
     EDITOR_GRID_Y_OFFSET,
@@ -87,13 +88,13 @@ const LIGHT_DYNAMIC_GRID_PALETTE: DynamicGridPalette = {
 }
 
 const DARK_DYNAMIC_GRID_PALETTE: DynamicGridPalette = {
-    gridLine: 0x64748b,
-    gridOriginLine: 0xcbd5e1,
-    bboxCell: 0x94a3b8,
-    bboxOutline: 0x94a3b8,
-    footprintInterior: 0x60a5fa,
-    footprintContour: 0x3b82f6,
-    contourOutline: 0x60a5fa
+    gridLine: 0x1e293b,
+    gridOriginLine: 0x64748b,
+    bboxCell: 0x243247,
+    bboxOutline: 0x243247,
+    footprintInterior: 0x2563eb,
+    footprintContour: 0x1d4ed8,
+    contourOutline: 0x1e40af
 }
 
 export function getDynamicGridPalette(theme: ResolvedTheme = getInitialResolvedTheme()): DynamicGridPalette {
@@ -103,6 +104,35 @@ export function getDynamicGridPalette(theme: ResolvedTheme = getInitialResolvedT
 const BBOX_OUTLINE_OPACITY = 0.72
 const CONTOUR_OUTLINE_OPACITY = 0.95
 const PROJECTION_FILL_OPACITY = 0.10
+
+const DARK_BBOX_OUTLINE_OPACITY = 0.22
+const DARK_CONTOUR_OUTLINE_OPACITY = 0.36
+const DARK_PROJECTION_FILL_OPACITY = 0.08
+
+export interface DynamicGridOpacities {
+    gridLine: number
+    bboxOutline: number
+    contourOutline: number
+    projectionFill: number
+}
+
+const LIGHT_DYNAMIC_GRID_OPACITIES: DynamicGridOpacities = {
+    gridLine: EDITOR_GRID_OPACITY,
+    bboxOutline: BBOX_OUTLINE_OPACITY,
+    contourOutline: CONTOUR_OUTLINE_OPACITY,
+    projectionFill: PROJECTION_FILL_OPACITY
+}
+
+const DARK_DYNAMIC_GRID_OPACITIES: DynamicGridOpacities = {
+    gridLine: DARK_EDITOR_GRID_OPACITY,
+    bboxOutline: DARK_BBOX_OUTLINE_OPACITY,
+    contourOutline: DARK_CONTOUR_OUTLINE_OPACITY,
+    projectionFill: DARK_PROJECTION_FILL_OPACITY
+}
+
+export function getDynamicGridOpacities(theme: ResolvedTheme = getInitialResolvedTheme()): DynamicGridOpacities {
+    return theme === 'dark' ? DARK_DYNAMIC_GRID_OPACITIES : LIGHT_DYNAMIC_GRID_OPACITIES
+}
 
 const SNAP_EPS = 1e-5
 const SAT_INSET_RATIO = 1e-4
@@ -1051,7 +1081,8 @@ function tagDynamicGridNode<T extends Object3D>(node: T, name: string, renderOrd
 function buildProjectionFillMesh(
     projection: ProjectedOutline,
     y: number,
-    colorHex: number
+    colorHex: number,
+    opacity = PROJECTION_FILL_OPACITY
 ): Mesh | null {
     const outerLoops = projection.loops.filter(loop => !loop.isHole)
     if (outerLoops.length === 0) {
@@ -1110,7 +1141,7 @@ function buildProjectionFillMesh(
     const material = new MeshBasicMaterial({
         color: colorHex,
         transparent: true,
-        opacity: PROJECTION_FILL_OPACITY,
+        opacity,
         depthWrite: false,
         depthTest: true,
         side: DoubleSide
@@ -1119,7 +1150,11 @@ function buildProjectionFillMesh(
     return tagDynamicGridNode(new Mesh(geometry, material), DYNAMIC_GRID_PROJECTION_FILL_NAME, -2)
 }
 
-function buildGridLines(spec: DynamicGridSpec, palette: DynamicGridPalette): LineSegments {
+function buildGridLines(
+    spec: DynamicGridSpec,
+    palette: DynamicGridPalette,
+    opacity = EDITOR_GRID_OPACITY
+): LineSegments {
     const xLineCount = spec.cols + 1
     const zLineCount = spec.rows + 1
     const totalLines = xLineCount + zLineCount
@@ -1178,7 +1213,7 @@ function buildGridLines(spec: DynamicGridSpec, palette: DynamicGridPalette): Lin
     const material = new LineBasicMaterial({
         vertexColors: true,
         transparent: true,
-        opacity: EDITOR_GRID_OPACITY,
+        opacity,
         depthWrite: false,
         depthTest: true
     })
@@ -1232,6 +1267,7 @@ function buildEdgeSegmentsLine(
 export function buildDynamicGridGroup(spec: DynamicGridSpec, options?: { theme?: ResolvedTheme }): Group {
     const resolvedTheme = options?.theme ?? getInitialResolvedTheme()
     const palette = getDynamicGridPalette(resolvedTheme)
+    const opacities = getDynamicGridOpacities(resolvedTheme)
     const group = tagDynamicGridNode(new Group(), DYNAMIC_GRID_GROUP_NAME, -1)
     group.userData['theme'] = resolvedTheme
     group.userData['gridSpecSummary'] = {
@@ -1257,14 +1293,15 @@ export function buildDynamicGridGroup(spec: DynamicGridSpec, options?: { theme?:
         const fillMesh = buildProjectionFillMesh(
             spec.projection,
             spec.worldY - spec.yOffset * 1.1,
-            palette.footprintContour
+            palette.footprintContour,
+            opacities.projectionFill
         )
         if (fillMesh) {
             group.add(fillMesh)
         }
     }
 
-    group.add(buildGridLines(spec, palette))
+    group.add(buildGridLines(spec, palette, opacities.gridLine))
 
     if (!spec.isEmpty && (spec.snapMaxX > spec.snapMinX || spec.snapMaxZ > spec.snapMinZ)) {
         const bboxEdges: DynamicGridEdgeSegment[] = [
@@ -1277,7 +1314,7 @@ export function buildDynamicGridGroup(spec: DynamicGridSpec, options?: { theme?:
             bboxEdges,
             spec.worldY - spec.yOffset * 0.9,
             palette.bboxOutline,
-            BBOX_OUTLINE_OPACITY,
+            opacities.bboxOutline,
             DYNAMIC_GRID_BBOX_OUTLINE_NAME,
             -1
         )
@@ -1290,7 +1327,7 @@ export function buildDynamicGridGroup(spec: DynamicGridSpec, options?: { theme?:
         spec.contourEdges,
         spec.worldY - spec.yOffset * 0.75,
         palette.contourOutline,
-        CONTOUR_OUTLINE_OPACITY,
+        opacities.contourOutline,
         DYNAMIC_GRID_CONTOUR_OUTLINE_NAME,
         -1
     )

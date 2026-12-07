@@ -56,7 +56,13 @@ import {
 import { buildBreadcrumbs } from '../src/scripts/functions/breadcrumbs'
 import { getEditorBoxColor, syncEditorSceneTheme } from '../src/scripts/functions/editor'
 import { getFemSupportHintPalette, syncFemOverlayTheme } from '../src/scripts/functions/femOverlay'
-import { getDynamicGridPalette } from '../src/scripts/functions/modelGrid'
+import {
+    DYNAMIC_GRID_BBOX_OUTLINE_NAME,
+    DYNAMIC_GRID_CONTOUR_OUTLINE_NAME,
+    DYNAMIC_GRID_LINES_NAME,
+    getDynamicGridOpacities,
+    getDynamicGridPalette
+} from '../src/scripts/functions/modelGrid'
 import { getVariantLabelPillStyle, initializeScene, syncSceneLightingTheme } from '../src/scripts/functions/render'
 import {
     getVariantCollageOverlayColor,
@@ -1267,17 +1273,27 @@ test('3D theme helpers, preview cache keys, and ModelView3D sync lighting, overl
         assert.ok(view.compareGridGroup)
         assert.equal(view.modelGridGroup?.userData?.['theme'], 'dark')
         assert.equal(view.compareGridGroup?.userData?.['theme'], 'dark')
+        let darkGridLinesOpacity = -1
         let darkGridOutlineHex = -1
+        let darkGridOutlineOpacity = -1
         let darkContourOutlineHex = -1
+        let darkContourOutlineOpacity = -1
         view.modelGridGroup?.traverse(node => {
-            if (node.name === 'dynamic_grid_bbox_outline' && node instanceof LineSegments && node.material instanceof LineBasicMaterial) {
+            if (node.name === DYNAMIC_GRID_LINES_NAME && node instanceof LineSegments && node.material instanceof LineBasicMaterial) {
+                darkGridLinesOpacity = node.material.opacity
+            } else if (node.name === DYNAMIC_GRID_BBOX_OUTLINE_NAME && node instanceof LineSegments && node.material instanceof LineBasicMaterial) {
                 darkGridOutlineHex = node.material.color.getHex()
-            } else if (node.name === 'dynamic_grid_contour_outline' && node instanceof LineSegments && node.material instanceof LineBasicMaterial) {
+                darkGridOutlineOpacity = node.material.opacity
+            } else if (node.name === DYNAMIC_GRID_CONTOUR_OUTLINE_NAME && node instanceof LineSegments && node.material instanceof LineBasicMaterial) {
                 darkContourOutlineHex = node.material.color.getHex()
+                darkContourOutlineOpacity = node.material.opacity
             }
         })
+        assert.equal(darkGridLinesOpacity, getDynamicGridOpacities('dark').gridLine)
         assert.equal(darkGridOutlineHex, getDynamicGridPalette('dark').bboxOutline)
+        assert.equal(darkGridOutlineOpacity, getDynamicGridOpacities('dark').bboxOutline)
         assert.equal(darkContourOutlineHex, getDynamicGridPalette('dark').contourOutline)
+        assert.equal(darkContourOutlineOpacity, getDynamicGridOpacities('dark').contourOutline)
         assert.ok(renderCount >= 1)
 
         const darkSpecRef = view.modelGridSpec
@@ -1303,17 +1319,27 @@ test('3D theme helpers, preview cache keys, and ModelView3D sync lighting, overl
         assert.equal(primaryOverlayMat.color.getHex(), VARIANT_COLLAGE_BOX_PRIMARY_COLOR)
         assert.equal(compareOverlayMat.color.getHex(), VARIANT_COLLAGE_BOX_COMPARE_COLOR)
         assert.equal(compareStepMat.color.getHex(), getStepEdgeColor('light'))
+        let lightGridLinesOpacity = -1
         let lightGridOutlineHex = -1
+        let lightGridOutlineOpacity = -1
         let lightContourOutlineHex = -1
+        let lightContourOutlineOpacity = -1
         view.modelGridGroup?.traverse(node => {
-            if (node.name === 'dynamic_grid_bbox_outline' && node instanceof LineSegments && node.material instanceof LineBasicMaterial) {
+            if (node.name === DYNAMIC_GRID_LINES_NAME && node instanceof LineSegments && node.material instanceof LineBasicMaterial) {
+                lightGridLinesOpacity = node.material.opacity
+            } else if (node.name === DYNAMIC_GRID_BBOX_OUTLINE_NAME && node instanceof LineSegments && node.material instanceof LineBasicMaterial) {
                 lightGridOutlineHex = node.material.color.getHex()
-            } else if (node.name === 'dynamic_grid_contour_outline' && node instanceof LineSegments && node.material instanceof LineBasicMaterial) {
+                lightGridOutlineOpacity = node.material.opacity
+            } else if (node.name === DYNAMIC_GRID_CONTOUR_OUTLINE_NAME && node instanceof LineSegments && node.material instanceof LineBasicMaterial) {
                 lightContourOutlineHex = node.material.color.getHex()
+                lightContourOutlineOpacity = node.material.opacity
             }
         })
+        assert.equal(lightGridLinesOpacity, getDynamicGridOpacities('light').gridLine)
         assert.equal(lightGridOutlineHex, getDynamicGridPalette('light').bboxOutline)
+        assert.equal(lightGridOutlineOpacity, getDynamicGridOpacities('light').bboxOutline)
         assert.equal(lightContourOutlineHex, getDynamicGridPalette('light').contourOutline)
+        assert.equal(lightContourOutlineOpacity, getDynamicGridOpacities('light').contourOutline)
         assert.ok(renderCount > rendersBeforeReload)
     })
 })

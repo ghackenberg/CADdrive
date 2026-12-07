@@ -626,8 +626,8 @@ export class ModelView3D extends React.Component<Props> {
                     }
                 }
             }
-            stabilizeModelGridHelpers(this.mountedModel)
-            stabilizeModelGridHelpers(this.mountedCompareModel)
+            stabilizeModelGridHelpers(this.mountedModel, this.currentTheme)
+            stabilizeModelGridHelpers(this.mountedCompareModel, this.currentTheme)
             this.syncModelTreeTheme(this.mountedModel, this.currentTheme)
             this.syncModelTreeTheme(this.mountedCompareModel, this.currentTheme)
             // Orbit
@@ -648,6 +648,8 @@ export class ModelView3D extends React.Component<Props> {
                 )
             }
             if (!sceneChanged) {
+                stabilizeModelGridHelpers(this.mountedModel, this.currentTheme)
+                stabilizeModelGridHelpers(this.mountedCompareModel, this.currentTheme)
                 this.syncModelTreeTheme(this.mountedModel, this.currentTheme)
                 this.syncModelTreeTheme(this.mountedCompareModel, this.currentTheme)
             }
@@ -787,6 +789,8 @@ export class ModelView3D extends React.Component<Props> {
             this.compareVariantOverlay,
             getVariantCollageOverlayColor('compare', nextTheme)
         )
+        stabilizeModelGridHelpers(this.mountedModel, nextTheme)
+        stabilizeModelGridHelpers(this.mountedCompareModel, nextTheme)
         this.syncModelTreeTheme(this.mountedModel, nextTheme)
         this.syncModelTreeTheme(this.mountedCompareModel, nextTheme)
         if (this.renderer && this.scene && this.camera && this.orbit) {

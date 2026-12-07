@@ -32,6 +32,7 @@ import {
     computeBoxCameraPlacement,
     computeExpectedEditorGridSpec,
     computeModelContentBox,
+    DARK_EDITOR_GRID_OPACITY,
     DEFAULT_CAMERA_FILL_X,
     DEFAULT_CAMERA_FILL_Y,
     DEFAULT_CAMERA_VIEW_DIRECTION,
@@ -40,6 +41,7 @@ import {
     DEFAULT_EMPTY_GRID_SPEC,
     EDITOR_GRID_OPACITY,
     EDITOR_GRID_Y_OFFSET,
+    getEditorGridOpacity,
     isFiniteBox,
     isFiniteVector3,
     resetOrbitControls,
@@ -455,6 +457,24 @@ test('stabilizeEditorGridHelper & stabilizeModelGridHelpers: idempotent +0.08 Y 
     stabilizeEditorGridHelper(grid)
     for (let i = 0; i < posAttr.count; i++) {
         assert.ok(Math.abs(posAttr.getY(i) - (initialYs[i] + EDITOR_GRID_Y_OFFSET)) < 1e-6)
+    }
+
+    // Theme-aware grid opacity: dark mode uses significantly subtler opacity than light mode
+    assert.equal(getEditorGridOpacity('light'), EDITOR_GRID_OPACITY)
+    assert.equal(getEditorGridOpacity('dark'), DARK_EDITOR_GRID_OPACITY)
+    assert.ok(DARK_EDITOR_GRID_OPACITY < EDITOR_GRID_OPACITY * 0.5)
+
+    stabilizeEditorGridHelper(grid, 'dark')
+    for (const mat of materials) {
+        if (mat instanceof LineBasicMaterial) {
+            assert.equal(mat.opacity, DARK_EDITOR_GRID_OPACITY)
+        }
+    }
+    stabilizeEditorGridHelper(grid, 'light')
+    for (const mat of materials) {
+        if (mat instanceof LineBasicMaterial) {
+            assert.equal(mat.opacity, EDITOR_GRID_OPACITY)
+        }
     }
 
     // stabilizeModelGridHelpers traverses nested GridHelpers

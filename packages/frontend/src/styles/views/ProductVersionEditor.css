@@ -145,28 +145,53 @@ main.view.product-version-editor .editor-stage-area {
 main.view.product-version-editor .editor-draft-banner {
     flex: 0 0 auto;
     display: flex;
+    flex-wrap: nowrap;
     align-items: center;
     justify-content: space-between;
-    flex-wrap: wrap;
-    gap: var(--space-sm) var(--space-lg);
+    gap: var(--space-sm);
+    min-width: 0;
+    height: calc(2.25rem + var(--space-lg) + 1px);
+    min-height: calc(2.25rem + var(--space-lg) + 1px);
     padding: var(--space-sm) var(--space-lg);
     background: var(--accent-warning-bg);
     border-bottom: 1px solid var(--accent-warning-border);
     color: var(--accent-warning-ink);
-    font-size: var(--font-size-sm);
+    font-size: var(--font-size-md);
     font-weight: 600;
+    line-height: 1.25;
+    box-sizing: border-box;
     z-index: 16;
 }
 
-main.view.product-version-editor .editor-draft-actions {
+main.view.product-version-editor .editor-draft-banner .editor-draft-message {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: 1.25;
+}
+
+main.view.product-version-editor .editor-draft-banner .editor-draft-actions {
+    flex: 0 0 auto;
     display: inline-flex;
     align-items: center;
     gap: var(--space-sm);
 }
 
-main.view.product-version-editor .editor-draft-btn {
+main.view.product-version-editor .editor-draft-banner .editor-draft-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    height: 2.25rem;
+    min-height: 2.25rem;
+    padding: 0 var(--space-lg);
     font-size: var(--font-size-sm);
-    min-height: 2rem;
+    font-weight: 600;
+    line-height: 1.25;
+    white-space: nowrap;
+    box-sizing: border-box;
     cursor: pointer;
 }
 
@@ -1386,12 +1411,19 @@ main.view.product-version-editor .editor-empty-hint {
         min-height: calc(44px + var(--space-lg) + 2px);
     }
 
+    main.view.product-version-editor .editor-draft-banner {
+        height: calc(44px + var(--space-lg) + 1px);
+        min-height: calc(44px + var(--space-lg) + 1px);
+        padding: var(--space-sm);
+    }
+
     main.view.product-version-editor .editor-auth-banner {
         height: calc(44px + var(--space-lg) + 1px);
         min-height: calc(44px + var(--space-lg) + 1px);
         padding: var(--space-sm);
     }
 
+    main.view.product-version-editor .editor-draft-banner .editor-draft-btn,
     main.view.product-version-editor .editor-auth-banner .editor-auth-cta,
     main.view.product-version-editor .editor-icon-btn,
     main.view.product-version-editor .editor-autosave-pill,
@@ -1448,6 +1480,14 @@ main.view.product-version-editor .editor-empty-hint {
 }
 
 @media screen and (max-width: 639px) {
+    main.view.product-version-editor .editor-draft-banner {
+        font-size: var(--font-size-sm);
+    }
+
+    main.view.product-version-editor .editor-draft-banner .editor-draft-btn {
+        padding: 0 var(--space-sm);
+    }
+
     main.view.product-version-editor .editor-auth-banner {
         font-size: var(--font-size-sm);
     }

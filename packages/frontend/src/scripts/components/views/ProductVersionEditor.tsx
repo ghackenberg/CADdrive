@@ -3319,6 +3319,10 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         </>
     )
 
+    const draftBannerMessage = draftRecord
+        ? `Unsaved local draft found (${draftRecord.pendingCount} change${draftRecord.pendingCount === 1 ? '' : 's'}).`
+        : ''
+
     return (
         <BorderLayout
             className='product-version-editor'
@@ -3376,8 +3380,11 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                 )}
                 {!isReadOnly && draftRecord && (
                     <div className='editor-draft-banner' role='status'>
-                        <span>
-                            Unsaved local draft found ({draftRecord.pendingCount} change{draftRecord.pendingCount === 1 ? '' : 's'}).
+                        <span
+                            className='editor-draft-message'
+                            title={draftBannerMessage}
+                        >
+                            {draftBannerMessage}
                         </span>
                         <div className='editor-draft-actions'>
                             <button

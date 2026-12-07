@@ -1965,6 +1965,20 @@ test('ModelGraph renders local ConstraintRows, violation markers, readOnly guard
     assert.ok(editableHtml.includes('aria-label="Remove rule Frame Large requires Prop Large"'))
     assert.ok(editableHtml.includes('aria-label="Remove rule Frame Small excludes Prop Large"'))
     assert.ok(editableHtml.includes('model-graph-constraint-remove-btn'))
+    assert.equal(editableHtml.includes('Focus Cover Small'), false)
+    assert.equal(editableHtml.includes('Click to focus'), false)
+
+    const editableWithUpdateHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraph, {
+            model: scene,
+            onUpdateConstraint: noop,
+            onRemoveConstraint: noop,
+            onFocusFeature: noop
+        })
+    )
+    assert.ok(editableWithUpdateHtml.includes('title="Edit requires rule for Cover Small"'))
+    assert.ok(editableWithUpdateHtml.includes('title="Edit excludes rule for Batt Large"'))
+    assert.equal(editableWithUpdateHtml.includes('Focus Cover Small'), false)
 
     const readOnlyHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(ModelGraph, {
@@ -1996,6 +2010,19 @@ test('ModelGraph renders local ConstraintRows, violation markers, readOnly guard
     assert.ok(violatedHtml.includes('model-graph-row model-graph-constraint-row is-violated'))
     assert.ok(violatedHtml.includes('model-graph-constraint-conflict'))
     assert.ok(violatedHtml.includes('Global constraint &quot;small_clearance&quot; violated'))
+    assert.equal(violatedHtml.includes('Click to focus'), false)
+
+    const violatedEditableHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraph, {
+            model: scene,
+            constraintViolations: violationResult.violations,
+            onUpdateConstraint: noop,
+            onRemoveConstraint: noop,
+            onFocusFeature: noop
+        })
+    )
+    assert.ok(violatedEditableHtml.includes('Click to edit requires rule for Cover Small'))
+    assert.ok(violatedEditableHtml.includes('Click to edit excludes rule for Batt Large'))
 
     const featureOptions = [
         { id: 'ft_c_frame_small', label: 'Frame Small' },
@@ -2107,7 +2134,7 @@ test('ModelGraph renders local ConstraintRows, violation markers, readOnly guard
     assert.doesNotMatch(validFormulaDialogHtml, /<button type="submit"[^>]*disabled=""[^>]*>/)
 })
 
-test('ModelGraph click handlers invoke onFocusFeature and onRemoveConstraint while hiding Named Variants from Parts tree', async () => {
+test('ModelGraph click handlers keep local ConstraintRow free of target focus while global constraints focus and remove triggers fire', async () => {
     const loader = createMockLDrawLoader()
     const baseDoc = createFpvDroneUvrDocument()
     const scene = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(baseDoc))
@@ -2115,7 +2142,7 @@ test('ModelGraph click handlers invoke onFocusFeature and onRemoveConstraint whi
     const focusedIds: string[] = []
     const removedRows: ModelGraphConstraintRowModel[] = []
 
-    await withLocalMockDom(({ root, findButtonByAriaLabel, findButtonByText }) => {
+    await withLocalMockDom(({ doc, root, findButtonByAriaLabel, findButtonByText }) => {
         ReactDOM.render(
             React.createElement(ModelGraph, {
                 model: scene,
@@ -2130,12 +2157,19 @@ test('ModelGraph click handlers invoke onFocusFeature and onRemoveConstraint whi
         const localReqBtn = findButtonByText('Requires Cover Small')
         assert.ok(localReqBtn)
         localReqBtn.click()
-        assert.deepEqual(focusedIds, ['ft_c_cover_small'])
+        assert.deepEqual(focusedIds, [])
+        assert.equal(doc.body.querySelectorAll('form').length, 0)
+
+        const localExclBtn = findButtonByText('Excludes Batt Large')
+        assert.ok(localExclBtn)
+        localExclBtn.click()
+        assert.deepEqual(focusedIds, [])
+        assert.equal(doc.body.querySelectorAll('form').length, 0)
 
         const globalRuleBtn = findButtonByText('Frame Large requires Prop Large')
         assert.ok(globalRuleBtn)
         globalRuleBtn.click()
-        assert.deepEqual(focusedIds, ['ft_c_cover_small', 'ft_c_prop_large'])
+        assert.deepEqual(focusedIds, ['ft_c_prop_large'])
 
         const removeLocalBtn = findButtonByAriaLabel('Remove requires rule for Cover Small')
         assert.ok(removeLocalBtn)
@@ -3895,6 +3929,7 @@ test('ModelGraph local ConstraintRow edit triggers respect readOnly/onUpdateCons
     assert.equal(withoutHandlerHtml.includes('aria-label="Edit requires rule for Cover Small"'), false)
 
     const updates: ModelGraphUpdateConstraintRequest[] = []
+    const focusedIds: string[] = []
     const valueDescriptor = Object.getOwnPropertyDescriptor(LocalMockElement.prototype, 'value')
     const dispatchChange = (selectEl: LocalMockElement, nextValue: string) => {
         valueDescriptor?.set?.call(selectEl, nextValue)
@@ -3911,6 +3946,7 @@ test('ModelGraph local ConstraintRow edit triggers respect readOnly/onUpdateCons
         ReactDOM.render(
             React.createElement(ModelGraph, {
                 model: scene,
+                onFocusFeature: id => focusedIds.push(id),
                 onUpdateConstraint: req => {
                     updates.push(req)
                 }
@@ -3918,10 +3954,11 @@ test('ModelGraph local ConstraintRow edit triggers respect readOnly/onUpdateCons
             root as unknown as Element
         )
 
-        // 1. Open Edit via edit button on local "Requires Cover Small", verify Rule type + Source + Target, duplicate check, and type switch
-        const editLocalBtn = findButtonByAriaLabel('Edit requires rule for Cover Small')
-        assert.ok(editLocalBtn)
-        editLocalBtn.click()
+        // 1. Single click directly on local "Requires Cover Small" row opens Edit Compatibility Rule modal without jumping to target
+        const reqRowBtn = findButtonByText('Requires Cover Small')
+        assert.ok(reqRowBtn)
+        reqRowBtn.click()
+        assert.deepEqual(focusedIds, [])
 
         let dialog = doc.body.querySelectorAll('form').find(el => el.getAttribute('role') === 'dialog')
         assert.ok(dialog)
@@ -3972,21 +4009,20 @@ test('ModelGraph local ConstraintRow edit triggers respect readOnly/onUpdateCons
         })
         assert.equal(doc.body.querySelectorAll('form').length, 0)
 
-        // 2. Open Edit via double-click on local "Excludes Batt Large" row and change Source + Target
-        const exclBtn = findButtonByText('Excludes Batt Large')
-        assert.ok(exclBtn)
-        exclBtn.dispatchEvent({
-            type: 'dblclick',
-            bubbles: true,
-            cancelable: true,
-            preventDefault: () => {},
-            stopPropagation: () => {}
-        })
+        // 2. Single click directly on local "Excludes Batt Large" row also opens Edit modal without jumping to target, and edit button still works
+        const exclRowBtn = findButtonByText('Excludes Batt Large')
+        assert.ok(exclRowBtn)
+        exclRowBtn.click()
+        assert.deepEqual(focusedIds, [])
 
         dialog = doc.body.querySelectorAll('form').find(el => el.getAttribute('role') === 'dialog')
         assert.ok(dialog)
+        const exclRuleType = dialog.querySelectorAll('select').find(el => el.getAttribute('id') === 'model-graph-edit-rule-type')
         const sourceSelect2 = dialog.querySelectorAll('select').find(el => el.getAttribute('id') === 'model-graph-insert-source')
         const targetSelect2 = dialog.querySelectorAll('select').find(el => el.getAttribute('id') === 'model-graph-insert-target')
+        assert.equal(exclRuleType?.value, 'constraint-excludes')
+        assert.equal(sourceSelect2?.value, 'ft_c_frame_small')
+        assert.equal(targetSelect2?.value, 'ft_c_batt_large')
         assert.ok(sourceSelect2)
         assert.ok(targetSelect2)
         dispatchChange(sourceSelect2, 'ft_c_frame_large')
@@ -4006,11 +4042,36 @@ test('ModelGraph local ConstraintRow edit triggers respect readOnly/onUpdateCons
         })
         assert.equal(doc.body.querySelectorAll('form').length, 0)
 
-        // 3. readOnly suppresses dblclick on local ConstraintRow
+        // 3. Dedicated edit button and double-click on local ConstraintRow remain supported without jumping to target
+        const editPropExclBtn = findButtonByAriaLabel('Edit excludes rule for Prop Large')
+        assert.ok(editPropExclBtn)
+        editPropExclBtn.click()
+        assert.deepEqual(focusedIds, [])
+        dialog = doc.body.querySelectorAll('form').find(el => el.getAttribute('role') === 'dialog')
+        assert.ok(dialog)
+        const cancelBtn = findButtonByText('Cancel') ?? doc.body.querySelectorAll('button').find(btn => btn.textContent.trim() === 'Cancel')
+        assert.ok(cancelBtn)
+        cancelBtn.click()
+        assert.equal(doc.body.querySelectorAll('form').length, 0)
+
+        const propExclRowBtn = findButtonByText('Excludes Prop Large')
+        assert.ok(propExclRowBtn)
+        propExclRowBtn.dispatchEvent({
+            type: 'dblclick',
+            bubbles: true,
+            cancelable: true,
+            preventDefault: () => {},
+            stopPropagation: () => {}
+        })
+        assert.deepEqual(focusedIds, [])
+        assert.equal(doc.body.querySelectorAll('form').length, 1)
+
+        // 4. readOnly suppresses both click and dblclick on local ConstraintRow and never calls onFocusFeature
         ReactDOM.render(
             React.createElement(ModelGraph, {
                 model: scene,
                 readOnly: true,
+                onFocusFeature: id => focusedIds.push(id),
                 onUpdateConstraint: req => {
                     updates.push(req)
                 }
@@ -4019,6 +4080,7 @@ test('ModelGraph local ConstraintRow edit triggers respect readOnly/onUpdateCons
         )
         const roLocalBtn = findButtonByText('Requires Cover Small')
         assert.ok(roLocalBtn)
+        roLocalBtn.click()
         roLocalBtn.dispatchEvent({
             type: 'dblclick',
             bubbles: true,
@@ -4028,5 +4090,6 @@ test('ModelGraph local ConstraintRow edit triggers respect readOnly/onUpdateCons
         })
         assert.equal(doc.body.querySelectorAll('form').length, 0)
         assert.equal(updates.length, 2)
+        assert.deepEqual(focusedIds, [])
     })
 })

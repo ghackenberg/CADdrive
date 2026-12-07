@@ -769,6 +769,7 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.ok(modelGraphSrc.includes('applyModelGraphNodeUpdate'))
     assert.ok(modelGraphSrc.includes('applyModelGraphLocalConstraintUpdate'))
     assert.ok(modelGraphSrc.includes('onOpenEditLocalConstraint'))
+    assert.equal(modelGraphSrc.includes('onFocusFeature?.(row.targetFeatureId)'), false)
     assert.ok(modelGraphSrc.includes("'Edit Node'"))
     assert.ok(modelGraphSrc.includes("'Save Changes'"))
     assert.ok(modelGraphSrc.includes('Edit Compatibility Rule'))

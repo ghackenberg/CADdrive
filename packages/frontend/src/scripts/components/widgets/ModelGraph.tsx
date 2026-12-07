@@ -1453,7 +1453,6 @@ export const ConstraintRow: React.FC<{
     parentVariantInactive?: boolean
     violationMessage?: string
     readOnly?: boolean
-    onFocusFeature?: (featureId: string) => void
     onEditConstraint?: (row: ModelGraphConstraintRowModel) => void
     onRemoveConstraint?: (row: ModelGraphConstraintRowModel) => Promise<void> | void
 }> = ({
@@ -1462,7 +1461,6 @@ export const ConstraintRow: React.FC<{
     parentVariantInactive = false,
     violationMessage,
     readOnly = false,
-    onFocusFeature,
     onEditConstraint,
     onRemoveConstraint
 }) => {
@@ -1471,15 +1469,17 @@ export const ConstraintRow: React.FC<{
     const meta = NODE_TYPE_META[kind]
     const RowIcon = meta.Icon
     const relationText = row.type === 'REQ' ? 'Requires' : 'Excludes'
+    const canEdit = !readOnly && Boolean(onEditConstraint)
     const rowClasses = [
         'model-graph-row',
         'model-graph-constraint-row',
         parentVariantInactive ? 'is-variant-inactive' : '',
         isViolated ? 'is-violated' : ''
     ].filter(Boolean).join(' ')
-    const btnTitle = violationMessage
-        ? `${violationMessage} — Click to focus ${targetLabel}`
-        : `Focus ${targetLabel}`
+    const editTitle = `Edit ${meta.label.toLowerCase()} rule for ${targetLabel}`
+    const btnTitle = canEdit
+        ? (violationMessage ? `${violationMessage} — Click to edit ${meta.label.toLowerCase()} rule for ${targetLabel}` : editTitle)
+        : (violationMessage || `${relationText} ${targetLabel}`)
 
     return (
         <div className='model-graph-node'>
@@ -1491,7 +1491,10 @@ export const ConstraintRow: React.FC<{
                         title={btnTitle}
                         onClick={event => {
                             event.stopPropagation()
-                            onFocusFeature?.(row.targetFeatureId)
+                            if (readOnly || !onEditConstraint) {
+                                return
+                            }
+                            onEditConstraint(row)
                         }}
                         onDoubleClick={event => {
                             if (readOnly || !onEditConstraint) {
@@ -2155,7 +2158,6 @@ const NodeItem: React.FC<{
                                     parentVariantInactive={isVariantInactive}
                                     violationMessage={findLocalConstraintViolation(shared.constraintViolations, row)}
                                     readOnly={shared.readOnly}
-                                    onFocusFeature={shared.onFocusFeature}
                                     onEditConstraint={shared.onUpdateConstraint ? shared.onOpenEditLocalConstraint : undefined}
                                     onRemoveConstraint={shared.onRemoveConstraint}
                                 />

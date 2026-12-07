@@ -28,9 +28,13 @@ div.widget.file_view_3d > aside.file-view-graph-sidebar {
     background-color: var(--surface-card);
 }
 
+div.widget.file_view_3d > aside.file-view-graph-sidebar .sig-sidebar-body.is-scrollable {
+    overflow: auto;
+}
+
 div.widget.file_view_3d > aside.file-view-graph-sidebar div.widget.model_graph {
-    width: 100%;
-    min-width: 0;
+    width: fit-content;
+    min-width: 100%;
     box-sizing: border-box;
     background-color: transparent;
 }

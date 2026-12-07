@@ -6,6 +6,9 @@ div.widget.model_graph {
     );
     --model-graph-branch-indent: var(--space-lg);
     --model-graph-branch-pull: calc(-1 * var(--model-graph-branch-indent));
+    box-sizing: border-box;
+    min-width: 100%;
+    width: fit-content;
     padding: var(--space-lg);
     display: flex;
     flex-direction: column;
@@ -239,9 +242,12 @@ div.widget.model_graph li:last-child > .model-graph-node > .model-graph-row-wrap
 }
 
 div.widget.model_graph .model-graph-row {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     flex-wrap: nowrap;
+    width: 100%;
+    min-width: max-content;
+    white-space: nowrap;
     gap: calc(var(--space-sm) - 2px);
     padding: calc(var(--space-sm) - 2px) var(--space-sm);
     border-radius: var(--radius-sm);

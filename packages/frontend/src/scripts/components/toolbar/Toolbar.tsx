@@ -8,7 +8,7 @@ import {
     ToolbarOverflowTabItem,
     ToolbarRegisteredControlEntry
 } from './ToolbarOverflowContext'
-import { CheckIcon, ChevronDownIcon, MoreHorizontalIcon } from '../icons/EditorIcons'
+import { CheckIcon, ChevronDownIcon, ChevronUpIcon, MoreHorizontalIcon } from '../icons/EditorIcons'
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined'
     ? React.useLayoutEffect
@@ -16,8 +16,22 @@ const useIsomorphicLayoutEffect = typeof window !== 'undefined'
 
 const DEFAULT_MORE_TRIGGER_WIDTH = 44
 const PORTAL_MENU_EDGE_MARGIN = 8
+const PORTAL_MENU_CONTAINER_INSET = 4
 const PORTAL_MENU_GAP = 4
 const PORTAL_MENU_MAX_CAP_HEIGHT = 400
+const PORTAL_MENU_BOUNDS_SELECTOR = [
+    '.version-stage-pane',
+    '.widget.live_model_stage',
+    '.widget.overview_stage',
+    '.sig-sidebar-body',
+    '.sig-sidebar',
+    '.border-layout-right',
+    '.border-layout-left',
+    '.border-layout-center',
+    '.app-modal-body',
+    '.app-modal-dialog',
+    '[data-dropdown-bounds]'
+].join(', ')
 
 export type ToolbarRouteTarget = string | {
     pathname: string
@@ -48,11 +62,19 @@ export interface PortalMenuRect {
     height: number
 }
 
+export interface PortalMenuBounds {
+    top: number
+    left: number
+    right: number
+    bottom: number
+}
+
 export interface PortalMenuPosition {
     top: number
     left: number
     maxHeight: number
     placement: 'bottom' | 'top'
+    maxWidth?: number
 }
 
 export interface ToolbarProps {
@@ -348,6 +370,7 @@ export function computePortalMenuPosition(params: {
     gap?: number
     edgeMargin?: number
     maxCapHeight?: number
+    boundsRect?: PortalMenuBounds
 }): PortalMenuPosition {
     const {
         triggerRect,
@@ -358,11 +381,35 @@ export function computePortalMenuPosition(params: {
         align = 'left',
         gap = PORTAL_MENU_GAP,
         edgeMargin = PORTAL_MENU_EDGE_MARGIN,
-        maxCapHeight = PORTAL_MENU_MAX_CAP_HEIGHT
+        maxCapHeight = PORTAL_MENU_MAX_CAP_HEIGHT,
+        boundsRect
     } = params
 
-    const spaceBelow = Math.max(0, viewportHeight - triggerRect.bottom - gap - edgeMargin)
-    const spaceAbove = Math.max(0, triggerRect.top - gap - edgeMargin)
+    const vpLeft = edgeMargin
+    const vpTop = edgeMargin
+    const vpRight = Math.max(vpLeft, viewportWidth - edgeMargin)
+    const vpBottom = Math.max(vpTop, viewportHeight - edgeMargin)
+
+    let boundsLeft = vpLeft
+    let boundsTop = vpTop
+    let boundsRight = vpRight
+    let boundsBottom = vpBottom
+
+    if (boundsRect) {
+        const clampedLeft = Math.max(vpLeft, boundsRect.left)
+        const clampedTop = Math.max(vpTop, boundsRect.top)
+        const clampedRight = Math.min(vpRight, boundsRect.right)
+        const clampedBottom = Math.min(vpBottom, boundsRect.bottom)
+        boundsLeft = clampedLeft
+        boundsTop = clampedTop
+        boundsRight = Math.max(clampedLeft, clampedRight)
+        boundsBottom = Math.max(clampedTop, clampedBottom)
+    }
+
+    const boundsWidth = Math.max(0, boundsRight - boundsLeft)
+    const boundsHeight = Math.max(0, boundsBottom - boundsTop)
+    const spaceBelow = Math.max(0, boundsBottom - triggerRect.bottom - gap)
+    const spaceAbove = Math.max(0, triggerRect.top - gap - boundsTop)
     const desiredHeight = Math.min(Math.max(menuScrollHeight || 0, 40), maxCapHeight)
     const openAbove = spaceBelow < desiredHeight && spaceAbove > spaceBelow
 
@@ -372,29 +419,38 @@ export function computePortalMenuPosition(params: {
 
     if (openAbove) {
         placement = 'top'
-        maxHeight = Math.max(40, Math.min(maxCapHeight, spaceAbove))
-        const actualHeight = Math.min(menuScrollHeight > 0 ? menuScrollHeight : desiredHeight, maxHeight)
-        top = Math.max(edgeMargin, triggerRect.top - gap - actualHeight)
+        maxHeight = Math.min(maxCapHeight, boundsHeight, spaceAbove)
+        const targetHeight = menuScrollHeight > 0 ? menuScrollHeight : Math.min(desiredHeight, maxHeight)
+        const actualHeight = Math.min(targetHeight, maxHeight)
+        const maxTop = Math.max(boundsTop, boundsBottom - actualHeight)
+        top = Math.min(Math.max(boundsTop, triggerRect.top - gap - actualHeight), maxTop)
     } else {
         placement = 'bottom'
-        const fallbackHeight = Math.max(40, viewportHeight - 2 * edgeMargin)
-        maxHeight = Math.max(40, Math.min(maxCapHeight, spaceBelow > 0 ? spaceBelow : fallbackHeight))
-        const actualHeight = Math.min(menuScrollHeight > 0 ? menuScrollHeight : desiredHeight, maxHeight)
-        const maxTop = Math.max(edgeMargin, viewportHeight - edgeMargin - actualHeight)
-        top = Math.min(Math.max(edgeMargin, triggerRect.bottom + gap), maxTop)
+        const availableBelow = spaceBelow > 0 ? spaceBelow : boundsHeight
+        maxHeight = Math.min(maxCapHeight, boundsHeight, availableBelow)
+        const targetHeight = menuScrollHeight > 0 ? menuScrollHeight : Math.min(desiredHeight, maxHeight)
+        const actualHeight = Math.min(targetHeight, maxHeight)
+        const maxTop = Math.max(boundsTop, boundsBottom - actualHeight)
+        top = Math.min(Math.max(boundsTop, triggerRect.bottom + gap), maxTop)
     }
 
-    const safeWidth = Math.max(0, menuWidth)
+    const safeWidth = Math.max(0, Math.min(menuWidth, boundsWidth || menuWidth))
     const rawLeft = align === 'right' ? triggerRect.right - safeWidth : triggerRect.left
-    const maxLeft = Math.max(edgeMargin, viewportWidth - edgeMargin - safeWidth)
-    const left = Math.min(Math.max(edgeMargin, rawLeft), maxLeft)
+    const maxLeft = Math.max(boundsLeft, boundsRight - safeWidth)
+    const left = Math.min(Math.max(boundsLeft, rawLeft), maxLeft)
 
-    return {
+    const result: PortalMenuPosition = {
         top: Math.round(top),
         left: Math.round(left),
         maxHeight: Math.round(maxHeight),
         placement
     }
+
+    if (boundsRect) {
+        result.maxWidth = Math.round(boundsWidth)
+    }
+
+    return result
 }
 
 export const ToolbarGroup: React.FC<ToolbarGroupProps> = ({
@@ -1349,6 +1405,48 @@ export function extractOverflowMenuEntries(
     return cleanOverflowMenuEntries(entries)
 }
 
+function getEnclosingBoundsRect(
+    triggerEl: HTMLElement | null,
+    triggerRect: PortalMenuRect,
+    viewportWidth: number,
+    viewportHeight: number,
+    edgeMargin: number
+): { bounds?: PortalMenuBounds; containers: HTMLElement[] } {
+    const containers: HTMLElement[] = []
+    let bounds: PortalMenuBounds | undefined
+    let cur = triggerEl?.parentElement ?? null
+    while (cur && cur.tagName?.toUpperCase() !== 'BODY' && cur.tagName?.toUpperCase() !== 'HTML') {
+        if (typeof cur.matches === 'function' && cur.matches(PORTAL_MENU_BOUNDS_SELECTOR)) {
+            const rect = cur.getBoundingClientRect()
+            if (rect.width > 0 && rect.height > triggerRect.height + 16) {
+                containers.push(cur)
+                const inset = Math.min(edgeMargin, PORTAL_MENU_CONTAINER_INSET)
+                const insetLeft = Math.max(edgeMargin, rect.left + inset)
+                const insetTop = Math.max(edgeMargin, rect.top + inset)
+                const insetRight = Math.min(viewportWidth - edgeMargin, rect.right - inset)
+                const insetBottom = Math.min(viewportHeight - edgeMargin, rect.bottom - inset)
+                if (insetRight > insetLeft && insetBottom > insetTop) {
+                    bounds = bounds
+                        ? {
+                            top: Math.max(bounds.top, insetTop),
+                            left: Math.max(bounds.left, insetLeft),
+                            right: Math.min(bounds.right, insetRight),
+                            bottom: Math.min(bounds.bottom, insetBottom)
+                        }
+                        : {
+                            top: insetTop,
+                            left: insetLeft,
+                            right: insetRight,
+                            bottom: insetBottom
+                        }
+                }
+            }
+        }
+        cur = cur.parentElement
+    }
+    return { bounds, containers }
+}
+
 interface ToolbarMenuPopupProps {
     open: boolean
     entries: ToolbarOverflowMenuEntry[]
@@ -1369,6 +1467,14 @@ const ToolbarMenuPopup: React.FC<ToolbarMenuPopupProps> = ({
     onClose
 }) => {
     const menuRef = React.useRef<HTMLDivElement>(null)
+    const listRef = React.useRef<HTMLDivElement>(null)
+    const upButtonRef = React.useRef<HTMLButtonElement>(null)
+    const downButtonRef = React.useRef<HTMLButtonElement>(null)
+    const holdTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+    const holdIntervalRef = React.useRef<ReturnType<typeof setInterval> | null>(null)
+    const holdCleanupRef = React.useRef<(() => void) | null>(null)
+    const holdTriggeredRef = React.useRef(false)
+
     const canUsePortal = typeof document !== 'undefined' && Boolean(document.body)
     const [portalPosition, setPortalPosition] = React.useState<PortalMenuPosition>({
         top: 0,
@@ -1376,29 +1482,193 @@ const ToolbarMenuPopup: React.FC<ToolbarMenuPopupProps> = ({
         maxHeight: PORTAL_MENU_MAX_CAP_HEIGHT,
         placement: 'bottom'
     })
+    const [scrollState, setScrollState] = React.useState({
+        hasOverflow: false,
+        canScrollUp: false,
+        canScrollDown: false
+    })
+
+    const stopHoldScroll = React.useCallback(() => {
+        if (holdTimeoutRef.current !== null) {
+            globalThis.clearTimeout(holdTimeoutRef.current)
+            holdTimeoutRef.current = null
+        }
+        if (holdIntervalRef.current !== null) {
+            globalThis.clearInterval(holdIntervalRef.current)
+            holdIntervalRef.current = null
+        }
+        if (holdCleanupRef.current) {
+            const cleanup = holdCleanupRef.current
+            holdCleanupRef.current = null
+            cleanup()
+        }
+    }, [])
+
+    React.useEffect(() => stopHoldScroll, [stopHoldScroll])
+
+    const syncScrollState = React.useCallback(() => {
+        const listEl = listRef.current
+        const menuEl = menuRef.current
+        if (!listEl || !menuEl) {
+            return
+        }
+        const clientHeight = listEl.clientHeight || 0
+        const scrollHeight = listEl.scrollHeight || 0
+        const scrollTop = listEl.scrollTop || 0
+        const canUp = scrollTop > 1
+        const canDown = clientHeight > 0 && scrollTop + clientHeight < scrollHeight - 1
+
+        setScrollState(prev => {
+            let nextOverflow = prev.hasOverflow
+            if (!clientHeight || !scrollHeight) {
+                nextOverflow = false
+            } else if (!prev.hasOverflow) {
+                nextOverflow = scrollHeight > clientHeight + 1
+            } else {
+                const upHeight = upButtonRef.current?.offsetHeight || 0
+                const downHeight = downButtonRef.current?.offsetHeight || 0
+                const arrowsHeight = upHeight + downHeight
+                if (arrowsHeight > 0 && (menuEl.offsetHeight || 0) > 0) {
+                    const chromeHeight = Math.max(0, menuEl.offsetHeight - clientHeight - arrowsHeight)
+                    const availableHeight = canUsePortal
+                        ? portalPosition.maxHeight
+                        : (menuEl.clientHeight || portalPosition.maxHeight)
+                    nextOverflow = scrollHeight + chromeHeight > availableHeight - 1
+                } else {
+                    nextOverflow = scrollHeight > clientHeight + 1
+                }
+            }
+
+            if (!nextOverflow && scrollTop > 0) {
+                listEl.scrollTop = 0
+            }
+
+            const nextCanUp = nextOverflow && canUp
+            const nextCanDown = nextOverflow && canDown
+            if (
+                prev.hasOverflow === nextOverflow
+                && prev.canScrollUp === nextCanUp
+                && prev.canScrollDown === nextCanDown
+            ) {
+                return prev
+            }
+            return {
+                hasOverflow: nextOverflow,
+                canScrollUp: nextCanUp,
+                canScrollDown: nextCanDown
+            }
+        })
+    }, [canUsePortal, portalPosition.maxHeight])
+
+    const scrollMenuBy = React.useCallback((direction: -1 | 1) => {
+        const listEl = listRef.current
+        if (!listEl) {
+            return
+        }
+        const clientHeight = listEl.clientHeight || 0
+        const scrollHeight = listEl.scrollHeight || 0
+        const maxScrollTop = Math.max(0, scrollHeight - clientHeight)
+        const step = Math.max(36, Math.round((clientHeight || 120) * 0.65))
+        const currentTop = listEl.scrollTop || 0
+        const nextTop = Math.max(0, Math.min(maxScrollTop, currentTop + direction * step))
+        if (typeof listEl.scrollTo === 'function') {
+            listEl.scrollTo({ top: nextTop, behavior: 'smooth' })
+        } else {
+            listEl.scrollTop = nextTop
+        }
+        setScrollState(prev => {
+            if (!prev.hasOverflow) {
+                return prev
+            }
+            const canUp = nextTop > 1
+            const canDown = clientHeight > 0 && nextTop + clientHeight < scrollHeight - 1
+            if (prev.canScrollUp === canUp && prev.canScrollDown === canDown) {
+                return prev
+            }
+            return { ...prev, canScrollUp: canUp, canScrollDown: canDown }
+        })
+    }, [])
+
+    const startHoldScroll = React.useCallback((direction: -1 | 1) => {
+        stopHoldScroll()
+        holdTriggeredRef.current = false
+        if (typeof window === 'undefined') {
+            return
+        }
+        const handleWindowPointerEnd = () => {
+            stopHoldScroll()
+        }
+        window.addEventListener('pointerup', handleWindowPointerEnd)
+        window.addEventListener('pointercancel', handleWindowPointerEnd)
+        holdCleanupRef.current = () => {
+            window.removeEventListener('pointerup', handleWindowPointerEnd)
+            window.removeEventListener('pointercancel', handleWindowPointerEnd)
+        }
+
+        holdTimeoutRef.current = globalThis.setTimeout(() => {
+            holdTriggeredRef.current = true
+            scrollMenuBy(direction)
+            holdIntervalRef.current = globalThis.setInterval(() => {
+                const listEl = listRef.current
+                if (!listEl) {
+                    stopHoldScroll()
+                    return
+                }
+                const maxScrollTop = Math.max(0, (listEl.scrollHeight || 0) - (listEl.clientHeight || 0))
+                if (
+                    (direction < 0 && (listEl.scrollTop || 0) <= 1)
+                    || (direction > 0 && (listEl.scrollTop || 0) >= maxScrollTop - 1)
+                ) {
+                    stopHoldScroll()
+                    return
+                }
+                scrollMenuBy(direction)
+            }, 90)
+        }, 350)
+    }, [scrollMenuBy, stopHoldScroll])
 
     const updatePosition = React.useCallback(() => {
         if (!canUsePortal || !triggerRef.current || !menuRef.current) {
             return
         }
-        const triggerRect = triggerRef.current.getBoundingClientRect()
+        const triggerEl = triggerRef.current
+        const triggerRect = triggerEl.getBoundingClientRect()
         const menuEl = menuRef.current
+        const listEl = listRef.current
         const menuRect = menuEl.getBoundingClientRect()
         const viewportWidth = window.innerWidth || document.documentElement.clientWidth || 1024
         const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 768
+        const { bounds: boundsRect } = getEnclosingBoundsRect(
+            triggerEl,
+            triggerRect,
+            viewportWidth,
+            viewportHeight,
+            PORTAL_MENU_EDGE_MARGIN
+        )
+        const chromeHeight = (listEl && listEl.clientHeight > 0 && menuEl.offsetHeight > 0)
+            ? Math.max(0, menuEl.offsetHeight - listEl.clientHeight)
+            : 0
+        const arrowsHeight = (upButtonRef.current?.offsetHeight || 0) + (downButtonRef.current?.offsetHeight || 0)
+        const baseChromeHeight = Math.max(0, chromeHeight - arrowsHeight)
+        const naturalScrollHeight = (listEl && listEl.scrollHeight > 0 && chromeHeight > 0)
+            ? listEl.scrollHeight + baseChromeHeight
+            : Math.max(menuEl.scrollHeight || 0, listEl?.scrollHeight || 0, menuRect.height || 0)
+
         const nextPos = computePortalMenuPosition({
             triggerRect,
             menuWidth: menuRect.width || menuEl.offsetWidth || 200,
-            menuScrollHeight: menuEl.scrollHeight || menuRect.height || 0,
+            menuScrollHeight: naturalScrollHeight,
             viewportWidth,
             viewportHeight,
-            align
+            align,
+            boundsRect
         })
         setPortalPosition(prev => (
             prev.top === nextPos.top
             && prev.left === nextPos.left
             && prev.maxHeight === nextPos.maxHeight
             && prev.placement === nextPos.placement
+            && prev.maxWidth === nextPos.maxWidth
                 ? prev
                 : nextPos
         ))
@@ -1408,14 +1678,55 @@ const ToolbarMenuPopup: React.FC<ToolbarMenuPopupProps> = ({
         if (!open || !canUsePortal) {
             return undefined
         }
-        updatePosition()
-        window.addEventListener('resize', updatePosition)
-        window.addEventListener('scroll', updatePosition, true)
-        return () => {
-            window.removeEventListener('resize', updatePosition)
-            window.removeEventListener('scroll', updatePosition, true)
+        const handleUpdate = () => {
+            updatePosition()
+            syncScrollState()
         }
-    }, [open, canUsePortal, entries, updatePosition])
+        handleUpdate()
+        window.addEventListener('resize', handleUpdate)
+        window.addEventListener('scroll', handleUpdate, true)
+        let resizeObserver: ResizeObserver | undefined
+        if (typeof ResizeObserver !== 'undefined') {
+            resizeObserver = new ResizeObserver(handleUpdate)
+            if (menuRef.current) {
+                resizeObserver.observe(menuRef.current)
+            }
+            if (listRef.current) {
+                resizeObserver.observe(listRef.current)
+            }
+            if (triggerRef.current) {
+                resizeObserver.observe(triggerRef.current)
+                const viewportWidth = window.innerWidth || document.documentElement.clientWidth || 1024
+                const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 768
+                const { containers } = getEnclosingBoundsRect(
+                    triggerRef.current,
+                    triggerRef.current.getBoundingClientRect(),
+                    viewportWidth,
+                    viewportHeight,
+                    PORTAL_MENU_EDGE_MARGIN
+                )
+                containers.forEach(el => resizeObserver?.observe(el))
+            }
+        }
+        return () => {
+            window.removeEventListener('resize', handleUpdate)
+            window.removeEventListener('scroll', handleUpdate, true)
+            resizeObserver?.disconnect()
+        }
+    }, [open, canUsePortal, entries, triggerRef, updatePosition, syncScrollState])
+
+    useIsomorphicLayoutEffect(() => {
+        if (!open) {
+            stopHoldScroll()
+            setScrollState(prev => (
+                !prev.hasOverflow && !prev.canScrollUp && !prev.canScrollDown
+                    ? prev
+                    : { hasOverflow: false, canScrollUp: false, canScrollDown: false }
+            ))
+            return
+        }
+        syncScrollState()
+    }, [open, entries, portalPosition.maxHeight, portalPosition.maxWidth, syncScrollState, stopHoldScroll])
 
     React.useEffect(() => {
         if (!open || typeof document === 'undefined') {
@@ -1496,7 +1807,14 @@ const ToolbarMenuPopup: React.FC<ToolbarMenuPopupProps> = ({
                 targetIdx = focusableItems.length - 1
             }
 
-            focusableItems[targetIdx]?.focus()
+            const targetEl = focusableItems[targetIdx]
+            if (targetEl) {
+                targetEl.focus()
+                if (typeof targetEl.scrollIntoView === 'function') {
+                    targetEl.scrollIntoView({ block: 'nearest' })
+                }
+                syncScrollState()
+            }
         }
 
         document.addEventListener('pointerdown', handlePointerDown)
@@ -1505,7 +1823,7 @@ const ToolbarMenuPopup: React.FC<ToolbarMenuPopupProps> = ({
             document.removeEventListener('pointerdown', handlePointerDown)
             document.removeEventListener('keydown', handleKeyDown)
         }
-    }, [open, containerRef, onClose])
+    }, [open, containerRef, onClose, syncScrollState])
 
     if (!open) {
         return null
@@ -1514,14 +1832,23 @@ const ToolbarMenuPopup: React.FC<ToolbarMenuPopupProps> = ({
     const menuClasses = [
         'app-toolbar-menu',
         canUsePortal ? 'is-portal' : '',
-        align === 'right' ? 'align-right' : 'align-left'
+        align === 'right' ? 'align-right' : 'align-left',
+        scrollState.hasOverflow ? 'has-vertical-overflow' : ''
     ].filter(Boolean).join(' ')
 
     const portalStyle: React.CSSProperties | undefined = canUsePortal
         ? {
             top: portalPosition.top,
             left: portalPosition.left,
-            maxHeight: portalPosition.maxHeight
+            maxHeight: portalPosition.maxHeight,
+            ...(portalPosition.maxWidth !== undefined
+                ? {
+                    maxWidth: portalPosition.maxWidth < 288
+                        ? portalPosition.maxWidth
+                        : `min(18rem, ${portalPosition.maxWidth}px)`,
+                    ...(portalPosition.maxWidth < 192 ? { minWidth: portalPosition.maxWidth } : {})
+                }
+                : {})
         }
         : undefined
 
@@ -1533,6 +1860,36 @@ const ToolbarMenuPopup: React.FC<ToolbarMenuPopupProps> = ({
             aria-label={menuLabel}
             style={portalStyle}
         >
+            {scrollState.hasOverflow && (
+                <button
+                    ref={upButtonRef}
+                    type='button'
+                    tabIndex={-1}
+                    className='app-toolbar-menu-scroll-btn app-toolbar-menu-scroll-up'
+                    aria-label='Scroll menu up'
+                    disabled={!scrollState.canScrollUp}
+                    onPointerDown={event => {
+                        event.preventDefault()
+                        startHoldScroll(-1)
+                    }}
+                    onPointerUp={stopHoldScroll}
+                    onPointerLeave={stopHoldScroll}
+                    onPointerCancel={stopHoldScroll}
+                    onClick={() => {
+                        if (!holdTriggeredRef.current) {
+                            scrollMenuBy(-1)
+                        }
+                        holdTriggeredRef.current = false
+                    }}
+                >
+                    <ChevronUpIcon size={14}/>
+                </button>
+            )}
+            <div
+                ref={listRef}
+                className='app-toolbar-menu-items'
+                onScroll={syncScrollState}
+            >
             {entries.map(entry => {
                 if (entry.kind === 'separator') {
                     return <div key={entry.key} className='app-toolbar-menu-separator' role='separator'/>
@@ -1686,6 +2043,32 @@ const ToolbarMenuPopup: React.FC<ToolbarMenuPopupProps> = ({
                     </button>
                 )
             })}
+            </div>
+            {scrollState.hasOverflow && (
+                <button
+                    ref={downButtonRef}
+                    type='button'
+                    tabIndex={-1}
+                    className='app-toolbar-menu-scroll-btn app-toolbar-menu-scroll-down'
+                    aria-label='Scroll menu down'
+                    disabled={!scrollState.canScrollDown}
+                    onPointerDown={event => {
+                        event.preventDefault()
+                        startHoldScroll(1)
+                    }}
+                    onPointerUp={stopHoldScroll}
+                    onPointerLeave={stopHoldScroll}
+                    onPointerCancel={stopHoldScroll}
+                    onClick={() => {
+                        if (!holdTriggeredRef.current) {
+                            scrollMenuBy(1)
+                        }
+                        holdTriggeredRef.current = false
+                    }}
+                >
+                    <ChevronDownIcon size={14}/>
+                </button>
+            )}
         </div>
     )
 

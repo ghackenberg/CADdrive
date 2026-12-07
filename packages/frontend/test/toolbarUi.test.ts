@@ -918,6 +918,86 @@ test('computePortalMenuPosition: places below, flips above near bottom edge, and
     })
 })
 
+test('computePortalMenuPosition: clamps to enclosing boundsRect and tight spaces (<40px) without overflow', () => {
+    // Container bounds narrower & shorter than viewport -> clamps maxHeight, left & maxWidth inside bounds
+    assert.deepEqual(
+        computePortalMenuPosition({
+            triggerRect: { top: 64, left: 696, right: 776, bottom: 100, width: 80, height: 36 },
+            menuWidth: 340,
+            menuScrollHeight: 420,
+            viewportWidth: 1024,
+            viewportHeight: 768,
+            align: 'left',
+            boundsRect: { top: 56, left: 680, right: 1000, bottom: 300 }
+        }),
+        {
+            top: 104,
+            left: 680,
+            maxHeight: 196,
+            placement: 'bottom',
+            maxWidth: 320
+        }
+    )
+
+    // Near bottom of container bounds -> flips above inside boundsRect
+    assert.deepEqual(
+        computePortalMenuPosition({
+            triggerRect: { top: 260, left: 710, right: 790, bottom: 296, width: 80, height: 36 },
+            menuWidth: 220,
+            menuScrollHeight: 240,
+            viewportWidth: 1024,
+            viewportHeight: 768,
+            align: 'left',
+            boundsRect: { top: 60, left: 700, right: 980, bottom: 320 }
+        }),
+        {
+            top: 60,
+            left: 710,
+            maxHeight: 196,
+            placement: 'top',
+            maxWidth: 280
+        }
+    )
+
+    // Tight space below (<40px) -> never forces >=40px or overflows container bottom
+    const tightBelow = computePortalMenuPosition({
+        triggerRect: { top: 112, left: 708, right: 788, bottom: 148, width: 80, height: 36 },
+        menuWidth: 240,
+        menuScrollHeight: 180,
+        viewportWidth: 1024,
+        viewportHeight: 768,
+        align: 'left',
+        boundsRect: { top: 100, left: 700, right: 860, bottom: 180 }
+    })
+    assert.deepEqual(tightBelow, {
+        top: 152,
+        left: 700,
+        maxHeight: 28,
+        placement: 'bottom',
+        maxWidth: 160
+    })
+    assert.ok(tightBelow.top + tightBelow.maxHeight <= 180)
+
+    // Tight space above (<40px) -> never forces >=40px or overflows container top
+    const tightAbove = computePortalMenuPosition({
+        triggerRect: { top: 128, left: 710, right: 790, bottom: 164, width: 80, height: 36 },
+        menuWidth: 200,
+        menuScrollHeight: 200,
+        viewportWidth: 1024,
+        viewportHeight: 768,
+        align: 'left',
+        boundsRect: { top: 100, left: 700, right: 900, bottom: 175 }
+    })
+    assert.deepEqual(tightAbove, {
+        top: 100,
+        left: 700,
+        maxHeight: 24,
+        placement: 'top',
+        maxWidth: 200
+    })
+    assert.ok(tightAbove.top + tightAbove.maxHeight <= 124)
+})
+
 test('extractOverflowMenuEntries: maps toolbar primitives, SignatureTabs, ToggleSwitch, stepper, range, pills & deduplicates separators', () => {
     const events: string[] = []
     let tabValue = 'roadmap'
@@ -1217,6 +1297,8 @@ interface MockElementStyle {
     top?: string | number
     left?: string | number
     maxHeight?: string | number
+    maxWidth?: string | number
+    minWidth?: string | number
     display?: string
     [key: string]: string | number | undefined
 }
@@ -1389,8 +1471,11 @@ class MockDomElement extends MockDomNode {
     attributes = new Map<string, string>()
     style: MockElementStyle = {}
     clientWidth = 1024
+    clientHeight = 0
     offsetWidth = 200
+    offsetHeight = 0
     scrollHeight = 160
+    scrollTop = 0
     private _disabled = false
 
     constructor(tagName: string, ownerDocument: MockDocument, namespaceURI = 'http://www.w3.org/1999/xhtml') {
@@ -1754,4 +1839,122 @@ test('ToolbarDropdown portal, keyboard navigation, outside click & toolbar.css c
     const toolbarTsx = resolveFrontendSrcFile('scripts', 'components', 'toolbar', 'Toolbar.tsx')
     assert.ok(toolbarTsx.includes('app-toolbar-more-trigger'))
     assert.ok(toolbarTsx.includes('ReactDOM.createPortal'))
+})
+
+test('ToolbarDropdown: bounds inside enclosing sidebar container, hides scrollbar, and toggles Top/Bottom scroll arrows on vertical overflow', async () => {
+    await withMockDom(async (doc, root) => {
+        const stagePane = doc.createElement('div')
+        stagePane.className = 'version-stage-pane'
+        stagePane.getBoundingClientRect = () => ({
+            top: 48,
+            left: 720,
+            right: 960,
+            bottom: 280,
+            width: 240,
+            height: 232
+        })
+        root.appendChild(stagePane)
+
+        const items: ToolbarDropdownItem[] = Array.from({ length: 8 }, (_, idx) => ({
+            key: `action-${idx + 1}`,
+            label: `Action item ${idx + 1} with long descriptive text`,
+            onSelect: () => {}
+        }))
+
+        ReactDOM.render(
+            React.createElement(
+                StaticRouter,
+                { location: '/products/prod-1/versions' },
+                React.createElement(ToolbarDropdown, {
+                    label: 'Actions',
+                    align: 'left',
+                    defaultOpen: true,
+                    items
+                })
+            ),
+            stagePane as unknown as Element
+        )
+        await new Promise(resolve => setTimeout(resolve, 25))
+
+        const portalMenu = doc.body.querySelector('.app-toolbar-menu.is-portal')
+        assert.ok(portalMenu)
+        // Bounded to enclosing .version-stage-pane (width 240 - 2*4 = 232, bottom 280 - 4 - trigger.bottom 76 - 4 = 196)
+        assert.equal(portalMenu.style.maxWidth, '232px')
+        assert.equal(portalMenu.style.maxHeight, '196px')
+
+        const listEl = portalMenu.querySelector('.app-toolbar-menu-items')
+        assert.ok(listEl)
+
+        // When everything fits -> no scroll arrow buttons rendered
+        listEl.clientHeight = 200
+        listEl.scrollHeight = 160
+        listEl.scrollTop = 0
+        listEl.dispatchEvent({ type: 'scroll' })
+        await new Promise(resolve => setTimeout(resolve, 25))
+        assert.equal(portalMenu.querySelector('.app-toolbar-menu-scroll-up'), null)
+        assert.equal(portalMenu.querySelector('.app-toolbar-menu-scroll-down'), null)
+
+        // When vertical overflow occurs -> renders Top & Bottom scroll arrows, Up disabled initially, Down enabled
+        listEl.clientHeight = 120
+        listEl.scrollHeight = 320
+        listEl.scrollTop = 0
+        listEl.dispatchEvent({ type: 'scroll' })
+        await new Promise(resolve => setTimeout(resolve, 25))
+
+        const upBtn = portalMenu.querySelector('.app-toolbar-menu-scroll-up')
+        const downBtn = portalMenu.querySelector('.app-toolbar-menu-scroll-down')
+        assert.ok(upBtn, 'Expected top scroll arrow button on vertical overflow')
+        assert.ok(downBtn, 'Expected bottom scroll arrow button on vertical overflow')
+        assert.equal(upBtn.getAttribute('role'), null)
+        assert.equal(downBtn.getAttribute('role'), null)
+        assert.equal(upBtn.disabled, true)
+        assert.equal(downBtn.disabled, false)
+
+        // Click Bottom arrow -> scrolls down and enables Top arrow
+        downBtn.click()
+        await new Promise(resolve => setTimeout(resolve, 25))
+        assert.ok(listEl.scrollTop > 0)
+        assert.equal(upBtn.disabled, false)
+        assert.equal(downBtn.disabled, false)
+
+        // Scroll to bottom -> Bottom arrow disables while Top arrow stays active
+        downBtn.click()
+        await new Promise(resolve => setTimeout(resolve, 25))
+        downBtn.click()
+        await new Promise(resolve => setTimeout(resolve, 25))
+        assert.equal(listEl.scrollTop, 200)
+        assert.equal(upBtn.disabled, false)
+        assert.equal(downBtn.disabled, true)
+
+        // Click Top arrow -> scrolls back up and re-enables Bottom arrow
+        upBtn.click()
+        await new Promise(resolve => setTimeout(resolve, 25))
+        assert.ok(listEl.scrollTop < 200)
+        assert.equal(downBtn.disabled, false)
+
+        // Keyboard ArrowDown continues to cycle only real menu items (ignoring scroll arrow buttons)
+        doc.dispatchEvent({ type: 'keydown', key: 'ArrowDown', preventDefault: () => {} })
+        assert.equal(doc.activeElement?.getAttribute('role'), 'menuitem')
+
+        // Overflow disappears -> scrollTop resets and arrows hide cleanly
+        listEl.clientHeight = 360
+        listEl.scrollHeight = 320
+        listEl.dispatchEvent({ type: 'scroll' })
+        await new Promise(resolve => setTimeout(resolve, 25))
+        assert.equal(portalMenu.querySelector('.app-toolbar-menu-scroll-up'), null)
+        assert.equal(portalMenu.querySelector('.app-toolbar-menu-scroll-down'), null)
+        assert.equal(listEl.scrollTop, 0)
+    })
+
+    const toolbarCss = resolveFrontendSrcFile('styles', 'components', 'toolbar.css')
+    assert.ok(/\.app-toolbar-menu\s*\{[^}]*height:\s*auto;[^}]*overflow:\s*hidden;/s.test(toolbarCss))
+    assert.ok(/\.app-toolbar-menu-items\s*\{[^}]*overflow-y:\s*auto;[^}]*overflow-x:\s*hidden;[^}]*scrollbar-width:\s*none;[^}]*-ms-overflow-style:\s*none;/s.test(toolbarCss))
+    assert.ok(/\.app-toolbar-menu-items::-webkit-scrollbar\s*\{[^}]*display:\s*none;/s.test(toolbarCss))
+    assert.ok(/\.app-toolbar-menu-scroll-btn\s*\{/s.test(toolbarCss))
+    assert.ok(/\.app-toolbar-menu-scroll-up\s*\{/s.test(toolbarCss))
+    assert.ok(/\.app-toolbar-menu-scroll-down\s*\{/s.test(toolbarCss))
+    assert.ok(/\.app-toolbar-menu-item\s*\{[^}]*min-width:\s*0;[^}]*max-width:\s*100%;[^}]*overflow:\s*hidden;/s.test(toolbarCss))
+    assert.ok(/\.app-toolbar-menu-heading\s*\{[^}]*overflow:\s*hidden;[^}]*text-overflow:\s*ellipsis;/s.test(toolbarCss))
+    assert.ok(/\.app-toolbar-menu-info\s*\{[^}]*overflow:\s*hidden;[^}]*text-overflow:\s*ellipsis;/s.test(toolbarCss))
+    assert.ok(/\.app-toolbar-menu-control\s*\{[^}]*overflow:\s*hidden;/s.test(toolbarCss))
 })

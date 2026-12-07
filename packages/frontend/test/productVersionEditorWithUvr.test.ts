@@ -212,3 +212,42 @@ test('ProductVersionEditorWithUvr, ProductVersionEditor, and CSS preserve P3-D w
     assert.ok(editorCss.includes('.editor-stage-pill-target'))
     assert.ok(editorCss.includes('.editor-stage-pill-notice'))
 })
+
+test('ProductVersionEditor and ProductVersionEditorWithUvr wire revealInsertedNode across all insert paths and clear stale reveal state', () => {
+    const editorUvrTsx = resolveFrontendSrcFile('scripts', 'components', 'uvr', 'ProductVersionEditorWithUvr.tsx')
+    const editorTsx = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionEditor.tsx')
+
+    // EditorSlotBridge & ProductVersionEditor core wiring
+    assert.ok(editorTsx.includes("revealInsertedNode?: (target: Omit<ModelGraphRevealTarget, 'nonce'>) => void"))
+    assert.ok(editorTsx.includes('const [revealedInsertedNode, setRevealedInsertedNode] = React.useState<ModelGraphRevealTarget | null>(null)'))
+    assert.ok(editorTsx.includes('revealNodeNonceRef.current += 1'))
+    assert.ok(editorTsx.includes('revealInsertedNode: revealInsertedNodeFromBridge'))
+    assert.ok(editorTsx.includes('onTabChange={handleHistoryTabChange}'))
+    assert.ok(editorTsx.includes('revealInsertedNode={revealedInsertedNode}'))
+
+    // All 4 local insert paths in ProductVersionEditor.tsx trigger revealInsertedNode
+    assert.match(editorTsx, /function positionNewDraggedPart\([\s\S]*?revealInsertedNode\(\{ partId: primaryInsertedId \}\)/)
+    assert.match(editorTsx, /function onPlacementTap\([\s\S]*?revealInsertedNode\(\{ partId: insertedTapPartId \}, \{ keepStageFocusOnCompact: true \}\)/)
+    assert.match(editorTsx, /function pasteSelection\([\s\S]*?revealInsertedNode\(\{ partId: primaryId \}\)/)
+    assert.match(editorTsx, /const handleDefaultInsertHierarchyNode = React\.useCallback\([\s\S]*?revealInsertedNode\(\{\s*partId: result\.partId,\s*submodelName: result\.submodelName,\s*canonicalId: result\.canonicalId\s*\}\)/)
+
+    // Tab switches away from 'tree' and model switches clear stale revealedInsertedNode
+    assert.match(editorTsx, /const openInspectorTab = React\.useCallback\([\s\S]*?if \(tabId !== 'tree'\) \{\s*setRevealedInsertedNode\(null\)\s*\}/)
+    assert.match(editorTsx, /const handleHistoryTabChange = React\.useCallback\([\s\S]*?if \(tabId !== 'tree'\) \{\s*setRevealedInsertedNode\(null\)\s*\}/)
+    assert.match(editorTsx, /const toggleInspectorTab = React\.useCallback\([\s\S]*?if \(tabId !== 'tree'\) \{\s*setRevealedInsertedNode\(null\)\s*\}/)
+    assert.match(editorTsx, /React\.useEffect\(\(\) => \{\s*setRevealedInsertedNode\(null\)\s*\}, \[productId, versionId\]\)/)
+
+    // ProductVersionEditorWithUvr wires revealInsertedNode on hierarchy node insert & submodel brick inserts
+    assert.match(
+        editorUvrTsx,
+        /const handleInsertHierarchyNode = async[\s\S]*?if \(bridge\.revealInsertedNode\) \{\s*bridge\.revealInsertedNode\(\{\s*partId: result\.partId,\s*submodelName: result\.submodelName,\s*canonicalId: result\.canonicalId\s*\}\)\s*\} else \{\s*bridge\.openInspectorTab\('tree'\)\s*\}/
+    )
+    assert.match(
+        editorUvrTsx,
+        /needsAutoPartModuleForFeatureId[\s\S]*?bridge\.selectPartById\(partId\)[\s\S]*?bridge\.revealInsertedNode\(\{\s*partId,\s*submodelName: ensured\.moduleSubmodelName\s*\}\)/
+    )
+    assert.match(
+        editorUvrTsx,
+        /if \(syncedMultiInstance\) \{[\s\S]*?bridge\.selectPartById\(partId\)[\s\S]*?bridge\.revealInsertedNode\(\{\s*partId,\s*submodelName: details\.submodelName\s*\}\)/
+    )
+})

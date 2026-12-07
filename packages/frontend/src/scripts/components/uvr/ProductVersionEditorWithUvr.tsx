@@ -531,6 +531,15 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             } else {
                 setFocusedPartModuleId(null)
             }
+            if (bridge.revealInsertedNode) {
+                bridge.revealInsertedNode({
+                    partId: result.partId,
+                    submodelName: result.submodelName,
+                    canonicalId: result.canonicalId
+                })
+            } else {
+                bridge.openInspectorTab('tree')
+            }
             setStageNotice(`Added ${nodeLabel} under ${parentLabel}`)
         }
 
@@ -712,6 +721,15 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
                     void bridge.applyDocument(reparented, { markModified: true }).then(() => {
                         setLastEditedFeatureId(resolved.featureId ?? featureId)
                         setFocusedPartModuleId(canonicalizeUvrId(ensured.moduleSubmodelName))
+                        bridge.selectPartById(partId)
+                        if (bridge.revealInsertedNode) {
+                            bridge.revealInsertedNode({
+                                partId,
+                                submodelName: ensured.moduleSubmodelName
+                            })
+                        } else {
+                            bridge.openInspectorTab('tree')
+                        }
                         setStageNotice(
                             resolved.pinnedTargetHiddenFallback
                                 ? `Pinned target hidden — created Brick Group in "${choiceLabel}"`
@@ -723,7 +741,19 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             }
 
             if (syncedMultiInstance) {
-                void bridge.applyDocument(docWithPart, { markModified: true })
+                void bridge.applyDocument(docWithPart, { markModified: true }).then(() => {
+                    if (partId) {
+                        bridge.selectPartById(partId)
+                        if (bridge.revealInsertedNode) {
+                            bridge.revealInsertedNode({
+                                partId,
+                                submodelName: details.submodelName
+                            })
+                        } else {
+                            bridge.openInspectorTab('tree')
+                        }
+                    }
+                })
             }
 
             if (resolved?.featureId) {

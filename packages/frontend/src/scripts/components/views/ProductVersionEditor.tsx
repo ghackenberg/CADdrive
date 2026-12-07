@@ -84,6 +84,7 @@ import {
     ModelGraphConstraintRequest,
     ModelGraphConstraintRowModel,
     ModelGraphInsertNodeRequest,
+    ModelGraphRevealTarget,
     ModelGraphUpdateConstraintRequest,
     ModelGraphUpdateNodeRequest
 } from '../widgets/ModelGraph'
@@ -119,6 +120,7 @@ export interface EditorSlotBridge {
     clearSelection: () => void
     selectPartById: (partId: string) => void
     openInspectorTab: (tabId: string) => void
+    revealInsertedNode?: (target: Omit<ModelGraphRevealTarget, 'nonce'>) => void
     toggleInspectorTab: (tabId: string) => void
     closeInspector: () => void
     openPaletteTab?: (tabId: string) => void
@@ -551,6 +553,12 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     const [paletteTab, setPaletteTab] = React.useState<string>(() => (isPaletteQueryTab ? FEM_SIMULATION_TAB_ID : 'bricks'))
     const [requestedSimulation, setRequestedSimulation] = React.useState<{ simulationId: string; nonce: number } | null>(null)
     const simulationRequestNonceRef = React.useRef<number>(0)
+    const [revealedInsertedNode, setRevealedInsertedNode] = React.useState<ModelGraphRevealTarget | null>(null)
+    const revealNodeNonceRef = React.useRef<number>(0)
+    const activePlacementBlockRef = React.useRef<string | undefined>(activePlacementBlock)
+    activePlacementBlockRef.current = activePlacementBlock
+    const isHistoryOpenRef = React.useRef<boolean>(isHistoryOpen)
+    isHistoryOpenRef.current = isHistoryOpen
 
     // Save Modal State
     const [saveOpen, setSaveOpen] = React.useState<boolean>(false)
@@ -1762,6 +1770,13 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                     })
                 }
             }
+            const primaryInserted = current.parts[current.parts.length - 1]
+            const primaryInsertedId = primaryInserted ? String(primaryInserted.userData?.['id'] || '') : ''
+            if (primaryInsertedId) {
+                revealInsertedNode({ partId: primaryInsertedId })
+            } else {
+                openInspectorTab('tree')
+            }
             viewRef.current?.focus()
         }
     }
@@ -1905,6 +1920,14 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                     submodelName,
                     resolvedTarget: resolvedTarget.resolvedTarget
                 })
+            }
+            const insertedTapPartId = String(newPart.userData?.['id'] || '')
+            if (insertedTapPartId) {
+                revealInsertedNode({ partId: insertedTapPartId }, { keepStageFocusOnCompact: true })
+            } else if (!isCompactLayout || isHistoryOpenRef.current) {
+                openInspectorTab('tree')
+            } else {
+                setHistoryTab('tree')
             }
         }).catch(err => {
             partErrorRef.current = true
@@ -2366,6 +2389,13 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                 hasParentIds ? parentIds : undefined
             )
         ])
+
+        const primaryId = primary ? String(primary.userData?.['id'] || '') : ''
+        if (primaryId) {
+            revealInsertedNode({ partId: primaryId })
+        } else {
+            openInspectorTab('tree')
+        }
     }
 
     function duplicateSelection() {
@@ -2616,11 +2646,48 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
 
     const openInspectorTab = React.useCallback((tabId: string) => {
         setHistoryTab(tabId)
+        if (tabId !== 'tree') {
+            setRevealedInsertedNode(null)
+        }
         setIsHistoryOpen(true)
         if (isCompactLayout) {
             setIsPaletteOpen(false)
         }
     }, [isCompactLayout])
+
+    const revealInsertedNode = React.useCallback((
+        target: Omit<ModelGraphRevealTarget, 'nonce'>,
+        options?: { keepStageFocusOnCompact?: boolean }
+    ) => {
+        revealNodeNonceRef.current += 1
+        setRevealedInsertedNode({
+            partId: target.partId ?? null,
+            submodelName: target.submodelName ?? null,
+            canonicalId: target.canonicalId ?? null,
+            nonce: revealNodeNonceRef.current
+        })
+        const stayHiddenOnCompact = Boolean(
+            isCompactLayout
+            && !isHistoryOpenRef.current
+            && (options?.keepStageFocusOnCompact ?? Boolean(activePlacementBlockRef.current))
+        )
+        if (stayHiddenOnCompact) {
+            setHistoryTab('tree')
+        } else {
+            openInspectorTab('tree')
+        }
+    }, [isCompactLayout, openInspectorTab])
+
+    const revealInsertedNodeFromBridge = React.useCallback((target: Omit<ModelGraphRevealTarget, 'nonce'>) => {
+        revealInsertedNode(target)
+    }, [revealInsertedNode])
+
+    const handleHistoryTabChange = React.useCallback((tabId: string) => {
+        setHistoryTab(tabId)
+        if (tabId !== 'tree') {
+            setRevealedInsertedNode(null)
+        }
+    }, [])
 
     const closeInspector = React.useCallback(() => {
         setIsHistoryOpen(false)
@@ -2631,6 +2698,9 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             setIsHistoryOpen(false)
         } else {
             setHistoryTab(tabId)
+            if (tabId !== 'tree') {
+                setRevealedInsertedNode(null)
+            }
             setIsHistoryOpen(true)
             if (isCompactLayout) {
                 setIsPaletteOpen(false)
@@ -2788,6 +2858,10 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     }, [productId])
 
     React.useEffect(() => {
+        setRevealedInsertedNode(null)
+    }, [productId, versionId])
+
+    React.useEffect(() => {
         if (paletteTab !== FEM_SIMULATION_TAB_ID) {
             setRequestedSimulation(null)
         }
@@ -2825,6 +2899,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         clearSelection: unselect,
         selectPartById,
         openInspectorTab,
+        revealInsertedNode: revealInsertedNodeFromBridge,
         toggleInspectorTab,
         closeInspector,
         openPaletteTab,
@@ -2865,6 +2940,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         unselect,
         selectPartById,
         openInspectorTab,
+        revealInsertedNodeFromBridge,
         toggleInspectorTab,
         closeInspector,
         openPaletteTab,
@@ -3159,7 +3235,12 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             : serialized
         const result = insertUvrHierarchyNode(doc, request)
         await applyDocument(result.document, { markModified: true })
-    }, [applyDocument, isReadOnly])
+        revealInsertedNode({
+            partId: result.partId,
+            submodelName: result.submodelName,
+            canonicalId: result.canonicalId
+        })
+    }, [applyDocument, isReadOnly, revealInsertedNode])
 
     const handleDefaultUpdateHierarchyNode = React.useCallback(async (request: ModelGraphUpdateNodeRequest) => {
         const activeModel = modelRef.current
@@ -3212,7 +3293,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             isOpen={isHistoryOpen}
             docked={true}
             activeTab={historyTab}
-            onTabChange={setHistoryTab}
+            onTabChange={handleHistoryTabChange}
             onClose={() => setIsHistoryOpen(false)}
             operations={operations}
             effectiveOperationIndex={effectiveOperationIndex}
@@ -3245,6 +3326,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             onInsertNode={slotBundle?.onInsertNode ?? (!isReadOnly ? handleDefaultInsertHierarchyNode : undefined)}
             onUpdateNode={slotBundle?.onUpdateNode ?? (!isReadOnly ? handleDefaultUpdateHierarchyNode : undefined)}
             focusedPartModuleId={slotBundle?.focusedPartModuleId}
+            revealInsertedNode={revealedInsertedNode}
             onInspectUvrFeature={slotBundle?.onInspectUvrFeature}
             uvrVariantSelectionEnabled={slotBundle?.uvrVariantSelectionEnabled}
             selectedFeatureIds={slotBundle?.selectedFeatureIds}

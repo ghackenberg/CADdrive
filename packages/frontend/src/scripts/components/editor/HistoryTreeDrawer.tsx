@@ -27,6 +27,7 @@ import {
     ModelGraphConstraintRequest,
     ModelGraphConstraintRowModel,
     ModelGraphInsertNodeRequest,
+    ModelGraphRevealTarget,
     ModelGraphUpdateConstraintRequest,
     ModelGraphUpdateNodeRequest
 } from '../widgets/ModelGraph'
@@ -74,6 +75,7 @@ export interface HistoryTreeDrawerProps {
     onInsertNode?: (request: ModelGraphInsertNodeRequest) => Promise<void> | void
     onUpdateNode?: (request: ModelGraphUpdateNodeRequest) => Promise<void> | void
     focusedPartModuleId?: string | null
+    revealInsertedNode?: ModelGraphRevealTarget | null
     onInspectUvrFeature?: (featureId: string) => void
     uvrVariantSelectionEnabled?: boolean
     selectedFeatureIds?: string[]
@@ -198,6 +200,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
     onInsertNode,
     onUpdateNode,
     focusedPartModuleId,
+    revealInsertedNode,
     onInspectUvrFeature,
     uvrVariantSelectionEnabled,
     selectedFeatureIds,
@@ -315,6 +318,8 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                                 onInsertNode={onInsertNode}
                                 onUpdateNode={onUpdateNode}
                                 focusedPartModuleId={focusedPartModuleId}
+                                revealInsertedNode={revealInsertedNode}
+                                isDrawerVisible={isOpen || embeddedInSheet}
                                 onInspectUvrFeature={onInspectUvrFeature}
                                 uvrVariantSelectionEnabled={uvrVariantSelectionEnabled}
                                 selectedFeatureIds={selectedFeatureIds}

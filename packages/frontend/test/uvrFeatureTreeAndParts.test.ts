@@ -20,6 +20,9 @@ import {
 } from 'productboard-ldraw'
 
 import {
+    HistoryTreeDrawer
+} from '../src/scripts/components/editor/HistoryTreeDrawer'
+import {
     extractFeatureConstraintEdges,
     UvrFeatureTreeGraph
 } from '../src/scripts/components/uvr/UvrFeatureTreeGraph'
@@ -35,6 +38,7 @@ import {
     ModelGraph,
     type ModelGraphConstraintRowModel,
     ModelGraphInsertDialog,
+    type ModelGraphRevealTarget,
     type ModelGraphUpdateConstraintRequest,
     type ModelGraphUpdateNodeRequest,
     resolveModelGraphBrickDropTarget,
@@ -1588,6 +1592,8 @@ class LocalMockElement extends LocalMockNode {
     dataset: Record<string, string> = {}
     style: Record<string, string | number | undefined> = {}
     offsetParent: LocalMockElement | null = null
+    hidden = false
+    scrollIntoViewCalls: unknown[] = []
     private _disabled = false
     private _value = ''
     selected = false
@@ -1667,6 +1673,10 @@ class LocalMockElement extends LocalMockNode {
 
     focus(): void {
         this.ownerDocument.activeElement = this
+    }
+
+    scrollIntoView(options?: unknown): void {
+        this.scrollIntoViewCalls.push(options)
     }
 
     getClientRects(): unknown[] {
@@ -3340,5 +3350,419 @@ test('ModelGraph Edit Node modal renders edit triggers safely, opens via button 
         })
         assert.equal(doc.body.querySelectorAll('form').length, 0)
         assert.equal(updates.length, 3)
+    })
+})
+
+function getAllModelGraphRows(root: LocalMockElement): LocalMockElement[] {
+    return root.querySelectorAll('div').filter(el => el.className.split(/\s+/).includes('model-graph-row'))
+}
+
+function findModelGraphRowByText(root: LocalMockElement, text: string): LocalMockElement | undefined {
+    return getAllModelGraphRows(root).find(row => row.textContent.includes(text))
+}
+
+async function flushReactEffects(): Promise<void> {
+    await new Promise(resolve => setTimeout(resolve, 10))
+    await new Promise(resolve => setTimeout(resolve, 10))
+}
+
+test('ModelGraph revealInsertedNode expands nested UVR ancestors and previously empty groups on brick insert, scrolls once, and preserves manual collapse', async () => {
+    const loader = createMockLDrawLoader()
+    const baseDoc = createFpvDroneUvrDocument()
+    const baseWithEmptyGroup = insertUvrHierarchyNode(baseDoc, {
+        kind: 'group-brick',
+        name: 'Empty Group',
+        parentSubmodelName: 'ft_mc_flight_controller.ldr'
+    }, () => 'pt-empty-group-ref').document
+    const initialScene = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(baseWithEmptyGroup))
+
+    const docWithBrickInEmpty: CustomLDrawDocument = {
+        ...baseWithEmptyGroup,
+        submodels: baseWithEmptyGroup.submodels.map(sub => (
+            sub.name === 'pt_Empty_Group.ldr'
+                ? {
+                    ...sub,
+                    parts: [
+                        ...sub.parts,
+                        {
+                            id: 'brick-in-empty',
+                            name: '3005.dat',
+                            color: '4',
+                            position: { x: 0, y: 0, z: 0 },
+                            orientation: [...IDENTITY_ORIENTATION_16]
+                        }
+                    ]
+                }
+                : sub
+        ))
+    }
+    const sceneWithEmptyBrick = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(docWithBrickInEmpty))
+
+    const docWithNestedBrick: CustomLDrawDocument = {
+        ...docWithBrickInEmpty,
+        submodels: docWithBrickInEmpty.submodels.map(sub => (
+            sub.name === 'pt_fc_board.ldr'
+                ? {
+                    ...sub,
+                    parts: [
+                        ...sub.parts,
+                        {
+                            id: 'brick-in-fc-board',
+                            name: '3811.dat',
+                            color: '1',
+                            position: { x: 0, y: 0, z: 0 },
+                            orientation: [...IDENTITY_ORIENTATION_16]
+                        }
+                    ]
+                }
+                : sub
+        ))
+    }
+    const sceneWithNestedBrick = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(docWithNestedBrick))
+
+    await withLocalMockDom(async ({ root, findButtonByAriaLabel }) => {
+        // 1. Initial mount: Fc Board is collapsed as leaf group; Empty Group has no bricks yet
+        ReactDOM.render(React.createElement(ModelGraph, { model: initialScene }), root as unknown as Element)
+        await flushReactEffects()
+        assert.equal(findButtonByAriaLabel('Expand Fc Board')?.getAttribute('aria-expanded'), 'false')
+        assert.equal(findButtonByAriaLabel('Expand Empty Group'), undefined)
+        assert.equal(root.textContent.includes('1×1 Brick'), false)
+
+        // 2. Insert first brick into previously empty group -> flips to leaf group, stays expanded, and scrolls once
+        ReactDOM.render(
+            React.createElement(ModelGraph, {
+                model: sceneWithEmptyBrick,
+                revealInsertedNode: { partId: 'brick-in-empty', submodelName: 'pt_Empty_Group.ldr', nonce: 1 }
+            }),
+            root as unknown as Element
+        )
+        await flushReactEffects()
+        assert.equal(findButtonByAriaLabel('Collapse Empty Group')?.getAttribute('aria-expanded'), 'true')
+        const emptyBrickRow = findModelGraphRowByText(root, '1×1 Brick')
+        assert.ok(emptyBrickRow)
+        assert.deepEqual(emptyBrickRow.scrollIntoViewCalls, [{ block: 'nearest' }])
+        assert.equal(
+            getAllModelGraphRows(root).reduce((sum, row) => sum + row.scrollIntoViewCalls.length, 0),
+            1
+        )
+
+        // 3. Re-render with same nonce does not re-scroll
+        ReactDOM.render(
+            React.createElement(ModelGraph, {
+                model: sceneWithEmptyBrick,
+                revealInsertedNode: { partId: 'brick-in-empty', submodelName: 'pt_Empty_Group.ldr', nonce: 1 }
+            }),
+            root as unknown as Element
+        )
+        await flushReactEffects()
+        assert.equal(emptyBrickRow.scrollIntoViewCalls.length, 1)
+
+        // 4. Manual collapse & re-expand after reveal must not trigger another scrollIntoView
+        const collapseEmptyBtn = findButtonByAriaLabel('Collapse Empty Group')
+        assert.ok(collapseEmptyBtn)
+        collapseEmptyBtn.click()
+        await flushReactEffects()
+        assert.equal(findButtonByAriaLabel('Expand Empty Group')?.getAttribute('aria-expanded'), 'false')
+        assert.equal(findModelGraphRowByText(root, '1×1 Brick'), undefined)
+        for (const row of getAllModelGraphRows(root)) {
+            row.scrollIntoViewCalls.length = 0
+        }
+
+        const expandEmptyBtn = findButtonByAriaLabel('Expand Empty Group')
+        assert.ok(expandEmptyBtn)
+        expandEmptyBtn.click()
+        await flushReactEffects()
+        const reExpandedBrickRow = findModelGraphRowByText(root, '1×1 Brick')
+        assert.ok(reExpandedBrickRow)
+        assert.equal(reExpandedBrickRow.scrollIntoViewCalls.length, 0)
+
+        // 5. Collapse ancestor Flight Controller, then insert brick into deeply nested Fc Board (nonce 2) -> expands all ancestors and scrolls once
+        const collapseFcParentBtn = findButtonByAriaLabel('Collapse Flight Controller')
+        assert.ok(collapseFcParentBtn)
+        collapseFcParentBtn.click()
+        await flushReactEffects()
+        assert.equal(findButtonByAriaLabel('Expand Flight Controller')?.getAttribute('aria-expanded'), 'false')
+
+        ReactDOM.render(
+            React.createElement(ModelGraph, {
+                model: sceneWithNestedBrick,
+                revealInsertedNode: { partId: 'brick-in-fc-board', submodelName: 'pt_fc_board.ldr', nonce: 2 }
+            }),
+            root as unknown as Element
+        )
+        await flushReactEffects()
+        assert.equal(findButtonByAriaLabel('Collapse Flight Controller')?.getAttribute('aria-expanded'), 'true')
+        assert.equal(findButtonByAriaLabel('Collapse Fc Board')?.getAttribute('aria-expanded'), 'true')
+        const nestedBrickRow = findModelGraphRowByText(root, '32×32 Baseplate')
+        assert.ok(nestedBrickRow)
+        assert.deepEqual(nestedBrickRow.scrollIntoViewCalls, [{ block: 'nearest' }])
+    })
+})
+
+test('HistoryTreeDrawer activates Parts tab, expands non-UVR submodels, and scrolls to inserted brick on tab switch or drawer open', async () => {
+    const loader = createMockLDrawLoader()
+    const nonUvrDoc: CustomLDrawDocument = {
+        version: 2,
+        parts: [
+            {
+                id: 'asm-ref',
+                name: 'assembly.ldr',
+                submodel: 'assembly.ldr',
+                color: '16',
+                position: { x: 0, y: 0, z: 0 },
+                orientation: [...IDENTITY_ORIENTATION_16]
+            }
+        ],
+        submodels: [
+            {
+                name: 'assembly.ldr',
+                parts: [
+                    {
+                        id: 'sub-leaf-ref',
+                        name: 'sub_leaf.ldr',
+                        submodel: 'sub_leaf.ldr',
+                        color: '16',
+                        position: { x: 0, y: 0, z: 0 },
+                        orientation: [...IDENTITY_ORIENTATION_16]
+                    }
+                ]
+            },
+            {
+                name: 'sub_leaf.ldr',
+                parts: [
+                    {
+                        id: 'non-uvr-existing',
+                        name: '3001.dat',
+                        color: '4',
+                        position: { x: 0, y: 0, z: 0 },
+                        orientation: [...IDENTITY_ORIENTATION_16]
+                    },
+                    {
+                        id: 'non-uvr-new-brick',
+                        name: '3024.dat',
+                        color: '14',
+                        position: { x: 20, y: 0, z: 0 },
+                        orientation: [...IDENTITY_ORIENTATION_16]
+                    }
+                ]
+            }
+        ]
+    }
+    const nonUvrScene = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(nonUvrDoc))
+
+    const renderDrawer = (
+        root: LocalMockElement,
+        props: {
+            isOpen: boolean
+            activeTab: string
+            revealInsertedNode: ModelGraphRevealTarget | null
+        }
+    ) => {
+        ReactDOM.render(
+            React.createElement(HistoryTreeDrawer, {
+                isOpen: props.isOpen,
+                docked: true,
+                activeTab: props.activeTab,
+                onTabChange: () => {},
+                operations: [],
+                effectiveOperationIndex: -1,
+                thumbnails: {},
+                thumbnailsGenerating: false,
+                versions: [],
+                versionColors: {},
+                onSelectOperation: () => {},
+                graphModel: nonUvrScene,
+                selectedGraphPaths: [],
+                onSelectGraphObject: () => {},
+                revealInsertedNode: props.revealInsertedNode
+            }),
+            root as unknown as Element
+        )
+    }
+
+    // 1. Tab switch from Steps ('history') -> Parts ('tree') mounts ModelGraph with expanded non-UVR ancestors and scrolls once
+    await withLocalMockDom(async ({ root, findButtonByAriaLabel }) => {
+        renderDrawer(root, { isOpen: true, activeTab: 'history', revealInsertedNode: null })
+        await flushReactEffects()
+
+        const stepsTabBtn = root.querySelectorAll('button').find(b => b.getAttribute('id') === 'editor-inspector-tab-history')
+        const partsTabBtn = root.querySelectorAll('button').find(b => b.getAttribute('id') === 'editor-inspector-tab-tree')
+        assert.equal(stepsTabBtn?.getAttribute('aria-selected'), 'true')
+        assert.equal(partsTabBtn?.getAttribute('aria-selected'), 'false')
+        assert.equal(getAllModelGraphRows(root).length, 0)
+
+        renderDrawer(root, {
+            isOpen: true,
+            activeTab: 'tree',
+            revealInsertedNode: { partId: 'non-uvr-new-brick', submodelName: 'sub_leaf.ldr', nonce: 1 }
+        })
+        await flushReactEffects()
+
+        assert.equal(partsTabBtn?.getAttribute('aria-selected'), 'true')
+        assert.equal(findButtonByAriaLabel('Collapse Assembly')?.getAttribute('aria-expanded'), 'true')
+        assert.equal(findButtonByAriaLabel('Collapse Sub Leaf')?.getAttribute('aria-expanded'), 'true')
+        const plateRow = findModelGraphRowByText(root, '1×1 Plate')
+        assert.ok(plateRow)
+        assert.deepEqual(plateRow.scrollIntoViewCalls, [{ block: 'nearest' }])
+        assert.equal(
+            getAllModelGraphRows(root).reduce((sum, row) => sum + row.scrollIntoViewCalls.length, 0),
+            1
+        )
+    })
+
+    // 2. Closed docked drawer (isOpen: false -> true) defers scroll until drawer becomes visible
+    await withLocalMockDom(async ({ root, findButtonByAriaLabel }) => {
+        renderDrawer(root, {
+            isOpen: false,
+            activeTab: 'tree',
+            revealInsertedNode: { partId: 'non-uvr-new-brick', submodelName: 'sub_leaf.ldr', nonce: 2 }
+        })
+        await flushReactEffects()
+
+        assert.equal(findButtonByAriaLabel('Collapse Assembly')?.getAttribute('aria-expanded'), 'true')
+        assert.equal(findButtonByAriaLabel('Collapse Sub Leaf')?.getAttribute('aria-expanded'), 'true')
+        const hiddenPlateRow = findModelGraphRowByText(root, '1×1 Plate')
+        assert.ok(hiddenPlateRow)
+        assert.equal(hiddenPlateRow.scrollIntoViewCalls.length, 0)
+
+        renderDrawer(root, {
+            isOpen: true,
+            activeTab: 'tree',
+            revealInsertedNode: { partId: 'non-uvr-new-brick', submodelName: 'sub_leaf.ldr', nonce: 2 }
+        })
+        await flushReactEffects()
+        assert.deepEqual(hiddenPlateRow.scrollIntoViewCalls, [{ block: 'nearest' }])
+    })
+})
+
+test('ModelGraphInsertDialog component insert into collapsed or previously empty parent expands ancestors and scrolls to new component', async () => {
+    const loader = createMockLDrawLoader()
+    const baseDoc = insertUvrHierarchyNode(createExtendedDroneDoc(), {
+        kind: 'group-brick',
+        name: 'Empty Dock',
+        parentSubmodelName: 'ft_mc_flight_controller.ldr'
+    }, () => 'pt-empty-dock-ref').document
+    const initialScene = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(baseDoc))
+    const valueDescriptor = Object.getOwnPropertyDescriptor(LocalMockElement.prototype, 'value')
+
+    await withLocalMockDom(async ({ doc, root, findButtonByAriaLabel }) => {
+        const docRef = { current: baseDoc }
+        let seq = 0
+
+        const ControlledGraph: React.FC = () => {
+            const [scene, setScene] = React.useState<Group>(initialScene)
+            const [revealTarget, setRevealTarget] = React.useState<ModelGraphRevealTarget | null>(null)
+
+            const handleInsertNode = React.useCallback(async (request: Parameters<typeof insertUvrHierarchyNode>[1]) => {
+                seq += 1
+                const currentSeq = seq
+                const result = insertUvrHierarchyNode(docRef.current, request, () => `comp-node-${currentSeq}`)
+                docRef.current = result.document
+                const nextScene = await parseCustomLDrawModel(
+                    loader,
+                    Promise.resolve(),
+                    JSON.stringify(result.document)
+                )
+                setScene(nextScene)
+                setRevealTarget({
+                    partId: result.partId,
+                    submodelName: result.submodelName,
+                    canonicalId: result.canonicalId,
+                    nonce: currentSeq
+                })
+            }, [])
+
+            return React.createElement(ModelGraph, {
+                model: scene,
+                onInsertNode: handleInsertNode,
+                revealInsertedNode: revealTarget
+            })
+        }
+
+        ReactDOM.render(React.createElement(ControlledGraph), root as unknown as Element)
+
+        const setInputName = (nameInput: LocalMockElement, text: string) => {
+            nameInput.focus()
+            nameInput.dispatchEvent({
+                type: 'focusin',
+                bubbles: true,
+                cancelable: true,
+                preventDefault: () => {},
+                stopPropagation: () => {}
+            })
+            valueDescriptor?.set?.call(nameInput, text)
+            nameInput.dispatchEvent({
+                type: 'keyup',
+                bubbles: true,
+                cancelable: true,
+                preventDefault: () => {},
+                stopPropagation: () => {}
+            })
+            nameInput.dispatchEvent({
+                type: 'focusout',
+                bubbles: true,
+                cancelable: true,
+                preventDefault: () => {},
+                stopPropagation: () => {}
+            })
+        }
+
+        // 1. Insert Component (*.ldr without pt_/ft_) into collapsed Fc Board
+        assert.equal(findButtonByAriaLabel('Expand Fc Board')?.getAttribute('aria-expanded'), 'false')
+        const addUnderFcBoardBtn = findButtonByAriaLabel('Add child node under Fc Board')
+        assert.ok(addUnderFcBoardBtn)
+        addUnderFcBoardBtn.click()
+
+        let dialog = doc.body.querySelectorAll('form').find(el => el.getAttribute('role') === 'dialog')
+        assert.ok(dialog)
+        const compRadio1 = dialog.querySelectorAll('button').find(
+            btn => btn.getAttribute('role') === 'radio' && btn.textContent.trim() === 'Component'
+        )
+        assert.equal(compRadio1?.getAttribute('aria-checked'), 'true')
+
+        const nameInput1 = dialog.querySelectorAll('input').find(el => el.getAttribute('id') === 'model-graph-insert-name')
+        assert.ok(nameInput1)
+        setInputName(nameInput1, 'Sensor Bay')
+        dialog.dispatchEvent({
+            type: 'submit',
+            bubbles: true,
+            cancelable: true,
+            preventDefault: () => {},
+            stopPropagation: () => {}
+        })
+        await new Promise(resolve => setTimeout(resolve, 0))
+
+        assert.equal(doc.body.querySelectorAll('form').length, 0)
+        assert.ok(docRef.current.submodels.some(s => s.name === 'Sensor_Bay.ldr'))
+        assert.equal(findButtonByAriaLabel('Collapse Fc Board')?.getAttribute('aria-expanded'), 'true')
+        const sensorBayRow = findModelGraphRowByText(root, 'Sensor Bay')
+        assert.ok(sensorBayRow)
+        assert.deepEqual(sensorBayRow.scrollIntoViewCalls, [{ block: 'nearest' }])
+
+        // 2. Insert Component into previously empty Empty Dock -> keeps parent open and scrolls to new component
+        const addUnderEmptyDockBtn = findButtonByAriaLabel('Add child node under Empty Dock')
+        assert.ok(addUnderEmptyDockBtn)
+        addUnderEmptyDockBtn.click()
+
+        dialog = doc.body.querySelectorAll('form').find(el => el.getAttribute('role') === 'dialog')
+        assert.ok(dialog)
+        const nameInput2 = dialog.querySelectorAll('input').find(el => el.getAttribute('id') === 'model-graph-insert-name')
+        assert.ok(nameInput2)
+        setInputName(nameInput2, 'Gimbal Pod')
+        dialog.dispatchEvent({
+            type: 'submit',
+            bubbles: true,
+            cancelable: true,
+            preventDefault: () => {},
+            stopPropagation: () => {}
+        })
+        await new Promise(resolve => setTimeout(resolve, 0))
+
+        assert.equal(doc.body.querySelectorAll('form').length, 0)
+        assert.ok(docRef.current.submodels.some(s => s.name === 'Gimbal_Pod.ldr'))
+        assert.equal(findButtonByAriaLabel('Collapse Empty Dock')?.getAttribute('aria-expanded'), 'true')
+        const gimbalPodRow = findModelGraphRowByText(root, 'Gimbal Pod')
+        assert.ok(gimbalPodRow)
+        assert.deepEqual(gimbalPodRow.scrollIntoViewCalls, [{ block: 'nearest' }])
     })
 })

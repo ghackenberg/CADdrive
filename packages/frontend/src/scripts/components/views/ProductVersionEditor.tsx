@@ -1222,6 +1222,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             setPartSelectionHighlight(part, false)
         }
         updateSelectionState(undefined, [])
+        setRevealedInsertedNode(null)
         offsetRef.current.set(0, 0, 0)
         if (manipulatorRef.current) {
             manipulatorRef.current.visible = false
@@ -2004,7 +2005,11 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         }
     }
 
-    function applyClickSelection(part: Object3D | null, isCtrlPressed: boolean) {
+    function applyClickSelection(
+        part: Object3D | null,
+        isCtrlPressed: boolean,
+        options?: { revealInPartsTree?: boolean }
+    ) {
         if (!contextUser) {
             return
         }
@@ -2025,11 +2030,15 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             }
         }
 
+        let addedSelectedPart: Object3D | null = null
+        let removedSelectedPart = false
+
         if (part != null && isEditableModelObject(part) && part.userData?.['id']) {
             const existingIndex = nextParts.indexOf(part)
             if (existingIndex === -1) {
                 nextParts.push(part)
                 setPartSelectionHighlight(part, true)
+                addedSelectedPart = part
 
                 const mat = resolveBaseMaterial(part)
                 if (mat) {
@@ -2038,6 +2047,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             } else {
                 nextParts.splice(existingIndex, 1)
                 setPartSelectionHighlight(part, false)
+                removedSelectedPart = true
             }
         }
 
@@ -2071,10 +2081,28 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         if (selectionChanged) {
             addOperations([new SelectOperation(shortid(), contextUser.userId, null, Date.now(), idsAfter, idsBefore)])
         }
+
+        if (options?.revealInPartsTree && addedSelectedPart) {
+            const selectedPartId = String(addedSelectedPart.userData['id'])
+            const submodelName = addedSelectedPart.userData?.['isSubmodel']
+                && typeof addedSelectedPart.userData?.['submodel'] === 'string'
+                && addedSelectedPart.userData['submodel'].trim()
+                ? addedSelectedPart.userData['submodel'].trim()
+                : undefined
+            revealInsertedNode(
+                {
+                    partId: selectedPartId,
+                    ...(submodelName ? { submodelName } : {})
+                },
+                { keepStageFocusOnCompact: true }
+            )
+        } else if (part == null || removedSelectedPart || nextParts.length === 0) {
+            setRevealedInsertedNode(null)
+        }
     }
 
-    function onClick(part: Object3D, _intersections: Intersection<Object3D<Event>>[], isCtrlPressed: boolean) {
-        applyClickSelection(part, isCtrlPressed)
+    function onClick(part: Object3D | null, _intersections: Intersection<Object3D<Event>>[], isCtrlPressed: boolean) {
+        applyClickSelection(part, isCtrlPressed, { revealInPartsTree: true })
     }
 
     function onSelectGraphObject(graphNode: Object3D) {
@@ -2089,6 +2117,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         const realPart = findEditableObjectById(activeModel, String(targetId))
         if (realPart) {
             applyClickSelection(realPart, false)
+            setRevealedInsertedNode(null)
         }
     }
 
@@ -2415,6 +2444,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         }
 
         updateSelectionState(undefined, [])
+        setRevealedInsertedNode(null)
         offsetRef.current.set(0, 0, 0)
         if (manipulatorRef.current) {
             manipulatorRef.current.visible = false

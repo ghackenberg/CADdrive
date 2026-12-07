@@ -2933,7 +2933,16 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         return Array.from(new Set(ids))
     }, [analysis.brickByPath, props.selected])
 
-    // Auto-expand ancestors when focusedPartModuleId, revealInsertedNode, or 3D selection changes
+    const revealNonce = props.revealInsertedNode?.nonce ?? null
+    const prevSelectedForExpandRef = React.useRef<{
+        analysis: TreeAnalysis
+        paths: Set<string>
+    }>({
+        analysis,
+        paths: new Set(props.selected || [])
+    })
+
+    // Auto-expand ancestors when focusedPartModuleId, revealInsertedNode, or newly added 3D selection changes
     React.useEffect(() => {
         const keysToExpand = collectFocusedExpandKeys(analysis, focusedCanonicalId)
         if (keysToExpand.size > 0) {
@@ -2949,12 +2958,24 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         if (keysToExpand.size > 0) {
             setCollapseOverrides(prev => resolveExpandedOverrides(prev, keysToExpand))
         }
-    }, [analysis, revealAnchorPath])
+    }, [analysis, revealAnchorPath, revealNonce])
 
     React.useEffect(() => {
-        const keysToExpand = collectSelectedExpandKeys(analysis, props.selected)
+        const currentSelected = props.selected || []
+        const prev = prevSelectedForExpandRef.current
+        const addedPaths = prev.analysis === analysis
+            ? currentSelected.filter(path => !prev.paths.has(path))
+            : currentSelected
+        prevSelectedForExpandRef.current = {
+            analysis,
+            paths: new Set(currentSelected)
+        }
+        if (addedPaths.length === 0) {
+            return
+        }
+        const keysToExpand = collectSelectedExpandKeys(analysis, addedPaths)
         if (keysToExpand.size > 0) {
-            setCollapseOverrides(prev => resolveExpandedOverrides(prev, keysToExpand))
+            setCollapseOverrides(prevOverrides => resolveExpandedOverrides(prevOverrides, keysToExpand))
         }
     }, [analysis, props.selected])
 

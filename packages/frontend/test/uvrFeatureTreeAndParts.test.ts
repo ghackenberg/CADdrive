@@ -4628,3 +4628,263 @@ test('T10: ModelGraph isolates selection and collapse state across identically n
         assert.equal(getBrickCount(), 1)
     })
 })
+
+test('ModelGraph 3D selection reveal re-expands on re-click after manual collapse and preserves collapsed siblings on multi-select', async () => {
+    const loader = createMockLDrawLoader()
+    const twoGroupDoc: CustomLDrawDocument = {
+        version: 2,
+        parts: [
+            {
+                id: 'grp-left',
+                name: 'arm_left.ldr',
+                submodel: 'arm_left.ldr',
+                color: '16',
+                position: { x: 0, y: 0, z: 0 },
+                orientation: [...IDENTITY_ORIENTATION_16]
+            },
+            {
+                id: 'grp-right',
+                name: 'arm_right.ldr',
+                submodel: 'arm_right.ldr',
+                color: '16',
+                position: { x: 80, y: 0, z: 0 },
+                orientation: [...IDENTITY_ORIENTATION_16]
+            }
+        ],
+        submodels: [
+            {
+                name: 'arm_left.ldr',
+                parts: [
+                    {
+                        id: 'brick-left',
+                        name: '3001.dat',
+                        color: '4',
+                        position: { x: 0, y: 0, z: 0 },
+                        orientation: [...IDENTITY_ORIENTATION_16]
+                    }
+                ]
+            },
+            {
+                name: 'arm_right.ldr',
+                parts: [
+                    {
+                        id: 'brick-right',
+                        name: '3005.dat',
+                        color: '1',
+                        position: { x: 0, y: 0, z: 0 },
+                        orientation: [...IDENTITY_ORIENTATION_16]
+                    }
+                ]
+            }
+        ]
+    }
+    const scene = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(twoGroupDoc))
+    const proxy = buildGraphProxyTree(scene)
+    const selectedLeft = computeSelectedGraphPaths(proxy, ['brick-left'])
+    const selectedRight = computeSelectedGraphPaths(proxy, ['brick-right'])
+    assert.deepEqual(selectedLeft, ['0-0-0'])
+    assert.deepEqual(selectedRight, ['0-1-0'])
+
+    await withLocalMockDom(async ({ root, findButtonByAriaLabel }) => {
+        // 1. Initial 3D selection of brick-left expands Arm Left and scrolls once
+        ReactDOM.render(
+            React.createElement(ModelGraph, {
+                model: scene,
+                selected: [...selectedLeft],
+                revealInsertedNode: { partId: 'brick-left', nonce: 1 }
+            }),
+            root as unknown as Element
+        )
+        await flushReactEffects()
+
+        assert.equal(findButtonByAriaLabel('Collapse Arm Left')?.getAttribute('aria-expanded'), 'true')
+        assert.equal(findButtonByAriaLabel('Expand Arm Right')?.getAttribute('aria-expanded'), 'false')
+        const leftBrickRow1 = findModelGraphRowByText(root, '2×4 Brick')
+        assert.ok(leftBrickRow1)
+        assert.deepEqual(leftBrickRow1.scrollIntoViewCalls, [{ block: 'nearest' }])
+
+        // 2. Manual collapse of Arm Left stays collapsed on same nonce, then re-expands and scrolls on re-click (nonce 2)
+        const collapseLeftBtn = findButtonByAriaLabel('Collapse Arm Left')
+        assert.ok(collapseLeftBtn)
+        collapseLeftBtn.click()
+        await flushReactEffects()
+        assert.equal(findButtonByAriaLabel('Expand Arm Left')?.getAttribute('aria-expanded'), 'false')
+        assert.equal(findModelGraphRowByText(root, '2×4 Brick'), undefined)
+
+        ReactDOM.render(
+            React.createElement(ModelGraph, {
+                model: scene,
+                selected: [...selectedLeft],
+                revealInsertedNode: { partId: 'brick-left', nonce: 1 }
+            }),
+            root as unknown as Element
+        )
+        await flushReactEffects()
+        assert.equal(findButtonByAriaLabel('Expand Arm Left')?.getAttribute('aria-expanded'), 'false')
+
+        ReactDOM.render(
+            React.createElement(ModelGraph, {
+                model: scene,
+                selected: [...selectedLeft],
+                revealInsertedNode: { partId: 'brick-left', nonce: 2 }
+            }),
+            root as unknown as Element
+        )
+        await flushReactEffects()
+        assert.equal(findButtonByAriaLabel('Collapse Arm Left')?.getAttribute('aria-expanded'), 'true')
+        const leftBrickRow2 = findModelGraphRowByText(root, '2×4 Brick')
+        assert.ok(leftBrickRow2)
+        assert.deepEqual(leftBrickRow2.scrollIntoViewCalls, [{ block: 'nearest' }])
+
+        // 3. Collapse Arm Left again, then Ctrl+select brick-right -> keeps Arm Left collapsed while expanding & scrolling to brick-right
+        findButtonByAriaLabel('Collapse Arm Left')!.click()
+        await flushReactEffects()
+        assert.equal(findButtonByAriaLabel('Expand Arm Left')?.getAttribute('aria-expanded'), 'false')
+        assert.equal(findModelGraphRowByText(root, '2×4 Brick'), undefined)
+
+        ReactDOM.render(
+            React.createElement(ModelGraph, {
+                model: scene,
+                selected: [...selectedLeft, ...selectedRight],
+                revealInsertedNode: { partId: 'brick-right', nonce: 3 }
+            }),
+            root as unknown as Element
+        )
+        await flushReactEffects()
+        assert.equal(findButtonByAriaLabel('Expand Arm Left')?.getAttribute('aria-expanded'), 'false')
+        assert.equal(findModelGraphRowByText(root, '2×4 Brick'), undefined)
+        assert.equal(findButtonByAriaLabel('Collapse Arm Right')?.getAttribute('aria-expanded'), 'true')
+        const rightBrickRow = findModelGraphRowByText(root, '1×1 Brick')
+        assert.ok(rightBrickRow)
+        assert.ok(rightBrickRow.querySelectorAll('button').some(btn => btn.className.split(/\s+/).includes('selected')))
+        assert.deepEqual(rightBrickRow.scrollIntoViewCalls, [{ block: 'nearest' }])
+    })
+})
+
+test('HistoryTreeDrawer syncs 3D multi-instance submodel selection across tab switch and deferred drawer open', async () => {
+    const loader = createMockLDrawLoader()
+    const multiInstanceDoc: CustomLDrawDocument = {
+        version: 2,
+        parts: [
+            {
+                id: 'A',
+                name: 'wheel.ldr',
+                submodel: 'wheel.ldr',
+                color: '16',
+                position: { x: 0, y: 0, z: 0 },
+                orientation: [...IDENTITY_ORIENTATION_16]
+            },
+            {
+                id: 'B',
+                name: 'wheel.ldr',
+                submodel: 'wheel.ldr',
+                color: '16',
+                position: { x: 80, y: 0, z: 0 },
+                orientation: [...IDENTITY_ORIENTATION_16]
+            }
+        ],
+        submodels: [
+            {
+                name: 'wheel.ldr',
+                parts: [
+                    {
+                        id: 'c1',
+                        name: '3001.dat',
+                        color: '4',
+                        position: { x: 0, y: 0, z: 0 },
+                        orientation: [...IDENTITY_ORIENTATION_16]
+                    }
+                ]
+            }
+        ]
+    }
+    const scene = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(multiInstanceDoc))
+    const graphProxy = buildGraphProxyTree(scene)
+    const selectedPathsB = computeSelectedGraphPaths(graphProxy, ['B/c1'])
+    assert.deepEqual(selectedPathsB, ['0-1-0'])
+
+    const renderDrawer = (
+        root: LocalMockElement,
+        props: {
+            isOpen: boolean
+            activeTab: string
+            selectedGraphPaths: string[]
+            revealInsertedNode: ModelGraphRevealTarget | null
+        }
+    ) => {
+        ReactDOM.render(
+            React.createElement(HistoryTreeDrawer, {
+                isOpen: props.isOpen,
+                docked: true,
+                activeTab: props.activeTab,
+                onTabChange: () => {},
+                operations: [],
+                effectiveOperationIndex: -1,
+                thumbnails: {},
+                thumbnailsGenerating: false,
+                versions: [],
+                versionColors: {},
+                onSelectOperation: () => {},
+                graphModel: scene,
+                selectedGraphPaths: props.selectedGraphPaths,
+                onSelectGraphObject: () => {},
+                revealInsertedNode: props.revealInsertedNode
+            }),
+            root as unknown as Element
+        )
+    }
+
+    // 1. Tab switch from Steps ('history') -> Parts ('tree') expands only clicked instance B and scrolls once
+    await withLocalMockDom(async ({ root }) => {
+        renderDrawer(root, {
+            isOpen: true,
+            activeTab: 'history',
+            selectedGraphPaths: selectedPathsB,
+            revealInsertedNode: { partId: 'B/c1', nonce: 1 }
+        })
+        await flushReactEffects()
+        assert.equal(getAllModelGraphRows(root).length, 0)
+
+        renderDrawer(root, {
+            isOpen: true,
+            activeTab: 'tree',
+            selectedGraphPaths: selectedPathsB,
+            revealInsertedNode: { partId: 'B/c1', nonce: 1 }
+        })
+        await flushReactEffects()
+
+        const expandWheelBtns = root.querySelectorAll('button').filter(b => b.getAttribute('aria-label') === 'Expand Wheel')
+        const collapseWheelBtns = root.querySelectorAll('button').filter(b => b.getAttribute('aria-label') === 'Collapse Wheel')
+        assert.equal(expandWheelBtns.length, 1)
+        assert.equal(collapseWheelBtns.length, 1)
+
+        const brickRows = getAllModelGraphRows(root).filter(row => row.textContent.includes('2×4 Brick'))
+        assert.equal(brickRows.length, 1)
+        assert.ok(brickRows[0]!.querySelectorAll('button').some(btn => btn.className.split(/\s+/).includes('selected')))
+        assert.deepEqual(brickRows[0]!.scrollIntoViewCalls, [{ block: 'nearest' }])
+    })
+
+    // 2. Closed drawer (isOpen: false -> true) prepares expansion for B/c1 and defers scroll until opened
+    await withLocalMockDom(async ({ root }) => {
+        renderDrawer(root, {
+            isOpen: false,
+            activeTab: 'tree',
+            selectedGraphPaths: selectedPathsB,
+            revealInsertedNode: { partId: 'B/c1', nonce: 2 }
+        })
+        await flushReactEffects()
+
+        const hiddenBrickRows = getAllModelGraphRows(root).filter(row => row.textContent.includes('2×4 Brick'))
+        assert.equal(hiddenBrickRows.length, 1)
+        assert.equal(hiddenBrickRows[0]!.scrollIntoViewCalls.length, 0)
+
+        renderDrawer(root, {
+            isOpen: true,
+            activeTab: 'tree',
+            selectedGraphPaths: selectedPathsB,
+            revealInsertedNode: { partId: 'B/c1', nonce: 2 }
+        })
+        await flushReactEffects()
+        assert.deepEqual(hiddenBrickRows[0]!.scrollIntoViewCalls, [{ block: 'nearest' }])
+    })
+})

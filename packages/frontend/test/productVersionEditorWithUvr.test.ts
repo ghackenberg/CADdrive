@@ -259,3 +259,60 @@ test('ProductVersionEditor and ProductVersionEditorWithUvr wire revealInsertedNo
         /if \(syncedMultiInstance\) \{[\s\S]*?bridge\.selectPartById\(partId\)[\s\S]*?bridge\.revealInsertedNode\(\{\s*partId,\s*submodelName: details\.submodelName\s*\}\)/
     )
 })
+
+test('ProductVersionEditor and ModelGraph enforce 3D canvas selection sync contracts without breaking graph click or deselect cleanup', () => {
+    const editorTsx = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionEditor.tsx')
+    const modelGraphTsx = resolveFrontendSrcFile('scripts', 'components', 'widgets', 'ModelGraph.tsx')
+
+    // applyClickSelection accepts options?: { revealInPartsTree?: boolean } and onClick opts in
+    assert.match(
+        editorTsx,
+        /function applyClickSelection\(\s*part:\s*Object3D \| null,\s*isCtrlPressed:\s*boolean,\s*options\?:\s*\{\s*revealInPartsTree\?:\s*boolean\s*\}\s*\)/
+    )
+    assert.match(
+        editorTsx,
+        /function onClick\(part:\s*Object3D \| null,[\s\S]*?applyClickSelection\(part,\s*isCtrlPressed,\s*\{\s*revealInPartsTree:\s*true\s*\}\)/
+    )
+
+    // Only newly added selection on 3D click triggers revealInsertedNode with keepStageFocusOnCompact: true
+    assert.match(
+        editorTsx,
+        /if \(options\?\.revealInPartsTree && addedSelectedPart\)[\s\S]*?revealInsertedNode\(\s*\{\s*partId:\s*selectedPartId,\s*\.\.\.\(submodelName \? \{ submodelName \} : \{\}\)\s*\},\s*\{\s*keepStageFocusOnCompact:\s*true\s*\}\s*\)/
+    )
+    assert.match(
+        editorTsx,
+        /else if \(part == null \|\| removedSelectedPart \|\| nextParts\.length === 0\) \{\s*setRevealedInsertedNode\(null\)\s*\}/
+    )
+
+    // Tree clicks (onSelectGraphObject), bridge selectPartById, unselect, and deleteParts keep reveal state clean
+    assert.match(
+        editorTsx,
+        /function onSelectGraphObject\([\s\S]*?applyClickSelection\(realPart,\s*false\)\s*setRevealedInsertedNode\(null\)/
+    )
+    assert.match(
+        editorTsx,
+        /const unselect = React\.useCallback\(\(\) => \{[\s\S]*?updateSelectionState\(undefined,\s*\[\]\)\s*setRevealedInsertedNode\(null\)/
+    )
+    assert.match(
+        editorTsx,
+        /function deleteParts\([\s\S]*?updateSelectionState\(undefined,\s*\[\]\)\s*setRevealedInsertedNode\(null\)/
+    )
+    assert.match(
+        editorTsx,
+        /selectPartByIdRef\.current = \(partId:\s*string\) => \{[\s\S]*?applyClickSelection\(found,\s*false\)/
+    )
+
+    // ModelGraph re-expands on revealNonce changes and only auto-expands newly added selected paths
+    assert.match(
+        modelGraphTsx,
+        /const revealNonce = props\.revealInsertedNode\?\.nonce \?\? null/
+    )
+    assert.match(
+        modelGraphTsx,
+        /collectRevealExpandKeys\(analysis,\s*\[revealAnchorPath\]\)[\s\S]*?\}, \[analysis,\s*revealAnchorPath,\s*revealNonce\]\)/
+    )
+    assert.match(
+        modelGraphTsx,
+        /const addedPaths = prev\.analysis === analysis\s*\?\s*currentSelected\.filter\(path => !prev\.paths\.has\(path\)\)\s*:\s*currentSelected[\s\S]*?collectSelectedExpandKeys\(analysis,\s*addedPaths\)/
+    )
+})

@@ -16,7 +16,7 @@ import {
 } from 'three'
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls'
 
-import { isConditionalLineSegments, isEditableModelObject } from 'productboard-ldraw'
+import { isConditionalLineSegments, isEditableModelObject, removeGridHelpers } from 'productboard-ldraw'
 
 import { FEM_OVERLAY_GROUP_NAME } from './femOverlay'
 import { isVariantCollageOverlay, VARIANT_COLLAGE_OVERLAY_NAME } from './variantCollageLayout'
@@ -417,6 +417,13 @@ export function stabilizeEditorGridHelper(
         }
     }
     grid.renderOrder = -1
+}
+
+/**
+ * Removes and disposes any legacy GridHelper instances under a scene root so only the dynamic grid remains.
+ */
+export function removeLegacyGridHelpers(root: Object3D | null | undefined): number {
+    return removeGridHelpers(root)
 }
 
 /**

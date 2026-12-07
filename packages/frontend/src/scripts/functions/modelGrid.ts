@@ -1373,3 +1373,43 @@ export function disposeDynamicGridGroup(group: Group | null | undefined): void {
     })
     group.clear()
 }
+
+/**
+ * Computes the editor grid level (in gridStepY increments) corresponding to the
+ * resting floor (world min.y) of the highest (`up = true`) or lowest (`up = false`)
+ * candidate object, handling both root parts and nested submodel descendants.
+ */
+export function computeJumpGridHeight(
+    activeModel: Group | null | undefined,
+    partList: Object3D[],
+    up: boolean,
+    gridStepY = 8
+): number {
+    if (!activeModel || partList.length === 0 || !Number.isFinite(gridStepY) || gridStepY <= 0) {
+        return 0
+    }
+    if (activeModel.parent) {
+        activeModel.parent.updateWorldMatrix(true, false)
+    }
+    activeModel.updateMatrixWorld(true)
+
+    let targetWorldY: number | undefined
+    const scratchWorldPos = new Vector3()
+    for (const part of partList) {
+        const partBox = computeModelContentBox(part)
+        const candidateY = isFiniteBox(partBox)
+            ? partBox.min.y
+            : part.getWorldPosition(scratchWorldPos).y
+        if (targetWorldY === undefined) {
+            targetWorldY = candidateY
+        } else if (up ? candidateY > targetWorldY : candidateY < targetWorldY) {
+            targetWorldY = candidateY
+        }
+    }
+
+    if (targetWorldY === undefined || !Number.isFinite(targetWorldY)) {
+        return 0
+    }
+    const level = targetWorldY / gridStepY
+    return Math.abs(level) < 1e-9 ? 0 : level
+}

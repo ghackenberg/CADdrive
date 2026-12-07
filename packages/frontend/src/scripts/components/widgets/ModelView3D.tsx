@@ -13,8 +13,8 @@ import {
     computeModelContentBox,
     isDynamicGridObject,
     isFiniteBox,
-    resetOrbitControls,
-    stabilizeModelGridHelpers
+    removeLegacyGridHelpers,
+    resetOrbitControls
 } from '../../functions/modelFraming'
 import { buildDynamicGridGroup, computeDynamicGridSpec, disposeDynamicGridGroup, DynamicGridSpec } from '../../functions/modelGrid'
 import { comparePath } from '../../functions/path'
@@ -626,8 +626,8 @@ export class ModelView3D extends React.Component<Props> {
                     }
                 }
             }
-            stabilizeModelGridHelpers(this.mountedModel, this.currentTheme)
-            stabilizeModelGridHelpers(this.mountedCompareModel, this.currentTheme)
+            removeLegacyGridHelpers(this.mountedModel)
+            removeLegacyGridHelpers(this.mountedCompareModel)
             this.syncModelTreeTheme(this.mountedModel, this.currentTheme)
             this.syncModelTreeTheme(this.mountedCompareModel, this.currentTheme)
             // Orbit
@@ -648,8 +648,8 @@ export class ModelView3D extends React.Component<Props> {
                 )
             }
             if (!sceneChanged) {
-                stabilizeModelGridHelpers(this.mountedModel, this.currentTheme)
-                stabilizeModelGridHelpers(this.mountedCompareModel, this.currentTheme)
+                removeLegacyGridHelpers(this.mountedModel)
+                removeLegacyGridHelpers(this.mountedCompareModel)
                 this.syncModelTreeTheme(this.mountedModel, this.currentTheme)
                 this.syncModelTreeTheme(this.mountedCompareModel, this.currentTheme)
             }
@@ -789,8 +789,8 @@ export class ModelView3D extends React.Component<Props> {
             this.compareVariantOverlay,
             getVariantCollageOverlayColor('compare', nextTheme)
         )
-        stabilizeModelGridHelpers(this.mountedModel, nextTheme)
-        stabilizeModelGridHelpers(this.mountedCompareModel, nextTheme)
+        removeLegacyGridHelpers(this.mountedModel)
+        removeLegacyGridHelpers(this.mountedCompareModel)
         this.syncModelTreeTheme(this.mountedModel, nextTheme)
         this.syncModelTreeTheme(this.mountedCompareModel, nextTheme)
         if (this.renderer && this.scene && this.camera && this.orbit) {
@@ -1266,14 +1266,10 @@ export class ModelView3D extends React.Component<Props> {
     }
 
     private getGridPosition(clientX: number, clientY: number): Vector3 {
-        if (typeof this.props.gridWorldY === 'number' && Number.isFinite(this.props.gridWorldY)) {
-            return this.unprojectXZ(clientX, clientY, -this.props.gridWorldY)
-        }
-        const grid = this.props.model?.children.find(child => child instanceof GridHelper)
-        if (grid) {
-            return this.unprojectXZ(clientX, clientY, grid.position.y)
-        }
-        return this.unprojectXZ(clientX, clientY, -this.modelGridWorldY)
+        const worldY = typeof this.props.gridWorldY === 'number' && Number.isFinite(this.props.gridWorldY)
+            ? this.props.gridWorldY
+            : this.modelGridWorldY
+        return this.unprojectXZ(clientX, clientY, -worldY)
     }
 
     private emitPlacementHover(clientX: number, clientY: number) {

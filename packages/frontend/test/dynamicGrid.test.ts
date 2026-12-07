@@ -9,6 +9,7 @@ import {
     BufferAttribute,
     BufferGeometry,
     Color,
+    GridHelper,
     Group,
     InstancedMesh,
     LineBasicMaterial,
@@ -16,19 +17,23 @@ import {
     Matrix4,
     Mesh,
     MeshBasicMaterial,
+    Object3D,
+    PerspectiveCamera,
     Points,
     PointsMaterial,
     Raycaster,
     Vector3
 } from 'three'
 
+import { ModelView3D } from '../src/scripts/components/widgets/ModelView3D'
 import { FEM_OVERLAY_GROUP_NAME } from '../src/scripts/functions/femOverlay'
 import {
     computeModelContentBox,
     DARK_EDITOR_GRID_OPACITY,
     EDITOR_GRID_OPACITY,
     EDITOR_GRID_Y_OFFSET,
-    isIgnoredFramingObject
+    isIgnoredFramingObject,
+    removeLegacyGridHelpers
 } from '../src/scripts/functions/modelFraming'
 import {
     buildDynamicGridGroup,
@@ -36,6 +41,7 @@ import {
     CELL_FOOTPRINT_CONTOUR,
     CELL_FOOTPRINT_INTERIOR,
     computeDynamicGridSpec,
+    computeJumpGridHeight,
     DEFAULT_LDRAW_CELL_SIZE,
     disposeDynamicGridGroup,
     DYNAMIC_GRID_BBOX_CELLS_NAME,
@@ -51,6 +57,7 @@ import {
 } from '../src/scripts/functions/modelGrid'
 import { isIgnoredDiffObject } from '../src/scripts/functions/modelTreeDiff'
 import { traversePartNodes } from '../src/scripts/functions/partClone'
+import { initializeScene } from '../src/scripts/functions/render'
 
 function resolveRepoRoot(): string {
     const candidates = [
@@ -425,13 +432,26 @@ test('Source contracts: ModelView3D, Editor, EditorWithUvr, Merge & FileView3D w
     assert.ok(modelViewSrc.includes('gridWorldY?: number'))
     assert.ok(modelViewSrc.includes('showBackgroundGrid?: boolean'))
     assert.ok(modelViewSrc.includes('isDynamicGridObject'))
+    assert.equal(modelViewSrc.includes('stabilizeModelGridHelpers'), false)
+    assert.ok(modelViewSrc.includes('removeLegacyGridHelpers('))
+    const getGridPosStart = modelViewSrc.indexOf('private getGridPosition(')
+    const getGridPosSlice = getGridPosStart >= 0 ? modelViewSrc.slice(getGridPosStart, getGridPosStart + 450) : ''
+    assert.ok(getGridPosSlice.length > 0)
+    assert.equal(getGridPosSlice.includes('GridHelper'), false)
 
     const editorSrc = readPkgFile('frontend', 'src', 'scripts', 'components', 'views', 'ProductVersionEditor.tsx')
     assert.equal(editorSrc.includes('new GridHelper'), false)
+    assert.equal(editorSrc.includes('updateHelper'), false)
+    assert.equal(editorSrc.includes('updateGrid('), false)
+    assert.ok(editorSrc.includes('computeJumpGridHeight('))
     assert.ok(editorSrc.includes('viewRef.current.refreshBackgroundGrid()'))
     assert.ok(editorSrc.includes('viewRef.current.scheduleBackgroundGridRefresh()'))
     assert.ok(editorSrc.includes('gridRevision={gridRevision}'))
     assert.ok(editorSrc.includes('gridWorldY={gridHeight * GRIDLOCK.y}'))
+
+    const ldrawMainSrc = readPkgFile('ldraw', 'src', 'main.ts')
+    assert.equal(ldrawMainSrc.includes('new GridHelper'), false)
+    assert.ok(ldrawMainSrc.includes('removeGridHelpers('))
 
     const mergeSrc = readPkgFile('frontend', 'src', 'scripts', 'components', 'views', 'ProductVersionMerge.tsx')
     assert.equal(mergeSrc.includes('updateGrid('), false)
@@ -516,4 +536,252 @@ test('Dynamic grid theme styling: light mode preserves crisp defaults while dark
 
     disposeDynamicGridGroup(lightGroup)
     disposeDynamicGridGroup(darkGroup)
+})
+
+test('computeJumpGridHeight handles root parts, negative levels, nested submodel children and whole submodel containers', () => {
+    assert.equal(computeJumpGridHeight(null, [], true), 0)
+
+    const model = new Group()
+    model.rotation.x = Math.PI
+
+    // Standard brick [0..24] with 4-LDU stud [-4..0] placed at y=-24 -> worldY [0..28]
+    const baseBrick = createLDrawBoxPart('3001.dat', 0, 40, -4, 24, -20, 0)
+    baseBrick.position.y = -24
+    model.add(baseBrick)
+
+    // Lower brick placed at gridHeight = -2 (worldY = -16) -> y = -8 -> worldY [-16..12]
+    const lowBrick = createLDrawBoxPart('3005.dat', 40, 60, -4, 24, -20, 0)
+    lowBrick.position.y = -8
+    model.add(lowBrick)
+
+    // Submodel at y = -24 containing a brick at local y = -24 -> combined worldY [24..52]
+    const submodel = new Group()
+    submodel.userData['isSubmodel'] = true
+    submodel.position.y = -24
+    const subTopBrick = createLDrawBoxPart('3005-sub.dat', 0, 20, -4, 24, -20, 0)
+    subTopBrick.position.y = -24
+    const subBottomBrick = createLDrawBoxPart('3005-sub-low.dat', 0, 20, -4, 24, -20, 0)
+    subBottomBrick.position.y = 0
+    submodel.add(subBottomBrick, subTopBrick)
+    model.add(submodel)
+
+    assert.equal(computeJumpGridHeight(model, [], true), 0)
+    assert.equal(computeJumpGridHeight(model, [baseBrick, lowBrick, subTopBrick], true, 8), 3)
+    assert.equal(computeJumpGridHeight(model, [baseBrick, lowBrick, subTopBrick], false, 8), -2)
+    // Whole submodel container selected: resting floor is worldY = 0 (subBottomBrick min.y = 0)
+    assert.equal(computeJumpGridHeight(model, [submodel], true, 8), 0)
+    assert.equal(computeJumpGridHeight(model, [submodel], false, 8), 0)
+})
+
+test('ModelView3D enforces single dynamic grid, strips legacy GridHelpers, shifts entire grid across gridWorldY, and unprojects on active plane', () => {
+    const countDynamicGrids = (root: Object3D): number => {
+        let count = 0
+        root.traverse(node => {
+            if (node.name === DYNAMIC_GRID_GROUP_NAME) {
+                count += 1
+            }
+        })
+        return count
+    }
+    const countLegacyGridHelpers = (root: Object3D): number => {
+        let count = 0
+        root.traverse(node => {
+            if (node instanceof GridHelper) {
+                count += 1
+            }
+        })
+        return count
+    }
+
+    const model = new Group()
+    model.rotation.x = Math.PI
+    const brick = createLDrawBoxPart('3001.dat', 0, 40, -4, 24, -20, 0)
+    brick.position.y = -40 // rests at worldY = 16
+    model.add(brick)
+
+    // Inject a legacy GridHelper into the model to confirm ModelView3D strips & disposes it
+    const legacyGrid = new GridHelper(240, 12)
+    let legacyGeoDisposed = 0
+    const origLegacyDispose = legacyGrid.geometry.dispose.bind(legacyGrid.geometry)
+    legacyGrid.geometry.dispose = () => {
+        legacyGeoDisposed += 1
+        origLegacyDispose()
+    }
+    model.add(legacyGrid)
+
+    const compareModel = new Group()
+    compareModel.rotation.x = Math.PI
+    const compareBrick = createLDrawBoxPart('3002.dat', 0, 40, -4, 24, -20, 0)
+    compareBrick.position.y = -40
+    compareModel.add(compareBrick)
+    compareModel.add(new GridHelper(240, 12))
+
+    const props: {
+        model: Group
+        compareModel?: Group
+        gridWorldY?: number
+        showBackgroundGrid: boolean
+        update: number
+    } = {
+        model,
+        compareModel: undefined,
+        gridWorldY: 0,
+        showBackgroundGrid: true,
+        update: 0
+    }
+
+    const view = new ModelView3D(props) as unknown as {
+        props: typeof props
+        scene: ReturnType<typeof initializeScene>
+        camera: PerspectiveCamera
+        renderer: Record<string, unknown>
+        orbit: { enabled: boolean; target: Vector3; target0: Vector3; position0: Vector3; update: () => void; reset: () => void }
+        div: {
+            current: {
+                offsetWidth: number
+                offsetHeight: number
+                getBoundingClientRect: () => { left: number; top: number; right: number; bottom: number; width: number; height: number }
+            }
+        }
+        currentTheme: 'light' | 'dark'
+        modelAnchor: Group
+        compareAnchor: Group
+        mountedModel?: Group
+        mountedCompareModel?: Group
+        modelGridGroup?: Group
+        modelGridSpec?: { worldY: number; yOffset: number }
+        compareGridGroup?: Group
+        compareGridSpec?: { worldY: number; yOffset: number }
+        lastCanvasWidth: number
+        lastCanvasHeight: number
+        lastPixelRatio: number
+        lastShowBackgroundGrid?: boolean
+        update: number
+        reload: () => boolean
+        getGridPositionAt: (clientX: number, clientY: number) => Vector3 | null
+        componentWillUnmount?: () => void
+    }
+
+    view.currentTheme = 'light'
+    view.scene = initializeScene('light')
+    view.modelAnchor = new Group()
+    view.modelAnchor.name = '__model_anchor__'
+    view.compareAnchor = new Group()
+    view.compareAnchor.name = '__compare_anchor__'
+    view.compareAnchor.visible = false
+    view.scene.add(view.modelAnchor, view.compareAnchor)
+    view.camera = new PerspectiveCamera(45, 800 / 600, 1, 5000)
+    view.camera.position.set(0, 120, 120)
+    view.camera.lookAt(0, 0, 0)
+    view.camera.updateMatrixWorld(true)
+    view.orbit = {
+        enabled: false,
+        target: new Vector3(),
+        target0: new Vector3(),
+        position0: new Vector3(),
+        update: () => {},
+        reset: () => {}
+    }
+    view.div = {
+        current: {
+            offsetWidth: 800,
+            offsetHeight: 600,
+            getBoundingClientRect: () => ({ left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600 })
+        }
+    }
+    view.lastCanvasWidth = 800
+    view.lastCanvasHeight = 600
+    view.lastPixelRatio = 1
+    view.update = -1
+    view.renderer = {
+        domElement: {
+            width: 800,
+            height: 600,
+            getBoundingClientRect: () => ({ left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600 })
+        },
+        setPixelRatio: () => {},
+        setSize: () => {},
+        setScissorTest: () => {},
+        setViewport: () => {},
+        setScissor: () => {},
+        render: () => {}
+    }
+
+    // Initial load: strips legacy GridHelper and leaves strictly 1 dynamic grid group
+    view.reload()
+    assert.equal(legacyGeoDisposed, 1)
+    assert.equal(countLegacyGridHelpers(view.scene), 0)
+    assert.equal(countDynamicGrids(view.scene), 1)
+    assert.equal(countDynamicGrids(view.modelAnchor), 1)
+    assert.equal(view.compareGridGroup, undefined)
+
+    // Shifting gridWorldY across levels (0 -> 8 -> 24 -> -16) moves the entire single grid and disposes the prior group
+    for (const targetWorldY of [0, 8, 24, -16]) {
+        const previousGroup = view.modelGridGroup
+        let previousGeoDisposed = 0
+        previousGroup?.traverse(node => {
+            if (node instanceof LineSegments || node instanceof Mesh) {
+                const origDispose = node.geometry.dispose.bind(node.geometry)
+                node.geometry.dispose = () => {
+                    previousGeoDisposed += 1
+                    origDispose()
+                }
+            }
+        })
+
+        props.gridWorldY = targetWorldY
+        view.reload()
+
+        if (previousGroup && previousGroup !== view.modelGridGroup) {
+            assert.equal(previousGroup.parent, null)
+            assert.equal(previousGroup.children.length, 0)
+            assert.ok(previousGeoDisposed >= 3)
+        }
+        assert.equal(countLegacyGridHelpers(view.scene), 0)
+        assert.equal(countDynamicGrids(view.scene), 1)
+        assert.equal(view.modelGridSpec?.worldY, targetWorldY)
+
+        const currentGroup = view.modelGridGroup
+        assert.ok(currentGroup)
+        for (const layerName of [DYNAMIC_GRID_LINES_NAME, DYNAMIC_GRID_BBOX_OUTLINE_NAME, DYNAMIC_GRID_CONTOUR_OUTLINE_NAME]) {
+            const layer = currentGroup.getObjectByName(layerName) as LineSegments | undefined
+            assert.ok(layer, `Missing layer ${layerName} at worldY=${targetWorldY}`)
+            const posAttr = layer.geometry.getAttribute('position') as BufferAttribute
+            const y = posAttr.getY(0)
+            assert.ok(
+                y <= targetWorldY && y > targetWorldY - 0.25,
+                `Expected ${layerName} Y near ${targetWorldY}, got ${y}`
+            )
+        }
+
+        // Ray-unprojection must land on exact gridWorldY even if a rogue GridHelper were manually injected at y=0
+        const rogueGrid = new GridHelper(240, 12)
+        model.add(rogueGrid)
+        const hit = view.getGridPositionAt(400, 300)
+        assert.ok(hit)
+        assert.ok(Math.abs(hit.y - targetWorldY) < 1e-4, `Expected hit.y=${targetWorldY}, got ${hit.y}`)
+        assert.equal(removeLegacyGridHelpers(model), 1)
+    }
+
+    // Viewer mode (gridWorldY === undefined) anchors the single grid to contentBox.min.y (= 16)
+    props.gridWorldY = undefined
+    view.reload()
+    assert.equal(countDynamicGrids(view.scene), 1)
+    assert.ok(Math.abs((view.modelGridSpec?.worldY ?? NaN) - 16) < 1e-6)
+    const viewerHit = view.getGridPositionAt(400, 300)
+    assert.ok(viewerHit)
+    assert.ok(Math.abs(viewerHit.y - 16) < 1e-4)
+
+    // Compare split mode mounts strictly 1 grid in modelAnchor and 1 grid in compareAnchor at matching gridWorldY
+    props.compareModel = compareModel
+    props.gridWorldY = 24
+    view.reload()
+    assert.equal(countLegacyGridHelpers(view.scene), 0)
+    assert.equal(countDynamicGrids(view.modelAnchor), 1)
+    assert.equal(countDynamicGrids(view.compareAnchor), 1)
+    assert.equal(view.modelGridSpec?.worldY, 24)
+    assert.equal(view.compareGridSpec?.worldY, 24)
+
+    disposeDynamicGridGroup(view.modelGridGroup)
+    disposeDynamicGridGroup(view.compareGridGroup)
 })

@@ -44,6 +44,7 @@ import {
     getEditorGridOpacity,
     isFiniteBox,
     isFiniteVector3,
+    removeLegacyGridHelpers,
     resetOrbitControls,
     stabilizeEditorGridHelper,
     stabilizeModelGridHelpers
@@ -537,4 +538,38 @@ test('computeExpectedEditorGridSpec: ignores manipulator/box/overlays and scales
     const oddPart = createEditablePart('3003.dat', 20, 24, 20, new Vector3(155, 0, 0))
     model.add(oddPart)
     assert.deepEqual(computeExpectedEditorGridSpec(model), { size: 400, divisions: 20 })
+})
+
+test('removeLegacyGridHelpers strips and disposes nested GridHelpers while preserving non-grid children', () => {
+    assert.equal(removeLegacyGridHelpers(null), 0)
+
+    const root = new Group()
+    const nested = new Group()
+    const brick = createEditablePart('3001.dat', 20, 24, 20)
+    const rootGrid = new GridHelper(240, 12)
+    const nestedGrid = new GridHelper(120, 6)
+
+    let rootGeoDisposed = 0
+    const origRootGeoDispose = rootGrid.geometry.dispose.bind(rootGrid.geometry)
+    rootGrid.geometry.dispose = () => {
+        rootGeoDisposed += 1
+        origRootGeoDispose()
+    }
+    let nestedGeoDisposed = 0
+    const origNestedGeoDispose = nestedGrid.geometry.dispose.bind(nestedGrid.geometry)
+    nestedGrid.geometry.dispose = () => {
+        nestedGeoDisposed += 1
+        origNestedGeoDispose()
+    }
+
+    nested.add(nestedGrid, brick)
+    root.add(rootGrid, nested)
+
+    assert.equal(removeLegacyGridHelpers(root), 2)
+    assert.equal(rootGeoDisposed, 1)
+    assert.equal(nestedGeoDisposed, 1)
+    assert.equal(root.children.includes(rootGrid), false)
+    assert.equal(nested.children.includes(nestedGrid), false)
+    assert.equal(nested.children.includes(brick), true)
+    assert.equal(removeLegacyGridHelpers(root), 0)
 })

@@ -42,7 +42,6 @@ import {
     setOriginalMaterial,
     toDocumentPartId,
     updateBox,
-    updateHelper,
     UvrConstraintViolation
 } from 'productboard-ldraw'
 
@@ -53,6 +52,7 @@ import { VersionContext } from '../../contexts/Version'
 import { COLOR_S, COLOR_X, COLOR_Y, COLOR_Z, collectModelColorCodes, createScene, disposeReplayGroup, serializeCustomLDrawGroup } from '../../functions/editor'
 import { getGhostBaseMaterial, isGhostMaterial, markGhostMaterial, removeExistingFemOverlays, resolveNonGhostMaterial } from '../../functions/femOverlay'
 import { buildGraphProxyTree, computeSelectedGraphPaths } from '../../functions/instanceSelection'
+import { computeJumpGridHeight } from '../../functions/modelGrid'
 import { buildPartNameIndex, collectScenePartNameIndex } from '../../functions/operationSummary'
 import {
     cloneCleanEditableObject,
@@ -1132,8 +1132,9 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                                     ? findEditableObjectById(nextModel, insertOp.id[0])
                                     : undefined
                                 const firstTargetPos = firstTarget ? getObjectPositionInModel(nextModel, firstTarget) : undefined
-                                updateHelper(nextModel, insertOp.id, firstTargetPos)
-                                updateEditorGridRef.current(nextModel)
+                                if (firstTargetPos) {
+                                    nextManipulator.position.add(firstTargetPos)
+                                }
                                 if (insertOp.id.length > 0) {
                                     for (const id of insertOp.id) {
                                         const found = findEditableObjectById(nextModel, id)
@@ -1143,6 +1144,8 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                                     }
                                     selectionPart = selectionParts.length === 1 ? selectionParts[0] : undefined
                                 }
+                                updateBox({ part: selectionParts[0], parts: selectionParts }, sceneObjects.box)
+                                updateEditorGridRef.current(nextModel)
                                 nextManipulator.visible = selectionParts.length > 0
                                 break
                             } else if (ops[index].type === 'delete') {
@@ -2470,28 +2473,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             ? selectionRef.current.parts
             : getEditableChildren(activeModel)
 
-        if (partList.length === 0) {
-            setGridHeight(0)
-            return
-        }
-
-        let usedPart: Object3D = partList[0]
-        let height = usedPart.position.y
-
-        for (const part of partList) {
-            if (up && part.position.y < height) {
-                height = part.position.y
-                usedPart = part
-            } else if (!up && part.position.y > height) {
-                height = part.position.y
-                usedPart = part
-            }
-        }
-
-        const bbox = new Box3().setFromObject(usedPart)
-        const dimensions = new Vector3()
-        bbox.getSize(dimensions)
-        setGridHeight(-height / GRIDLOCK.y - (dimensions.y - 4) / GRIDLOCK.y)
+        setGridHeight(computeJumpGridHeight(activeModel, partList, up, GRIDLOCK.y))
     }
 
     const handleUndo = React.useCallback(() => {

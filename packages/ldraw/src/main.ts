@@ -717,6 +717,30 @@ export function unselectbyId(model: Group, id: string[]): void {
     }
 }
 
+export function removeGridHelpers(root: Object3D | null | undefined): number {
+    if (!root) {
+        return 0
+    }
+    const grids: GridHelper[] = []
+    root.traverse(node => {
+        if (node instanceof GridHelper) {
+            grids.push(node)
+        }
+    })
+    for (const grid of grids) {
+        if (grid.parent) {
+            grid.parent.remove(grid)
+        }
+        safeDispose(grid.geometry)
+        if (Array.isArray(grid.material)) {
+            grid.material.forEach(mat => safeDispose(mat))
+        } else {
+            safeDispose(grid.material)
+        }
+    }
+    return grids.length
+}
+
 export function updateHelper(model: Group, id: string[], movement: Vector3 = new Vector3(0, 0, 0)): void {
     model.children.find(obj => obj.name == 'manipulator')?.position.add(movement)
     const parts = id
@@ -726,7 +750,7 @@ export function updateHelper(model: Group, id: string[], movement: Vector3 = new
     if (box) {
         updateBox({ part: parts[0], parts }, box)
     }
-    updateGrid(model)
+    removeGridHelpers(model)
 }
 
 export function updateBox(selection: { part: Object3D, parts: Object3D[] }, box: BoxHelper): void {
@@ -779,45 +803,7 @@ export function updateBox(selection: { part: Object3D, parts: Object3D[] }, box:
 }
 
 export function updateGrid(model: Group): void {
-    for (let i = model.children.length - 1; i >= 0; i--) {
-        const child = model.children[i]
-        if (child instanceof GridHelper) {
-            model.remove(child)
-            safeDispose(child.geometry)
-            if (Array.isArray(child.material)) {
-                child.material.forEach(mat => safeDispose(mat))
-            } else {
-                safeDispose(child.material)
-            }
-        }
-    }
-
-    model.updateMatrixWorld(true)
-    const bboxModel = new Box3()
-    const editableChildren = model.children.filter(isEditableModelObject)
-    if (editableChildren.length > 0) {
-        for (const child of editableChildren) {
-            bboxModel.expandByObject(child, true)
-        }
-    } else {
-        bboxModel.expandByObject(model)
-    }
-
-    if (bboxModel.isEmpty() || !Number.isFinite(bboxModel.min.x) || !Number.isFinite(bboxModel.max.x) || !Number.isFinite(bboxModel.min.z) || !Number.isFinite(bboxModel.max.z)) {
-        const size = 240
-        const divisions = size / 20
-        const grid = new GridHelper(size, divisions, '#000', '#333')
-        model.add(grid)
-        return
-    }
-
-    const x = Math.max(Math.abs(bboxModel.min.x), Math.abs(bboxModel.max.x))
-    const z = Math.max(Math.abs(bboxModel.min.z), Math.abs(bboxModel.max.z))
-    const s = Math.min(Math.max(x, z) * 2, 20000)
-    const size = (Math.ceil(s / 20) + (Math.ceil(s / 20) % 2 ? 1 : 0) + 2) * 20
-    const divisions = Math.max(1, size / 20)
-    const grid = new GridHelper(size, divisions, '#000', '#333')
-    model.add(grid)
+    removeGridHelpers(model)
 }
 
 export function selectCleanup(operationlist: AbstractOperation[], userId: string, versionId: string = null): AbstractOperation[] {

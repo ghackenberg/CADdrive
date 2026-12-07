@@ -58,6 +58,7 @@ import {
     parseUvrModel,
     parseUvrSubmodelName,
     renameUvrSubmodel,
+    removeGridHelpers,
     removeUvrLocalConstraintTarget,
     renderPreparation,
     reparentPartsInDocument,
@@ -74,6 +75,7 @@ import {
     unselectbyId,
     updateBox,
     updateGrid,
+    updateHelper,
     updateUvrFeatureConstraints,
     updateUvrFeatureMetadata,
     updateUvrGlobalConstraint,
@@ -1228,6 +1230,7 @@ test('disposeObjectResources, unselectbyId and updateGrid tolerate plain-object 
     assert.doesNotThrow(() => {
         updateGrid(model)
     })
+    assert.equal(model.children.some(child => child instanceof GridHelper), false)
 
     // disposeObjectResources must tolerate plain-object userData.originalMaterial and non-Material slots
     assert.doesNotThrow(() => {
@@ -2208,4 +2211,88 @@ test('updateUvrGlobalConstraint updates name and expression in place, validates 
         () => updateUvrGlobalConstraint(exclUpdated, 'ft_cst_heavy_lift_rule', { name: 'small_clearance', expression: 'ft_c_frame_large -> ft_c_prop_large' }),
         (err: unknown) => err instanceof UvrFormulaError && err.code === 'duplicate_name'
     )
+})
+
+test('updateGrid, updateHelper, removeGridHelpers and edit operations never spawn GridHelper and strip legacy GridHelpers', async () => {
+    const countGridHelpers = (root: Group): number => {
+        let count = 0
+        root.traverse(node => {
+            if (node instanceof GridHelper) {
+                count += 1
+            }
+        })
+        return count
+    }
+
+    const loader = createMockLoader()
+    const model = createEditorTestScene()
+
+    // Empty and populated models must never receive a GridHelper from updateGrid or updateHelper
+    updateGrid(model)
+    assert.equal(countGridHelpers(model), 0)
+    updateHelper(model, [], new Vector3(20, 0, 0))
+    assert.equal(countGridHelpers(model), 0)
+
+    const nestedLegacyGrid = new GridHelper(240, 12)
+    let geoDisposed = 0
+    let matDisposed = 0
+    const origGeoDispose = nestedLegacyGrid.geometry.dispose.bind(nestedLegacyGrid.geometry)
+    nestedLegacyGrid.geometry.dispose = () => {
+        geoDisposed += 1
+        origGeoDispose()
+    }
+    const gridMats = Array.isArray(nestedLegacyGrid.material) ? nestedLegacyGrid.material : [nestedLegacyGrid.material]
+    for (const mat of gridMats) {
+        const origMatDispose = mat.dispose.bind(mat)
+        mat.dispose = () => {
+            matDisposed += 1
+            origMatDispose()
+        }
+    }
+    const wrapper = new Group()
+    wrapper.add(nestedLegacyGrid)
+    model.add(new GridHelper(120, 6))
+    model.add(wrapper)
+
+    assert.equal(removeGridHelpers(model), 2)
+    assert.equal(countGridHelpers(model), 0)
+    assert.equal(geoDisposed, 1)
+    assert.equal(matDisposed, gridMats.length)
+    assert.equal(removeGridHelpers(null), 0)
+
+    // Edit operations (Insert, Move, Rotate, Delete redo & undo) must leave 0 GridHelpers
+    const ins = new InsertOperation('op-ins', 'u1', '0.1.0', 100, ['p-single-grid'], ['3001.dat'], ['4'], [new Vector3(0, -24, 0)], [new Euler()])
+    await ins.redo(model, loader)
+    assert.equal(countGridHelpers(model), 0)
+
+    const mov = new MoveOperation('op-mov', 'u1', '0.1.0', 110, ['p-single-grid'], new Vector3(20, 0, 0))
+    await mov.redo(model)
+    assert.equal(countGridHelpers(model), 0)
+    await mov.undo(model)
+    assert.equal(countGridHelpers(model), 0)
+
+    const rot = new RotateOperation('op-rot', 'u1', '0.1.0', 120, ['p-single-grid'], 'p-single-grid', Math.PI / 2)
+    await rot.redo(model)
+    assert.equal(countGridHelpers(model), 0)
+    await rot.undo(model)
+    assert.equal(countGridHelpers(model), 0)
+
+    const del = new DeleteOperation(
+        'op-del',
+        'u1',
+        '0.1.0',
+        130,
+        ['p-single-grid'],
+        ['3001.dat'],
+        ['4'],
+        [new Vector3(0, -24, 0)],
+        [new Euler()]
+    )
+    await del.redo(model)
+    assert.equal(countGridHelpers(model), 0)
+    await del.undo(model, loader)
+    assert.equal(countGridHelpers(model), 0)
+
+    await ins.undo(model)
+    assert.equal(countGridHelpers(model), 0)
 })

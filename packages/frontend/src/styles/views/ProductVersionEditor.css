@@ -1387,6 +1387,129 @@ main.view.product-version-editor .editor-tree-panel div.widget.model_graph .mode
     cursor: pointer;
 }
 
+main.view.product-version-editor .editor-parts-variants-toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    min-width: 0;
+}
+
+main.view.product-version-editor .editor-parts-variants-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+    min-width: 0;
+}
+
+main.view.product-version-editor .editor-parts-variants-select-wrap {
+    flex: 1 1 9.5rem;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: calc(var(--space-sm) - 2px);
+}
+
+main.view.product-version-editor .editor-parts-variants-icon {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-muted);
+}
+
+main.view.product-version-editor .editor-parts-variants-icon > svg.editor-icon {
+    width: 0.95rem;
+    height: 0.95rem;
+}
+
+main.view.product-version-editor .editor-parts-variants-select {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    height: 2rem;
+    min-height: 2rem;
+    font-size: var(--font-size-xs);
+}
+
+main.view.product-version-editor .editor-parts-variants-select.is-custom-mix {
+    border-style: dashed;
+    border-color: var(--accent-focus);
+    background-color: var(--accent-info-bg);
+    color: var(--accent-info-ink);
+}
+
+main.view.product-version-editor .editor-parts-variants-save-btn {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: calc(var(--space-sm) - 2px);
+    min-height: 2rem;
+    padding: calc(var(--space-sm) - 2px) var(--space-sm);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+main.view.product-version-editor .editor-parts-variants-save-btn > svg.editor-icon,
+main.view.product-version-editor .editor-parts-variants-error > svg.editor-icon {
+    width: 0.85rem;
+    height: 0.85rem;
+    flex: 0 0 auto;
+}
+
+main.view.product-version-editor .editor-parts-variants-form {
+    width: 100%;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    padding: var(--space-sm);
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-sm);
+    background: var(--surface-card);
+}
+
+main.view.product-version-editor .editor-parts-variants-input {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: calc(var(--space-sm) - 2px) var(--space-sm);
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-sm);
+    background: var(--surface-card);
+    color: var(--ink-primary);
+    font-family: inherit;
+    font-size: var(--font-size-xs);
+}
+
+main.view.product-version-editor .editor-parts-variants-error {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--space-sm) - 2px);
+    padding: calc(var(--space-sm) - 2px) var(--space-sm);
+    border: 1px solid var(--accent-danger-border);
+    border-radius: var(--radius-sm);
+    background: var(--accent-danger-bg);
+    color: var(--accent-danger-ink);
+    font-size: var(--font-size-xs);
+}
+
+main.view.product-version-editor .editor-parts-variants-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-sm);
+}
+
+main.view.product-version-editor .editor-parts-variants-select:focus-visible,
+main.view.product-version-editor .editor-parts-variants-save-btn:focus-visible,
+main.view.product-version-editor .editor-parts-variants-input:focus-visible,
+main.view.product-version-editor .editor-parts-variants-actions > button:focus-visible {
+    outline: 2px solid var(--accent-focus);
+    outline-offset: 2px;
+}
+
 main.view.product-version-editor .editor-empty-state,
 main.view.product-version-editor .editor-empty-hint {
     padding: var(--space-lg);
@@ -2031,6 +2154,10 @@ main.view.product-version-editor .uvr-form-actions {
     }
 
     main.view.product-version-editor .uvr-mini-btn,
+    main.view.product-version-editor .editor-parts-variants-select,
+    main.view.product-version-editor .editor-parts-variants-save-btn,
+    main.view.product-version-editor .editor-parts-variants-input,
+    main.view.product-version-editor .editor-parts-variants-actions > button,
     main.view.product-version-editor .uvr-variant-card-btn,
     main.view.product-version-editor .uvr-variant-delete,
     main.view.product-version-editor .uvr-conflicts-toggle,

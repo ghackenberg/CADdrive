@@ -21,7 +21,8 @@ import {
 } from 'productboard-ldraw'
 
 import {
-    HistoryTreeDrawer
+    HistoryTreeDrawer,
+    type HistoryTreeDrawerProps
 } from '../src/scripts/components/editor/HistoryTreeDrawer'
 import {
     extractFeatureConstraintEdges,
@@ -2790,23 +2791,48 @@ test('ModelGraph filters out nested ct_* Named Variants while keeping features, 
     assert.ok(html.includes('2×4 Brick'))
 })
 
-test('ModelGraph inline Save as Named Variant validates empty names, submits new variant, and auto-closes when configuration becomes saved', async () => {
+test('HistoryTreeDrawer inline Save as Named Variant validates empty names, surfaces save errors, submits new variant, and auto-closes on save/tab switch', async () => {
     const loader = createMockLDrawLoader()
     const scene = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(createFpvDroneUvrDocument()))
+    const namedVariants = [
+        { id: 'ct_ultralight', name: 'Ultralight' },
+        { id: 'ct_freestyle', name: 'Freestyle' }
+    ]
+    const baseDrawerProps: HistoryTreeDrawerProps = {
+        isOpen: true,
+        activeTab: 'tree',
+        onTabChange: () => {},
+        operations: [],
+        effectiveOperationIndex: -1,
+        thumbnails: {},
+        thumbnailsGenerating: false,
+        versions: undefined,
+        versionColors: {},
+        onSelectOperation: () => {},
+        graphModel: scene,
+        selectedGraphPaths: [],
+        onSelectGraphObject: () => {},
+        uvrVariantSelectionEnabled: true,
+        namedVariants,
+        selectedVariantId: null,
+        onSelectNamedVariant: () => {}
+    }
 
     const hiddenReadOnlyHtml = ReactDOMServer.renderToStaticMarkup(
-        React.createElement(ModelGraph, {
-            model: scene,
+        React.createElement(HistoryTreeDrawer, {
+            ...baseDrawerProps,
             readOnly: true,
             canSaveCurrentVariant: true,
             onSaveCurrentVariant: () => {}
         })
     )
     assert.equal(hiddenReadOnlyHtml.includes('Save as Named Variant'), false)
+    assert.ok(hiddenReadOnlyHtml.includes('aria-label="Named variant"'))
 
     const hiddenAlreadySavedHtml = ReactDOMServer.renderToStaticMarkup(
-        React.createElement(ModelGraph, {
-            model: scene,
+        React.createElement(HistoryTreeDrawer, {
+            ...baseDrawerProps,
+            selectedVariantId: 'ct_ultralight',
             canSaveCurrentVariant: false,
             onSaveCurrentVariant: () => {}
         })
@@ -2814,47 +2840,9 @@ test('ModelGraph inline Save as Named Variant validates empty names, submits new
     assert.equal(hiddenAlreadySavedHtml.includes('Save as Named Variant'), false)
 
     const savedNames: string[] = []
-    await withLocalMockDom(async ({ root, findButtonByText }) => {
-        const renderGraph = (canSave: boolean) => {
-            ReactDOM.render(
-                React.createElement(ModelGraph, {
-                    model: scene,
-                    canSaveCurrentVariant: canSave,
-                    onSaveCurrentVariant: async name => {
-                        savedNames.push(name)
-                    }
-                }),
-                root as unknown as Element
-            )
-        }
-
-        renderGraph(true)
-        const triggerBtn = findButtonByText('Save as Named Variant')
-        assert.ok(triggerBtn)
-        triggerBtn.click()
-
-        const form = root.querySelectorAll('form').find(el => el.className.includes('model-graph-save-variant-form'))
-        assert.ok(form)
-
-        // Empty submit renders validation alert without invoking callback
-        form.dispatchEvent({
-            type: 'submit',
-            bubbles: true,
-            cancelable: true,
-            preventDefault: () => {},
-            stopPropagation: () => {}
-        })
-        await Promise.resolve()
-        assert.equal(savedNames.length, 0)
-        const alertEl = root.querySelectorAll('div').find(el => el.getAttribute('role') === 'alert')
-        assert.ok(alertEl)
-        assert.ok(alertEl.textContent.includes('Enter a variant name.'))
-
-        // Typing a valid name and submitting invokes callback and closes form
-        const input = root.querySelectorAll('input').find(
-            el => el.getAttribute('aria-label') === 'New named variant name'
-        )
-        assert.ok(input)
+    let shouldRejectNextSave = false
+    const valueDescriptor = Object.getOwnPropertyDescriptor(LocalMockElement.prototype, 'value')
+    const typeVariantName = (input: LocalMockElement, text: string) => {
         input.focus()
         input.dispatchEvent({
             type: 'focusin',
@@ -2863,8 +2851,7 @@ test('ModelGraph inline Save as Named Variant validates empty names, submits new
             preventDefault: () => {},
             stopPropagation: () => {}
         })
-        const valueDescriptor = Object.getOwnPropertyDescriptor(LocalMockElement.prototype, 'value')
-        valueDescriptor?.set?.call(input, 'Racing')
+        valueDescriptor?.set?.call(input, text)
         input.dispatchEvent({
             type: 'keyup',
             bubbles: true,
@@ -2879,6 +2866,36 @@ test('ModelGraph inline Save as Named Variant validates empty names, submits new
             preventDefault: () => {},
             stopPropagation: () => {}
         })
+    }
+
+    await withLocalMockDom(async ({ root, findButtonByText }) => {
+        const renderDrawer = (canSave: boolean, activeTab = 'tree') => {
+            ReactDOM.render(
+                React.createElement(HistoryTreeDrawer, {
+                    ...baseDrawerProps,
+                    activeTab,
+                    selectedVariantId: canSave ? null : 'ct_ultralight',
+                    canSaveCurrentVariant: canSave,
+                    onSaveCurrentVariant: async name => {
+                        if (shouldRejectNextSave) {
+                            throw new Error(`Named variant "${name}" already exists.`)
+                        }
+                        savedNames.push(name)
+                    }
+                }),
+                root as unknown as Element
+            )
+        }
+
+        renderDrawer(true)
+        const triggerBtn = findButtonByText('Save as Named Variant')
+        assert.ok(triggerBtn)
+        triggerBtn.click()
+
+        const form = root.querySelectorAll('form').find(el => el.className.includes('editor-parts-variants-form'))
+        assert.ok(form)
+
+        // Empty submit renders validation alert without invoking callback
         form.dispatchEvent({
             type: 'submit',
             bubbles: true,
@@ -2887,20 +2904,250 @@ test('ModelGraph inline Save as Named Variant validates empty names, submits new
             stopPropagation: () => {}
         })
         await Promise.resolve()
-        await Promise.resolve()
+        assert.equal(savedNames.length, 0)
+        let alertEl = root.querySelectorAll('div').find(el => el.getAttribute('role') === 'alert')
+        assert.ok(alertEl)
+        assert.ok(alertEl.textContent.includes('Enter a variant name.'))
+
+        // Rejected save promise surfaces error message and keeps form open
+        const input = root.querySelectorAll('input').find(
+            el => el.getAttribute('aria-label') === 'New named variant name'
+        )
+        assert.ok(input)
+        shouldRejectNextSave = true
+        typeVariantName(input, 'Ultralight')
+        form.dispatchEvent({
+            type: 'submit',
+            bubbles: true,
+            cancelable: true,
+            preventDefault: () => {},
+            stopPropagation: () => {}
+        })
+        await flushReactEffects()
+        alertEl = root.querySelectorAll('div').find(el => el.getAttribute('role') === 'alert')
+        assert.ok(alertEl)
+        assert.ok(alertEl.textContent.includes('Named variant "Ultralight" already exists.'))
+        assert.equal(root.querySelectorAll('form').length, 1)
+
+        // Typing a new valid name clears error and submitting invokes callback and closes form
+        shouldRejectNextSave = false
+        typeVariantName(input, 'Racing')
+        assert.equal(root.querySelectorAll('div').find(el => el.getAttribute('role') === 'alert'), undefined)
+        form.dispatchEvent({
+            type: 'submit',
+            bubbles: true,
+            cancelable: true,
+            preventDefault: () => {},
+            stopPropagation: () => {}
+        })
+        await flushReactEffects()
 
         assert.deepEqual(savedNames, ['Racing'])
         assert.equal(root.querySelectorAll('form').length, 0)
 
-        // Re-open form and verify flipping canSaveCurrentVariant -> false auto-closes toolbar
+        // Cancel button closes form cleanly
+        const triggerBeforeCancel = findButtonByText('Save as Named Variant')
+        assert.ok(triggerBeforeCancel)
+        triggerBeforeCancel.click()
+        assert.equal(root.querySelectorAll('form').length, 1)
+        const cancelBtn = findButtonByText('Cancel')
+        assert.ok(cancelBtn)
+        cancelBtn.click()
+        assert.equal(root.querySelectorAll('form').length, 0)
+
+        // Re-open form and verify flipping canSaveCurrentVariant -> false auto-closes toolbar form
         const triggerAgain = findButtonByText('Save as Named Variant')
         assert.ok(triggerAgain)
         triggerAgain.click()
         assert.equal(root.querySelectorAll('form').length, 1)
 
-        renderGraph(false)
+        renderDrawer(false)
+        await flushReactEffects()
         assert.equal(root.querySelectorAll('form').length, 0)
         assert.equal(findButtonByText('Save as Named Variant'), undefined)
+
+        // Re-open form and verify switching activeTab away from 'tree' auto-closes form
+        renderDrawer(true, 'tree')
+        await flushReactEffects()
+        const triggerBeforeTabSwitch = findButtonByText('Save as Named Variant')
+        assert.ok(triggerBeforeTabSwitch)
+        triggerBeforeTabSwitch.click()
+        assert.equal(root.querySelectorAll('form').length, 1)
+
+        renderDrawer(true, 'history')
+        await flushReactEffects()
+        assert.equal(root.querySelectorAll('form').length, 0)
+        renderDrawer(true, 'tree')
+        await flushReactEffects()
+        assert.equal(root.querySelectorAll('form').length, 0)
+        assert.ok(findButtonByText('Save as Named Variant'))
+    })
+})
+
+test('HistoryTreeDrawer Parts Named Variants toolbar gates visibility by tab/UVR, mounts in subheader outside tree scroll, and handles select/readOnly/empty states', async () => {
+    const loader = createMockLDrawLoader()
+    const scene = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(createFpvDroneUvrDocument()))
+    const namedVariants = [
+        { id: 'ct_ultralight', name: 'Ultralight' },
+        { id: 'ct_long-range', name: 'Long Range' }
+    ]
+    const variantsExtraTab = {
+        id: 'variants',
+        label: 'Variants',
+        icon: React.createElement('span', null, 'V'),
+        render: () => React.createElement('div', { className: 'variants-tab-stub' }, 'Variants Panel')
+    }
+    const baseProps: Omit<HistoryTreeDrawerProps, 'activeTab'> = {
+        isOpen: true,
+        docked: true,
+        onTabChange: () => {},
+        operations: [],
+        effectiveOperationIndex: -1,
+        thumbnails: {},
+        thumbnailsGenerating: false,
+        versions: undefined,
+        versionColors: {},
+        onSelectOperation: () => {},
+        graphModel: scene,
+        selectedGraphPaths: [],
+        onSelectGraphObject: () => {},
+        extraTabs: [variantsExtraTab],
+        namedVariants,
+        onSelectNamedVariant: () => {},
+        canSaveCurrentVariant: true,
+        onSaveCurrentVariant: () => {}
+    }
+
+    // 1. Visibility gating: only on activeTab: 'tree' AND uvrVariantSelectionEnabled: true
+    const treeUvrHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(HistoryTreeDrawer, {
+            ...baseProps,
+            activeTab: 'tree',
+            uvrVariantSelectionEnabled: true,
+            selectedVariantId: null
+        })
+    )
+    assert.ok(treeUvrHtml.includes('class="sig-sidebar-subheader"'))
+    assert.ok(treeUvrHtml.includes('class="editor-parts-variants-toolbar"'))
+
+    // Toolbar lives in .sig-sidebar-subheader and outside .editor-tree-panel
+    const subheaderSplit = treeUvrHtml.split('class="sig-sidebar-subheader"')
+    assert.equal(subheaderSplit.length, 2)
+    const bodySplit = subheaderSplit[1].split('class="editor-tree-panel"')
+    assert.equal(bodySplit.length, 2)
+    assert.ok(bodySplit[0].includes('editor-parts-variants-toolbar'))
+    assert.equal(bodySplit[1].includes('editor-parts-variants-toolbar'), false)
+
+    for (const hiddenCase of [
+        { activeTab: 'history', uvrVariantSelectionEnabled: true, label: 'history tab' },
+        { activeTab: 'variants', uvrVariantSelectionEnabled: true, label: 'variants tab' },
+        { activeTab: 'tree', uvrVariantSelectionEnabled: false, label: 'non-UVR tree tab' }
+    ]) {
+        const html = ReactDOMServer.renderToStaticMarkup(
+            React.createElement(HistoryTreeDrawer, {
+                ...baseProps,
+                activeTab: hiddenCase.activeTab,
+                uvrVariantSelectionEnabled: hiddenCase.uvrVariantSelectionEnabled,
+                selectedVariantId: null
+            })
+        )
+        assert.equal(html.includes('sig-sidebar-subheader'), false, `Unexpected subheader for ${hiddenCase.label}`)
+        assert.equal(html.includes('editor-parts-variants-toolbar'), false, `Unexpected toolbar for ${hiddenCase.label}`)
+    }
+
+    // 2. Active variant match vs Custom mix vs Empty namedVariants SSR
+    const matchedHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(HistoryTreeDrawer, {
+            ...baseProps,
+            activeTab: 'tree',
+            uvrVariantSelectionEnabled: true,
+            selectedVariantId: 'ct_ultralight',
+            canSaveCurrentVariant: false,
+            onSaveCurrentVariant: undefined
+        })
+    )
+    assert.match(matchedHtml, /<option\b(?=[^>]*\bvalue="ct_ultralight")(?=[^>]*\bselected="")[^>]*>Ultralight<\/option>/)
+    assert.ok(matchedHtml.includes('title="Viewing design: Ultralight"'))
+    assert.equal(matchedHtml.includes('is-custom-mix'), false)
+    assert.equal(matchedHtml.includes('Custom mix'), false)
+    assert.equal(matchedHtml.includes('Save as Named Variant'), false)
+
+    assert.ok(treeUvrHtml.includes('editor-parts-variants-select is-custom-mix'))
+    assert.ok(treeUvrHtml.includes('title="Unsaved custom mix"'))
+    assert.ok(treeUvrHtml.includes('>Custom mix</option>'))
+    assert.ok(treeUvrHtml.includes('Save as Named Variant'))
+
+    const emptyVariantsHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(HistoryTreeDrawer, {
+            ...baseProps,
+            activeTab: 'tree',
+            uvrVariantSelectionEnabled: true,
+            namedVariants: [],
+            selectedVariantId: null
+        })
+    )
+    assert.ok(emptyVariantsHtml.includes('Custom mix (no saved variants)'))
+    assert.match(emptyVariantsHtml, /<select[^>]*aria-label="Named variant"[^>]*disabled=""/)
+
+    // 3. Interactive MockDOM: readOnly keeps dropdown active while hiding Save, change dispatches onSelectNamedVariant, empty disables select
+    const selectedIds: string[] = []
+    const valueDescriptor = Object.getOwnPropertyDescriptor(LocalMockElement.prototype, 'value')
+    await withLocalMockDom(async ({ root, findButtonByText }) => {
+        const renderToolbarDrawer = (overrides: {
+            readOnly?: boolean
+            namedVariants?: ReadonlyArray<{ id: string; name: string }>
+            selectedVariantId?: string | null
+            canSaveCurrentVariant?: boolean
+        }) => {
+            ReactDOM.render(
+                React.createElement(HistoryTreeDrawer, {
+                    ...baseProps,
+                    activeTab: 'tree',
+                    uvrVariantSelectionEnabled: true,
+                    readOnly: overrides.readOnly ?? false,
+                    namedVariants: overrides.namedVariants ?? namedVariants,
+                    selectedVariantId: overrides.selectedVariantId ?? null,
+                    canSaveCurrentVariant: overrides.canSaveCurrentVariant ?? true,
+                    onSelectNamedVariant: id => selectedIds.push(id)
+                }),
+                root as unknown as Element
+            )
+        }
+
+        // readOnly: true hides Save as Named Variant, keeps select visible and enabled
+        renderToolbarDrawer({ readOnly: true, selectedVariantId: null, canSaveCurrentVariant: true })
+        assert.equal(findButtonByText('Save as Named Variant'), undefined)
+        const readOnlySelect = root.querySelectorAll('select').find(el => el.getAttribute('aria-label') === 'Named variant')
+        assert.ok(readOnlySelect)
+        assert.equal(readOnlySelect.disabled, false)
+
+        // Dispatching change with empty value ignores, valid variant ID triggers onSelectNamedVariant
+        valueDescriptor?.set?.call(readOnlySelect, '')
+        readOnlySelect.dispatchEvent({
+            type: 'change',
+            bubbles: true,
+            cancelable: true,
+            preventDefault: () => {},
+            stopPropagation: () => {}
+        })
+        assert.deepEqual(selectedIds, [])
+
+        valueDescriptor?.set?.call(readOnlySelect, 'ct_long-range')
+        readOnlySelect.dispatchEvent({
+            type: 'change',
+            bubbles: true,
+            cancelable: true,
+            preventDefault: () => {},
+            stopPropagation: () => {}
+        })
+        assert.deepEqual(selectedIds, ['ct_long-range'])
+
+        // Empty namedVariants disables select
+        renderToolbarDrawer({ namedVariants: [], selectedVariantId: null })
+        const emptySelect = root.querySelectorAll('select').find(el => el.getAttribute('aria-label') === 'Named variant')
+        assert.ok(emptySelect)
+        assert.equal(emptySelect.disabled, true)
+        assert.equal(emptySelect.options[0]?.textContent.trim(), 'Custom mix (no saved variants)')
     })
 })
 

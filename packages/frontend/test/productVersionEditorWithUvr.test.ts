@@ -3,16 +3,27 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import test from 'node:test'
 
+import * as React from 'react'
+import * as ReactDOMServer from 'react-dom/server'
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial } from 'three'
 
-import { createFpvDroneUvrDocument, parseUvrModel } from 'productboard-ldraw'
+import { createFpvDroneUvrDocument, findUvrConfiguration, parseUvrModel } from 'productboard-ldraw'
 
+import { HistoryTreeDrawer } from '../src/scripts/components/editor/HistoryTreeDrawer'
 import {
     applyVisibilityFilter,
     collectConflictFeatureIds,
     serializeModelWithInsertedPart
 } from '../src/scripts/components/uvr/ProductVersionEditorWithUvr'
-import { buildGraphProxyTree } from '../src/scripts/components/views/ProductVersionEditor'
+import { UvrEditorPanel } from '../src/scripts/components/uvr/UvrEditorPanel'
+import { buildGraphProxyTree, type EditorSlotBridge } from '../src/scripts/components/views/ProductVersionEditor'
+import { humanizeUvrIdentifier } from '../src/scripts/functions/plainLabels'
+import {
+    activateUvrFeatureSelection,
+    findMatchingUvrConfigurationId,
+    sameFeatureSet,
+    toggleUvrFeatureSelection
+} from '../src/scripts/functions/uvrStudioHelpers'
 
 function resolveFrontendSrcFile(...segments: string[]): string {
     const candidates = [
@@ -163,6 +174,11 @@ test('ProductVersionEditorWithUvr, ProductVersionEditor, and CSS preserve P3-D w
         'canSaveCurrentVariant',
         'handleSaveCurrentVariant',
         'uvrVariantSelectionEnabled: uvrModel.isUvrModel',
+        'namedVariants,',
+        'selectedVariantId: uvrModel.isUvrModel ? matchingConfigId : undefined',
+        'onSelectNamedVariant:',
+        'setPreviewConfigId(findMatchingUvrConfigurationId(uvrModel, nextIds))',
+        'sameFeatureSet(resolvedPreviewCfg.requiredFeatures, activeSelectedFeatureIds)',
         'onToggleFeatureSelection:',
         'onActivateFeatureSelection:',
         'onSaveCurrentVariant:',
@@ -200,6 +216,9 @@ test('ProductVersionEditorWithUvr, ProductVersionEditor, and CSS preserve P3-D w
         'activeFeatureIds={slotBundle?.activeFeatureIds}',
         'onToggleFeatureSelection={slotBundle?.onToggleFeatureSelection}',
         'onActivateFeatureSelection={slotBundle?.onActivateFeatureSelection}',
+        'namedVariants={slotBundle?.namedVariants}',
+        'selectedVariantId={slotBundle?.selectedVariantId}',
+        'onSelectNamedVariant={slotBundle?.onSelectNamedVariant}',
         'canSaveCurrentVariant={slotBundle?.canSaveCurrentVariant}',
         'onSaveCurrentVariant={slotBundle?.onSaveCurrentVariant}'
     ]
@@ -217,8 +236,154 @@ test('ProductVersionEditorWithUvr, ProductVersionEditor, and CSS preserve P3-D w
     assert.ok(editorCss.includes('.editor-stage-pill-notice'))
 
     const historyDrawerTsx = resolveFrontendSrcFile('scripts', 'components', 'editor', 'HistoryTreeDrawer.tsx')
+    assert.ok(historyDrawerTsx.includes('export interface NamedVariantOption'))
+    assert.ok(historyDrawerTsx.includes('namedVariants?: ReadonlyArray<NamedVariantOption>'))
+    assert.ok(historyDrawerTsx.includes('selectedVariantId?: string | null'))
+    assert.ok(historyDrawerTsx.includes('onSelectNamedVariant?: (variantId: string) => void'))
+    assert.ok(historyDrawerTsx.includes("subHeader={resolvedTab === 'tree' && uvrVariantSelectionEnabled ? partsVariantsToolbar : undefined}"))
     assert.ok(historyDrawerTsx.includes('onActivateFeatureSelection?: (featureIds: readonly string[]) => void'))
     assert.ok(historyDrawerTsx.includes('onActivateFeatureSelection={onActivateFeatureSelection}'))
+})
+
+test('ProductVersionEditorWithUvr state sync keeps previewConfigId, UvrEditorPanel, and HistoryTreeDrawer Named Variants toolbar synchronized', () => {
+    const editorUvrTsx = resolveFrontendSrcFile('scripts', 'components', 'uvr', 'ProductVersionEditorWithUvr.tsx')
+    assert.match(
+        editorUvrTsx,
+        /onSelectedFeatureIdsChange=\{nextIds => \{[\s\S]*?setSelectedFeatureIds\(nextIds\)[\s\S]*?setPreviewConfigId\(findMatchingUvrConfigurationId\(uvrModel, nextIds\)\)[\s\S]*?\}\}/
+    )
+    assert.match(
+        editorUvrTsx,
+        /const activePreviewCfg = \(\s*resolvedPreviewCfg\s*&& sameFeatureSet\(resolvedPreviewCfg\.requiredFeatures, activeSelectedFeatureIds\)\s*\)\s*\?\s*resolvedPreviewCfg\s*:\s*\(matchingConfigId \? findUvrConfiguration\(uvrModel, matchingConfigId\) : undefined\)/
+    )
+
+    const uvrModel = parseUvrModel(createFpvDroneUvrDocument())
+    const namedVariants = uvrModel.configurations.map(cfg => ({
+        id: cfg.id,
+        name: humanizeUvrIdentifier(cfg.name)
+    }))
+
+    // Mirror ProductVersionEditorWithUvr previewConfigId / activePreviewCfg / selectedVariantId state transitions
+    const computeSyncView = (previewConfigId: string | null, selectedIds: string[]) => {
+        const matchingConfigId = findMatchingUvrConfigurationId(uvrModel, selectedIds)
+        const resolvedPreviewCfg = previewConfigId
+            ? findUvrConfiguration(uvrModel, previewConfigId)
+            : undefined
+        const activePreviewCfg = (
+            resolvedPreviewCfg
+            && sameFeatureSet(resolvedPreviewCfg.requiredFeatures, selectedIds)
+        )
+            ? resolvedPreviewCfg
+            : (matchingConfigId ? findUvrConfiguration(uvrModel, matchingConfigId) : undefined)
+        const canSaveCurrentVariant = !matchingConfigId
+        return { matchingConfigId, activePreviewCfg, canSaveCurrentVariant }
+    }
+
+    const createBridge = (): EditorSlotBridge => ({
+        productId: 'prod-uvr',
+        versionId: 'ver-1',
+        model: new Group(),
+        revision: 1,
+        modelRevision: 1,
+        selection: { parts: [], part: undefined },
+        availableMaterials: undefined,
+        selectedMaterial: undefined,
+        activeInspectorTab: 'tree',
+        isInspectorOpen: true,
+        isCompactLayout: false,
+        isReadOnly: false,
+        applyDocument: async () => {},
+        mutateModel: () => {},
+        clearSelection: () => {},
+        selectPartById: () => {},
+        openInspectorTab: () => {},
+        toggleInspectorTab: () => {},
+        closeInspector: () => {},
+        resetCamera: () => {},
+        currentUserId: 'eng-1'
+    })
+
+    const renderPartsAndVariants = (previewConfigId: string | null, selectedIds: string[]) => {
+        const { matchingConfigId, activePreviewCfg, canSaveCurrentVariant } = computeSyncView(previewConfigId, selectedIds)
+        const drawerHtml = ReactDOMServer.renderToStaticMarkup(
+            React.createElement(HistoryTreeDrawer, {
+                isOpen: true,
+                docked: true,
+                activeTab: 'tree',
+                onTabChange: () => {},
+                operations: [],
+                effectiveOperationIndex: -1,
+                thumbnails: {},
+                thumbnailsGenerating: false,
+                versions: undefined,
+                versionColors: {},
+                onSelectOperation: () => {},
+                graphModel: new Group(),
+                selectedGraphPaths: [],
+                onSelectGraphObject: () => {},
+                uvrVariantSelectionEnabled: true,
+                namedVariants,
+                selectedVariantId: matchingConfigId,
+                onSelectNamedVariant: () => {},
+                canSaveCurrentVariant,
+                onSaveCurrentVariant: canSaveCurrentVariant ? () => {} : undefined
+            })
+        )
+        const panelHtml = ReactDOMServer.renderToStaticMarkup(
+            React.createElement(UvrEditorPanel, {
+                bridge: createBridge(),
+                uvrModel,
+                previewConfigId,
+                selectedFeatureIds: selectedIds
+            })
+        )
+        return { matchingConfigId, activePreviewCfg, canSaveCurrentVariant, drawerHtml, panelHtml }
+    }
+
+    // 1. Initial Ultralight match -> activePreviewCfg is Ultralight, dropdown selects ct_ultralight, Save Variant hidden
+    let previewId: string | null = 'ct_ultralight'
+    let selectedIds = [...uvrModel.configurations.find(c => c.id === 'ct_ultralight')!.requiredFeatures]
+    const initial = renderPartsAndVariants(previewId, selectedIds)
+    assert.equal(initial.matchingConfigId, 'ct_ultralight')
+    assert.equal(initial.activePreviewCfg?.id, 'ct_ultralight')
+    assert.equal(initial.canSaveCurrentVariant, false)
+    assert.match(initial.drawerHtml, /<option\b(?=[^>]*\bvalue="ct_ultralight")(?=[^>]*\bselected="")[^>]*>Ultralight<\/option>/)
+    assert.equal(initial.drawerHtml.includes('Custom mix'), false)
+    assert.equal(initial.drawerHtml.includes('Save as Named Variant'), false)
+    assert.equal(initial.panelHtml.includes('uvr-custom-mix-banner'), false)
+
+    // 2. Toggle/change feature selection into a custom mix -> onSelectedFeatureIdsChange syncs previewConfigId to null
+    selectedIds = activateUvrFeatureSelection(uvrModel, selectedIds, 'ft_c_frame_large')
+    previewId = findMatchingUvrConfigurationId(uvrModel, selectedIds)
+    assert.equal(previewId, null)
+    const customMix = renderPartsAndVariants(previewId, selectedIds)
+    assert.equal(customMix.matchingConfigId, null)
+    assert.equal(customMix.activePreviewCfg, undefined)
+    assert.equal(customMix.canSaveCurrentVariant, true)
+    assert.ok(customMix.drawerHtml.includes('editor-parts-variants-select is-custom-mix'))
+    assert.ok(customMix.drawerHtml.includes('Custom mix'))
+    assert.ok(customMix.drawerHtml.includes('Save as Named Variant'))
+    assert.ok(customMix.panelHtml.includes('uvr-custom-mix-banner'))
+
+    // 3. Stale previewConfigId (e.g. still pointing at ct_ultralight while selectedIds is custom) still falls back safely
+    const staleGuard = computeSyncView('ct_ultralight', selectedIds)
+    assert.equal(staleGuard.matchingConfigId, null)
+    assert.equal(staleGuard.activePreviewCfg, undefined)
+    assert.equal(staleGuard.canSaveCurrentVariant, true)
+
+    // 4. Complete selection to match ct_long-range (reversed feature order) -> syncs back to ct_long-range
+    const longRangeFeatures = [...uvrModel.configurations.find(c => c.id === 'ct_long-range')!.requiredFeatures].reverse()
+    selectedIds = toggleUvrFeatureSelection(uvrModel, selectedIds, 'ft_c_cover_large')
+    selectedIds = activateUvrFeatureSelection(uvrModel, selectedIds, longRangeFeatures)
+    previewId = findMatchingUvrConfigurationId(uvrModel, selectedIds)
+    assert.equal(previewId, 'ct_long-range')
+    const matchedLongRange = renderPartsAndVariants(previewId, selectedIds)
+    assert.equal(matchedLongRange.matchingConfigId, 'ct_long-range')
+    assert.equal(matchedLongRange.activePreviewCfg?.id, 'ct_long-range')
+    assert.equal(matchedLongRange.canSaveCurrentVariant, false)
+    assert.match(matchedLongRange.drawerHtml, /<option\b(?=[^>]*\bvalue="ct_long-range")(?=[^>]*\bselected="")[^>]*>Long Range<\/option>/)
+    assert.equal(matchedLongRange.drawerHtml.includes('is-custom-mix'), false)
+    assert.equal(matchedLongRange.drawerHtml.includes('Save as Named Variant'), false)
+    assert.equal(matchedLongRange.panelHtml.includes('uvr-custom-mix-banner'), false)
 })
 
 test('ProductVersionEditor and ProductVersionEditorWithUvr wire revealInsertedNode across all insert paths and clear stale reveal state', () => {

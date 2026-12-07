@@ -17,7 +17,7 @@ import { formatDateHourMinute, formatTime } from '../../functions/time'
 import { FormulaFeatureOption } from '../../functions/uvrFormulaBuilder'
 import { OperationThumbnailMap, TimeTravelBranch } from '../../hooks/useEditorOperations'
 import { SimulationListItem } from '../../hooks/useModelSimulations'
-import { ChevronDownIcon, ChevronRightIcon, EditorOperationIcon, HistoryIcon, TreeIcon } from '../icons/EditorIcons'
+import { ChevronDownIcon, ChevronRightIcon, ConflictIcon, EditorOperationIcon, HistoryIcon, PlusIcon, TreeIcon, VariantsIcon } from '../icons/EditorIcons'
 import { SignatureSidebar, SignatureSidebarEmpty, SignatureSidebarTab } from '../layout/SignatureSidebar'
 import { SignatureTabPanel } from '../tabs/SignatureTabs'
 import { ProductUserName } from '../values/ProductUserName'
@@ -32,6 +32,11 @@ import {
     ModelGraphUpdateNodeRequest
 } from '../widgets/ModelGraph'
 import { UserPictureWidget } from '../widgets/UserPicture'
+
+export interface NamedVariantOption {
+    id: string
+    name: string
+}
 
 export interface EditorDrawerTab {
     id: string
@@ -78,6 +83,9 @@ export interface HistoryTreeDrawerProps {
     revealInsertedNode?: ModelGraphRevealTarget | null
     onInspectUvrFeature?: (featureId: string) => void
     uvrVariantSelectionEnabled?: boolean
+    namedVariants?: ReadonlyArray<NamedVariantOption>
+    selectedVariantId?: string | null
+    onSelectNamedVariant?: (variantId: string) => void
     selectedFeatureIds?: string[]
     activeFeatureIds?: string[]
     onToggleFeatureSelection?: (featureId: string) => void
@@ -204,6 +212,9 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
     revealInsertedNode,
     onInspectUvrFeature,
     uvrVariantSelectionEnabled,
+    namedVariants,
+    selectedVariantId,
+    onSelectNamedVariant,
     selectedFeatureIds,
     activeFeatureIds,
     onToggleFeatureSelection,
@@ -219,6 +230,10 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
 }) => {
     const [collapsedGroups, setCollapsedGroups] = React.useState<{ [groupKey: string]: boolean }>({})
     const [internalExpanded, setInternalExpanded] = React.useState(false)
+    const [isSaveVariantOpen, setIsSaveVariantOpen] = React.useState(false)
+    const [saveVariantName, setSaveVariantName] = React.useState('')
+    const [isSavingVariant, setIsSavingVariant] = React.useState(false)
+    const [saveVariantError, setSaveVariantError] = React.useState<string | null>(null)
     const resolvedTheme = useOptionalTheme()?.resolvedTheme ?? getInitialResolvedTheme()
     const controlledExpanded = isDrawerExpanded !== undefined ? isDrawerExpanded : expandedFallback
     const effectiveExpanded = controlledExpanded ?? internalExpanded
@@ -269,13 +284,151 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
         }))
     ], [extraTabs])
 
+    const activeExtraTab = extraTabs.find(tab => tab.id === activeTab)
+    const resolvedTab = activeExtraTab ? activeExtraTab.id : activeTab === 'tree' ? 'tree' : 'history'
+    const resolvedSize = resolvedTab === 'variants' ? 'wide' : 'standard'
+    const showPartsVariantsToolbar = resolvedTab === 'tree' && Boolean(uvrVariantSelectionEnabled)
+    const showSaveCurrentVariant = Boolean(!readOnly && canSaveCurrentVariant && onSaveCurrentVariant)
+
+    React.useEffect(() => {
+        if (!showSaveCurrentVariant || !showPartsVariantsToolbar) {
+            setIsSaveVariantOpen(false)
+            setSaveVariantName('')
+            setSaveVariantError(null)
+            setIsSavingVariant(false)
+        }
+    }, [showPartsVariantsToolbar, showSaveCurrentVariant])
+
+    const handleSaveVariantSubmit = React.useCallback(async (event: React.FormEvent<HTMLFormElement>) => {
+        event.preventDefault()
+        if (!onSaveCurrentVariant || isSavingVariant) {
+            return
+        }
+        const trimmed = saveVariantName.trim()
+        if (!trimmed) {
+            setSaveVariantError('Enter a variant name.')
+            return
+        }
+        setIsSavingVariant(true)
+        setSaveVariantError(null)
+        try {
+            await onSaveCurrentVariant(trimmed)
+            setSaveVariantName('')
+            setIsSaveVariantOpen(false)
+        } catch (err) {
+            setSaveVariantError(err instanceof Error ? err.message : 'Could not save variant.')
+        } finally {
+            setIsSavingVariant(false)
+        }
+    }, [isSavingVariant, onSaveCurrentVariant, saveVariantName])
+
     if (!isOpen && !embeddedInSheet && !docked) {
         return null
     }
 
-    const activeExtraTab = extraTabs.find(tab => tab.id === activeTab)
-    const resolvedTab = activeExtraTab ? activeExtraTab.id : activeTab === 'tree' ? 'tree' : 'history'
-    const resolvedSize = resolvedTab === 'variants' ? 'wide' : 'standard'
+    const variantOptions = namedVariants ?? []
+    const hasNamedVariants = variantOptions.length > 0
+    const matchedVariant = selectedVariantId
+        ? variantOptions.find(variant => variant.id === selectedVariantId)
+        : undefined
+    const resolvedSelectedVariantId = matchedVariant ? matchedVariant.id : ''
+    const isCustomMix = !resolvedSelectedVariantId
+
+    const partsVariantsToolbar = (
+        <div className='editor-parts-variants-toolbar' role='region' aria-label='Named variants'>
+            <div className='editor-parts-variants-row'>
+                <div className='editor-parts-variants-select-wrap'>
+                    <span className='editor-parts-variants-icon' aria-hidden='true'>
+                        <VariantsIcon/>
+                    </span>
+                    <select
+                        className={`app-toolbar-select editor-parts-variants-select${isCustomMix ? ' is-custom-mix' : ''}`}
+                        aria-label='Named variant'
+                        title={isCustomMix ? 'Unsaved custom mix' : `Viewing design: ${matchedVariant?.name ?? ''}`}
+                        value={resolvedSelectedVariantId}
+                        disabled={!hasNamedVariants || !onSelectNamedVariant}
+                        onChange={event => {
+                            const nextId = event.currentTarget.value
+                            if (nextId) {
+                                onSelectNamedVariant?.(nextId)
+                            }
+                        }}
+                    >
+                        {isCustomMix && (
+                            <option value='' disabled>
+                                {hasNamedVariants ? 'Custom mix' : 'Custom mix (no saved variants)'}
+                            </option>
+                        )}
+                        {variantOptions.map(variant => (
+                            <option key={variant.id} value={variant.id}>
+                                {variant.name}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+
+                {showSaveCurrentVariant && !isSaveVariantOpen && (
+                    <button
+                        type='button'
+                        className='button fill green editor-parts-variants-save-btn'
+                        onClick={() => {
+                            setSaveVariantError(null)
+                            setIsSaveVariantOpen(true)
+                        }}
+                    >
+                        <PlusIcon/>
+                        <span>Save as Named Variant</span>
+                    </button>
+                )}
+            </div>
+
+            {showSaveCurrentVariant && isSaveVariantOpen && (
+                <form className='editor-parts-variants-form' onSubmit={handleSaveVariantSubmit}>
+                    <input
+                        type='text'
+                        className='editor-parts-variants-input'
+                        aria-label='New named variant name'
+                        placeholder='Variant name (e.g. Racing)'
+                        value={saveVariantName}
+                        disabled={isSavingVariant}
+                        onChange={event => {
+                            setSaveVariantName(event.currentTarget.value)
+                            if (saveVariantError) {
+                                setSaveVariantError(null)
+                            }
+                        }}
+                    />
+                    {saveVariantError && (
+                        <div className='editor-parts-variants-error' role='alert'>
+                            <ConflictIcon/>
+                            <span>{saveVariantError}</span>
+                        </div>
+                    )}
+                    <div className='editor-parts-variants-actions'>
+                        <button
+                            type='submit'
+                            className='button fill green'
+                            disabled={isSavingVariant}
+                        >
+                            {isSavingVariant ? 'Saving…' : 'Save Variant'}
+                        </button>
+                        <button
+                            type='button'
+                            className='button stroke gray'
+                            disabled={isSavingVariant}
+                            onClick={() => {
+                                setIsSaveVariantOpen(false)
+                                setSaveVariantName('')
+                                setSaveVariantError(null)
+                            }}
+                        >
+                            Cancel
+                        </button>
+                    </div>
+                </form>
+            )}
+        </div>
+    )
 
     return (
         <SignatureSidebar
@@ -291,6 +444,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
             onTabChange={onTabChange}
             tabsAriaLabel='Inspector tabs'
             tabsIdPrefix='editor-inspector'
+            subHeader={resolvedTab === 'tree' && uvrVariantSelectionEnabled ? partsVariantsToolbar : undefined}
             expanded={!embeddedInSheet && effectiveExpanded}
             onExpandToggle={embeddedInSheet ? undefined : handleToggleExpanded}
             onClose={embeddedInSheet ? undefined : onClose}
@@ -328,8 +482,6 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                                 activeFeatureIds={activeFeatureIds}
                                 onToggleFeatureSelection={onToggleFeatureSelection}
                                 onActivateFeatureSelection={onActivateFeatureSelection}
-                                canSaveCurrentVariant={canSaveCurrentVariant}
-                                onSaveCurrentVariant={onSaveCurrentVariant}
                                 uvrFeatureOptions={uvrFeatureOptions}
                                 constraintViolations={constraintViolations}
                                 onInsertConstraint={onInsertConstraint}

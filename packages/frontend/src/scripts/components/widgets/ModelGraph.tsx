@@ -571,8 +571,6 @@ export interface ModelGraphProps {
     activeFeatureIds?: string[]
     onToggleFeatureSelection?: (featureId: string) => void
     onActivateFeatureSelection?: (featureIds: readonly string[]) => void
-    canSaveCurrentVariant?: boolean
-    onSaveCurrentVariant?: (name: string) => Promise<void> | void
     uvrFeatureOptions?: FormulaFeatureOption[]
     constraintViolations?: UvrConstraintViolation[]
     onInsertConstraint?: (request: ModelGraphConstraintRequest) => Promise<void> | void
@@ -2884,10 +2882,6 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
     const [insertFormula, setInsertFormula] = React.useState('')
     const [isInserting, setIsInserting] = React.useState(false)
     const [insertError, setInsertError] = React.useState<string | null>(null)
-    const [isSaveVariantOpen, setIsSaveVariantOpen] = React.useState(false)
-    const [saveVariantName, setSaveVariantName] = React.useState('')
-    const [isSavingVariant, setIsSavingVariant] = React.useState(false)
-    const [saveVariantError, setSaveVariantError] = React.useState<string | null>(null)
 
     const activeDragRef = React.useRef<ModelGraphBrickDragState | null>(null)
     const dragDepthByPathRef = React.useRef<Record<string, number>>({})
@@ -3667,39 +3661,6 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         () => new Set((props.activeFeatureIds || []).map(id => canonicalizeUvrId(id)).filter(Boolean)),
         [props.activeFeatureIds]
     )
-    const showSaveCurrentVariant = Boolean(!props.readOnly && props.canSaveCurrentVariant && props.onSaveCurrentVariant)
-
-    React.useEffect(() => {
-        if (!showSaveCurrentVariant) {
-            setIsSaveVariantOpen(false)
-            setSaveVariantName('')
-            setSaveVariantError(null)
-            setIsSavingVariant(false)
-        }
-    }, [showSaveCurrentVariant])
-
-    const handleSaveVariantSubmit = React.useCallback(async (event: React.FormEvent<HTMLFormElement>) => {
-        event.preventDefault()
-        if (!props.onSaveCurrentVariant || isSavingVariant) {
-            return
-        }
-        const trimmed = saveVariantName.trim()
-        if (!trimmed) {
-            setSaveVariantError('Enter a variant name.')
-            return
-        }
-        setIsSavingVariant(true)
-        setSaveVariantError(null)
-        try {
-            await props.onSaveCurrentVariant(trimmed)
-            setSaveVariantName('')
-            setIsSaveVariantOpen(false)
-        } catch (err) {
-            setSaveVariantError(err instanceof Error ? err.message : 'Could not save variant.')
-        } finally {
-            setIsSavingVariant(false)
-        }
-    }, [isSavingVariant, props, saveVariantName])
 
     const hasChildrenOnRoot = props.model.children.some(
         child => Boolean(child.name) && resolveUvrTierInfo(child, false).tier !== 'configuration'
@@ -3755,70 +3716,6 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
 
     return (
         <div className='widget model_graph'>
-            {showSaveCurrentVariant && (
-                <div className='model-graph-toolbar'>
-                    {!isSaveVariantOpen ? (
-                        <div className='model-graph-toolbar-actions'>
-                            <button
-                                type='button'
-                                className='button fill green model-graph-save-variant-btn'
-                                onClick={() => {
-                                    setSaveVariantError(null)
-                                    setIsSaveVariantOpen(true)
-                                }}
-                            >
-                                <PlusIcon/>
-                                <span>Save as Named Variant</span>
-                            </button>
-                        </div>
-                    ) : (
-                        <form className='model-graph-save-variant-form' onSubmit={handleSaveVariantSubmit}>
-                            <input
-                                type='text'
-                                className='model-graph-save-variant-input'
-                                aria-label='New named variant name'
-                                placeholder='Variant name (e.g. Racing)'
-                                value={saveVariantName}
-                                disabled={isSavingVariant}
-                                onChange={event => {
-                                    setSaveVariantName(event.currentTarget.value)
-                                    if (saveVariantError) {
-                                        setSaveVariantError(null)
-                                    }
-                                }}
-                            />
-                            {saveVariantError && (
-                                <div className='model-graph-save-variant-error' role='alert'>
-                                    <ConflictIcon/>
-                                    <span>{saveVariantError}</span>
-                                </div>
-                            )}
-                            <div className='model-graph-save-variant-actions'>
-                                <button
-                                    type='submit'
-                                    className='button fill green'
-                                    disabled={isSavingVariant}
-                                >
-                                    {isSavingVariant ? 'Saving…' : 'Save Variant'}
-                                </button>
-                                <button
-                                    type='button'
-                                    className='button stroke gray'
-                                    disabled={isSavingVariant}
-                                    onClick={() => {
-                                        setIsSaveVariantOpen(false)
-                                        setSaveVariantName('')
-                                        setSaveVariantError(null)
-                                    }}
-                                >
-                                    Cancel
-                                </button>
-                            </div>
-                        </form>
-                    )}
-                </div>
-            )}
-
             {canInsertHierarchyNode && !hasChildrenOnRoot && (
                 <p className='model-graph-empty-hint'>
                     No nodes yet. Add a feature, component, or group to structure this model.

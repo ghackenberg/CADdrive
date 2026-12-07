@@ -863,6 +863,7 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
                             isPreparingSaveRef.current = false
                             setHasUserEditedSelection(true)
                             setSelectedFeatureIds(nextIds)
+                            setPreviewConfigId(findMatchingUvrConfigurationId(uvrModel, nextIds))
                         }}
                         showConflictsIn3D={showConflictsIn3D}
                         onShowConflictsIn3DChange={setShowConflictsIn3D}
@@ -871,9 +872,15 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             }
         ]
 
-        const activePreviewCfg = previewConfigId
+        const resolvedPreviewCfg = previewConfigId
             ? findUvrConfiguration(uvrModel, previewConfigId)
-            : uvrModel.configurations.find(cfg => sameFeatureSet(cfg.requiredFeatures, selectedFeatureIds))
+            : undefined
+        const activePreviewCfg = (
+            resolvedPreviewCfg
+            && sameFeatureSet(resolvedPreviewCfg.requiredFeatures, activeSelectedFeatureIds)
+        )
+            ? resolvedPreviewCfg
+            : (matchingConfigId ? findUvrConfiguration(uvrModel, matchingConfigId) : undefined)
 
         const isFemStateSynced = Boolean(bridge.model && editorState.model === bridge.model)
         const targetLabel = getInsertTargetLabel(activeInsertTarget)
@@ -1027,6 +1034,13 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             })
             : undefined
 
+        const namedVariants = uvrModel.isUvrModel
+            ? uvrModel.configurations.map(cfg => ({
+                id: cfg.id,
+                name: humanizeUvrIdentifier(cfg.name)
+            }))
+            : undefined
+
         return {
             extraHistoryTabs,
             extraPaletteTabs: femBundle.extraPaletteTabs,
@@ -1042,6 +1056,15 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             focusedPartModuleId,
             onInspectUvrFeature: handleInspectUvrFeature,
             uvrVariantSelectionEnabled: uvrModel.isUvrModel,
+            namedVariants,
+            selectedVariantId: uvrModel.isUvrModel ? matchingConfigId : undefined,
+            onSelectNamedVariant: uvrModel.isUvrModel
+                ? (variantId: string) => {
+                    if (variantId) {
+                        handlePreviewChange(variantId)
+                    }
+                }
+                : undefined,
             selectedFeatureIds: uvrModel.isUvrModel ? activeSelectedFeatureIds : undefined,
             activeFeatureIds: validation?.activeFeatureIds,
             onToggleFeatureSelection: uvrModel.isUvrModel ? handleToggleFeatureFromParts : undefined,

@@ -76,7 +76,7 @@ import { getMaterials, getObjectMaterialCode, LDRAW_LOADER, loadMaterials, parse
 import { ContextualSelectionBar } from '../editor/ContextualSelectionBar'
 import { EditorSaveModal } from '../editor/EditorSaveModal'
 import { EditorAutoSaveStatus, EditorBottomToolbar, EditorToolbar } from '../editor/EditorToolbar'
-import { EditorDrawerTab, HistoryTreeDrawer } from '../editor/HistoryTreeDrawer'
+import { EditorDrawerTab, HistoryTreeDrawer, NamedVariantOption } from '../editor/HistoryTreeDrawer'
 import { PartPaletteDrawer } from '../editor/PartPaletteDrawer'
 import { buildFemEditorSlotBundle, FEM_SIMULATION_TAB_ID } from '../editor/SimulationPanel'
 import { CloseIcon, ConflictIcon } from '../icons/EditorIcons'
@@ -177,6 +177,9 @@ export interface EditorSlotBundle {
     focusedPartModuleId?: string | null
     onInspectUvrFeature?: (featureId: string) => void
     uvrVariantSelectionEnabled?: boolean
+    namedVariants?: ReadonlyArray<NamedVariantOption>
+    selectedVariantId?: string | null
+    onSelectNamedVariant?: (variantId: string) => void
     selectedFeatureIds?: string[]
     activeFeatureIds?: string[]
     onToggleFeatureSelection?: (featureId: string) => void
@@ -3297,6 +3300,9 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             revealInsertedNode={revealedInsertedNode}
             onInspectUvrFeature={slotBundle?.onInspectUvrFeature}
             uvrVariantSelectionEnabled={slotBundle?.uvrVariantSelectionEnabled}
+            namedVariants={slotBundle?.namedVariants}
+            selectedVariantId={slotBundle?.selectedVariantId}
+            onSelectNamedVariant={slotBundle?.onSelectNamedVariant}
             selectedFeatureIds={slotBundle?.selectedFeatureIds}
             activeFeatureIds={slotBundle?.activeFeatureIds}
             onToggleFeatureSelection={slotBundle?.onToggleFeatureSelection}

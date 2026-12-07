@@ -181,6 +181,10 @@ test('ProductVersionEditorWithUvr, ProductVersionEditor, and CSS preserve P3-D w
     assert.equal(editorUvrTsx.includes('collectGhostMarkedPaths'), false)
     assert.equal(editorUvrTsx.includes('handleRevealInVariants'), false)
     assert.equal(/<button[^>]*uvr-selection-wrap-btn/.test(editorUvrTsx), false)
+    assert.match(
+        editorUvrTsx,
+        /const extraHistoryTabs = \[\s*\{\s*id:\s*'variants',\s*label:\s*'Variants',\s*icon:\s*<VariantsIcon\/>,\s*render:/s
+    )
 
     const drawerBridgeProps = [
         'isDrawerExpanded={slotBundle?.isDrawerExpanded}',

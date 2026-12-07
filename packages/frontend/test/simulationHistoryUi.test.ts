@@ -1264,6 +1264,9 @@ test('HistoryTreeDrawer resolveOperationSimulationsMap and SSR render operation 
     assert.ok(drawerHtml.includes('history-op-status is-undone">Undone</span>'))
     assert.ok(drawerHtml.includes('is-future'))
     assert.equal(drawerHtml.includes('Snapshot vver-'), false)
+    assert.ok(drawerHtml.includes('id="editor-inspector-tab-history"'))
+    assert.ok(drawerHtml.includes('id="editor-inspector-tab-tree"'))
+    assert.equal(drawerHtml.includes('sig-tab-badge'), false)
 })
 
 test('HistoryTreeDrawer SSR renders versioned groups, plain part names, author names, timestamps, and collapsed older snapshots', () => {
@@ -1423,6 +1426,49 @@ test('HistoryTreeDrawer SSR omits delta detail row across insert, move, rotate, 
     }
 })
 
+test('HistoryTreeDrawer SSR renders Steps, Parts, and Variants tabs without count badges', () => {
+    const ops = makeOps()
+    const versions = [
+        makeVersion('ver-1', 0, 1, 0, 1700000000000),
+        makeVersion('ver-2', 0, 2, 0, 1700002000000)
+    ]
+
+    const html = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(HistoryTreeDrawer, {
+            isOpen: true,
+            docked: true,
+            activeTab: 'history',
+            onTabChange: () => {},
+            operations: ops,
+            effectiveOperationIndex: 1,
+            thumbnails: {},
+            thumbnailsGenerating: false,
+            versions,
+            versionColors: {},
+            onSelectOperation: () => {},
+            graphModel: undefined,
+            selectedGraphPaths: [],
+            onSelectGraphObject: () => {},
+            extraTabs: [
+                {
+                    id: 'variants',
+                    label: 'Variants',
+                    icon: React.createElement('span', { className: 'variants-stub-icon' }, 'V'),
+                    render: () => React.createElement('div', null, 'Variants panel')
+                }
+            ]
+        })
+    )
+
+    assert.ok(html.includes('id="editor-inspector-tab-history"'))
+    assert.ok(html.includes('<span class="sig-tab-label">Steps</span>'))
+    assert.ok(html.includes('id="editor-inspector-tab-tree"'))
+    assert.ok(html.includes('<span class="sig-tab-label">Parts</span>'))
+    assert.ok(html.includes('id="editor-inspector-tab-variants"'))
+    assert.ok(html.includes('<span class="sig-tab-label">Variants</span>'))
+    assert.equal(html.includes('sig-tab-badge'), false)
+})
+
 test('SimulationPanel requestedSimulation SSR opens directly in History Detail View', () => {
     const ops = makeOps()
     const savedItems = [
@@ -1489,6 +1535,15 @@ test('Draft auto-commit, HistoryTreeDrawer navigation, requestedSimulation guard
     assert.ok(simPanelTsx.includes('const clearSimulationErrors = modelSimulations?.clearErrors'))
     assert.ok(historyDrawerTsx.includes('if (event.target !== event.currentTarget)'))
     assert.equal(historyDrawerTsx.includes('history-op-detail'), false)
+    assert.match(
+        historyDrawerTsx,
+        /id:\s*'history',\s*[\r\n]+\s*label:\s*'Steps',\s*[\r\n]+\s*icon:\s*<HistoryIcon\/>\s*[\r\n]+\s*\}/
+    )
+    assert.match(
+        historyDrawerTsx,
+        /id:\s*'tree',\s*[\r\n]+\s*label:\s*'Parts',\s*[\r\n]+\s*icon:\s*<TreeIcon\/>\s*[\r\n]+\s*\}/
+    )
+    assert.equal(historyDrawerTsx.includes('badge: visibleCount'), false)
 
     // CSS tokens & no disallowed calc(... - 3px)
     assert.ok(editorCss.includes('.editor-op-sim-badge'))

@@ -246,8 +246,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
         {
             id: 'history',
             label: 'Steps',
-            icon: <HistoryIcon/>,
-            badge: visibleCount > 0 ? visibleCount : undefined
+            icon: <HistoryIcon/>
         },
         {
             id: 'tree',
@@ -260,7 +259,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
             icon: tab.icon,
             badge: tab.badge
         }))
-    ], [visibleCount, extraTabs])
+    ], [extraTabs])
 
     if (!isOpen && !embeddedInSheet && !docked) {
         return null

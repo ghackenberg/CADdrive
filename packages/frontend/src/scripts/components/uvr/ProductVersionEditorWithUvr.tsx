@@ -735,7 +735,6 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
                 id: 'variants',
                 label: 'Variants',
                 icon: <VariantsIcon/>,
-                badge: uvrModel.isUvrModel ? uvrModel.configurations.length : undefined,
                 render: () => (
                     <UvrEditorPanel
                         bridge={bridge}

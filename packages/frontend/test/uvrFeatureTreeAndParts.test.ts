@@ -27,6 +27,7 @@ import {
     UvrFeatureTreeGraph
 } from '../src/scripts/components/uvr/UvrFeatureTreeGraph'
 import {
+    applyModelGraphLocalConstraintUpdate,
     applyModelGraphNodeUpdate,
     canAcceptModelGraphBrickDrop,
     canNodeHostAnyInsert,
@@ -3764,5 +3765,268 @@ test('ModelGraphInsertDialog component insert into collapsed or previously empty
         const gimbalPodRow = findModelGraphRowByText(root, 'Gimbal Pod')
         assert.ok(gimbalPodRow)
         assert.deepEqual(gimbalPodRow.scrollIntoViewCalls, [{ block: 'nearest' }])
+    })
+})
+
+test('applyModelGraphLocalConstraintUpdate updates target in place, switches REQ/EXCL type, moves source feature, and enforces guards', () => {
+    const base = createExtendedDroneDoc()
+
+    // 1. Replace target in-place while preserving existing EXCL order
+    const targetUpdate = applyModelGraphLocalConstraintUpdate(base, {
+        scope: 'local',
+        previousType: 'EXCL',
+        previousSourceFeatureId: 'ft_c_frame_small',
+        previousTargetFeatureId: 'ft_c_batt_large',
+        type: 'EXCL',
+        sourceFeatureId: 'ft_c_frame_small',
+        targetFeatureId: 'ft_c_gps_module'
+    })
+    assert.equal(targetUpdate.changed, true)
+    assert.equal(targetUpdate.sourceFeatureId, 'ft_c_frame_small')
+    assert.equal(targetUpdate.targetFeatureId, 'ft_c_gps_module')
+    assert.equal(targetUpdate.type, 'EXCL')
+    const uvr1 = parseUvrModel(targetUpdate.document)
+    assert.deepEqual(uvr1.features['ft_c_frame_small']?.localConstraints, [
+        { type: 'EXCL', targets: ['ft_c_gps_module', 'ft_c_prop_large'] },
+        { type: 'REQ', targets: ['ft_c_cover_small'] }
+    ])
+
+    // 2. Switch local REQ -> EXCL on same source feature
+    const switchType = applyModelGraphLocalConstraintUpdate(targetUpdate.document, {
+        scope: 'local',
+        previousType: 'REQ',
+        previousSourceFeatureId: 'ft_c_frame_small',
+        previousTargetFeatureId: 'ft_c_cover_small',
+        type: 'EXCL',
+        sourceFeatureId: 'ft_c_frame_small',
+        targetFeatureId: 'ft_c_cover_small'
+    })
+    assert.equal(switchType.changed, true)
+    const uvr2 = parseUvrModel(switchType.document)
+    assert.deepEqual(uvr2.features['ft_c_frame_small']?.localConstraints, [
+        { type: 'EXCL', targets: ['ft_c_gps_module', 'ft_c_prop_large', 'ft_c_cover_small'] }
+    ])
+
+    // 3. Move local rule from ft_c_frame_small -> ft_c_frame_large
+    const moveSource = applyModelGraphLocalConstraintUpdate(switchType.document, {
+        scope: 'local',
+        previousType: 'EXCL',
+        previousSourceFeatureId: 'ft_c_frame_small',
+        previousTargetFeatureId: 'ft_c_cover_small',
+        type: 'REQ',
+        sourceFeatureId: 'ft_c_frame_large',
+        targetFeatureId: 'ft_c_cover_small'
+    })
+    assert.equal(moveSource.changed, true)
+    const uvr3 = parseUvrModel(moveSource.document)
+    assert.deepEqual(uvr3.features['ft_c_frame_small']?.localConstraints, [
+        { type: 'EXCL', targets: ['ft_c_gps_module', 'ft_c_prop_large'] }
+    ])
+    assert.deepEqual(uvr3.features['ft_c_frame_large']?.localConstraints, [
+        { type: 'REQ', targets: ['ft_c_cover_large', 'ft_c_prop_large', 'ft_c_cover_small'] }
+    ])
+
+    // 4. No-op and invalid guards
+    const noOp = applyModelGraphLocalConstraintUpdate(moveSource.document, {
+        scope: 'local',
+        previousType: 'REQ',
+        previousSourceFeatureId: 'ft_c_frame_large',
+        previousTargetFeatureId: 'ft_c_cover_small',
+        type: 'REQ',
+        sourceFeatureId: 'ft_c_frame_large',
+        targetFeatureId: 'ft_c_cover_small'
+    })
+    assert.equal(noOp.changed, false)
+
+    const selfTarget = applyModelGraphLocalConstraintUpdate(moveSource.document, {
+        scope: 'local',
+        previousType: 'REQ',
+        previousSourceFeatureId: 'ft_c_frame_large',
+        previousTargetFeatureId: 'ft_c_cover_small',
+        type: 'REQ',
+        sourceFeatureId: 'ft_c_frame_large',
+        targetFeatureId: 'ft_c_frame_large'
+    })
+    assert.equal(selfTarget.changed, false)
+
+    const missingPrior = applyModelGraphLocalConstraintUpdate(moveSource.document, {
+        scope: 'local',
+        previousType: 'REQ',
+        previousSourceFeatureId: 'ft_c_frame_large',
+        previousTargetFeatureId: 'ft_c_nonexistent',
+        type: 'REQ',
+        sourceFeatureId: 'ft_c_frame_large',
+        targetFeatureId: 'ft_c_cover_small'
+    })
+    assert.equal(missingPrior.changed, false)
+})
+
+test('ModelGraph local ConstraintRow edit triggers respect readOnly/onUpdateConstraint, edit modal fields, duplicate guard, and submit', async () => {
+    const loader = createMockLDrawLoader()
+    const baseDoc = createExtendedDroneDoc()
+    const scene = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(baseDoc))
+    const noop = (): void => undefined
+
+    const editableHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraph, {
+            model: scene,
+            onUpdateConstraint: noop
+        })
+    )
+    assert.ok(editableHtml.includes('aria-label="Edit requires rule for Cover Small"'))
+    assert.ok(editableHtml.includes('aria-label="Edit excludes rule for Batt Large"'))
+    assert.ok(editableHtml.includes('aria-label="Edit excludes rule for Prop Large"'))
+
+    const readOnlyHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraph, {
+            model: scene,
+            readOnly: true,
+            onUpdateConstraint: noop
+        })
+    )
+    assert.equal(readOnlyHtml.includes('aria-label="Edit requires rule for Cover Small"'), false)
+    assert.equal(readOnlyHtml.includes('aria-label="Edit excludes rule for Batt Large"'), false)
+
+    const withoutHandlerHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraph, {
+            model: scene
+        })
+    )
+    assert.equal(withoutHandlerHtml.includes('aria-label="Edit requires rule for Cover Small"'), false)
+
+    const updates: ModelGraphUpdateConstraintRequest[] = []
+    const valueDescriptor = Object.getOwnPropertyDescriptor(LocalMockElement.prototype, 'value')
+    const dispatchChange = (selectEl: LocalMockElement, nextValue: string) => {
+        valueDescriptor?.set?.call(selectEl, nextValue)
+        selectEl.dispatchEvent({
+            type: 'change',
+            bubbles: true,
+            cancelable: true,
+            preventDefault: () => {},
+            stopPropagation: () => {}
+        })
+    }
+
+    await withLocalMockDom(async ({ doc, root, findButtonByAriaLabel, findButtonByText }) => {
+        ReactDOM.render(
+            React.createElement(ModelGraph, {
+                model: scene,
+                onUpdateConstraint: req => {
+                    updates.push(req)
+                }
+            }),
+            root as unknown as Element
+        )
+
+        // 1. Open Edit via edit button on local "Requires Cover Small", verify Rule type + Source + Target, duplicate check, and type switch
+        const editLocalBtn = findButtonByAriaLabel('Edit requires rule for Cover Small')
+        assert.ok(editLocalBtn)
+        editLocalBtn.click()
+
+        let dialog = doc.body.querySelectorAll('form').find(el => el.getAttribute('role') === 'dialog')
+        assert.ok(dialog)
+        assert.ok(dialog.textContent.includes('Edit Compatibility Rule'))
+        assert.ok(dialog.textContent.includes('Save Rule'))
+        assert.equal(dialog.querySelectorAll('div').some(el => el.getAttribute('role') === 'radiogroup'), false)
+
+        const ruleTypeSelect = dialog.querySelectorAll('select').find(el => el.getAttribute('id') === 'model-graph-edit-rule-type')
+        const sourceSelect = dialog.querySelectorAll('select').find(el => el.getAttribute('id') === 'model-graph-insert-source')
+        const targetSelect = dialog.querySelectorAll('select').find(el => el.getAttribute('id') === 'model-graph-insert-target')
+        assert.ok(ruleTypeSelect)
+        assert.ok(sourceSelect)
+        assert.ok(targetSelect)
+        assert.equal(ruleTypeSelect.value, 'constraint-requires')
+        assert.equal(sourceSelect.value, 'ft_c_frame_small')
+        assert.equal(targetSelect.value, 'ft_c_cover_small')
+        assert.ok(dialog.textContent.includes('Required feature'))
+        assert.equal(dialog.querySelectorAll('div').some(el => el.getAttribute('role') === 'alert'), false)
+
+        // Switching REQ -> EXCL on own target Cover Small must NOT show a false opposite-conflict notice
+        dispatchChange(ruleTypeSelect, 'constraint-excludes')
+        assert.ok(dialog.textContent.includes('Excluded feature'))
+        assert.equal(dialog.querySelectorAll('div').some(el => el.className.includes('app-modal-notice')), false)
+
+        // Selecting Prop Large (already excluded by Frame Small) triggers duplicate guard
+        dispatchChange(targetSelect, 'ft_c_prop_large')
+        assert.ok(dialog.textContent.includes('Rule already exists'))
+        const submitBtn = dialog.querySelectorAll('button').find(btn => btn.getAttribute('type') === 'submit')
+        assert.equal(submitBtn?.disabled, true)
+
+        // Selecting Led Kit clears error and submits updated local EXCL rule
+        dispatchChange(targetSelect, 'ft_oc_led_kit')
+        assert.equal(dialog.querySelectorAll('div').some(el => el.getAttribute('role') === 'alert'), false)
+        assert.equal(submitBtn?.disabled, false)
+
+        dialog.dispatchEvent({ type: 'submit', bubbles: true, cancelable: true, preventDefault: () => {}, stopPropagation: () => {} })
+        await Promise.resolve()
+
+        assert.equal(updates.length, 1)
+        assert.deepEqual(updates[0], {
+            scope: 'local',
+            previousType: 'REQ',
+            previousSourceFeatureId: 'ft_c_frame_small',
+            previousTargetFeatureId: 'ft_c_cover_small',
+            type: 'EXCL',
+            sourceFeatureId: 'ft_c_frame_small',
+            targetFeatureId: 'ft_oc_led_kit'
+        })
+        assert.equal(doc.body.querySelectorAll('form').length, 0)
+
+        // 2. Open Edit via double-click on local "Excludes Batt Large" row and change Source + Target
+        const exclBtn = findButtonByText('Excludes Batt Large')
+        assert.ok(exclBtn)
+        exclBtn.dispatchEvent({
+            type: 'dblclick',
+            bubbles: true,
+            cancelable: true,
+            preventDefault: () => {},
+            stopPropagation: () => {}
+        })
+
+        dialog = doc.body.querySelectorAll('form').find(el => el.getAttribute('role') === 'dialog')
+        assert.ok(dialog)
+        const sourceSelect2 = dialog.querySelectorAll('select').find(el => el.getAttribute('id') === 'model-graph-insert-source')
+        const targetSelect2 = dialog.querySelectorAll('select').find(el => el.getAttribute('id') === 'model-graph-insert-target')
+        assert.ok(sourceSelect2)
+        assert.ok(targetSelect2)
+        dispatchChange(sourceSelect2, 'ft_c_frame_large')
+        dispatchChange(targetSelect2, 'ft_c_cover_small')
+        dialog.dispatchEvent({ type: 'submit', bubbles: true, cancelable: true, preventDefault: () => {}, stopPropagation: () => {} })
+        await Promise.resolve()
+
+        assert.equal(updates.length, 2)
+        assert.deepEqual(updates[1], {
+            scope: 'local',
+            previousType: 'EXCL',
+            previousSourceFeatureId: 'ft_c_frame_small',
+            previousTargetFeatureId: 'ft_c_batt_large',
+            type: 'EXCL',
+            sourceFeatureId: 'ft_c_frame_large',
+            targetFeatureId: 'ft_c_cover_small'
+        })
+        assert.equal(doc.body.querySelectorAll('form').length, 0)
+
+        // 3. readOnly suppresses dblclick on local ConstraintRow
+        ReactDOM.render(
+            React.createElement(ModelGraph, {
+                model: scene,
+                readOnly: true,
+                onUpdateConstraint: req => {
+                    updates.push(req)
+                }
+            }),
+            root as unknown as Element
+        )
+        const roLocalBtn = findButtonByText('Requires Cover Small')
+        assert.ok(roLocalBtn)
+        roLocalBtn.dispatchEvent({
+            type: 'dblclick',
+            bubbles: true,
+            cancelable: true,
+            preventDefault: () => {},
+            stopPropagation: () => {}
+        })
+        assert.equal(doc.body.querySelectorAll('form').length, 0)
+        assert.equal(updates.length, 2)
     })
 })

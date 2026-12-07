@@ -3,6 +3,7 @@ import * as React from 'react'
 import { Group, Object3D } from 'three'
 
 import {
+    addUvrLocalConstraintTarget,
     canonicalizeUvrId,
     classifyUvrConstraintExpression,
     CustomLDrawDocument,
@@ -10,7 +11,9 @@ import {
     ModelGraphInsertNodeKind,
     normalizeCustomLDrawModel,
     parseUvrSubmodelName,
+    removeUvrLocalConstraintTarget,
     renameUvrSubmodel,
+    updateUvrFeatureConstraints,
     updateUvrFeatureMetadata,
     UvrConstraintViolation,
     UvrFeatureNature,
@@ -108,11 +111,26 @@ export interface ModelGraphConstraintRequest {
     expression?: string
 }
 
-export interface ModelGraphUpdateConstraintRequest {
+export interface ModelGraphUpdateGlobalConstraintRequest {
+    scope?: 'global'
     constraintId: string
     name: string
     expression: string
 }
+
+export interface ModelGraphUpdateLocalConstraintRequest {
+    scope: 'local'
+    previousType: UvrLocalConstraintType
+    previousSourceFeatureId: string
+    previousTargetFeatureId: string
+    type: UvrLocalConstraintType
+    sourceFeatureId: string
+    targetFeatureId: string
+}
+
+export type ModelGraphUpdateConstraintRequest =
+    | ModelGraphUpdateGlobalConstraintRequest
+    | ModelGraphUpdateLocalConstraintRequest
 
 const NODE_TYPE_META: Record<ModelGraphNodeKind, {
     label: string
@@ -245,6 +263,118 @@ export function applyModelGraphNodeUpdate(
         previousCanonicalId,
         canonicalId: updatedCanonicalId,
         changed: updatedSubmodelName !== previousSubmodelName
+    }
+}
+
+export interface ApplyModelGraphLocalConstraintUpdateResult {
+    document: CustomLDrawDocument
+    sourceFeatureId: string
+    targetFeatureId: string
+    type: UvrLocalConstraintType
+    changed: boolean
+}
+
+export function applyModelGraphLocalConstraintUpdate(
+    input: CustomLDrawModel,
+    request: ModelGraphUpdateLocalConstraintRequest
+): ApplyModelGraphLocalConstraintUpdateResult {
+    const doc = normalizeCustomLDrawModel(input)
+    const prevSource = canonicalizeUvrId(request.previousSourceFeatureId)
+    const prevTarget = canonicalizeUvrId(request.previousTargetFeatureId)
+    const nextSource = canonicalizeUvrId(request.sourceFeatureId)
+    const nextTarget = canonicalizeUvrId(request.targetFeatureId)
+    const prevType = request.previousType
+    const nextType = request.type
+
+    if (!prevSource || !prevTarget || !nextSource || !nextTarget || nextSource === nextTarget) {
+        return {
+            document: doc,
+            sourceFeatureId: nextSource || prevSource,
+            targetFeatureId: nextTarget || prevTarget,
+            type: nextType,
+            changed: false
+        }
+    }
+
+    const prevSub = doc.submodels.find(sub => canonicalizeUvrId(sub.name) === prevSource)
+    const nextSub = doc.submodels.find(sub => canonicalizeUvrId(sub.name) === nextSource)
+    const prevParsed = prevSub ? parseUvrSubmodelName(prevSub.name) : null
+    const nextParsed = nextSub ? parseUvrSubmodelName(nextSub.name) : null
+    if (!prevSub || !nextSub || prevParsed?.tier !== 'feature' || nextParsed?.tier !== 'feature') {
+        return {
+            document: doc,
+            sourceFeatureId: nextSource,
+            targetFeatureId: nextTarget,
+            type: nextType,
+            changed: false
+        }
+    }
+
+    const hasExistingRule = prevParsed.localConstraints.some(
+        cst => cst.type === prevType && cst.targets.some(t => canonicalizeUvrId(t) === prevTarget)
+    )
+    if (!hasExistingRule || (prevType === nextType && prevSource === nextSource && prevTarget === nextTarget)) {
+        return {
+            document: doc,
+            sourceFeatureId: nextSource,
+            targetFeatureId: nextTarget,
+            type: nextType,
+            changed: false
+        }
+    }
+
+    let nextDoc: CustomLDrawDocument
+    if (prevSource === nextSource) {
+        let nextConstraints: UvrLocalConstraint[]
+        if (prevType === nextType) {
+            const merged = new Map<UvrLocalConstraintType, string[]>()
+            for (const cst of prevParsed.localConstraints) {
+                const list = merged.get(cst.type) ?? []
+                for (const rawTarget of cst.targets) {
+                    const canon = canonicalizeUvrId(rawTarget)
+                    if (!canon) {
+                        continue
+                    }
+                    const mapped = (cst.type === prevType && canon === prevTarget) ? nextTarget : canon
+                    if (!list.includes(mapped)) {
+                        list.push(mapped)
+                    }
+                }
+                if (list.length > 0) {
+                    merged.set(cst.type, list)
+                }
+            }
+            nextConstraints = Array.from(merged.entries()).map(([entryType, targets]) => ({ type: entryType, targets }))
+        } else {
+            const afterRemove = removeUvrLocalConstraintTarget(prevParsed.localConstraints, prevType, prevTarget)
+            nextConstraints = addUvrLocalConstraintTarget(afterRemove, nextType, nextTarget)
+        }
+        nextDoc = updateUvrFeatureConstraints(doc, nextSource, nextConstraints)
+    } else {
+        const afterRemove = removeUvrLocalConstraintTarget(prevParsed.localConstraints, prevType, prevTarget)
+        nextDoc = updateUvrFeatureConstraints(doc, prevSource, afterRemove)
+        const refreshedNextSub = nextDoc.submodels.find(sub => canonicalizeUvrId(sub.name) === nextSource)
+        const refreshedParsed = refreshedNextSub ? parseUvrSubmodelName(refreshedNextSub.name) : null
+        if (!refreshedParsed || refreshedParsed.tier !== 'feature') {
+            return {
+                document: doc,
+                sourceFeatureId: prevSource,
+                targetFeatureId: prevTarget,
+                type: prevType,
+                changed: false
+            }
+        }
+        const afterAdd = addUvrLocalConstraintTarget(refreshedParsed.localConstraints, nextType, nextTarget)
+        nextDoc = updateUvrFeatureConstraints(nextDoc, nextSource, afterAdd)
+    }
+
+    const changed = nextDoc.submodels.some((sub, idx) => sub.name !== doc.submodels[idx]?.name)
+    return {
+        document: nextDoc,
+        sourceFeatureId: nextSource,
+        targetFeatureId: nextTarget,
+        type: nextType,
+        changed
     }
 }
 
@@ -1312,6 +1442,7 @@ interface SharedNodeProps {
     constraintViolations?: readonly UvrConstraintViolation[]
     onUpdateConstraint?: (request: ModelGraphUpdateConstraintRequest) => Promise<void> | void
     onOpenEditConstraint?: (constraint: { constraintId: string; name: string; expression: string }) => void
+    onOpenEditLocalConstraint?: (row: ModelGraphConstraintRowModel) => void
     onRemoveConstraint?: (row: ModelGraphConstraintRowModel) => Promise<void> | void
     onFocusFeature?: (featureId: string) => void
 }
@@ -1323,6 +1454,7 @@ export const ConstraintRow: React.FC<{
     violationMessage?: string
     readOnly?: boolean
     onFocusFeature?: (featureId: string) => void
+    onEditConstraint?: (row: ModelGraphConstraintRowModel) => void
     onRemoveConstraint?: (row: ModelGraphConstraintRowModel) => Promise<void> | void
 }> = ({
     row,
@@ -1331,6 +1463,7 @@ export const ConstraintRow: React.FC<{
     violationMessage,
     readOnly = false,
     onFocusFeature,
+    onEditConstraint,
     onRemoveConstraint
 }) => {
     const isViolated = Boolean(violationMessage)
@@ -1360,6 +1493,13 @@ export const ConstraintRow: React.FC<{
                             event.stopPropagation()
                             onFocusFeature?.(row.targetFeatureId)
                         }}
+                        onDoubleClick={event => {
+                            if (readOnly || !onEditConstraint) {
+                                return
+                            }
+                            event.stopPropagation()
+                            onEditConstraint(row)
+                        }}
                     >
                         <span
                             className={`model-graph-type-icon type-${kind}`}
@@ -1378,6 +1518,20 @@ export const ConstraintRow: React.FC<{
                         >
                             <ConflictIcon/>
                         </span>
+                    )}
+                    {!readOnly && onEditConstraint && (
+                        <button
+                            type='button'
+                            className='model-graph-constraint-edit-btn'
+                            aria-label={`Edit ${meta.label.toLowerCase()} rule for ${targetLabel}`}
+                            title={`Edit ${meta.label.toLowerCase()} rule for ${targetLabel}`}
+                            onClick={event => {
+                                event.stopPropagation()
+                                onEditConstraint(row)
+                            }}
+                        >
+                            <EditIcon/>
+                        </button>
                     )}
                     {!readOnly && onRemoveConstraint && (
                         <button
@@ -2002,6 +2156,7 @@ const NodeItem: React.FC<{
                                     violationMessage={findLocalConstraintViolation(shared.constraintViolations, row)}
                                     readOnly={shared.readOnly}
                                     onFocusFeature={shared.onFocusFeature}
+                                    onEditConstraint={shared.onUpdateConstraint ? shared.onOpenEditLocalConstraint : undefined}
                                     onRemoveConstraint={shared.onRemoveConstraint}
                                 />
                             </li>
@@ -2107,6 +2262,7 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
 }) => {
     const internalNameInputRef = React.useRef<HTMLInputElement>(null)
     const resolvedNameInputRef = nameInputRef ?? internalNameInputRef
+    const ruleTypeSelectRef = React.useRef<HTMLSelectElement>(null)
     const sourceSelectRef = React.useRef<HTMLSelectElement>(null)
     const tokenRowRef = React.useRef<HTMLDivElement>(null)
 
@@ -2285,7 +2441,9 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
                         ? 'Add a compatibility constraint between features in the parts tree.'
                         : 'Insert a feature, component, group, or rule into the parts tree.'))}
             closeLabel={isEditRuleMode ? 'Cancel edit rule' : (isEditNodeMode ? 'Cancel edit node' : 'Cancel add node')}
-            initialFocusRef={isRuleSelectMode ? sourceSelectRef : (isFormulaMode && isEditMode ? tokenRowRef : resolvedNameInputRef)}
+            initialFocusRef={isEditRuleMode && isRuleSelectMode
+                ? ruleTypeSelectRef
+                : (isRuleSelectMode ? sourceSelectRef : (isFormulaMode && isEditMode ? tokenRowRef : resolvedNameInputRef))}
             footer={
                 <>
                     <button
@@ -2352,6 +2510,25 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
 
                 {isRuleSelectMode ? (
                     <>
+                        {isEditRuleMode && (
+                            <div className='app-modal-field'>
+                                <label htmlFor='model-graph-edit-rule-type'>Rule type</label>
+                                <select
+                                    id='model-graph-edit-rule-type'
+                                    ref={ruleTypeSelectRef}
+                                    className='app-modal-select'
+                                    aria-label='Rule type'
+                                    value={insertKind}
+                                    onChange={event => {
+                                        onSelectKind(event.currentTarget.value === 'constraint-excludes' ? 'constraint-excludes' : 'constraint-requires')
+                                    }}
+                                    disabled={isInserting}
+                                >
+                                    <option value='constraint-requires'>Requires</option>
+                                    <option value='constraint-excludes'>Excludes</option>
+                                </select>
+                            </div>
+                        )}
                         {featureOptions.length < 2 ? (
                             <p className='app-modal-hint'>
                                 Add at least two features to define a requires or excludes rule.
@@ -2613,6 +2790,11 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
     const [isInsertOpen, setIsInsertOpen] = React.useState(false)
     const [dialogMode, setDialogMode] = React.useState<'create' | 'edit'>('create')
     const [editingConstraintId, setEditingConstraintId] = React.useState<string | null>(null)
+    const [editingLocalConstraint, setEditingLocalConstraint] = React.useState<{
+        type: UvrLocalConstraintType
+        sourceFeatureId: string
+        targetFeatureId: string
+    } | null>(null)
     const [editingNodeSubmodelName, setEditingNodeSubmodelName] = React.useState<string | null>(null)
     const [editingNodeKind, setEditingNodeKind] = React.useState<ModelGraphNodeKind | null>(null)
     const [editingNodeIsDerived, setEditingNodeIsDerived] = React.useState(false)
@@ -2832,11 +3014,46 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         }
         const type: UvrLocalConstraintType = insertKind === 'constraint-requires' ? 'REQ' : 'EXCL'
         const oppositeType: UvrLocalConstraintType = type === 'REQ' ? 'EXCL' : 'REQ'
-        const scope: 'local' | 'global' = effectiveInsertParent !== null ? 'local' : 'global'
+        const isEditingLocal = dialogMode === 'edit' && Boolean(editingLocalConstraint)
+        const scope: 'local' | 'global' = isEditingLocal
+            ? 'local'
+            : (effectiveInsertParent !== null ? 'local' : 'global')
+        const editingSameSource = Boolean(
+            isEditingLocal
+            && editingLocalConstraint
+            && canonicalizeUvrId(editingLocalConstraint.sourceFeatureId) === sourceId
+        )
+        const editingTarget = editingLocalConstraint
+            ? canonicalizeUvrId(editingLocalConstraint.targetFeatureId)
+            : ''
 
         const localList = analysis.localConstraintsByFeature.get(sourceId) || []
-        const hasLocalSame = localList.some(c => c.type === type && c.targets.includes(targetId))
-        const hasLocalOpposite = localList.some(c => c.type === oppositeType && c.targets.includes(targetId))
+        const hasLocalSame = localList.some(c =>
+            c.type === type
+            && c.targets.some(t => {
+                const ct = canonicalizeUvrId(t)
+                if (!ct || ct !== targetId) {
+                    return false
+                }
+                if (editingSameSource && editingLocalConstraint?.type === type && ct === editingTarget) {
+                    return false
+                }
+                return true
+            })
+        )
+        const hasLocalOpposite = localList.some(c =>
+            c.type === oppositeType
+            && c.targets.some(t => {
+                const ct = canonicalizeUvrId(t)
+                if (!ct || ct !== targetId) {
+                    return false
+                }
+                if (editingSameSource && editingLocalConstraint?.type === oppositeType && ct === editingTarget) {
+                    return false
+                }
+                return true
+            })
+        )
 
         const hasGlobalSame = analysis.globalSimpleConstraints.some(
             c => c.type === type && (
@@ -2860,6 +3077,8 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
     }, [
         analysis.globalSimpleConstraints,
         analysis.localConstraintsByFeature,
+        dialogMode,
+        editingLocalConstraint,
         effectiveConstraintSourceId,
         effectiveConstraintTargetId,
         effectiveInsertParent,
@@ -2915,6 +3134,7 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         }
         setDialogMode('create')
         setEditingConstraintId(null)
+        setEditingLocalConstraint(null)
         setEditingNodeSubmodelName(null)
         setEditingNodeKind(null)
         setEditingNodeIsDerived(false)
@@ -2934,6 +3154,7 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         }
         setDialogMode('edit')
         setEditingConstraintId(constraint.constraintId)
+        setEditingLocalConstraint(null)
         setEditingNodeSubmodelName(null)
         setEditingNodeKind(null)
         setEditingNodeIsDerived(false)
@@ -2946,12 +3167,40 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         setIsInsertOpen(true)
     }, [canUpdateConstraint])
 
+    const handleOpenEditLocalConstraint = React.useCallback((row: ModelGraphConstraintRowModel) => {
+        if (!canUpdateConstraint) {
+            return
+        }
+        const sourceId = canonicalizeUvrId(row.sourceFeatureId)
+        const targetId = canonicalizeUvrId(row.targetFeatureId)
+        setDialogMode('edit')
+        setEditingConstraintId(null)
+        setEditingLocalConstraint({
+            type: row.type,
+            sourceFeatureId: sourceId,
+            targetFeatureId: targetId
+        })
+        setEditingNodeSubmodelName(null)
+        setEditingNodeKind(null)
+        setEditingNodeIsDerived(false)
+        setEditingNodeCanSwitchGroupLogic(false)
+        setInsertKind(row.type === 'EXCL' ? 'constraint-excludes' : 'constraint-requires')
+        setInsertName('')
+        setInsertFormula('')
+        setInsertParent(null)
+        setInsertSourceFeatureId(sourceId)
+        setInsertTargetFeatureId(targetId)
+        setInsertError(null)
+        setIsInsertOpen(true)
+    }, [canUpdateConstraint])
+
     const handleOpenEditNode = React.useCallback((node: EditableNodeConfig) => {
         if (!canUpdateNode) {
             return
         }
         setDialogMode('edit')
         setEditingConstraintId(null)
+        setEditingLocalConstraint(null)
         setEditingNodeSubmodelName(node.submodelName)
         setEditingNodeKind(node.nodeKind)
         setEditingNodeIsDerived(Boolean(node.isDerivedFeature))
@@ -3003,6 +3252,7 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         setIsInsertOpen(false)
         setDialogMode('create')
         setEditingConstraintId(null)
+        setEditingLocalConstraint(null)
         setEditingNodeSubmodelName(null)
         setEditingNodeKind(null)
         setEditingNodeIsDerived(false)
@@ -3020,7 +3270,12 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         }
 
         if (insertKind === 'constraint-requires' || insertKind === 'constraint-excludes') {
-            if (!props.onInsertConstraint || !canInsertConstraint) {
+            const isLocalEditSubmit = dialogMode === 'edit' && Boolean(editingLocalConstraint)
+            if (isLocalEditSubmit) {
+                if (!props.onUpdateConstraint || !canUpdateConstraint || !editingLocalConstraint) {
+                    return
+                }
+            } else if (!props.onInsertConstraint || !canInsertConstraint) {
                 return
             }
             const sourceId = canonicalizeUvrId(effectiveConstraintSourceId)
@@ -3038,10 +3293,21 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
                 return
             }
             const type: UvrLocalConstraintType = insertKind === 'constraint-requires' ? 'REQ' : 'EXCL'
-            const scope: 'local' | 'global' = effectiveInsertParent !== null ? 'local' : 'global'
 
             const keysToExpand = new Set<string>([getNodeCollapseKey(props.model, '0')])
-            if (effectiveInsertParent) {
+            if (isLocalEditSubmit) {
+                for (const mPath of analysis.pathsByCanonicalUvrId.get(sourceId) || []) {
+                    for (const key of analysis.collapseKeysByPath.get(mPath) || []) {
+                        keysToExpand.add(key)
+                    }
+                    const subName = analysis.nodeMetaByPath.get(mPath)?.submodelName
+                    if (subName) {
+                        for (const key of analysis.collapseKeysBySubmodelName.get(subName.toLowerCase()) || []) {
+                            keysToExpand.add(key)
+                        }
+                    }
+                }
+            } else if (effectiveInsertParent) {
                 for (const key of analysis.collapseKeysBySubmodelName.get(effectiveInsertParent.toLowerCase()) || []) {
                     keysToExpand.add(key)
                 }
@@ -3051,16 +3317,34 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
             setIsInserting(true)
             setInsertError(null)
             try {
-                await props.onInsertConstraint({
-                    scope,
-                    type,
-                    sourceFeatureId: sourceId,
-                    targetFeatureId: targetId,
-                    ...(scope === 'global' ? { name: `${sourceId}_${type.toLowerCase()}_${targetId}` } : {})
-                })
+                if (isLocalEditSubmit && editingLocalConstraint && props.onUpdateConstraint) {
+                    await props.onUpdateConstraint({
+                        scope: 'local',
+                        previousType: editingLocalConstraint.type,
+                        previousSourceFeatureId: editingLocalConstraint.sourceFeatureId,
+                        previousTargetFeatureId: editingLocalConstraint.targetFeatureId,
+                        type,
+                        sourceFeatureId: sourceId,
+                        targetFeatureId: targetId
+                    })
+                } else if (props.onInsertConstraint) {
+                    const scope: 'local' | 'global' = effectiveInsertParent !== null ? 'local' : 'global'
+                    await props.onInsertConstraint({
+                        scope,
+                        type,
+                        sourceFeatureId: sourceId,
+                        targetFeatureId: targetId,
+                        ...(scope === 'global' ? { name: `${sourceId}_${type.toLowerCase()}_${targetId}` } : {})
+                    })
+                }
+                setDialogMode('create')
+                setEditingConstraintId(null)
+                setEditingLocalConstraint(null)
+                setInsertName('')
+                setInsertFormula('')
                 setIsInsertOpen(false)
             } catch (err) {
-                setInsertError(err instanceof Error ? err.message : 'Could not add rule.')
+                setInsertError(err instanceof Error ? err.message : (isLocalEditSubmit ? 'Could not update rule.' : 'Could not add rule.'))
             } finally {
                 setIsInserting(false)
             }
@@ -3137,6 +3421,7 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
                 }
                 setDialogMode('create')
                 setEditingConstraintId(null)
+                setEditingLocalConstraint(null)
                 setInsertName('')
                 setInsertFormula('')
                 setIsInsertOpen(false)
@@ -3236,8 +3521,11 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         }
     }, [
         activeInsertOption.supportsPresence,
+        analysis.collapseKeysByPath,
         analysis.collapseKeysBySubmodelName,
         analysis.defaultCollapsedKeys,
+        analysis.nodeMetaByPath,
+        analysis.pathsByCanonicalUvrId,
         canInsertConstraint,
         canInsertHierarchyNode,
         canOpenInsertModal,
@@ -3246,6 +3534,7 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         constraintRuleStatus.duplicateError,
         dialogMode,
         editingConstraintId,
+        editingLocalConstraint,
         editingNodeIsDerived,
         editingNodeKind,
         editingNodeSubmodelName,
@@ -3357,6 +3646,7 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         constraintViolations: props.constraintViolations,
         onUpdateConstraint: props.onUpdateConstraint,
         onOpenEditConstraint: handleOpenEditConstraint,
+        onOpenEditLocalConstraint: handleOpenEditLocalConstraint,
         onRemoveConstraint: props.onRemoveConstraint,
         onFocusFeature: props.onFocusFeature
     }

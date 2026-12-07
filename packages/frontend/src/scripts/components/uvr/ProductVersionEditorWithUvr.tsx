@@ -45,6 +45,7 @@ import { useCompactLayout } from '../layout/BorderLayout'
 import { ToolbarButton, ToolbarDropdown, ToolbarDropdownItem } from '../toolbar/Toolbar'
 import { EditorModelState, EditorSlotBridge, EditorSlotBundle, ProductVersionEditorView } from '../views/ProductVersionEditor'
 import {
+    applyModelGraphLocalConstraintUpdate,
     applyModelGraphNodeUpdate,
     ModelGraphConstraintRequest,
     ModelGraphConstraintRowModel,
@@ -630,6 +631,23 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
                 return
             }
             const doc = toCustomDocument(serializeCustomLDrawGroup(bridge.model))
+            if (request.scope === 'local') {
+                const result = applyModelGraphLocalConstraintUpdate(doc, request)
+                if (result.changed) {
+                    await bridge.applyDocument(result.document, { markModified: true })
+                }
+                setFocusedPartModuleId(result.sourceFeatureId)
+                const refreshedUvr = result.changed ? parseUvrModel(result.document) : uvrModel
+                const sourceFeat = refreshedUvr.features[result.sourceFeatureId]
+                const targetFeat = refreshedUvr.features[result.targetFeatureId]
+                const sourceLabel = humanizeUvrIdentifier(sourceFeat?.label || result.sourceFeatureId)
+                const targetLabel = humanizeUvrIdentifier(targetFeat?.label || result.targetFeatureId)
+                const relationWord = result.type === 'EXCL' ? 'excludes' : 'requires'
+                if (result.changed) {
+                    setStageNotice(`Updated rule: ${sourceLabel} ${relationWord} ${targetLabel}`)
+                }
+                return
+            }
             const nextDoc = updateUvrGlobalConstraint(doc, request.constraintId, {
                 name: request.name,
                 expression: request.expression

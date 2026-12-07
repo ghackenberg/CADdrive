@@ -6,11 +6,12 @@ import test from 'node:test'
 import * as React from 'react'
 import * as ReactDOMServer from 'react-dom/server'
 import { StaticRouter } from 'react-router-dom'
-import { Group } from 'three'
+import { Group, MeshBasicMaterial } from 'three'
 
 import { createFpvDroneUvrDocument, parseUvrModel } from 'productboard-ldraw'
 
 import type { EditorDrawerTab } from '../src/scripts/components/editor/HistoryTreeDrawer'
+import { PartPaletteDrawer } from '../src/scripts/components/editor/PartPaletteDrawer'
 import { BurndownIcon, ChevronLeftIcon, ChevronRightIcon, HistoryIcon, PartIcon, TreeIcon, WorkloadIcon } from '../src/scripts/components/icons/EditorIcons'
 import { BorderLayout } from '../src/scripts/components/layout/BorderLayout'
 import {
@@ -488,9 +489,16 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.ok(partPaletteSrc.includes('onExpandToggle={embeddedInSheet ? undefined : onToggleExpanded}'))
     assert.ok(partPaletteSrc.includes('<SignatureSidebarSearch'))
     assert.ok(partPaletteSrc.includes('<SignatureTabs'))
+    assert.ok(partPaletteSrc.includes('<SignatureTabPanel'))
+    assert.ok(partPaletteSrc.includes("idPrefix='editor-palette'"))
+    assert.ok(partPaletteSrc.includes("className='editor-palette-colors'"))
     assert.ok(partPaletteSrc.includes("variant='segmented'"))
     assert.equal(partPaletteSrc.includes("variant='pill'"), false)
     assert.ok(partPaletteSrc.includes('<SignatureSidebarEmpty'))
+    assert.ok(partPaletteSrc.includes('headerActions={extraHeaderSlot}'))
+    assert.equal(editorViewSrc.includes("historyTab === 'simulation'"), false)
+    assert.ok(editorViewSrc.includes("activeResolvedPaletteTab === FEM_SIMULATION_TAB_ID ? 'wide' : 'standard'"))
+    assert.equal(historyDrawerSrc.includes("resolvedTab === 'simulation'"), false)
 
     const simHistorySrc = resolveFrontendSrcFile('scripts', 'components', 'editor', 'SimulationHistoryList.tsx')
     assert.ok(simHistorySrc.includes('<SignatureTabs'))
@@ -983,4 +991,72 @@ test('UvrEditorPanel: renders vertical Named Variants cards with previews, gates
     assert.equal(readOnlyNonUvrHtml.includes('Try FPV Drone Kit'), false)
     assert.equal(readOnlyNonUvrHtml.includes('Turn Current Build into Kit'), false)
     assert.equal(readOnlyNonUvrHtml.includes('uvr-onboarding'), false)
+})
+
+test('PartPaletteDrawer SSR: renders Simulations tab in right sidebar and places ColorSwatchPopover beside quick colors in Bricks body', () => {
+    const redMat = new MeshBasicMaterial({ color: 0xdc2626 })
+    redMat.name = 'Bright Red'
+    redMat.userData = { code: '4' }
+
+    const blueMat = new MeshBasicMaterial({ color: 0x2563eb })
+    blueMat.name = 'Bright Blue'
+    blueMat.userData = { code: '1' }
+
+    const simTab: EditorDrawerTab = {
+        id: 'simulation',
+        label: 'Simulations',
+        icon: React.createElement(PartIcon),
+        badge: '✓',
+        render: () => React.createElement('div', { className: 'sim-tab-stub' }, 'Strength Test Panel')
+    }
+
+    const bricksHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(PartPaletteDrawer, {
+            isOpen: true,
+            docked: true,
+            activeTab: 'bricks',
+            extraTabs: [simTab],
+            availableMaterials: [redMat, blueMat],
+            selectedMaterial: redMat,
+            onSelectColor: () => {},
+            onNewPartDragStart: () => {},
+            onTogglePlacement: () => {}
+        })
+    )
+
+    // Header has tabs (Bricks + Simulations) and NO ColorSwatchPopover inside .sig-sidebar-header
+    const headerSplit = bricksHtml.split('class="sig-sidebar-subheader"')
+    assert.equal(headerSplit.length, 2)
+    assert.ok(headerSplit[0].includes('editor-palette-tab-bricks'))
+    assert.ok(headerSplit[0].includes('editor-palette-tab-simulation'))
+    assert.equal(headerSplit[0].includes('editor-swatch-wrapper'), false)
+
+    // Subheader (Bricks area) has .editor-palette-colors containing both .editor-quick-colors and ColorSwatchPopover
+    assert.ok(headerSplit[1].includes('class="editor-palette-colors"'))
+    assert.match(
+        headerSplit[1],
+        /<div class="editor-palette-colors">[\s\S]*class="editor-quick-colors"[\s\S]*class="editor-swatch-wrapper"[\s\S]*title="More colors: Bright Red"/
+    )
+    assert.ok(headerSplit[0].includes('sig-sidebar--size-standard'))
+    assert.ok(headerSplit[1].includes('class="editor-parts-scroll"'))
+
+    // When Simulations tab is active, sidebar widens and hides Bricks palette controls
+    const simulationHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(PartPaletteDrawer, {
+            isOpen: true,
+            docked: true,
+            activeTab: 'simulation',
+            extraTabs: [simTab],
+            availableMaterials: [redMat, blueMat],
+            selectedMaterial: redMat,
+            onSelectColor: () => {},
+            onNewPartDragStart: () => {},
+            onTogglePlacement: () => {}
+        })
+    )
+    assert.ok(simulationHtml.includes('sig-sidebar--size-wide'))
+    assert.equal(simulationHtml.includes('sig-sidebar-subheader'), false)
+    assert.equal(simulationHtml.includes('editor-palette-colors'), false)
+    assert.ok(simulationHtml.includes('class="editor-extra-tab-panel"'))
+    assert.ok(simulationHtml.includes('Strength Test Panel'))
 })

@@ -268,7 +268,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
 
     const activeExtraTab = extraTabs.find(tab => tab.id === activeTab)
     const resolvedTab = activeExtraTab ? activeExtraTab.id : activeTab === 'tree' ? 'tree' : 'history'
-    const resolvedSize = resolvedTab === 'variants' || resolvedTab === 'simulation' ? 'wide' : 'standard'
+    const resolvedSize = resolvedTab === 'variants' ? 'wide' : 'standard'
 
     return (
         <SignatureSidebar
@@ -526,7 +526,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                                                                                         event.stopPropagation()
                                                                                         if (onSelectSimulation) {
                                                                                             onSelectSimulation(latestSim)
-                                                                                        } else {
+                                                                                        } else if (extraTabs.some(tab => tab.id === 'simulation')) {
                                                                                             onTabChange('simulation')
                                                                                         }
                                                                                     }}

@@ -100,6 +100,8 @@ export interface EditorSlotBridge {
     selectedMaterial: Material | undefined
     activeInspectorTab: string | null
     isInspectorOpen: boolean
+    activePaletteTab?: string | null
+    isPaletteOpen?: boolean
     isCompactLayout: boolean
     isReadOnly: boolean
     versions?: VersionRead[]
@@ -117,6 +119,9 @@ export interface EditorSlotBridge {
     openInspectorTab: (tabId: string) => void
     toggleInspectorTab: (tabId: string) => void
     closeInspector: () => void
+    openPaletteTab?: (tabId: string) => void
+    togglePaletteTab?: (tabId: string) => void
+    closePalette?: () => void
     resetCamera: () => void
     onSelectOperation?: (index: number) => void
     onOpenSnapshot?: (versionId: string) => void
@@ -141,6 +146,7 @@ export interface EditorModelState {
 
 export interface EditorSlotBundle {
     extraHistoryTabs?: EditorDrawerTab[]
+    extraPaletteTabs?: EditorDrawerTab[]
     extraToolbarActions?: React.ReactNode
     extraSelectionActions?: React.ReactNode
     stageStatusPill?: React.ReactNode
@@ -183,6 +189,7 @@ export interface EditorSlotBundle {
 
 export interface ProductVersionEditorProps {
     extraHistoryTabs?: EditorDrawerTab[]
+    extraPaletteTabs?: EditorDrawerTab[]
     extraToolbarActions?: React.ReactNode
     extraSelectionActions?: React.ReactNode
     slotProvider?: (bridge: EditorSlotBridge) => EditorSlotBundle
@@ -453,6 +460,7 @@ function computeEditableModelSignature(targetModel: Group | undefined): string {
 
 const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     extraHistoryTabs = [],
+    extraPaletteTabs = [],
     extraToolbarActions,
     extraSelectionActions,
     slotProvider,
@@ -530,11 +538,14 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
 
     // Collapsible Sidebars (Desktop open by default, Compact/Mobile closed by default)
     const isCompactLayout = useCompactLayout()
-    const [isPaletteOpen, setIsPaletteOpen] = React.useState<boolean>(() => !isCompactLayout)
-    const [isHistoryOpen, setIsHistoryOpen] = React.useState<boolean>(() => !isCompactLayout || Boolean(urlQuery.tab))
+    const isPaletteQueryTab = urlQuery.tab === FEM_SIMULATION_TAB_ID
+    const isHistoryQueryTab = Boolean(urlQuery.tab) && !isPaletteQueryTab
+    const [isPaletteOpen, setIsPaletteOpen] = React.useState<boolean>(() => !isCompactLayout || isPaletteQueryTab)
+    const [isHistoryOpen, setIsHistoryOpen] = React.useState<boolean>(() => !isCompactLayout || isHistoryQueryTab)
     const [localHistoryExpanded, setLocalHistoryExpanded] = React.useState<boolean>(false)
     const [isPaletteExpanded, setIsPaletteExpanded] = React.useState<boolean>(false)
-    const [historyTab, setHistoryTab] = React.useState<string>(() => urlQuery.tab || 'history')
+    const [historyTab, setHistoryTab] = React.useState<string>(() => (isHistoryQueryTab && urlQuery.tab ? urlQuery.tab : 'history'))
+    const [paletteTab, setPaletteTab] = React.useState<string>(() => (isPaletteQueryTab ? FEM_SIMULATION_TAB_ID : 'bricks'))
     const [requestedSimulation, setRequestedSimulation] = React.useState<{ simulationId: string; nonce: number } | null>(null)
     const simulationRequestNonceRef = React.useRef<number>(0)
 
@@ -750,15 +761,17 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         if (!compactChanged) {
             return
         }
-        setIsPaletteOpen(!isCompactLayout)
-        if (!isCompactLayout || !urlQuery.tab) {
+        if (!isCompactLayout || !isPaletteQueryTab) {
+            setIsPaletteOpen(!isCompactLayout)
+        }
+        if (!isCompactLayout || !isHistoryQueryTab) {
             setIsHistoryOpen(!isCompactLayout)
         }
         if (isCompactLayout) {
             setLocalHistoryExpanded(false)
             setIsPaletteExpanded(false)
         }
-    }, [isCompactLayout, urlQuery.tab])
+    }, [isCompactLayout, isHistoryQueryTab, isPaletteQueryTab])
 
     const handleToggleHistoryExpanded = React.useCallback(() => {
         if (slotBundleRef.current?.onToggleDrawerExpanded) {
@@ -776,10 +789,18 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         }
         lastAppliedSearchRef.current = currentSearch
         if (urlQuery.tab) {
-            setHistoryTab(urlQuery.tab)
-            setIsHistoryOpen(true)
-            if (isCompactLayout) {
-                setIsPaletteOpen(false)
+            if (urlQuery.tab === FEM_SIMULATION_TAB_ID) {
+                setPaletteTab(FEM_SIMULATION_TAB_ID)
+                setIsPaletteOpen(true)
+                if (isCompactLayout) {
+                    setIsHistoryOpen(false)
+                }
+            } else {
+                setHistoryTab(urlQuery.tab)
+                setIsHistoryOpen(true)
+                if (isCompactLayout) {
+                    setIsPaletteOpen(false)
+                }
             }
         }
     }, [isCompactLayout, location.search, urlQuery.tab])
@@ -2614,6 +2635,30 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         }
     }, [historyTab, isCompactLayout, isHistoryOpen])
 
+    const openPaletteTab = React.useCallback((tabId: string) => {
+        setPaletteTab(tabId)
+        setIsPaletteOpen(true)
+        if (isCompactLayout) {
+            setIsHistoryOpen(false)
+        }
+    }, [isCompactLayout])
+
+    const closePalette = React.useCallback(() => {
+        setIsPaletteOpen(false)
+    }, [])
+
+    const togglePaletteTab = React.useCallback((tabId: string) => {
+        if (isPaletteOpen && paletteTab === tabId) {
+            setIsPaletteOpen(false)
+        } else {
+            setPaletteTab(tabId)
+            setIsPaletteOpen(true)
+            if (isCompactLayout) {
+                setIsHistoryOpen(false)
+            }
+        }
+    }, [isCompactLayout, isPaletteOpen, paletteTab])
+
     const selectPartByIdRef = React.useRef<(partId: string) => void>(() => undefined)
     selectPartByIdRef.current = (partId: string) => {
         const activeModel = modelRef.current
@@ -2731,22 +2776,23 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     const handleSelectSimulationFromDrawer = React.useCallback((item: SimulationListItem) => {
         simulationRequestNonceRef.current += 1
         setRequestedSimulation({ simulationId: item.id, nonce: simulationRequestNonceRef.current })
-        openInspectorTab(FEM_SIMULATION_TAB_ID)
+        openPaletteTab(FEM_SIMULATION_TAB_ID)
         slotBundleRef.current?.onSelectSimulation?.(item)
-    }, [openInspectorTab])
+    }, [openPaletteTab])
 
     React.useEffect(() => {
         setRequestedSimulation(null)
     }, [productId])
 
     React.useEffect(() => {
-        if (historyTab !== FEM_SIMULATION_TAB_ID) {
+        if (paletteTab !== FEM_SIMULATION_TAB_ID) {
             setRequestedSimulation(null)
         }
-    }, [historyTab])
+    }, [paletteTab])
 
     const isInspectorOpen = isHistoryOpen
     const activeInspectorTab = isInspectorOpen ? historyTab : null
+    const activePaletteTab = isPaletteOpen ? paletteTab : null
 
     const slotBridge = React.useMemo<EditorSlotBridge>(() => ({
         productId,
@@ -2759,6 +2805,8 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         selectedMaterial,
         activeInspectorTab,
         isInspectorOpen,
+        activePaletteTab,
+        isPaletteOpen,
         isCompactLayout,
         isReadOnly,
         versions,
@@ -2776,6 +2824,9 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         openInspectorTab,
         toggleInspectorTab,
         closeInspector,
+        openPaletteTab,
+        togglePaletteTab,
+        closePalette,
         resetCamera: resetEditorCamera,
         onSelectOperation: handleSelectOperationFromBridge,
         onOpenSnapshot: handleOpenSnapshot,
@@ -2794,6 +2845,8 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         selectedMaterial,
         activeInspectorTab,
         isInspectorOpen,
+        activePaletteTab,
+        isPaletteOpen,
         isCompactLayout,
         isReadOnly,
         versions,
@@ -2811,6 +2864,9 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         openInspectorTab,
         toggleInspectorTab,
         closeInspector,
+        openPaletteTab,
+        togglePaletteTab,
+        closePalette,
         resetEditorCamera,
         handleSelectOperationFromBridge,
         handleOpenSnapshot,
@@ -2826,6 +2882,11 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         () => [...extraHistoryTabs, ...(slotBundle?.extraHistoryTabs || [])],
         [extraHistoryTabs, slotBundle?.extraHistoryTabs]
     )
+    const resolvedPaletteTabs = React.useMemo(
+        () => [...extraPaletteTabs, ...(slotBundle?.extraPaletteTabs || [])],
+        [extraPaletteTabs, slotBundle?.extraPaletteTabs]
+    )
+    const activeResolvedPaletteTab = resolvedPaletteTabs.some(tab => tab.id === paletteTab) ? paletteTab : 'bricks'
     const resolvedToolbarActions = slotBundle?.extraToolbarActions ?? extraToolbarActions
     const resolvedSelectionActions = slotBundle?.extraSelectionActions ?? extraSelectionActions
 
@@ -3185,6 +3246,9 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         <PartPaletteDrawer
             isOpen={isPaletteOpen}
             docked={true}
+            activeTab={paletteTab}
+            onTabChange={setPaletteTab}
+            extraTabs={resolvedPaletteTabs}
             readOnly={isReadOnly}
             selectedPartName={selection.part?.name}
             activePlacementBlock={activePlacementBlock}
@@ -3261,14 +3325,15 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             bottomClassName='editor-bottom-bar'
             bottomAriaLabel='Model editor bottom toolbar'
             leftAriaLabel='Steps and parts sidebar'
-            rightAriaLabel='Bricks palette sidebar'
+            rightAriaLabel={resolvedPaletteTabs.length > 0 ? 'Bricks and simulations sidebar' : 'Bricks palette sidebar'}
             centerAriaLabel='3D model editor viewport'
             isCompact={isCompactLayout}
             leftOpen={isHistoryOpen}
             rightOpen={isPaletteOpen}
             leftExpanded={Boolean(slotBundle?.isDrawerExpanded ?? localHistoryExpanded)}
             rightExpanded={isPaletteExpanded}
-            leftSize={historyTab === 'variants' || historyTab === 'simulation' ? 'wide' : 'standard'}
+            leftSize={historyTab === 'variants' ? 'wide' : 'standard'}
+            rightSize={activeResolvedPaletteTab === FEM_SIMULATION_TAB_ID ? 'wide' : 'standard'}
             rightPassthrough={isDraggingNewPart}
             onBackdropClick={() => {
                 setIsHistoryOpen(false)
@@ -3469,7 +3534,7 @@ const ProductVersionEditorWithDefaultFem: React.FC<ProductVersionEditorProps> = 
     const defaultSlotProvider = React.useCallback((bridge: EditorSlotBridge): EditorSlotBundle => {
         const femBundle = buildFemEditorSlotBundle(bridge, femSimulation, modelSimulations)
         return {
-            extraHistoryTabs: femBundle.extraHistoryTabs,
+            extraPaletteTabs: femBundle.extraPaletteTabs,
             extraToolbarActions,
             extraSelectionActions: (femBundle.extraSelectionActions || extraSelectionActions) ? (
                 <>

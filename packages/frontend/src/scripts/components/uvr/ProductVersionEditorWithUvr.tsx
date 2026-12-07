@@ -909,10 +909,8 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             : undefined
 
         return {
-            extraHistoryTabs: [
-                ...extraHistoryTabs,
-                ...(femBundle.extraHistoryTabs || [])
-            ],
+            extraHistoryTabs,
+            extraPaletteTabs: femBundle.extraPaletteTabs,
             extraSelectionActions,
             highlightedPaths,
             resolveInsertParent: uvrModel.isUvrModel ? resolveInsertParent : undefined,

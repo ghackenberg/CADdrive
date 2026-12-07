@@ -669,9 +669,10 @@ test('SimulationPanel and buildFemEditorSlotBundle SSR: actions, RBAC save box, 
         redSim,
         makeModelSimulationsStub({ simulations: savedItems })
     )
-    assert.equal(bundle.extraHistoryTabs?.length, 1)
-    assert.equal(bundle.extraHistoryTabs?.[0].id, 'simulation')
-    assert.equal(bundle.extraHistoryTabs?.[0].badge, '!')
+    assert.equal(bundle.extraHistoryTabs, undefined)
+    assert.equal(bundle.extraPaletteTabs?.length, 1)
+    assert.equal(bundle.extraPaletteTabs?.[0].id, 'simulation')
+    assert.equal(bundle.extraPaletteTabs?.[0].badge, '!')
     assert.ok((bundle.highlightedPaths?.length ?? 0) > 0)
 
     const pinActionHtml = ReactDOMServer.renderToStaticMarkup(
@@ -680,7 +681,7 @@ test('SimulationPanel and buildFemEditorSlotBundle SSR: actions, RBAC save box, 
     assert.ok(pinActionHtml.includes('Pin Brick'))
 
     const bundlePanelHtml = ReactDOMServer.renderToStaticMarkup(
-        React.createElement(React.Fragment, null, bundle.extraHistoryTabs?.[0].render())
+        React.createElement(React.Fragment, null, bundle.extraPaletteTabs?.[0].render())
     )
     assert.ok(bundlePanelHtml.includes('Save to History'))
 })
@@ -1470,11 +1471,15 @@ test('Draft auto-commit, HistoryTreeDrawer navigation, requestedSimulation guard
     assert.ok(editorUvrTsx.includes('await femBundle.onVersionSaved?.(version)'))
     assert.ok(editorTsx.includes('simulations: femBundle.simulations'))
     assert.ok(editorUvrTsx.includes('simulations: femBundle.simulations'))
+    assert.ok(editorTsx.includes('extraPaletteTabs: femBundle.extraPaletteTabs'))
+    assert.ok(editorUvrTsx.includes('extraPaletteTabs: femBundle.extraPaletteTabs'))
+    assert.equal(editorUvrTsx.includes('femBundle.extraHistoryTabs'), false)
 
     // Teil 2: HistoryTreeDrawer badge + ProductVersionEditorCore requestedSimulation + SimulationPanel guards
     assert.ok(editorTsx.includes('requestedSimulation?: { simulationId: string; nonce: number } | null'))
     assert.ok(editorTsx.includes('handleSelectSimulationFromDrawer'))
-    assert.ok(editorTsx.includes('openInspectorTab(FEM_SIMULATION_TAB_ID)'))
+    assert.ok(editorTsx.includes('openPaletteTab(FEM_SIMULATION_TAB_ID)'))
+    assert.equal(editorTsx.includes('openInspectorTab(FEM_SIMULATION_TAB_ID)'), false)
     assert.ok(editorTsx.includes('currentVersionId={versionId}'))
     assert.ok(editorTsx.includes('simulations={slotBundle?.simulations}'))
     assert.ok(editorTsx.includes('onSelectSimulation={handleSelectSimulationFromDrawer}'))

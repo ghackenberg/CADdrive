@@ -642,6 +642,11 @@ main.view.product-version-editor .editor-palette-drawer .sig-sidebar-header {
     z-index: 5;
 }
 
+main.view.product-version-editor .editor-palette-drawer .sig-sidebar-subheader {
+    position: relative;
+    z-index: 4;
+}
+
 main.view.product-version-editor .editor-drawer-tab-panel {
     flex: 1 1 auto;
     min-height: 0;
@@ -651,6 +656,22 @@ main.view.product-version-editor .editor-drawer-tab-panel {
 }
 
 /* Part Palette Controls & Grid */
+
+main.view.product-version-editor .editor-palette-colors {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-width: 0;
+}
+
+main.view.product-version-editor .editor-palette-colors .editor-quick-colors {
+    flex: 0 1 auto;
+    min-width: 0;
+}
+
+main.view.product-version-editor .editor-palette-colors .editor-swatch-wrapper {
+    flex: 0 0 auto;
+}
 
 main.view.product-version-editor .editor-quick-colors {
     display: flex;
@@ -689,6 +710,8 @@ main.view.product-version-editor .editor-parts-scroll {
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
     padding: var(--space-lg);
     display: flex;
     flex-direction: column;

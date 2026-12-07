@@ -832,7 +832,16 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     assert.equal(simulationPanelTsx.includes('fem-toolbar-btn'), false)
     assert.equal(simulationPanelTsx.includes('fem-toolbar-dot'), false)
     assert.ok(simulationPanelTsx.includes("label: 'Simulations'"))
+    assert.ok(simulationPanelTsx.includes('extraPaletteTabs:'))
+    assert.equal(simulationPanelTsx.includes('extraHistoryTabs:'), false)
     assert.ok(simulationPanelTsx.includes('Run Strength Test'))
+
+    assert.ok(paletteDrawerTsx.includes("className='editor-palette-colors'"))
+    assert.ok(paletteDrawerTsx.includes('headerActions={extraHeaderSlot}'))
+    assert.ok(editorCss.includes('main.view.product-version-editor .editor-palette-colors'))
+    assert.ok(editorCss.includes('main.view.product-version-editor .editor-palette-drawer .sig-sidebar-subheader'))
+    assert.ok(editorTsx.includes('rightSize={activeResolvedPaletteTab === FEM_SIMULATION_TAB_ID ? \'wide\' : \'standard\'}'))
+    assert.ok(editorTsx.includes("urlQuery.tab === FEM_SIMULATION_TAB_ID"))
     assert.equal(simulationPanelTsx.includes('Will it hold?'), false)
 
     const mergeContentTsx = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionMergeContent.tsx')

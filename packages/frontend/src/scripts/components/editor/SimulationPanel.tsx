@@ -968,7 +968,7 @@ export function buildFemEditorSlotBundle(
     }
 
     return {
-        extraHistoryTabs: [
+        extraPaletteTabs: [
             {
                 id: FEM_SIMULATION_TAB_ID,
                 label: 'Simulations',

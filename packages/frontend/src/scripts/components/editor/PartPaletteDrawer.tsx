@@ -5,12 +5,13 @@ import { Material } from 'three'
 import { ensureLDrawIndex, hasLDrawPartThumbnailSync, resolveLDrawPartUrlSync } from 'productboard-client'
 
 import { ColorSwatchPopover } from './ContextualSelectionBar'
+import type { EditorDrawerTab } from './HistoryTreeDrawer'
 import { getCachedPartThumbnailSync, getOrRenderPartThumbnail } from '../../functions/partThumbnails'
 import { getPlainPartLabel, getPlainPartSearchText } from '../../functions/plainLabels'
 import { getMaterialColor } from '../../loaders/ldraw'
 import { PartIcon, PlacementIcon } from '../icons/EditorIcons'
-import { SignatureSidebar, SignatureSidebarEmpty, SignatureSidebarSearch } from '../layout/SignatureSidebar'
-import { SignatureTabItem, SignatureTabs } from '../tabs/SignatureTabs'
+import { SignatureSidebar, SignatureSidebarEmpty, SignatureSidebarSearch, SignatureSidebarTab } from '../layout/SignatureSidebar'
+import { SignatureTabItem, SignatureTabPanel, SignatureTabs } from '../tabs/SignatureTabs'
 
 const BASIC_COLOR_CODES = ['4', '1', '14', '2', '15', '0', '25', '71']
 
@@ -56,6 +57,9 @@ export interface PartPaletteDrawerProps {
     embeddedInSheet?: boolean
     docked?: boolean
     extraHeaderSlot?: React.ReactNode
+    activeTab?: string
+    onTabChange?: (tabId: string) => void
+    extraTabs?: EditorDrawerTab[]
 }
 
 export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
@@ -78,10 +82,14 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
     onToggleExpanded,
     embeddedInSheet = false,
     docked = false,
-    extraHeaderSlot
+    extraHeaderSlot,
+    activeTab,
+    onTabChange,
+    extraTabs = []
 }) => {
     const [searchQuery, setSearchQuery] = React.useState('')
     const [activeGroup, setActiveGroup] = React.useState<string>('all')
+    const [internalTab, setInternalTab] = React.useState<string>('bricks')
     const [ldrawIndexReady, setLdrawIndexReady] = React.useState(false)
     const [touchGhost, setTouchGhost] = React.useState<{ block: string; x: number; y: number } | null>(null)
     const [fallbackThumbs, setFallbackThumbs] = React.useState<Record<string, string>>({})
@@ -388,6 +396,31 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
         }))
     ], [blocks])
 
+    const hasExtraTabs = extraTabs.length > 0 && !embeddedInSheet
+    const activeExtraTab = hasExtraTabs ? extraTabs.find(tab => tab.id === (activeTab ?? internalTab)) : undefined
+    const resolvedTab = activeExtraTab ? activeExtraTab.id : 'bricks'
+
+    const handleTabChange = React.useCallback((tabId: string) => {
+        if (activeTab === undefined) {
+            setInternalTab(tabId)
+        }
+        onTabChange?.(tabId)
+    }, [activeTab, onTabChange])
+
+    const drawerTabs = React.useMemo<SignatureSidebarTab[]>(() => [
+        {
+            id: 'bricks',
+            label: 'Bricks',
+            icon: <PartIcon/>
+        },
+        ...extraTabs.map(tab => ({
+            id: tab.id,
+            label: tab.label,
+            icon: tab.icon,
+            badge: tab.badge
+        }))
+    ], [extraTabs])
+
     if (!isOpen && !embeddedInSheet && !docked) {
         return null
     }
@@ -415,49 +448,46 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
         })
         .filter(group => group.items.length > 0)
 
-    const headerActions = (
-        <>
-            <ColorSwatchPopover
-                availableMaterials={availableMaterials}
-                selectedMaterial={selectedMaterial}
-                onSelectMaterial={onSelectColor}
-                title='More colors'
-                placement='bottom'
-                align='right'
-            />
-            {extraHeaderSlot}
-        </>
-    )
-
     const paletteControls = (
         <>
-            {quickColors.length > 0 && (
-                <div className='editor-quick-colors' role='group' aria-label='Quick basic colors'>
-                    {quickColors.map(mat => {
-                        const code = String(mat.userData?.code ?? '')
-                        const matName = mat.name ? mat.name.trim() : `Color ${code}`
-                        const isSelected = selectedMaterialCode === code
-                        let backgroundColor = 'var(--surface-hover, #cccccc)'
-                        try {
-                            backgroundColor = getMaterialColor(mat)
-                        } catch {
-                            // fallback
-                        }
-                        return (
-                            <button
-                                key={code}
-                                type='button'
-                                className={`editor-quick-color-btn ${isSelected ? 'selected' : ''}`}
-                                style={{ backgroundColor }}
-                                title={matName}
-                                aria-label={`Color ${matName}`}
-                                aria-pressed={isSelected}
-                                onClick={event => onSelectColor(mat, event)}
-                            />
-                        )
-                    })}
-                </div>
-            )}
+            <div className='editor-palette-colors'>
+                {quickColors.length > 0 && (
+                    <div className='editor-quick-colors' role='group' aria-label='Quick basic colors'>
+                        {quickColors.map(mat => {
+                            const code = String(mat.userData?.code ?? '')
+                            const matName = mat.name ? mat.name.trim() : `Color ${code}`
+                            const isSelected = selectedMaterialCode === code
+                            let backgroundColor = 'var(--surface-hover, #cccccc)'
+                            try {
+                                backgroundColor = getMaterialColor(mat)
+                            } catch {
+                                // fallback
+                            }
+                            return (
+                                <button
+                                    key={code}
+                                    type='button'
+                                    className={`editor-quick-color-btn ${isSelected ? 'selected' : ''}`}
+                                    style={{ backgroundColor }}
+                                    title={matName}
+                                    aria-label={`Color ${matName}`}
+                                    aria-pressed={isSelected}
+                                    onClick={event => onSelectColor(mat, event)}
+                                />
+                            )
+                        })}
+                    </div>
+                )}
+
+                <ColorSwatchPopover
+                    availableMaterials={availableMaterials}
+                    selectedMaterial={selectedMaterial}
+                    onSelectMaterial={onSelectColor}
+                    title='More colors'
+                    placement='bottom'
+                    align={quickColors.length > 0 ? 'right' : 'left'}
+                />
+            </div>
 
             <SignatureSidebarSearch
                 value={searchQuery}
@@ -492,104 +522,132 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
         </>
     )
 
+    const partsGridContent = (
+        <div className='editor-parts-scroll'>
+            {filteredGroups.length > 0 ? (
+                filteredGroups.map(brickList => (
+                    <section className={`editor-part-group ${brickList.group}`} key={brickList.group}>
+                        <h3 className='editor-part-group-title'>{getGroupDisplayLabel(brickList.group)}</h3>
+                        <div className='editor-part-grid'>
+                            {brickList.items.map(block => {
+                                const isPlacementTarget = activePlacementBlock === block
+                                const isSelectedMatch = selectedBlockId === block
+                                const plainLabel = getPlainPartLabel(block)
+                                return (
+                                    <button
+                                        key={block}
+                                        type='button'
+                                        draggable={!readOnly}
+                                        disabled={readOnly}
+                                        className={`editor-part-tile ${isPlacementTarget ? 'placement-active' : ''} ${isSelectedMatch ? 'selected' : ''}`}
+                                        title={readOnly ? 'Sign in with edit permission to place bricks' : `${plainLabel} — drag or tap to place`}
+                                        aria-pressed={isPlacementTarget}
+                                        onDragStart={event => onNewPartDragStart(event, `${block}.dat`)}
+                                        onDragEnd={() => onNewPartDragEnd?.()}
+                                        onPointerDown={event => {
+                                            if (event.pointerType === 'touch' || event.pointerType === 'pen') {
+                                                beginTouchSession(block, event.clientX, event.clientY, event.pointerId, 'pointer')
+                                            }
+                                        }}
+                                        onTouchStart={event => {
+                                            if (event.touches.length === 1) {
+                                                const touch = event.touches[0]
+                                                beginTouchSession(block, touch.clientX, touch.clientY, null, 'touch')
+                                            } else if (event.touches.length > 1) {
+                                                endTouchSession(false)
+                                            }
+                                        }}
+                                        onClick={() => {
+                                            if (suppressNextClickRef.current) {
+                                                suppressNextClickRef.current = false
+                                                return
+                                            }
+                                            onTogglePlacement(block)
+                                        }}
+                                    >
+                                        {ldrawIndexReady && (() => {
+                                            if (failedThumbs[block]) {
+                                                return <span className='editor-part-fallback-icon' aria-hidden='true'><PartIcon/></span>
+                                            }
+                                            const fallbackSrc = fallbackThumbs[block] || getCachedPartThumbnailSync(block)
+                                            if (!fallbackSrc && hasLDrawPartThumbnailSync(block) === false) {
+                                                return <span className='editor-part-fallback-icon' aria-hidden='true'><PartIcon/></span>
+                                            }
+                                            return (
+                                                <img
+                                                    src={fallbackSrc || resolveLDrawPartUrlSync(`${block}.png`)}
+                                                    alt={plainLabel}
+                                                    loading='lazy'
+                                                    draggable={false}
+                                                    onError={() => requestFallbackThumbnail(block)}
+                                                />
+                                            )
+                                        })()}
+                                        <span className='editor-part-code'>{plainLabel}</span>
+                                        {isPlacementTarget && (
+                                            <span className='editor-part-place-badge' aria-hidden='true'>
+                                                <PlacementIcon/>
+                                            </span>
+                                        )}
+                                    </button>
+                                )
+                            })}
+                        </div>
+                    </section>
+                ))
+            ) : (
+                <SignatureSidebarEmpty
+                    className='editor-empty-state'
+                    title='No matching bricks found'
+                    description={normalizedQuery ? 'Try a different brick name or clear the filter.' : undefined}
+                />
+            )}
+        </div>
+    )
+
     return (
         <>
             <SignatureSidebar
                 side='right'
                 mode={docked ? 'docked' : (embeddedInSheet ? 'sheet' : 'floating')}
+                size={resolvedTab === 'simulation' ? 'wide' : 'standard'}
                 open={isOpen || embeddedInSheet}
                 keepMounted={docked}
-                ariaLabel='Bricks palette'
+                ariaLabel={hasExtraTabs ? 'Bricks and simulations' : 'Bricks palette'}
                 className={`editor-drawer editor-palette-drawer ${embeddedInSheet ? 'embedded' : ''} ${docked ? 'docked' : ''} ${!embeddedInSheet && isExpanded ? 'is-expanded' : ''}`.trim()}
-                title='Bricks'
-                titleIcon={<PartIcon/>}
-                headerActions={headerActions}
+                title={hasExtraTabs ? undefined : 'Bricks'}
+                titleIcon={hasExtraTabs ? undefined : <PartIcon/>}
+                tabs={hasExtraTabs ? drawerTabs : undefined}
+                activeTab={hasExtraTabs ? resolvedTab : undefined}
+                onTabChange={hasExtraTabs ? handleTabChange : undefined}
+                tabsAriaLabel='Bricks and simulations tabs'
+                tabsIdPrefix='editor-palette'
+                headerActions={extraHeaderSlot}
                 expanded={!embeddedInSheet && isExpanded}
                 onExpandToggle={embeddedInSheet ? undefined : onToggleExpanded}
                 onClose={embeddedInSheet ? undefined : onClose}
                 closeLabel='Close bricks drawer'
                 closeTitle='Close bricks drawer'
-                subHeader={paletteControls}
-                bodyScrollable={true}
-                bodyClassName='editor-parts-scroll'
+                subHeader={resolvedTab === 'bricks' ? paletteControls : undefined}
+                bodyScrollable={false}
             >
-                {filteredGroups.length > 0 ? (
-                    filteredGroups.map(brickList => (
-                        <section className={`editor-part-group ${brickList.group}`} key={brickList.group}>
-                            <h3 className='editor-part-group-title'>{getGroupDisplayLabel(brickList.group)}</h3>
-                            <div className='editor-part-grid'>
-                                {brickList.items.map(block => {
-                                    const isPlacementTarget = activePlacementBlock === block
-                                    const isSelectedMatch = selectedBlockId === block
-                                    const plainLabel = getPlainPartLabel(block)
-                                    return (
-                                        <button
-                                            key={block}
-                                            type='button'
-                                            draggable={!readOnly}
-                                            disabled={readOnly}
-                                            className={`editor-part-tile ${isPlacementTarget ? 'placement-active' : ''} ${isSelectedMatch ? 'selected' : ''}`}
-                                            title={readOnly ? 'Sign in with edit permission to place bricks' : `${plainLabel} — drag or tap to place`}
-                                            aria-pressed={isPlacementTarget}
-                                            onDragStart={event => onNewPartDragStart(event, `${block}.dat`)}
-                                            onDragEnd={() => onNewPartDragEnd?.()}
-                                            onPointerDown={event => {
-                                                if (event.pointerType === 'touch' || event.pointerType === 'pen') {
-                                                    beginTouchSession(block, event.clientX, event.clientY, event.pointerId, 'pointer')
-                                                }
-                                            }}
-                                            onTouchStart={event => {
-                                                if (event.touches.length === 1) {
-                                                    const touch = event.touches[0]
-                                                    beginTouchSession(block, touch.clientX, touch.clientY, null, 'touch')
-                                                } else if (event.touches.length > 1) {
-                                                    endTouchSession(false)
-                                                }
-                                            }}
-                                            onClick={() => {
-                                                if (suppressNextClickRef.current) {
-                                                    suppressNextClickRef.current = false
-                                                    return
-                                                }
-                                                onTogglePlacement(block)
-                                            }}
-                                        >
-                                            {ldrawIndexReady && (() => {
-                                                if (failedThumbs[block]) {
-                                                    return <span className='editor-part-fallback-icon' aria-hidden='true'><PartIcon/></span>
-                                                }
-                                                const fallbackSrc = fallbackThumbs[block] || getCachedPartThumbnailSync(block)
-                                                if (!fallbackSrc && hasLDrawPartThumbnailSync(block) === false) {
-                                                    return <span className='editor-part-fallback-icon' aria-hidden='true'><PartIcon/></span>
-                                                }
-                                                return (
-                                                    <img
-                                                        src={fallbackSrc || resolveLDrawPartUrlSync(`${block}.png`)}
-                                                        alt={plainLabel}
-                                                        loading='lazy'
-                                                        draggable={false}
-                                                        onError={() => requestFallbackThumbnail(block)}
-                                                    />
-                                                )
-                                            })()}
-                                            <span className='editor-part-code'>{plainLabel}</span>
-                                            {isPlacementTarget && (
-                                                <span className='editor-part-place-badge' aria-hidden='true'>
-                                                    <PlacementIcon/>
-                                                </span>
-                                            )}
-                                        </button>
-                                    )
-                                })}
+                {hasExtraTabs ? (
+                    <SignatureTabPanel
+                        tabId={resolvedTab}
+                        activeId={resolvedTab}
+                        idPrefix='editor-palette'
+                        className='editor-drawer-tab-panel'
+                    >
+                        {activeExtraTab ? (
+                            <div className='editor-extra-tab-panel'>
+                                {activeExtraTab.render()}
                             </div>
-                        </section>
-                    ))
+                        ) : (
+                            partsGridContent
+                        )}
+                    </SignatureTabPanel>
                 ) : (
-                    <SignatureSidebarEmpty
-                        className='editor-empty-state'
-                        title='No matching bricks found'
-                        description={normalizedQuery ? 'Try a different brick name or clear the filter.' : undefined}
-                    />
+                    partsGridContent
                 )}
             </SignatureSidebar>
             {touchGhost && (

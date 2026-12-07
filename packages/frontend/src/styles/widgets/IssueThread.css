@@ -51,8 +51,7 @@ div.widget.issue_thread.issue-thread-workspace {
 }
 
 .chat-message-row > .timeline-rail::after,
-.chat-system-row > .timeline-rail::after,
-.chat-date-separator > .timeline-rail::after {
+.chat-system-row > .timeline-rail::after {
     content: "";
     flex: 1 1 auto;
     width: 2px;
@@ -66,9 +65,34 @@ div.widget.issue_thread.issue-thread-workspace {
     background-color: var(--border-default);
 }
 
-.chat-date-separator > .timeline-rail::before {
+.timeline-item.chat-date-separator {
+    display: grid;
+    grid-template-columns: 2.25rem minmax(0, 1fr);
+    grid-template-rows: auto var(--space-lg);
+    column-gap: var(--space-sm);
+    row-gap: 0;
+    align-items: stretch;
+}
+
+.chat-date-separator > .timeline-rail {
+    grid-column: 1;
+    grid-row: 1;
+}
+
+.chat-date-separator > .timeline-rail::before,
+.chat-date-separator > .timeline-rail::after {
     content: "";
-    flex: 0 0 0.5rem;
+    flex: 1 1 0;
+    width: 2px;
+    background-color: var(--border-default);
+}
+
+.chat-date-separator::after {
+    content: "";
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: center;
+    align-self: stretch;
     width: 2px;
     background-color: var(--border-default);
 }
@@ -77,7 +101,8 @@ div.widget.issue_thread.issue-thread-workspace {
     background-color: transparent;
 }
 
-.chat-thread-list.is-readonly > .timeline-item:last-child > .timeline-rail::after {
+.chat-thread-list.is-readonly > .timeline-item:last-child > .timeline-rail::after,
+.chat-thread-list.is-readonly > .timeline-item.chat-date-separator:last-child::after {
     background-color: transparent;
 }
 
@@ -95,7 +120,15 @@ div.widget.issue_thread.issue-thread-workspace {
 
 /* Date separators & GitHub-style timeline events */
 
-.chat-date-separator-body,
+.chat-date-separator-body {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+    padding-bottom: 0;
+    display: flex;
+    align-items: center;
+}
+
 .chat-system-body {
     flex: 1 1 auto;
     min-width: 0;
@@ -115,6 +148,7 @@ div.widget.issue_thread.issue-thread-workspace {
     color: var(--ink-secondary);
     font-size: var(--font-size-xs);
     font-weight: 600;
+    line-height: 1rem;
 }
 
 .chat-system-pill {

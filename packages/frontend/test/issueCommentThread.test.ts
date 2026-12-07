@@ -759,4 +759,22 @@ test('ProductIssueComment & IssueThread.css satisfy view and styling contracts',
     const workspaceBlockMatch = css.match(/div\.widget\.issue_thread\.issue-thread-workspace\s*\{([^}]*)\}/)
     assert.ok(workspaceBlockMatch, 'IssueThread.css must define workspace block')
     assert.ok(!/min-height:\s*100%/.test(workspaceBlockMatch[1]), 'workspace must not force 100% min-height')
+
+    const dateSeparatorMatch = css.match(/\.timeline-item\.chat-date-separator\s*\{([^}]*)\}/)
+    assert.ok(dateSeparatorMatch, 'IssueThread.css must define .timeline-item.chat-date-separator grid layout')
+    assert.match(dateSeparatorMatch[1], /display:\s*grid\s*;/)
+    assert.match(dateSeparatorMatch[1], /grid-template-rows:\s*auto\s+var\(--space-lg\)\s*;/)
+
+    const dateRailCapsMatch = css.match(/\.chat-date-separator\s*>\s*\.timeline-rail::before,\s*\.chat-date-separator\s*>\s*\.timeline-rail::after\s*\{([^}]*)\}/)
+    assert.ok(dateRailCapsMatch, 'IssueThread.css must symmetrically center .timeline-date-dot between ::before and ::after')
+    assert.match(dateRailCapsMatch[1], /flex:\s*1\s+1\s+0\s*;/)
+
+    const dateSeparatorBodyMatch = css.match(/\.chat-date-separator-body\s*\{([^}]*)\}/)
+    assert.ok(dateSeparatorBodyMatch, 'IssueThread.css must define .chat-date-separator-body block')
+    assert.match(dateSeparatorBodyMatch[1], /padding-bottom:\s*0\s*;/)
+    assert.match(dateSeparatorBodyMatch[1], /align-items:\s*center\s*;/)
+
+    const datePillMatch = css.match(/\.chat-date-pill\s*\{([^}]*)\}/)
+    assert.ok(datePillMatch, 'IssueThread.css must define .chat-date-pill block')
+    assert.match(datePillMatch[1], /line-height:\s*1rem\s*;/)
 })

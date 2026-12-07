@@ -1,7 +1,7 @@
 import shortid from 'shortid'
 import { BoxGeometry, BoxHelper, CircleGeometry, CylinderGeometry, GridHelper, Group, LineBasicMaterial, LineSegments, Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, TorusGeometry } from 'three'
 
-import { CustomLDrawDocument, CustomLDrawModel, CustomLDrawModelPart, CustomLDrawSubmodel, extractLDrawOrientation, getOriginalMaterial, isConditionalLineMaterial, isEditableModelObject, isSharedLDrawGeometry, isSharedLDrawMaterial } from 'productboard-ldraw'
+import { CustomLDrawDocument, CustomLDrawModel, CustomLDrawModelPart, CustomLDrawSubmodel, extractLDrawOrientation, getOriginalMaterial, isConditionalLineMaterial, isEditableModelObject, isInstanceScopedId, isSharedLDrawGeometry, isSharedLDrawMaterial, matchesDocumentPartId, stripLeafInstanceSuffix, toDocumentPartId } from 'productboard-ldraw'
 
 import { isDynamicGridObject } from './modelFraming'
 import { getInitialResolvedTheme, ResolvedTheme } from '../contexts/Theme'
@@ -170,7 +170,7 @@ export function serializeCustomLDrawGroup(activeModel: Group): CustomLDrawModel 
         const submodelMap = new Map<string, CustomLDrawSubmodel>()
 
         const extractPartEntry = (child: Object3D): CustomLDrawModelPart => {
-                const id = String(child.userData['id'] || shortid())
+                const id = toDocumentPartId(String(child.userData['id'] || '')) || shortid()
                 const orientation = extractLDrawOrientation(child)
                 const position = { x: child.position.x, y: child.position.y, z: child.position.z }
 
@@ -400,22 +400,76 @@ export function yieldToMainThread(): Promise<void> {
 
 /**
  * Collects ModelView3D scene paths (e.g. "0-2") matching any of the provided part IDs.
+ * - 'instance': exact instance ID match (with leaf-#n and legacy un-scoped fallback when 0 exact hits and target has no '/').
+ * - 'document': all instances whose document part ID matches any target ID.
  */
-export function collectObjectPathsByIds(root: Object3D | undefined, targetIds: string[]): string[] {
+export function collectObjectPathsByIds(
+        root: Object3D | undefined,
+        targetIds: string[],
+        mode: 'instance' | 'document' = 'instance'
+): string[] {
         if (!root || targetIds.length === 0) {
                 return []
         }
-        const idSet = new Set(targetIds)
-        const paths: string[] = []
+        if (mode === 'document') {
+                const docIdSet = new Set(targetIds.map(toDocumentPartId).filter(Boolean))
+                if (docIdSet.size === 0) {
+                        return []
+                }
+                const paths: string[] = []
+                const visit = (node: Object3D, path: string) => {
+                        const nodeId = typeof node.userData?.['id'] === 'string' ? node.userData['id'] : ''
+                        if (nodeId && docIdSet.has(toDocumentPartId(nodeId))) {
+                                paths.push(path)
+                                return
+                        }
+                        for (let index = 0; index < node.children.length; index++) {
+                                visit(node.children[index], `${path}-${index}`)
+                        }
+                }
+                visit(root, '0')
+                return paths
+        }
+
+        const idSet = new Set(targetIds.filter(Boolean))
+        const exactPaths: string[] = []
+        const matchedIds = new Set<string>()
+        const nodePaths: Array<{ id: string; path: string }> = []
+
         const visit = (node: Object3D, path: string) => {
-                if (node.userData?.['id'] && idSet.has(String(node.userData['id']))) {
-                        paths.push(path)
-                        return
+                const nodeId = typeof node.userData?.['id'] === 'string' ? node.userData['id'] : ''
+                if (nodeId) {
+                        nodePaths.push({ id: nodeId, path })
+                        if (idSet.has(nodeId)) {
+                                exactPaths.push(path)
+                                matchedIds.add(nodeId)
+                                return
+                        }
                 }
                 for (let index = 0; index < node.children.length; index++) {
                         visit(node.children[index], `${path}-${index}`)
                 }
         }
         visit(root, '0')
-        return paths
+
+        const result = [...exactPaths]
+        const seen = new Set(exactPaths)
+        for (const targetId of targetIds) {
+                if (!targetId || matchedIds.has(targetId)) {
+                        continue
+                }
+                const withoutLeafHash = stripLeafInstanceSuffix(targetId)
+                let fallbackMatch: { id: string; path: string } | undefined
+                if (withoutLeafHash !== targetId) {
+                        fallbackMatch = nodePaths.find(entry => entry.id === withoutLeafHash)
+                }
+                if (!fallbackMatch && !isInstanceScopedId(withoutLeafHash)) {
+                        fallbackMatch = nodePaths.find(entry => matchesDocumentPartId(entry.id, withoutLeafHash))
+                }
+                if (fallbackMatch && !seen.has(fallbackMatch.path)) {
+                        seen.add(fallbackMatch.path)
+                        result.push(fallbackMatch.path)
+                }
+        }
+        return result
 }

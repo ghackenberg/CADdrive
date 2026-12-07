@@ -967,14 +967,14 @@ export function useMergeSession({
         if (!isolateIn3D || targetPartIds.length === 0) {
             return []
         }
-        return collectObjectPathsByIds(mergedModel, targetPartIds)
+        return collectObjectPathsByIds(mergedModel, targetPartIds, 'document')
     }, [isolateIn3D, mergedModel, targetPartIds])
 
     const selectedPaths = React.useMemo(() => {
         if (isolateIn3D || targetPartIds.length === 0) {
             return []
         }
-        return collectObjectPathsByIds(mergedModel, targetPartIds)
+        return collectObjectPathsByIds(mergedModel, targetPartIds, 'document')
     }, [isolateIn3D, mergedModel, targetPartIds])
 
     const canUndo = canUndoMerge(decisionHistory)

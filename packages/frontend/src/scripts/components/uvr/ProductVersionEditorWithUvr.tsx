@@ -16,6 +16,7 @@ import {
     removeUvrGlobalConstraint,
     removeUvrLocalConstraintTarget,
     reparentPartsInDocument,
+    toDocumentPartId,
     updateUvrFeatureConstraints,
     updateUvrGlobalConstraint,
     upsertUvrConfiguration,
@@ -136,17 +137,18 @@ export function serializeModelWithInsertedPart(
 ): { document: CustomLDrawDocument; syncedMultiInstance: boolean } {
     const doc = toCustomDocument(serializeCustomLDrawGroup(activeModel))
     const partId = String(part.userData?.['id'] || '')
+    const docPartId = toDocumentPartId(partId)
     let syncedMultiInstance = false
 
-    if (parentGroup !== activeModel && partId) {
+    if (parentGroup !== activeModel && docPartId) {
         const targetSubName = submodelName
             || String(parentGroup.userData?.['submodel'] || parentGroup.name || '')
         const targetSub = targetSubName
             ? doc.submodels.find(sub => sub.name === targetSubName)
             : undefined
-        if (targetSub && !targetSub.parts.some(entry => entry.id === partId)) {
+        if (targetSub && !targetSub.parts.some(entry => entry.id === docPartId)) {
             const parentDoc = toCustomDocument(serializeCustomLDrawGroup(parentGroup))
-            const insertedEntry = parentDoc.parts.find(entry => entry.id === partId)
+            const insertedEntry = parentDoc.parts.find(entry => entry.id === docPartId)
             if (insertedEntry) {
                 targetSub.parts.push(insertedEntry)
                 syncedMultiInstance = true
@@ -522,24 +524,31 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
         }
 
         const handleReparentParts = (partIds: string[], targetSubmodelName: string | null) => {
-            if (bridge.isReadOnly || !bridge.model || partIds.length === 0) {
+            const normalizedPartIds = Array.from(
+                new Set(partIds.map(toDocumentPartId).filter(Boolean))
+            )
+            if (bridge.isReadOnly || !bridge.model || normalizedPartIds.length === 0) {
                 return
             }
             const doc = toCustomDocument(serializeCustomLDrawGroup(bridge.model))
-            const nextDoc = reparentPartsInDocument(doc, partIds, targetSubmodelName)
+            const nextDoc = reparentPartsInDocument(doc, normalizedPartIds, targetSubmodelName)
             const targetLabel = targetSubmodelName
                 ? humanizeUvrIdentifier(targetSubmodelName)
                 : 'Build Root'
             void bridge.applyDocument(nextDoc, { markModified: true }).then(() => {
                 setFocusedPartModuleId(targetSubmodelName ? canonicalizeUvrId(targetSubmodelName) : null)
-                setStageNotice(`Moved ${partIds.length} brick${partIds.length === 1 ? '' : 's'} to ${targetLabel}`)
+                setStageNotice(`Moved ${normalizedPartIds.length} brick${normalizedPartIds.length === 1 ? '' : 's'} to ${targetLabel}`)
             })
         }
 
         const handleMoveSelectionToGroup = (targetSubmodelName: string | null) => {
-            const selectedIds = bridge.selection.parts
-                .map(part => String(part.userData?.['id'] || ''))
-                .filter(Boolean)
+            const selectedIds = Array.from(
+                new Set(
+                    bridge.selection.parts
+                        .map(part => toDocumentPartId(String(part.userData?.['id'] || '')))
+                        .filter(Boolean)
+                )
+            )
             handleReparentParts(selectedIds, targetSubmodelName)
         }
 
@@ -913,9 +922,13 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
         ) : undefined
 
         const tierInfo = findSelectionTierTag(bridge.selection.part)
-        const selectedPartIds = bridge.selection.parts
-            .map(part => String(part.userData?.['id'] || ''))
-            .filter(Boolean)
+        const selectedPartIds = Array.from(
+            new Set(
+                bridge.selection.parts
+                    .map(part => toDocumentPartId(String(part.userData?.['id'] || '')))
+                    .filter(Boolean)
+            )
+        )
         const selectionHasNonRootPart = Boolean(
             bridge.model && bridge.selection.parts.some(part => part.parent && part.parent !== bridge.model)
         )

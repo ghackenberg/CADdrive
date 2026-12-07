@@ -1,6 +1,7 @@
 import { Euler, Matrix4 } from 'three'
 
 import { CustomLDrawDocument, CustomLDrawModelPart, orientationToRowMajorMatrix3 } from './custom'
+import { toDocumentPartId } from './instanceId'
 import { selectCleanup } from './main'
 import {
     AbstractOperation,
@@ -447,7 +448,8 @@ export function applyOperationsToCustomDocument(
         if (op.type === 'insert') {
             const ins = op as InsertOperation
             for (let i = 0; i < ins.id.length; i++) {
-                const partId = ins.id[i]
+                const rawPartId = ins.id[i] || ''
+                const partId = toDocumentPartId(rawPartId) || rawPartId
                 const partName = ins.part[i]
                 const pos = ins.position[i]
                 const rot = ins.rotation[i]
@@ -475,7 +477,7 @@ export function applyOperationsToCustomDocument(
             }
         } else if (op.type === 'move') {
             const mov = op as MoveOperation
-            const idSet = new Set(mov.id)
+            const idSet = new Set(mov.id.map(toDocumentPartId).filter(Boolean))
             visitDocumentParts(doc, part => {
                 if (idSet.has(part.id)) {
                     part.position = {
@@ -487,7 +489,7 @@ export function applyOperationsToCustomDocument(
             })
         } else if (op.type === 'rotate') {
             const rot = op as RotateOperation
-            const idSet = new Set(rot.id)
+            const idSet = new Set(rot.id.map(toDocumentPartId).filter(Boolean))
             visitDocumentParts(doc, part => {
                 if (idSet.has(part.id)) {
                     part.orientation = rotateOrientationY(part.orientation, rot.rotation)
@@ -495,7 +497,7 @@ export function applyOperationsToCustomDocument(
             })
         } else if (op.type === 'color change') {
             const col = op as ColorOperation
-            const idSet = new Set(col.id)
+            const idSet = new Set(col.id.map(toDocumentPartId).filter(Boolean))
             visitDocumentParts(doc, part => {
                 if (idSet.has(part.id)) {
                     part.color = col.newcolor
@@ -503,7 +505,7 @@ export function applyOperationsToCustomDocument(
             })
         } else if (op.type === 'delete') {
             const del = op as DeleteOperation
-            const idSet = new Set(del.id)
+            const idSet = new Set(del.id.map(toDocumentPartId).filter(Boolean))
             doc.parts = doc.parts.filter(p => !idSet.has(p.id))
             for (const sub of doc.submodels) {
                 sub.parts = sub.parts.filter(p => !idSet.has(p.id))

@@ -1166,10 +1166,21 @@ div.widget.issue_thread.issue-thread-workspace {
 
 .wysiwyg-part-item-name {
     font-weight: 600;
+    flex-shrink: 0;
 }
 
-.wysiwyg-part-item-path {
+.wysiwyg-part-item-ordinal {
+    color: var(--ink-muted);
+    font-weight: 500;
+}
+
+.wysiwyg-part-item-path,
+.wysiwyg-part-item-context {
     margin-left: auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: var(--ink-muted);
     font-size: var(--font-size-xs);
 }

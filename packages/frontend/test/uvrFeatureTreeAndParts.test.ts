@@ -14,6 +14,7 @@ import {
     parseCustomLDrawModel,
     parseUvrModel,
     reparentPartsInDocument,
+    toDocumentPartId,
     upsertUvrGlobalConstraint,
     UvrModel,
     validateUvrSelection
@@ -52,6 +53,10 @@ import {
     IDENTITY_ORIENTATION_16,
     toggleUvrFeatureSelection
 } from '../src/scripts/functions/uvrStudioHelpers'
+import {
+    buildGraphProxyTree,
+    computeSelectedGraphPaths
+} from '../src/scripts/functions/instanceSelection'
 
 function createMockLDrawLoader(): LDrawLoader {
     const materials = new Map<string, MeshStandardMaterial>()
@@ -517,7 +522,7 @@ test('ModelGraph + reparentPartsInDocument preserve transforms, update leafPartC
     const fcAfterGroup = sceneAfterMoveIn.children[fcAfterIdx] as Group
     const ptAfterIdx = fcAfterGroup.children.findIndex(c => c.userData['submodel'] === 'pt_fc_board.ldr')
     const ptAfterGroup = fcAfterGroup.children[ptAfterIdx] as Group
-    const gyroIdx = ptAfterGroup.children.findIndex(c => c.userData['id'] === 'fc-gyro')
+    const gyroIdx = ptAfterGroup.children.findIndex(c => toDocumentPartId(String(c.userData['id'] || '')) === 'fc-gyro')
     assert.ok(gyroIdx >= 0)
 
     const afterMoveInHtml = ReactDOMServer.renderToStaticMarkup(
@@ -1334,7 +1339,7 @@ test('ModelGraph collapses leaf group nodes above bricks by default while keepin
     // 3. Selecting a brick inside a leaf group auto-expands only that group's path
     const fcIdx = uvrScene.children.indexOf(fcFeature)
     const ptIdx = fcFeature.children.indexOf(ptFcBoard)
-    const gyroIdx = ptFcBoard.children.findIndex(c => c.userData['id'] === 'fc-gyro')
+    const gyroIdx = ptFcBoard.children.findIndex(c => toDocumentPartId(String(c.userData['id'] || '')) === 'fc-gyro')
     assert.ok(fcIdx >= 0 && ptIdx >= 0 && gyroIdx >= 0)
     const selectedInsideHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(ModelGraph, {
@@ -4517,5 +4522,109 @@ test('ModelGraph child node clicks inside choices recursively activate full choi
         assert.deepEqual(fallbackToggled, [])
         findButtonByText('2×2 Brick')!.click()
         assert.deepEqual(fallbackToggled, ['ft_c_beta_two'])
+    })
+})
+
+test('T10: ModelGraph isolates selection and collapse state across identically named sibling submodel instances', async () => {
+    const loader = createMockLDrawLoader()
+    const docData: CustomLDrawDocument = {
+        version: 2,
+        parts: [
+            {
+                id: 'A',
+                name: 'wheel.ldr',
+                submodel: 'wheel.ldr',
+                color: '16',
+                position: { x: 0, y: 0, z: 0 },
+                orientation: [...IDENTITY_ORIENTATION_16]
+            },
+            {
+                id: 'B',
+                name: 'wheel.ldr',
+                submodel: 'wheel.ldr',
+                color: '16',
+                position: { x: 80, y: 0, z: 0 },
+                orientation: [...IDENTITY_ORIENTATION_16]
+            }
+        ],
+        submodels: [
+            {
+                name: 'wheel.ldr',
+                parts: [
+                    {
+                        id: 'c1',
+                        name: '3001.dat',
+                        color: '4',
+                        position: { x: 0, y: 0, z: 0 },
+                        orientation: [...IDENTITY_ORIENTATION_16]
+                    }
+                ]
+            }
+        ]
+    }
+
+    const scene = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(docData))
+    const graphProxy = buildGraphProxyTree(scene)
+    const selectedPaths = computeSelectedGraphPaths(graphProxy, ['A/c1'])
+    assert.deepEqual(selectedPaths, ['0-0-0'])
+
+    await withLocalMockDom(({ root }) => {
+        ReactDOM.render(
+            React.createElement(ModelGraph, {
+                model: scene,
+                selected: selectedPaths
+            }),
+            root as unknown as Element
+        )
+
+        const selectedNodeBtns = root
+            .querySelectorAll('button')
+            .filter(btn => {
+                const classes = btn.className.split(/\s+/)
+                return classes.includes('model-graph-node-btn') && classes.includes('selected')
+            })
+        assert.equal(selectedNodeBtns.length, 1)
+        assert.equal(selectedNodeBtns[0]?.textContent.trim(), '2×4 Brick')
+
+        const getBrickCount = () =>
+            root.querySelectorAll('button').filter(btn => btn.textContent.trim() === '2×4 Brick').length
+        // Instance A auto-expanded for selected child; Instance B stays collapsed by default as a leaf submodel
+        assert.equal(getBrickCount(), 1)
+
+        const initialCollapseBtns = root
+            .querySelectorAll('button')
+            .filter(btn => btn.getAttribute('aria-label') === 'Collapse Wheel')
+        const initialExpandBtns = root
+            .querySelectorAll('button')
+            .filter(btn => btn.getAttribute('aria-label') === 'Expand Wheel')
+        assert.equal(initialCollapseBtns.length, 1)
+        assert.equal(initialExpandBtns.length, 1)
+
+        // Expand instance B -> both A and B are expanded without affecting each other
+        initialExpandBtns[0]!.click()
+        assert.equal(getBrickCount(), 2)
+
+        const collapseWheelBtns = root
+            .querySelectorAll('button')
+            .filter(btn => btn.getAttribute('aria-label') === 'Collapse Wheel')
+        assert.equal(collapseWheelBtns.length, 2)
+        assert.equal(collapseWheelBtns[0]?.getAttribute('aria-expanded'), 'true')
+        assert.equal(collapseWheelBtns[1]?.getAttribute('aria-expanded'), 'true')
+
+        // Collapse instance A only -> instance B stays expanded and keeps its child visible
+        collapseWheelBtns[0]!.click()
+
+        const expandWheelBtns = root
+            .querySelectorAll('button')
+            .filter(btn => btn.getAttribute('aria-label') === 'Expand Wheel')
+        const remainingCollapseBtns = root
+            .querySelectorAll('button')
+            .filter(btn => btn.getAttribute('aria-label') === 'Collapse Wheel')
+
+        assert.equal(expandWheelBtns.length, 1)
+        assert.equal(expandWheelBtns[0]?.getAttribute('aria-expanded'), 'false')
+        assert.equal(remainingCollapseBtns.length, 1)
+        assert.equal(remainingCollapseBtns[0]?.getAttribute('aria-expanded'), 'true')
+        assert.equal(getBrickCount(), 1)
     })
 })

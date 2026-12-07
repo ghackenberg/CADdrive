@@ -83,6 +83,8 @@ export interface ModelPartOption {
     rawName: string
     displayName: string
     depth: number
+    contextLabel?: string
+    ordinal?: number
 }
 
 interface ModelNodeLike {
@@ -98,28 +100,47 @@ export function collectModelPartOptions(
         return []
     }
     const out: ModelPartOption[] = []
-    const visit = (node: ModelNodeLike, path: string, depth: number) => {
+    const visit = (node: ModelNodeLike, path: string, depth: number, ancestors: string[]) => {
         const rawName = (node.name || '').trim()
+        let nextAncestors = ancestors
         if (rawName && rawName !== 'box' && path !== '0') {
             const displayName = (formatName ? formatName(rawName) : rawName).trim() || rawName
+            const contextLabel = ancestors.length > 0 ? ancestors.join(' › ') : undefined
             out.push({
                 objectPath: path,
                 rawName,
                 displayName,
-                depth
+                depth,
+                ...(contextLabel ? { contextLabel } : {})
             })
+            nextAncestors = [...ancestors, displayName]
         }
         const children = node.children
         if (children) {
             for (let i = 0; i < children.length; i++) {
                 const child = children[i]
                 if (child && (child.name || (child.children && child.children.length > 0))) {
-                    visit(child, `${path}-${i}`, depth + 1)
+                    visit(child, `${path}-${i}`, depth + 1, nextAncestors)
                 }
             }
         }
     }
-    visit(root, '0', 0)
+    visit(root, '0', 0, [])
+
+    const groupCounts = new Map<string, number>()
+    for (const option of out) {
+        const key = `${option.contextLabel ?? ''}\0${option.displayName}`
+        groupCounts.set(key, (groupCounts.get(key) ?? 0) + 1)
+    }
+    const seenCounts = new Map<string, number>()
+    for (const option of out) {
+        const key = `${option.contextLabel ?? ''}\0${option.displayName}`
+        if ((groupCounts.get(key) ?? 0) > 1) {
+            const nextOrdinal = (seenCounts.get(key) ?? 0) + 1
+            seenCounts.set(key, nextOrdinal)
+            option.ordinal = nextOrdinal
+        }
+    }
     return out
 }
 

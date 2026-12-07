@@ -684,7 +684,11 @@ export const WysiwygCommentEditor = React.forwardRef<WysiwygCommentEditorHandle,
                 return availableParts.slice(0, 40)
             }
             return availableParts
-                .filter(opt => opt.displayName.toLowerCase().includes(q) || opt.rawName.toLowerCase().includes(q))
+                .filter(opt =>
+                    opt.displayName.toLowerCase().includes(q)
+                    || opt.rawName.toLowerCase().includes(q)
+                    || (opt.contextLabel ? opt.contextLabel.toLowerCase().includes(q) : false)
+                )
                 .slice(0, 40)
         }, [availableParts, partQuery])
 
@@ -951,14 +955,22 @@ export const WysiwygCommentEditor = React.forwardRef<WysiwygCommentEditorHandle,
                                     key={option.objectPath}
                                     type='button'
                                     className='wysiwyg-part-item'
+                                    title={option.objectPath}
                                     onMouseEnter={() => onHoverPartOption?.(option)}
                                     onFocus={() => onHoverPartOption?.(option)}
                                     onMouseDown={e => e.preventDefault()}
                                     onClick={() => handleSelectPartOption(option)}
                                 >
                                     <PartIcon size={13}/>
-                                    <span className='wysiwyg-part-item-name'>{option.displayName}</span>
-                                    <span className='wysiwyg-part-item-path'>{option.objectPath}</span>
+                                    <span className='wysiwyg-part-item-name'>
+                                        {option.displayName}
+                                        {option.ordinal !== undefined ? (
+                                            <span className='wysiwyg-part-item-ordinal'>{` (${option.ordinal})`}</span>
+                                        ) : null}
+                                    </span>
+                                    {option.contextLabel ? (
+                                        <span className='wysiwyg-part-item-context'>{option.contextLabel}</span>
+                                    ) : null}
                                 </button>
                             )) : (
                                 <div className='wysiwyg-part-empty'>

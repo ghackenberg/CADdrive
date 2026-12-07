@@ -1,5 +1,6 @@
 import { Matrix4, Object3D, Quaternion, Vector3 } from 'three'
 
+import { isInstanceScopedId, toDocumentPartId } from './instanceId'
 import { Command, Matrix, Model, Reference, Vector } from './model'
 
 export const CADDRIVE_ID_COMMAND_PREFIX = 'CADDRIVE_ID '
@@ -48,11 +49,35 @@ export function normalizeCustomLDrawModel(data: CustomLDrawModel): CustomLDrawDo
     }
 }
 
-export function serializeCustomLDrawModel(doc: CustomLDrawDocument): string {
-    if ((!doc.submodels || doc.submodels.length === 0) && !doc.rootName) {
-        return JSON.stringify(doc.parts)
+function normalizeDocumentPartIds(parts: CustomLDrawModelPart[]): CustomLDrawModelPart[] {
+    if (!parts.some(part => isInstanceScopedId(part.id))) {
+        return parts
     }
-    return JSON.stringify(doc)
+    return parts.map(part => (
+        isInstanceScopedId(part.id)
+            ? { ...part, id: toDocumentPartId(part.id) || part.id }
+            : part
+    ))
+}
+
+export function serializeCustomLDrawModel(doc: CustomLDrawDocument): string {
+    const normalizedParts = normalizeDocumentPartIds(doc.parts)
+    if ((!doc.submodels || doc.submodels.length === 0) && !doc.rootName) {
+        return JSON.stringify(normalizedParts)
+    }
+    const hasScopedSubmodelPart = doc.submodels?.some(sub => sub.parts.some(part => isInstanceScopedId(part.id)))
+    if (normalizedParts === doc.parts && !hasScopedSubmodelPart) {
+        return JSON.stringify(doc)
+    }
+    const normalizedDoc: CustomLDrawDocument = {
+        ...doc,
+        parts: normalizedParts,
+        submodels: (doc.submodels || []).map(sub => ({
+            ...sub,
+            parts: normalizeDocumentPartIds(sub.parts)
+        }))
+    }
+    return JSON.stringify(normalizedDoc)
 }
 
 export function getCustomLDrawRootParts(data: CustomLDrawModel): CustomLDrawModelPart[] {

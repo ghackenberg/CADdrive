@@ -14,7 +14,7 @@ import {
     PartCatalogEntry,
     resolvePartSpec
 } from 'productboard-fem'
-import { isEditableModelObject } from 'productboard-ldraw'
+import { isEditableModelObject, isInstanceScopedId } from 'productboard-ldraw'
 
 import { cancelFemSimulation, isFemSimulationCancelledError, runFemSimulation } from '../femWorker'
 import {
@@ -285,7 +285,9 @@ export function extractFemPartsFromModelGroup(activeModel: Group | undefined): E
                     continue
                 }
                 stack.add(child)
-                const subPrefix = rawId ? `${idPrefix}${rawId}/` : idPrefix
+                const subPrefix = rawId
+                    ? (isInstanceScopedId(rawId) ? `${rawId}/` : `${idPrefix}${rawId}/`)
+                    : idPrefix
                 const nestedIds = visit(child, combinedMatrix, subPrefix, stack)
                 stack.delete(child)
                 if (nestedIds.length > 0) {
@@ -295,7 +297,9 @@ export function extractFemPartsFromModelGroup(activeModel: Group | undefined): E
                 continue
             }
 
-            const candidateId = rawId ? `${idPrefix}${rawId}` : `part-${fallbackCounter++}`
+            const candidateId = rawId
+                ? (isInstanceScopedId(rawId) ? rawId : `${idPrefix}${rawId}`)
+                : `part-${fallbackCounter++}`
             const partId = makeUniqueId(candidateId)
             const name = child.name || partId
             const e = combinedMatrix.elements

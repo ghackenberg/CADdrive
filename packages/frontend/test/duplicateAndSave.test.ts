@@ -16,11 +16,17 @@ import {
 
 import { runFemSimulation } from 'productboard-fem'
 import {
+    CustomLDrawDocument,
+    CustomLDrawSubmodel,
     disposeObjectResources,
     getOriginalMaterial,
     instantiateWrappedPart,
-    setOriginalMaterial
+    populateCustomLDrawGroup,
+    setOriginalMaterial,
+    toDocumentPartId
 } from 'productboard-ldraw'
+
+import { serializeCustomLDrawGroup } from '../src/scripts/functions/editor'
 
 import {
     createFemOverlay,
@@ -251,4 +257,115 @@ test('Bug (2): restoreFemGhostMaterials -> clone(true) leaves no plain JSON user
     })
 
     removeExistingFemOverlays(model)
+})
+
+test('T7: serializeCustomLDrawGroup strips instance prefixes to document IDs and round-trips idempotently', () => {
+    const protoWrapper = new Group()
+    const protoBrick = new Group()
+    protoBrick.name = '3001.dat'
+    const mat = new MeshStandardMaterial({ color: 0xc91a09 })
+    mat.userData['code'] = '4'
+    protoBrick.add(new Mesh(new BoxGeometry(20, 24, 40), mat))
+    protoWrapper.add(protoBrick)
+
+    const prototypes = new Map<string, Group>([
+        ['4::3001.dat', protoWrapper]
+    ])
+    const submodelMap = new Map<string, CustomLDrawSubmodel>([
+        [
+            'wheel.ldr',
+            {
+                name: 'wheel.ldr',
+                parts: [
+                    {
+                        id: 'c1',
+                        name: '3001.dat',
+                        color: '4',
+                        position: { x: 10, y: 0, z: 0 },
+                        orientation: [...IDENTITY_ORIENTATION]
+                    }
+                ]
+            }
+        ]
+    ])
+    const rootParts = [
+        {
+            id: 'A',
+            name: 'wheel.ldr',
+            submodel: 'wheel.ldr',
+            color: '16',
+            position: { x: 0, y: 0, z: 0 },
+            orientation: [...IDENTITY_ORIENTATION]
+        },
+        {
+            id: 'B',
+            name: 'wheel.ldr',
+            submodel: 'wheel.ldr',
+            color: '16',
+            position: { x: 80, y: 0, z: 0 },
+            orientation: [...IDENTITY_ORIENTATION]
+        }
+    ]
+
+    const model1 = new Group()
+    populateCustomLDrawGroup(model1, rootParts, submodelMap, prototypes, new Set<string>())
+    const subA = model1.children[0] as Group
+    const subB = model1.children[1] as Group
+    assert.equal(subA.userData['id'], 'A')
+    assert.equal(subA.children[0]?.userData['id'], 'A/c1')
+    assert.equal(subB.userData['id'], 'B')
+    assert.equal(subB.children[0]?.userData['id'], 'B/c1')
+
+    const serialized1 = serializeCustomLDrawGroup(model1) as CustomLDrawDocument
+    assert.equal(serialized1.version, 2)
+    assert.deepEqual(serialized1.parts.map(p => p.id), ['A', 'B'])
+    for (const part of serialized1.parts) {
+        assert.equal(part.id.includes('/'), false)
+    }
+    const wheelSub = serialized1.submodels.find(s => s.name === 'wheel.ldr')
+    assert.ok(wheelSub)
+    assert.equal(wheelSub.parts[0]?.id, 'c1')
+    assert.equal(wheelSub.parts[0]?.id.includes('/'), false)
+
+    // Re-populate and re-serialize: IDs remain A/c1, B/c1 (no A/A/c1) and serialized doc stays identical
+    const model2 = new Group()
+    const submodelMap2 = new Map(serialized1.submodels.map(s => [s.name, s]))
+    populateCustomLDrawGroup(model2, serialized1.parts, submodelMap2, prototypes, new Set<string>())
+    const rtA = model2.children[0] as Group
+    const rtB = model2.children[1] as Group
+    assert.equal(rtA.children[0]?.userData['id'], 'A/c1')
+    assert.equal(rtB.children[0]?.userData['id'], 'B/c1')
+
+    const serialized2 = serializeCustomLDrawGroup(model2) as CustomLDrawDocument
+    assert.deepEqual(serialized2.parts.map(p => p.id), ['A', 'B'])
+    assert.equal(serialized2.submodels[0]?.parts[0]?.id, 'c1')
+})
+
+test('T11: cloneCleanEditableObject re-prefixes duplicated submodel children to S/<docId> and serializes clean doc IDs', () => {
+    const subA = new Group()
+    subA.name = 'wheel.ldr'
+    subA.userData['id'] = 'A'
+    subA.userData['isSubmodel'] = true
+    subA.userData['submodel'] = 'wheel.ldr'
+
+    const brick1 = createMultiMaterialBrick('A/c1').part
+    const brick2 = createMultiMaterialBrick('A/c2').part
+    subA.add(brick1, brick2)
+
+    const duplicated = cloneCleanEditableObject(subA, true)
+    const newRootId = String(duplicated.userData['id'] || '')
+    assert.ok(newRootId && newRootId !== 'A')
+    assert.equal(newRootId.includes('/'), false)
+
+    assert.equal(duplicated.children[0]?.userData['id'], `${newRootId}/c1`)
+    assert.equal(duplicated.children[1]?.userData['id'], `${newRootId}/c2`)
+    assert.equal(toDocumentPartId(String(duplicated.children[0]?.userData['id'])), 'c1')
+    assert.equal(toDocumentPartId(String(duplicated.children[1]?.userData['id'])), 'c2')
+
+    const scene = new Group()
+    scene.add(duplicated)
+    const serialized = serializeCustomLDrawGroup(scene) as CustomLDrawDocument
+    assert.equal(serialized.version, 2)
+    assert.equal(serialized.parts[0]?.id, newRootId)
+    assert.deepEqual(serialized.submodels[0]?.parts.map(p => p.id), ['c1', 'c2'])
 })

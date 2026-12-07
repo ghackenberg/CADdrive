@@ -13,6 +13,8 @@ import {
     parseUvrSubmodelName,
     removeUvrLocalConstraintTarget,
     renameUvrSubmodel,
+    stripLeafInstanceSuffix,
+    toDocumentPartId,
     updateUvrFeatureConstraints,
     updateUvrFeatureMetadata,
     UvrConstraintViolation,
@@ -958,11 +960,23 @@ function resolveRevealMatchingPaths(
         if (direct && direct.length > 0) {
             return direct
         }
-        const baseId = partId.includes('#') ? partId.split('#')[0]?.trim() : ''
-        if (baseId) {
-            const basePaths = analysis.pathsByPartId.get(baseId)
-            if (basePaths && basePaths.length > 0) {
-                return basePaths
+        const withoutLeafHash = stripLeafInstanceSuffix(partId)
+        if (withoutLeafHash && withoutLeafHash !== partId) {
+            const strippedPaths = analysis.pathsByPartId.get(withoutLeafHash)
+            if (strippedPaths && strippedPaths.length > 0) {
+                return strippedPaths
+            }
+        }
+        const docPartId = toDocumentPartId(partId)
+        if (docPartId) {
+            const docMatchedPaths: string[] = []
+            for (const [key, paths] of analysis.pathsByPartId.entries()) {
+                if (toDocumentPartId(key) === docPartId) {
+                    docMatchedPaths.push(...paths)
+                }
+            }
+            if (docMatchedPaths.length > 0) {
+                return docMatchedPaths
             }
         }
     }

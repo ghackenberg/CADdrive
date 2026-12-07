@@ -2,6 +2,7 @@ import shortid from 'shortid'
 import { BoxHelper, GridHelper, LineSegments, Material, Mesh, MeshStandardMaterial, Object3D } from 'three'
 
 import {
+    assignInstanceIds,
     getOriginalMaterial,
     hasStandardMaterial,
     isConditionalLineMaterial,
@@ -327,8 +328,12 @@ export function cloneCleanEditableObject(source: Object3D, regenerateIds: boolea
         if (dst.userData && 'originalMaterial' in dst.userData) {
             delete dst.userData['originalMaterial']
         }
-        if (regenerateIds && (dst === cloned || Boolean(src.userData?.['id']))) {
-            dst.userData['id'] = shortid()
+        if (regenerateIds) {
+            if (dst === cloned) {
+                dst.userData['id'] = shortid()
+            } else if (!cloned.userData?.['isSubmodel'] && Boolean(src.userData?.['id'])) {
+                dst.userData['id'] = shortid()
+            }
         }
         if (dst instanceof Mesh || dst instanceof LineSegments) {
             const srcNode = src as Mesh | LineSegments
@@ -362,6 +367,9 @@ export function cloneCleanEditableObject(source: Object3D, regenerateIds: boolea
     }
 
     syncNode(source, cloned)
+    if (regenerateIds && cloned.userData?.['isSubmodel']) {
+        assignInstanceIds(cloned)
+    }
     markSharedLDrawGeometries(cloned)
     return cloned
 }

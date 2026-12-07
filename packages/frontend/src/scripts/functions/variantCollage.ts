@@ -10,16 +10,15 @@ import {
 } from 'productboard-client'
 import { VersionRead } from 'productboard-common'
 import {
-    applyOrientationToObject,
     CustomLDrawDocument,
     CustomLDrawModel,
     CustomLDrawModelPart,
     CustomLDrawSubmodel,
-    instantiateWrappedPart,
     ldrawModelToCustomDocument,
     normalizeCustomLDrawModel,
     parseLDrawSnippet,
-    Parser
+    Parser,
+    populateCustomLDrawGroup
 } from 'productboard-ldraw'
 
 import { disposeReplayGroup } from './editor'
@@ -119,48 +118,6 @@ async function loadLeafPrototypesForEntries(entries: VariantCollageEntry[]): Pro
     return prototypes
 }
 
-function populateCustomGroupFromPrototypes(
-    targetGroup: Group,
-    parts: CustomLDrawModelPart[],
-    submodelMap: Map<string, CustomLDrawSubmodel>,
-    prototypes: Map<string, Group>,
-    stack: Set<string>
-): void {
-    for (const part of parts) {
-        const subName = part.submodel || (!part.name.toLowerCase().endsWith('.dat') && submodelMap.has(part.name) ? part.name : undefined)
-        if (subName && submodelMap.has(subName)) {
-            if (stack.has(subName)) {
-                continue
-            }
-            const submodel = submodelMap.get(subName)
-            if (!submodel) {
-                continue
-            }
-            const subGroup = new Group()
-            subGroup.name = submodel.name
-            subGroup.userData['id'] = part.id
-            subGroup.userData['submodel'] = submodel.name
-            subGroup.userData['isSubmodel'] = true
-            applyOrientationToObject(subGroup, part.position, part.orientation)
-            stack.add(subName)
-            populateCustomGroupFromPrototypes(subGroup, submodel.parts, submodelMap, prototypes, stack)
-            stack.delete(subName)
-            targetGroup.add(subGroup)
-        } else {
-            const prototype = prototypes.get(`${part.color}::${part.name}`)
-            if (!prototype) {
-                continue
-            }
-            const copy = instantiateWrappedPart(prototype, part.id, part.name)
-            if (!copy) {
-                continue
-            }
-            applyOrientationToObject(copy, part.position, part.orientation)
-            targetGroup.add(copy)
-        }
-    }
-}
-
 function buildVariantGroupFromEntry(entry: VariantCollageEntry, prototypes: Map<string, Group>): Group {
     const doc = entry.derivedDocument
     const submodelMap = new Map<string, CustomLDrawSubmodel>()
@@ -176,7 +133,7 @@ function buildVariantGroupFromEntry(entry: VariantCollageEntry, prototypes: Map<
     variantGroup.userData['submodel'] = entry.submodelName
     variantGroup.userData['isSubmodel'] = true
 
-    populateCustomGroupFromPrototypes(variantGroup, doc.parts, submodelMap, prototypes, new Set<string>())
+    populateCustomLDrawGroup(variantGroup, doc.parts, submodelMap, prototypes, new Set<string>(), entry.id)
     variantGroup.rotation.x = Math.PI
     variantGroup.updateMatrixWorld(true)
 

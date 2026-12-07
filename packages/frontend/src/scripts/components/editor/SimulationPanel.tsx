@@ -953,18 +953,8 @@ export function buildFemEditorSlotBundle(
 
     let hoveredPaths: string[] | undefined
     if (simulation.hoveredPartId && bridge.model) {
-        const directPaths = collectObjectPathsByIds(bridge.model, [simulation.hoveredPartId])
-        if (directPaths.length > 0) {
-            hoveredPaths = directPaths
-        } else {
-            const stripped = simulation.hoveredPartId.split('#')[0]
-            const leafCandidate = stripped.includes('/') ? stripped.split('/').pop() || stripped : stripped
-            const fallbackIds = Array.from(new Set([stripped, leafCandidate].filter(Boolean)))
-            const fallbackPaths = fallbackIds.length > 0
-                ? collectObjectPathsByIds(bridge.model, fallbackIds)
-                : []
-            hoveredPaths = fallbackPaths.length > 0 ? fallbackPaths : undefined
-        }
+        const directPaths = collectObjectPathsByIds(bridge.model, [simulation.hoveredPartId], 'instance')
+        hoveredPaths = directPaths.length > 0 ? directPaths : undefined
     }
 
     return {

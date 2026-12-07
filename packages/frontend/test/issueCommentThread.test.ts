@@ -376,8 +376,75 @@ test('commentContent WYSIWYG codec: markdownToEditorHtml, domToCommentContent, s
     )
     assert.deepEqual(parts, [
         { objectPath: '0-1', rawName: '3001.dat - Brick', displayName: 'Brick', depth: 1 },
-        { objectPath: '0-1-0', rawName: '3002.dat - Pin', displayName: 'Pin', depth: 2 }
+        { objectPath: '0-1-0', rawName: '3002.dat - Pin', displayName: 'Pin', depth: 2, contextLabel: 'Brick' }
     ])
+})
+
+test('T12: collectModelPartOptions disambiguates identically named siblings/submodels with ordinal + contextLabel while preserving objectPath and legacy parsePartHref', () => {
+    const disambiguated = collectModelPartOptions(
+        {
+            name: 'root',
+            children: [
+                {
+                    name: 'wheel.ldr - Wheel',
+                    children: [
+                        { name: '3001.dat - 2×4 Brick' }
+                    ]
+                },
+                {
+                    name: 'wheel.ldr - Wheel',
+                    children: [
+                        { name: '3001.dat - 2×4 Brick' }
+                    ]
+                },
+                {
+                    name: 'chassis.ldr - Chassis',
+                    children: [
+                        { name: '3020.dat - 2×4 Plate' }
+                    ]
+                }
+            ]
+        },
+        raw => raw.replace(/^[^-]+-\s*/, '')
+    )
+
+    assert.deepEqual(disambiguated, [
+        { objectPath: '0-0', rawName: 'wheel.ldr - Wheel', displayName: 'Wheel', depth: 1, ordinal: 1 },
+        { objectPath: '0-0-0', rawName: '3001.dat - 2×4 Brick', displayName: '2×4 Brick', depth: 2, contextLabel: 'Wheel', ordinal: 1 },
+        { objectPath: '0-1', rawName: 'wheel.ldr - Wheel', displayName: 'Wheel', depth: 1, ordinal: 2 },
+        { objectPath: '0-1-0', rawName: '3001.dat - 2×4 Brick', displayName: '2×4 Brick', depth: 2, contextLabel: 'Wheel', ordinal: 2 },
+        { objectPath: '0-2', rawName: 'chassis.ldr - Chassis', displayName: 'Chassis', depth: 1 },
+        { objectPath: '0-2-0', rawName: '3020.dat - 2×4 Plate', displayName: '2×4 Plate', depth: 2, contextLabel: 'Chassis' }
+    ])
+
+    const parsedLegacy = parsePartHref('/products/prod-1/versions/ver-1/objects/0-1-2', 'Wheel')
+    assert.deepEqual(parsedLegacy, {
+        productId: 'prod-1',
+        versionId: 'ver-1',
+        objectPath: '0-1-2',
+        objectName: 'Wheel',
+        display: 'inline'
+    })
+
+    const parsedWithQuery = parsePartHref('/products/prod-1/versions/ver-1/objects/0-1-2?display=attachment&v=2.0.0', '2×4 Brick')
+    assert.deepEqual(parsedWithQuery, {
+        productId: 'prod-1',
+        versionId: 'ver-1',
+        objectPath: '0-1-2',
+        objectName: '2×4 Brick',
+        display: 'attachment',
+        versionLabel: '2.0.0'
+    })
+
+    const wysiwygSrc = resolveFrontendFile('src', 'scripts', 'components', 'widgets', 'WysiwygCommentEditor.tsx')
+    assert.ok(wysiwygSrc.includes('title={option.objectPath}'))
+    assert.ok(wysiwygSrc.includes('wysiwyg-part-item-ordinal'))
+    assert.ok(wysiwygSrc.includes('wysiwyg-part-item-context'))
+    assert.ok(wysiwygSrc.includes('opt.contextLabel'))
+
+    const css = resolveFrontendFile('src', 'styles', 'widgets', 'IssueThread.css')
+    assert.ok(css.includes('.wysiwyg-part-item-context'))
+    assert.ok(css.includes('.wysiwyg-part-item-ordinal'))
 })
 
 test('CommentView SSR: GitHub timeline cards, avatars, role/author badges, system pills, edited badge, reply quote, targets & chips', () => {

@@ -3,9 +3,11 @@ import { Box3, BoxGeometry, BoxHelper, BufferGeometry, Euler, EulerOrder, GridHe
 import type { LDrawLoader } from 'three/examples/jsm/loaders/LDrawLoader'
 
 import { applyOrientationToObject, CustomLDrawDocument, CustomLDrawModel, CustomLDrawModelPart, CustomLDrawSubmodel, normalizeCustomLDrawModel } from './custom'
+import { buildInstanceId, isEditableModelObject, isInstanceScopedId, matchesDocumentPartId, stripLeafInstanceSuffix, toDocumentPartId } from './instanceId'
 import { AbstractOperation, ColorOperation, DeleteOperation, DeletedPartSnapshot, InsertOperation, MoveOperation, RotateOperation, SelectOperation } from './operation'
 
 export * from './custom'
+export * from './instanceId'
 export * from './merge'
 export * from './operation'
 export * from './model'
@@ -292,24 +294,77 @@ export function getEditableObjectColorCode(obj: Object3D): string {
     return found ?? '16'
 }
 
-export function isEditableModelObject(obj: Object3D): boolean {
-    const name = typeof obj.name === 'string' ? obj.name.toLowerCase() : ''
-    return Boolean(name.endsWith('.dat') || obj.userData?.['isSubmodel'])
-}
-
-export function findEditableObjectById(root: Object3D, id: string): Object3D | undefined {
+function findEditableObjectExact(root: Object3D, targetId: string): Object3D | undefined {
     for (const child of root.children) {
-        if (child.userData['id'] === id) {
+        if (child.userData?.['id'] === targetId) {
             return child
         }
-        if (child instanceof Group && child.userData['isSubmodel']) {
-            const nested = findEditableObjectById(child, id)
+        if (child instanceof Group && child.userData?.['isSubmodel']) {
+            const nested = findEditableObjectExact(child, targetId)
             if (nested) {
                 return nested
             }
         }
     }
     return undefined
+}
+
+function findEditableObjectByLeafDocId(root: Object3D, docId: string): Object3D | undefined {
+    for (const child of root.children) {
+        const childId = typeof child.userData?.['id'] === 'string' ? child.userData['id'] : ''
+        if (childId && matchesDocumentPartId(childId, docId)) {
+            return child
+        }
+        if (child instanceof Group && child.userData?.['isSubmodel']) {
+            const nested = findEditableObjectByLeafDocId(child, docId)
+            if (nested) {
+                return nested
+            }
+        }
+    }
+    return undefined
+}
+
+export function findEditableObjectById(root: Object3D, id: string): Object3D | undefined {
+    if (!id) {
+        return undefined
+    }
+    const exact = findEditableObjectExact(root, id)
+    if (exact) {
+        return exact
+    }
+    const withoutLeafHash = stripLeafInstanceSuffix(id)
+    if (withoutLeafHash !== id) {
+        const exactWithoutHash = findEditableObjectExact(root, withoutLeafHash)
+        if (exactWithoutHash) {
+            return exactWithoutHash
+        }
+    }
+    if (!isInstanceScopedId(withoutLeafHash)) {
+        return findEditableObjectByLeafDocId(root, withoutLeafHash)
+    }
+    return undefined
+}
+
+export function findEditableObjectsByDocumentPartId(root: Object3D, docId: string): Object3D[] {
+    const cleanDocId = toDocumentPartId(docId)
+    if (!cleanDocId) {
+        return []
+    }
+    const matches: Object3D[] = []
+    const walk = (node: Object3D) => {
+        for (const child of node.children) {
+            const childId = typeof child.userData?.['id'] === 'string' ? child.userData['id'] : ''
+            if (childId && matchesDocumentPartId(childId, cleanDocId)) {
+                matches.push(child)
+            }
+            if (child instanceof Group && child.userData?.['isSubmodel']) {
+                walk(child)
+            }
+        }
+    }
+    walk(root)
+    return matches
 }
 
 export function wrapPartGroup(group: Group, partName?: string, id?: string): Group {
@@ -826,9 +881,15 @@ export async function renderPreparation(currentOperation: AbstractOperation, ren
         brickMaterial = availableMaterials.find(mat => mat.name == ' Blue')
     }
 
+    const coloredObjects = new Set<Object3D>(
+        coloredParts
+            .map(id => findEditableObjectById(renderModel, id))
+            .filter((obj): obj is Object3D => Boolean(obj))
+    )
+
     const applyRenderState = (node: Object3D, inheritedSelected: boolean) => {
         const nodeId = typeof node.userData?.['id'] === 'string' ? node.userData['id'] : undefined
-        const isColorPart = inheritedSelected || Boolean(nodeId && coloredParts.includes(nodeId))
+        const isColorPart = inheritedSelected || Boolean((nodeId && coloredParts.includes(nodeId)) || coloredObjects.has(node))
 
         if (node instanceof Mesh) {
             if (hasStandardMaterial(node.material)) {
@@ -891,14 +952,28 @@ function collectLeafPartKeys(doc: CustomLDrawDocument, submodelMap: Map<string, 
     }
 }
 
-function populateCustomLDrawGroup(
+export function populateCustomLDrawGroup(
     targetGroup: Group,
     parts: CustomLDrawModelPart[],
     submodelMap: Map<string, CustomLDrawSubmodel>,
     prototypes: Map<string, Group>,
-    stack: Set<string>
+    stack: Set<string>,
+    parentInstanceId: string | null = null
 ): void {
+    const usedIds = new Set<string>()
     for (const part of parts) {
+        const baseDocId = toDocumentPartId(part.id) || part.id || shortid()
+        let uniqueDocId = baseDocId
+        if (usedIds.has(uniqueDocId)) {
+            let suffix = 2
+            while (usedIds.has(`${baseDocId}#${suffix}`)) {
+                suffix++
+            }
+            uniqueDocId = `${baseDocId}#${suffix}`
+        }
+        usedIds.add(uniqueDocId)
+        const instanceId = buildInstanceId(parentInstanceId, uniqueDocId)
+
         const subName = part.submodel || (!part.name.toLowerCase().endsWith('.dat') && submodelMap.has(part.name) ? part.name : undefined)
         if (subName && submodelMap.has(subName)) {
             if (stack.has(subName)) {
@@ -907,12 +982,12 @@ function populateCustomLDrawGroup(
             const submodel = submodelMap.get(subName)
             const subGroup = new Group()
             subGroup.name = submodel.name
-            subGroup.userData['id'] = part.id
+            subGroup.userData['id'] = instanceId
             subGroup.userData['submodel'] = submodel.name
             subGroup.userData['isSubmodel'] = true
             applyOrientationToObject(subGroup, part.position, part.orientation)
             stack.add(subName)
-            populateCustomLDrawGroup(subGroup, submodel.parts, submodelMap, prototypes, stack)
+            populateCustomLDrawGroup(subGroup, submodel.parts, submodelMap, prototypes, stack, instanceId)
             stack.delete(subName)
             targetGroup.add(subGroup)
         } else {
@@ -920,7 +995,7 @@ function populateCustomLDrawGroup(
             if (!prototype) {
                 continue
             }
-            const copy = instantiateWrappedPart(prototype, part.id, part.name)
+            const copy = instantiateWrappedPart(prototype, instanceId, part.name)
             if (!copy) {
                 continue
             }

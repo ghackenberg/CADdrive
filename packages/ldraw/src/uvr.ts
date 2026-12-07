@@ -11,6 +11,7 @@ import {
     matrix4ToLDrawOrientation,
     normalizeCustomLDrawModel
 } from './custom'
+import { toDocumentPartId } from './instanceId'
 import { Parser } from './parser'
 
 export type UvrTier = 'configuration' | 'feature' | 'constraint' | 'part' | 'other'
@@ -2619,7 +2620,7 @@ export function reparentPartsInDocument(
     targetSubmodelName: string | null
 ): CustomLDrawDocument {
     const doc = cloneDocument(normalizeCustomLDrawModel(input))
-    const partIdSet = new Set(partIds.filter(Boolean))
+    const partIdSet = new Set(partIds.map(toDocumentPartId).filter(Boolean))
     if (partIdSet.size === 0) {
         return doc
     }

@@ -13,6 +13,8 @@ import {
     AbstractOperation,
     applyEdgeMaterial,
     applyStandardMaterial,
+    assignInstanceIds,
+    buildInstanceId,
     captureDeletedPartSnapshot,
     ColorOperation,
     CustomLDrawDocument,
@@ -38,6 +40,7 @@ import {
     SelectOperation,
     selectbyId,
     setOriginalMaterial,
+    toDocumentPartId,
     updateBox,
     updateHelper,
     UvrConstraintViolation
@@ -49,6 +52,7 @@ import { UserContext } from '../../contexts/User'
 import { VersionContext } from '../../contexts/Version'
 import { COLOR_S, COLOR_X, COLOR_Y, COLOR_Z, collectModelColorCodes, createScene, disposeReplayGroup, serializeCustomLDrawGroup } from '../../functions/editor'
 import { getGhostBaseMaterial, isGhostMaterial, markGhostMaterial, removeExistingFemOverlays, resolveNonGhostMaterial } from '../../functions/femOverlay'
+import { buildGraphProxyTree, computeSelectedGraphPaths } from '../../functions/instanceSelection'
 import { buildPartNameIndex, collectScenePartNameIndex } from '../../functions/operationSummary'
 import {
     cloneCleanEditableObject,
@@ -374,37 +378,7 @@ function hasSelectionHighlight(part: Object3D): boolean {
     return highlighted
 }
 
-export function buildGraphProxyTree(sourceModel: Group | undefined): Group | undefined {
-    if (!sourceModel) {
-        return undefined
-    }
-    const cloneProxyNode = (node: Object3D): Object3D => {
-        const proxy = node instanceof Group ? new Group() : new Object3D()
-        proxy.name = node.name
-        proxy.userData = {
-            id: node.userData['id'],
-            isSubmodel: node.userData['isSubmodel'],
-            submodel: node.userData['submodel']
-        }
-        if (node.userData['isSubmodel']) {
-            for (const child of node.children) {
-                if (isEditableModelObject(child)) {
-                    proxy.add(cloneProxyNode(child))
-                }
-            }
-        }
-        return proxy
-    }
-
-    const root = new Group()
-    root.name = sourceModel.name
-    for (const child of sourceModel.children) {
-        if (isEditableModelObject(child)) {
-            root.add(cloneProxyNode(child))
-        }
-    }
-    return root
-}
+export { buildGraphProxyTree } from '../../functions/instanceSelection'
 
 function getSafeMaterialCode(material: Material | undefined): string {
     return String(material?.userData?.['code'] ?? '16')
@@ -913,17 +887,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         const nextManipulator = sceneObjects.manipulator
 
         const ensureEditableIds = (node: Object3D) => {
-            for (const child of node.children) {
-                if (!isEditableModelObject(child)) {
-                    continue
-                }
-                if (!child.userData['id']) {
-                    child.userData['id'] = shortid()
-                }
-                if (child.userData['isSubmodel']) {
-                    ensureEditableIds(child)
-                }
-            }
+            assignInstanceIds(node)
         }
 
         if (!activeVersion) {
@@ -1731,7 +1695,15 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             activeModel.updateMatrixWorld(true)
             for (const part of current.parts) {
                 delete part.userData['isTransientNewPart']
+                const pid = part.parent && part.parent !== activeModel && part.parent.userData?.['id']
+                    ? String(part.parent.userData['id'])
+                    : undefined
+                if (pid) {
+                    const docPartId = toDocumentPartId(String(part.userData['id'] || '')) || shortid()
+                    part.userData['id'] = buildInstanceId(pid, docPartId)
+                }
             }
+            updateSelectionState(current.part, current.parts)
             const ops: AbstractOperation[] = current.parts.map(part => {
                 const pid = part.parent && part.parent !== activeModel && part.parent.userData?.['id']
                     ? String(part.parent.userData['id'])
@@ -1860,6 +1832,13 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
 
             setPartSelectionHighlight(newPart, true)
             targetGroup.add(newPart)
+            const pid = targetGroup !== activeModel && targetGroup.userData?.['id']
+                ? String(targetGroup.userData['id'])
+                : undefined
+            if (pid) {
+                const docPartId = toDocumentPartId(String(newPart.userData?.['id'] || '')) || shortid()
+                newPart.userData['id'] = buildInstanceId(pid, docPartId)
+            }
             if (targetGroup !== activeModel) {
                 activeModel.updateMatrixWorld(true)
                 const worldPos = activeModel.localToWorld(new Vector3(x, y, z))
@@ -1882,9 +1861,6 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             }
             updateEditorGrid(activeModel)
 
-            const pid = targetGroup !== activeModel && targetGroup.userData?.['id']
-                ? String(targetGroup.userData['id'])
-                : undefined
             const ops: AbstractOperation[] = []
             if (previousIds.length > 0) {
                 ops.push(new SelectOperation(shortid(), contextUser.userId, null, Date.now(), [], previousIds))
@@ -2329,7 +2305,17 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             const resolvedParent = meta?.parentId ? findEditableObjectById(activeModel, meta.parentId) : undefined
             if (resolvedParent instanceof Group) {
                 resolvedParent.add(pasted)
-                parentIds.push(meta?.parentId)
+                const resolvedParentId = typeof resolvedParent.userData?.['id'] === 'string' && resolvedParent.userData['id']
+                    ? String(resolvedParent.userData['id'])
+                    : undefined
+                if (resolvedParentId) {
+                    const docPartId = toDocumentPartId(String(pasted.userData?.['id'] || '')) || shortid()
+                    pasted.userData['id'] = buildInstanceId(resolvedParentId, docPartId)
+                    if (pasted.userData?.['isSubmodel']) {
+                        assignInstanceIds(pasted)
+                    }
+                }
+                parentIds.push(resolvedParentId ?? meta?.parentId)
             } else {
                 if (meta) {
                     pasted.position.copy(meta.modelPosition)
@@ -2739,11 +2725,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         if (!activeModel) {
             return
         }
-        const stripped = partId.split('#')[0]
-        const leafCandidate = stripped.includes('/') ? stripped.split('/').pop() || stripped : stripped
         const found = findEditableObjectById(activeModel, partId)
-            || findEditableObjectById(activeModel, stripped)
-            || findEditableObjectById(activeModel, leafCandidate)
         if (found) {
             applyClickSelection(found, false)
         }
@@ -3044,21 +3026,10 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         if (!graphModel || selection.parts.length === 0) {
             return []
         }
-        const selectedIds = new Set(selection.parts.map(part => String(part.userData['id'])))
-        const paths: string[] = []
-        const visit = (nodes: Object3D[], prefix: string) => {
-            nodes.forEach((node, idx) => {
-                const nodePath = `${prefix}-${idx}`
-                if (node.userData['id'] && selectedIds.has(String(node.userData['id']))) {
-                    paths.push(nodePath)
-                }
-                if (node.children.length > 0) {
-                    visit(node.children, nodePath)
-                }
-            })
-        }
-        visit(graphModel.children, '0')
-        return paths
+        return computeSelectedGraphPaths(
+            graphModel,
+            selection.parts.map(part => String(part.userData['id'] || '')).filter(Boolean)
+        )
     }, [graphModel, selection])
 
     // Collapsible Sidebar Toggles

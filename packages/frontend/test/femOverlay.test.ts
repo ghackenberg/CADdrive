@@ -24,7 +24,9 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 
 import { FemPartInput, FemSimulationResult, runFemSimulation } from 'productboard-fem'
+import { CustomLDrawSubmodel, populateCustomLDrawGroup } from 'productboard-ldraw'
 
+import { collectObjectPathsByIds } from '../src/scripts/functions/editor'
 import {
     computeSurfaceNormalAngles,
     createFemOverlay,
@@ -38,7 +40,7 @@ import {
     femPositionToLdrawLdu,
     normalizeScalarField
 } from '../src/scripts/functions/femOverlay'
-import { FEM_COLOR_MODES } from '../src/scripts/hooks/useFemSimulation'
+import { extractFemPartsFromModelGroup, FEM_COLOR_MODES } from '../src/scripts/hooks/useFemSimulation'
 
 const IDENTITY_ORIENTATION = [
     1, 0, 0, 0,
@@ -525,4 +527,117 @@ test('updateWarpScale moves overloaded studMarkers synchronously with surface an
     assert.ok(pos1.distanceTo(pos0) > 1e-4, 'Expected stud marker to move when warpScale increases')
 
     handle.dispose()
+})
+
+test('T8: collectObjectPathsByIds distinguishes instance mode (single path, no cross-instance fallback) vs document mode (all instances)', () => {
+    const protoWrapper = new Group()
+    const protoBrick = new Group()
+    protoBrick.name = '3001.dat'
+    const mat = new MeshStandardMaterial({ color: 0xcc0000 })
+    mat.userData['code'] = '4'
+    protoBrick.add(new Mesh(new BoxGeometry(20, 24, 40), mat))
+    protoWrapper.add(protoBrick)
+
+    const prototypes = new Map<string, Group>([['4::3001.dat', protoWrapper]])
+    const submodelMap = new Map<string, CustomLDrawSubmodel>([
+        [
+            'wheel.ldr',
+            {
+                name: 'wheel.ldr',
+                parts: [
+                    {
+                        id: 'c1',
+                        name: '3001.dat',
+                        color: '4',
+                        position: { x: 0, y: 0, z: 0 },
+                        orientation: [...IDENTITY_ORIENTATION]
+                    },
+                    {
+                        id: 'c2',
+                        name: '3001.dat',
+                        color: '4',
+                        position: { x: 40, y: 0, z: 0 },
+                        orientation: [...IDENTITY_ORIENTATION]
+                    }
+                ]
+            }
+        ]
+    ])
+    const model = new Group()
+    populateCustomLDrawGroup(
+        model,
+        [
+            {
+                id: 'A',
+                name: 'wheel.ldr',
+                submodel: 'wheel.ldr',
+                color: '16',
+                position: { x: 0, y: 0, z: 0 },
+                orientation: [...IDENTITY_ORIENTATION]
+            },
+            {
+                id: 'B',
+                name: 'wheel.ldr',
+                submodel: 'wheel.ldr',
+                color: '16',
+                position: { x: 100, y: 0, z: 0 },
+                orientation: [...IDENTITY_ORIENTATION]
+            }
+        ],
+        submodelMap,
+        prototypes,
+        new Set<string>()
+    )
+
+    assert.deepEqual(collectObjectPathsByIds(model, ['B/c1'], 'instance'), ['0-1-0'])
+    assert.deepEqual(collectObjectPathsByIds(model, ['B/c1#2'], 'instance'), ['0-1-0'])
+    assert.deepEqual(collectObjectPathsByIds(model, ['B/deleted'], 'instance'), [])
+    assert.deepEqual(collectObjectPathsByIds(model, ['c1'], 'instance'), ['0-0-0'])
+    assert.deepEqual(collectObjectPathsByIds(model, ['c1'], 'document'), ['0-0-0', '0-1-0'])
+})
+
+test('T9: extractFemPartsFromModelGroup produces byte-identical FEM part IDs for instance-scoped IDs and legacy plain child IDs', () => {
+    const buildSubmodelFemScene = (scopedIds: boolean): Group => {
+        const model = new Group()
+        const brickMeshMat = new MeshStandardMaterial({ color: 0xcc0000 })
+        brickMeshMat.userData['code'] = '4'
+
+        const addAssembly = (rootId: string, xOffset: number) => {
+            const outer = new Group()
+            outer.name = 'outer.ldr'
+            outer.userData['id'] = rootId
+            outer.userData['isSubmodel'] = true
+            outer.position.set(xOffset, 0, 0)
+
+            const inner = new Group()
+            inner.name = 'wheel.ldr'
+            inner.userData['id'] = scopedIds ? `${rootId}/inner` : 'inner'
+            inner.userData['isSubmodel'] = true
+            inner.position.set(10, 0, 0)
+
+            const brick = new Group()
+            brick.name = '3001.dat'
+            brick.userData['id'] = scopedIds ? `${rootId}/inner/c1` : 'c1'
+            brick.position.set(0, -24, 0)
+            brick.add(new Mesh(new BoxGeometry(20, 24, 40), brickMeshMat))
+
+            inner.add(brick)
+            outer.add(inner)
+            model.add(outer)
+        }
+
+        addAssembly('A', 0)
+        addAssembly('B', 100)
+        return model
+    }
+
+    const legacyFem = extractFemPartsFromModelGroup(buildSubmodelFemScene(false))
+    const scopedFem = extractFemPartsFromModelGroup(buildSubmodelFemScene(true))
+
+    assert.deepEqual(
+        scopedFem.parts.map(p => p.id),
+        ['A/inner/c1', 'B/inner/c1']
+    )
+    assert.deepEqual(scopedFem.parts, legacyFem.parts)
+    assert.deepEqual(scopedFem.descriptors, legacyFem.descriptors)
 })

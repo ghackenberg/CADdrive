@@ -13,6 +13,7 @@ import {
     insertUvrHierarchyNode,
     isEditableModelObject,
     parseUvrModel,
+    removeUvrConfiguration,
     removeUvrGlobalConstraint,
     removeUvrLocalConstraintTarget,
     reparentPartsInDocument,
@@ -524,6 +525,24 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             setHasUserEditedSelection(true)
             setSelectedFeatureIds([...activeSelectedFeatureIds])
             setStageNotice(`Saved variant "${humanizeUvrIdentifier(canonicalId)}"`)
+        }
+
+        const handleDeleteNamedVariant = async (variantId: string) => {
+            if (bridge.isReadOnly || !bridge.model || !uvrModel.isUvrModel) {
+                return
+            }
+            const targetCfg = findUvrConfiguration(uvrModel, variantId)
+            if (!targetCfg) {
+                return
+            }
+            const friendlyName = humanizeUvrIdentifier(targetCfg.name)
+            const doc = toCustomDocument(serializeCustomLDrawGroup(bridge.model))
+            const nextDoc = removeUvrConfiguration(doc, targetCfg.id)
+            await bridge.applyDocument(nextDoc, { markModified: true })
+            setPreviewConfigId(prev => (prev && canonicalizeUvrId(prev) === targetCfg.id ? null : prev))
+            setHasUserEditedSelection(true)
+            setSelectedFeatureIds([...activeSelectedFeatureIds])
+            setStageNotice(`Removed variant "${friendlyName}"`)
         }
 
         const handleReparentParts = (partIds: string[], targetSubmodelName: string | null) => {
@@ -1044,6 +1063,7 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             onActivateFeatureSelection: uvrModel.isUvrModel ? handleActivateFeatureFromParts : undefined,
             canSaveCurrentVariant,
             onSaveCurrentVariant: canSaveCurrentVariant ? handleSaveCurrentVariant : undefined,
+            onDeleteNamedVariant: uvrModel.isUvrModel && !bridge.isReadOnly ? handleDeleteNamedVariant : undefined,
             uvrFeatureOptions,
             constraintViolations: validation?.violations,
             onInsertConstraint: uvrModel.isUvrModel && !bridge.isReadOnly ? handleInsertConstraint : undefined,

@@ -1461,8 +1461,34 @@ main.view.product-version-editor .editor-parts-variants-save-btn > svg.editor-ic
     flex: 0 0 auto;
 }
 
+main.view.product-version-editor .editor-parts-variants-delete-btn {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2rem;
+    min-height: 2rem;
+    padding: 0;
+    border-color: var(--accent-danger-border);
+    background-color: var(--accent-danger-bg);
+    color: var(--accent-danger-ink);
+    white-space: nowrap;
+}
+
+main.view.product-version-editor .editor-parts-variants-delete-btn:hover:not(:disabled) {
+    background-color: var(--accent-danger-tint-hover);
+    border-color: var(--accent-danger);
+}
+
+main.view.product-version-editor .editor-parts-variants-delete-btn > svg.editor-icon {
+    width: 0.9rem;
+    height: 0.9rem;
+    flex: 0 0 auto;
+}
+
 main.view.product-version-editor .editor-parts-variants-select:focus-visible,
-main.view.product-version-editor .editor-parts-variants-save-btn:focus-visible {
+main.view.product-version-editor .editor-parts-variants-save-btn:focus-visible,
+main.view.product-version-editor .editor-parts-variants-delete-btn:focus-visible {
     outline: 2px solid var(--accent-focus);
     outline-offset: 2px;
 }
@@ -2113,6 +2139,7 @@ main.view.product-version-editor .uvr-form-actions {
     main.view.product-version-editor .uvr-mini-btn,
     main.view.product-version-editor .editor-parts-variants-select,
     main.view.product-version-editor .editor-parts-variants-save-btn,
+    main.view.product-version-editor .editor-parts-variants-delete-btn,
     main.view.product-version-editor .uvr-variant-card-btn,
     main.view.product-version-editor .uvr-variant-delete,
     main.view.product-version-editor .uvr-conflicts-toggle,
@@ -2120,7 +2147,8 @@ main.view.product-version-editor .uvr-form-actions {
         min-height: 2.75rem;
     }
 
-    main.view.product-version-editor .uvr-variant-delete {
+    main.view.product-version-editor .uvr-variant-delete,
+    main.view.product-version-editor .editor-parts-variants-delete-btn {
         min-width: 2.75rem;
     }
 }

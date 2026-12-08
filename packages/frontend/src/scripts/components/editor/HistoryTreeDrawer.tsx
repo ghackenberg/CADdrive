@@ -17,8 +17,9 @@ import { formatDateHourMinute, formatTime } from '../../functions/time'
 import { FormulaFeatureOption } from '../../functions/uvrFormulaBuilder'
 import { OperationThumbnailMap, TimeTravelBranch } from '../../hooks/useEditorOperations'
 import { SimulationListItem } from '../../hooks/useModelSimulations'
-import { AbortIcon, ChevronDownIcon, ChevronRightIcon, ConflictIcon, EditorOperationIcon, HistoryIcon, PlusIcon, SaveIcon, TreeIcon, VariantsIcon } from '../icons/EditorIcons'
+import { AbortIcon, ChevronDownIcon, ChevronRightIcon, ConflictIcon, DeleteIcon, EditorOperationIcon, HistoryIcon, PlusIcon, SaveIcon, TreeIcon, VariantsIcon } from '../icons/EditorIcons'
 import { SignatureSidebar, SignatureSidebarEmpty, SignatureSidebarTab } from '../layout/SignatureSidebar'
+import { ConfirmDialog } from '../modal/ConfirmDialog'
 import { Modal } from '../modal/Modal'
 import { SignatureTabPanel } from '../tabs/SignatureTabs'
 import { ProductUserName } from '../values/ProductUserName'
@@ -93,6 +94,7 @@ export interface HistoryTreeDrawerProps {
     onActivateFeatureSelection?: (featureIds: readonly string[]) => void
     canSaveCurrentVariant?: boolean
     onSaveCurrentVariant?: (name: string) => Promise<void> | void
+    onDeleteNamedVariant?: (variantId: string) => Promise<void> | void
     uvrFeatureOptions?: FormulaFeatureOption[]
     constraintViolations?: UvrConstraintViolation[]
     onInsertConstraint?: (request: ModelGraphConstraintRequest) => Promise<void> | void
@@ -222,6 +224,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
     onActivateFeatureSelection,
     canSaveCurrentVariant,
     onSaveCurrentVariant,
+    onDeleteNamedVariant,
     uvrFeatureOptions,
     constraintViolations,
     onInsertConstraint,
@@ -236,6 +239,9 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
     const [isSavingVariant, setIsSavingVariant] = React.useState(false)
     const [saveVariantError, setSaveVariantError] = React.useState<string | null>(null)
     const saveVariantInputRef = React.useRef<HTMLInputElement>(null)
+    const [deleteVariantTarget, setDeleteVariantTarget] = React.useState<NamedVariantOption | null>(null)
+    const [isDeletingVariant, setIsDeletingVariant] = React.useState(false)
+    const [deleteVariantError, setDeleteVariantError] = React.useState<string | null>(null)
     const resolvedTheme = useOptionalTheme()?.resolvedTheme ?? getInitialResolvedTheme()
     const controlledExpanded = isDrawerExpanded !== undefined ? isDrawerExpanded : expandedFallback
     const effectiveExpanded = controlledExpanded ?? internalExpanded
@@ -290,7 +296,15 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
     const resolvedTab = activeExtraTab ? activeExtraTab.id : activeTab === 'tree' ? 'tree' : 'history'
     const resolvedSize = 'standard'
     const showPartsVariantsToolbar = resolvedTab === 'tree' && Boolean(uvrVariantSelectionEnabled)
+    const variantOptions = namedVariants ?? []
+    const hasNamedVariants = variantOptions.length > 0
+    const matchedVariant = selectedVariantId
+        ? variantOptions.find(variant => variant.id === selectedVariantId)
+        : undefined
+    const resolvedSelectedVariantId = matchedVariant ? matchedVariant.id : ''
+    const isCustomMix = !resolvedSelectedVariantId
     const showSaveCurrentVariant = Boolean(!readOnly && canSaveCurrentVariant && onSaveCurrentVariant)
+    const showDeleteSelectedVariant = Boolean(!readOnly && matchedVariant && onDeleteNamedVariant)
 
     React.useEffect(() => {
         if (!showSaveCurrentVariant || !showPartsVariantsToolbar) {
@@ -300,6 +314,16 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
             setIsSavingVariant(false)
         }
     }, [showPartsVariantsToolbar, showSaveCurrentVariant])
+
+    React.useEffect(() => {
+        if (!showPartsVariantsToolbar || !showDeleteSelectedVariant || !matchedVariant) {
+            setDeleteVariantTarget(null)
+            setDeleteVariantError(null)
+            setIsDeletingVariant(false)
+            return
+        }
+        setDeleteVariantTarget(prev => (prev && prev.id === matchedVariant.id ? prev : null))
+    }, [matchedVariant, showDeleteSelectedVariant, showPartsVariantsToolbar])
 
     const handleCloseSaveVariantModal = React.useCallback(() => {
         if (isSavingVariant) {
@@ -333,17 +357,34 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
         }
     }, [isSavingVariant, onSaveCurrentVariant, saveVariantName])
 
+    const handleCloseDeleteVariantDialog = React.useCallback(() => {
+        if (isDeletingVariant) {
+            return
+        }
+        setDeleteVariantTarget(null)
+        setDeleteVariantError(null)
+    }, [isDeletingVariant])
+
+    const handleConfirmDeleteVariant = React.useCallback(async () => {
+        if (!onDeleteNamedVariant || !deleteVariantTarget || isDeletingVariant) {
+            return
+        }
+        setIsDeletingVariant(true)
+        setDeleteVariantError(null)
+        try {
+            await onDeleteNamedVariant(deleteVariantTarget.id)
+            setDeleteVariantTarget(null)
+            setDeleteVariantError(null)
+        } catch (err) {
+            setDeleteVariantError(err instanceof Error ? err.message : 'Could not delete variant.')
+        } finally {
+            setIsDeletingVariant(false)
+        }
+    }, [deleteVariantTarget, isDeletingVariant, onDeleteNamedVariant])
+
     if (!isOpen && !embeddedInSheet && !docked) {
         return null
     }
-
-    const variantOptions = namedVariants ?? []
-    const hasNamedVariants = variantOptions.length > 0
-    const matchedVariant = selectedVariantId
-        ? variantOptions.find(variant => variant.id === selectedVariantId)
-        : undefined
-    const resolvedSelectedVariantId = matchedVariant ? matchedVariant.id : ''
-    const isCustomMix = !resolvedSelectedVariantId
 
     const partsVariantsToolbar = (
         <div className='editor-parts-variants-toolbar' role='region' aria-label='Named variants'>
@@ -382,13 +423,29 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                     <button
                         type='button'
                         className='button fill green editor-parts-variants-save-btn'
+                        title='Save current mix as a named variant'
                         onClick={() => {
                             setSaveVariantError(null)
                             setIsSaveVariantOpen(true)
                         }}
                     >
                         <PlusIcon/>
-                        <span>Save as Named Variant</span>
+                        <span>Save</span>
+                    </button>
+                )}
+
+                {showDeleteSelectedVariant && matchedVariant && (
+                    <button
+                        type='button'
+                        className='button stroke red editor-parts-variants-delete-btn'
+                        title={`Delete variant "${matchedVariant.name}"`}
+                        aria-label={`Delete variant ${matchedVariant.name}`}
+                        onClick={() => {
+                            setDeleteVariantError(null)
+                            setDeleteVariantTarget(matchedVariant)
+                        }}
+                    >
+                        <DeleteIcon/>
                     </button>
                 )}
             </div>
@@ -754,6 +811,20 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                 )}
             </div>
         </Modal>
+        <ConfirmDialog
+            open={Boolean(showPartsVariantsToolbar && showDeleteSelectedVariant && deleteVariantTarget)}
+            onClose={handleCloseDeleteVariantDialog}
+            onClearError={() => setDeleteVariantError(null)}
+            onConfirm={handleConfirmDeleteVariant}
+            title='Delete named variant?'
+            subtitle={deleteVariantTarget?.name}
+            message='Remove this saved variant from the model? Parts and design choices stay unchanged.'
+            confirmLabel={isDeletingVariant ? 'Deleting…' : 'Delete'}
+            cancelLabel='Cancel'
+            tone='danger'
+            busy={isDeletingVariant}
+            errorMessage={deleteVariantError ?? undefined}
+        />
         </>
     )
 }

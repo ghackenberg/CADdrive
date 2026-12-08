@@ -2792,7 +2792,7 @@ test('ModelGraph filters out nested ct_* Named Variants while keeping features, 
     assert.ok(html.includes('2×4 Brick'))
 })
 
-test('HistoryTreeDrawer Save as Named Variant modal keeps toolbar single-line, validates empty names, surfaces save errors, submits new variant, and closes cleanly', async () => {
+test('HistoryTreeDrawer Save modal keeps toolbar single-line with compact Save label, validates empty names, surfaces save errors, submits new variant, and closes cleanly', async () => {
     const loader = createMockLDrawLoader()
     const scene = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(createFpvDroneUvrDocument()))
     const namedVariants = [
@@ -2827,6 +2827,7 @@ test('HistoryTreeDrawer Save as Named Variant modal keeps toolbar single-line, v
             onSaveCurrentVariant: () => {}
         })
     )
+    assert.equal(hiddenReadOnlyHtml.includes('editor-parts-variants-save-btn'), false)
     assert.equal(hiddenReadOnlyHtml.includes('Save as Named Variant'), false)
     assert.ok(hiddenReadOnlyHtml.includes('aria-label="Named variant"'))
 
@@ -2838,6 +2839,7 @@ test('HistoryTreeDrawer Save as Named Variant modal keeps toolbar single-line, v
             onSaveCurrentVariant: () => {}
         })
     )
+    assert.equal(hiddenAlreadySavedHtml.includes('editor-parts-variants-save-btn'), false)
     assert.equal(hiddenAlreadySavedHtml.includes('Save as Named Variant'), false)
 
     const savedNames: string[] = []
@@ -2901,13 +2903,14 @@ test('HistoryTreeDrawer Save as Named Variant modal keeps toolbar single-line, v
             findModalForm()?.querySelectorAll('button').find(btn => btn.textContent.trim() === text)
 
         renderDrawer(true)
-        const triggerBtn = findButtonByText('Save as Named Variant')
+        const triggerBtn = findButtonByText('Save')
         assert.ok(triggerBtn)
+        assert.equal(findButtonByText('Save as Named Variant'), undefined)
         triggerBtn.click()
         await flushReactEffects()
 
         // Trigger button stays mounted in the toolbar (no layout jump) and modal form renders in doc.body portal
-        assert.ok(findButtonByText('Save as Named Variant'))
+        assert.ok(findButtonByText('Save'))
         assert.equal(root.querySelectorAll('form').length, 0)
         const form = findModalForm()
         assert.ok(form)
@@ -2961,7 +2964,7 @@ test('HistoryTreeDrawer Save as Named Variant modal keeps toolbar single-line, v
         assert.equal(findModalForm(), undefined)
 
         // Cancel button closes modal cleanly
-        const triggerBeforeCancel = findButtonByText('Save as Named Variant')
+        const triggerBeforeCancel = findButtonByText('Save')
         assert.ok(triggerBeforeCancel)
         triggerBeforeCancel.click()
         await flushReactEffects()
@@ -2973,7 +2976,7 @@ test('HistoryTreeDrawer Save as Named Variant modal keeps toolbar single-line, v
         assert.equal(findModalForm(), undefined)
 
         // Escape key closes modal cleanly
-        const triggerBeforeEscape = findButtonByText('Save as Named Variant')
+        const triggerBeforeEscape = findButtonByText('Save')
         assert.ok(triggerBeforeEscape)
         triggerBeforeEscape.click()
         await flushReactEffects()
@@ -2990,7 +2993,7 @@ test('HistoryTreeDrawer Save as Named Variant modal keeps toolbar single-line, v
         assert.equal(findModalForm(), undefined)
 
         // Re-open modal and verify flipping canSaveCurrentVariant -> false auto-closes modal
-        const triggerAgain = findButtonByText('Save as Named Variant')
+        const triggerAgain = findButtonByText('Save')
         assert.ok(triggerAgain)
         triggerAgain.click()
         await flushReactEffects()
@@ -2999,12 +3002,12 @@ test('HistoryTreeDrawer Save as Named Variant modal keeps toolbar single-line, v
         renderDrawer(false)
         await flushReactEffects()
         assert.equal(findModalForm(), undefined)
-        assert.equal(findButtonByText('Save as Named Variant'), undefined)
+        assert.equal(findButtonByText('Save'), undefined)
 
         // Re-open modal and verify switching activeTab away from 'tree' auto-closes modal
         renderDrawer(true, 'tree')
         await flushReactEffects()
-        const triggerBeforeTabSwitch = findButtonByText('Save as Named Variant')
+        const triggerBeforeTabSwitch = findButtonByText('Save')
         assert.ok(triggerBeforeTabSwitch)
         triggerBeforeTabSwitch.click()
         await flushReactEffects()
@@ -3016,7 +3019,7 @@ test('HistoryTreeDrawer Save as Named Variant modal keeps toolbar single-line, v
         renderDrawer(true, 'tree')
         await flushReactEffects()
         assert.equal(findModalForm(), undefined)
-        assert.ok(findButtonByText('Save as Named Variant'))
+        assert.ok(findButtonByText('Save'))
     })
 })
 
@@ -3106,12 +3109,15 @@ test('HistoryTreeDrawer Parts Named Variants toolbar gates visibility by tab/UVR
     assert.ok(matchedHtml.includes('title="Viewing design: Ultralight"'))
     assert.equal(matchedHtml.includes('is-custom-mix'), false)
     assert.equal(matchedHtml.includes('Custom mix'), false)
+    assert.equal(matchedHtml.includes('editor-parts-variants-save-btn'), false)
     assert.equal(matchedHtml.includes('Save as Named Variant'), false)
 
     assert.ok(treeUvrHtml.includes('editor-parts-variants-select is-custom-mix'))
     assert.ok(treeUvrHtml.includes('title="Unsaved custom mix"'))
     assert.ok(treeUvrHtml.includes('>Custom mix</option>'))
-    assert.ok(treeUvrHtml.includes('Save as Named Variant'))
+    assert.ok(treeUvrHtml.includes('editor-parts-variants-save-btn'))
+    assert.ok(treeUvrHtml.includes('>Save<'))
+    assert.equal(treeUvrHtml.includes('Save as Named Variant'), false)
 
     const emptyVariantsHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(HistoryTreeDrawer, {
@@ -3150,8 +3156,9 @@ test('HistoryTreeDrawer Parts Named Variants toolbar gates visibility by tab/UVR
             )
         }
 
-        // readOnly: true hides Save as Named Variant, keeps select visible and enabled
+        // readOnly: true hides Save and Delete buttons, keeps select visible and enabled
         renderToolbarDrawer({ readOnly: true, selectedVariantId: null, canSaveCurrentVariant: true })
+        assert.equal(findButtonByText('Save'), undefined)
         assert.equal(findButtonByText('Save as Named Variant'), undefined)
         const readOnlySelect = root.querySelectorAll('select').find(el => el.getAttribute('aria-label') === 'Named variant')
         assert.ok(readOnlySelect)
@@ -3184,6 +3191,166 @@ test('HistoryTreeDrawer Parts Named Variants toolbar gates visibility by tab/UVR
         assert.ok(emptySelect)
         assert.equal(emptySelect.disabled, true)
         assert.equal(emptySelect.options[0]?.textContent.trim(), 'Custom mix (no saved variants)')
+    })
+})
+
+test('HistoryTreeDrawer Parts Named Variants delete button confirms via ConfirmDialog, handles errors, and keeps single-line toolbar gated cleanly', async () => {
+    const loader = createMockLDrawLoader()
+    const scene = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(createFpvDroneUvrDocument()))
+    const namedVariants = [
+        { id: 'ct_ultralight', name: 'Ultralight' },
+        { id: 'ct_freestyle', name: 'Freestyle' }
+    ]
+    const baseDrawerProps: HistoryTreeDrawerProps = {
+        isOpen: true,
+        activeTab: 'tree',
+        onTabChange: () => {},
+        operations: [],
+        effectiveOperationIndex: -1,
+        thumbnails: {},
+        thumbnailsGenerating: false,
+        versions: undefined,
+        versionColors: {},
+        onSelectOperation: () => {},
+        graphModel: scene,
+        selectedGraphPaths: [],
+        onSelectGraphObject: () => {},
+        uvrVariantSelectionEnabled: true,
+        namedVariants,
+        selectedVariantId: 'ct_ultralight',
+        onSelectNamedVariant: () => {},
+        onDeleteNamedVariant: () => {}
+    }
+
+    // SSR gating: shown only when !readOnly, matched variant selected, and onDeleteNamedVariant supplied
+    const matchedEditableHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(HistoryTreeDrawer, baseDrawerProps)
+    )
+    assert.ok(matchedEditableHtml.includes('editor-parts-variants-delete-btn'))
+    assert.ok(matchedEditableHtml.includes('aria-label="Delete variant Ultralight"'))
+    assert.equal(matchedEditableHtml.includes('editor-parts-variants-save-btn'), false)
+
+    const hiddenCases: Array<{ label: string; overrides: Partial<HistoryTreeDrawerProps> }> = [
+        { label: 'readOnly', overrides: { readOnly: true } },
+        { label: 'custom mix', overrides: { selectedVariantId: null } },
+        { label: 'unknown variant id', overrides: { selectedVariantId: 'ct_missing' } },
+        { label: 'missing callback', overrides: { onDeleteNamedVariant: undefined } },
+        { label: 'empty variants', overrides: { namedVariants: [], selectedVariantId: null } },
+        { label: 'history tab', overrides: { activeTab: 'history' } }
+    ]
+    for (const hiddenCase of hiddenCases) {
+        const html = ReactDOMServer.renderToStaticMarkup(
+            React.createElement(HistoryTreeDrawer, {
+                ...baseDrawerProps,
+                ...hiddenCase.overrides
+            })
+        )
+        assert.equal(html.includes('editor-parts-variants-delete-btn'), false, `Unexpected delete button for ${hiddenCase.label}`)
+    }
+
+    // Interactive MockDOM: ConfirmDialog opens in portal, supports Cancel, Escape, error handling, confirm delete, and auto-close
+    const deletedIds: string[] = []
+    let shouldRejectNextDelete = false
+
+    await withLocalMockDom(async ({ doc, root, findButtonByAriaLabel }) => {
+        const renderDrawer = (overrides?: Partial<HistoryTreeDrawerProps>) => {
+            ReactDOM.render(
+                React.createElement(HistoryTreeDrawer, {
+                    ...baseDrawerProps,
+                    onDeleteNamedVariant: async variantId => {
+                        if (shouldRejectNextDelete) {
+                            throw new Error('Could not remove variant right now.')
+                        }
+                        deletedIds.push(variantId)
+                    },
+                    ...overrides
+                }),
+                root as unknown as Element
+            )
+        }
+        const findConfirmDialog = () =>
+            doc.body.querySelectorAll('div').find(
+                el => el.getAttribute('role') === 'dialog' && el.className.includes('app-confirm-dialog')
+            )
+        const findConfirmAlert = () =>
+            findConfirmDialog()?.querySelectorAll('div').find(el => el.getAttribute('role') === 'alert')
+        const findDialogButtonByText = (text: string) =>
+            findConfirmDialog()?.querySelectorAll('button').find(btn => btn.textContent.trim() === text)
+
+        renderDrawer()
+        const deleteTrigger = findButtonByAriaLabel('Delete variant Ultralight')
+        assert.ok(deleteTrigger)
+        deleteTrigger.click()
+        await flushReactEffects()
+
+        // ConfirmDialog renders in portal with variant subtitle and Cancel/Delete buttons; toolbar stays mounted
+        assert.ok(findButtonByAriaLabel('Delete variant Ultralight'))
+        assert.equal(root.querySelectorAll('div').some(el => el.getAttribute('role') === 'dialog'), false)
+        const dialog = findConfirmDialog()
+        assert.ok(dialog)
+        assert.ok(dialog.textContent.includes('Delete named variant?'))
+        assert.ok(dialog.textContent.includes('Ultralight'))
+
+        // Cancel closes dialog without invoking onDeleteNamedVariant
+        const cancelBtn = findDialogButtonByText('Cancel')
+        assert.ok(cancelBtn)
+        cancelBtn.click()
+        await flushReactEffects()
+        assert.equal(findConfirmDialog(), undefined)
+        assert.deepEqual(deletedIds, [])
+
+        // Escape closes dialog without invoking onDeleteNamedVariant
+        findButtonByAriaLabel('Delete variant Ultralight')?.click()
+        await flushReactEffects()
+        assert.ok(findConfirmDialog())
+        doc.dispatchEvent({
+            type: 'keydown',
+            key: 'Escape',
+            bubbles: true,
+            cancelable: true,
+            preventDefault: () => {},
+            stopPropagation: () => {}
+        })
+        await flushReactEffects()
+        assert.equal(findConfirmDialog(), undefined)
+        assert.deepEqual(deletedIds, [])
+
+        // Rejected delete surfaces error alert and keeps dialog open
+        findButtonByAriaLabel('Delete variant Ultralight')?.click()
+        await flushReactEffects()
+        shouldRejectNextDelete = true
+        findDialogButtonByText('Delete')?.click()
+        await flushReactEffects()
+        const alertEl = findConfirmAlert()
+        assert.ok(alertEl)
+        assert.ok(alertEl.textContent.includes('Could not remove variant right now.'))
+        assert.ok(findConfirmDialog())
+        assert.deepEqual(deletedIds, [])
+
+        // Confirming delete invokes callback with variantId and closes dialog
+        shouldRejectNextDelete = false
+        findDialogButtonByText('Delete')?.click()
+        await flushReactEffects()
+        assert.deepEqual(deletedIds, ['ct_ultralight'])
+        assert.equal(findConfirmDialog(), undefined)
+
+        // Switching selectedVariantId to null (or switching tab) auto-closes an open ConfirmDialog
+        findButtonByAriaLabel('Delete variant Ultralight')?.click()
+        await flushReactEffects()
+        assert.ok(findConfirmDialog())
+        renderDrawer({ selectedVariantId: null })
+        await flushReactEffects()
+        assert.equal(findConfirmDialog(), undefined)
+        assert.equal(findButtonByAriaLabel('Delete variant Ultralight'), undefined)
+
+        renderDrawer({ selectedVariantId: 'ct_freestyle' })
+        await flushReactEffects()
+        findButtonByAriaLabel('Delete variant Freestyle')?.click()
+        await flushReactEffects()
+        assert.ok(findConfirmDialog())
+        renderDrawer({ activeTab: 'history' })
+        await flushReactEffects()
+        assert.equal(findConfirmDialog(), undefined)
     })
 })
 

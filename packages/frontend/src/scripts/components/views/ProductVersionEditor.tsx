@@ -186,6 +186,7 @@ export interface EditorSlotBundle {
     onActivateFeatureSelection?: (featureIds: readonly string[]) => void
     canSaveCurrentVariant?: boolean
     onSaveCurrentVariant?: (name: string) => Promise<void> | void
+    onDeleteNamedVariant?: (variantId: string) => Promise<void> | void
     uvrFeatureOptions?: FormulaFeatureOption[]
     constraintViolations?: UvrConstraintViolation[]
     onInsertConstraint?: (request: ModelGraphConstraintRequest) => Promise<void> | void
@@ -3310,6 +3311,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             onActivateFeatureSelection={slotBundle?.onActivateFeatureSelection}
             canSaveCurrentVariant={slotBundle?.canSaveCurrentVariant}
             onSaveCurrentVariant={slotBundle?.onSaveCurrentVariant}
+            onDeleteNamedVariant={slotBundle?.onDeleteNamedVariant}
             uvrFeatureOptions={slotBundle?.uvrFeatureOptions}
             constraintViolations={slotBundle?.constraintViolations}
             onInsertConstraint={slotBundle?.onInsertConstraint}

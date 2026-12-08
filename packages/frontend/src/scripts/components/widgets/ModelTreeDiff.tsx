@@ -11,6 +11,7 @@ import {
     ModelTreeToggleButton,
     NODE_TYPE_META
 } from './ModelTreePrimitives'
+import { UnreachableChange } from '../../functions/compareVariants'
 import { resolveSnapshotNodeKind } from '../../functions/modelNodeKind'
 import {
     computeModelTreeDiff,
@@ -135,6 +136,8 @@ export interface ModelTreeDiffProps {
     revision?: number
     initialFilter?: TreeDiffFilterMode
     initialSelectedKey?: string
+    unreachableChanges?: UnreachableChange[]
+    onRevealOption?: (featureId: string) => void
     onSelectNode?: (node: ModelTreeDiffNode | undefined) => void
 }
 
@@ -147,6 +150,8 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
     revision,
     initialFilter = 'all',
     initialSelectedKey,
+    unreachableChanges,
+    onRevealOption,
     onSelectNode
 }) => {
     const resolvedLabelA = labels?.a ?? (versionA ? formatVersionTag(versionA) : 'First model')
@@ -311,6 +316,10 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
     }
 
     const { counts, hasDifferences } = diffResult
+    const hiddenChanges = unreachableChanges ?? []
+    const hiddenCount = hiddenChanges.length
+    const visibleDiffCount = counts.totalDiffs
+    const totalDiffCount = visibleDiffCount + hiddenCount
     const colorA = formatColorInfo(selectedNode?.snapshotA)
     const colorB = formatColorInfo(selectedNode?.snapshotB)
     const showColorRow = Boolean(colorA.label !== '—' || colorB.label !== '—')
@@ -359,9 +368,33 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
                 </div>
             </div>
 
+            {hiddenCount > 0 && (
+                <div className='model-tree-diff-hidden-banner' role='status' aria-live='polite'>
+                    <div className='model-tree-diff-hidden-text'>
+                        {visibleDiffCount === 0
+                            ? `0 differences shown (${hiddenCount} in other options; ${totalDiffCount} total).`
+                            : `Showing ${visibleDiffCount} of ${totalDiffCount} differences (${hiddenCount} in other options):`}
+                    </div>
+                    <div className='model-tree-diff-hidden-actions'>
+                        {hiddenChanges.map(item => (
+                            <button
+                                key={item.featureId}
+                                type='button'
+                                className='model-tree-diff-hidden-btn'
+                                onClick={() => onRevealOption?.(item.featureId)}
+                            >
+                                <span>{item.label} → Show</span>
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            )}
+
             {!hasDifferences && (
                 <div className='model-tree-diff-identical' role='status'>
-                    Identical model structure and parts
+                    {hiddenCount > 0
+                        ? `No differences in currently shown options (${hiddenCount} ${hiddenCount === 1 ? 'change' : 'changes'} in other options above).`
+                        : 'Identical model structure and parts'}
                 </div>
             )}
 

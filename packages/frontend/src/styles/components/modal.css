@@ -936,8 +936,9 @@
     outline-offset: 2px;
 }
 
-/* Merge Target Selection Modal */
+/* Model Picker & Merge Target Selection Modals */
 
+.model-picker-source-card,
 .merge-modal-source-card {
     display: flex;
     align-items: center;
@@ -949,6 +950,13 @@
     min-width: 0;
 }
 
+.model-picker-search,
+.merge-modal-search {
+    width: 100%;
+    flex: 0 0 auto;
+}
+
+.model-picker-target-list,
 .merge-modal-target-list {
     display: flex;
     flex-direction: column;
@@ -961,6 +969,7 @@
     background-color: var(--surface-subtle);
 }
 
+.model-picker-target-option,
 .merge-modal-target-option {
     display: flex;
     align-items: center;
@@ -974,27 +983,33 @@
     transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
 }
 
+.model-picker-target-option:hover,
 .merge-modal-target-option:hover {
     border-color: var(--border-control-hover);
     background-color: var(--surface-hover);
 }
 
+.model-picker-target-option:focus-within,
 .merge-modal-target-option:focus-within {
     border-color: var(--accent-focus);
     box-shadow: 0 0 0 3px var(--accent-focus-ring);
 }
 
+.model-picker-target-option.is-selected,
 .merge-modal-target-option.is-selected {
     border-color: var(--accent-primary);
     background-color: var(--accent-primary-tint);
 }
 
+.model-picker-target-radio,
 .merge-modal-target-radio {
     flex: 0 0 auto;
     margin: 0;
     accent-color: var(--accent-primary);
 }
 
+.model-picker-thumb,
+.model-picker-thumb-fallback,
 .merge-modal-thumb,
 .merge-modal-thumb-fallback {
     display: inline-flex;
@@ -1009,6 +1024,7 @@
     color: var(--ink-secondary);
 }
 
+.model-picker-card-body,
 .merge-modal-card-body {
     flex: 1 1 auto;
     min-width: 0;
@@ -1017,6 +1033,7 @@
     gap: var(--space-sm);
 }
 
+.model-picker-target-header,
 .merge-modal-target-header {
     display: flex;
     flex-wrap: wrap;
@@ -1025,6 +1042,8 @@
     min-width: 0;
 }
 
+.model-picker-target-badge,
+.model-picker-version-badge,
 .merge-modal-target-badge,
 .merge-modal-version-badge {
     display: inline-flex;
@@ -1042,6 +1061,7 @@
     white-space: nowrap;
 }
 
+.model-picker-target-relation,
 .merge-modal-target-relation {
     display: inline-flex;
     align-items: center;
@@ -1056,6 +1076,7 @@
     white-space: nowrap;
 }
 
+.model-picker-target-desc,
 .merge-modal-target-desc {
     font-size: var(--font-size-sm);
     font-weight: 600;
@@ -1065,6 +1086,14 @@
     white-space: nowrap;
 }
 
+.model-picker-target-notice,
+.merge-modal-target-notice {
+    font-size: var(--font-size-xs);
+    color: var(--accent-warning-ink);
+    line-height: 1.35;
+}
+
+.model-picker-target-meta,
 .merge-modal-target-meta {
     margin-left: auto;
     font-size: var(--font-size-xs);
@@ -1083,6 +1112,7 @@
     .app-modal-input,
     .app-modal-select,
     .app-modal-file-picker,
+    .model-picker-target-option,
     .merge-modal-target-option,
     .table-row-action-btn {
         min-height: 44px;

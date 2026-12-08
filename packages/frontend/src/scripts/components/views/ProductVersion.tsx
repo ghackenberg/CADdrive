@@ -6,6 +6,7 @@ import { CacheAPI, UvrVersionSummary } from 'productboard-client'
 import { VersionRead } from 'productboard-common'
 
 import { LoadingView } from './Loading'
+import { ProductVersionCompareModal } from './ProductVersionCompareModal'
 import {
     formatVersionTag,
     isVersionMergeable,
@@ -19,6 +20,7 @@ import { useDisplayLocation } from '../../contexts/DisplayLocation'
 import { getInitialResolvedTheme, useOptionalTheme } from '../../contexts/Theme'
 import { UserContext } from '../../contexts/User'
 import { VersionContext } from '../../contexts/Version'
+import { pickCompareSourceVersion } from '../../functions/compareHelpers'
 import { pickMergeSourceVersion } from '../../functions/mergeHelpers'
 import { humanizeUvrIdentifier } from '../../functions/plainLabels'
 import { buildVersionVariantCollagePreview, makeVariantPreviewCacheKey } from '../../functions/variantCollage'
@@ -131,6 +133,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
     const splitStageRef = useRef<HTMLDivElement>(null)
 
     const [stageMode, setStageMode] = useState<VersionStageMode>({ kind: 'view' })
+    const [compareModalOpen, setCompareModalOpen] = useState(false)
     const [mergeModalOpen, setMergeModalOpen] = useState(false)
     const [splitRatio, setSplitRatio] = useState(0.5)
     const [isDraggingSplit, setIsDraggingSplit] = useState(false)
@@ -144,6 +147,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
 
     useEffect(() => {
         setStageMode({ kind: 'view' })
+        setCompareModalOpen(false)
         setMergeModalOpen(false)
         setSplitRatio(0.5)
         setIsDraggingSplit(false)
@@ -246,6 +250,11 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
         [stageMode]
     )
 
+    const compareSourceVersion = useMemo(
+        () => pickCompareSourceVersion(activeVersion, orderedVersions),
+        [activeVersion, orderedVersions]
+    )
+
     const mergeSourceVersion = useMemo(
         () => pickMergeSourceVersion(activeVersion, orderedVersions),
         [activeVersion, orderedVersions]
@@ -270,6 +279,9 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
     useEffect(() => {
         if (!visibleVersions) {
             return
+        }
+        if (orderedVersions.length < 2) {
+            setCompareModalOpen(false)
         }
         if (mergeableCount < 2) {
             setMergeModalOpen(false)
@@ -388,19 +400,17 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
         if (orderedVersions.length < 2) {
             return
         }
-        const versionA = version || activeVersion || orderedVersions[0]
-        if (!versionA) {
+        const candidate = pickCompareSourceVersion(version ?? activeVersion, orderedVersions)
+        if (!candidate) {
             return
         }
-        const basePartner = (versionA.baseVersionIds || [])
-            .map(id => orderedVersions.find(v => v.versionId === id))
-            .find((v): v is VersionRead => Boolean(v && v.versionId !== versionA.versionId))
-        const versionB = basePartner || orderedVersions.find(v => v.versionId !== versionA.versionId)
-        if (!versionB) {
-            return
-        }
-        setContextVersion(versionA)
-        void push(`/products/${productId}/versions/${versionA.versionId}+${versionB.versionId}/compare`)
+        setContextVersion(candidate)
+        setCompareModalOpen(true)
+    }
+
+    function handleConfirmCompareTarget(source: VersionRead, target: VersionRead) {
+        setCompareModalOpen(false)
+        void push(`/products/${productId}/versions/${source.versionId}+${target.versionId}/compare`)
     }
 
     function handleToggleMerge(version?: VersionRead) {
@@ -481,9 +491,9 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
             id: 'compare',
             label: 'Compare',
             icon: <ShowIcon/>,
-            title: 'Compare two models in 3D',
+            title: orderedVersions.length >= 2 ? 'Compare two models in 3D' : 'Add at least 2 models to compare in 3D',
             disabled: orderedVersions.length < 2,
-            active: stageMode.kind === 'compare'
+            active: compareModalOpen || stageMode.kind === 'compare'
         },
         {
             id: 'merge',
@@ -594,7 +604,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                             activeVersion={activeVersion}
                             versionCount={orderedVersions.length}
                             mergeableCount={mergeableCount}
-                            compareActive={stageMode.kind === 'compare'}
+                            compareActive={compareModalOpen}
                             mergeActive={mergeModalOpen}
                             onFocus3D={handleFocus3D}
                             onToggleCompare={handleToggleCompare}
@@ -708,6 +718,13 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
                         />
                     </BorderLayout>
                     <ProductFooter items={items}/>
+                    <ProductVersionCompareModal
+                        isOpen={compareModalOpen}
+                        sourceVersion={compareSourceVersion}
+                        versions={visibleVersions}
+                        onConfirm={handleConfirmCompareTarget}
+                        onClose={() => setCompareModalOpen(false)}
+                    />
                     <ProductVersionMergeModal
                         isOpen={mergeModalOpen}
                         sourceVersion={mergeSourceVersion}

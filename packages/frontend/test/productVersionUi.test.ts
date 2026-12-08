@@ -13,6 +13,11 @@ import { createFpvDroneUvrDocument } from 'productboard-ldraw'
 
 import { isFullscreenWorkbenchPath } from '../src/scripts/components/layout/BorderLayout'
 
+import { filterModelPickerCandidates } from '../src/scripts/components/views/ModelPickerModal'
+import {
+    ProductVersionCompareModal,
+    ProductVersionCompareModalProps
+} from '../src/scripts/components/views/ProductVersionCompareModal'
 import {
     formatVersionTag,
     isVersionLDrawEditable,
@@ -27,6 +32,14 @@ import {
     ProductVersionMergeModal,
     ProductVersionMergeModalProps
 } from '../src/scripts/components/views/ProductVersionMergeModal'
+import {
+    getCompareCandidateNotice,
+    getCompareRelationLabel,
+    getCompareTargetCandidates,
+    haveDifferentCompareModelTypes,
+    pickCompareSourceVersion,
+    pickDefaultCompareTarget
+} from '../src/scripts/functions/compareHelpers'
 import { formatDateHourMinute } from '../src/scripts/functions/time'
 import {
     arrangeVariantCollageGroups,
@@ -1077,7 +1090,18 @@ test('VersionTree uniform preview CSS & modular toolbar/stage CSS: enforces fixe
     assert.equal(productVersionCss.includes('.version-mode-start-btn'), false)
     assert.equal(productVersionCss.includes('.version-stage-toolbar'), false)
 
-    // Merge Target Selection Modal CSS rules & 44px touch targets in modal.css
+    // Model Picker & Merge Target Selection Modal CSS rules & 44px touch targets in modal.css
+    assert.ok(modalCss.includes('.model-picker-source-card'))
+    assert.ok(modalCss.includes('.model-picker-search'))
+    assert.ok(modalCss.includes('.model-picker-target-list'))
+    assert.ok(modalCss.includes('.model-picker-target-option'))
+    assert.ok(modalCss.includes('.model-picker-target-option.is-selected'))
+    assert.ok(modalCss.includes('.model-picker-target-radio'))
+    assert.ok(modalCss.includes('.model-picker-thumb-fallback'))
+    assert.ok(modalCss.includes('.model-picker-target-badge'))
+    assert.ok(modalCss.includes('.model-picker-version-badge'))
+    assert.ok(modalCss.includes('.model-picker-target-relation'))
+    assert.ok(modalCss.includes('.model-picker-target-notice'))
     assert.ok(modalCss.includes('.merge-modal-source-card'))
     assert.ok(modalCss.includes('.merge-modal-target-list'))
     assert.ok(modalCss.includes('.merge-modal-target-option'))
@@ -1087,6 +1111,7 @@ test('VersionTree uniform preview CSS & modular toolbar/stage CSS: enforces fixe
     assert.ok(modalCss.includes('.merge-modal-target-badge'))
     assert.ok(modalCss.includes('.merge-modal-version-badge'))
     assert.ok(modalCss.includes('.merge-modal-target-relation'))
+    assert.ok(/max-width:\s*1023px[^@]*\.model-picker-target-option[^}]*min-height:\s*44px;/s.test(modalCss))
     assert.ok(/max-width:\s*1023px[^@]*\.merge-modal-target-option[^}]*min-height:\s*44px;/s.test(modalCss))
     assert.equal(productVersionCss.includes('.version-stage-badge'), false)
     assert.equal(productVersionCss.includes('.version-stage-actions'), false)
@@ -1161,6 +1186,13 @@ test('ProductVersion source contracts: disables Model Tree in ProductVersion, re
     const productVersionSrc = readScript('components', 'views', 'ProductVersion.tsx')
     assert.ok(productVersionSrc.includes('hideGraph={true}'))
     assert.ok(productVersionSrc.includes('variantCollage={true}'))
+    assert.ok(productVersionSrc.includes('ProductVersionCompareModal'))
+    assert.ok(productVersionSrc.includes('pickCompareSourceVersion'))
+    assert.ok(productVersionSrc.includes('compareModalOpen'))
+    assert.ok(productVersionSrc.includes('compareSourceVersion'))
+    assert.ok(productVersionSrc.includes('handleToggleCompare'))
+    assert.ok(productVersionSrc.includes('handleConfirmCompareTarget'))
+    assert.ok(productVersionSrc.includes('/products/${productId}/versions/${source.versionId}+${target.versionId}/compare'))
     assert.ok(productVersionSrc.includes('ProductVersionMergeModal'))
     assert.ok(productVersionSrc.includes('pickMergeSourceVersion'))
     assert.ok(productVersionSrc.includes('mergeModalOpen'))
@@ -1168,6 +1200,15 @@ test('ProductVersion source contracts: disables Model Tree in ProductVersion, re
     assert.ok(productVersionSrc.includes('handleToggleMerge'))
     assert.ok(productVersionSrc.includes('handleConfirmMergeTarget'))
     assert.ok(productVersionSrc.includes('/products/${productId}/versions/${source.versionId}+${target.versionId}/merge'))
+
+    const modelPickerSrc = readScript('components', 'views', 'ModelPickerModal.tsx')
+    const mergeModalSrc = readScript('components', 'views', 'ProductVersionMergeModal.tsx')
+    const compareModalSrc = readScript('components', 'views', 'ProductVersionCompareModal.tsx')
+    assert.ok(mergeModalSrc.includes('<ModelPickerModal'))
+    assert.ok(compareModalSrc.includes('<ModelPickerModal'))
+    assert.equal(modelPickerSrc.includes('app-mono-icon'), false)
+    assert.equal(mergeModalSrc.includes('app-mono-icon'), false)
+    assert.equal(compareModalSrc.includes('app-mono-icon'), false)
     assert.equal(productVersionSrc.includes('merge-pick'), false)
     assert.equal(productVersionSrc.includes('mergeIds'), false)
     assert.equal(productVersionSrc.includes('onStartMerge'), false)
@@ -1365,4 +1406,178 @@ test('ProductVersionPane optional stage sidebar toggle & ProductVersion BorderLa
     assert.ok(toolbarSrc.includes("'.sig-sidebar-body'"))
     assert.ok(toolbarSrc.includes('app-toolbar-menu-scroll-up'))
     assert.ok(toolbarSrc.includes('app-toolbar-menu-scroll-down'))
+})
+
+test('compareHelpers: resolves source, all-format candidates, default predecessor/successor/newest target, relation labels & type notices', () => {
+    const v1 = makeVersion('ver-1', 0, 1, 0, 1700000000000, [], 'Base chassis')
+    const v2 = makeVersion('ver-2', 0, 2, 0, 1700003600000, ['ver-1'], 'Added camera mount')
+    const v3 = makeVersion('ver-3', 0, 3, 0, 1700007200000, ['ver-2'], 'Battery bay')
+    const vStep = makeVersion('ver-step', 1, 0, 0, 1700010800000, [], 'STEP enclosure', 'stp', null)
+    const vGlb = makeVersion('ver-glb', 1, 1, 0, 1700014400000, ['ver-step'], 'GLB preview', 'glb', null)
+    const vLdr = makeVersion('ver-ldr', 0, 4, 0, 1700018000000, ['ver-3'], 'Imported LDR', 'ldr', null)
+    const vDeleted: VersionRead = {
+        ...makeVersion('ver-del', 2, 0, 0, 1700021600000, [], 'Deleted model', 'stl', null),
+        deleted: 1700022000000
+    }
+    const ordered = [vLdr, vGlb, vStep, v3, v2, v1, vDeleted]
+
+    assert.equal(pickCompareSourceVersion(vStep, ordered)?.versionId, 'ver-step')
+    assert.equal(pickCompareSourceVersion(vDeleted, ordered)?.versionId, 'ver-ldr')
+    assert.equal(pickCompareSourceVersion(undefined, [vDeleted]), undefined)
+
+    const candidatesForV2 = getCompareTargetCandidates(v2, ordered)
+    assert.deepEqual(
+        candidatesForV2.map(c => c.versionId),
+        ['ver-ldr', 'ver-glb', 'ver-step', 'ver-3', 'ver-1']
+    )
+    assert.deepEqual(getCompareTargetCandidates(undefined, ordered), [])
+
+    // Default target: predecessor first, then successor, then newest candidate
+    assert.equal(pickDefaultCompareTarget(v2, candidatesForV2)?.versionId, 'ver-1')
+    assert.equal(pickDefaultCompareTarget(vStep, getCompareTargetCandidates(vStep, ordered))?.versionId, 'ver-glb')
+    const standalone = makeVersion('ver-solo', 3, 0, 0, 1700025000000, [], 'Standalone', 'FCStd', null)
+    assert.equal(
+        pickDefaultCompareTarget(standalone, getCompareTargetCandidates(standalone, ordered))?.versionId,
+        'ver-ldr'
+    )
+    assert.equal(pickDefaultCompareTarget(v1, []), undefined)
+
+    assert.equal(getCompareRelationLabel(v2, v1), 'Previous version')
+    assert.equal(getCompareRelationLabel(v2, v3), 'Next version')
+    assert.equal(getCompareRelationLabel(v2, vStep), undefined)
+
+    assert.equal(haveDifferentCompareModelTypes(v3, vLdr), false)
+    assert.equal(getCompareCandidateNotice(v3, vLdr), undefined)
+    assert.equal(haveDifferentCompareModelTypes(v3, vStep), true)
+    assert.equal(
+        getCompareCandidateNotice(v3, vStep),
+        'Different file type – only the 3D picture can be compared'
+    )
+})
+
+test('ProductVersionCompareModal SSR & search filter: supports all formats, plain labels, relation badges, cross-type notice & search threshold', () => {
+    const renderCompareModal = (overrides: Partial<ProductVersionCompareModalProps> = {}): string => {
+        const versions = [
+            ...makeSampleVersions(),
+            makeVersion('ver-step', 1, 0, 0, 1700010800000, [], 'STEP enclosure', 'stp', null),
+            makeVersion('ver-glb', 1, 1, 0, 1700014400000, ['ver-step'], 'GLB preview', 'glb', null)
+        ]
+        const props: ProductVersionCompareModalProps = {
+            isOpen: true,
+            sourceVersion: versions.find(v => v.versionId === 'ver-2'),
+            versions,
+            portal: false,
+            onConfirm: () => {},
+            onClose: () => {},
+            ...overrides
+        }
+        return ReactDOMServer.renderToStaticMarkup(
+            React.createElement(ProductVersionCompareModal, props)
+        )
+    }
+
+    assert.equal(renderCompareModal({ isOpen: false }), '')
+
+    const deletedVersion: VersionRead = {
+        ...makeVersion('ver-del', 2, 0, 0, 1700020000000, [], 'Deleted STL', 'stl', null),
+        deleted: 1700021000000
+    }
+    const baseVersions = makeSampleVersions()
+    const stepVersion = makeVersion('ver-step', 1, 0, 0, 1700010800000, [], 'STEP enclosure', 'stp', null)
+    const glbVersion = makeVersion('ver-glb', 1, 1, 0, 1700014400000, ['ver-step'], 'GLB preview', 'glb', null)
+    const ldrVersion = makeVersion('ver-ldr', 0, 4, 0, 1700018000000, [], 'Imported LDR', 'ldr', null)
+    const allVersions = [...baseVersions, stepVersion, glbVersion, ldrVersion, deletedVersion]
+
+    const modalHtml = renderCompareModal({
+        versions: allVersions,
+        sourceVersion: baseVersions.find(v => v.versionId === 'ver-2')
+    })
+
+    assert.ok(modalHtml.includes('class="app-modal app-modal--dialog app-modal--md model-picker-modal compare-target-modal app-modal--form app-modal--tone-primary"'))
+    assert.ok(modalHtml.includes('>Compare models<'))
+    assert.ok(modalHtml.includes('Pick the model you want to put next to yours.'))
+    assert.ok(modalHtml.includes('aria-label="Cancel model comparison selection"'))
+    assert.ok(modalHtml.includes('class="badge model-picker-version-badge"'))
+    assert.ok(modalHtml.includes('>Your model<'))
+    assert.ok(modalHtml.includes('class="model-picker-source-card"'))
+    assert.ok(modalHtml.includes('Added camera mount'))
+    assert.ok(modalHtml.includes('>Compare with<'))
+    assert.ok(modalHtml.includes('class="model-picker-target-list" role="radiogroup" aria-labelledby="compare-target-group-label"'))
+    assert.ok(modalHtml.includes('class="model-picker-thumb-fallback"'))
+
+    // Source and deleted versions excluded; STEP/GLB/LDR versions included
+    assert.equal(modalHtml.includes('value="ver-2"'), false)
+    assert.equal(modalHtml.includes('value="ver-del"'), false)
+    assert.equal(modalHtml.includes('Deleted STL'), false)
+    assert.ok(modalHtml.includes('value="ver-1" checked=""'))
+    assert.ok(modalHtml.includes('value="ver-3"'))
+    assert.ok(modalHtml.includes('value="ver-step"'))
+    assert.ok(modalHtml.includes('value="ver-glb"'))
+    assert.ok(modalHtml.includes('value="ver-ldr"'))
+
+    // Relation badges & cross-type notice (only for non-brick models)
+    assert.equal((modalHtml.match(/class="model-picker-target-relation">Previous version<\/span>/g) || []).length, 1)
+    assert.equal((modalHtml.match(/class="model-picker-target-relation">Next version<\/span>/g) || []).length, 1)
+    assert.equal(
+        (modalHtml.match(/class="model-picker-target-notice">Different file type – only the 3D picture can be compared<\/span>/g) || []).length,
+        2
+    )
+    assert.equal((modalHtml.match(/class="model-picker-target-option is-selected"/g) || []).length, 1)
+    assert.ok(modalHtml.includes('>Cancel<'))
+    assert.ok(modalHtml.includes('>Compare<'))
+    assert.equal(/<button type="submit"[^>]*disabled=""/.test(modalHtml), false)
+    assert.equal(/\bbuild(s)?\b/i.test(modalHtml), false)
+    assert.equal(modalHtml.includes('app-mono-icon'), false)
+    // <= 8 candidates -> no search input by default
+    assert.equal(modalHtml.includes('sig-sidebar-search'), false)
+
+    // defaultTargetId override + custom confirmLabel + renderThumb + explicit searchable
+    const overrideHtml = renderCompareModal({
+        versions: [baseVersions[0], baseVersions[1], stepVersion],
+        sourceVersion: stepVersion,
+        defaultTargetId: 'ver-1',
+        confirmLabel: 'Compare side by side',
+        searchable: true,
+        renderThumb: version => React.createElement('span', { className: 'custom-compare-thumb' }, version.versionId)
+    })
+    assert.ok(overrideHtml.includes('value="ver-1" checked=""'))
+    assert.ok(overrideHtml.includes('class="custom-compare-thumb">ver-step</span>'))
+    assert.ok(overrideHtml.includes('class="custom-compare-thumb">ver-1</span>'))
+    assert.ok(overrideHtml.includes('sig-sidebar-search'))
+    assert.ok(overrideHtml.includes('placeholder="Search models..."'))
+    assert.ok(overrideHtml.includes('>Compare side by side<'))
+
+    // >8 candidates automatically enables search
+    const manyVersions: VersionRead[] = Array.from({ length: 10 }, (_, idx) =>
+        makeVersion(`ver-many-${idx + 1}`, 0, idx + 1, 0, 1700000000000 + idx * 1000, idx > 0 ? [`ver-many-${idx}`] : [], `Iteration ${idx + 1}`)
+    )
+    const manyHtml = renderCompareModal({
+        versions: manyVersions,
+        sourceVersion: manyVersions[9]
+    })
+    assert.ok(manyHtml.includes('sig-sidebar-search'))
+
+    // Empty states
+    const singleVersionHtml = renderCompareModal({
+        versions: [stepVersion],
+        sourceVersion: stepVersion
+    })
+    assert.ok(singleVersionHtml.includes('There is no other model in this product yet.'))
+    assert.equal(singleVersionHtml.includes('role="radiogroup"'), false)
+    assert.ok(/<button type="submit"[^>]*disabled=""/.test(singleVersionHtml))
+
+    const zeroVersionHtml = renderCompareModal({
+        versions: [],
+        sourceVersion: undefined
+    })
+    assert.ok(zeroVersionHtml.includes('No model is available to compare yet.'))
+    assert.ok(zeroVersionHtml.includes('There is no other model in this product yet.'))
+    assert.ok(/<button type="submit"[^>]*disabled=""/.test(zeroVersionHtml))
+
+    // Pure search filter across version tag, description & plain model type
+    const searchableCandidates = [baseVersions[1], stepVersion, glbVersion]
+    assert.deepEqual(filterModelPickerCandidates(searchableCandidates, 'v1.0').map(v => v.versionId), ['ver-step'])
+    assert.deepEqual(filterModelPickerCandidates(searchableCandidates, 'chassis').map(v => v.versionId), ['ver-1'])
+    assert.deepEqual(filterModelPickerCandidates(searchableCandidates, 'glb model').map(v => v.versionId), ['ver-glb'])
+    assert.deepEqual(filterModelPickerCandidates(searchableCandidates, 'nonexistent'), [])
 })

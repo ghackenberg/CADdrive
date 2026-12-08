@@ -508,6 +508,20 @@ export interface ModelGraphRevealTarget {
     nonce: number
 }
 
+export interface ModelGraphRowDecorationContext {
+    path: string
+    object: Object3D
+    isRoot: boolean
+    tierInfo: NodeUvrTierInfo
+    isVariantInactive: boolean
+}
+
+export interface ModelGraphRowDecoration {
+    rowClassName?: string
+    badges?: React.ReactNode
+    title?: string
+}
+
 export interface ModelGraphProps {
     model: Group
     highlighted?: string[]
@@ -537,6 +551,9 @@ export interface ModelGraphProps {
     onUpdateConstraint?: (request: ModelGraphUpdateConstraintRequest) => Promise<void> | void
     onRemoveConstraint?: (row: ModelGraphConstraintRowModel) => Promise<void> | void
     onFocusFeature?: (featureId: string) => void
+    rowDecorator?: (ctx: ModelGraphRowDecorationContext) => ModelGraphRowDecoration | undefined
+    treeAriaLabel?: string
+    initialExpandedPaths?: string[]
 }
 
 export interface ModelGraphBrickDragState {
@@ -1255,6 +1272,7 @@ interface SharedNodeProps {
     onOpenEditLocalConstraint?: (row: ModelGraphConstraintRowModel) => void
     onRemoveConstraint?: (row: ModelGraphConstraintRowModel) => Promise<void> | void
     onFocusFeature?: (featureId: string) => void
+    rowDecorator?: (ctx: ModelGraphRowDecorationContext) => ModelGraphRowDecoration | undefined
 }
 
 export const ConstraintRow: React.FC<{
@@ -1501,7 +1519,7 @@ const NodeItem: React.FC<{
     const parentContextClass = dropTargetInfo.nodeKind === 'choice' && (parentGroupLogic === 'xor' || parentGroupLogic === 'or')
         ? `is-${parentGroupLogic}-option`
         : ''
-    const nodeButtonTitle = React.useMemo(() => {
+    const baseNodeButtonTitle = React.useMemo(() => {
         if (tierInfo.tier !== 'constraint') {
             return buildFeatureTooltip(tierInfo, parentGroupLogic)
         }
@@ -1557,6 +1575,14 @@ const NodeItem: React.FC<{
         isFeatureVariantInactive
         || (parentVariantInactive && !isOptionChecked)
     )
+    const rowDecoration = shared.rowDecorator?.({
+        path,
+        object,
+        isRoot,
+        tierInfo,
+        isVariantInactive
+    })
+    const nodeButtonTitle = [baseNodeButtonTitle, rowDecoration?.title].filter(Boolean).join(' · ') || undefined
     const ownChoiceId = showVariantSelector && tierInfo.canonicalId ? tierInfo.canonicalId : null
     const choiceChainToActivate = React.useMemo(() => {
         const raw = ownChoiceId ? [...ancestorChoiceIds, ownChoiceId] : [...ancestorChoiceIds]
@@ -1783,7 +1809,8 @@ const NodeItem: React.FC<{
                 isDraggingThisNode ? 'is-dragging-node' : '',
                 isDropEligible ? 'is-drop-eligible' : '',
                 isDropActive ? 'is-drop-target' : '',
-                canActivateChoiceChain ? 'is-choice-clickable' : ''
+                canActivateChoiceChain ? 'is-choice-clickable' : '',
+                rowDecoration?.rowClassName || ''
             ].filter(Boolean).join(' ')}
             rowAriaCurrent={isFocusedModule ? 'true' : undefined}
             onRowClick={canActivateChoiceChain ? () => {
@@ -1910,6 +1937,12 @@ const NodeItem: React.FC<{
                     {isGroup && tierInfo.tier !== 'configuration' && tierInfo.tier !== 'constraint' && (
                         <span className='model-graph-count'>
                             {brickCount} {brickCount === 1 ? 'brick' : 'bricks'}
+                        </span>
+                    )}
+
+                    {rowDecoration?.badges && (
+                        <span className='model-graph-row-badges'>
+                            {rowDecoration.badges}
                         </span>
                     )}
 
@@ -2632,6 +2665,9 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         for (const key of collectSelectedExpandKeys(analysis, props.selected)) {
             initialKeys.add(key)
         }
+        for (const key of collectSelectedExpandKeys(analysis, props.initialExpandedPaths)) {
+            initialKeys.add(key)
+        }
         for (const key of collectRevealExpandKeys(analysis, revealAnchorPath ? [revealAnchorPath] : [])) {
             initialKeys.add(key)
         }
@@ -2750,6 +2786,34 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
             setCollapseOverrides(prevOverrides => resolveExpandedOverrides(prevOverrides, keysToExpand))
         }
     }, [analysis, props.selected])
+
+    const initialExpandStateRef = React.useRef<{
+        analysis: TreeAnalysis
+        hasExpandedInitial: boolean
+    }>({
+        analysis,
+        hasExpandedInitial: Boolean(props.initialExpandedPaths && props.initialExpandedPaths.length > 0)
+    })
+
+    React.useEffect(() => {
+        const prev = initialExpandStateRef.current
+        const analysisChanged = prev.analysis !== analysis
+        if (!analysisChanged && prev.hasExpandedInitial) {
+            return
+        }
+        const paths = props.initialExpandedPaths
+        if (!paths || paths.length === 0) {
+            if (analysisChanged) {
+                initialExpandStateRef.current = { analysis, hasExpandedInitial: false }
+            }
+            return
+        }
+        initialExpandStateRef.current = { analysis, hasExpandedInitial: true }
+        const keysToExpand = collectSelectedExpandKeys(analysis, paths)
+        if (keysToExpand.size > 0) {
+            setCollapseOverrides(prevOverrides => resolveExpandedOverrides(prevOverrides, keysToExpand))
+        }
+    }, [analysis, props.initialExpandedPaths])
 
     React.useEffect(() => {
         if (!isDrawerVisible) {
@@ -3489,11 +3553,16 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         onOpenEditConstraint: handleOpenEditConstraint,
         onOpenEditLocalConstraint: handleOpenEditLocalConstraint,
         onRemoveConstraint: props.onRemoveConstraint,
-        onFocusFeature: props.onFocusFeature
+        onFocusFeature: props.onFocusFeature,
+        rowDecorator: props.rowDecorator
     }
 
     return (
-        <div className='widget model_graph model-tree'>
+        <div
+            className='widget model_graph model-tree'
+            role={props.treeAriaLabel ? 'tree' : undefined}
+            aria-label={props.treeAriaLabel || undefined}
+        >
             {canInsertHierarchyNode && !hasChildrenOnRoot && (
                 <p className='model-graph-empty-hint'>
                     No nodes yet. Add a feature, component, or group to structure this model.

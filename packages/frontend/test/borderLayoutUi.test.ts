@@ -7,7 +7,7 @@ import * as React from 'react'
 import * as ReactDOM from 'react-dom'
 import * as ReactDOMServer from 'react-dom/server'
 import * as ReactTestUtils from 'react-dom/test-utils'
-import { BoxGeometry, Euler, Group, Mesh, MeshBasicMaterial, Vector3 } from 'three'
+import { BoxGeometry, Euler, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Vector3 } from 'three'
 
 import { VersionRead } from 'productboard-common'
 import {
@@ -16,7 +16,8 @@ import {
     createMergePlan,
     CustomLDrawDocument,
     CustomLDrawModelPart,
-    InsertOperation
+    InsertOperation,
+    parseCustomLDrawModel
 } from 'productboard-ldraw'
 
 import {
@@ -80,6 +81,136 @@ function makeVersions(): VersionRead[] {
         makeVersion('ver-1', 0, 1, 0, 1700000000000, [], 'Base chassis'),
         makeVersion('ver-3', 0, 3, 0, 1700007200000, ['ver-2'], 'Battery tray')
     ]
+}
+
+function createMockCompareLDrawLoader(): Parameters<typeof parseCustomLDrawModel>[0] {
+    const materials = new Map<string, MeshStandardMaterial>()
+    const getMaterial = (code: string) => {
+        const key = code || '16'
+        let mat = materials.get(key)
+        if (!mat) {
+            mat = new MeshStandardMaterial()
+            mat.userData['code'] = key
+            materials.set(key, mat)
+        }
+        return mat
+    }
+    const loader = {
+        getMaterial,
+        parse: (snippet: string, onLoad: (group: Group) => void) => {
+            const tokens = snippet.trim().split(/\s+/)
+            const color = tokens[1] || '16'
+            const partName = tokens[tokens.length - 1] || '3001.dat'
+            const wrapper = new Group()
+            const part = new Group()
+            part.name = partName
+            part.add(new Mesh(new BoxGeometry(20, 24, 40), getMaterial(color)))
+            wrapper.add(part)
+            onLoad(wrapper)
+        }
+    }
+    return loader as unknown as Parameters<typeof parseCustomLDrawModel>[0]
+}
+
+interface CompareSelectorElement {
+    nodeType: number
+    tagName: string
+    className: string
+    parentNode: CompareSelectorElement | null
+    getAttribute: (k: string) => string | null
+}
+
+function splitOutsideBrackets(input: string, separator: ',' | ' '): string[] {
+    const parts: string[] = []
+    let current = ''
+    let bracketDepth = 0
+    let quoteChar: string | null = null
+    for (let i = 0; i < input.length; i += 1) {
+        const ch = input[i]!
+        if (quoteChar) {
+            current += ch
+            if (ch === quoteChar) quoteChar = null
+            continue
+        }
+        if (ch === '"' || ch === "'") {
+            quoteChar = ch
+            current += ch
+            continue
+        }
+        if (ch === '[') {
+            bracketDepth += 1
+            current += ch
+            continue
+        }
+        if (ch === ']') {
+            bracketDepth = Math.max(0, bracketDepth - 1)
+            current += ch
+            continue
+        }
+        if (bracketDepth === 0 && ((separator === ',' && ch === ',') || (separator === ' ' && /\s/.test(ch)))) {
+            if (current.trim()) parts.push(current.trim())
+            current = ''
+            continue
+        }
+        current += ch
+    }
+    if (current.trim()) parts.push(current.trim())
+    return parts
+}
+
+function matchesCompoundSelector(el: CompareSelectorElement, compound: string): boolean {
+    let rest = compound.trim()
+    if (!rest) return false
+    const tagMatch = rest.match(/^[a-z0-9-]+/i)
+    if (tagMatch) {
+        if (el.tagName !== tagMatch[0]!.toUpperCase()) return false
+        rest = rest.slice(tagMatch[0]!.length)
+    }
+    while (rest.length > 0) {
+        if (rest.startsWith('.')) {
+            const m = rest.slice(1).match(/^[a-z0-9_-]+/i)
+            if (!m) return false
+            if (!el.className.split(/\s+/).includes(m[0]!)) return false
+            rest = rest.slice(1 + m[0]!.length)
+            continue
+        }
+        if (rest.startsWith('#')) {
+            const m = rest.slice(1).match(/^[a-z0-9_-]+/i)
+            if (!m) return false
+            if (el.getAttribute('id') !== m[0]!) return false
+            rest = rest.slice(1 + m[0]!.length)
+            continue
+        }
+        if (rest.startsWith('[')) {
+            const m = rest.match(/^\[([a-z0-9-]+)(?:="([^"]*)")?\]/i)
+            if (!m) return false
+            const actual = el.getAttribute(m[1]!)
+            if (m[2] !== undefined ? actual !== m[2] : actual === null) return false
+            rest = rest.slice(m[0]!.length)
+            continue
+        }
+        return false
+    }
+    return true
+}
+
+function matchesSelector(el: CompareSelectorElement, selector: string): boolean {
+    const branches = splitOutsideBrackets(selector, ',')
+    return branches.some(branch => {
+        const chain = splitOutsideBrackets(branch, ' ')
+        if (chain.length === 0) return false
+        if (!matchesCompoundSelector(el, chain[chain.length - 1]!)) return false
+        let cur = el.parentNode
+        for (let i = chain.length - 2; i >= 0; i -= 1) {
+            const target = chain[i]!
+            while (cur && cur.nodeType === 1 && !matchesCompoundSelector(cur, target)) {
+                cur = cur.parentNode
+            }
+            if (!cur || cur.nodeType !== 1) return false
+            cur = cur.parentNode
+        }
+        return true
+    })
 }
 
 function resolveFrontendSrcFile(...segments: string[]): string {
@@ -349,12 +480,45 @@ test('ProductVersionCompareContent: helpers & SSR markup for desktop, compact, a
     assert.equal(desktopHtml.includes('Swap sides'), false)
     assert.equal(desktopHtml.includes('Change...'), false)
 
+    const leftContainerStart = desktopHtml.indexOf('aria-label="v0.3.0 sidebar container"')
+    const leftSidebarStart = desktopHtml.indexOf('aria-label="Model tree v0.3.0 sidebar"')
     const centerStart = desktopHtml.indexOf('aria-label="3D split comparison viewport"')
-    const rightSidebarStart = desktopHtml.indexOf('aria-label="Changes sidebar"')
+    const rightContainerStart = desktopHtml.indexOf('aria-label="v0.1.0 sidebar container"')
+    const rightSidebarStart = desktopHtml.indexOf('aria-label="Model tree v0.1.0 sidebar"')
     const bottomBarStart = desktopHtml.indexOf('<footer class="border-layout-bottom')
-    assert.ok(centerStart > -1 && rightSidebarStart > centerStart && bottomBarStart > rightSidebarStart)
+    assert.ok(
+        leftContainerStart > -1
+        && leftSidebarStart > leftContainerStart
+        && centerStart > leftSidebarStart
+        && rightContainerStart > centerStart
+        && rightSidebarStart > rightContainerStart
+        && bottomBarStart > rightSidebarStart
+    )
 
-    const centerHtml = desktopHtml.slice(centerStart, rightSidebarStart)
+    const leftSidebarHtml = desktopHtml.slice(leftSidebarStart, centerStart)
+    assert.ok(leftSidebarHtml.includes('sig-sidebar-expand-btn'))
+    assert.ok(leftSidebarHtml.includes('aria-expanded="false"'))
+    assert.ok(leftSidebarHtml.includes('sig-sidebar-close-btn'))
+    assert.ok(leftSidebarHtml.includes('aria-label="Close v0.3.0 model tree"'))
+    assert.ok(leftSidebarHtml.includes('sig-sidebar-header-actions'))
+    assert.ok(leftSidebarHtml.includes('compare-tree-title-dot'))
+    assert.ok(leftSidebarHtml.includes('<span>v0.3.0</span>'))
+    assert.ok(leftSidebarHtml.includes('Comparing…'))
+    assert.ok(leftSidebarHtml.includes('Loading model…'))
+    assert.equal(leftSidebarHtml.includes('<h3>Options</h3>'), false)
+    assert.equal(leftSidebarHtml.includes('<h3>Changes</h3>'), false)
+    assert.equal(leftSidebarHtml.includes('model-tree-diff-waiting'), false)
+    assert.equal(leftSidebarHtml.includes('is-tree-only'), false)
+    const waitingLeftButtons = leftSidebarHtml.match(/<button\b[^>]*>/g) ?? []
+    assert.equal(waitingLeftButtons.length, 2)
+    for (const btnTag of waitingLeftButtons) {
+        assert.ok(
+            btnTag.includes('sig-sidebar-expand-btn') || btnTag.includes('sig-sidebar-close-btn'),
+            `Unexpected button in waiting left sidebar: ${btnTag}`
+        )
+    }
+
+    const centerHtml = desktopHtml.slice(centerStart, rightContainerStart)
     assert.ok(centerHtml.includes('compare-viewport-topbar'))
     assert.ok(centerHtml.includes('aria-label="3D display mode toolbar"'))
     assert.ok(centerHtml.includes('aria-label="3D display mode"'))
@@ -380,22 +544,26 @@ test('ProductVersionCompareContent: helpers & SSR markup for desktop, compact, a
     assert.ok(rightSidebarHtml.includes('sig-sidebar-expand-btn'))
     assert.ok(rightSidebarHtml.includes('aria-expanded="false"'))
     assert.ok(rightSidebarHtml.includes('sig-sidebar-close-btn'))
-    assert.ok(rightSidebarHtml.includes('aria-label="Close Changes sidebar"'))
+    assert.ok(rightSidebarHtml.includes('aria-label="Close v0.1.0 model tree"'))
     assert.ok(rightSidebarHtml.includes('sig-sidebar-header-actions'))
     const waitingRightButtons = rightSidebarHtml.match(/<button\b[^>]*>/g) ?? []
     assert.equal(waitingRightButtons.length, 2)
     for (const btnTag of waitingRightButtons) {
         assert.ok(
             btnTag.includes('sig-sidebar-expand-btn') || btnTag.includes('sig-sidebar-close-btn'),
-            `Unexpected button in waiting Changes sidebar: ${btnTag}`
+            `Unexpected button in waiting right sidebar: ${btnTag}`
         )
     }
-    assert.ok(rightSidebarHtml.includes('<h3>Changes</h3>'))
+    assert.ok(rightSidebarHtml.includes('compare-tree-title-dot'))
+    assert.ok(rightSidebarHtml.includes('<span>v0.1.0</span>'))
+    assert.equal(rightSidebarHtml.includes('<h3>Options</h3>'), false)
+    assert.equal(rightSidebarHtml.includes('<h3>Changes</h3>'), false)
     assert.equal(rightSidebarHtml.includes('A: v0.3.0'), false)
     assert.equal(rightSidebarHtml.includes('B: v0.1.0'), false)
-    assert.ok(rightSidebarHtml.includes('model-tree-diff-waiting'))
-    assert.ok(rightSidebarHtml.includes('is-tree-only'))
-    assert.ok(rightSidebarHtml.includes('Waiting for both 3D models...'))
+    assert.equal(rightSidebarHtml.includes('model-tree-diff-waiting'), false)
+    assert.equal(rightSidebarHtml.includes('is-tree-only'), false)
+    assert.ok(rightSidebarHtml.includes('Comparing…'))
+    assert.ok(rightSidebarHtml.includes('Loading model…'))
     assert.equal(rightSidebarHtml.includes('compare-detail-card'), false)
     assert.equal(rightSidebarHtml.includes('Model Hierarchy'), false)
     assert.equal(rightSidebarHtml.includes('Model A'), false)
@@ -411,7 +579,8 @@ test('ProductVersionCompareContent: helpers & SSR markup for desktop, compact, a
     assert.ok(desktopHtml.includes('left:50%'))
     assert.ok(desktopHtml.includes('class="stub-3d">ver-3:ver-1:0.5:transparent</div>'))
     assert.ok(desktopHtml.includes('type="range"'))
-    assert.ok(desktopHtml.includes('aria-expanded="true" title="Toggle Changes sidebar"'))
+    assert.ok(desktopHtml.includes('aria-expanded="true" title="Toggle v0.3.0 model tree"'))
+    assert.ok(desktopHtml.includes('aria-expanded="true" title="Toggle v0.1.0 model tree"'))
     const compareBottomHtml = desktopHtml.slice(bottomBarStart)
     assert.ok(compareBottomHtml.includes('<div class="app-toolbar is-embedded">'))
     assert.equal((compareBottomHtml.match(/role="toolbar"/g) || []).length, 1)
@@ -419,13 +588,19 @@ test('ProductVersionCompareContent: helpers & SSR markup for desktop, compact, a
     assert.ok(compareBottomHtml.includes('>v0.1.0<'))
     assert.equal(compareBottomHtml.includes('>Swap<'), false)
     assert.ok(compareBottomHtml.includes('>50%<'))
+    assert.ok(compareBottomHtml.includes('compare-sync-toggle'))
+    assert.ok(compareBottomHtml.includes('aria-pressed="true"'))
+    assert.ok(compareBottomHtml.includes('disabled=""'))
+    assert.ok(compareBottomHtml.includes('title="No choices to link"'))
     assert.equal(compareBottomHtml.includes('compare-display-mode'), false)
     assert.equal(compareBottomHtml.includes('3D display mode'), false)
     assert.equal(compareBottomHtml.includes('>Normal<'), false)
     assert.equal(compareBottomHtml.includes('>Transparent<'), false)
     assert.equal(compareBottomHtml.includes('>Outline<'), false)
+    assert.equal(leftSidebarHtml.includes('sig-tabs'), false)
     assert.equal(rightSidebarHtml.includes('sig-tabs'), false)
-    assert.ok(compareBottomHtml.includes('>Changes<'))
+    assert.equal(compareBottomHtml.includes('>Changes<'), false)
+    assert.equal(compareBottomHtml.includes('>Options<'), false)
 
     const modelAGroup = new Group()
     modelAGroup.name = 'Assembly'
@@ -458,40 +633,62 @@ test('ProductVersionCompareContent: helpers & SSR markup for desktop, compact, a
             onClose: () => {}
         })
     )
-    const loadedRightStart = loadedHtml.indexOf('aria-label="Changes sidebar"')
+    assert.equal((loadedHtml.match(/role="tree"/g) || []).length, 2)
+    const loadedLeftStart = loadedHtml.indexOf('aria-label="Model tree v0.3.0 sidebar"')
+    const loadedCenterStart = loadedHtml.indexOf('aria-label="3D split comparison viewport"')
+    const loadedRightStart = loadedHtml.indexOf('aria-label="Model tree v0.1.0 sidebar"')
     const loadedBottomStart = loadedHtml.indexOf('<footer class="border-layout-bottom')
-    assert.ok(loadedRightStart > -1 && loadedBottomStart > loadedRightStart)
-    const loadedRightHtml = loadedHtml.slice(loadedRightStart, loadedBottomStart)
-    assert.ok(loadedRightHtml.includes('model-tree-diff is-tree-only'))
-    assert.ok(loadedRightHtml.includes('model-tree-diff-tree-scroll'))
-    assert.ok(loadedRightHtml.includes('model-tree-toggle-btn'))
-    assert.ok(loadedRightHtml.includes('>Only in v0.3.0<'))
-    assert.ok(loadedRightHtml.includes('>Only in v0.1.0<'))
-    assert.ok(loadedRightHtml.includes('>Changed<'))
-    assert.ok(loadedRightHtml.includes('>Moved<'))
-    assert.ok(loadedRightHtml.includes('>Color<'))
-    assert.ok(loadedRightHtml.includes('sig-sidebar-expand-btn'))
-    assert.ok(loadedRightHtml.includes('sig-sidebar-close-btn'))
-    assert.equal(loadedRightHtml.includes('model-tree-diff-summary'), false)
-    assert.equal(loadedRightHtml.includes('model-tree-diff-toolbar'), false)
-    assert.equal(loadedRightHtml.includes('model-tree-diff-hidden-banner'), false)
-    assert.equal(loadedRightHtml.includes('model-tree-diff-identical'), false)
-    assert.equal(loadedRightHtml.includes('model-tree-diff-inspector'), false)
-    assert.equal(loadedRightHtml.includes('model-tree-diff-inspector-hint'), false)
-    const loadedRightButtons: string[] = loadedRightHtml.match(/<button\b[^>]*>/g) ?? []
-    assert.ok(loadedRightButtons.length > 2)
-    for (const btnTag of loadedRightButtons) {
+    assert.ok(loadedLeftStart > -1 && loadedCenterStart > loadedLeftStart && loadedRightStart > loadedCenterStart && loadedBottomStart > loadedRightStart)
+
+    const loadedLeftHtml = loadedHtml.slice(loadedLeftStart, loadedCenterStart)
+    assert.ok(loadedLeftHtml.includes('aria-label="Model tree v0.3.0"'))
+    assert.ok(loadedLeftHtml.includes('compare-tree-diff-summary'))
+    assert.ok(loadedLeftHtml.includes('1 only here · 1 changed'))
+    assert.ok(loadedLeftHtml.includes('compare-tree-next-btn'))
+    assert.ok(loadedLeftHtml.includes('>Next ›<'))
+    assert.ok(loadedLeftHtml.includes('is-diff-only-here is-side-a'))
+    assert.ok(loadedLeftHtml.includes('compare-diff-badge only-here is-side-a'))
+    assert.ok(loadedLeftHtml.includes('>Only here<'))
+    assert.ok(loadedLeftHtml.includes('is-diff-changed'))
+    assert.ok(loadedLeftHtml.includes('compare-diff-badge changed'))
+    assert.ok(loadedLeftHtml.includes('>Changed<'))
+    assert.ok(loadedLeftHtml.includes('>Moved<'))
+    assert.ok(loadedLeftHtml.includes('>Color<'))
+    assert.ok(loadedLeftHtml.includes('model-graph-node-btn'))
+    assert.ok(loadedLeftHtml.includes('sig-sidebar-expand-btn'))
+    assert.ok(loadedLeftHtml.includes('sig-sidebar-close-btn'))
+    assert.equal(loadedLeftHtml.includes('model-tree-diff-summary'), false)
+    assert.equal(loadedLeftHtml.includes('model-tree-diff-toolbar'), false)
+    assert.equal(loadedLeftHtml.includes('model-tree-diff-hidden-banner'), false)
+    assert.equal(loadedLeftHtml.includes('model-tree-diff-identical'), false)
+    assert.equal(loadedLeftHtml.includes('model-tree-diff-inspector'), false)
+    assert.equal(loadedLeftHtml.includes('model-tree-diff-inspector-hint'), false)
+    assert.equal(loadedLeftHtml.includes('compare-detail-card'), false)
+    assert.equal(loadedLeftHtml.includes('Parts / Meshes'), false)
+    const loadedLeftButtons: string[] = loadedLeftHtml.match(/<button\b[^>]*>/g) ?? []
+    assert.ok(loadedLeftButtons.length > 3)
+    for (const btnTag of loadedLeftButtons) {
         assert.ok(
             btnTag.includes('sig-sidebar-expand-btn')
             || btnTag.includes('sig-sidebar-close-btn')
+            || btnTag.includes('compare-tree-next-btn')
             || btnTag.includes('model-tree-toggle-btn')
-            || btnTag.includes('model-tree-diff-node-btn'),
-            `Unexpected button in Changes sidebar: ${btnTag}`
+            || btnTag.includes('model-graph-node-btn'),
+            `Unexpected button in left model tree sidebar: ${btnTag}`
         )
     }
-    assert.ok(loadedRightButtons.some(btnTag => btnTag.includes('model-tree-diff-node-btn')))
-    assert.equal(loadedRightHtml.includes('compare-detail-card'), false)
-    assert.equal(loadedRightHtml.includes('Parts / Meshes'), false)
+
+    const loadedRightHtml = loadedHtml.slice(loadedRightStart, loadedBottomStart)
+    assert.ok(loadedRightHtml.includes('aria-label="Model tree v0.1.0"'))
+    assert.ok(loadedRightHtml.includes('1 only here · 1 changed'))
+    assert.ok(loadedRightHtml.includes('compare-tree-next-btn'))
+    assert.ok(loadedRightHtml.includes('is-diff-only-here is-side-b'))
+    assert.ok(loadedRightHtml.includes('compare-diff-badge only-here is-side-b'))
+    assert.ok(loadedRightHtml.includes('>Only here<'))
+    assert.ok(loadedRightHtml.includes('is-diff-changed'))
+    assert.ok(loadedRightHtml.includes('compare-diff-badge changed'))
+    assert.ok(loadedRightHtml.includes('>Changed<'))
+    assert.ok(loadedRightHtml.includes('model-graph-node-btn'))
 
     const compactHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(ProductVersionCompareContent, {
@@ -510,7 +707,9 @@ test('ProductVersionCompareContent: helpers & SSR markup for desktop, compact, a
     assert.equal(compactHtml.includes('compare-context-bar'), false)
     assert.equal(compactHtml.includes('Swap sides'), false)
     assert.equal(compactHtml.includes('Toggle Models sidebar'), false)
-    assert.ok(compactHtml.includes('aria-expanded="false" title="Toggle Changes sidebar"'))
+    assert.equal(compactHtml.includes('Toggle Changes sidebar'), false)
+    assert.ok(compactHtml.includes('aria-expanded="false" title="Toggle v0.3.0 model tree"'))
+    assert.ok(compactHtml.includes('aria-expanded="false" title="Toggle v0.2.0 model tree"'))
     assert.equal(compactHtml.includes('border-layout-backdrop'), false)
 })
 
@@ -530,9 +729,10 @@ test('ProductVersionCompareContent: omits top context bar, renders bottom split 
             onClose: () => {}
         })
     )
-    const rightStart = html.indexOf('aria-label="Changes sidebar"')
+    const leftStart = html.indexOf('aria-label="Model tree v0.3.0 sidebar"')
+    const rightStart = html.indexOf('aria-label="Model tree v0.2.0 sidebar"')
     const footerStart = html.indexOf('<footer class="border-layout-bottom')
-    assert.ok(rightStart > -1 && footerStart > rightStart)
+    assert.ok(leftStart > -1 && rightStart > leftStart && footerStart > rightStart)
 
     assert.equal(html.includes('compare-context-bar'), false)
     assert.equal(html.includes('ldraw-model'), false)
@@ -548,7 +748,7 @@ test('ProductVersionCompareContent: omits top context bar, renders bottom split 
     assert.equal(bottomHtml.includes('B: v0.2.0'), false)
 })
 
-test('ProductVersionCompareContent: Changes sidebar omits unchanged branches and compresses one-sided subtrees to their topmost node', () => {
+test('ProductVersionCompareContent: Dual model trees badge one-sided subtrees at their topmost node and show Same as label when identical', () => {
     const makeSubGroup = (name: string, id: string): Group => {
         const g = new Group()
         g.name = name
@@ -598,26 +798,37 @@ test('ProductVersionCompareContent: Changes sidebar omits unchanged branches and
             onClose: () => {}
         })
     )
-    const rightStart = html.indexOf('aria-label="Changes sidebar"')
+    const leftStart = html.indexOf('aria-label="Model tree v0.3.0 sidebar"')
+    const centerStart = html.indexOf('aria-label="3D split comparison viewport"')
+    const rightStart = html.indexOf('aria-label="Model tree v0.1.0 sidebar"')
     const bottomStart = html.indexOf('<footer class="border-layout-bottom')
-    assert.ok(rightStart > -1 && bottomStart > rightStart)
-    const changesHtml = html.slice(rightStart, bottomStart)
+    assert.ok(leftStart > -1 && centerStart > leftStart && rightStart > centerStart && bottomStart > rightStart)
 
-    assert.ok(changesHtml.includes('Shared Frame'))
-    assert.equal(changesHtml.includes('Core Brick'), false)
-    assert.equal(changesHtml.includes('Unchanged Wing'), false)
-    assert.equal(changesHtml.includes('Unchanged Wing Brick'), false)
-    assert.ok(changesHtml.includes('Removed Assembly'))
-    assert.ok(changesHtml.includes('Added Assembly'))
-    assert.ok(changesHtml.includes('Nested Added Bracket'))
-    assert.equal(changesHtml.includes('Hidden Removed Subassembly'), false)
-    assert.equal(changesHtml.includes('Hidden Removed Part'), false)
-    assert.equal(changesHtml.includes('Hidden Nested Bolt'), false)
-    assert.equal(changesHtml.includes('Hidden Added Part'), false)
-    assert.equal(changesHtml.includes('Collapse Removed Assembly'), false)
-    assert.equal(changesHtml.includes('Collapse Added Assembly'), false)
-    assert.equal(changesHtml.includes('Collapse Nested Added Bracket'), false)
-    assert.ok(changesHtml.includes('Collapse Shared Frame'))
+    const leftHtml = html.slice(leftStart, centerStart)
+    assert.ok(leftHtml.includes('1 only here'))
+    assert.ok(leftHtml.includes('Shared Frame'))
+    assert.ok(leftHtml.includes('compare-diff-badge child-diffs'))
+    assert.equal(leftHtml.includes('Core Brick'), false)
+    assert.ok(leftHtml.includes('Unchanged Wing'))
+    assert.equal(leftHtml.includes('Unchanged Wing Brick'), false)
+    assert.ok(leftHtml.includes('Removed Assembly'))
+    assert.ok(leftHtml.includes('is-diff-only-here is-side-a'))
+    assert.equal((leftHtml.match(/compare-diff-badge only-here is-side-a/g) || []).length, 1)
+    assert.ok(leftHtml.includes('Hidden Removed Subassembly'))
+    assert.ok(leftHtml.includes('is-diff-only-here-descendant is-side-a'))
+    assert.equal(leftHtml.includes('Hidden Removed Part'), false)
+
+    const rightHtml = html.slice(rightStart, bottomStart)
+    assert.ok(rightHtml.includes('2 only here'))
+    assert.ok(rightHtml.includes('Shared Frame'))
+    assert.ok(rightHtml.includes('Collapse Shared Frame'))
+    assert.ok(rightHtml.includes('Core Brick'))
+    assert.ok(rightHtml.includes('Nested Added Bracket'))
+    assert.ok(rightHtml.includes('Added Assembly'))
+    assert.equal((rightHtml.match(/compare-diff-badge only-here is-side-b/g) || []).length, 2)
+    assert.equal(rightHtml.includes('Hidden Nested Bolt'), false)
+    assert.equal(rightHtml.includes('Hidden Added Part'), false)
+    assert.equal(rightHtml.includes('Unchanged Wing Brick'), false)
 
     const identicalHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(ProductVersionCompareContent, {
@@ -629,22 +840,37 @@ test('ProductVersionCompareContent: Changes sidebar omits unchanged branches and
             onClose: () => {}
         })
     )
-    const identicalRightStart = identicalHtml.indexOf('aria-label="Changes sidebar"')
+    const identicalLeftStart = identicalHtml.indexOf('aria-label="Model tree v0.3.0 sidebar"')
+    const identicalCenterStart = identicalHtml.indexOf('aria-label="3D split comparison viewport"')
+    const identicalRightStart = identicalHtml.indexOf('aria-label="Model tree v0.1.0 sidebar"')
     const identicalBottomStart = identicalHtml.indexOf('<footer class="border-layout-bottom')
-    assert.ok(identicalRightStart > -1 && identicalBottomStart > identicalRightStart)
-    const identicalChangesHtml = identicalHtml.slice(identicalRightStart, identicalBottomStart)
-    assert.ok(identicalChangesHtml.includes('No changes to display.'))
-    assert.equal(identicalChangesHtml.includes('model-tree-diff-tree-scroll'), false)
-    assert.equal(identicalChangesHtml.includes('Shared Frame'), false)
-    assert.equal(identicalChangesHtml.includes('Unchanged Wing'), false)
+    assert.ok(
+        identicalLeftStart > -1
+        && identicalCenterStart > identicalLeftStart
+        && identicalRightStart > identicalCenterStart
+        && identicalBottomStart > identicalRightStart
+    )
+    const identicalLeftHtml = identicalHtml.slice(identicalLeftStart, identicalCenterStart)
+    const identicalRightHtml = identicalHtml.slice(identicalRightStart, identicalBottomStart)
+    assert.ok(identicalLeftHtml.includes('Same as v0.1.0'))
+    assert.ok(identicalRightHtml.includes('Same as v0.3.0'))
+    for (const sideHtml of [identicalLeftHtml, identicalRightHtml]) {
+        assert.equal(sideHtml.includes('compare-diff-badge'), false)
+        assert.equal(sideHtml.includes('is-diff-only-here'), false)
+        assert.equal(sideHtml.includes('is-diff-changed'), false)
+    }
 })
 
-test('ProductVersionCompareContent: renders Options sidebar & toggle for UVR (with & without Named Variants), single-sided notice, compact mutual exclusion, isUvrLoading, and ModelTreeDiff onRevealOption wiring', async () => {
+test('ProductVersionCompareContent: renders dual model trees with UVR controls, CompareSyncToggle, single-sided disabled state, compact mutual exclusion, isUvrLoading, and NamedVariantSelect sync', async () => {
     const versions = makeVersions()
     const uvrDrone = createFpvDroneUvrDocument()
+    const ldrawLoader = createMockCompareLDrawLoader()
+    const treeDroneA = await parseCustomLDrawModel(ldrawLoader, Promise.resolve(), JSON.stringify(uvrDrone))
+    const treeDroneB = await parseCustomLDrawModel(ldrawLoader, Promise.resolve(), JSON.stringify(uvrDrone))
 
-    // 1) Non-UVR baseline: omits Options sidebar & toggle and passes variantSelection: undefined
+    // 1) Non-UVR baseline: still renders both model tree sidebars, omits variant selectors, disables CompareSyncToggle, and passes variantSelection: undefined
     let nonUvrVariantSelection: VariantSelection | undefined = { mode: 'all' }
+    let nonUvrCompareVariantSelection: VariantSelection | undefined = { mode: 'all' }
     let nonUvrLoadingFlag: boolean | undefined
     const nonUvrHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(ProductVersionCompareContent, {
@@ -652,22 +878,32 @@ test('ProductVersionCompareContent: renders Options sidebar & toggle for UVR (wi
             versionIdParam: 'ver-3+ver-1',
             versions,
             isCompact: false,
-            renderViewport: ({ variantSelection, isUvrLoading }) => {
+            renderViewport: ({ variantSelection, compareVariantSelection, isUvrLoading }) => {
                 nonUvrVariantSelection = variantSelection
+                nonUvrCompareVariantSelection = compareVariantSelection
                 nonUvrLoadingFlag = isUvrLoading
                 return React.createElement('div', { className: 'stub-3d' })
             },
             onClose: () => {}
         })
     )
-    assert.equal(nonUvrHtml.includes('aria-label="Options sidebar"'), false)
-    assert.equal(nonUvrHtml.includes('title="Toggle Options sidebar"'), false)
+    assert.ok(nonUvrHtml.includes('aria-label="Model tree v0.3.0 sidebar"'))
+    assert.ok(nonUvrHtml.includes('aria-label="Model tree v0.1.0 sidebar"'))
+    assert.ok(nonUvrHtml.includes('title="Toggle v0.3.0 model tree"'))
+    assert.ok(nonUvrHtml.includes('title="Toggle v0.1.0 model tree"'))
+    assert.equal(nonUvrHtml.includes('model-graph-variant-selector'), false)
+    assert.equal(nonUvrHtml.includes('compare-tree-variants-toolbar'), false)
+    assert.ok(nonUvrHtml.includes('compare-sync-toggle'))
+    assert.ok(nonUvrHtml.includes('disabled=""'))
+    assert.ok(nonUvrHtml.includes('title="No choices to link"'))
     assert.equal(nonUvrVariantSelection, undefined)
+    assert.equal(nonUvrCompareVariantSelection, undefined)
     assert.equal(nonUvrLoadingFlag, false)
 
-    // 2) Full UVR pair (with Named Variants) + isUvrLoading forwarding
+    // 2) Full UVR pair (with Named Variants + treeModels) + isUvrLoading forwarding
     let uvrLoadingSeen: boolean | undefined
     let uvrSelectionSeen: VariantSelection | undefined
+    let uvrCompareSelectionSeen: VariantSelection | undefined
     const fullUvrHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(ProductVersionCompareContent, {
             productId: 'prod-1',
@@ -675,29 +911,35 @@ test('ProductVersionCompareContent: renders Options sidebar & toggle for UVR (wi
             versions,
             uvrA: uvrDrone,
             uvrB: uvrDrone,
+            treeModels: { a: treeDroneA, b: treeDroneB, loading: false },
             isUvrLoading: true,
             isCompact: false,
-            renderViewport: ({ variantSelection, isUvrLoading }) => {
+            renderViewport: ({ variantSelection, compareVariantSelection, isUvrLoading }) => {
                 uvrLoadingSeen = isUvrLoading
                 uvrSelectionSeen = variantSelection
+                uvrCompareSelectionSeen = compareVariantSelection
                 return React.createElement('div', { className: 'stub-3d' })
             },
             onClose: () => {}
         })
     )
-    assert.ok(fullUvrHtml.includes('aria-label="Options sidebar"'))
-    assert.ok(fullUvrHtml.includes('<h3>Options</h3>'))
-    assert.ok(fullUvrHtml.includes('aria-label="Named variants"'))
-    assert.ok(fullUvrHtml.includes('aria-label="Named variant"'))
-    assert.ok(fullUvrHtml.includes('compare-variants-toolbar'))
-    assert.ok(fullUvrHtml.includes('compare-variants-select'))
-    assert.ok(fullUvrHtml.includes('compare-options-sidebar-body'))
-    assert.ok(fullUvrHtml.includes('compare-options-panel'))
-    assert.ok(fullUvrHtml.includes('aria-expanded="true" title="Toggle Options sidebar"'))
+    assert.ok(fullUvrHtml.includes('aria-label="Model tree v0.3.0 sidebar"'))
+    assert.ok(fullUvrHtml.includes('aria-label="Model tree v0.1.0 sidebar"'))
+    assert.ok(fullUvrHtml.includes('compare-tree-variants-toolbar'))
+    assert.ok(fullUvrHtml.includes('compare-tree-variants-select'))
+    assert.ok(fullUvrHtml.includes('aria-label="v0.3.0 variant or view"'))
+    assert.ok(fullUvrHtml.includes('aria-label="v0.1.0 variant or view"'))
+    assert.ok(fullUvrHtml.includes('model-graph-variant-selector'))
+    assert.ok(fullUvrHtml.includes('compare-sync-toggle active" aria-pressed="true"'))
+    assert.ok(fullUvrHtml.includes('aria-expanded="true" title="Toggle v0.3.0 model tree"'))
+    assert.ok(fullUvrHtml.includes('aria-expanded="true" title="Toggle v0.1.0 model tree"'))
     assert.equal(uvrLoadingSeen, true)
     assert.ok(uvrSelectionSeen && uvrSelectionSeen.mode === 'features')
+    assert.ok(uvrCompareSelectionSeen && uvrCompareSelectionSeen.mode === 'features')
 
-    // 3) Single-sided UVR notice
+    // 3) Single-sided UVR: CompareSyncToggle disabled with side-specific title, only UVR side renders NamedVariantSelect
+    const plainFallbackB = new Group()
+    plainFallbackB.name = 'Assembly'
     const singleSideAHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(ProductVersionCompareContent, {
             productId: 'prod-1',
@@ -705,11 +947,14 @@ test('ProductVersionCompareContent: renders Options sidebar & toggle for UVR (wi
             versions,
             uvrA: uvrDrone,
             uvrB: null,
+            treeModels: { a: treeDroneA, b: plainFallbackB, loading: false },
             isCompact: false,
             onClose: () => {}
         })
     )
-    assert.ok(singleSideAHtml.includes('Only v0.3.0 has options.'))
+    assert.ok(singleSideAHtml.includes('aria-label="v0.3.0 variant or view"'))
+    assert.equal(singleSideAHtml.includes('aria-label="v0.1.0 variant or view"'), false)
+    assert.ok(singleSideAHtml.includes('title="v0.1.0 has no choices to link"'))
 
     const singleSideBHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(ProductVersionCompareContent, {
@@ -718,13 +963,16 @@ test('ProductVersionCompareContent: renders Options sidebar & toggle for UVR (wi
             versions,
             uvrA: null,
             uvrB: uvrDrone,
+            treeModels: { a: plainFallbackB, b: treeDroneB, loading: false },
             isCompact: false,
             onClose: () => {}
         })
     )
-    assert.ok(singleSideBHtml.includes('Only v0.1.0 has options.'))
+    assert.equal(singleSideBHtml.includes('aria-label="v0.3.0 variant or view"'), false)
+    assert.ok(singleSideBHtml.includes('aria-label="v0.1.0 variant or view"'))
+    assert.ok(singleSideBHtml.includes('title="v0.3.0 has no choices to link"'))
 
-    // 4) E2E/Unit scenario: UVR WITHOUT Named Variants (configurations: [])
+    // 4) UVR WITHOUT Named Variants (configurations: []): Highlight changes view mode enabled, XOR radios inside ModelGraph
     const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
     const makeUvrPart = (id: string, name: string, color: string, submodel?: string): CustomLDrawModelPart => ({
         id,
@@ -760,6 +1008,8 @@ test('ProductVersionCompareContent: renders Options sidebar & toggle for UVR (wi
     const noNamedB: CustomLDrawDocument = JSON.parse(JSON.stringify(noNamedA)) as CustomLDrawDocument
     noNamedB.submodels[1]!.parts[0]!.color = '14'
     noNamedB.submodels[2]!.parts[0]!.color = '2'
+    const treeNoNamedA = await parseCustomLDrawModel(ldrawLoader, Promise.resolve(), JSON.stringify(noNamedA))
+    const treeNoNamedB = await parseCustomLDrawModel(ldrawLoader, Promise.resolve(), JSON.stringify(noNamedB))
 
     let noNamedVariantSelection: VariantSelection | undefined
     const noNamedHtml = ReactDOMServer.renderToStaticMarkup(
@@ -769,6 +1019,7 @@ test('ProductVersionCompareContent: renders Options sidebar & toggle for UVR (wi
             versions,
             uvrA: noNamedA,
             uvrB: noNamedB,
+            treeModels: { a: treeNoNamedA, b: treeNoNamedB, loading: false },
             isCompact: false,
             renderViewport: ({ variantSelection }) => {
                 noNamedVariantSelection = variantSelection
@@ -777,16 +1028,16 @@ test('ProductVersionCompareContent: renders Options sidebar & toggle for UVR (wi
             onClose: () => {}
         })
     )
-    assert.ok(noNamedHtml.includes('aria-label="Options sidebar"'))
-    assert.ok(noNamedHtml.includes('No saved variants'))
+    assert.ok(noNamedHtml.includes('aria-label="Model tree v0.3.0 sidebar"'))
+    assert.ok(noNamedHtml.includes('aria-label="Model tree v0.1.0 sidebar"'))
+    assert.ok(noNamedHtml.includes('Highlight changes'))
     assert.ok(noNamedHtml.includes('Motor Light'))
     assert.ok(noNamedHtml.includes('Motor Heavy'))
-    assert.ok(noNamedHtml.includes('● Changed'))
     assert.equal(noNamedVariantSelection?.mode, 'features')
     assert.ok(noNamedVariantSelection?.featureIds?.includes('ft_c_motor_light'))
     assert.equal(noNamedVariantSelection?.featureIds?.includes('ft_c_motor_heavy'), false)
 
-    // 5) Interactive DOM wiring: ModelTreeDiff Show button triggers onRevealOption -> updates variantSelection & compact mutual exclusion
+    // 5) Interactive DOM wiring: sidebar expand/close/toggle, ModelGraph collapse toggle, Next › & Show hidden change, compact mutual exclusion
     type Listener = (event: Record<string, unknown>) => void
     class CompareMockNode {
         nodeType: number
@@ -889,12 +1140,20 @@ test('ProductVersionCompareContent: renders Options sidebar & toggle for UVR (wi
         dataset: Record<string, string> = {}
         clientWidth = 0
         value = ''
-        checked = false
-        disabled = false
         constructor(tagName: string, ownerDocument: CompareMockDoc) {
             super(1, ownerDocument)
             this.tagName = tagName.toUpperCase()
             this.nodeName = this.tagName
+        }
+        get disabled(): boolean { return this.attributes.has('disabled') }
+        set disabled(v: boolean) {
+            if (v) this.attributes.set('disabled', '')
+            else this.attributes.delete('disabled')
+        }
+        get checked(): boolean { return this.attributes.has('checked') }
+        set checked(v: boolean) {
+            if (v) this.attributes.set('checked', '')
+            else this.attributes.delete('checked')
         }
         get classList(): {
             contains: (token: string) => boolean
@@ -939,29 +1198,18 @@ test('ProductVersionCompareContent: renders Options sidebar & toggle for UVR (wi
         }
         setAttribute(k: string, v: string): void {
             const s = String(v)
-            if (k === 'disabled') this.disabled = true
-            else if (k === 'checked') this.checked = true
-            else if (k === 'value') this.value = s
+            if (k === 'value') this.value = s
             this.attributes.set(k, s)
         }
         getAttribute(k: string): string | null { return this.attributes.has(k) ? this.attributes.get(k)! : null }
         removeAttribute(k: string): void {
-            if (k === 'disabled') this.disabled = false
-            else if (k === 'checked') this.checked = false
             this.attributes.delete(k)
         }
         querySelectorAll(selector: string): CompareMockElement[] {
             const out: CompareMockElement[] = []
-            const cls = selector.startsWith('.') ? selector.slice(1) : null
-            const attrMatch = selector.match(/^\[([a-z0-9-]+)="([^"]*)"\]$/i)
             const walk = (el: CompareMockElement) => {
                 for (const child of el.children) {
-                    const matched = cls
-                        ? child.className.split(/\s+/).includes(cls)
-                        : attrMatch
-                            ? child.getAttribute(attrMatch[1]!) === attrMatch[2]
-                            : child.tagName === selector.toUpperCase()
-                    if (matched) out.push(child)
+                    if (matchesSelector(child as unknown as CompareSelectorElement, selector)) out.push(child)
                     walk(child)
                 }
             }
@@ -986,6 +1234,7 @@ test('ProductVersionCompareContent: renders Options sidebar & toggle for UVR (wi
         documentElement: CompareMockElement
         body: CompareMockElement
         activeElement: CompareMockElement | null = null
+        listeners = new Map<string, Set<Listener>>()
         constructor() {
             this.documentElement = new CompareMockElement('html', this)
             this.body = new CompareMockElement('body', this)
@@ -1000,8 +1249,17 @@ test('ProductVersionCompareContent: renders Options sidebar & toggle for UVR (wi
             return n
         }
         contains(other: CompareMockNode | null): boolean { return this.documentElement.contains(other) }
-        addEventListener(): void { /* noop */ }
-        removeEventListener(): void { /* noop */ }
+        addEventListener(type: string, fn: Listener): void {
+            let set = this.listeners.get(type)
+            if (!set) {
+                set = new Set()
+                this.listeners.set(type, set)
+            }
+            set.add(fn)
+        }
+        removeEventListener(type: string, fn: Listener): void {
+            this.listeners.get(type)?.delete(fn)
+        }
     }
 
     const g = globalThis as unknown as { document?: unknown; window?: unknown; Node?: unknown; HTMLElement?: unknown }
@@ -1044,6 +1302,7 @@ test('ProductVersionCompareContent: renders Options sidebar & toggle for UVR (wi
 
     try {
         let interactiveVariantSelection: VariantSelection | undefined
+        let interactiveSelected: string[] | undefined
         ReactDOM.render(
             React.createElement(ProductVersionCompareContent, {
                 productId: 'prod-1',
@@ -1051,10 +1310,12 @@ test('ProductVersionCompareContent: renders Options sidebar & toggle for UVR (wi
                 versions,
                 uvrA: noNamedA,
                 uvrB: noNamedB,
+                treeModels: { a: treeNoNamedA, b: treeNoNamedB, loading: false },
                 isCompact: false,
                 initialModels: { model: modelGroupA, compareModel: modelGroupB },
-                renderViewport: ({ variantSelection }) => {
+                renderViewport: ({ variantSelection, selected }) => {
                     interactiveVariantSelection = variantSelection
+                    interactiveSelected = selected
                     return React.createElement('div', { className: 'stub-3d' })
                 },
                 onClose: () => {}
@@ -1065,45 +1326,41 @@ test('ProductVersionCompareContent: renders Options sidebar & toggle for UVR (wi
 
         assert.ok(interactiveVariantSelection?.featureIds?.includes('ft_c_motor_light'))
         assert.equal(interactiveVariantSelection?.featureIds?.includes('ft_c_motor_heavy'), false)
-
         assert.equal(rootEl.querySelector('.model-tree-diff-hidden-banner'), null)
-        assert.equal(rootEl.querySelector('.model-tree-diff-hidden-btn'), null)
 
-        const changesAside = rootEl.querySelector('[aria-label="Changes"]')
-        assert.ok(changesAside)
-        const expandBtn = changesAside.querySelector('.sig-sidebar-expand-btn')
-        const closeBtn = changesAside.querySelector('.sig-sidebar-close-btn')
+        const rightAside = rootEl.querySelector('[aria-label="Model tree v0.1.0 sidebar"]')
+        assert.ok(rightAside)
+        const expandBtn = rightAside.querySelector('.sig-sidebar-expand-btn')
+        const closeBtn = rightAside.querySelector('.sig-sidebar-close-btn')
         const rightBorderAside = rootEl.querySelector('.border-layout-right')
         assert.ok(expandBtn && closeBtn && rightBorderAside)
-        const changesButtons = changesAside.querySelectorAll('button')
-        assert.equal(changesButtons.length, 5)
 
         assert.equal(expandBtn.getAttribute('aria-expanded'), 'false')
         assert.equal(rightBorderAside.classList.contains('is-expanded'), false)
         expandBtn.click()
         await new Promise(resolve => setTimeout(resolve, 25))
         assert.equal(expandBtn.getAttribute('aria-expanded'), 'true')
-        assert.ok(changesAside.classList.contains('is-expanded'))
+        assert.ok(rightAside.classList.contains('is-expanded'))
         assert.ok(rightBorderAside.classList.contains('is-expanded'))
         expandBtn.click()
         await new Promise(resolve => setTimeout(resolve, 25))
         assert.equal(expandBtn.getAttribute('aria-expanded'), 'false')
         assert.equal(rightBorderAside.classList.contains('is-expanded'), false)
 
-        const desktopChangesToggle = rootEl.querySelector('[title="Toggle Changes sidebar"]')
-        assert.ok(desktopChangesToggle)
-        assert.equal(desktopChangesToggle.getAttribute('aria-expanded'), 'true')
+        const desktopRightToggle = rootEl.querySelector('[title="Toggle v0.1.0 model tree"]')
+        assert.ok(desktopRightToggle)
+        assert.equal(desktopRightToggle.getAttribute('aria-expanded'), 'true')
         closeBtn.click()
         await new Promise(resolve => setTimeout(resolve, 25))
-        assert.equal(desktopChangesToggle.getAttribute('aria-expanded'), 'false')
-        assert.ok(changesAside.classList.contains('is-closed'))
+        assert.equal(desktopRightToggle.getAttribute('aria-expanded'), 'false')
+        assert.ok(rightAside.classList.contains('is-closed'))
         assert.ok(rightBorderAside.classList.contains('collapsed'))
-        desktopChangesToggle.click()
+        desktopRightToggle.click()
         await new Promise(resolve => setTimeout(resolve, 25))
-        assert.equal(desktopChangesToggle.getAttribute('aria-expanded'), 'true')
-        assert.equal(changesAside.classList.contains('is-closed'), false)
+        assert.equal(desktopRightToggle.getAttribute('aria-expanded'), 'true')
+        assert.equal(rightAside.classList.contains('is-closed'), false)
 
-        const chevronToggle = changesAside.querySelector('.model-tree-toggle-btn')
+        const chevronToggle = rightAside.querySelector('.model-graph-toggle-btn')
         assert.ok(chevronToggle)
         assert.equal(chevronToggle.getAttribute('aria-expanded'), 'true')
         chevronToggle.click()
@@ -1113,63 +1370,17 @@ test('ProductVersionCompareContent: renders Options sidebar & toggle for UVR (wi
         await new Promise(resolve => setTimeout(resolve, 25))
         assert.equal(chevronToggle.getAttribute('aria-expanded'), 'true')
 
-        const nextBtn = rootEl.querySelector('.compare-options-next-btn')
-        assert.ok(nextBtn)
-        nextBtn.click()
-        await new Promise(resolve => setTimeout(resolve, 25))
-
-        assert.ok(interactiveVariantSelection?.featureIds?.includes('ft_c_motor_heavy'))
-        assert.equal(interactiveVariantSelection?.featureIds?.includes('ft_c_motor_light'), false)
-
-        // Compact mutual exclusion: Options toggle closes Changes, Changes toggle closes Options
+        // Next › steps to the first diff node when treeModels and loadedModels share namePaths
+        ReactDOM.unmountComponentAtNode(rootEl as unknown as Element)
         ReactDOM.render(
             React.createElement(ProductVersionCompareContent, {
                 productId: 'prod-1',
                 versionIdParam: 'ver-3+ver-1',
                 versions,
-                uvrA: noNamedA,
-                uvrB: noNamedB,
-                isCompact: true,
-                onClose: () => {}
-            }),
-            rootEl as unknown as Element
-        )
-        await new Promise(resolve => setTimeout(resolve, 25))
-
-        const optionsToggle = rootEl.querySelector('[title="Toggle Options sidebar"]')
-        const changesToggle = rootEl.querySelector('[title="Toggle Changes sidebar"]')
-        assert.ok(optionsToggle && changesToggle)
-        assert.equal(optionsToggle.getAttribute('aria-expanded'), 'false')
-        assert.equal(changesToggle.getAttribute('aria-expanded'), 'false')
-
-        optionsToggle.click()
-        await new Promise(resolve => setTimeout(resolve, 25))
-        assert.equal(optionsToggle.getAttribute('aria-expanded'), 'true')
-        assert.equal(changesToggle.getAttribute('aria-expanded'), 'false')
-
-        changesToggle.click()
-        await new Promise(resolve => setTimeout(resolve, 25))
-        assert.equal(optionsToggle.getAttribute('aria-expanded'), 'false')
-        assert.equal(changesToggle.getAttribute('aria-expanded'), 'true')
-
-        // 6) Named variants subHeader sync (Named Variants present with ● indicator <-> Custom mix, plus disabled state without Named Variants)
-        const namedA = JSON.parse(JSON.stringify(uvrDrone)) as CustomLDrawDocument
-        const namedB = JSON.parse(JSON.stringify(uvrDrone)) as CustomLDrawDocument
-        const battMedB = namedB.submodels.find(s => s.name === 'pt_lipo_850mAh.ldr')
-        assert.ok(battMedB?.parts[0])
-        battMedB.parts[0].color = '4'
-
-        let namedVariantSelection: VariantSelection | undefined
-        ReactDOM.render(
-            React.createElement(ProductVersionCompareContent, {
-                productId: 'prod-1',
-                versionIdParam: 'ver-3+ver-1',
-                versions,
-                uvrA: namedA,
-                uvrB: namedB,
                 isCompact: false,
-                renderViewport: ({ variantSelection }) => {
-                    namedVariantSelection = variantSelection
+                initialModels: { model: modelGroupA, compareModel: modelGroupB },
+                renderViewport: ({ selected }) => {
+                    interactiveSelected = selected
                     return React.createElement('div', { className: 'stub-3d' })
                 },
                 onClose: () => {}
@@ -1178,36 +1389,15 @@ test('ProductVersionCompareContent: renders Options sidebar & toggle for UVR (wi
         )
         await new Promise(resolve => setTimeout(resolve, 25))
 
-        const variantsRegion = rootEl.querySelector('[aria-label="Named variants"]')
-        assert.ok(variantsRegion)
-        const topVariantSelect = rootEl.querySelector('[aria-label="Named variant"]')
-        assert.ok(topVariantSelect)
-        assert.equal(topVariantSelect.disabled, false)
-        assert.ok(topVariantSelect.className.split(/\s+/).includes('compare-variants-select'))
-        assert.ok(topVariantSelect.textContent.includes('Freestyle ●'))
-
-        // Selecting a named variant via subHeader updates variantSelection and drops .is-custom-mix
-        topVariantSelect.value = 'ct_freestyle'
-        ReactTestUtils.Simulate.change(
-            topVariantSelect as unknown as Element,
-            { currentTarget: topVariantSelect, target: topVariantSelect } as unknown as ReactTestUtils.SyntheticEventData
-        )
+        const nextDiffBtn = rootEl.querySelector('.compare-tree-next-btn')
+        assert.ok(nextDiffBtn)
+        nextDiffBtn.click()
         await new Promise(resolve => setTimeout(resolve, 25))
-        assert.equal(topVariantSelect.className.split(/\s+/).includes('is-custom-mix'), false)
-        assert.equal(topVariantSelect.getAttribute('title'), 'Viewing design: Freestyle')
-        assert.ok(namedVariantSelection?.featureIds?.includes('ft_c_batt_medium'))
-        assert.ok(namedVariantSelection?.featureIds?.includes('ft_c_prop_medium'))
+        assert.deepEqual(interactiveSelected, ['0-0'])
+        assert.equal(rootEl.querySelectorAll('.model-graph-node-btn.selected').length, 2)
 
-        // Toggling a single feature in Options panel turns subHeader into Custom mix (.is-custom-mix)
-        const propLargeRadio = rootEl.querySelectorAll('input').find(el => el.getAttribute('aria-label') === 'Prop Large')
-        assert.ok(propLargeRadio)
-        ReactTestUtils.Simulate.change(propLargeRadio as unknown as Element)
-        await new Promise(resolve => setTimeout(resolve, 25))
-        assert.ok(topVariantSelect.className.split(/\s+/).includes('is-custom-mix'))
-        assert.equal(topVariantSelect.getAttribute('title'), 'Unsaved custom mix')
-        assert.ok(topVariantSelect.textContent.includes('Custom mix'))
-
-        // Without Named Variants: subHeader <select> is disabled with clear empty label
+        // When visible models have no differences but another option has changes, Show reveals the unreachable change
+        ReactDOM.unmountComponentAtNode(rootEl as unknown as Element)
         ReactDOM.render(
             React.createElement(ProductVersionCompareContent, {
                 productId: 'prod-1',
@@ -1215,18 +1405,156 @@ test('ProductVersionCompareContent: renders Options sidebar & toggle for UVR (wi
                 versions,
                 uvrA: noNamedA,
                 uvrB: noNamedB,
+                treeModels: { a: treeNoNamedA, b: treeNoNamedB, loading: false },
+                isCompact: false,
+                initialModels: { model: modelGroupA, compareModel: modelGroupA },
+                renderViewport: ({ variantSelection }) => {
+                    interactiveVariantSelection = variantSelection
+                    return React.createElement('div', { className: 'stub-3d' })
+                },
+                onClose: () => {}
+            }),
+            rootEl as unknown as Element
+        )
+        await new Promise(resolve => setTimeout(resolve, 25))
+
+        const showHiddenBtn = rootEl.querySelector('.compare-tree-show-hidden-btn')
+        assert.ok(showHiddenBtn)
+        assert.ok(rootEl.textContent.includes('No differences in this selection · 1 in other options'))
+        showHiddenBtn.click()
+        await new Promise(resolve => setTimeout(resolve, 25))
+        assert.ok(interactiveVariantSelection?.featureIds?.includes('ft_c_motor_heavy'))
+        assert.equal(interactiveVariantSelection?.featureIds?.includes('ft_c_motor_light'), false)
+
+        // Compact mutual exclusion: left toggle closes right, right toggle closes left
+        ReactDOM.unmountComponentAtNode(rootEl as unknown as Element)
+        ReactDOM.render(
+            React.createElement(ProductVersionCompareContent, {
+                productId: 'prod-1',
+                versionIdParam: 'ver-3+ver-1',
+                versions,
+                uvrA: noNamedA,
+                uvrB: noNamedB,
+                treeModels: { a: treeNoNamedA, b: treeNoNamedB, loading: false },
+                isCompact: true,
+                onClose: () => {}
+            }),
+            rootEl as unknown as Element
+        )
+        await new Promise(resolve => setTimeout(resolve, 25))
+
+        const leftCompactToggle = rootEl.querySelector('[title="Toggle v0.3.0 model tree"]')
+        const rightCompactToggle = rootEl.querySelector('[title="Toggle v0.1.0 model tree"]')
+        assert.ok(leftCompactToggle && rightCompactToggle)
+        assert.equal(leftCompactToggle.getAttribute('aria-expanded'), 'false')
+        assert.equal(rightCompactToggle.getAttribute('aria-expanded'), 'false')
+
+        leftCompactToggle.click()
+        await new Promise(resolve => setTimeout(resolve, 25))
+        assert.equal(leftCompactToggle.getAttribute('aria-expanded'), 'true')
+        assert.equal(rightCompactToggle.getAttribute('aria-expanded'), 'false')
+
+        rightCompactToggle.click()
+        await new Promise(resolve => setTimeout(resolve, 25))
+        assert.equal(leftCompactToggle.getAttribute('aria-expanded'), 'false')
+        assert.equal(rightCompactToggle.getAttribute('aria-expanded'), 'true')
+
+        // 6) NamedVariantSelect sync (Named Variants present with ● indicator <-> Custom mix, plus enabled view modes without Named Variants)
+        const namedA = JSON.parse(JSON.stringify(uvrDrone)) as CustomLDrawDocument
+        const namedB = JSON.parse(JSON.stringify(uvrDrone)) as CustomLDrawDocument
+        const battMedB = namedB.submodels.find(s => s.name === 'pt_lipo_850mAh.ldr')
+        assert.ok(battMedB?.parts[0])
+        battMedB.parts[0].color = '4'
+        const treeNamedA = await parseCustomLDrawModel(ldrawLoader, Promise.resolve(), JSON.stringify(namedA))
+        const treeNamedB = await parseCustomLDrawModel(ldrawLoader, Promise.resolve(), JSON.stringify(namedB))
+
+        let namedVariantSelection: VariantSelection | undefined
+        let namedCompareVariantSelection: VariantSelection | undefined
+        ReactDOM.unmountComponentAtNode(rootEl as unknown as Element)
+        ReactDOM.render(
+            React.createElement(ProductVersionCompareContent, {
+                productId: 'prod-1',
+                versionIdParam: 'ver-3+ver-1',
+                versions,
+                uvrA: namedA,
+                uvrB: namedB,
+                treeModels: { a: treeNamedA, b: treeNamedB, loading: false },
+                isCompact: false,
+                renderViewport: ({ variantSelection, compareVariantSelection }) => {
+                    namedVariantSelection = variantSelection
+                    namedCompareVariantSelection = compareVariantSelection
+                    return React.createElement('div', { className: 'stub-3d' })
+                },
+                onClose: () => {}
+            }),
+            rootEl as unknown as Element
+        )
+        await new Promise(resolve => setTimeout(resolve, 25))
+
+        const leftVariantsRegion = rootEl.querySelector('[aria-label="v0.3.0 variants"]')
+        assert.ok(leftVariantsRegion)
+        const topVariantSelect = rootEl.querySelector('[aria-label="v0.3.0 variant or view"]')
+        const rightVariantSelect = rootEl.querySelector('[aria-label="v0.1.0 variant or view"]')
+        assert.ok(topVariantSelect && rightVariantSelect)
+        assert.equal(topVariantSelect.disabled, false)
+        assert.ok(topVariantSelect.classList.contains('compare-tree-variants-select'))
+        assert.ok(topVariantSelect.textContent.includes('Freestyle ●'))
+        assert.ok(topVariantSelect.textContent.includes('Highlight changes'))
+        assert.ok(topVariantSelect.textContent.includes('All parts'))
+        assert.ok(topVariantSelect.textContent.includes('All variants side by side'))
+
+        // Selecting a named variant via NamedVariantSelect updates both sides and drops .is-custom-mix
+        topVariantSelect.value = 'ct_freestyle'
+        ReactTestUtils.Simulate.change(
+            topVariantSelect as unknown as Element,
+            { currentTarget: topVariantSelect, target: topVariantSelect } as unknown as ReactTestUtils.SyntheticEventData
+        )
+        await new Promise(resolve => setTimeout(resolve, 25))
+        assert.equal(topVariantSelect.classList.contains('is-custom-mix'), false)
+        assert.equal(topVariantSelect.getAttribute('title'), 'Viewing design: Freestyle')
+        assert.ok(namedVariantSelection?.featureIds?.includes('ft_c_batt_medium'))
+        assert.ok(namedVariantSelection?.featureIds?.includes('ft_c_prop_medium'))
+        assert.ok(namedCompareVariantSelection?.featureIds?.includes('ft_c_batt_medium'))
+        assert.ok(namedCompareVariantSelection?.featureIds?.includes('ft_c_prop_medium'))
+
+        // Clicking a single option radio in ModelGraph turns NamedVariantSelect into Custom mix (.is-custom-mix)
+        const propLargeRadio = rootEl.querySelector('[aria-label="Model tree v0.3.0 sidebar"] button[aria-label="Choose Prop Large"]')
+        assert.ok(propLargeRadio)
+        propLargeRadio.click()
+        await new Promise(resolve => setTimeout(resolve, 25))
+        assert.ok(topVariantSelect.classList.contains('is-custom-mix'))
+        assert.equal(topVariantSelect.getAttribute('title'), 'Unsaved custom mix')
+        assert.ok(topVariantSelect.textContent.includes('Custom mix'))
+
+        // Without Named Variants: <select> remains enabled for Highlight changes / All parts / Collage, then shows Custom mix (no saved variants) once toggled
+        ReactDOM.unmountComponentAtNode(rootEl as unknown as Element)
+        ReactDOM.render(
+            React.createElement(ProductVersionCompareContent, {
+                productId: 'prod-1',
+                versionIdParam: 'ver-3+ver-1',
+                versions,
+                uvrA: noNamedA,
+                uvrB: noNamedB,
+                treeModels: { a: treeNoNamedA, b: treeNoNamedB, loading: false },
                 isCompact: false,
                 onClose: () => {}
             }),
             rootEl as unknown as Element
         )
         await new Promise(resolve => setTimeout(resolve, 25))
-        const disabledVariantSelect = rootEl.querySelector('[aria-label="Named variant"]')
-        assert.ok(disabledVariantSelect)
-        assert.equal(disabledVariantSelect.disabled, true)
-        assert.ok(disabledVariantSelect.className.split(/\s+/).includes('is-custom-mix'))
-        assert.equal(disabledVariantSelect.getAttribute('title'), 'No saved variants')
-        assert.ok(disabledVariantSelect.textContent.includes('Custom mix (no saved variants)'))
+        const noNamedSelect = rootEl.querySelector('[aria-label="v0.3.0 variant or view"]')
+        assert.ok(noNamedSelect)
+        assert.equal(noNamedSelect.disabled, false)
+        assert.equal(noNamedSelect.classList.contains('is-custom-mix'), false)
+        assert.equal(noNamedSelect.getAttribute('title'), 'Highlight changes')
+
+        const heavyMotorRadio = rootEl.querySelector('[aria-label="Model tree v0.3.0 sidebar"] button[aria-label="Choose Motor Heavy"]')
+        assert.ok(heavyMotorRadio)
+        heavyMotorRadio.click()
+        await new Promise(resolve => setTimeout(resolve, 25))
+        assert.ok(noNamedSelect.classList.contains('is-custom-mix'))
+        assert.equal(noNamedSelect.getAttribute('title'), 'Unsaved custom mix')
+        assert.ok(noNamedSelect.textContent.includes('Custom mix (no saved variants)'))
     } finally {
         try {
             ReactDOM.unmountComponentAtNode(rootEl as unknown as Element)
@@ -1760,16 +2088,21 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
         assert.equal(src.includes('merge-preview-hud'), false)
     }
 
-    // Compare omits redundant BorderLayout topBar, compare-context-bar, and Changes header/body buttons (tree-only edge-to-edge)
+    // Compare renders dual ModelGraph sidebars, omits BorderLayout topBar and legacy ModelTreeDiff/CompareOptionsPanel
     assert.ok(compareContentTsx.includes('<SignatureSidebar'))
+    assert.ok(compareContentTsx.includes('<CompareModelTreeHeader'))
+    assert.ok(compareContentTsx.includes('<CompareModelTreeBody'))
+    assert.ok(compareContentTsx.includes('<CompareSyncToggle'))
     assert.ok(compareContentTsx.includes('<ProductVersionCompareModal'))
     assert.equal(compareContentTsx.includes('compare-context-bar'), false)
     assert.ok(compareContentTsx.includes('compare-guard-view'))
+    const compareLeftStart = compareContentTsx.indexOf('const leftSidebar = (')
     const compareRightStart = compareContentTsx.indexOf('const rightSidebar = (')
     const compareBottomStart = compareContentTsx.indexOf('const bottomBar = (')
     const compareReturnStart = compareContentTsx.indexOf('return (', compareBottomStart)
     const compareViewportStart = compareContentTsx.indexOf("<div className='compare-viewport'>", compareReturnStart)
-    assert.ok(compareRightStart > -1 && compareBottomStart > compareRightStart && compareReturnStart > compareBottomStart && compareViewportStart > compareReturnStart)
+    assert.ok(compareLeftStart > -1 && compareRightStart > compareLeftStart && compareBottomStart > compareRightStart && compareReturnStart > compareBottomStart && compareViewportStart > compareReturnStart)
+    assert.equal(compareContentTsx.slice(compareLeftStart, compareRightStart).includes('<SignatureTabs'), false)
     assert.equal(compareContentTsx.slice(compareRightStart, compareBottomStart).includes('<SignatureTabs'), false)
     const compareBottomSlice = compareContentTsx.slice(compareBottomStart, compareReturnStart)
     assert.equal(compareBottomSlice.includes('<SignatureTabs'), false)
@@ -1786,9 +2119,8 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     assert.equal(compareContentTsx.includes('activeDetailTab'), false)
     assert.equal(compareContentTsx.includes('compare-detail-card'), false)
     assert.equal(compareContentTsx.includes('renderModelGraph'), false)
-    assert.ok(compareContentTsx.includes('<ModelTreeDiff'))
-    assert.ok(compareContentTsx.includes('collapseOneSidedSubtrees={true}'))
-    assert.ok(compareContentTsx.includes('treeOnly={true}'))
+    assert.equal(/<ModelTreeDiff[\s>/]/.test(compareContentTsx), false)
+    assert.equal(compareContentTsx.includes('<CompareOptionsPanel'), false)
     assert.equal(compareContentTsx.includes('compare-slot-btn'), false)
     assert.equal(compareContentTsx.includes('compare-swap-btn'), false)
     assert.equal(compareContentTsx.includes('compare-diff-pair-badges'), false)
@@ -1798,16 +2130,24 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     assert.equal(compareContentTsx.includes('ProductUserName'), false)
     assert.ok(compareContentTsx.includes('badge version-badge'))
     assert.equal(compareContentTsx.includes('handleSwap'), false)
-    assert.ok(compareContentTsx.includes("closeLabel='Close Changes sidebar'"))
+    assert.ok(compareContentTsx.includes('closeLabel={`Close ${tagA} model tree`}'))
+    assert.ok(compareContentTsx.includes('closeLabel={`Close ${tagB} model tree`}'))
+    assert.ok(compareContentTsx.includes('expanded={!isCompact && leftExpanded}'))
     assert.ok(compareContentTsx.includes('expanded={!isCompact && rightExpanded}'))
+    assert.ok(compareContentTsx.includes('leftExpanded={!isCompact && leftExpanded}'))
     assert.ok(compareContentTsx.includes('rightExpanded={!isCompact && rightExpanded}'))
+    assert.ok(compareContentTsx.includes('onExpandToggle={() => setLeftExpanded(prev => !prev)}'))
     assert.ok(compareContentTsx.includes('onExpandToggle={() => setRightExpanded(prev => !prev)}'))
 
     const compareTsx = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionCompare.tsx')
-    assert.ok(compareTsx.includes('useCompareSelection'))
+    assert.ok(compareTsx.includes('useDualCompareSelection'))
+    assert.ok(compareTsx.includes('uvrA={uvrDocA}'))
+    assert.ok(compareTsx.includes('uvrB={uvrDocB}'))
+    assert.ok(compareTsx.includes('dualSelection={dualSelection}'))
     assert.ok(compareTsx.includes('isUvrLoading'))
     assert.ok(compareTsx.includes('compare-viewport-loading'))
     assert.ok(compareTsx.includes('variantSelection={variantSelection}'))
+    assert.ok(compareTsx.includes('compareVariantSelection={compareVariantSelection}'))
     assert.ok(compareTsx.includes('selected={selected}'))
     assert.ok(compareTsx.includes('compareSelected={compareSelected}'))
     assert.equal(compareTsx.includes('variantCollage={true}'), false)
@@ -1823,6 +2163,19 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     assert.ok(fileView3dTsx.includes('compareSelected={props.compareSelected}'))
 
     assert.ok(compareCss.includes('.compare-viewport-loading'))
+    assert.ok(compareCss.includes('.compare-tree-panel'))
+    assert.ok(compareCss.includes('.compare-tree-header'))
+    assert.ok(compareCss.includes('.compare-tree-variants-toolbar'))
+    assert.ok(compareCss.includes('.compare-tree-variants-select'))
+    assert.ok(compareCss.includes('.compare-tree-diff-summary'))
+    assert.ok(compareCss.includes('.compare-tree-next-btn'))
+    assert.ok(compareCss.includes('.compare-sync-toggle'))
+    assert.ok(compareCss.includes('.compare-sync-gap-badge'))
+    assert.ok(compareCss.includes('.compare-sync-notice'))
+    assert.ok(compareCss.includes('.compare-diff-badge'))
+    assert.ok(compareCss.includes('.compare-diff-badge.only-here.is-side-a'))
+    assert.ok(compareCss.includes('.compare-diff-badge.only-here.is-side-b'))
+    assert.ok(compareCss.includes('.compare-diff-badge.changed'))
     assert.ok(compareCss.includes('.compare-options-panel'))
     assert.ok(compareCss.includes('.compare-variants-toolbar'))
     assert.ok(compareCss.includes('.compare-variants-select'))
@@ -2209,23 +2562,9 @@ class CompareTreeMockElement extends CompareTreeMockNode {
     }
     querySelectorAll(selector: string): CompareTreeMockElement[] {
         const out: CompareTreeMockElement[] = []
-        const parts = selector.split(',').map(s => s.trim()).filter(Boolean)
-        const matchesPart = (child: CompareTreeMockElement, part: string): boolean => {
-            if (part.startsWith('.')) {
-                return child.className.split(/\s+/).includes(part.slice(1))
-            }
-            if (part.startsWith('#')) {
-                return child.getAttribute('id') === part.slice(1)
-            }
-            const attrMatch = part.match(/^\[([a-z0-9-]+)="([^"]*)"\]$/i)
-            if (attrMatch) {
-                return child.getAttribute(attrMatch[1]!) === attrMatch[2]
-            }
-            return child.tagName === part.toUpperCase()
-        }
         const walk = (el: CompareTreeMockElement) => {
             for (const child of el.children) {
-                if (parts.some(part => matchesPart(child, part))) out.push(child)
+                if (matchesSelector(child as unknown as CompareSelectorElement, selector)) out.push(child)
                 walk(child)
             }
         }
@@ -2269,7 +2608,7 @@ class CompareTreeMockDoc {
     removeEventListener(): void { /* noop */ }
 }
 
-test('ProductVersionCompareContent: clicking Changes tree nodes drives viewport selected/compareSelected, toggles off, and resets on pairKey change', async () => {
+test('ProductVersionCompareContent: clicking ModelGraph tree nodes drives viewport selected/compareSelected, highlights both trees, toggles off, and resets on pairKey change', async () => {
 
     const g = globalThis as unknown as { document?: unknown; window?: unknown; Node?: unknown; HTMLElement?: unknown }
     const prevDoc = g.document
@@ -2348,39 +2687,56 @@ test('ProductVersionCompareContent: clicking Changes tree nodes drives viewport 
         assert.deepEqual(lastSelected, [])
         assert.deepEqual(lastCompareSelected, [])
 
-        const findChangesBtn = (label: string) =>
-            rootEl.querySelectorAll('.model-tree-diff-node-btn').find(btn => btn.textContent.includes(label))
+        const leftTree = rootEl.querySelector('[aria-label="Model tree v0.3.0"]')
+        const rightTree = rootEl.querySelector('[aria-label="Model tree v0.1.0"]')
+        assert.ok(leftTree && rightTree)
 
-        // 1) Shared modified brick -> both selected & compareSelected populated with side-specific scene paths
-        const sharedBtn = findChangesBtn('2×4 Brick')
-        const onlyABtn = findChangesBtn('1×2 Brick')
-        const onlyBBtn = findChangesBtn('1×1 Brick')
+        const findTreeBtn = (tree: CompareTreeMockElement, label: string) =>
+            tree.querySelectorAll('.model-graph-node-btn').find(btn => btn.textContent.includes(label))
+
+        // 1) Shared modified brick -> both selected & compareSelected populated and counterpart highlighted in both trees
+        const sharedBtn = findTreeBtn(leftTree, '2×4 Brick')
+        const onlyABtn = findTreeBtn(leftTree, '1×2 Brick')
+        const onlyBBtn = findTreeBtn(rightTree, '1×1 Brick')
         assert.ok(sharedBtn && onlyABtn && onlyBBtn)
 
         sharedBtn.click()
         await new Promise(resolve => setTimeout(resolve, 25))
         assert.deepEqual(lastSelected, ['0-0'])
         assert.deepEqual(lastCompareSelected, ['0-1'])
-        assert.equal(rootEl.querySelectorAll('[aria-selected="true"]').length, 1)
+        assert.equal(leftTree.querySelectorAll('.model-graph-node-btn.selected').length, 1)
+        assert.equal(rightTree.querySelectorAll('.model-graph-node-btn.selected').length, 1)
+        assert.ok(rightTree.querySelector('.model-graph-node-btn.selected')?.textContent.includes('2×4 Brick'))
+
+        // Click shared node again -> toggles off both
+        sharedBtn.click()
+        await new Promise(resolve => setTimeout(resolve, 25))
+        assert.deepEqual(lastSelected, [])
+        assert.deepEqual(lastCompareSelected, [])
+        assert.equal(rootEl.querySelectorAll('.model-graph-node-btn.selected').length, 0)
 
         // 2) Only-A part -> only selected populated
         onlyABtn.click()
         await new Promise(resolve => setTimeout(resolve, 25))
         assert.deepEqual(lastSelected, ['0-1'])
         assert.deepEqual(lastCompareSelected, [])
+        assert.equal(leftTree.querySelectorAll('.model-graph-node-btn.selected').length, 1)
+        assert.equal(rightTree.querySelectorAll('.model-graph-node-btn.selected').length, 0)
 
         // 3) Only-B part -> only compareSelected populated
         onlyBBtn.click()
         await new Promise(resolve => setTimeout(resolve, 25))
         assert.deepEqual(lastSelected, [])
         assert.deepEqual(lastCompareSelected, ['0-0'])
+        assert.equal(leftTree.querySelectorAll('.model-graph-node-btn.selected').length, 0)
+        assert.equal(rightTree.querySelectorAll('.model-graph-node-btn.selected').length, 1)
 
         // 4) Toggle-deselect on same node clears both
         onlyBBtn.click()
         await new Promise(resolve => setTimeout(resolve, 25))
         assert.deepEqual(lastSelected, [])
         assert.deepEqual(lastCompareSelected, [])
-        assert.equal(rootEl.querySelectorAll('.is-selected').length, 0)
+        assert.equal(rootEl.querySelectorAll('.model-graph-node-btn.selected').length, 0)
 
         // 5) Switching pairKey resets selectedDiffNode and clears loadedModels
         sharedBtn.click()

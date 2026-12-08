@@ -1168,7 +1168,7 @@ test('VersionTree uniform preview CSS & modular toolbar/stage CSS: enforces fixe
     assert.ok(/\.model-variant-labels\.compare-b\s*>\s*span\.model-variant-label\s*\{[^}]*color:\s*#14532d;/s.test(modelViewCss))
 })
 
-test('ProductVersion source contracts: disables Model Tree in ProductVersion, removes VariantOverlayPanel & versionExtraActions, and integrates ModelTreeDiff in Compare', () => {
+test('ProductVersion source contracts: disables Model Tree in ProductVersion, removes VariantOverlayPanel & versionExtraActions, and integrates Dual-Model-Tree in Compare and ModelTreeDiff in Merge', () => {
     const resolveFrontendRoot = (): string => {
         const candidates = [
             path.resolve(__dirname, '..', '..', '..'),
@@ -1272,7 +1272,10 @@ test('ProductVersion source contracts: disables Model Tree in ProductVersion, re
     assert.equal(compareSrc.includes('ModelGraph'), false)
 
     const compareContentSrc = readScript('components', 'views', 'ProductVersionCompareContent.tsx')
-    assert.ok(compareContentSrc.includes('ModelTreeDiff'))
+    assert.ok(compareContentSrc.includes('CompareModelTreeHeader'))
+    assert.ok(compareContentSrc.includes('CompareModelTreeBody'))
+    assert.ok(compareContentSrc.includes('CompareSyncToggle'))
+    assert.equal(/<ModelTreeDiff[\s>/]/.test(compareContentSrc), false)
     assert.equal(compareContentSrc.includes('compare-detail-card'), false)
     assert.equal(compareContentSrc.includes('activeDetailTab'), false)
     assert.equal(compareContentSrc.includes('Parts / Meshes'), false)

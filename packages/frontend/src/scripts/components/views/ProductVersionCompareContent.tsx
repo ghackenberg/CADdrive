@@ -1208,7 +1208,7 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
         () => (!isCollageMode && loadedModels.model && loadedModels.compareModel
             ? computeModelTreeDiff(loadedModels.model, loadedModels.compareModel)
             : undefined),
-        [isCollageMode, loadedModels.compareModel, loadedModels.model]
+        [isCollageMode, loadedModels]
     )
 
     const prevDiffResultRef = useRef<ModelTreeDiffResult | undefined>(diffResult)
@@ -1233,19 +1233,19 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
 
     const derivedIndexA = useMemo(
         () => buildNamePathIndex(loadedModels.model),
-        [loadedModels.model]
+        [loadedModels]
     )
     const derivedIndexB = useMemo(
         () => buildNamePathIndex(loadedModels.compareModel),
-        [loadedModels.compareModel]
+        [loadedModels]
     )
     const treeIndexA = useMemo(
         () => (treeModelA === loadedModels.model ? derivedIndexA : buildNamePathIndex(treeModelA)),
-        [derivedIndexA, loadedModels.model, treeModelA]
+        [derivedIndexA, loadedModels, treeModelA]
     )
     const treeIndexB = useMemo(
         () => (treeModelB === loadedModels.compareModel ? derivedIndexB : buildNamePathIndex(treeModelB)),
-        [derivedIndexB, loadedModels.compareModel, treeModelB]
+        [derivedIndexB, loadedModels, treeModelB]
     )
 
     const nodeDiffByNamePathA = useMemo(
@@ -1351,13 +1351,13 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
         () => (!isCollageMode && loadedModels.model && selectedDiffNode?.snapshotA?.path
             ? [selectedDiffNode.snapshotA.path]
             : []),
-        [isCollageMode, loadedModels.model, selectedDiffNode]
+        [isCollageMode, loadedModels, selectedDiffNode]
     )
     const selectedPathsB = useMemo(
         () => (!isCollageMode && loadedModels.compareModel && selectedDiffNode?.snapshotB?.path
             ? [selectedDiffNode.snapshotB.path]
             : []),
-        [isCollageMode, loadedModels.compareModel, selectedDiffNode]
+        [isCollageMode, loadedModels, selectedDiffNode]
     )
 
     const selectedTreePathsA = useMemo(() => {

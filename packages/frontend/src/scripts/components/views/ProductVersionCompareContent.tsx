@@ -358,6 +358,7 @@ export interface ProductVersionCompareContentProps {
         versionA: VersionRead
         versionB: VersionRead
         treeOnly?: boolean
+        collapseOneSidedSubtrees?: boolean
         unreachableChanges?: UnreachableChange[]
         onRevealOption?: (featureId: string) => void
     }) => React.ReactNode
@@ -645,7 +646,8 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                     modelB: loadedModels.compareModel,
                     versionA,
                     versionB,
-                    treeOnly: true
+                    treeOnly: true,
+                    collapseOneSidedSubtrees: true
                 })
             ) : (
                 <ModelTreeDiff
@@ -654,6 +656,7 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                     versionA={versionA}
                     versionB={versionB}
                     treeOnly={true}
+                    collapseOneSidedSubtrees={true}
                 />
             )}
         </SignatureSidebar>

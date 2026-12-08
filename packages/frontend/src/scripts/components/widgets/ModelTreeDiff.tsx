@@ -14,6 +14,7 @@ import {
 import { UnreachableChange } from '../../functions/compareVariants'
 import { resolveSnapshotNodeKind } from '../../functions/modelNodeKind'
 import {
+    collapseOneSidedSubtrees,
     computeModelTreeDiff,
     filterModelTreeDiff,
     ModelTreeDiffNode,
@@ -137,6 +138,7 @@ export interface ModelTreeDiffProps {
     initialFilter?: TreeDiffFilterMode
     initialSelectedKey?: string
     treeOnly?: boolean
+    collapseOneSidedSubtrees?: boolean
     unreachableChanges?: UnreachableChange[]
     onRevealOption?: (featureId: string) => void
     onSelectNode?: (node: ModelTreeDiffNode | undefined) => void
@@ -152,6 +154,7 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
     initialFilter = 'all',
     initialSelectedKey,
     treeOnly = false,
+    collapseOneSidedSubtrees: collapseOneSidedSubtreesProp,
     unreachableChanges,
     onRevealOption,
     onSelectNode
@@ -174,10 +177,19 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
     }, [modelA, modelB, initialSelectedKey])
 
     const effectiveFilterMode: TreeDiffFilterMode = treeOnly ? 'all' : filterMode
-    const visibleRoot = useMemo(
-        () => (diffResult ? filterModelTreeDiff(diffResult.root, effectiveFilterMode) : null),
-        [diffResult, effectiveFilterMode]
-    )
+    const effectiveCollapseOneSidedSubtrees = collapseOneSidedSubtreesProp ?? treeOnly
+    const visibleRoot = useMemo(() => {
+        if (!diffResult) {
+            return null
+        }
+        const filtered = filterModelTreeDiff(diffResult.root, effectiveFilterMode)
+        if (!filtered) {
+            return null
+        }
+        return effectiveCollapseOneSidedSubtrees
+            ? collapseOneSidedSubtrees(filtered)
+            : filtered
+    }, [diffResult, effectiveCollapseOneSidedSubtrees, effectiveFilterMode])
 
     const selectedNode = useMemo(
         () => (diffResult ? findNodeByKey(diffResult.root, selectedKey) : undefined),

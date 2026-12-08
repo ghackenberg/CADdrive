@@ -20,6 +20,7 @@ import { VersionRead } from 'productboard-common'
 import { ModelTreeDiff } from '../src/scripts/components/widgets/ModelTreeDiff'
 import { UnreachableChange } from '../src/scripts/functions/compareVariants'
 import {
+    collapseOneSidedSubtrees,
     computeModelTreeDiff,
     filterModelTreeDiff,
     isIgnoredDiffObject,
@@ -1015,4 +1016,172 @@ test('ModelTreeDiff treeOnly: renders edge-to-edge tree without summary, toolbar
         assert.equal(toggleBtn.getAttribute('aria-expanded'), 'true')
         assert.equal(root.querySelectorAll('[role="treeitem"]').length, 3)
     })
+})
+
+test('collapseOneSidedSubtrees & ModelTreeDiff: compresses complete only-a/only-b subtrees to their topmost node in treeOnly mode while keeping full subtrees by default', async () => {
+    const versionA = makeVersion('ver-2', 0, 2, 0)
+    const versionB = makeVersion('ver-1', 0, 1, 0)
+
+    const makeSubmodel = (name: string, id: string): Group => {
+        const sub = new Group()
+        sub.name = name
+        sub.userData['id'] = id
+        sub.userData['isSubmodel'] = true
+        return sub
+    }
+
+    const modelA = new Group()
+    modelA.name = 'Drone'
+
+    const sharedPodA = makeSubmodel('Shared Pod', 'pod')
+    sharedPodA.add(makeBrickPart({ name: '3001.dat', id: 'core-brick', colorCode: 1, colorHex: 0x0055bf }))
+    const removedPodBracket = makeSubmodel('Removed Pod Bracket', 'pod-bracket')
+    removedPodBracket.add(
+        makeBrickPart({ name: '3002.dat', id: 'bracket-bolt-1' }),
+        makeBrickPart({ name: '3003.dat', id: 'bracket-bolt-2' })
+    )
+    sharedPodA.add(removedPodBracket)
+
+    const removedWing = makeSubmodel('Removed Wing Assembly', 'wing-a')
+    const removedFlap = makeSubmodel('Hidden Wing Flap', 'flap-a')
+    removedFlap.add(makeBrickPart({ name: '3004.dat', id: 'flap-brick' }))
+    removedWing.add(
+        removedFlap,
+        makeBrickPart({ name: '3005.dat', id: 'wing-spar' })
+    )
+    modelA.add(sharedPodA, removedWing)
+
+    const modelB = new Group()
+    modelB.name = 'Drone'
+
+    const sharedPodB = makeSubmodel('Shared Pod', 'pod')
+    sharedPodB.add(makeBrickPart({ name: '3001.dat', id: 'core-brick', colorCode: 1, colorHex: 0x0055bf }))
+
+    const addedRadar = makeSubmodel('Added Radar Assembly', 'radar-b')
+    const addedDish = makeSubmodel('Hidden Radar Dish', 'dish-b')
+    addedDish.add(makeBrickPart({ name: '3020.dat', id: 'dish-plate' }))
+    addedRadar.add(
+        addedDish,
+        makeBrickPart({ name: '3021.dat', id: 'radar-mount' })
+    )
+    modelB.add(sharedPodB, addedRadar)
+
+    // 1) Pure tree helper tests
+    const diff = computeModelTreeDiff(modelA, modelB)
+    assert.equal(diff.counts.onlyA, 7)
+    assert.equal(diff.counts.onlyB, 4)
+    const compressed = collapseOneSidedSubtrees(diff.root)
+    assert.equal(compressed.children.length, 3)
+
+    const compressedWing = findNodeByDisplayName(compressed, 'Removed Wing Assembly')
+    assert.ok(compressedWing)
+    assert.equal(compressedWing.status, 'only-a')
+    assert.equal(compressedWing.children.length, 0)
+    assert.equal(compressedWing.hasChildChanges, false)
+    assert.deepEqual(compressedWing.diffCounts, { onlyA: 1, onlyB: 0, modified: 0, unchanged: 0, totalDiffs: 1 })
+
+    const compressedRadar = findNodeByDisplayName(compressed, 'Added Radar Assembly')
+    assert.ok(compressedRadar)
+    assert.equal(compressedRadar.status, 'only-b')
+    assert.equal(compressedRadar.children.length, 0)
+    assert.equal(compressedRadar.hasChildChanges, false)
+    assert.deepEqual(compressedRadar.diffCounts, { onlyA: 0, onlyB: 1, modified: 0, unchanged: 0, totalDiffs: 1 })
+
+    const compressedPod = findNodeByDisplayName(compressed, 'Shared Pod')
+    assert.ok(compressedPod)
+    assert.equal(compressedPod.status, 'modified')
+    assert.equal(compressedPod.children.length, 2)
+    assert.equal(compressedPod.diffCounts.totalDiffs, 1)
+    const compressedBracket = findNodeByDisplayName(compressedPod, 'Removed Pod Bracket')
+    assert.ok(compressedBracket)
+    assert.equal(compressedBracket.children.length, 0)
+
+    assert.equal(findNodeByDisplayName(compressed, 'Hidden Wing Flap'), undefined)
+    assert.equal(findNodeByDisplayName(compressed, 'Hidden Radar Dish'), undefined)
+    assert.equal(compressed.diffCounts.totalDiffs, 3)
+
+    // Referential identity preserved when no one-sided subtree has descendants
+    const flatA = new Group()
+    flatA.name = 'Flat'
+    flatA.add(makeBrickPart({ name: '3001.dat', id: 'f1' }))
+    const flatB = new Group()
+    flatB.name = 'Flat'
+    flatB.add(makeBrickPart({ name: '3002.dat', id: 'f2' }))
+    const flatDiff = computeModelTreeDiff(flatA, flatB)
+    assert.equal(collapseOneSidedSubtrees(flatDiff.root), flatDiff.root)
+
+    // 2) ModelTreeDiff treeOnly SSR & DOM: hides descendants of only-a/only-b subtrees and removes their chevrons
+    const treeOnlyHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelTreeDiff, {
+            modelA,
+            modelB,
+            versionA,
+            versionB,
+            treeOnly: true
+        })
+    )
+    assert.ok(treeOnlyHtml.includes('Shared Pod'))
+    assert.ok(treeOnlyHtml.includes('2×4 Brick'))
+    assert.ok(treeOnlyHtml.includes('Removed Pod Bracket'))
+    assert.ok(treeOnlyHtml.includes('Removed Wing Assembly'))
+    assert.ok(treeOnlyHtml.includes('Added Radar Assembly'))
+    assert.equal(treeOnlyHtml.includes('Hidden Wing Flap'), false)
+    assert.equal(treeOnlyHtml.includes('Hidden Radar Dish'), false)
+    assert.equal(treeOnlyHtml.includes('2×3 Brick'), false)
+    assert.equal(treeOnlyHtml.includes('1×2 Brick'), false)
+    assert.equal(treeOnlyHtml.includes('2×2 Plate'), false)
+    assert.ok(treeOnlyHtml.includes('>1 change<'))
+    assert.ok(treeOnlyHtml.includes('>3 changes<'))
+    assert.equal(treeOnlyHtml.includes('Expand Removed Wing Assembly'), false)
+    assert.equal(treeOnlyHtml.includes('Collapse Removed Wing Assembly'), false)
+    assert.equal(treeOnlyHtml.includes('Collapse Added Radar Assembly'), false)
+    assert.equal(treeOnlyHtml.includes('Collapse Removed Pod Bracket'), false)
+    assert.ok(treeOnlyHtml.includes('Collapse Shared Pod'))
+
+    await withMockDiffDom(async root => {
+        ReactDOM.render(
+            React.createElement(ModelTreeDiff, {
+                modelA,
+                modelB,
+                versionA,
+                versionB,
+                treeOnly: true
+            }),
+            root as unknown as Element
+        )
+        await new Promise(resolve => setTimeout(resolve, 10))
+
+        // Treeitems: Drone (root), Shared Pod, 2x4 Brick, Removed Pod Bracket, Removed Wing Assembly, Added Radar Assembly = 6
+        const items = root.querySelectorAll('[role="treeitem"]')
+        assert.equal(items.length, 6)
+        const toggleButtons = root.querySelectorAll('.model-tree-toggle-btn')
+        assert.equal(toggleButtons.length, 2) // Only Drone & Shared Pod have expandable children
+    })
+
+    // 3) Default ModelTreeDiff (treeOnly=false, e.g., Merge view) preserves full subtrees unless collapseOneSidedSubtrees is passed
+    const fullHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelTreeDiff, {
+            modelA,
+            modelB,
+            versionA,
+            versionB
+        })
+    )
+    assert.ok(fullHtml.includes('Hidden Wing Flap'))
+    assert.ok(fullHtml.includes('Hidden Radar Dish'))
+    assert.ok(fullHtml.includes('Collapse Removed Wing Assembly'))
+    assert.ok(fullHtml.includes('Collapse Added Radar Assembly'))
+
+    const explicitCollapsedHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelTreeDiff, {
+            modelA,
+            modelB,
+            versionA,
+            versionB,
+            collapseOneSidedSubtrees: true
+        })
+    )
+    assert.ok(explicitCollapsedHtml.includes('Removed Wing Assembly'))
+    assert.equal(explicitCollapsedHtml.includes('Hidden Wing Flap'), false)
+    assert.equal(explicitCollapsedHtml.includes('Hidden Radar Dish'), false)
 })

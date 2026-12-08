@@ -933,3 +933,58 @@ export function filterModelTreeDiff(
         children: filteredChildren
     }
 }
+
+/**
+ * Compresses subtrees that exist exclusively in version A or version B (`only-a` / `only-b`)
+ * down to their topmost node so the Compare Changes tree omits redundant descendants.
+ */
+export function collapseOneSidedSubtrees(
+    root: ModelTreeDiffNode,
+    isRoot = true
+): ModelTreeDiffNode {
+    if (!isRoot && (root.status === 'only-a' || root.status === 'only-b')) {
+        if (root.children.length === 0) {
+            return root
+        }
+        return {
+            ...root,
+            hasChildChanges: false,
+            diffCounts: {
+                onlyA: root.status === 'only-a' ? 1 : 0,
+                onlyB: root.status === 'only-b' ? 1 : 0,
+                modified: 0,
+                unchanged: 0,
+                totalDiffs: 1
+            },
+            children: []
+        }
+    }
+
+    if (root.children.length === 0) {
+        return root
+    }
+
+    const nextChildren = root.children.map(child => collapseOneSidedSubtrees(child, false))
+    if (nextChildren.every((child, index) => child === root.children[index])) {
+        return root
+    }
+
+    const counts = accumulateCounts(nextChildren)
+    if (isRoot) {
+        if (root.hasOwnChanges) {
+            counts.modified += 1
+        }
+    } else if (root.status === 'unchanged') {
+        counts.unchanged += 1
+    } else if (root.hasOwnChanges) {
+        counts.modified += 1
+    }
+    counts.totalDiffs = counts.onlyA + counts.onlyB + counts.modified
+
+    return {
+        ...root,
+        hasChildChanges: nextChildren.some(child => child.status !== 'unchanged'),
+        diffCounts: counts,
+        children: nextChildren
+    }
+}

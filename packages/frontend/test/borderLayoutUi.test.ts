@@ -504,6 +504,72 @@ test('ProductVersionCompareContent: omits top context bar, renders bottom split 
     assert.equal(bottomHtml.includes('B: v0.2.0'), false)
 })
 
+test('ProductVersionCompareContent: Changes sidebar compresses complete one-sided subtrees to their topmost node', () => {
+    const makeSubGroup = (name: string, id: string): Group => {
+        const g = new Group()
+        g.name = name
+        g.userData['id'] = id
+        g.userData['isSubmodel'] = true
+        return g
+    }
+    const makeNamedMesh = (name: string, id: string): Mesh => {
+        const m = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ color: 0x2563eb }))
+        m.name = name
+        m.userData['id'] = id
+        return m
+    }
+
+    const modelA = new Group()
+    modelA.name = 'Model'
+    const sharedFrameA = makeSubGroup('Shared Frame', 'frame')
+    sharedFrameA.add(makeNamedMesh('Core Brick', 'core-1'))
+    const removedSub = makeSubGroup('Removed Assembly', 'rem-asm')
+    const removedDeep = makeSubGroup('Hidden Removed Subassembly', 'rem-sub')
+    removedDeep.add(makeNamedMesh('Hidden Removed Part', 'rem-leaf'))
+    removedSub.add(removedDeep)
+    modelA.add(sharedFrameA, removedSub)
+
+    const modelB = new Group()
+    modelB.name = 'Model'
+    const sharedFrameB = makeSubGroup('Shared Frame', 'frame')
+    sharedFrameB.add(makeNamedMesh('Core Brick', 'core-1'))
+    const nestedAdded = makeSubGroup('Nested Added Bracket', 'nested-add')
+    nestedAdded.add(makeNamedMesh('Hidden Nested Bolt', 'nested-bolt'))
+    sharedFrameB.add(nestedAdded)
+    const addedSub = makeSubGroup('Added Assembly', 'add-asm')
+    addedSub.add(makeNamedMesh('Hidden Added Part', 'add-leaf'))
+    modelB.add(sharedFrameB, addedSub)
+
+    const html = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionCompareContent, {
+            productId: 'prod-1',
+            versionIdParam: 'ver-3+ver-1',
+            versions: makeVersions(),
+            isCompact: false,
+            initialModels: { model: modelA, compareModel: modelB },
+            onClose: () => {}
+        })
+    )
+    const rightStart = html.indexOf('aria-label="Changes sidebar"')
+    const bottomStart = html.indexOf('<footer class="border-layout-bottom')
+    assert.ok(rightStart > -1 && bottomStart > rightStart)
+    const changesHtml = html.slice(rightStart, bottomStart)
+
+    assert.ok(changesHtml.includes('Shared Frame'))
+    assert.ok(changesHtml.includes('Core Brick'))
+    assert.ok(changesHtml.includes('Removed Assembly'))
+    assert.ok(changesHtml.includes('Added Assembly'))
+    assert.ok(changesHtml.includes('Nested Added Bracket'))
+    assert.equal(changesHtml.includes('Hidden Removed Subassembly'), false)
+    assert.equal(changesHtml.includes('Hidden Removed Part'), false)
+    assert.equal(changesHtml.includes('Hidden Nested Bolt'), false)
+    assert.equal(changesHtml.includes('Hidden Added Part'), false)
+    assert.equal(changesHtml.includes('Collapse Removed Assembly'), false)
+    assert.equal(changesHtml.includes('Collapse Added Assembly'), false)
+    assert.equal(changesHtml.includes('Collapse Nested Added Bracket'), false)
+    assert.ok(changesHtml.includes('Collapse Shared Frame'))
+})
+
 test('ProductVersionCompareContent: renders Options sidebar & toggle for UVR (with & without Named Variants), single-sided notice, compact mutual exclusion, isUvrLoading, and ModelTreeDiff onRevealOption wiring', async () => {
     const versions = makeVersions()
     const uvrDrone = createFpvDroneUvrDocument()
@@ -1532,6 +1598,7 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     assert.equal(compareContentTsx.includes('compare-detail-card'), false)
     assert.equal(compareContentTsx.includes('renderModelGraph'), false)
     assert.ok(compareContentTsx.includes('<ModelTreeDiff'))
+    assert.ok(compareContentTsx.includes('collapseOneSidedSubtrees={true}'))
     assert.ok(compareContentTsx.includes('treeOnly={true}'))
     assert.equal(compareContentTsx.includes('compare-slot-btn'), false)
     assert.equal(compareContentTsx.includes('compare-swap-btn'), false)

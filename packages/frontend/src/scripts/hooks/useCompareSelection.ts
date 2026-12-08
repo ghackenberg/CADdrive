@@ -75,6 +75,8 @@ export interface UseCompareSelectionResult {
     unreachableChanges: UnreachableChange[]
     violations: UvrConstraintViolation[]
     resetNotice: string | null
+    hasOptionsA: boolean
+    hasOptionsB: boolean
     setMode: (mode: CompareSelectionMode) => void
     selectVariant: (variantId: string) => void
     setSelectedFeatures: (featureIds: readonly string[]) => void
@@ -198,6 +200,8 @@ export function useCompareSelection(options: UseCompareSelectionOptions): UseCom
 
     const uvrAObj = useMemo(() => toCompareUvrModel(options.uvrA), [options.uvrA])
     const uvrBObj = useMemo(() => toCompareUvrModel(options.uvrB), [options.uvrB])
+    const hasOptionsA = Boolean(uvrAObj?.isUvrModel)
+    const hasOptionsB = Boolean(uvrBObj?.isUvrModel)
     const hasLoadedAnyModel = Boolean(uvrAObj || uvrBObj)
 
     const { optionTree, changeMap, unionUvr, changesFirstFeatureIds, configurations } = useMemo(() => {
@@ -596,6 +600,8 @@ export function useCompareSelection(options: UseCompareSelectionOptions): UseCom
         unreachableChanges,
         violations,
         resetNotice,
+        hasOptionsA,
+        hasOptionsB,
         setMode,
         selectVariant,
         setSelectedFeatures,

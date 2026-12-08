@@ -691,9 +691,15 @@ async function withMockDiffDom(run: (root: MockDiffRoot) => Promise<void> | void
         querySelectorAll(selector: string): MockElement[] {
             const out: MockElement[] = []
             const cls = selector.startsWith('.') ? selector.slice(1) : null
+            const attrMatch = /^\[([a-zA-Z0-9_-]+)=["']([^"']*)["']\]$/.exec(selector)
             const walk = (el: MockElement) => {
                 for (const child of el.children) {
-                    if (cls ? child.className.split(/\s+/).includes(cls) : child.tagName === selector.toUpperCase()) {
+                    const matched = cls
+                        ? child.className.split(/\s+/).includes(cls)
+                        : attrMatch
+                            ? child.getAttribute(attrMatch[1]!) === attrMatch[2]
+                            : child.tagName === selector.toUpperCase()
+                    if (matched) {
                         out.push(child)
                     }
                     walk(child)
@@ -894,5 +900,119 @@ test('ModelTreeDiff: renders Hidden-Changes-Brücke banner, non-identical notice
         buttons[0]!.click()
         buttons[1]!.click()
         assert.deepEqual(revealedIds, ['ft_c_frame_large', 'ft_oc_radar'])
+    })
+})
+
+test('ModelTreeDiff treeOnly: renders edge-to-edge tree without summary, toolbar, hidden-banner, identical notice, inspector, or node buttons while preserving expand chevrons', async () => {
+    const versionA = makeVersion('ver-2', 0, 2, 0)
+    const versionB = makeVersion('ver-1', 0, 1, 0)
+
+    const waitingHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelTreeDiff, {
+            modelA: undefined,
+            modelB: undefined,
+            versionA,
+            versionB,
+            treeOnly: true
+        })
+    )
+    assert.ok(waitingHtml.includes('model-tree-diff-waiting is-tree-only'))
+    assert.ok(waitingHtml.includes('Waiting for both 3D models...'))
+
+    const modelA = new Group()
+    modelA.name = 'Model'
+    modelA.add(
+        makeBrickPart({ name: '3001.dat', id: 'p1', colorCode: 4, colorHex: 0xc91a09, position: [0, 0, 0] }),
+        makeBrickPart({ name: '3002.dat', id: 'p2', colorCode: 1, colorHex: 0x0055bf, position: [20, 0, 0] })
+    )
+
+    const modelB = new Group()
+    modelB.name = 'Model'
+    modelB.add(
+        makeBrickPart({ name: '3001.dat', id: 'p1', colorCode: 14, colorHex: 0xf2cd37, position: [10, 0, 0] }),
+        makeBrickPart({ name: '3002.dat', id: 'p2', colorCode: 1, colorHex: 0x0055bf, position: [20, 0, 0] })
+    )
+
+    const unreachable: UnreachableChange[] = [
+        {
+            featureId: 'ft_c_radar',
+            label: 'Radar',
+            status: 'only-b',
+            presence: 'only-b',
+            reason: 'unselected',
+            conflictingFeatureIds: []
+        }
+    ]
+
+    const identicalTreeOnlyHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelTreeDiff, {
+            modelA,
+            modelB: modelA,
+            versionA,
+            versionB,
+            treeOnly: true,
+            unreachableChanges: unreachable
+        })
+    )
+    assert.ok(identicalTreeOnlyHtml.includes('class="widget model-tree model-tree-diff is-tree-only"'))
+    assert.ok(identicalTreeOnlyHtml.includes('class="model-tree-diff-tree-scroll"'))
+    assert.ok(identicalTreeOnlyHtml.includes('model-tree-toggle-btn'))
+    assert.equal(identicalTreeOnlyHtml.includes('model-tree-diff-summary'), false)
+    assert.equal(identicalTreeOnlyHtml.includes('model-tree-diff-toolbar'), false)
+    assert.equal(identicalTreeOnlyHtml.includes('model-tree-diff-hidden-banner'), false)
+    assert.equal(identicalTreeOnlyHtml.includes('model-tree-diff-identical'), false)
+    assert.equal(identicalTreeOnlyHtml.includes('model-tree-diff-inspector'), false)
+    assert.equal(identicalTreeOnlyHtml.includes('model-tree-diff-inspector-hint'), false)
+    assert.equal(identicalTreeOnlyHtml.includes('Expand all'), false)
+    assert.equal(identicalTreeOnlyHtml.includes('Changes only'), false)
+
+    const diffTreeOnlyHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelTreeDiff, {
+            modelA,
+            modelB,
+            versionA,
+            versionB,
+            treeOnly: true,
+            unreachableChanges: unreachable
+        })
+    )
+    assert.ok(diffTreeOnlyHtml.includes('2×4 Brick'))
+    assert.ok(diffTreeOnlyHtml.includes('2×3 Brick'))
+    assert.ok(diffTreeOnlyHtml.includes('>Moved<'))
+    assert.ok(diffTreeOnlyHtml.includes('>Color<'))
+    assert.ok(diffTreeOnlyHtml.includes('<span class="model-tree-node-btn model-tree-diff-node-btn">'))
+    const treeButtons = diffTreeOnlyHtml.match(/<button\b[^>]*>/g) ?? []
+    assert.equal(treeButtons.length, 1)
+    assert.ok(treeButtons[0]!.includes('model-tree-toggle-btn'))
+
+    await withMockDiffDom(async root => {
+        ReactDOM.render(
+            React.createElement(ModelTreeDiff, {
+                modelA,
+                modelB,
+                versionA,
+                versionB,
+                treeOnly: true
+            }),
+            root as unknown as Element
+        )
+        await new Promise(resolve => setTimeout(resolve, 10))
+
+        const allButtons = root.querySelectorAll('button')
+        assert.equal(allButtons.length, 1)
+        const toggleBtn = allButtons[0]!
+        assert.ok(toggleBtn.getAttribute('class').includes('model-tree-toggle-btn'))
+        assert.equal(toggleBtn.getAttribute('aria-expanded'), 'true')
+        assert.equal(root.querySelectorAll('[role="treeitem"]').length, 3)
+
+        toggleBtn.click()
+        await new Promise(resolve => setTimeout(resolve, 10))
+        assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false')
+        assert.equal(root.querySelectorAll('[role="treeitem"]').length, 1)
+
+        toggleBtn.click()
+        await new Promise(resolve => setTimeout(resolve, 10))
+        assert.equal(toggleBtn.getAttribute('aria-expanded'), 'true')
+        assert.equal(root.querySelectorAll('[role="treeitem"]').length, 3)
     })
 })

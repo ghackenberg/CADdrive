@@ -8,8 +8,7 @@ import * as ReactDOM from 'react-dom'
 import * as ReactDOMServer from 'react-dom/server'
 import { BoxGeometry, Euler, Group, Mesh, MeshBasicMaterial, Vector3 } from 'three'
 
-import { CacheAPI } from 'productboard-client'
-import { MemberRead, UserRead, VersionRead } from 'productboard-common'
+import { VersionRead } from 'productboard-common'
 import {
     ColorOperation,
     createFpvDroneUvrDocument,
@@ -343,30 +342,28 @@ test('ProductVersionCompareContent: helpers & SSR markup for desktop, compact, a
     assert.equal(desktopHtml.includes('Pick A'), false)
     assert.equal(desktopHtml.includes('Pick B'), false)
 
-    const contextBarStart = desktopHtml.indexOf('class="compare-context-bar"')
+    assert.equal(desktopHtml.includes('compare-context-bar'), false)
+    assert.equal(desktopHtml.includes('Your model'), false)
+    assert.equal(desktopHtml.includes('Compared with'), false)
+    assert.equal(desktopHtml.includes('Swap sides'), false)
+    assert.equal(desktopHtml.includes('Change...'), false)
+
     const rightSidebarStart = desktopHtml.indexOf('aria-label="Changes sidebar"')
     const bottomBarStart = desktopHtml.indexOf('<footer class="border-layout-bottom')
-    assert.ok(contextBarStart > -1 && rightSidebarStart > contextBarStart && bottomBarStart > rightSidebarStart)
-    const contextBarHtml = desktopHtml.slice(contextBarStart, rightSidebarStart)
-    assert.ok(contextBarHtml.includes('Your model'))
-    assert.ok(contextBarHtml.includes('Compared with'))
-    assert.ok(contextBarHtml.includes('Change...'))
-    assert.ok(contextBarHtml.includes('Swap sides'))
-    assert.ok(contextBarHtml.includes('title="Swap Your model and Compared with"'))
-    assert.ok(contextBarHtml.includes('class="badge version-badge"'))
-    assert.ok(contextBarHtml.includes('style="background-color:hsl('))
-    assert.ok(contextBarHtml.includes('>v0.3.0<'))
-    assert.ok(contextBarHtml.includes('>v0.1.0<'))
+    assert.ok(rightSidebarStart > -1 && bottomBarStart > rightSidebarStart)
 
     const rightSidebarHtml = desktopHtml.slice(rightSidebarStart, bottomBarStart)
     assert.equal(rightSidebarHtml.includes('compare-swap-btn'), false)
     assert.equal(rightSidebarHtml.includes('compare-diff-pair-badges'), false)
-    assert.ok(rightSidebarHtml.includes('sig-sidebar-expand-btn'))
-    assert.ok(rightSidebarHtml.includes('aria-expanded="false"'))
+    assert.equal(rightSidebarHtml.includes('sig-sidebar-expand-btn'), false)
+    assert.equal(rightSidebarHtml.includes('sig-sidebar-close-btn'), false)
+    assert.equal(rightSidebarHtml.includes('sig-sidebar-header-actions'), false)
+    assert.equal(rightSidebarHtml.includes('<button'), false)
     assert.ok(rightSidebarHtml.includes('<h3>Changes</h3>'))
     assert.equal(rightSidebarHtml.includes('A: v0.3.0'), false)
     assert.equal(rightSidebarHtml.includes('B: v0.1.0'), false)
     assert.ok(rightSidebarHtml.includes('model-tree-diff-waiting'))
+    assert.ok(rightSidebarHtml.includes('is-tree-only'))
     assert.ok(rightSidebarHtml.includes('Waiting for both 3D models...'))
     assert.equal(rightSidebarHtml.includes('compare-detail-card'), false)
     assert.equal(rightSidebarHtml.includes('Model Hierarchy'), false)
@@ -428,11 +425,27 @@ test('ProductVersionCompareContent: helpers & SSR markup for desktop, compact, a
     const loadedBottomStart = loadedHtml.indexOf('<footer class="border-layout-bottom')
     assert.ok(loadedRightStart > -1 && loadedBottomStart > loadedRightStart)
     const loadedRightHtml = loadedHtml.slice(loadedRightStart, loadedBottomStart)
-    assert.ok(loadedRightHtml.includes('Only in v0.3.0: 1'))
-    assert.ok(loadedRightHtml.includes('Only in v0.1.0: 1'))
-    assert.ok(loadedRightHtml.includes('Changed: 1'))
+    assert.ok(loadedRightHtml.includes('model-tree-diff is-tree-only'))
+    assert.ok(loadedRightHtml.includes('model-tree-diff-tree-scroll'))
+    assert.ok(loadedRightHtml.includes('model-tree-toggle-btn'))
+    assert.ok(loadedRightHtml.includes('>Only in v0.3.0<'))
+    assert.ok(loadedRightHtml.includes('>Only in v0.1.0<'))
+    assert.ok(loadedRightHtml.includes('>Changed<'))
     assert.ok(loadedRightHtml.includes('>Moved<'))
     assert.ok(loadedRightHtml.includes('>Color<'))
+    assert.equal(loadedRightHtml.includes('sig-sidebar-expand-btn'), false)
+    assert.equal(loadedRightHtml.includes('sig-sidebar-close-btn'), false)
+    assert.equal(loadedRightHtml.includes('model-tree-diff-summary'), false)
+    assert.equal(loadedRightHtml.includes('model-tree-diff-toolbar'), false)
+    assert.equal(loadedRightHtml.includes('model-tree-diff-hidden-banner'), false)
+    assert.equal(loadedRightHtml.includes('model-tree-diff-identical'), false)
+    assert.equal(loadedRightHtml.includes('model-tree-diff-inspector'), false)
+    assert.equal(loadedRightHtml.includes('model-tree-diff-inspector-hint'), false)
+    const loadedRightButtons = loadedRightHtml.match(/<button\b[^>]*>/g) ?? []
+    assert.ok(loadedRightButtons.length > 0)
+    for (const btnTag of loadedRightButtons) {
+        assert.ok(btnTag.includes('model-tree-toggle-btn'), `Unexpected non-chevron button in Changes sidebar: ${btnTag}`)
+    }
     assert.equal(loadedRightHtml.includes('compare-detail-card'), false)
     assert.equal(loadedRightHtml.includes('Parts / Meshes'), false)
 
@@ -450,106 +463,45 @@ test('ProductVersionCompareContent: helpers & SSR markup for desktop, compact, a
     assert.equal(compactHtml.includes('border-layout-close-btn'), false)
     assert.equal(compactHtml.includes('compare-slot-btn'), false)
     assert.equal(compactHtml.includes('compare-swap-btn'), false)
-    assert.ok(compactHtml.includes('title="Swap Your model and Compared with"'))
+    assert.equal(compactHtml.includes('compare-context-bar'), false)
+    assert.equal(compactHtml.includes('Swap sides'), false)
     assert.equal(compactHtml.includes('Toggle Models sidebar'), false)
     assert.ok(compactHtml.includes('aria-expanded="false" title="Toggle Changes sidebar"'))
     assert.equal(compactHtml.includes('border-layout-backdrop'), false)
 })
 
-test('ProductVersionCompareContent: context bar renders creator, version badges, cross-type notice, and omits modelType or A/B jargon', () => {
+test('ProductVersionCompareContent: omits top context bar, renders bottom split version badges, and omits modelType or A/B jargon', () => {
     const versions: VersionRead[] = [
         { ...makeVersion('ver-2', 0, 2, 0, 1700003600000, ['ver-1'], 'Added camera mount'), userId: 'user-2', modelType: 'stp' },
         { ...makeVersion('ver-1', 0, 1, 0, 1700000000000, [], 'Base chassis'), userId: 'user-1' },
         { ...makeVersion('ver-3', 0, 3, 0, 1700007200000, ['ver-2'], 'Battery tray'), userId: 'user-1' }
     ]
-    const usersById: Record<string, UserRead> = {
-        'user-1': {
-            userId: 'user-1',
-            created: 1000,
-            updated: 2000,
-            deleted: 0,
-            email: 'alice@example.com',
-            name: 'Alice Engineer',
-            pictureId: '',
-            emailNotification: true,
-            consent: true
-        },
-        'user-2': {
-            userId: 'user-2',
-            created: 1000,
-            updated: 2000,
-            deleted: 0,
-            email: 'bob@example.com',
-            name: 'Bob Designer',
-            pictureId: '',
-            emailNotification: true,
-            consent: true
-        }
-    }
-    const members: MemberRead[] = [
-        {
+
+    const html = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionCompareContent, {
             productId: 'prod-1',
-            memberId: 'mem-1',
-            userId: 'user-1',
-            role: 'engineer',
-            created: 1000,
-            updated: 2000,
-            deleted: 0
-        },
-        {
-            productId: 'prod-1',
-            memberId: 'mem-2',
-            userId: 'user-2',
-            role: 'engineer',
-            created: 1000,
-            updated: 2000,
-            deleted: 0
-        }
-    ]
+            versionIdParam: 'ver-3+ver-2',
+            versions,
+            isCompact: false,
+            onClose: () => {}
+        })
+    )
+    const rightStart = html.indexOf('aria-label="Changes sidebar"')
+    const footerStart = html.indexOf('<footer class="border-layout-bottom')
+    assert.ok(rightStart > -1 && footerStart > rightStart)
 
-    const origGetUser = CacheAPI.getUser
-    const origGetMembers = CacheAPI.getMembers
-    try {
-        CacheAPI.getUser = (id: string) => usersById[id]
-        CacheAPI.getMembers = () => members
+    assert.equal(html.includes('compare-context-bar'), false)
+    assert.equal(html.includes('ldraw-model'), false)
+    assert.equal(html.includes('>A<'), false)
+    assert.equal(html.includes('>B<'), false)
 
-        const html = ReactDOMServer.renderToStaticMarkup(
-            React.createElement(ProductVersionCompareContent, {
-                productId: 'prod-1',
-                versionIdParam: 'ver-3+ver-2',
-                versions,
-                isCompact: false,
-                onClose: () => {}
-            })
-        )
-        const contextStart = html.indexOf('class="compare-context-bar"')
-        const rightStart = html.indexOf('aria-label="Changes sidebar"')
-        const footerStart = html.indexOf('<footer class="border-layout-bottom')
-        assert.ok(contextStart > -1 && rightStart > contextStart && footerStart > rightStart)
-
-        const contextHtml = html.slice(contextStart, rightStart)
-        assert.equal(contextHtml.includes('ldraw-model'), false)
-        assert.equal(contextHtml.includes('>A<'), false)
-        assert.equal(contextHtml.includes('>B<'), false)
-        assert.equal((contextHtml.match(/class="badge version-badge"/g) || []).length, 2)
-        assert.ok(contextHtml.includes('style="background-color:hsl('))
-        assert.ok(contextHtml.includes('aria-label="Alice Engineer"'))
-        assert.ok(contextHtml.includes('aria-label="Bob Designer"'))
-        assert.ok(contextHtml.includes('<span class="value product_user_name ">Alice Engineer</span>'))
-        assert.ok(contextHtml.includes('<span class="value product_user_name ">Bob Designer</span>'))
-        assert.ok(contextHtml.includes('class="compare-context-model is-source"'))
-        assert.ok(contextHtml.includes('class="compare-context-model is-target"'))
-        assert.ok(contextHtml.includes('Different file type – only the 3D picture can be compared'))
-
-        const bottomHtml = html.slice(footerStart)
-        assert.ok(bottomHtml.includes('>v0.3.0<'))
-        assert.ok(bottomHtml.includes('>v0.2.0<'))
-        assert.equal(bottomHtml.includes('A: v0.3.0'), false)
-        assert.equal(bottomHtml.includes('B: v0.2.0'), false)
-    } finally {
-        CacheAPI.getUser = origGetUser
-        CacheAPI.getMembers = origGetMembers
-    }
+    const bottomHtml = html.slice(footerStart)
+    assert.equal((bottomHtml.match(/class="badge version-badge"/g) || []).length, 2)
+    assert.ok(bottomHtml.includes('style="background-color:hsl('))
+    assert.ok(bottomHtml.includes('>v0.3.0<'))
+    assert.ok(bottomHtml.includes('>v0.2.0<'))
+    assert.equal(bottomHtml.includes('A: v0.3.0'), false)
+    assert.equal(bottomHtml.includes('B: v0.2.0'), false)
 })
 
 test('ProductVersionCompareContent: renders Options sidebar & toggle for UVR (with & without Named Variants), single-sided notice, compact mutual exclusion, isUvrLoading, and ModelTreeDiff onRevealOption wiring', async () => {
@@ -975,15 +927,32 @@ test('ProductVersionCompareContent: renders Options sidebar & toggle for UVR (wi
         assert.ok(interactiveVariantSelection?.featureIds?.includes('ft_c_motor_light'))
         assert.equal(interactiveVariantSelection?.featureIds?.includes('ft_c_motor_heavy'), false)
 
-        const revealBtn = rootEl.querySelector('.model-tree-diff-hidden-btn')
-        assert.ok(revealBtn)
-        assert.equal(revealBtn.textContent, 'Motor Heavy → Show')
-        revealBtn.click()
+        assert.equal(rootEl.querySelector('.model-tree-diff-hidden-banner'), null)
+        assert.equal(rootEl.querySelector('.model-tree-diff-hidden-btn'), null)
+
+        const changesAside = rootEl.querySelector('[aria-label="Changes"]')
+        assert.ok(changesAside)
+        assert.equal(changesAside.querySelector('.sig-sidebar-expand-btn'), null)
+        assert.equal(changesAside.querySelector('.sig-sidebar-close-btn'), null)
+        const changesButtons = changesAside.querySelectorAll('button')
+        assert.equal(changesButtons.length, 1)
+        const chevronToggle = changesButtons[0]!
+        assert.ok(chevronToggle.classList.contains('model-tree-toggle-btn'))
+        assert.equal(chevronToggle.getAttribute('aria-expanded'), 'true')
+        chevronToggle.click()
+        await new Promise(resolve => setTimeout(resolve, 25))
+        assert.equal(chevronToggle.getAttribute('aria-expanded'), 'false')
+        chevronToggle.click()
+        await new Promise(resolve => setTimeout(resolve, 25))
+        assert.equal(chevronToggle.getAttribute('aria-expanded'), 'true')
+
+        const nextBtn = rootEl.querySelector('.compare-options-next-btn')
+        assert.ok(nextBtn)
+        nextBtn.click()
         await new Promise(resolve => setTimeout(resolve, 25))
 
         assert.ok(interactiveVariantSelection?.featureIds?.includes('ft_c_motor_heavy'))
         assert.equal(interactiveVariantSelection?.featureIds?.includes('ft_c_motor_light'), false)
-        assert.equal(rootEl.querySelector('.model-tree-diff-hidden-btn')?.textContent.includes('Motor Heavy'), false)
 
         // Compact mutual exclusion: Options toggle closes Changes, Changes toggle closes Options
         ReactDOM.render(
@@ -1548,10 +1517,10 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
         assert.equal(src.includes('merge-preview-hud'), false)
     }
 
-    // Compare omits redundant BorderLayout topBar and left sidebar (context bar owns Change.../Swap sides, bottomBar owns split & Changes)
+    // Compare omits redundant BorderLayout topBar, compare-context-bar, and Changes header/body buttons (tree-only edge-to-edge)
     assert.ok(compareContentTsx.includes('<SignatureSidebar'))
     assert.ok(compareContentTsx.includes('<ProductVersionCompareModal'))
-    assert.ok(compareContentTsx.includes('compare-context-bar'))
+    assert.equal(compareContentTsx.includes('compare-context-bar'), false)
     assert.ok(compareContentTsx.includes('compare-guard-view'))
     assert.equal(compareContentTsx.includes('<SignatureTabs'), false)
     assert.equal(compareContentTsx.includes('<SignatureSidebarSearch'), false)
@@ -1563,15 +1532,18 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     assert.equal(compareContentTsx.includes('compare-detail-card'), false)
     assert.equal(compareContentTsx.includes('renderModelGraph'), false)
     assert.ok(compareContentTsx.includes('<ModelTreeDiff'))
+    assert.ok(compareContentTsx.includes('treeOnly={true}'))
     assert.equal(compareContentTsx.includes('compare-slot-btn'), false)
     assert.equal(compareContentTsx.includes('compare-swap-btn'), false)
     assert.equal(compareContentTsx.includes('compare-diff-pair-badges'), false)
     assert.equal(compareContentTsx.includes('version.modelType'), false)
     assert.equal(compareContentTsx.includes('compare-version-dot'), false)
-    assert.ok(compareContentTsx.includes('ProductUserPicture'))
-    assert.ok(compareContentTsx.includes('ProductUserName'))
+    assert.equal(compareContentTsx.includes('ProductUserPicture'), false)
+    assert.equal(compareContentTsx.includes('ProductUserName'), false)
     assert.ok(compareContentTsx.includes('badge version-badge'))
-    assert.ok(compareContentTsx.includes('onClick={handleSwap}'))
+    assert.equal(compareContentTsx.includes('handleSwap'), false)
+    assert.equal(compareContentTsx.includes('Close Changes sidebar'), false)
+    assert.equal(compareContentTsx.includes('rightExpanded'), false)
 
     const compareTsx = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionCompare.tsx')
     assert.ok(compareTsx.includes('useCompareSelection'))
@@ -1603,11 +1575,13 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     assert.equal(compareCss.includes('.compare-version-item'), false)
     assert.equal(compareCss.includes('.compare-version-heading'), false)
     assert.equal(compareCss.includes('.compare-version-author'), false)
-    assert.ok(compareCss.includes('.compare-context-bar'))
-    assert.ok(compareCss.includes('.compare-context-model.is-source'))
-    assert.ok(compareCss.includes('.compare-context-model.is-target'))
-    assert.ok(compareCss.includes('.compare-context-model > .badge.version-badge'))
-    assert.ok(compareCss.includes('.compare-context-meta'))
+    assert.equal(compareCss.includes('.compare-context-bar'), false)
+    assert.equal(compareCss.includes('.compare-context-model'), false)
+    assert.equal(compareCss.includes('.compare-context-meta'), false)
+    assert.equal(compareCss.includes('.compare-context-actions'), false)
+    assert.ok(compareCss.includes('main.view.product-version-compare .compare-split-controls > .badge.version-badge'))
+    assert.match(compareCss, /main\.view\.product-version-compare\s+\.compare-details-body\s*\{[^}]*gap:\s*0;\s*\n\s*padding:\s*0;/s)
+    assert.match(compareCss, /main\.view\.product-version-compare\s+\.model-tree-diff\.is-tree-only\s+\.model-tree-diff-tree-scroll\s*\{[^}]*border:\s*0;\s*\n\s*border-radius:\s*0;/s)
     assert.ok(compareCss.includes('.compare-empty-actions'))
     assert.equal(compareCss.includes('.compare-detail-card'), false)
     assert.equal(compareCss.includes('.compare-detail-stats'), false)

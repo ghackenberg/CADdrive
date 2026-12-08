@@ -136,6 +136,7 @@ export interface ModelTreeDiffProps {
     revision?: number
     initialFilter?: TreeDiffFilterMode
     initialSelectedKey?: string
+    treeOnly?: boolean
     unreachableChanges?: UnreachableChange[]
     onRevealOption?: (featureId: string) => void
     onSelectNode?: (node: ModelTreeDiffNode | undefined) => void
@@ -150,6 +151,7 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
     revision,
     initialFilter = 'all',
     initialSelectedKey,
+    treeOnly = false,
     unreachableChanges,
     onRevealOption,
     onSelectNode
@@ -171,9 +173,10 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
         setSelectedKey(initialSelectedKey)
     }, [modelA, modelB, initialSelectedKey])
 
+    const effectiveFilterMode: TreeDiffFilterMode = treeOnly ? 'all' : filterMode
     const visibleRoot = useMemo(
-        () => (diffResult ? filterModelTreeDiff(diffResult.root, filterMode) : null),
-        [diffResult, filterMode]
+        () => (diffResult ? filterModelTreeDiff(diffResult.root, effectiveFilterMode) : null),
+        [diffResult, effectiveFilterMode]
     )
 
     const selectedNode = useMemo(
@@ -183,7 +186,7 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
 
     if (!modelA || !modelB || !diffResult) {
         return (
-            <div className='widget model-tree model-tree-diff model-tree-diff-waiting'>
+            <div className={`widget model-tree model-tree-diff model-tree-diff-waiting${treeOnly ? ' is-tree-only' : ''}`}>
                 <p className='compare-details-placeholder'>
                     Waiting for both 3D models...
                 </p>
@@ -218,6 +221,8 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
         onSelectNode?.(node)
     }
 
+    const isSelectable = !treeOnly || Boolean(onSelectNode)
+
     const renderTreeNode = (node: ModelTreeDiffNode, isRoot = false): React.ReactNode => {
         const primarySnapshot = node.snapshotA ?? node.snapshotB
         const displayName = primarySnapshot?.displayName || 'Model'
@@ -225,22 +230,39 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
         const nodeKind = resolveSnapshotNodeKind(primarySnapshot)
         const hasChildren = node.children.length > 0
         const isExpanded = !collapsedKeys.has(node.key)
-        const isSelected = selectedNode?.key === node.key
+        const isSelected = isSelectable && selectedNode?.key === node.key
         const isRenamed = node.changes.includes('renamed') && Boolean(node.snapshotA && node.snapshotB)
         const hasBadges = node.status !== 'unchanged' || node.changes.length > 0
+        const nodeContent = (
+            <>
+                <ModelNodeTypeIcon kind={nodeKind} className='model-tree-diff-type-icon'/>
+                <span className='model-tree-diff-node-label'>
+                    {isUnnamedNonRoot ? (
+                        <em className='model-tree-diff-name'>Unnamed part</em>
+                    ) : (
+                        <span className='model-tree-diff-name'>{displayName}</span>
+                    )}
+                    {isRenamed && node.snapshotB && (
+                        <span className='model-tree-diff-rename-note'>
+                            vs {node.snapshotB.displayName}
+                        </span>
+                    )}
+                </span>
+            </>
+        )
 
         return (
             <li
                 key={node.key}
                 role='treeitem'
                 aria-expanded={hasChildren ? isExpanded : undefined}
-                aria-selected={isSelected}
+                aria-selected={isSelectable ? isSelected : undefined}
             >
                 <ModelTreeNodeShell
                     nodeClassName='model-tree-diff-node'
                     rowWrapClassName='model-tree-diff-row-wrap'
                     rowClassName={`model-tree-diff-row status-${node.status}${node.hasOwnChanges ? ' has-own-changes' : ''}${isSelected ? ' is-selected' : ''}`}
-                    onRowClick={() => handleSelectNode(node)}
+                    onRowClick={isSelectable ? () => handleSelectNode(node) : undefined}
                     rowContent={(
                         <>
                             {hasChildren && (
@@ -255,29 +277,23 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
                                 />
                             )}
 
-                            <button
-                                type='button'
-                                className='model-tree-node-btn model-tree-diff-node-btn'
-                                onClick={event => {
-                                    event.stopPropagation()
-                                    handleSelectNode(node)
-                                }}
-                                aria-pressed={isSelected}
-                            >
-                                <ModelNodeTypeIcon kind={nodeKind} className='model-tree-diff-type-icon'/>
-                                <span className='model-tree-diff-node-label'>
-                                    {isUnnamedNonRoot ? (
-                                        <em className='model-tree-diff-name'>Unnamed part</em>
-                                    ) : (
-                                        <span className='model-tree-diff-name'>{displayName}</span>
-                                    )}
-                                    {isRenamed && node.snapshotB && (
-                                        <span className='model-tree-diff-rename-note'>
-                                            vs {node.snapshotB.displayName}
-                                        </span>
-                                    )}
+                            {isSelectable ? (
+                                <button
+                                    type='button'
+                                    className='model-tree-node-btn model-tree-diff-node-btn'
+                                    onClick={event => {
+                                        event.stopPropagation()
+                                        handleSelectNode(node)
+                                    }}
+                                    aria-pressed={isSelected}
+                                >
+                                    {nodeContent}
+                                </button>
+                            ) : (
+                                <span className='model-tree-node-btn model-tree-diff-node-btn'>
+                                    {nodeContent}
                                 </span>
-                            </button>
+                            )}
 
                             {hasBadges && (
                                 <span className='model-tree-diff-badges'>
@@ -325,77 +341,81 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
     const showColorRow = Boolean(colorA.label !== '—' || colorB.label !== '—')
 
     return (
-        <div className='widget model-tree model-tree-diff'>
-            <div className='model-tree-diff-summary' aria-label='Changes summary'>
-                <span className='model-tree-diff-pill status-only-a'>Only in {resolvedLabelA}: {counts.onlyA}</span>
-                <span className='model-tree-diff-pill status-only-b'>Only in {resolvedLabelB}: {counts.onlyB}</span>
-                <span className='model-tree-diff-pill status-modified'>Changed: {counts.modified}</span>
-                <span className='model-tree-diff-pill status-unchanged'>Unchanged: {counts.unchanged}</span>
-            </div>
-
-            <div className='model-tree-diff-toolbar'>
-                <SignatureTabs
-                    mode='filter'
-                    variant='segmented'
-                    size='sm'
-                    overflow='stretch'
-                    ariaLabel='Filter changes'
-                    idPrefix='model-tree-diff-filter'
-                    className='model-tree-diff-filter-group'
-                    items={[
-                        { id: 'all', label: 'All' },
-                        { id: 'diff', label: 'Changes only' }
-                    ]}
-                    activeId={filterMode}
-                    onChange={id => setFilterMode(id as TreeDiffFilterMode)}
-                />
-
-                <div className='model-tree-diff-expand-group'>
-                    <button
-                        type='button'
-                        className='model-tree-diff-tool-btn'
-                        onClick={handleExpandAll}
-                    >
-                        Expand all
-                    </button>
-                    <button
-                        type='button'
-                        className='model-tree-diff-tool-btn'
-                        onClick={handleCollapseUnchanged}
-                    >
-                        Collapse unchanged
-                    </button>
-                </div>
-            </div>
-
-            {hiddenCount > 0 && (
-                <div className='model-tree-diff-hidden-banner' role='status' aria-live='polite'>
-                    <div className='model-tree-diff-hidden-text'>
-                        {visibleDiffCount === 0
-                            ? `0 differences shown (${hiddenCount} in other options; ${totalDiffCount} total).`
-                            : `Showing ${visibleDiffCount} of ${totalDiffCount} differences (${hiddenCount} in other options):`}
+        <div className={`widget model-tree model-tree-diff${treeOnly ? ' is-tree-only' : ''}`}>
+            {!treeOnly && (
+                <>
+                    <div className='model-tree-diff-summary' aria-label='Changes summary'>
+                        <span className='model-tree-diff-pill status-only-a'>Only in {resolvedLabelA}: {counts.onlyA}</span>
+                        <span className='model-tree-diff-pill status-only-b'>Only in {resolvedLabelB}: {counts.onlyB}</span>
+                        <span className='model-tree-diff-pill status-modified'>Changed: {counts.modified}</span>
+                        <span className='model-tree-diff-pill status-unchanged'>Unchanged: {counts.unchanged}</span>
                     </div>
-                    <div className='model-tree-diff-hidden-actions'>
-                        {hiddenChanges.map(item => (
+
+                    <div className='model-tree-diff-toolbar'>
+                        <SignatureTabs
+                            mode='filter'
+                            variant='segmented'
+                            size='sm'
+                            overflow='stretch'
+                            ariaLabel='Filter changes'
+                            idPrefix='model-tree-diff-filter'
+                            className='model-tree-diff-filter-group'
+                            items={[
+                                { id: 'all', label: 'All' },
+                                { id: 'diff', label: 'Changes only' }
+                            ]}
+                            activeId={filterMode}
+                            onChange={id => setFilterMode(id as TreeDiffFilterMode)}
+                        />
+
+                        <div className='model-tree-diff-expand-group'>
                             <button
-                                key={item.featureId}
                                 type='button'
-                                className='model-tree-diff-hidden-btn'
-                                onClick={() => onRevealOption?.(item.featureId)}
+                                className='model-tree-diff-tool-btn'
+                                onClick={handleExpandAll}
                             >
-                                <span>{item.label} → Show</span>
+                                Expand all
                             </button>
-                        ))}
+                            <button
+                                type='button'
+                                className='model-tree-diff-tool-btn'
+                                onClick={handleCollapseUnchanged}
+                            >
+                                Collapse unchanged
+                            </button>
+                        </div>
                     </div>
-                </div>
-            )}
 
-            {!hasDifferences && (
-                <div className='model-tree-diff-identical' role='status'>
-                    {hiddenCount > 0
-                        ? `No differences in currently shown options (${hiddenCount} ${hiddenCount === 1 ? 'change' : 'changes'} in other options above).`
-                        : 'Identical model structure and parts'}
-                </div>
+                    {hiddenCount > 0 && (
+                        <div className='model-tree-diff-hidden-banner' role='status' aria-live='polite'>
+                            <div className='model-tree-diff-hidden-text'>
+                                {visibleDiffCount === 0
+                                    ? `0 differences shown (${hiddenCount} in other options; ${totalDiffCount} total).`
+                                    : `Showing ${visibleDiffCount} of ${totalDiffCount} differences (${hiddenCount} in other options):`}
+                            </div>
+                            <div className='model-tree-diff-hidden-actions'>
+                                {hiddenChanges.map(item => (
+                                    <button
+                                        key={item.featureId}
+                                        type='button'
+                                        className='model-tree-diff-hidden-btn'
+                                        onClick={() => onRevealOption?.(item.featureId)}
+                                    >
+                                        <span>{item.label} → Show</span>
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
+                    {!hasDifferences && (
+                        <div className='model-tree-diff-identical' role='status'>
+                            {hiddenCount > 0
+                                ? `No differences in currently shown options (${hiddenCount} ${hiddenCount === 1 ? 'change' : 'changes'} in other options above).`
+                                : 'Identical model structure and parts'}
+                        </div>
+                    )}
+                </>
             )}
 
             {visibleRoot ? (
@@ -410,7 +430,7 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
                 </p>
             )}
 
-            {selectedNode ? (
+            {!treeOnly && (selectedNode ? (
                 <div className='model-tree-diff-inspector' aria-label='Selected item details'>
                     <div className='model-tree-diff-inspector-head'>
                         <span className='model-tree-diff-inspector-title'>
@@ -517,7 +537,7 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
                 <p className='model-tree-diff-inspector-hint'>
                     Select any item above to compare {resolvedLabelA} and {resolvedLabelB}.
                 </p>
-            )}
+            ))}
         </div>
     )
 }

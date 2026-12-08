@@ -15,7 +15,6 @@ import {
 import {
     CompareSelectionMode,
     CompareUrlSelectionResult,
-    getCompareCandidateNotice,
     parseCompareVersionIds,
     resolveCompareUrlSelection,
     toVariantSelection
@@ -34,22 +33,18 @@ import {
     validateCompareSelection,
     VariantSelection
 } from '../../functions/compareVariants'
-import { formatDateHourMinute } from '../../functions/time'
 import { computeColor } from '../../functions/tree'
 import {
     activateUvrFeatureSelection,
     sameFeatureSet,
     toggleUvrFeatureSelection
 } from '../../functions/uvrStudioHelpers'
-import { useUsersMap } from '../../hooks/map'
 import { UseCompareSelectionResult } from '../../hooks/useCompareSelection'
 import { CompareOptionsPanel } from '../compare/CompareOptionsPanel'
 import { BackIcon, PartIcon, ShowIcon, VariantsIcon } from '../icons/EditorIcons'
 import { BorderLayout } from '../layout/BorderLayout'
 import { SignatureSidebar } from '../layout/SignatureSidebar'
 import { Toolbar, ToolbarGroup, ToolbarSpacer } from '../toolbar/Toolbar'
-import { ProductUserName } from '../values/ProductUserName'
-import { ProductUserPicture } from '../values/ProductUserPicture'
 import { ModelTreeDiff } from '../widgets/ModelTreeDiff'
 
 export { parseCompareVersionIds }
@@ -362,6 +357,7 @@ export interface ProductVersionCompareContentProps {
         modelB?: Group
         versionA: VersionRead
         versionB: VersionRead
+        treeOnly?: boolean
         unreachableChanges?: UnreachableChange[]
         onRevealOption?: (featureId: string) => void
     }) => React.ReactNode
@@ -370,7 +366,6 @@ export interface ProductVersionCompareContentProps {
 }
 
 export const ProductVersionCompareContent: React.FC<ProductVersionCompareContentProps> = ({
-    productId,
     versionIdParam,
     versions,
     selection,
@@ -413,18 +408,12 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     const [leftOpen, setLeftOpen] = useState(() => !isCompact)
     const [leftExpanded, setLeftExpanded] = useState(false)
     const [rightOpen, setRightOpen] = useState(() => !isCompact)
-    const [rightExpanded, setRightExpanded] = useState(false)
     const [localTargetPickerOpen, setLocalTargetPickerOpen] = useState<boolean>(
         () => Boolean(resolvedSelection.needsTarget)
     )
     const [loadedModels, setLoadedModels] = useState<{ model?: Group; compareModel?: Group }>(
         () => initialModels ?? {}
     )
-    const userIds = useMemo(
-        () => [versionA?.userId, versionB?.userId].filter((id): id is string => Boolean(id)),
-        [versionA?.userId, versionB?.userId]
-    )
-    const usersById = useUsersMap(userIds)
     const pairKey = `${versionA?.versionId ?? ''}+${versionB?.versionId ?? ''}`
     const fallbackSelection = useLocalFallbackCompareSelection(
         pairKey,
@@ -444,7 +433,6 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
         setRightOpen(!isCompact)
         if (isCompact) {
             setLeftExpanded(false)
-            setRightExpanded(false)
         }
     }, [isCompact])
 
@@ -603,17 +591,12 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
         )
     }
 
-    const handleSwap = () => {
-        onSelectVersionPair?.(versionB, versionA)
-    }
-
     const handleResetSplit = () => {
         setSplitRatio(0.5)
     }
 
     const hueA = versionColors[versionA.versionId] ?? 240
     const hueB = versionColors[versionB.versionId] ?? 240
-    const crossTypeNotice = getCompareCandidateNotice(versionA, versionB)
 
     const leftSidebar = hasOptions && effectiveSelection ? (
         <SignatureSidebar
@@ -653,11 +636,6 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
             ariaLabel='Changes'
             title='Changes'
             titleTag='h3'
-            expanded={!isCompact && rightExpanded}
-            onExpandToggle={() => setRightExpanded(prev => !prev)}
-            onClose={() => setRightOpen(false)}
-            closeLabel='Close Changes sidebar'
-            closeTitle='Close Changes sidebar'
             bodyScrollable={false}
             bodyClassName='compare-details-body'
         >
@@ -667,8 +645,7 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                     modelB: loadedModels.compareModel,
                     versionA,
                     versionB,
-                    unreachableChanges: hasOptions ? effectiveSelection?.unreachableChanges : undefined,
-                    onRevealOption: hasOptions ? effectiveSelection?.revealOption : undefined
+                    treeOnly: true
                 })
             ) : (
                 <ModelTreeDiff
@@ -676,8 +653,7 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                     modelB={loadedModels.compareModel}
                     versionA={versionA}
                     versionB={versionB}
-                    unreachableChanges={hasOptions ? effectiveSelection?.unreachableChanges : undefined}
-                    onRevealOption={hasOptions ? effectiveSelection?.revealOption : undefined}
+                    treeOnly={true}
                 />
             )}
         </SignatureSidebar>
@@ -764,7 +740,6 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
             leftOpen={hasOptions ? leftOpen : false}
             rightOpen={rightOpen}
             leftExpanded={!isCompact && leftExpanded}
-            rightExpanded={!isCompact && rightExpanded}
             isCompact={isCompact}
             onBackdropClick={handleCloseOverlays}
             overlay={(
@@ -781,94 +756,6 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                 />
             )}
         >
-            <div className='compare-context-bar' role='region' aria-label='Compared models'>
-                <div className='compare-context-models'>
-                    <div
-                        className='compare-context-model is-source'
-                        title={versionA.description || formatVersionTag(versionA)}
-                    >
-                        <span
-                            className='badge version-badge'
-                            style={{ backgroundColor: hsl(hueA) }}
-                        >
-                            {formatVersionTag(versionA)}
-                        </span>
-                        <span className='compare-context-role'>Your model</span>
-                        <span className='compare-context-meta'>
-                            <ProductUserPicture
-                                userId={versionA.userId}
-                                productId={productId}
-                                user={usersById[versionA.userId]}
-                                class='icon small round middle'
-                            />
-                            <ProductUserName
-                                userId={versionA.userId}
-                                productId={productId}
-                            />
-                            <span className='compare-context-sep' aria-hidden='true'>·</span>
-                            <span className='compare-context-time'>
-                                {formatDateHourMinute(new Date(versionA.created))}
-                            </span>
-                        </span>
-                    </div>
-
-                    <span className='compare-context-vs' aria-hidden='true'>⇄</span>
-
-                    <div
-                        className='compare-context-model is-target'
-                        title={versionB.description || formatVersionTag(versionB)}
-                    >
-                        <span
-                            className='badge version-badge'
-                            style={{ backgroundColor: hsl(hueB) }}
-                        >
-                            {formatVersionTag(versionB)}
-                        </span>
-                        <span className='compare-context-role'>Compared with</span>
-                        <span className='compare-context-meta'>
-                            <ProductUserPicture
-                                userId={versionB.userId}
-                                productId={productId}
-                                user={usersById[versionB.userId]}
-                                class='icon small round middle'
-                            />
-                            <ProductUserName
-                                userId={versionB.userId}
-                                productId={productId}
-                            />
-                            <span className='compare-context-sep' aria-hidden='true'>·</span>
-                            <span className='compare-context-time'>
-                                {formatDateHourMinute(new Date(versionB.created))}
-                            </span>
-                        </span>
-                    </div>
-
-                    {crossTypeNotice && (
-                        <span className='compare-context-notice' role='note'>
-                            {crossTypeNotice}
-                        </span>
-                    )}
-                </div>
-
-                <div className='compare-context-actions'>
-                    <button
-                        type='button'
-                        className='compare-toolbar-btn'
-                        onClick={openTargetPicker}
-                    >
-                        Change...
-                    </button>
-                    <button
-                        type='button'
-                        className='compare-toolbar-btn'
-                        onClick={handleSwap}
-                        title='Swap Your model and Compared with'
-                    >
-                        Swap sides
-                    </button>
-                </div>
-            </div>
-
             <div className='compare-viewport'>
                 {renderViewport ? (
                     renderViewport({

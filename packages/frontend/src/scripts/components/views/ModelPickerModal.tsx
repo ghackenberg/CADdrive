@@ -67,14 +67,22 @@ const ModelPickerThumb: React.FC<{ version: VersionRead; classPrefix: string }> 
 }) => {
     const fileId = version.imageType ? `${version.versionId}.${version.imageType}` : ''
     const objectUrl = useAuthorizedFileUrl(fileId)
-    if (!objectUrl) {
+    const [failedUrl, setFailedUrl] = React.useState<string>()
+    if (!objectUrl || failedUrl === objectUrl) {
         return (
             <span className={`${classPrefix}-thumb-fallback`} aria-hidden='true'>
-                <PartIcon size={16}/>
+                <PartIcon size={22}/>
             </span>
         )
     }
-    return <img src={objectUrl} alt='' className={`${classPrefix}-thumb`}/>
+    return (
+        <img
+            src={objectUrl}
+            alt=''
+            className={`${classPrefix}-thumb`}
+            onError={() => setFailedUrl(objectUrl)}
+        />
+    )
 }
 
 export const ModelPickerModal: React.FC<ModelPickerModalProps> = ({

@@ -384,7 +384,8 @@ test('ProductVersionMergeModal SSR: renders fixed source card, filters targets, 
     assert.ok(modalHtml.includes('Long range battery bay'))
     assert.ok(modalHtml.includes('>Target model to merge<'))
     assert.ok(modalHtml.includes('class="merge-modal-target-list" role="radiogroup" aria-labelledby="merge-target-group-label"'))
-    assert.ok(modalHtml.includes('class="merge-modal-thumb-fallback"'))
+    assert.equal((modalHtml.match(/class="merge-modal-thumb-fallback"/g) || []).length, 3)
+    assert.ok(modalHtml.includes('<span class="merge-modal-thumb-fallback" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="22" height="22"'))
 
     // Source, deleted, and non-LDraw versions must not appear as target radio candidates
     assert.equal(modalHtml.includes('value="ver-3"'), false)
@@ -520,7 +521,8 @@ test('ProductVersionMergeModal SSR: renders fixed source card, filters targets, 
     assert.ok(modalHtml.includes('Long range battery bay'))
     assert.ok(modalHtml.includes('>Target model to merge<'))
     assert.ok(modalHtml.includes('class="merge-modal-target-list" role="radiogroup" aria-labelledby="merge-target-group-label"'))
-    assert.ok(modalHtml.includes('class="merge-modal-thumb-fallback"'))
+    assert.equal((modalHtml.match(/class="merge-modal-thumb-fallback"/g) || []).length, 3)
+    assert.ok(modalHtml.includes('<span class="merge-modal-thumb-fallback" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="22" height="22"'))
 
     // Source, deleted, and non-LDraw versions must not appear as target radio candidates
     assert.equal(modalHtml.includes('value="ver-3"'), false)
@@ -1098,6 +1100,21 @@ test('VersionTree uniform preview CSS & modular toolbar/stage CSS: enforces fixe
     assert.ok(modalCss.includes('.model-picker-target-option.is-selected'))
     assert.ok(modalCss.includes('.model-picker-target-radio'))
     assert.ok(modalCss.includes('.model-picker-thumb-fallback'))
+    assert.ok(
+        /\.model-picker-thumb,\s*\.model-picker-thumb-fallback,\s*\.merge-modal-thumb,\s*\.merge-modal-thumb-fallback\s*\{[^}]*width:\s*3\.5rem;[^}]*height:\s*3\.5rem;[^}]*object-fit:\s*contain;/s.test(
+            modalCss
+        )
+    )
+    assert.ok(
+        /\.model-picker-card-body,\s*\.merge-modal-card-body\s*\{[^}]*gap:\s*var\(--space-sm\);/s.test(
+            modalCss
+        )
+    )
+    assert.ok(
+        /\.model-picker-target-desc,\s*\.merge-modal-target-desc\s*\{[^}]*line-height:\s*1\.5rem;/s.test(
+            modalCss
+        )
+    )
     assert.ok(modalCss.includes('.model-picker-target-badge'))
     assert.ok(modalCss.includes('.model-picker-version-badge'))
     assert.ok(modalCss.includes('.model-picker-target-relation'))
@@ -1111,7 +1128,7 @@ test('VersionTree uniform preview CSS & modular toolbar/stage CSS: enforces fixe
     assert.ok(modalCss.includes('.merge-modal-target-badge'))
     assert.ok(modalCss.includes('.merge-modal-version-badge'))
     assert.ok(
-        /\.app-modal\s+span\.badge\.model-picker-target-badge,\s*\.app-modal\s+span\.badge\.model-picker-version-badge,\s*\.app-modal\s+span\.badge\.merge-modal-target-badge,\s*\.app-modal\s+span\.badge\.merge-modal-version-badge\s*\{[^}]*display:\s*inline-flex;[^}]*margin:\s*0;[^}]*line-height:\s*1;[^}]*color:\s*var\(--ink-on-accent\);[^}]*text-shadow:\s*0 1px 1px var\(--backdrop-scrim\);/s.test(
+        /\.app-modal\s+span\.badge\.model-picker-target-badge,\s*\.app-modal\s+span\.badge\.model-picker-version-badge,\s*\.app-modal\s+span\.badge\.merge-modal-target-badge,\s*\.app-modal\s+span\.badge\.merge-modal-version-badge\s*\{[^}]*display:\s*inline-flex;[^}]*margin:\s*0;[^}]*padding:\s*0 var\(--space-sm\);[^}]*height:\s*1\.5rem;[^}]*line-height:\s*1;[^}]*color:\s*var\(--ink-on-accent\);[^}]*text-shadow:\s*0 1px 1px var\(--backdrop-scrim\);/s.test(
             modalCss
         )
     )
@@ -1511,7 +1528,8 @@ test('ProductVersionCompareModal SSR & search filter: supports all formats, plai
     assert.ok(modalHtml.includes('Added camera mount'))
     assert.ok(modalHtml.includes('>Compare with<'))
     assert.ok(modalHtml.includes('class="model-picker-target-list" role="radiogroup" aria-labelledby="compare-target-group-label"'))
-    assert.ok(modalHtml.includes('class="model-picker-thumb-fallback"'))
+    assert.equal((modalHtml.match(/class="model-picker-thumb-fallback"/g) || []).length, 6)
+    assert.ok(modalHtml.includes('<span class="model-picker-thumb-fallback" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="22" height="22"'))
 
     // Source and deleted versions excluded; STEP/GLB/LDR versions included
     assert.equal(modalHtml.includes('value="ver-2"'), false)

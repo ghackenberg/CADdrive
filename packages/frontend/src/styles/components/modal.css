@@ -1015,8 +1015,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 2.5rem;
-    height: 2.5rem;
+    width: 3.5rem;
+    height: 3.5rem;
     flex: 0 0 auto;
     border-radius: var(--radius-sm);
     background-color: var(--border-subtle);
@@ -1081,6 +1081,7 @@
 .merge-modal-target-desc {
     font-size: var(--font-size-sm);
     font-weight: 600;
+    line-height: 1.5rem;
     color: var(--ink-strong);
     overflow: hidden;
     text-overflow: ellipsis;

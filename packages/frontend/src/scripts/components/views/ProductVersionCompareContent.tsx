@@ -26,7 +26,6 @@ import {
     formatSyncNotice,
     hasFeature,
     otherSide,
-    projectSelection,
     SyncNotice,
     syncActivateFeatures,
     syncSelectNamedVariant,
@@ -86,7 +85,6 @@ import {
     CompareModelTreeBody,
     CompareModelTreeHeader
 } from '../compare/CompareModelTreePanel'
-import { CompareSyncToggle } from '../compare/CompareSyncToggle'
 import { NamedVariantOptionItem } from '../compare/NamedVariantSelect'
 import { BackIcon, ShowIcon, TreeIcon } from '../icons/EditorIcons'
 import { BorderLayout } from '../layout/BorderLayout'
@@ -245,7 +243,6 @@ interface LocalDualSelectionState {
     variantIdB?: string
     featureIdsA: string[]
     featureIdsB: string[]
-    linked: boolean
 }
 
 function useLocalFallbackDualSelection(
@@ -279,8 +276,7 @@ function useLocalFallbackDualSelection(
     const [localState, setLocalState] = useState<LocalDualSelectionState>({
         mode: 'changes-first',
         featureIdsA: [],
-        featureIdsB: [],
-        linked: true
+        featureIdsB: []
     })
     const [lastEditedSide, setLastEditedSide] = useState<CompareSide>('a')
     const [notice, setNotice] = useState<SyncNotice | null>(null)
@@ -317,12 +313,11 @@ function useLocalFallbackDualSelection(
             setLastEditedSide('a')
             clearNoticeTimer()
             setNotice(null)
-            setLocalState(prev => ({
+            setLocalState({
                 mode: 'changes-first',
                 featureIdsA: [],
-                featureIdsB: [],
-                linked: prev.linked
-            }))
+                featureIdsB: []
+            })
         }
     }, [clearNoticeTimer, pairKey])
 
@@ -402,12 +397,11 @@ function useLocalFallbackDualSelection(
             lastSteppedFeatureIdRef.current = { a: null, b: null }
         }
         showNotice(null)
-        setLocalState(prev => ({
+        setLocalState({
             mode: nextMode,
             featureIdsA: nextMode === 'changes-first' ? changesFirstA : [],
-            featureIdsB: nextMode === 'changes-first' ? changesFirstB : [],
-            linked: prev.linked
-        }))
+            featureIdsB: nextMode === 'changes-first' ? changesFirstB : []
+        })
     }, [changesFirstA, changesFirstB, showNotice])
 
     const selectVariant = useCallback((side: CompareSide, variantId: string) => {
@@ -423,7 +417,7 @@ function useLocalFallbackDualSelection(
             { a: seedA, b: seedB },
             side,
             variantId,
-            localState.linked
+            true
         )
         setLastEditedSide(side)
         showNotice(res.notice)
@@ -437,14 +431,13 @@ function useLocalFallbackDualSelection(
             res.selB,
             side === 'b' ? (canonicalizeUvrId(cfg.id) || cfg.id) : localState.variantIdB
         ) ?? undefined
-        setLocalState(prev => ({
+        setLocalState({
             mode: 'variant',
             ...(nextVariantIdA ? { variantIdA: nextVariantIdA } : {}),
             ...(nextVariantIdB ? { variantIdB: nextVariantIdB } : {}),
             featureIdsA: res.selA,
-            featureIdsB: res.selB,
-            linked: prev.linked
-        }))
+            featureIdsB: res.selB
+        })
     }, [
         changesFirstA,
         changesFirstB,
@@ -452,7 +445,6 @@ function useLocalFallbackDualSelection(
         configurationsB,
         featureIdsA,
         featureIdsB,
-        localState.linked,
         localState.mode,
         localState.variantIdA,
         localState.variantIdB,
@@ -474,22 +466,20 @@ function useLocalFallbackDualSelection(
             { a: seedA, b: seedB },
             side,
             canonId,
-            localState.linked
+            true
         )
         setLastEditedSide(side)
         showNotice(res.notice)
-        setLocalState(prev => ({
+        setLocalState({
             mode: 'options',
             featureIdsA: res.selA,
-            featureIdsB: res.selB,
-            linked: prev.linked
-        }))
+            featureIdsB: res.selB
+        })
     }, [
         changesFirstA,
         changesFirstB,
         featureIdsA,
         featureIdsB,
-        localState.linked,
         localState.mode,
         showNotice,
         uvrAObj,
@@ -511,98 +501,21 @@ function useLocalFallbackDualSelection(
             { a: seedA, b: seedB },
             side,
             cleanIds,
-            localState.linked
+            true
         )
         setLastEditedSide(side)
         showNotice(res.notice)
-        setLocalState(prev => ({
+        setLocalState({
             mode: 'options',
             featureIdsA: res.selA,
-            featureIdsB: res.selB,
-            linked: prev.linked
-        }))
-    }, [
-        changesFirstA,
-        changesFirstB,
-        featureIdsA,
-        featureIdsB,
-        localState.linked,
-        localState.mode,
-        showNotice,
-        uvrAObj,
-        uvrBObj
-    ])
-
-    const setLinked = useCallback((nextLinked: boolean) => {
-        if (!nextLinked) {
-            showNotice(null)
-            setLocalState(prev => ({
-                ...prev,
-                featureIdsA: (prev.mode === 'all' || prev.mode === 'collage') ? [] : featureIdsA,
-                featureIdsB: (prev.mode === 'all' || prev.mode === 'collage') ? [] : featureIdsB,
-                linked: false
-            }))
-            return
-        }
-
-        if (localState.mode === 'all' || localState.mode === 'collage') {
-            showNotice(null)
-            setLocalState(prev => ({
-                mode: prev.mode,
-                featureIdsA: [],
-                featureIdsB: [],
-                linked: true
-            }))
-            return
-        }
-
-        const srcSide = lastEditedSide
-        const dstSide = otherSide(srcSide)
-        const uvrSrc = srcSide === 'a' ? uvrAObj : uvrBObj
-        const uvrDst = srcSide === 'a' ? uvrBObj : uvrAObj
-        const srcFeatures = srcSide === 'a' ? featureIdsA : featureIdsB
-        const dstFeatures = srcSide === 'a' ? featureIdsB : featureIdsA
-        const projected = projectSelection(uvrSrc, uvrDst, srcFeatures, dstFeatures)
-        const nextSelA = srcSide === 'a' ? srcFeatures : projected.sel
-        const nextSelB = srcSide === 'a' ? projected.sel : srcFeatures
-
-        if (projected.blocked.length > 0) {
-            showNotice({
-                side: dstSide,
-                kind: 'rule-blocked',
-                featureLabel: getLocalFeatureLabel(uvrSrc ?? uvrDst, projected.blocked[0])
-            })
-        } else {
-            showNotice(null)
-        }
-
-        const nextVariantIdA = resolveMatchingVariantIdForSide(uvrAObj, nextSelA, localState.variantIdA) ?? undefined
-        const nextVariantIdB = resolveMatchingVariantIdForSide(uvrBObj, nextSelB, localState.variantIdB) ?? undefined
-        const nextMode: CompareSelectionMode = localState.mode === 'changes-first'
-            && sameFeatureSet(nextSelA, changesFirstA)
-            && sameFeatureSet(nextSelB, changesFirstB)
-            ? 'changes-first'
-            : localState.mode === 'variant' && (nextVariantIdA || nextVariantIdB)
-                ? 'variant'
-                : 'options'
-
-        setLocalState({
-            mode: nextMode,
-            ...(nextMode === 'variant' && nextVariantIdA ? { variantIdA: nextVariantIdA } : {}),
-            ...(nextMode === 'variant' && nextVariantIdB ? { variantIdB: nextVariantIdB } : {}),
-            featureIdsA: nextSelA,
-            featureIdsB: nextSelB,
-            linked: true
+            featureIdsB: res.selB
         })
     }, [
         changesFirstA,
         changesFirstB,
         featureIdsA,
         featureIdsB,
-        lastEditedSide,
         localState.mode,
-        localState.variantIdA,
-        localState.variantIdB,
         showNotice,
         uvrAObj,
         uvrBObj
@@ -667,7 +580,7 @@ function useLocalFallbackDualSelection(
     return {
         pairKey,
         mode: localState.mode,
-        linked: localState.linked,
+        linked: true,
         lastEditedSide,
         hasOptionsA,
         hasOptionsB,
@@ -683,7 +596,6 @@ function useLocalFallbackDualSelection(
         notice,
         relocatedFeatureIds,
         resetNotice: null,
-        setLinked,
         setMode,
         selectVariant,
         toggleFeature,
@@ -811,9 +723,6 @@ function useAdaptedCompareSelection(
             notice: null,
             relocatedFeatureIds: computeRelocatedFeatureIds(resolvedUvrA, resolvedUvrB),
             resetNotice: legacy.resetNotice,
-            setLinked: () => {
-                // Legacy compareSelection is single-selection only
-            },
             setMode: nextMode => {
                 legacy.setMode(nextMode)
             },
@@ -1042,7 +951,6 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     const [selectedTreePair, setSelectedTreePair] = useState<{ a?: string; b?: string } | null>(null)
     const [collapseCommandA, setCollapseCommandA] = useState<ModelGraphCollapseCommand | null>(null)
     const [collapseCommandB, setCollapseCommandB] = useState<ModelGraphCollapseCommand | null>(null)
-    const [followNotice, setFollowNotice] = useState<{ side: CompareSide; text: string } | null>(null)
 
     const pairKey = `${versionA?.versionId ?? ''}+${versionB?.versionId ?? ''}`
     const fallbackSelection = useLocalFallbackDualSelection(
@@ -1061,7 +969,6 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     const hasOptionsA = Boolean(effectiveSelection?.hasOptionsA)
     const hasOptionsB = Boolean(effectiveSelection?.hasOptionsB)
     const hasOptions = hasOptionsA || hasOptionsB
-    const bothHaveOptions = hasOptionsA && hasOptionsB
     const isAllMode = effectiveSelection?.mode === 'all'
     const isCollageMode = effectiveSelection?.mode === 'collage'
 
@@ -1123,8 +1030,6 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     }>({ a: null, b: null })
     const collapseSeqRef = useRef(0)
     const pendingSelectRef = useRef<{ side: CompareSide; namePath: string } | null>(null)
-    const prevSyncRef = useRef<{ pairKey: string; linked: boolean } | null>(null)
-    const followTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
     const clearScrollRetryTimers = useCallback(() => {
         if (scrollRetryTimersRef.current.a !== null) {
@@ -1181,69 +1086,7 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
 
     useEffect(() => () => {
         clearScrollRetryTimers()
-        if (followTimerRef.current !== null) {
-            clearTimeout(followTimerRef.current)
-            followTimerRef.current = null
-        }
     }, [clearScrollRetryTimers])
-
-    const currentLinked = effectiveSelection?.linked ?? true
-    const currentSelectionMode = effectiveSelection?.mode
-    const currentNoticeKind = effectiveSelection?.notice?.kind
-    const lastEditedSide = effectiveSelection?.lastEditedSide ?? 'a'
-
-    useEffect(() => {
-        const prev = prevSyncRef.current
-        prevSyncRef.current = { pairKey, linked: currentLinked }
-
-        if (!prev || prev.pairKey !== pairKey) {
-            if (followTimerRef.current !== null) {
-                clearTimeout(followTimerRef.current)
-                followTimerRef.current = null
-            }
-            setFollowNotice(null)
-            return
-        }
-
-        if (
-            !prev.linked
-            && currentLinked
-            && currentSelectionMode !== 'all'
-            && currentSelectionMode !== 'collage'
-            && currentNoticeKind !== 'rule-blocked'
-        ) {
-            const dstSide = otherSide(lastEditedSide)
-            const dstLabel = dstSide === 'a' ? tagA : tagB
-            const srcLabel = lastEditedSide === 'a' ? tagA : tagB
-            if (dstLabel && srcLabel) {
-                if (followTimerRef.current !== null) {
-                    clearTimeout(followTimerRef.current)
-                }
-                setFollowNotice({
-                    side: dstSide,
-                    text: `${dstLabel} now follows ${srcLabel}`
-                })
-                followTimerRef.current = setTimeout(() => {
-                    followTimerRef.current = null
-                    setFollowNotice(null)
-                }, SYNC_NOTICE_TIMEOUT_MS)
-            }
-        } else if (!currentLinked || currentNoticeKind === 'rule-blocked') {
-            if (followTimerRef.current !== null) {
-                clearTimeout(followTimerRef.current)
-                followTimerRef.current = null
-            }
-            setFollowNotice(null)
-        }
-    }, [
-        currentLinked,
-        currentNoticeKind,
-        currentSelectionMode,
-        lastEditedSide,
-        pairKey,
-        tagA,
-        tagB
-    ])
 
     const updateSplitFromClientX = useCallback((clientX: number) => {
         const stageEl = splitStageRef.current
@@ -1798,7 +1641,7 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
         const allAlreadyActiveOnSide = sideTargets.length > 0 && sideTargets.every(id => sideActiveSet.has(id))
 
         if (allAlreadyActiveOnSide) {
-            if (!effectiveSelection.linked || !uvrOther?.isUvrModel) {
+            if (!uvrOther?.isUvrModel) {
                 return
             }
             const otherSelected = side === 'a' ? effectiveSelection.b.featureIds : effectiveSelection.a.featureIds
@@ -1999,10 +1842,6 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
         )
     }
 
-    const handleResetSplit = () => {
-        setSplitRatio(0.5)
-    }
-
     const hueA = versionColors[versionA.versionId] ?? 240
     const hueB = versionColors[versionB.versionId] ?? 240
 
@@ -2012,12 +1851,8 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
             effectiveSelection.notice.side === 'a' ? tagB : tagA
         )
         : null
-    const baseNoticeA = effectiveSelection?.notice?.side === 'a' && rawSyncNotice
-        ? rawSyncNotice
-        : (followNotice?.side === 'a' ? followNotice.text : null)
-    const baseNoticeB = effectiveSelection?.notice?.side === 'b' && rawSyncNotice
-        ? rawSyncNotice
-        : (followNotice?.side === 'b' ? followNotice.text : null)
+    const baseNoticeA = effectiveSelection?.notice?.side === 'a' ? rawSyncNotice : null
+    const baseNoticeB = effectiveSelection?.notice?.side === 'b' ? rawSyncNotice : null
 
     let displayNoticeA = baseNoticeA
     let displayNoticeB = baseNoticeB
@@ -2036,15 +1871,8 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
         ? (effectiveSelection?.resetNotice ?? null)
         : null
 
-    const syncDisabledTitle = !hasOptionsA && !hasOptionsB
-        ? 'No choices to link'
-        : (!hasOptionsA
-            ? `${tagA} has no choices to link`
-            : (!hasOptionsB ? `${tagB} has no choices to link` : undefined))
-
-    const linkedState = effectiveSelection?.linked ?? true
-    const hasSubHeaderA = Boolean(hasOptionsA || (bothHaveOptions && !linkedState) || displayNoticeA || resetNoticeForA)
-    const hasSubHeaderB = Boolean(hasOptionsB || (bothHaveOptions && !linkedState) || displayNoticeB || resetNoticeForB)
+    const hasSubHeaderA = Boolean(hasOptionsA || displayNoticeA || resetNoticeForA)
+    const hasSubHeaderB = Boolean(hasOptionsB || displayNoticeB || resetNoticeForB)
 
     const leftSidebar = (
         <SignatureSidebar
@@ -2072,8 +1900,6 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                 <CompareModelTreeHeader
                     versionLabel={tagA}
                     hasOptions={hasOptionsA}
-                    bothHaveOptions={bothHaveOptions}
-                    linked={linkedState}
                     variants={variantsA}
                     selectedVariantId={effectiveSelection?.a.matchingVariantId ?? null}
                     onSelectVariant={id => {
@@ -2158,8 +1984,6 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                 <CompareModelTreeHeader
                     versionLabel={tagB}
                     hasOptions={hasOptionsB}
-                    bothHaveOptions={bothHaveOptions}
-                    linked={linkedState}
                     variants={variantsB}
                     selectedVariantId={effectiveSelection?.b.matchingVariantId ?? null}
                     onSelectVariant={id => {
@@ -2250,29 +2074,12 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                     value={Math.round(splitRatio * 100)}
                     onChange={event => setSplitRatio(clampSplitRatio(Number(event.currentTarget.value) / 100))}
                 />
-                <CompareSyncToggle
-                    linked={effectiveSelection?.linked ?? true}
-                    disabled={!bothHaveOptions}
-                    disabledTitle={syncDisabledTitle}
-                    labelA={tagA}
-                    labelB={tagB}
-                    gaps={effectiveSelection?.gaps ?? []}
-                    onToggle={() => effectiveSelection?.setLinked(!(effectiveSelection?.linked ?? true))}
-                />
                 <span
                     className='badge version-badge'
                     style={{ backgroundColor: hsl(hueB) }}
                 >
                     {tagB}
                 </span>
-                <button
-                    type='button'
-                    className='compare-toolbar-btn'
-                    onClick={handleResetSplit}
-                    title='Reset split to 50%'
-                >
-                    50%
-                </button>
             </ToolbarGroup>
 
             <ToolbarSpacer/>

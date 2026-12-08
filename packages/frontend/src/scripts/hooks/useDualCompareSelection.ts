@@ -28,7 +28,6 @@ import {
     computeRelocatedFeatureIds,
     computeSyncGaps,
     hasFeature,
-    otherSide,
     projectSelection,
     SyncGap,
     SyncNotice,
@@ -46,7 +45,6 @@ import {
     UnreachableChange,
     VariantSelection
 } from '../functions/compareVariants'
-import { humanizeUvrIdentifier } from '../functions/plainLabels'
 import {
     activateUvrFeatureSelection,
     defaultFeatureSelection,
@@ -54,7 +52,6 @@ import {
     sameFeatureSet
 } from '../functions/uvrStudioHelpers'
 
-export const COMPARE_LINK_STORAGE_KEY = 'caddrive.compare.linkChoices'
 export const SYNC_NOTICE_TIMEOUT_MS = 2500
 
 export interface UseDualCompareSelectionOptions {
@@ -93,7 +90,6 @@ export interface UseDualCompareSelectionResult {
     notice: SyncNotice | null
     relocatedFeatureIds: ReadonlySet<string>
     resetNotice: string | null
-    setLinked: (linked: boolean) => void
     setMode: (mode: 'changes-first' | 'all' | 'collage') => void
     selectVariant: (side: CompareSide, variantId: string) => void
     toggleFeature: (side: CompareSide, featureId: string) => void
@@ -109,42 +105,6 @@ interface InternalDualState {
     variantIdB?: string
     featureIdsA: string[]
     featureIdsB: string[]
-    linkedOverride?: boolean
-}
-
-function readStoredLinkPreference(): boolean {
-    if (typeof window === 'undefined') {
-        return true
-    }
-    try {
-        const raw = window.localStorage?.getItem(COMPARE_LINK_STORAGE_KEY)
-        if (raw === 'false' || raw === '0' || raw === 'off') {
-            return false
-        }
-        if (raw === 'true' || raw === '1' || raw === 'on') {
-            return true
-        }
-        return true
-    } catch {
-        return true
-    }
-}
-
-function writeStoredLinkPreference(linked: boolean): void {
-    if (typeof window === 'undefined') {
-        return
-    }
-    try {
-        window.localStorage?.setItem(COMPARE_LINK_STORAGE_KEY, linked ? 'true' : 'false')
-    } catch {
-        // Ignore storage errors (SSR / restricted privacy storage)
-    }
-}
-
-function getFeatureLabel(uvr: UvrModel | null, rawId: string): string {
-    const canon = canonicalizeUvrId(rawId) || rawId
-    const node = uvr?.features[canon] ?? uvr?.features[rawId]
-    return humanizeUvrIdentifier(node?.label || node?.submodelName || canon) || node?.label || canon
 }
 
 function projectChangesFirstForSide(
@@ -214,15 +174,12 @@ function buildDualStateFromDecodedQuery(
         }
     }
 
-    const linkedOverride = decoded.linked === false ? false : undefined
-
     if (decoded.mode === 'all') {
         return {
             state: {
                 mode: 'all',
                 featureIdsA: [],
-                featureIdsB: [],
-                linkedOverride
+                featureIdsB: []
             },
             stale: false
         }
@@ -233,8 +190,7 @@ function buildDualStateFromDecodedQuery(
             state: {
                 mode: 'collage',
                 featureIdsA: [],
-                featureIdsB: [],
-                linkedOverride
+                featureIdsB: []
             },
             stale: false
         }
@@ -247,8 +203,7 @@ function buildDualStateFromDecodedQuery(
                 ...(decoded.mode === 'variant' ? { variantIdA: decoded.variantId } : {}),
                 ...(decoded.variantB ? { variantIdB: decoded.variantB } : {}),
                 featureIdsA: decoded.mode === 'options' ? decoded.featureIds : [],
-                featureIdsB: decoded.optionsB ?? [],
-                linkedOverride
+                featureIdsB: decoded.optionsB ?? []
             },
             stale: false
         }
@@ -383,8 +338,7 @@ function buildDualStateFromDecodedQuery(
             ...(variantIdA ? { variantIdA } : {}),
             ...(variantIdB ? { variantIdB } : {}),
             featureIdsA,
-            featureIdsB,
-            linkedOverride
+            featureIdsB
         },
         stale: staleA || staleB
     }
@@ -392,18 +346,15 @@ function buildDualStateFromDecodedQuery(
 
 function buildEncodeQueryInput(
     state: InternalDualState,
-    linked: boolean,
     changesFirstB: readonly string[],
     uvrAObj: UvrModel | null,
     uvrBObj: UvrModel | null
 ): EncodeCompareQueryInput {
-    const linkedExtra = linked ? {} : { linked: false }
-
     if (state.mode === 'all') {
-        return { mode: 'all', ...linkedExtra }
+        return { mode: 'all' }
     }
     if (state.mode === 'collage') {
-        return { mode: 'collage', ...linkedExtra }
+        return { mode: 'collage' }
     }
 
     const projectedB = uvrBObj?.isUvrModel
@@ -412,8 +363,7 @@ function buildEncodeQueryInput(
             : changesFirstB)
         : []
     const hasDivergentB = Boolean(uvrBObj?.isUvrModel) && (
-        !linked
-        || Boolean(state.variantIdB && state.variantIdB !== state.variantIdA)
+        Boolean(state.variantIdB && state.variantIdB !== state.variantIdA)
         || !sameFeatureSet(state.featureIdsB, projectedB)
     )
 
@@ -433,8 +383,7 @@ function buildEncodeQueryInput(
                 : {})
         return {
             mode: 'changes-first',
-            ...keptBExtras,
-            ...linkedExtra
+            ...keptBExtras
         }
     }
 
@@ -442,16 +391,14 @@ function buildEncodeQueryInput(
         return {
             mode: 'variant',
             variantId: state.variantIdA,
-            ...bExtras,
-            ...linkedExtra
+            ...bExtras
         }
     }
 
     return {
         mode: 'options',
         featureIds: state.featureIdsA,
-        ...bExtras,
-        ...linkedExtra
+        ...bExtras
     }
 }
 
@@ -530,7 +477,6 @@ export function useDualCompareSelection(
         ]
     )
 
-    const [storedLinked, setStoredLinked] = useState<boolean>(() => readStoredLinkPreference())
     const [lastEditedSide, setLastEditedSide] = useState<CompareSide>('a')
     const [localOverride, setLocalOverride] = useState<{
         pairKey: string
@@ -549,10 +495,6 @@ export function useDualCompareSelection(
     const activeState: InternalDualState = isLocalOverrideActive && localOverride
         ? localOverride.state
         : queryResolution.state
-
-    const effectiveLinked = activeState.linkedOverride !== undefined
-        ? activeState.linkedOverride
-        : storedLinked
 
     const onSearchChangeRef = useRef(options.onSearchChange)
     onSearchChangeRef.current = options.onSearchChange
@@ -639,7 +581,6 @@ export function useDualCompareSelection(
         const cleanedSearch = encodeCompareSelectionQuery(
             buildEncodeQueryInput(
                 queryResolution.state,
-                effectiveLinked,
                 changesFirstB,
                 uvrAObj,
                 uvrBObj
@@ -654,7 +595,6 @@ export function useDualCompareSelection(
     }, [
         changesFirstB,
         clearNoticeTimer,
-        effectiveLinked,
         effectivePairKey,
         effectiveSearch,
         isLocalOverrideActive,
@@ -871,13 +811,9 @@ export function useDualCompareSelection(
         return computeSyncGaps({ uvrA: uvrAObj, uvrB: uvrBObj }, featureIdsA, featureIdsB)
     }, [activeState.mode, featureIdsA, featureIdsB, uvrAObj, uvrBObj])
 
-    const applyNextState = useCallback((
-        nextState: InternalDualState,
-        nextLinked: boolean = effectiveLinked
-    ) => {
+    const applyNextState = useCallback((nextState: InternalDualState) => {
         const queryInput = buildEncodeQueryInput(
             nextState,
-            nextLinked,
             changesFirstB,
             uvrAObj,
             uvrBObj
@@ -892,7 +828,7 @@ export function useDualCompareSelection(
         if (nextSearch !== effectiveSearch) {
             updateSearch(nextSearch)
         }
-    }, [changesFirstB, effectiveLinked, effectivePairKey, effectiveSearch, updateSearch, uvrAObj, uvrBObj])
+    }, [changesFirstB, effectivePairKey, effectiveSearch, updateSearch, uvrAObj, uvrBObj])
 
     const setMode = useCallback((nextMode: 'changes-first' | 'all' | 'collage') => {
         if (nextMode === 'all') {
@@ -900,8 +836,7 @@ export function useDualCompareSelection(
             applyNextState({
                 mode: 'all',
                 featureIdsA: [],
-                featureIdsB: [],
-                linkedOverride: effectiveLinked
+                featureIdsB: []
             })
             return
         }
@@ -910,8 +845,7 @@ export function useDualCompareSelection(
             applyNextState({
                 mode: 'collage',
                 featureIdsA: [],
-                featureIdsB: [],
-                linkedOverride: effectiveLinked
+                featureIdsB: []
             })
             return
         }
@@ -920,10 +854,9 @@ export function useDualCompareSelection(
         applyNextState({
             mode: 'changes-first',
             featureIdsA: changesFirstA,
-            featureIdsB: changesFirstB,
-            linkedOverride: effectiveLinked
+            featureIdsB: changesFirstB
         })
-    }, [applyNextState, changesFirstA, changesFirstB, effectiveLinked, showNotice])
+    }, [applyNextState, changesFirstA, changesFirstB, showNotice])
 
     const selectVariant = useCallback((side: CompareSide, variantId: string) => {
         const sideConfigs = side === 'a' ? configurationsA : configurationsB
@@ -938,7 +871,7 @@ export function useDualCompareSelection(
             { a: seedA, b: seedB },
             side,
             variantId,
-            effectiveLinked
+            true
         )
         setLastEditedSide(side)
         showNotice(res.notice)
@@ -957,8 +890,7 @@ export function useDualCompareSelection(
             ...(nextVariantIdA ? { variantIdA: nextVariantIdA } : {}),
             ...(nextVariantIdB ? { variantIdB: nextVariantIdB } : {}),
             featureIdsA: res.selA,
-            featureIdsB: res.selB,
-            linkedOverride: effectiveLinked
+            featureIdsB: res.selB
         })
     }, [
         activeState.mode,
@@ -969,7 +901,6 @@ export function useDualCompareSelection(
         changesFirstB,
         configurationsA,
         configurationsB,
-        effectiveLinked,
         featureIdsA,
         featureIdsB,
         showNotice,
@@ -990,22 +921,20 @@ export function useDualCompareSelection(
             { a: seedA, b: seedB },
             side,
             canonId,
-            effectiveLinked
+            true
         )
         setLastEditedSide(side)
         showNotice(res.notice)
         applyNextState({
             mode: 'options',
             featureIdsA: res.selA,
-            featureIdsB: res.selB,
-            linkedOverride: effectiveLinked
+            featureIdsB: res.selB
         })
     }, [
         activeState.mode,
         applyNextState,
         changesFirstA,
         changesFirstB,
-        effectiveLinked,
         featureIdsA,
         featureIdsB,
         showNotice,
@@ -1028,107 +957,22 @@ export function useDualCompareSelection(
             { a: seedA, b: seedB },
             side,
             cleanIds,
-            effectiveLinked
+            true
         )
         setLastEditedSide(side)
         showNotice(res.notice)
         applyNextState({
             mode: 'options',
             featureIdsA: res.selA,
-            featureIdsB: res.selB,
-            linkedOverride: effectiveLinked
+            featureIdsB: res.selB
         })
     }, [
         activeState.mode,
         applyNextState,
         changesFirstA,
         changesFirstB,
-        effectiveLinked,
         featureIdsA,
         featureIdsB,
-        showNotice,
-        uvrAObj,
-        uvrBObj
-    ])
-
-    const setLinked = useCallback((nextLinked: boolean) => {
-        writeStoredLinkPreference(nextLinked)
-        setStoredLinked(nextLinked)
-
-        if (!nextLinked) {
-            showNotice(null)
-            const nextFeatureIdsA = (activeState.mode === 'all' || activeState.mode === 'collage') ? [] : featureIdsA
-            const nextFeatureIdsB = (activeState.mode === 'all' || activeState.mode === 'collage') ? [] : featureIdsB
-            applyNextState({
-                mode: activeState.mode,
-                ...(activeState.variantIdA ? { variantIdA: activeState.variantIdA } : {}),
-                ...(activeState.variantIdB ? { variantIdB: activeState.variantIdB } : {}),
-                featureIdsA: nextFeatureIdsA,
-                featureIdsB: nextFeatureIdsB,
-                linkedOverride: false
-            }, false)
-            return
-        }
-
-        if (activeState.mode === 'all' || activeState.mode === 'collage') {
-            showNotice(null)
-            applyNextState({
-                mode: activeState.mode,
-                featureIdsA: [],
-                featureIdsB: [],
-                linkedOverride: true
-            }, true)
-            return
-        }
-
-        const srcSide = lastEditedSide
-        const dstSide = otherSide(srcSide)
-        const uvrSrc = srcSide === 'a' ? uvrAObj : uvrBObj
-        const uvrDst = srcSide === 'a' ? uvrBObj : uvrAObj
-        const srcFeatures = srcSide === 'a' ? featureIdsA : featureIdsB
-        const dstFeatures = srcSide === 'a' ? featureIdsB : featureIdsA
-        const projected = projectSelection(uvrSrc, uvrDst, srcFeatures, dstFeatures)
-        const nextSelA = srcSide === 'a' ? srcFeatures : projected.sel
-        const nextSelB = srcSide === 'a' ? projected.sel : srcFeatures
-
-        if (projected.blocked.length > 0) {
-            showNotice({
-                side: dstSide,
-                kind: 'rule-blocked',
-                featureLabel: getFeatureLabel(uvrSrc ?? uvrDst, projected.blocked[0])
-            })
-        } else {
-            showNotice(null)
-        }
-
-        const nextVariantIdA = resolveMatchingVariantId(uvrAObj, nextSelA, activeState.variantIdA) ?? undefined
-        const nextVariantIdB = resolveMatchingVariantId(uvrBObj, nextSelB, activeState.variantIdB) ?? undefined
-        const nextMode: CompareSelectionMode = activeState.mode === 'changes-first'
-            && sameFeatureSet(nextSelA, changesFirstA)
-            && sameFeatureSet(nextSelB, changesFirstB)
-            ? 'changes-first'
-            : activeState.mode === 'variant' && (nextVariantIdA || nextVariantIdB)
-                ? 'variant'
-                : 'options'
-
-        applyNextState({
-            mode: nextMode,
-            ...(nextMode === 'variant' && nextVariantIdA ? { variantIdA: nextVariantIdA } : {}),
-            ...(nextMode === 'variant' && nextVariantIdB ? { variantIdB: nextVariantIdB } : {}),
-            featureIdsA: nextSelA,
-            featureIdsB: nextSelB,
-            linkedOverride: true
-        }, true)
-    }, [
-        activeState.mode,
-        activeState.variantIdA,
-        activeState.variantIdB,
-        applyNextState,
-        changesFirstA,
-        changesFirstB,
-        featureIdsA,
-        featureIdsB,
-        lastEditedSide,
         showNotice,
         uvrAObj,
         uvrBObj
@@ -1189,7 +1033,7 @@ export function useDualCompareSelection(
     return {
         pairKey: effectivePairKey,
         mode: activeState.mode,
-        linked: effectiveLinked,
+        linked: true,
         lastEditedSide,
         hasOptionsA,
         hasOptionsB,
@@ -1205,7 +1049,6 @@ export function useDualCompareSelection(
         notice,
         relocatedFeatureIds,
         resetNotice,
-        setLinked,
         setMode,
         selectVariant,
         toggleFeature,

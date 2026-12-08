@@ -1291,7 +1291,7 @@ test('ProductVersion source contracts: disables Model Tree in ProductVersion, re
     const compareContentSrc = readScript('components', 'views', 'ProductVersionCompareContent.tsx')
     assert.ok(compareContentSrc.includes('CompareModelTreeHeader'))
     assert.ok(compareContentSrc.includes('CompareModelTreeBody'))
-    assert.ok(compareContentSrc.includes('CompareSyncToggle'))
+    assert.equal(compareContentSrc.includes('CompareSyncToggle'), false)
     assert.equal(/<ModelTreeDiff[\s>/]/.test(compareContentSrc), false)
     assert.equal(compareContentSrc.includes('compare-detail-card'), false)
     assert.equal(compareContentSrc.includes('activeDetailTab'), false)

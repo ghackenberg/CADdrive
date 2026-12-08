@@ -22,8 +22,6 @@ import LoadIcon from '/src/images/load.png'
 export interface CompareModelTreeHeaderProps {
     versionLabel: string
     hasOptions: boolean
-    bothHaveOptions: boolean
-    linked: boolean
     variants: ReadonlyArray<NamedVariantOptionItem>
     selectedVariantId: string | null
     onSelectVariant?: (variantId: string) => void
@@ -59,8 +57,6 @@ export interface CompareModelTreePanelProps extends CompareModelTreeHeaderProps,
 export const CompareModelTreeHeader: React.FC<CompareModelTreeHeaderProps> = ({
     versionLabel,
     hasOptions,
-    bothHaveOptions,
-    linked,
     variants,
     selectedVariantId,
     onSelectVariant,
@@ -68,8 +64,7 @@ export const CompareModelTreeHeader: React.FC<CompareModelTreeHeaderProps> = ({
     resetNotice,
     onDismissResetNotice
 }) => {
-    const showUnlinkedHint = bothHaveOptions && !linked
-    if (!hasOptions && !showUnlinkedHint && !syncNotice && !resetNotice) {
+    if (!hasOptions && !syncNotice && !resetNotice) {
         return null
     }
 
@@ -84,10 +79,6 @@ export const CompareModelTreeHeader: React.FC<CompareModelTreeHeaderProps> = ({
                     ariaLabel={`${versionLabel} variant`}
                     regionAriaLabel={`${versionLabel} variants`}
                 />
-            )}
-
-            {showUnlinkedHint && (
-                <div className='compare-tree-unlinked-hint'>Choices not linked</div>
             )}
 
             {syncNotice && (
@@ -180,8 +171,6 @@ export const CompareModelTreeBody: React.FC<CompareModelTreeBodyProps> = ({
 export const CompareModelTreePanel: React.FC<CompareModelTreePanelProps> = ({
     versionLabel,
     hasOptions,
-    bothHaveOptions,
-    linked,
     variants,
     selectedVariantId,
     onSelectVariant,
@@ -210,8 +199,6 @@ export const CompareModelTreePanel: React.FC<CompareModelTreePanelProps> = ({
         <CompareModelTreeHeader
             versionLabel={versionLabel}
             hasOptions={hasOptions}
-            bothHaveOptions={bothHaveOptions}
-            linked={linked}
             variants={variants}
             selectedVariantId={selectedVariantId}
             onSelectVariant={onSelectVariant}

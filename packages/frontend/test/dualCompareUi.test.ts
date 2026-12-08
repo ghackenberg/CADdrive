@@ -654,7 +654,9 @@ test('ARCH 5.8 Scenario 1 (SSR Desktop): renders dual Model tree sidebars withou
     const bottomHtml = html.slice(bottomStart)
     assert.ok(bottomHtml.includes('title="Toggle v0.3.0 model tree"'))
     assert.ok(bottomHtml.includes('title="Toggle v0.1.0 model tree"'))
-    assert.ok(/compare-sync-toggle[^"]*" aria-pressed="true"/.test(bottomHtml))
+    assert.equal(bottomHtml.includes('compare-sync-toggle'), false)
+    assert.equal(bottomHtml.includes('compare-sync-gap-badge'), false)
+    assert.equal(bottomHtml.includes('>50%<'), false)
 
     const topbarPos = html.indexOf('compare-viewport-topbar')
     const viewportPos = html.indexOf('<div class="compare-viewport">')
@@ -708,78 +710,12 @@ test('ARCH 5.8 Scenario 2 (Interactive Linked Radio): choosing Sport Wheels in l
         assert.ok(lastVariantB?.featureIds?.includes('ft_c_sport_wheels'))
         assert.equal(lastVariantA?.featureIds?.includes('ft_c_standard_wheels'), false)
         assert.equal(lastVariantB?.featureIds?.includes('ft_c_standard_wheels'), false)
+        assert.equal(rootEl.querySelector('.compare-sync-toggle'), null)
+        assert.equal(rootEl.querySelector('.compare-tree-unlinked-hint'), null)
     })
 })
 
-test('ARCH 5.8 Scenario 3 (Unlink -> Independent -> Relink -> "now follows"): unlinking isolates sides and relinking syncs B to A with follow notice', async () => {
-    const versions = makeVersions()
-    const uvrA = createWheelsUvrDocument({ standardWheelColor: '16' })
-    const uvrB = createWheelsUvrDocument({ standardWheelColor: '14' })
-    const loader = createMockLDrawLoader()
-    const treeA = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(uvrA))
-    const treeB = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(uvrB))
-
-    await withMockDom(async rootEl => {
-        let lastVariantA: VariantSelection | undefined
-        let lastVariantB: VariantSelection | undefined
-
-        ReactDOM.render(
-            React.createElement(ProductVersionCompareContent, {
-                productId: 'prod-1',
-                versionIdParam: 'ver-3+ver-1',
-                versions,
-                uvrA,
-                uvrB,
-                treeModels: { a: treeA, b: treeB, loading: false },
-                isCompact: false,
-                renderViewport: ({ variantSelection, compareVariantSelection }) => {
-                    lastVariantA = variantSelection
-                    lastVariantB = compareVariantSelection
-                    return React.createElement('div', { className: 'stub-3d' })
-                },
-                onClose: () => {}
-            }),
-            rootEl as unknown as Element
-        )
-        await flushUi()
-
-        const syncToggle = rootEl.querySelector('.compare-sync-toggle')
-        assert.ok(syncToggle)
-        assert.equal(syncToggle.getAttribute('aria-pressed'), 'true')
-        assert.equal(rootEl.querySelector('.compare-tree-unlinked-hint'), null)
-
-        // Unlink
-        syncToggle.click()
-        await flushUi()
-        assert.equal(syncToggle.getAttribute('aria-pressed'), 'false')
-        assert.ok(rootEl.querySelector('.compare-tree-unlinked-hint'))
-
-        // Choose Sport Wheels on A only -> B stays on Standard Wheels
-        const sportWheelsBtn = rootEl.querySelector(
-            '[aria-label="Model tree v0.3.0 sidebar"] button[aria-label="Choose Sport Wheels"]'
-        )
-        assert.ok(sportWheelsBtn)
-        sportWheelsBtn.click()
-        await flushUi()
-
-        assert.ok(lastVariantA?.featureIds?.includes('ft_c_sport_wheels'))
-        assert.ok(lastVariantB?.featureIds?.includes('ft_c_standard_wheels'))
-        assert.equal(lastVariantB?.featureIds?.includes('ft_c_sport_wheels'), false)
-
-        // Relink -> B follows A and right sidebar shows "now follows" notice
-        syncToggle.click()
-        await flushUi()
-        assert.equal(syncToggle.getAttribute('aria-pressed'), 'true')
-        assert.equal(rootEl.querySelector('.compare-tree-unlinked-hint'), null)
-        assert.ok(lastVariantB?.featureIds?.includes('ft_c_sport_wheels'))
-
-        const rightNotice = rootEl.querySelector('[aria-label="Model tree v0.1.0 sidebar"] .compare-sync-notice')
-        assert.ok(rightNotice)
-        assert.ok(rightNotice.textContent.includes('now follows'))
-    })
-})
-
-test('ARCH 5.8 Scenario 4 (A-only Option -> "isn’t in" + Gap Badge "1"): toggling A-only Roof Rack shows Unicode notice in right tree and gap badge 1', async () => {
+test('ARCH 5.8 Scenario 4 (A-only Option -> "isn’t in"): toggling A-only Roof Rack shows Unicode notice in right tree without sync toggle or gap badge', async () => {
     const versions = makeVersions()
     const uvrA = createWheelsUvrDocument({ withRoofRack: true, standardWheelColor: '16' })
     const uvrB = createWheelsUvrDocument({ withRoofRack: false, standardWheelColor: '14' })
@@ -822,9 +758,8 @@ test('ARCH 5.8 Scenario 4 (A-only Option -> "isn’t in" + Gap Badge "1"): toggl
         assert.ok(rightNotice)
         assert.ok(rightNotice.textContent.includes('isn\u2019t in'))
 
-        const gapBadge = rootEl.querySelector('.compare-sync-gap-badge')
-        assert.ok(gapBadge)
-        assert.equal(gapBadge.textContent, '1')
+        assert.equal(rootEl.querySelector('.compare-sync-gap-badge'), null)
+        assert.equal(rootEl.querySelector('.compare-sync-toggle'), null)
     })
 })
 
@@ -982,7 +917,7 @@ test('ARCH 5.8 Scenario 7 (Compact Mode Mutual Exclusion): at most 1 sidebar ope
     })
 })
 
-test('ARCH 5.8 Scenario 8 (Non-UVR Both Sides): omits variant selectors and disables CompareSyncToggle', async () => {
+test('ARCH 5.8 Scenario 8 (Non-UVR Both Sides): omits variant selectors and renders minimal centered footer controls', async () => {
     const versions = makeVersions()
     const modelA = new Group()
     modelA.name = 'Assembly'
@@ -1018,11 +953,14 @@ test('ARCH 5.8 Scenario 8 (Non-UVR Both Sides): omits variant selectors and disa
         assert.equal(lastVariantA, undefined)
         assert.equal(lastVariantB, undefined)
 
-        const syncToggle = rootEl.querySelector('.compare-sync-toggle')
-        assert.ok(syncToggle)
-        assert.equal(syncToggle.disabled, true)
-        assert.notEqual(syncToggle.getAttribute('disabled'), null)
-        assert.equal(syncToggle.getAttribute('title'), 'No choices to link')
+        assert.equal(rootEl.querySelector('.compare-sync-toggle'), null)
+        const footer = rootEl.querySelector('footer.compare-bottom-bar')
+        assert.ok(footer)
+        const slider = footer.querySelector('input[type="range"]')
+        assert.ok(slider)
+        assert.ok(slider.getAttribute('aria-label')?.startsWith('3D split slider between'))
+        assert.equal(footer.querySelectorAll('.badge.version-badge').length, 2)
+        assert.equal(footer.querySelectorAll('button').some(btn => btn.textContent.trim() === '50%'), false)
     })
 })
 

@@ -52,7 +52,6 @@
         "src/scripts/loaders/ldraw.ts",
         "src/scripts/components/compare/CompareModelTreePanel.tsx",
         "src/scripts/components/compare/CompareOptionsPanel.tsx",
-        "src/scripts/components/compare/CompareSyncToggle.tsx",
         "src/scripts/components/compare/NamedVariantSelect.tsx",
         "src/scripts/components/editor/HistoryTreeDrawer.tsx",
         "src/scripts/components/editor/SimulationCommentsThread.tsx",

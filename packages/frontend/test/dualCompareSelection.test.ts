@@ -29,7 +29,6 @@ import {
     UseCompareTreeModelsResult
 } from '../src/scripts/hooks/useCompareTreeModels'
 import {
-    COMPARE_LINK_STORAGE_KEY,
     SYNC_NOTICE_TIMEOUT_MS,
     useDualCompareSelection,
     UseDualCompareSelectionOptions,
@@ -737,100 +736,14 @@ test('useDualCompareSelection handles changes-first per-side projection, R1-R8 l
     })
 })
 
-test('useDualCompareSelection supports linked=false persistence, URL override, independent B selection, and relink via lastEditedSide', async () => {
+test('useDualCompareSelection ignores legacy link=off and localStorage "false", stays always linked', async () => {
     const docA = cloneDocument(createFpvDroneUvrDocument())
     const docB = cloneDocument(createFpvDroneUvrDocument())
     addOptionalFeature(docA, 'ft_oc_turbo', '3062b.dat', '4', 'ft_oc_turbo (EXCL: ft_c_frame_small).ldr')
     addOptionalFeature(docB, 'ft_oc_turbo', '3062b.dat', '4')
     addOptionalFeature(docB, 'ft_oc_only_b', '3001.dat', '2')
 
-    // 1) Toggle linked=false, edit B & A independently, verify URL & localStorage persistence
-    await withHookDom(async ({ root, storageBacking }) => {
-        let hook: UseDualCompareSelectionResult | undefined
-        let latestSearch = ''
-
-        const Harness = (props: UseDualCompareSelectionOptions) => {
-            const loc = useLocation()
-            latestSearch = loc.search
-            hook = useDualCompareSelection(props)
-            return React.createElement('div', null, String(hook.linked))
-        }
-
-        ReactDOM.render(
-            React.createElement(
-                MemoryRouter,
-                { initialEntries: ['/products/p1/compare/v1+v2?useEmulators=0'] },
-                React.createElement(Harness, {
-                    pairKey: 'v1+v2',
-                    uvrA: docA,
-                    uvrB: docB,
-                    debounceMs: 0
-                })
-            ),
-            root
-        )
-        await flush()
-
-        assert.ok(hook)
-        assert.equal(hook.linked, true)
-
-        hook.setLinked(false)
-        await flush()
-        assert.equal(hook.linked, false)
-        assert.equal(storageBacking.get(COMPARE_LINK_STORAGE_KEY), 'false')
-        assert.ok(latestSearch.includes('link=off'))
-
-        // Independent edit on B does not alter A and encodes optionsB + link=off
-        const prevA = [...hook.a.featureIds]
-        hook.toggleFeature('b', 'ft_c_batt_medium')
-        await flush()
-        assert.equal(hook.lastEditedSide, 'b')
-        assert.deepEqual(hook.a.featureIds, prevA)
-        assert.ok(hook.b.featureIds.includes('ft_c_batt_medium'))
-        assert.ok(latestSearch.includes('optionsB='))
-        assert.ok(latestSearch.includes('link=off'))
-
-        // Select named variant on B independently -> variantB in URL while A stays unchanged
-        const prevVariantA = hook.a.matchingVariantId
-        hook.selectVariant('b', 'ct_long-range')
-        await flush()
-        assert.equal(hook.b.matchingVariantId, 'ct_long-range')
-        assert.equal(hook.a.matchingVariantId, prevVariantA)
-        assert.ok(latestSearch.includes('variantB=ct_long-range'))
-        assert.ok(latestSearch.includes('link=off'))
-
-        // Independent edit on A updates lastEditedSide to 'a' without touching B
-        hook.selectVariant('a', 'ct_freestyle')
-        await flush()
-        assert.equal(hook.lastEditedSide, 'a')
-        assert.equal(hook.a.matchingVariantId, 'ct_freestyle')
-        assert.equal(hook.b.matchingVariantId, 'ct_long-range')
-        assert.ok(latestSearch.includes('variant=ct_freestyle'))
-        assert.ok(latestSearch.includes('variantB=ct_long-range'))
-
-        // Now edit B to have ft_c_frame_small + ft_oc_turbo (ft_oc_turbo is EXCL ft_c_frame_small in A) -> lastEditedSide='b'
-        hook.toggleFeature('b', 'ft_c_frame_small')
-        await flush()
-        hook.toggleFeature('b', 'ft_oc_turbo')
-        await flush()
-        assert.equal(hook.lastEditedSide, 'b')
-        assert.ok(hook.b.featureIds.includes('ft_c_frame_small'))
-        assert.ok(hook.b.featureIds.includes('ft_oc_turbo'))
-
-        // Relink projects lastEditedSide ('b') onto 'a' and emits rule-blocked notice for A
-        hook.setLinked(true)
-        await flush()
-        assert.equal(hook.linked, true)
-        assert.equal(storageBacking.get(COMPARE_LINK_STORAGE_KEY), 'true')
-        assert.equal(latestSearch.includes('link=off'), false)
-        assert.ok(hook.a.featureIds.includes('ft_c_frame_small'))
-        assert.equal(hook.a.featureIds.includes('ft_oc_turbo'), false)
-        assert.ok(hook.notice)
-        assert.equal(hook.notice.side, 'a')
-        assert.equal(hook.notice.kind, 'rule-blocked')
-    })
-
-    // 2) Fresh mount restores linked=false from localStorage when URL has no ?link=off
+    // 1) localStorage 'false' is ignored -> hook stays linked and exposes no setLinked
     await withHookDom(async ({ root }) => {
         let hook: UseDualCompareSelectionResult | undefined
         const Harness = (props: UseDualCompareSelectionOptions) => {
@@ -847,13 +760,17 @@ test('useDualCompareSelection supports linked=false persistence, URL override, i
         )
         await flush()
         assert.ok(hook)
-        assert.equal(hook.linked, false)
-    }, { initialStorage: { [COMPARE_LINK_STORAGE_KEY]: 'false' } })
+        assert.equal(hook.linked, true)
+        assert.equal('setLinked' in hook, false)
+    }, { initialStorage: { 'caddrive.compare.linkChoices': 'false' } })
 
-    // 3) URL ?link=off overrides localStorage='true'
+    // 2) URL ?link=off + localStorage 'true' -> stays linked, edits on B project onto A and drop link=off from URL
     await withHookDom(async ({ root }) => {
         let hook: UseDualCompareSelectionResult | undefined
+        let latestSearch = ''
         const Harness = (props: UseDualCompareSelectionOptions) => {
+            const loc = useLocation()
+            latestSearch = loc.search
             hook = useDualCompareSelection(props)
             return React.createElement('div', null, String(hook.linked))
         }
@@ -867,8 +784,15 @@ test('useDualCompareSelection supports linked=false persistence, URL override, i
         )
         await flush()
         assert.ok(hook)
-        assert.equal(hook.linked, false)
-    }, { initialStorage: { [COMPARE_LINK_STORAGE_KEY]: 'true' } })
+        assert.equal(hook.linked, true)
+        assert.equal('setLinked' in hook, false)
+
+        hook.toggleFeature('b', 'ft_c_batt_medium')
+        await flush()
+        assert.ok(hook.b.featureIds.includes('ft_c_batt_medium'))
+        assert.ok(hook.a.featureIds.includes('ft_c_batt_medium'))
+        assert.equal(latestSearch.includes('link=off'), false)
+    }, { initialStorage: { 'caddrive.compare.linkChoices': 'true' } })
 })
 
 test('useDualCompareSelection filters per-side unreachableChanges and steps independently with nextUnreachableChange(side)', async () => {
@@ -900,7 +824,7 @@ test('useDualCompareSelection filters per-side unreachableChanges and steps inde
         ReactDOM.render(
             React.createElement(
                 MemoryRouter,
-                { initialEntries: ['/products/p1/compare/v1+v2?variant=ct_ultralight&link=off'] },
+                { initialEntries: ['/products/p1/compare/v1+v2?variant=ct_ultralight'] },
                 React.createElement(Harness, { pairKey: 'v1+v2', uvrA: docA, uvrB: docB, debounceMs: 0 })
             ),
             root

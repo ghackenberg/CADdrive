@@ -591,11 +591,10 @@ test('ProductVersionCompareContent: helpers & SSR markup for desktop, compact, a
     assert.ok(compareBottomHtml.includes('>v0.3.0<'))
     assert.ok(compareBottomHtml.includes('>v0.1.0<'))
     assert.equal(compareBottomHtml.includes('>Swap<'), false)
-    assert.ok(compareBottomHtml.includes('>50%<'))
-    assert.ok(compareBottomHtml.includes('compare-sync-toggle'))
-    assert.ok(compareBottomHtml.includes('aria-pressed="true"'))
-    assert.ok(compareBottomHtml.includes('disabled=""'))
-    assert.ok(compareBottomHtml.includes('title="No choices to link"'))
+    assert.equal(compareBottomHtml.includes('>50%<'), false)
+    assert.equal(compareBottomHtml.includes('compare-sync-toggle'), false)
+    assert.equal(compareBottomHtml.includes('compare-sync-gap-badge'), false)
+    assert.equal(compareBottomHtml.includes('No choices to link'), false)
     assert.equal(compareBottomHtml.includes('compare-display-mode'), false)
     assert.equal(compareBottomHtml.includes('3D display mode'), false)
     assert.equal(compareBottomHtml.includes('>Normal<'), false)
@@ -884,14 +883,14 @@ test('ProductVersionCompareContent: Dual model trees badge one-sided subtrees at
     }
 })
 
-test('ProductVersionCompareContent: renders dual model trees with UVR controls, CompareSyncToggle, single-sided disabled state, compact mutual exclusion, isUvrLoading, and NamedVariantSelect sync', async () => {
+test('ProductVersionCompareContent: renders dual model trees with UVR controls, always-linked choices, single-sided fallback, compact mutual exclusion, isUvrLoading, and NamedVariantSelect sync', async () => {
     const versions = makeVersions()
     const uvrDrone = createFpvDroneUvrDocument()
     const ldrawLoader = createMockCompareLDrawLoader()
     const treeDroneA = await parseCustomLDrawModel(ldrawLoader, Promise.resolve(), JSON.stringify(uvrDrone))
     const treeDroneB = await parseCustomLDrawModel(ldrawLoader, Promise.resolve(), JSON.stringify(uvrDrone))
 
-    // 1) Non-UVR baseline: still renders both model tree sidebars, omits variant selectors, disables CompareSyncToggle, and passes variantSelection: undefined
+    // 1) Non-UVR baseline: still renders both model tree sidebars, omits variant selectors, omits sync toggle, and passes variantSelection: undefined
     let nonUvrVariantSelection: VariantSelection | undefined = { mode: 'all' }
     let nonUvrCompareVariantSelection: VariantSelection | undefined = { mode: 'all' }
     let nonUvrLoadingFlag: boolean | undefined
@@ -916,9 +915,8 @@ test('ProductVersionCompareContent: renders dual model trees with UVR controls, 
     assert.ok(nonUvrHtml.includes('title="Toggle v0.1.0 model tree"'))
     assert.equal(nonUvrHtml.includes('model-graph-variant-selector'), false)
     assert.equal(nonUvrHtml.includes('compare-tree-variants-toolbar'), false)
-    assert.ok(nonUvrHtml.includes('compare-sync-toggle'))
-    assert.ok(nonUvrHtml.includes('disabled=""'))
-    assert.ok(nonUvrHtml.includes('title="No choices to link"'))
+    assert.equal(nonUvrHtml.includes('compare-sync-toggle'), false)
+    assert.equal(nonUvrHtml.includes('No choices to link'), false)
     assert.equal(nonUvrVariantSelection, undefined)
     assert.equal(nonUvrCompareVariantSelection, undefined)
     assert.equal(nonUvrLoadingFlag, false)
@@ -953,14 +951,14 @@ test('ProductVersionCompareContent: renders dual model trees with UVR controls, 
     assert.ok(fullUvrHtml.includes('aria-label="v0.3.0 variant"'))
     assert.ok(fullUvrHtml.includes('aria-label="v0.1.0 variant"'))
     assert.ok(fullUvrHtml.includes('model-graph-variant-selector'))
-    assert.ok(fullUvrHtml.includes('compare-sync-toggle active" aria-pressed="true"'))
+    assert.equal(fullUvrHtml.includes('compare-sync-toggle'), false)
     assert.ok(fullUvrHtml.includes('aria-expanded="true" title="Toggle v0.3.0 model tree"'))
     assert.ok(fullUvrHtml.includes('aria-expanded="true" title="Toggle v0.1.0 model tree"'))
     assert.equal(uvrLoadingSeen, true)
     assert.ok(uvrSelectionSeen && uvrSelectionSeen.mode === 'features')
     assert.ok(uvrCompareSelectionSeen && uvrCompareSelectionSeen.mode === 'features')
 
-    // 3) Single-sided UVR: CompareSyncToggle disabled with side-specific title, only UVR side renders NamedVariantSelect
+    // 3) Single-sided UVR: only UVR side renders NamedVariantSelect without sync toggle or unlinked hints
     const plainFallbackB = new Group()
     plainFallbackB.name = 'Assembly'
     const singleSideAHtml = ReactDOMServer.renderToStaticMarkup(
@@ -977,7 +975,7 @@ test('ProductVersionCompareContent: renders dual model trees with UVR controls, 
     )
     assert.ok(singleSideAHtml.includes('aria-label="v0.3.0 variant"'))
     assert.equal(singleSideAHtml.includes('aria-label="v0.1.0 variant"'), false)
-    assert.ok(singleSideAHtml.includes('title="v0.1.0 has no choices to link"'))
+    assert.equal(singleSideAHtml.includes('has no choices to link'), false)
 
     const singleSideBHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(ProductVersionCompareContent, {
@@ -993,7 +991,7 @@ test('ProductVersionCompareContent: renders dual model trees with UVR controls, 
     )
     assert.equal(singleSideBHtml.includes('aria-label="v0.3.0 variant"'), false)
     assert.ok(singleSideBHtml.includes('aria-label="v0.1.0 variant"'))
-    assert.ok(singleSideBHtml.includes('title="v0.3.0 has no choices to link"'))
+    assert.equal(singleSideBHtml.includes('has no choices to link'), false)
 
     // 4) UVR WITHOUT Named Variants (configurations: []): disabled Custom mix (no saved variants) select, XOR radios inside ModelGraph
     const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
@@ -2131,7 +2129,9 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     assert.ok(compareContentTsx.includes('<SignatureSidebar'))
     assert.ok(compareContentTsx.includes('<CompareModelTreeHeader'))
     assert.ok(compareContentTsx.includes('<CompareModelTreeBody'))
-    assert.ok(compareContentTsx.includes('<CompareSyncToggle'))
+    assert.equal(compareContentTsx.includes('<CompareSyncToggle'), false)
+    assert.equal(compareContentTsx.includes('Reset split to 50%'), false)
+    assert.equal(compareContentTsx.includes('handleResetSplit'), false)
     assert.ok(compareContentTsx.includes('<ProductVersionCompareModal'))
     assert.equal(compareContentTsx.includes('compare-context-bar'), false)
     assert.ok(compareContentTsx.includes('compare-guard-view'))
@@ -2209,9 +2209,11 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     assert.equal(compareCss.includes('.compare-tree-diff-summary'), false)
     assert.equal(compareCss.includes('.compare-tree-next-btn'), false)
     assert.equal(compareCss.includes('.compare-tree-show-hidden-btn'), false)
-    assert.ok(compareCss.includes('.compare-sync-toggle'))
-    assert.ok(compareCss.includes('.compare-sync-gap-badge'))
+    assert.equal(compareCss.includes('.compare-sync-toggle'), false)
+    assert.equal(compareCss.includes('.compare-sync-gap-badge'), false)
+    assert.equal(compareCss.includes('.compare-tree-unlinked-hint'), false)
     assert.ok(compareCss.includes('.compare-sync-notice'))
+    assert.ok(compareCss.includes('grid-template-columns: 1fr auto 1fr'))
     assert.ok(compareCss.includes('.compare-diff-badge'))
     assert.ok(compareCss.includes('.compare-diff-badge.only-here.is-side-a'))
     assert.ok(compareCss.includes('.compare-diff-badge.only-here.is-side-b'))

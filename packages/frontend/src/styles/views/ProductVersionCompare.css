@@ -35,6 +35,11 @@ main.view.product-version-merge .compare-toolbar-btn:not(.sig-tab):focus-visible
 
 /* Viewport + Full-Bleed Split Slider Stage */
 
+main.view.product-version-compare .compare-viewport-topbar {
+    flex: 0 0 auto;
+    z-index: 5;
+}
+
 main.view.product-version-compare .compare-viewport,
 main.view.product-version-merge .compare-viewport {
     position: relative;
@@ -45,6 +50,11 @@ main.view.product-version-merge .compare-viewport {
     min-height: 0;
     overflow: hidden;
     background: var(--surface-card);
+}
+
+main.view.product-version-compare .compare-viewport {
+    flex: 1 1 0%;
+    height: auto;
 }
 
 main.view.product-version-compare .compare-viewport div.widget.version_view_3d,
@@ -1382,7 +1392,6 @@ main.view.product-version-merge .compare-split-controls input[type='range'] {
 
 main.view.product-version-compare .compare-display-mode-tabs {
     flex: 0 0 auto;
-    margin-left: var(--space-sm);
 }
 
 /* Guard / Empty State */

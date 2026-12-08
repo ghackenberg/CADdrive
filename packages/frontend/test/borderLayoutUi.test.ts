@@ -323,8 +323,8 @@ test('ProductVersionCompareContent: helpers & SSR markup for desktop, compact, a
             versionIdParam: 'ver-3+ver-1',
             versions: makeVersions(),
             isCompact: false,
-            renderViewport: ({ versionA, versionB, splitRatio }) => (
-                React.createElement('div', { className: 'stub-3d' }, `${versionA.versionId}:${versionB.versionId}:${splitRatio}`)
+            renderViewport: ({ versionA, versionB, splitRatio, compareDisplayMode }) => (
+                React.createElement('div', { className: 'stub-3d' }, `${versionA.versionId}:${versionB.versionId}:${splitRatio}:${compareDisplayMode}`)
             ),
             onClose: () => {}
         })
@@ -349,9 +349,30 @@ test('ProductVersionCompareContent: helpers & SSR markup for desktop, compact, a
     assert.equal(desktopHtml.includes('Swap sides'), false)
     assert.equal(desktopHtml.includes('Change...'), false)
 
+    const centerStart = desktopHtml.indexOf('aria-label="3D split comparison viewport"')
     const rightSidebarStart = desktopHtml.indexOf('aria-label="Changes sidebar"')
     const bottomBarStart = desktopHtml.indexOf('<footer class="border-layout-bottom')
-    assert.ok(rightSidebarStart > -1 && bottomBarStart > rightSidebarStart)
+    assert.ok(centerStart > -1 && rightSidebarStart > centerStart && bottomBarStart > rightSidebarStart)
+
+    const centerHtml = desktopHtml.slice(centerStart, rightSidebarStart)
+    assert.ok(centerHtml.includes('compare-viewport-topbar'))
+    assert.ok(centerHtml.includes('aria-label="3D display mode toolbar"'))
+    assert.ok(centerHtml.includes('aria-label="3D display mode"'))
+    assert.ok(centerHtml.includes('>Normal<'))
+    assert.ok(centerHtml.includes('>Transparent<'))
+    assert.ok(centerHtml.includes('>Outline<'))
+    const topbarPos = centerHtml.indexOf('compare-viewport-topbar')
+    const viewportPos = centerHtml.indexOf('class="compare-viewport"')
+    assert.ok(topbarPos > -1 && viewportPos > topbarPos)
+    const centerDisplayButtons: string[] = centerHtml.match(/<button\b[^>]*id="compare-display-mode-tab-[^"]+"[^>]*>/g) ?? []
+    assert.equal(centerDisplayButtons.length, 3)
+    const normalSsrBtn = centerDisplayButtons.find(tag => tag.includes('id="compare-display-mode-tab-normal"'))
+    const transparentSsrBtn = centerDisplayButtons.find(tag => tag.includes('id="compare-display-mode-tab-transparent"'))
+    const outlineSsrBtn = centerDisplayButtons.find(tag => tag.includes('id="compare-display-mode-tab-outline"'))
+    assert.ok(normalSsrBtn && transparentSsrBtn && outlineSsrBtn)
+    assert.ok(transparentSsrBtn.includes('aria-pressed="true"'))
+    assert.ok(normalSsrBtn.includes('aria-pressed="false"'))
+    assert.ok(outlineSsrBtn.includes('aria-pressed="false"'))
 
     const rightSidebarHtml = desktopHtml.slice(rightSidebarStart, bottomBarStart)
     assert.equal(rightSidebarHtml.includes('compare-swap-btn'), false)
@@ -388,7 +409,7 @@ test('ProductVersionCompareContent: helpers & SSR markup for desktop, compact, a
     assert.ok(desktopHtml.includes('role="slider"'))
     assert.ok(desktopHtml.includes('aria-valuenow="50"'))
     assert.ok(desktopHtml.includes('left:50%'))
-    assert.ok(desktopHtml.includes('class="stub-3d">ver-3:ver-1:0.5</div>'))
+    assert.ok(desktopHtml.includes('class="stub-3d">ver-3:ver-1:0.5:transparent</div>'))
     assert.ok(desktopHtml.includes('type="range"'))
     assert.ok(desktopHtml.includes('aria-expanded="true" title="Toggle Changes sidebar"'))
     const compareBottomHtml = desktopHtml.slice(bottomBarStart)
@@ -398,10 +419,11 @@ test('ProductVersionCompareContent: helpers & SSR markup for desktop, compact, a
     assert.ok(compareBottomHtml.includes('>v0.1.0<'))
     assert.equal(compareBottomHtml.includes('>Swap<'), false)
     assert.ok(compareBottomHtml.includes('>50%<'))
-    assert.ok(compareBottomHtml.includes('aria-label="3D display mode"'))
-    assert.ok(compareBottomHtml.includes('>Normal<'))
-    assert.ok(compareBottomHtml.includes('>Transparent<'))
-    assert.ok(compareBottomHtml.includes('>Outline<'))
+    assert.equal(compareBottomHtml.includes('compare-display-mode'), false)
+    assert.equal(compareBottomHtml.includes('3D display mode'), false)
+    assert.equal(compareBottomHtml.includes('>Normal<'), false)
+    assert.equal(compareBottomHtml.includes('>Transparent<'), false)
+    assert.equal(compareBottomHtml.includes('>Outline<'), false)
     assert.equal(rightSidebarHtml.includes('sig-tabs'), false)
     assert.ok(compareBottomHtml.includes('>Changes<'))
 
@@ -1745,10 +1767,17 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     assert.ok(compareContentTsx.includes('compare-guard-view'))
     const compareRightStart = compareContentTsx.indexOf('const rightSidebar = (')
     const compareBottomStart = compareContentTsx.indexOf('const bottomBar = (')
-    assert.ok(compareRightStart > -1 && compareBottomStart > compareRightStart)
+    const compareReturnStart = compareContentTsx.indexOf('return (', compareBottomStart)
+    const compareViewportStart = compareContentTsx.indexOf("<div className='compare-viewport'>", compareReturnStart)
+    assert.ok(compareRightStart > -1 && compareBottomStart > compareRightStart && compareReturnStart > compareBottomStart && compareViewportStart > compareReturnStart)
     assert.equal(compareContentTsx.slice(compareRightStart, compareBottomStart).includes('<SignatureTabs'), false)
-    assert.ok(compareContentTsx.slice(compareBottomStart).includes('<SignatureTabs'))
-    assert.ok(compareContentTsx.includes("idPrefix='compare-display-mode'"))
+    const compareBottomSlice = compareContentTsx.slice(compareBottomStart, compareReturnStart)
+    assert.equal(compareBottomSlice.includes('<SignatureTabs'), false)
+    assert.equal(compareBottomSlice.includes('compare-display-mode'), false)
+    const compareTopbarSlice = compareContentTsx.slice(compareReturnStart, compareViewportStart)
+    assert.ok(compareTopbarSlice.includes('compare-viewport-topbar'))
+    assert.ok(compareTopbarSlice.includes('<SignatureTabs'))
+    assert.ok(compareTopbarSlice.includes("idPrefix='compare-display-mode'"))
     assert.equal(compareContentTsx.includes('<SignatureSidebarSearch'), false)
     assert.equal(compareContentTsx.includes('<SignatureSidebarEmpty'), false)
     assert.equal(compareContentTsx.includes('compare-version-list'), false)
@@ -2458,29 +2487,41 @@ test('ProductVersionCompareContent: toggles 3D display mode (Normal/Transparent/
         )
         await new Promise(resolve => setTimeout(resolve, 25))
 
-        assert.equal(lastDisplayMode, 'normal')
+        assert.equal(lastDisplayMode, 'transparent')
         assert.equal(lastRoleMapA?.['0-0'], 'unchanged')
         assert.equal(lastRoleMapA?.['0-1'], 'only-a')
         assert.equal(lastRoleMapB?.['0-0'], 'unchanged')
         assert.equal(lastRoleMapB?.['0-1'], 'only-b')
 
+        const centerEl = rootEl.querySelector('.border-layout-center')
+        const bottomEl = rootEl.querySelector('.border-layout-bottom')
+        assert.ok(centerEl && bottomEl)
+        const topbarEl = centerEl.querySelector('.compare-viewport-topbar')
+        const viewportEl = centerEl.querySelector('.compare-viewport')
+        assert.ok(topbarEl && viewportEl)
+        assert.ok(centerEl.children.indexOf(topbarEl) > -1 && centerEl.children.indexOf(viewportEl) > centerEl.children.indexOf(topbarEl))
+        assert.equal(
+            bottomEl.querySelectorAll('#compare-display-mode-tab-normal, #compare-display-mode-tab-transparent, #compare-display-mode-tab-outline').length,
+            0
+        )
+
         const findModeBtn = (label: string) =>
-            rootEl.querySelectorAll('#compare-display-mode-tab-normal, #compare-display-mode-tab-transparent, #compare-display-mode-tab-outline')
+            topbarEl.querySelectorAll('#compare-display-mode-tab-normal, #compare-display-mode-tab-transparent, #compare-display-mode-tab-outline')
                 .find(btn => btn.textContent.includes(label))
 
         const normalBtn = findModeBtn('Normal')
         const transparentBtn = findModeBtn('Transparent')
         const outlineBtn = findModeBtn('Outline')
         assert.ok(normalBtn && transparentBtn && outlineBtn)
-        assert.equal(normalBtn.getAttribute('aria-pressed'), 'true')
-        assert.equal(transparentBtn.getAttribute('aria-pressed'), 'false')
-        assert.equal(outlineBtn.getAttribute('aria-pressed'), 'false')
-
-        transparentBtn.click()
-        await new Promise(resolve => setTimeout(resolve, 25))
-        assert.equal(lastDisplayMode, 'transparent')
         assert.equal(transparentBtn.getAttribute('aria-pressed'), 'true')
         assert.equal(normalBtn.getAttribute('aria-pressed'), 'false')
+        assert.equal(outlineBtn.getAttribute('aria-pressed'), 'false')
+
+        normalBtn.click()
+        await new Promise(resolve => setTimeout(resolve, 25))
+        assert.equal(lastDisplayMode, 'normal')
+        assert.equal(normalBtn.getAttribute('aria-pressed'), 'true')
+        assert.equal(transparentBtn.getAttribute('aria-pressed'), 'false')
 
         outlineBtn.click()
         await new Promise(resolve => setTimeout(resolve, 25))
@@ -2493,10 +2534,10 @@ test('ProductVersionCompareContent: toggles 3D display mode (Normal/Transparent/
         await new Promise(resolve => setTimeout(resolve, 25))
         assert.equal(lastRoleMapB?.['0-2'], 'only-b')
 
-        normalBtn.click()
+        transparentBtn.click()
         await new Promise(resolve => setTimeout(resolve, 25))
-        assert.equal(lastDisplayMode, 'normal')
-        assert.equal(normalBtn.getAttribute('aria-pressed'), 'true')
+        assert.equal(lastDisplayMode, 'transparent')
+        assert.equal(transparentBtn.getAttribute('aria-pressed'), 'true')
     } finally {
         try {
             ReactDOM.unmountComponentAtNode(rootEl as unknown as Element)

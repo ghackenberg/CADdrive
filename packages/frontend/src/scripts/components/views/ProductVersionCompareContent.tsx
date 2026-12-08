@@ -441,7 +441,7 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     const versionB = resolvedSelection.valid ? resolvedSelection.target : undefined
 
     const [splitRatio, setSplitRatio] = useState(0.5)
-    const [displayMode, setDisplayMode] = useState<CompareDisplayMode>('normal')
+    const [displayMode, setDisplayMode] = useState<CompareDisplayMode>('transparent')
     const [isDraggingSplit, setIsDraggingSplit] = useState(false)
     const [leftOpen, setLeftOpen] = useState(() => !isCompact)
     const [leftExpanded, setLeftExpanded] = useState(false)
@@ -823,7 +823,7 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
 
             <ToolbarSpacer/>
 
-            <ToolbarGroup className='border-layout-bottom-group compare-split-controls' label='Comparison split and display controls'>
+            <ToolbarGroup className='border-layout-bottom-group compare-split-controls' label='Comparison split controls'>
                 <span
                     className='badge version-badge'
                     style={{ backgroundColor: hsl(hueA) }}
@@ -852,19 +852,6 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                 >
                     50%
                 </button>
-                <SignatureTabs
-                    idPrefix='compare-display-mode'
-                    mode='filter'
-                    variant='segmented'
-                    size='sm'
-                    ariaLabel='3D display mode'
-                    items={COMPARE_DISPLAY_MODE_ITEMS}
-                    activeId={displayMode}
-                    onChange={id => setDisplayMode(id as CompareDisplayMode)}
-                    className='compare-display-mode-tabs'
-                    tabClassName='compare-toolbar-btn'
-                    activeTabClassName='active'
-                />
             </ToolbarGroup>
 
             <ToolbarSpacer/>
@@ -915,6 +902,27 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                 />
             )}
         >
+            <Toolbar
+                label='3D display mode toolbar'
+                compact={isCompact}
+                className='compare-viewport-topbar'
+            >
+                <ToolbarSpacer/>
+                <SignatureTabs
+                    idPrefix='compare-display-mode'
+                    mode='filter'
+                    variant='segmented'
+                    size='sm'
+                    ariaLabel='3D display mode'
+                    items={COMPARE_DISPLAY_MODE_ITEMS}
+                    activeId={displayMode}
+                    onChange={id => setDisplayMode(id as CompareDisplayMode)}
+                    className='compare-display-mode-tabs'
+                    tabClassName='compare-toolbar-btn'
+                    activeTabClassName='active'
+                />
+                <ToolbarSpacer/>
+            </Toolbar>
             <div className='compare-viewport'>
                 {renderViewport ? (
                     renderViewport({

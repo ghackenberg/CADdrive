@@ -1153,3 +1153,10 @@ export function validateCompareSelection(
         violations: combinedViolations
     }
 }
+
+export function isCompareTreePending(
+    requestedKey: string | undefined,
+    loadedKey: string | null | undefined
+): boolean {
+    return requestedKey !== undefined && loadedKey !== undefined && loadedKey !== requestedKey
+}

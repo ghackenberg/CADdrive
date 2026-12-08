@@ -47,6 +47,8 @@ import {
 import {
     BASIC_PARTS_OPTION_ID,
     CompareUvrInput,
+    isCompareTreePending,
+    makeVariantModelCacheKey,
     normalizeCanonicalFeatureIds,
     OptionChangeMap,
     toCompareUvrModel,
@@ -951,15 +953,16 @@ export interface ProductVersionCompareContentProps {
         selected?: string[]
         compareSelected?: string[]
         isUvrLoading?: boolean
-        onModelsLoaded: (models: { model?: Group; compareModel?: Group }) => void
+        onModelsLoaded: (models: { model?: Group; compareModel?: Group; selectionKey?: string | null; compareSelectionKey?: string | null }) => void
     }) => React.ReactNode
-    initialModels?: { model?: Group; compareModel?: Group }
+    initialModels?: { model?: Group; compareModel?: Group; selectionKey?: string | null; compareSelectionKey?: string | null }
     treeModels?: { a?: Group; b?: Group; loading: boolean }
     renderModelTree?: (params: {
         side: CompareSide
         version: VersionRead
         otherVersion: VersionRead
         treeModel?: Group
+        loading?: boolean
         model?: Group
         diffResult?: ModelTreeDiffResult
         selectedTreePaths: string[]
@@ -1027,7 +1030,12 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     const [localTargetPickerOpen, setLocalTargetPickerOpen] = useState<boolean>(
         () => Boolean(resolvedSelection.needsTarget)
     )
-    const [loadedModels, setLoadedModels] = useState<{ model?: Group; compareModel?: Group }>(
+    const [loadedModels, setLoadedModels] = useState<{
+        model?: Group
+        compareModel?: Group
+        selectionKey?: string | null
+        compareSelectionKey?: string | null
+    }>(
         () => initialModels ?? {}
     )
     const [selectedDiffKey, setSelectedDiffKey] = useState<string | null>(null)
@@ -1073,6 +1081,30 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
 
     const treeModelA = treeModels ? treeModels.a : internalTreeModels.treeModelA
     const treeModelB = treeModels ? treeModels.b : internalTreeModels.treeModelB
+
+    const effectiveMode = effectiveSelection?.mode
+    const featureIdsA = effectiveSelection?.a.featureIds
+    const featureIdsB = effectiveSelection?.b.featureIds
+
+    const requestedKeyA = useMemo(
+        () => (hasOptionsA && effectiveMode
+            ? makeVariantModelCacheKey('sel', toVariantSelection(effectiveMode, featureIdsA))
+            : undefined),
+        [effectiveMode, featureIdsA, hasOptionsA]
+    )
+    const requestedKeyB = useMemo(
+        () => (hasOptionsB && effectiveMode
+            ? makeVariantModelCacheKey('sel', toVariantSelection(effectiveMode, featureIdsB))
+            : undefined),
+        [effectiveMode, featureIdsB, hasOptionsB]
+    )
+
+    const isVariantTreePending = !isCollageMode && (
+        isCompareTreePending(requestedKeyA, loadedModels.selectionKey)
+        || isCompareTreePending(requestedKeyB, loadedModels.compareSelectionKey)
+    )
+    const treeLoadingA = !treeModelA || Boolean(treeModels?.loading) || isVariantTreePending
+    const treeLoadingB = !treeModelB || Boolean(treeModels?.loading) || isVariantTreePending
 
     const prevPairKeyRef = useRef(pairKey)
     const prevCollageModeRef = useRef(isCollageMode)
@@ -1245,7 +1277,12 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
         }
     }, [isDraggingSplit, updateSplitFromClientX])
 
-    const handleModelsLoaded = useCallback((models: { model?: Group; compareModel?: Group }) => {
+    const handleModelsLoaded = useCallback((models: {
+        model?: Group
+        compareModel?: Group
+        selectionKey?: string | null
+        compareSelectionKey?: string | null
+    }) => {
         setLoadedModels(models)
     }, [])
 
@@ -2056,6 +2093,7 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                 version: versionA,
                 otherVersion: versionB,
                 treeModel: treeModelA,
+                loading: treeLoadingA,
                 model: loadedModels.model,
                 diffResult,
                 selectedTreePaths: selectedTreePathsA,
@@ -2072,6 +2110,7 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                 <CompareModelTreeBody
                     versionLabel={tagA}
                     treeModel={treeModelA}
+                    loading={treeLoadingA}
                     hasOptions={hasOptionsA && !isCollageMode}
                     selectedTreePaths={selectedTreePathsA}
                     initialExpandedPaths={initialExpandedPathsA}
@@ -2140,6 +2179,7 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                 version: versionB,
                 otherVersion: versionA,
                 treeModel: treeModelB,
+                loading: treeLoadingB,
                 model: loadedModels.compareModel,
                 diffResult,
                 selectedTreePaths: selectedTreePathsB,
@@ -2156,6 +2196,7 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                 <CompareModelTreeBody
                     versionLabel={tagB}
                     treeModel={treeModelB}
+                    loading={treeLoadingB}
                     hasOptions={hasOptionsB && !isCollageMode}
                     selectedTreePaths={selectedTreePathsB}
                     initialExpandedPaths={initialExpandedPathsB}

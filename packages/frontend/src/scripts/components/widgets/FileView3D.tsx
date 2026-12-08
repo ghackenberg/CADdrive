@@ -416,7 +416,7 @@ export const FileView3D = (props: {
     onPartReferenceDragStart?: (object: Object3D, point: { clientX: number; clientY: number }) => void
     onPartReferenceDragMove?: (object: Object3D, point: { clientX: number; clientY: number }) => void
     onPartReferenceDragEnd?: (object: Object3D, point: { clientX: number; clientY: number }, cancelled: boolean) => void
-    onModelsLoaded?: (models: { model?: Group, compareModel?: Group }) => void
+    onModelsLoaded?: (models: { model?: Group; compareModel?: Group; selectionKey?: string | null; compareSelectionKey?: string | null }) => void
     over?: (object: Object3D) => void
     out?: (object: Object3D) => void
     click?: (object: Object3D) => void
@@ -440,14 +440,19 @@ export const FileView3D = (props: {
     const selectionKey = effectiveSelection ? makeVariantModelCacheKey('sel', effectiveSelection) : ''
     const effectiveSelectionRef = useRef<VariantSelection | undefined>(effectiveSelection)
     effectiveSelectionRef.current = effectiveSelection
+    const selectionKeyRef = useRef<string>(selectionKey)
+    selectionKeyRef.current = selectionKey
     const effectiveCompareSelection = props.compareVariantSelection ?? effectiveSelection
     const compareSelectionKey = effectiveCompareSelection ? makeVariantModelCacheKey('sel', effectiveCompareSelection) : ''
     const effectiveCompareSelectionRef = useRef<VariantSelection | undefined>(effectiveCompareSelection)
     effectiveCompareSelectionRef.current = effectiveCompareSelection
+    const compareSelectionKeyRef = useRef<string>(compareSelectionKey)
+    compareSelectionKeyRef.current = compareSelectionKey
     const prevPathRef = useRef<string | undefined>(props.path)
     const prevComparePathRef = useRef<string | undefined>(props.comparePath)
 
     const initialGroup = getCachedGroup(props.path, effectiveSelection)
+    const initialCompareGroup = props.comparePath ? getCachedGroup(props.comparePath, effectiveCompareSelection) : undefined
     const isLDrawStream = Boolean(props.path && (props.path.toLowerCase().endsWith('.ldr') || props.path.toLowerCase().endsWith('.mpd')))
     const initialLoaded = isLDrawStream ? LDRAW_LOADED_CACHE[props.path] : undefined
     const initialTotal = isLDrawStream ? LDRAW_TOTAL_CACHE[props.path] : undefined
@@ -459,7 +464,11 @@ export const FileView3D = (props: {
 
     // Entities
     const [group, setGroup] = useState<Group>(initialGroup)
-    const [compareGroup, setCompareGroup] = useState<Group>(props.comparePath ? getCachedGroup(props.comparePath, effectiveCompareSelection) : undefined)
+    const [compareGroup, setCompareGroup] = useState<Group>(initialCompareGroup)
+    const [loadedSelectionKey, setLoadedSelectionKey] = useState<string | null>(() => (initialGroup ? selectionKey : null))
+    const [loadedCompareSelectionKey, setLoadedCompareSelectionKey] = useState<string | null>(() => (
+        props.comparePath && initialCompareGroup ? compareSelectionKey : null
+    ))
     const [error, setError] = useState<string>()
     const [compareError, setCompareError] = useState<boolean>(false)
     const [loaded, setLoaded] = useState<number>(initialLoaded)
@@ -636,6 +645,7 @@ export const FileView3D = (props: {
     useEffect(() => {
         let exec = true
         const activeSelection = effectiveSelectionRef.current
+        const targetSelectionKey = selectionKeyRef.current
         const pathChanged = prevPathRef.current !== props.path
         prevPathRef.current = props.path
         setError(undefined)
@@ -643,11 +653,13 @@ export const FileView3D = (props: {
             const cached = getCachedGroup(props.path, activeSelection)
             if (cached || pathChanged || !canUseVariantSelection(props.path, activeSelection)) {
                 setGroup(cached)
+                setLoadedSelectionKey(cached ? targetSelectionKey : null)
             }
             loadModelWithVariantSelection(props.path, activeSelection)
                 .then(loadedGroup => {
                     if (exec) {
                         setGroup(loadedGroup)
+                        setLoadedSelectionKey(targetSelectionKey)
                     }
                 })
                 .catch(err => {
@@ -655,10 +667,12 @@ export const FileView3D = (props: {
                     if (exec) {
                         setGroup(undefined)
                         setError(err instanceof Error ? err.message : String(err))
+                        setLoadedSelectionKey(targetSelectionKey)
                     }
                 })
         } else {
             setGroup(undefined)
+            setLoadedSelectionKey(null)
         }
         return () => { exec = false }
     }, [props.path, selectionKey])
@@ -666,6 +680,7 @@ export const FileView3D = (props: {
     useEffect(() => {
         let exec = true
         const activeSelection = effectiveCompareSelectionRef.current
+        const targetCompareSelectionKey = compareSelectionKeyRef.current
         const comparePathChanged = prevComparePathRef.current !== props.comparePath
         prevComparePathRef.current = props.comparePath
         setCompareError(false)
@@ -673,11 +688,13 @@ export const FileView3D = (props: {
             const cached = getCachedGroup(props.comparePath, activeSelection)
             if (cached || comparePathChanged || !canUseVariantSelection(props.comparePath, activeSelection)) {
                 setCompareGroup(cached)
+                setLoadedCompareSelectionKey(cached ? targetCompareSelectionKey : null)
             }
             loadModelWithVariantSelection(props.comparePath, activeSelection)
                 .then(loadedGroup => {
                     if (exec) {
                         setCompareGroup(loadedGroup)
+                        setLoadedCompareSelectionKey(targetCompareSelectionKey)
                     }
                 })
                 .catch(err => {
@@ -685,10 +702,12 @@ export const FileView3D = (props: {
                     if (exec) {
                         setCompareGroup(undefined)
                         setCompareError(true)
+                        setLoadedCompareSelectionKey(targetCompareSelectionKey)
                     }
                 })
         } else {
             setCompareGroup(undefined)
+            setLoadedCompareSelectionKey(null)
         }
         return () => { exec = false }
     }, [props.comparePath, compareSelectionKey])
@@ -767,9 +786,14 @@ export const FileView3D = (props: {
             if (isVariantMetaLoading) {
                 return
             }
-            onModelsLoaded?.({ model: group, compareModel: compareGroup })
+            onModelsLoaded?.({
+                model: group,
+                compareModel: compareGroup,
+                selectionKey: loadedSelectionKey,
+                compareSelectionKey: loadedCompareSelectionKey
+            })
         }
-    }, [group, compareGroup, update, gridRevision, isAnyStreamLoading, isVariantMetaLoading, onModelsLoaded])
+    }, [group, compareGroup, loadedSelectionKey, loadedCompareSelectionKey, update, gridRevision, isAnyStreamLoading, isVariantMetaLoading, onModelsLoaded])
 
     // RETURN
 

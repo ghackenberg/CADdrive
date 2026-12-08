@@ -8,8 +8,7 @@ import {
     NamedVariantOptionItem,
     NamedVariantSelect
 } from './NamedVariantSelect'
-import { CloseIcon, InfoIcon, TreeIcon } from '../icons/EditorIcons'
-import { SignatureSidebarEmpty } from '../layout/SignatureSidebar'
+import { CloseIcon, InfoIcon } from '../icons/EditorIcons'
 import {
     ModelGraph,
     ModelGraphCollapseCommand,
@@ -17,6 +16,8 @@ import {
     ModelGraphRowDecoration,
     ModelGraphRowDecorationContext
 } from '../widgets/ModelGraph'
+
+import LoadIcon from '/src/images/load.png'
 
 export interface CompareModelTreeHeaderProps {
     versionLabel: string
@@ -34,6 +35,7 @@ export interface CompareModelTreeHeaderProps {
 export interface CompareModelTreeBodyProps {
     versionLabel: string
     treeModel?: Group
+    loading?: boolean
     hasOptions: boolean
     selectedTreePaths?: string[]
     initialExpandedPaths?: string[]
@@ -115,6 +117,7 @@ export const CompareModelTreeHeader: React.FC<CompareModelTreeHeaderProps> = ({
 export const CompareModelTreeBody: React.FC<CompareModelTreeBodyProps> = ({
     versionLabel,
     treeModel,
+    loading,
     hasOptions,
     selectedTreePaths,
     initialExpandedPaths,
@@ -131,39 +134,48 @@ export const CompareModelTreeBody: React.FC<CompareModelTreeBodyProps> = ({
     onScroll,
     onToggleNodeCollapse,
     externalCollapseCommand
-}) => (
-    <div className='compare-tree-sidebar-body'>
-        <div
-            ref={scrollRef}
-            className='compare-tree-scroll'
-            onScroll={onScroll}
-        >
-            {!treeModel ? (
-                <SignatureSidebarEmpty icon={<TreeIcon/>} title='Loading model…'/>
-            ) : (
-                <ModelGraph
-                    model={treeModel}
-                    readOnly={true}
-                    selected={selectedTreePaths}
-                    initialExpandedPaths={initialExpandedPaths}
-                    visiblePaths={visiblePaths}
-                    treeAriaLabel={`Model tree ${versionLabel}`}
-                    rowDecorator={rowDecorator}
-                    uvrVariantSelectionEnabled={hasOptions}
-                    uvrVariantSelectionDisabledReason={uvrVariantSelectionDisabledReason}
-                    selectedFeatureIds={hasOptions ? selectedFeatureIds : undefined}
-                    activeFeatureIds={hasOptions ? activeFeatureIds : undefined}
-                    onToggleFeatureSelection={hasOptions ? onToggleFeature : undefined}
-                    onActivateFeatureSelection={hasOptions ? onActivateFeatures : undefined}
-                    constraintViolations={constraintViolations}
-                    click={onTreeObjectClick}
-                    onToggleNodeCollapse={onToggleNodeCollapse}
-                    externalCollapseCommand={externalCollapseCommand}
-                />
+}) => {
+    const isLoading = Boolean(loading) || !treeModel
+
+    return (
+        <div className='compare-tree-sidebar-body'>
+            <div
+                ref={scrollRef}
+                className={`compare-tree-scroll${isLoading ? ' is-loading' : ''}`}
+                aria-hidden={isLoading ? true : undefined}
+                onScroll={onScroll}
+            >
+                {treeModel ? (
+                    <ModelGraph
+                        model={treeModel}
+                        readOnly={true}
+                        selected={selectedTreePaths}
+                        initialExpandedPaths={initialExpandedPaths}
+                        visiblePaths={visiblePaths}
+                        treeAriaLabel={`Model tree ${versionLabel}`}
+                        rowDecorator={rowDecorator}
+                        uvrVariantSelectionEnabled={hasOptions}
+                        uvrVariantSelectionDisabledReason={uvrVariantSelectionDisabledReason}
+                        selectedFeatureIds={hasOptions ? selectedFeatureIds : undefined}
+                        activeFeatureIds={hasOptions ? activeFeatureIds : undefined}
+                        onToggleFeatureSelection={hasOptions ? onToggleFeature : undefined}
+                        onActivateFeatureSelection={hasOptions ? onActivateFeatures : undefined}
+                        constraintViolations={constraintViolations}
+                        click={onTreeObjectClick}
+                        onToggleNodeCollapse={onToggleNodeCollapse}
+                        externalCollapseCommand={externalCollapseCommand}
+                    />
+                ) : null}
+            </div>
+            {isLoading && (
+                <div className='compare-tree-loading' role='status' aria-live='polite'>
+                    <img src={LoadIcon} className='icon medium animation spin app-mono-icon' alt=''/>
+                    <span>{!treeModel ? 'Loading model…' : 'Loading variant…'}</span>
+                </div>
             )}
         </div>
-    </div>
-)
+    )
+}
 
 export const CompareModelTreePanel: React.FC<CompareModelTreePanelProps> = ({
     versionLabel,
@@ -177,6 +189,7 @@ export const CompareModelTreePanel: React.FC<CompareModelTreePanelProps> = ({
     resetNotice,
     onDismissResetNotice,
     treeModel,
+    loading,
     selectedTreePaths,
     initialExpandedPaths,
     visiblePaths,
@@ -209,6 +222,7 @@ export const CompareModelTreePanel: React.FC<CompareModelTreePanelProps> = ({
         <CompareModelTreeBody
             versionLabel={versionLabel}
             treeModel={treeModel}
+            loading={loading}
             hasOptions={hasOptions}
             selectedTreePaths={selectedTreePaths}
             initialExpandedPaths={initialExpandedPaths}

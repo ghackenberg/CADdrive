@@ -1607,6 +1607,7 @@ main.view.product-version-compare .compare-sync-notice {
 }
 
 main.view.product-version-compare .compare-tree-sidebar-body {
+    position: relative;
     flex: 1 1 auto;
     min-width: 0;
     min-height: 0;
@@ -1621,6 +1622,26 @@ main.view.product-version-compare .compare-tree-scroll {
     min-height: 0;
     overflow: auto;
     background: var(--surface-card);
+}
+
+main.view.product-version-compare .compare-tree-scroll.is-loading {
+    visibility: hidden;
+    pointer-events: none;
+}
+
+main.view.product-version-compare .compare-tree-loading {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-sm);
+    padding: var(--space-lg);
+    background: var(--surface-card);
+    color: var(--ink-secondary);
+    font-size: var(--font-size-sm);
+    font-weight: 600;
 }
 
 main.view.product-version-compare .compare-sync-toggle-wrap {

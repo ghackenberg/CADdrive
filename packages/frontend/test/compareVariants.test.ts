@@ -26,6 +26,7 @@ import {
     BASIC_PARTS_OPTION_LABEL,
     buildCompareOptionTree,
     computeOptionChangeMap,
+    isCompareTreePending,
     listUnreachableChanges,
     makeVariantModelCacheKey,
     pickChangesFirstSelection,
@@ -1444,4 +1445,28 @@ test('pickChangesFirstSelection & completeMandatoryActiveChoiceGroups skip inact
     assert.ok(noCfgSelection.includes('ft_c_mode_a'))
     assert.ok(noCfgSelection.includes('ft_c_spi_miso'))
     assert.deepEqual(validateCompareSelection(docANoCfg, docBNoCfg, noCfgSelection).violations, [])
+})
+
+test('isCompareTreePending detects mismatched selection keys while preserving undefined fallback', () => {
+    const cases: ReadonlyArray<{
+        name: string
+        requestedKey: string | undefined
+        loadedKey: string | null | undefined
+        expected: boolean
+    }> = [
+        { name: 'non-uvr without keys', requestedKey: undefined, loadedKey: undefined, expected: false },
+        { name: 'non-uvr with null loaded key', requestedKey: undefined, loadedKey: null, expected: false },
+        { name: 'non-uvr with string loaded key', requestedKey: undefined, loadedKey: 'sel#ft_a', expected: false },
+        { name: 'legacy stub without loaded key tracking', requestedKey: 'sel#ft_a', loadedKey: undefined, expected: false },
+        { name: 'initial load before viewport resolves', requestedKey: 'sel#ft_a', loadedKey: null, expected: true },
+        { name: 'empty loaded key while variant requested', requestedKey: 'sel#ft_a', loadedKey: '', expected: true },
+        { name: 'mismatched loaded variant key', requestedKey: 'sel#ft_a', loadedKey: 'sel#ft_b', expected: true },
+        { name: 'matching loaded variant key', requestedKey: 'sel#ft_a', loadedKey: 'sel#ft_a', expected: false },
+        { name: 'matching all-mode key', requestedKey: 'sel#__all__', loadedKey: 'sel#__all__', expected: false },
+        { name: 'mismatched all-mode vs features key', requestedKey: 'sel#__all__', loadedKey: 'sel#ft_a', expected: true }
+    ]
+
+    for (const tc of cases) {
+        assert.equal(isCompareTreePending(tc.requestedKey, tc.loadedKey), tc.expected, tc.name)
+    }
 })

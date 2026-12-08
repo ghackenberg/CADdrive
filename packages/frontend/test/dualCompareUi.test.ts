@@ -4,17 +4,19 @@ import test from 'node:test'
 import * as React from 'react'
 import * as ReactDOM from 'react-dom'
 import * as ReactDOMServer from 'react-dom/server'
+import * as ReactTestUtils from 'react-dom/test-utils'
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial } from 'three'
 
 import { VersionRead } from 'productboard-common'
 import {
+    createFpvDroneUvrDocument,
     CustomLDrawDocument,
     CustomLDrawModelPart,
     parseCustomLDrawModel
 } from 'productboard-ldraw'
 
 import { ProductVersionCompareContent } from '../src/scripts/components/views/ProductVersionCompareContent'
-import { VariantSelection } from '../src/scripts/functions/compareVariants'
+import { makeVariantModelCacheKey, VariantSelection } from '../src/scripts/functions/compareVariants'
 
 const IDENTITY_ORIENTATION = [
     1, 0, 0, 0,
@@ -1119,4 +1121,233 @@ test('ARCH 5.8 Scenario 9 (UVR Diff Filtering): hides unchanged UVR options and 
     assert.equal(rightHtml.includes('model-graph-empty-hint'), false)
     assert.equal(rightHtml.includes('model-tree-list'), false)
     assert.equal((rightHtml.match(/model-graph-node-btn/g) || []).length, 1)
+})
+
+test('ARCH 5.8 Scenario 10 (Variant Switch Spinner): hides both trees with spinner until both variant models load and preserves scroll container identity', async () => {
+    const versions = makeVersions()
+    const uvrA = createFpvDroneUvrDocument()
+    const uvrB = JSON.parse(JSON.stringify(createFpvDroneUvrDocument())) as CustomLDrawDocument
+    const armLgB = uvrB.submodels.find(s => s.name === 'pt_arm_lg.ldr')
+    assert.ok(armLgB?.parts[0])
+    armLgB.parts[0].color = '4'
+
+    const loader = createMockLDrawLoader()
+    const treeA = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(uvrA))
+    const treeB = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(uvrB))
+
+    const initialModelA = new Group()
+    initialModelA.name = 'DroneAInitial'
+    initialModelA.add(makePartGroup('3001.dat', 'part-init-a', 0x2563eb, 0))
+
+    const initialModelB = new Group()
+    initialModelB.name = 'DroneBInitial'
+    initialModelB.add(makePartGroup('3001.dat', 'part-init-b', 0x16a34a, 0))
+
+    const nextModelA = new Group()
+    nextModelA.name = 'DroneANext'
+    nextModelA.add(makePartGroup('3002.dat', 'part-next-a', 0x2563eb, 10))
+
+    const nextModelB = new Group()
+    nextModelB.name = 'DroneBNext'
+    nextModelB.add(makePartGroup('3002.dat', 'part-next-b', 0x16a34a, 20))
+
+    await withMockDom(async rootEl => {
+        let lastVariantA: VariantSelection | undefined
+        let lastVariantB: VariantSelection | undefined
+        let emitModelsLoaded: ((models: {
+            model?: Group
+            compareModel?: Group
+            selectionKey?: string | null
+            compareSelectionKey?: string | null
+        }) => void) | undefined
+
+        ReactDOM.render(
+            React.createElement(ProductVersionCompareContent, {
+                productId: 'prod-1',
+                versionIdParam: 'ver-3+ver-1',
+                versions,
+                uvrA,
+                uvrB,
+                treeModels: { a: treeA, b: treeB, loading: false },
+                isCompact: false,
+                renderViewport: ({ variantSelection, compareVariantSelection, onModelsLoaded }) => {
+                    lastVariantA = variantSelection
+                    lastVariantB = compareVariantSelection
+                    emitModelsLoaded = onModelsLoaded
+                    return React.createElement('div', { className: 'stub-3d' })
+                },
+                onClose: () => {}
+            }),
+            rootEl as unknown as Element
+        )
+        await flushUi()
+
+        assert.ok(emitModelsLoaded && lastVariantA && lastVariantB)
+        const initialKeyA = makeVariantModelCacheKey('sel', lastVariantA)
+        const initialKeyB = makeVariantModelCacheKey('sel', lastVariantB)
+
+        emitModelsLoaded({
+            model: initialModelA,
+            compareModel: initialModelB,
+            selectionKey: initialKeyA,
+            compareSelectionKey: initialKeyB
+        })
+        await flushUi()
+
+        const leftSidebar = rootEl.querySelector('[aria-label="Model tree v0.3.0 sidebar"]')
+        const rightSidebar = rootEl.querySelector('[aria-label="Model tree v0.1.0 sidebar"]')
+        assert.ok(leftSidebar && rightSidebar)
+
+        const leftScroll = leftSidebar.querySelector('.compare-tree-scroll')
+        const rightScroll = rightSidebar.querySelector('.compare-tree-scroll')
+        assert.ok(leftScroll && rightScroll)
+        assert.equal(leftScroll.classList.contains('is-loading'), false)
+        assert.equal(rightScroll.classList.contains('is-loading'), false)
+        assert.equal(leftScroll.getAttribute('aria-hidden'), null)
+        assert.equal(rightScroll.getAttribute('aria-hidden'), null)
+        assert.equal(rootEl.querySelectorAll('.compare-tree-loading').length, 0)
+        assert.ok(leftSidebar.querySelectorAll('.model-graph-node-btn').length > 0)
+        assert.ok(rightSidebar.querySelectorAll('.model-graph-node-btn').length > 0)
+
+        // Switch named variant via <select> to a different preset
+        const leftSelect = leftSidebar.querySelector('.compare-tree-variants-select')
+        assert.ok(leftSelect)
+        const currentVariant = leftSelect.getAttribute('title') || ''
+        const nextOption = leftSelect.options.find(opt => {
+            const v = opt.getAttribute('value') || opt.value
+            return Boolean(v) && !currentVariant.endsWith(opt.textContent.replace(/\s*●$/, ''))
+        })
+        assert.ok(nextOption)
+        const nextVariantId = nextOption.getAttribute('value') || nextOption.value
+        assert.ok(nextVariantId)
+
+        leftSelect.value = nextVariantId
+        ReactTestUtils.Simulate.change(
+            leftSelect as unknown as Element,
+            { currentTarget: leftSelect, target: leftSelect } as unknown as ReactTestUtils.SyntheticEventData
+        )
+        await flushUi()
+
+        assert.ok(lastVariantA && lastVariantB)
+        const nextKeyA = makeVariantModelCacheKey('sel', lastVariantA)
+        const nextKeyB = makeVariantModelCacheKey('sel', lastVariantB)
+        assert.notEqual(nextKeyA, initialKeyA)
+        assert.notEqual(nextKeyB, initialKeyB)
+
+        // Immediately while pending: both scroll containers remain mounted (same DOM identity) & hidden with spinners
+        assert.equal(leftSidebar.querySelector('.compare-tree-scroll'), leftScroll)
+        assert.equal(rightSidebar.querySelector('.compare-tree-scroll'), rightScroll)
+        assert.ok(leftScroll.classList.contains('is-loading'))
+        assert.ok(rightScroll.classList.contains('is-loading'))
+        assert.equal(leftScroll.getAttribute('aria-hidden'), 'true')
+        assert.equal(rightScroll.getAttribute('aria-hidden'), 'true')
+
+        const leftSpinner = leftSidebar.querySelector('.compare-tree-loading[role="status"]')
+        const rightSpinner = rightSidebar.querySelector('.compare-tree-loading[role="status"]')
+        assert.ok(leftSpinner && rightSpinner)
+        assert.ok(leftSpinner.querySelector('img.animation.spin'))
+        assert.ok(rightSpinner.querySelector('img.animation.spin'))
+        assert.equal(leftSpinner.textContent, 'Loading variant…')
+        assert.equal(rightSpinner.textContent, 'Loading variant…')
+
+        // Partial arrival (only A finished, B still stale) keeps BOTH sidebars hidden to prevent flicker
+        emitModelsLoaded({
+            model: nextModelA,
+            compareModel: initialModelB,
+            selectionKey: nextKeyA,
+            compareSelectionKey: initialKeyB
+        })
+        await flushUi()
+
+        assert.ok(leftScroll.classList.contains('is-loading'))
+        assert.ok(rightScroll.classList.contains('is-loading'))
+        assert.ok(leftSidebar.querySelector('.compare-tree-loading[role="status"]'))
+        assert.ok(rightSidebar.querySelector('.compare-tree-loading[role="status"]'))
+
+        // Both models loaded with matching selection keys -> reveal both trees without remounting scroll container
+        emitModelsLoaded({
+            model: nextModelA,
+            compareModel: nextModelB,
+            selectionKey: nextKeyA,
+            compareSelectionKey: nextKeyB
+        })
+        await flushUi()
+
+        assert.equal(leftSidebar.querySelector('.compare-tree-scroll'), leftScroll)
+        assert.equal(rightSidebar.querySelector('.compare-tree-scroll'), rightScroll)
+        assert.equal(leftScroll.classList.contains('is-loading'), false)
+        assert.equal(rightScroll.classList.contains('is-loading'), false)
+        assert.equal(leftScroll.getAttribute('aria-hidden'), null)
+        assert.equal(rightScroll.getAttribute('aria-hidden'), null)
+        assert.equal(rootEl.querySelectorAll('.compare-tree-loading').length, 0)
+        assert.ok(leftSidebar.querySelectorAll('.model-graph-node-btn').length > 0)
+        assert.ok(rightSidebar.querySelectorAll('.model-graph-node-btn').length > 0)
+    })
+})
+
+test('ARCH 5.8 Scenario 11 (Tree Loading & SSR): renders spinner overlay for missing models and loading:true in both SSR and DOM', async () => {
+    const versions = makeVersions()
+    const uvrA = createWheelsUvrDocument({ standardWheelColor: '16' })
+    const uvrB = createWheelsUvrDocument({ standardWheelColor: '14' })
+    const loader = createMockLDrawLoader()
+    const treeA = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(uvrA))
+    const treeB = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(uvrB))
+
+    // 1) SSR with missing treeModels & loading: true -> shows "Loading model…" with spinner
+    const loadingModelSsr = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionCompareContent, {
+            productId: 'prod-1',
+            versionIdParam: 'ver-3+ver-1',
+            versions,
+            treeModels: { a: undefined, b: undefined, loading: true },
+            isCompact: false,
+            onClose: () => {}
+        })
+    )
+    assert.equal((loadingModelSsr.match(/compare-tree-scroll is-loading/g) || []).length, 2)
+    assert.equal((loadingModelSsr.match(/compare-tree-loading/g) || []).length, 2)
+    assert.equal((loadingModelSsr.match(/Loading model…/g) || []).length, 2)
+    assert.ok(loadingModelSsr.includes('animation spin'))
+
+    // 2) SSR with existing treeModels & loading: true -> keeps ModelGraph mounted hidden & shows "Loading variant…"
+    const loadingVariantSsr = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionCompareContent, {
+            productId: 'prod-1',
+            versionIdParam: 'ver-3+ver-1',
+            versions,
+            uvrA,
+            uvrB,
+            treeModels: { a: treeA, b: treeB, loading: true },
+            isCompact: false,
+            onClose: () => {}
+        })
+    )
+    assert.equal((loadingVariantSsr.match(/compare-tree-scroll is-loading/g) || []).length, 2)
+    assert.equal((loadingVariantSsr.match(/compare-tree-loading/g) || []).length, 2)
+    assert.equal((loadingVariantSsr.match(/Loading variant…/g) || []).length, 2)
+    assert.equal((loadingVariantSsr.match(/role="tree"/g) || []).length, 2)
+
+    // 3) Interactive DOM with missing treeModels & loading: true
+    await withMockDom(async rootEl => {
+        ReactDOM.render(
+            React.createElement(ProductVersionCompareContent, {
+                productId: 'prod-1',
+                versionIdParam: 'ver-3+ver-1',
+                versions,
+                treeModels: { a: undefined, b: undefined, loading: true },
+                isCompact: false,
+                onClose: () => {}
+            }),
+            rootEl as unknown as Element
+        )
+        await flushUi()
+
+        const spinners = rootEl.querySelectorAll('.compare-tree-loading[role="status"]')
+        assert.equal(spinners.length, 2)
+        for (const spinner of spinners) {
+            assert.ok(spinner.querySelector('img.animation.spin'))
+            assert.equal(spinner.textContent, 'Loading model…')
+        }
+        assert.equal(rootEl.querySelectorAll('.compare-tree-scroll.is-loading[aria-hidden="true"]').length, 2)
+    })
 })

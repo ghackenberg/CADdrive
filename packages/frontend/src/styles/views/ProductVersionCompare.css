@@ -156,7 +156,8 @@ main.view.product-version-compare .compare-version-list {
 
 main.view.product-version-compare .compare-version-item {
     display: flex;
-    align-items: flex-start;
+    flex-direction: column;
+    align-items: stretch;
     gap: var(--space-sm);
     width: 100%;
     padding: var(--space-sm);
@@ -174,29 +175,30 @@ main.view.product-version-compare .compare-version-item:hover {
     border-color: var(--border-control-hover);
 }
 
-main.view.product-version-compare .compare-version-item:focus-visible {
-    outline: 2px solid var(--accent-focus);
-    outline-offset: 2px;
-    box-shadow: 0 0 0 3px var(--accent-focus-ring);
-}
-
 main.view.product-version-compare .compare-version-item.is-a {
     border-color: var(--accent-focus);
+    box-shadow: inset 3px 0 0 var(--accent-focus), 0 0 0 1px var(--accent-focus);
     background: var(--accent-info-bg);
+}
+
+main.view.product-version-compare .compare-version-item.is-a:hover {
+    background: var(--accent-info-bg-hover);
 }
 
 main.view.product-version-compare .compare-version-item.is-b {
     border-color: var(--accent-primary);
+    box-shadow: inset 3px 0 0 var(--accent-primary), 0 0 0 1px var(--accent-primary);
     background: var(--accent-primary-tint);
 }
 
-main.view.product-version-compare .compare-version-dot {
-    width: 0.75rem;
-    height: 0.75rem;
-    flex: 0 0 auto;
-    margin-top: var(--space-sm);
-    border-radius: var(--radius-pill);
-    border: 1px solid var(--border-control-hover);
+main.view.product-version-compare .compare-version-item.is-b:hover {
+    background: var(--accent-primary-tint-hover);
+}
+
+main.view.product-version-compare .compare-version-item:focus-visible {
+    outline: 2px solid var(--accent-focus);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 3px var(--accent-focus-ring);
 }
 
 main.view.product-version-compare .compare-version-info {
@@ -210,14 +212,33 @@ main.view.product-version-compare .compare-version-info {
 main.view.product-version-compare .compare-version-heading {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     flex-wrap: wrap;
     gap: var(--space-sm);
+    min-width: 0;
 }
 
-main.view.product-version-compare .compare-version-tag {
-    font-size: var(--font-size-sm);
+main.view.product-version-compare .compare-version-heading > .badge.version-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 1.5rem;
+    line-height: 1;
+    margin: 0;
+    padding: 0 var(--space-sm);
+    border-radius: var(--radius-sm);
+    font-size: var(--font-size-xs);
     font-weight: 700;
-    color: var(--ink-strong);
+    color: var(--ink-on-accent);
+    text-shadow: 0 1px 1px var(--backdrop-scrim);
+}
+
+main.view.product-version-compare .compare-version-timestamp {
+    font-size: var(--font-size-xs);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-muted);
+    white-space: nowrap;
 }
 
 main.view.product-version-compare .compare-version-desc {
@@ -229,8 +250,35 @@ main.view.product-version-compare .compare-version-desc {
 }
 
 main.view.product-version-compare .compare-version-meta {
+    display: flex;
+    align-items: center;
+    min-width: 0;
     font-size: var(--font-size-xs);
     color: var(--ink-muted);
+}
+
+main.view.product-version-compare .compare-version-author {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-width: 0;
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    color: var(--ink-label);
+}
+
+main.view.product-version-compare .compare-version-author > img.icon,
+main.view.product-version-compare .compare-version-author > .user-avatar.icon {
+    width: 1.2rem;
+    height: 1.2rem;
+    flex: 0 0 auto;
+}
+
+main.view.product-version-compare .compare-version-author-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 /* Right Model Tree Diff Sidebar */

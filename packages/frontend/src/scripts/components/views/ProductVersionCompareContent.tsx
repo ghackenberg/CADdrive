@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { Group, Mesh } from 'three'
 
-import { VersionRead } from 'productboard-common'
+import { UserRead, VersionRead } from 'productboard-common'
 
 import {
     formatVersionTag,
@@ -11,13 +11,15 @@ import {
     orderVersionsChronological,
     orderVersionsNewestFirst
 } from './ProductVersionContent'
-import { getInitialResolvedTheme, useOptionalTheme } from '../../contexts/Theme'
 import { formatDateHourMinute } from '../../functions/time'
 import { computeColor } from '../../functions/tree'
+import { useUsersMap } from '../../hooks/map'
 import { PartIcon, TreeIcon } from '../icons/EditorIcons'
 import { BorderLayout } from '../layout/BorderLayout'
 import { SignatureSidebar, SignatureSidebarEmpty, SignatureSidebarSearch } from '../layout/SignatureSidebar'
 import { Toolbar, ToolbarGroup, ToolbarSpacer } from '../toolbar/Toolbar'
+import { ProductUserName } from '../values/ProductUserName'
+import { ProductUserPicture } from '../values/ProductUserPicture'
 import { ModelTreeDiff } from '../widgets/ModelTreeDiff'
 
 export function clampSplitRatio(value: number): number {
@@ -56,6 +58,26 @@ export function parseCompareVersionIds(
     const versionB = matchedB ?? basePartner ?? orderedVersions.find(v => v.versionId !== versionA.versionId)
 
     return { versionA, versionB }
+}
+
+/** Filters compare versions by version tag, description, or resolved creator name. */
+export function filterCompareVersions(
+    versions: VersionRead[],
+    search: string,
+    usersById: Record<string, UserRead | undefined> = {}
+): VersionRead[] {
+    const normalized = search.trim().toLowerCase()
+    if (!normalized) {
+        return versions
+    }
+    return versions.filter(version => {
+        const tag = formatVersionTag(version).toLowerCase()
+        const desc = (version.description || '').toLowerCase()
+        const authorName = (usersById[version.userId]?.name || '').toLowerCase()
+        return tag.includes(normalized)
+            || desc.includes(normalized)
+            || authorName.includes(normalized)
+    })
 }
 
 export function countModelParts(group: Group | undefined): { meshes: number; nodes: number } {
@@ -108,7 +130,6 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     onSelectVersionPair,
     onClose
 }) => {
-    const isDarkTheme = (useOptionalTheme()?.resolvedTheme ?? getInitialResolvedTheme()) === 'dark'
     const visibleVersions = useMemo(
         () => versions.filter(v => !v.deleted),
         [versions]
@@ -141,20 +162,15 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     const [loadedModels, setLoadedModels] = useState<{ model?: Group; compareModel?: Group }>(
         () => initialModels ?? {}
     )
-    const normalizedVersionSearch = versionSearch.trim().toLowerCase()
-    const filteredVersions = useMemo(() => {
-        if (!normalizedVersionSearch) {
-            return orderedVersions
-        }
-        return orderedVersions.filter(v => {
-            const tag = formatVersionTag(v).toLowerCase()
-            const desc = (v.description || '').toLowerCase()
-            const modelType = (v.modelType || '').toLowerCase()
-            return tag.includes(normalizedVersionSearch)
-                || desc.includes(normalizedVersionSearch)
-                || modelType.includes(normalizedVersionSearch)
-        })
-    }, [normalizedVersionSearch, orderedVersions])
+    const userIds = useMemo(
+        () => orderedVersions.map(v => v.userId),
+        [orderedVersions]
+    )
+    const usersById = useUsersMap(userIds)
+    const filteredVersions = useMemo(
+        () => filterCompareVersions(orderedVersions, versionSearch, usersById),
+        [orderedVersions, versionSearch, usersById]
+    )
     const pairKey = `${versionA?.versionId ?? ''}+${versionB?.versionId ?? ''}`
     const prevPairKeyRef = useRef(pairKey)
     const splitStageRef = useRef<HTMLDivElement | null>(null)
@@ -326,26 +342,40 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                             <button
                                 key={version.versionId}
                                 type='button'
-                                aria-pressed={isB}
+                                aria-pressed={isA || isB}
                                 className={`compare-version-item${isA ? ' is-a' : ''}${isB ? ' is-b' : ''}`}
                                 onClick={() => handlePickVersion(version)}
                             >
-                                <span
-                                    className='compare-version-dot'
-                                    style={{ backgroundColor: isDarkTheme ? hsl(hue, 58, 62) : hsl(hue) }}
-                                    aria-hidden='true'
-                                />
                                 <span className='compare-version-info'>
                                     <span className='compare-version-heading'>
-                                        <span className='compare-version-tag'>{formatVersionTag(version)}</span>
-                                        {isA && <span className='badge blue'>A</span>}
-                                        {isB && <span className='badge green'>B</span>}
+                                        <span
+                                            className='badge version-badge'
+                                            style={{ backgroundColor: hsl(hue) }}
+                                        >
+                                            {formatVersionTag(version)}
+                                        </span>
+                                        <span className='compare-version-timestamp'>
+                                            {formatDateHourMinute(new Date(version.created))}
+                                        </span>
                                     </span>
                                     <span className='compare-version-desc'>
-                                        {version.description || formatDateHourMinute(new Date(version.created))}
+                                        {version.description || 'Model snapshot'}
                                     </span>
                                     <span className='compare-version-meta'>
-                                        {version.modelType} · {formatDateHourMinute(new Date(version.created))}
+                                        <span className='compare-version-author'>
+                                            <ProductUserPicture
+                                                userId={version.userId}
+                                                productId={productId}
+                                                user={usersById[version.userId]}
+                                                class='icon small round middle'
+                                            />
+                                            <span className='compare-version-author-name'>
+                                                <ProductUserName
+                                                    userId={version.userId}
+                                                    productId={productId}
+                                                />
+                                            </span>
+                                        </span>
                                     </span>
                                 </span>
                             </button>

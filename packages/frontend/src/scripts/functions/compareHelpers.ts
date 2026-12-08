@@ -7,37 +7,80 @@ import { getPlainModelTypeLabel } from './plainLabels'
 
 export type CompareSelectionMode = 'changes-first' | 'variant' | 'options' | 'all' | 'collage'
 
-export type CompareQuerySelection =
+export interface CompareQuerySelectionExtras {
+    optionsB?: string[]
+    variantB?: string
+    linked?: boolean
+}
+
+export type CompareQuerySelection = (
+    | { mode: 'changes-first' }
     | { mode: 'all' }
     | { mode: 'collage' }
     | { mode: 'variant'; variantId: string }
     | { mode: 'options'; featureIds: string[] }
+) & CompareQuerySelectionExtras
 
-export type EncodeCompareQueryInput =
+export interface EncodeCompareQueryExtras {
+    variantB?: string | null
+    optionsB?: readonly string[]
+    linked?: boolean
+}
+
+export type EncodeCompareQueryInput = (
     | { mode: 'changes-first' }
     | { mode: 'all' }
     | { mode: 'collage' }
     | { mode: 'variant'; variantId?: string | null }
     | { mode: 'options'; featureIds?: readonly string[] }
+) & EncodeCompareQueryExtras
 
 export function decodeCompareSelectionQuery(search: string | undefined | null): CompareQuerySelection | null {
     if (!search) {
         return null
     }
     const params = new URLSearchParams(search)
+
+    const linkParam = (params.get('link') || '').trim().toLowerCase()
+    const isUnlinked = linkParam === 'off' || linkParam === 'false' || linkParam === '0'
+
+    const variantBRaw = (params.get('variantB') || '').trim()
+    const variantBId = variantBRaw ? canonicalizeUvrId(variantBRaw) : ''
+
+    const optionBTokens = params
+        .getAll('optionsB')
+        .flatMap(entry => entry.split(','))
+        .map(token => token.trim())
+        .filter(Boolean)
+    const optionsBIds = normalizeCanonicalFeatureIds(optionBTokens)
+
+    const attachExtras = <T extends CompareQuerySelection>(base: T, includeSideB = true): T => {
+        if (includeSideB) {
+            if (variantBId) {
+                base.variantB = variantBId
+            } else if (optionsBIds.length > 0) {
+                base.optionsB = optionsBIds
+            }
+        }
+        if (isUnlinked) {
+            base.linked = false
+        }
+        return base
+    }
+
     const showParam = (params.get('show') || '').trim().toLowerCase()
     if (showParam === 'all') {
-        return { mode: 'all' }
+        return attachExtras({ mode: 'all' }, false)
     }
     if (showParam === 'collage') {
-        return { mode: 'collage' }
+        return attachExtras({ mode: 'collage' }, false)
     }
 
     const variantRaw = (params.get('variant') || '').trim()
     if (variantRaw) {
         const variantId = canonicalizeUvrId(variantRaw)
         if (variantId) {
-            return { mode: 'variant', variantId }
+            return attachExtras({ mode: 'variant', variantId })
         }
     }
 
@@ -48,7 +91,11 @@ export function decodeCompareSelectionQuery(search: string | undefined | null): 
         .filter(Boolean)
     const featureIds = normalizeCanonicalFeatureIds(optionTokens)
     if (featureIds.length > 0) {
-        return { mode: 'options', featureIds }
+        return attachExtras({ mode: 'options', featureIds })
+    }
+
+    if (variantBId || optionsBIds.length > 0 || isUnlinked) {
+        return attachExtras({ mode: 'changes-first' })
     }
 
     return null
@@ -62,6 +109,9 @@ export function encodeCompareSelectionQuery(
     params.delete('show')
     params.delete('variant')
     params.delete('options')
+    params.delete('variantB')
+    params.delete('optionsB')
+    params.delete('link')
 
     switch (selection.mode) {
         case 'all':
@@ -86,6 +136,22 @@ export function encodeCompareSelectionQuery(
         }
         case 'changes-first':
             break
+    }
+
+    if (selection.mode !== 'all' && selection.mode !== 'collage') {
+        const variantBId = selection.variantB ? canonicalizeUvrId(selection.variantB) : ''
+        if (variantBId) {
+            params.set('variantB', variantBId)
+        } else if (selection.optionsB) {
+            const optionsBIds = normalizeCanonicalFeatureIds(selection.optionsB)
+            if (optionsBIds.length > 0) {
+                params.set('optionsB', optionsBIds.join(','))
+            }
+        }
+    }
+
+    if (selection.linked === false) {
+        params.set('link', 'off')
     }
 
     const serialized = params.toString()

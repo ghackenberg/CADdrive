@@ -93,7 +93,7 @@ interface InternalSelectionState {
     featureIds: string[]
 }
 
-function variantSelectionEquals(a: VariantSelection, b: VariantSelection): boolean {
+export function variantSelectionEquals(a: VariantSelection, b: VariantSelection): boolean {
     if (a.mode !== b.mode) {
         return false
     }
@@ -108,12 +108,63 @@ function variantSelectionEquals(a: VariantSelection, b: VariantSelection): boole
     return idsA.every((id, index) => id === idsB[index])
 }
 
-function findConfigurationById(
+export function findConfigurationById(
     configurations: readonly UvrConfiguration[],
     rawId: string
 ): UvrConfiguration | undefined {
     const canon = canonicalizeUvrId(rawId) || rawId
     return configurations.find(cfg => (canonicalizeUvrId(cfg.id) || cfg.id) === canon)
+}
+
+export interface CompareDerivedData {
+    uvrAObj: UvrModel | null
+    uvrBObj: UvrModel | null
+    hasOptionsA: boolean
+    hasOptionsB: boolean
+    hasLoadedAnyModel: boolean
+    optionTree: CompareOptionTree
+    changeMap: OptionChangeMap
+    unionUvr: UvrModel
+    changesFirstFeatureIds: string[]
+    configurations: UvrConfiguration[]
+}
+
+export function useCompareDerivedData(
+    uvrA: CompareUvrInput,
+    uvrB?: CompareUvrInput
+): CompareDerivedData {
+    const uvrAObj = useMemo(() => toCompareUvrModel(uvrA), [uvrA])
+    const uvrBObj = useMemo(() => toCompareUvrModel(uvrB), [uvrB])
+    const hasOptionsA = Boolean(uvrAObj?.isUvrModel)
+    const hasOptionsB = Boolean(uvrBObj?.isUvrModel)
+    const hasLoadedAnyModel = Boolean(uvrAObj || uvrBObj)
+
+    const { optionTree, changeMap, unionUvr, changesFirstFeatureIds, configurations } = useMemo(() => {
+        const tree = buildCompareOptionTree(uvrAObj, uvrBObj)
+        const map = computeOptionChangeMap(uvrAObj, uvrBObj)
+        const union = buildUnionUvrModel(uvrAObj, uvrBObj)
+        const changesFirst = pickChangesFirstSelection(uvrAObj, uvrBObj, map)
+        return {
+            optionTree: tree,
+            changeMap: map,
+            unionUvr: union,
+            changesFirstFeatureIds: changesFirst,
+            configurations: union.configurations
+        }
+    }, [uvrAObj, uvrBObj])
+
+    return {
+        uvrAObj,
+        uvrBObj,
+        hasOptionsA,
+        hasOptionsB,
+        hasLoadedAnyModel,
+        optionTree,
+        changeMap,
+        unionUvr,
+        changesFirstFeatureIds,
+        configurations
+    }
 }
 
 function buildStateFromDecodedQuery(
@@ -122,7 +173,7 @@ function buildStateFromDecodedQuery(
     unionUvr: UvrModel,
     configurations: readonly UvrConfiguration[]
 ): { state: InternalSelectionState; stale: boolean } {
-    if (!decoded) {
+    if (!decoded || decoded.mode === 'changes-first') {
         return {
             state: { mode: 'changes-first', featureIds: [] },
             stale: false
@@ -198,25 +249,18 @@ export function useCompareSelection(options: UseCompareSelectionOptions): UseCom
 
     const effectiveSearch = options.search !== undefined ? options.search : displayLocation.search
 
-    const uvrAObj = useMemo(() => toCompareUvrModel(options.uvrA), [options.uvrA])
-    const uvrBObj = useMemo(() => toCompareUvrModel(options.uvrB), [options.uvrB])
-    const hasOptionsA = Boolean(uvrAObj?.isUvrModel)
-    const hasOptionsB = Boolean(uvrBObj?.isUvrModel)
-    const hasLoadedAnyModel = Boolean(uvrAObj || uvrBObj)
-
-    const { optionTree, changeMap, unionUvr, changesFirstFeatureIds, configurations } = useMemo(() => {
-        const tree = buildCompareOptionTree(uvrAObj, uvrBObj)
-        const map = computeOptionChangeMap(uvrAObj, uvrBObj)
-        const union = buildUnionUvrModel(uvrAObj, uvrBObj)
-        const changesFirst = pickChangesFirstSelection(uvrAObj, uvrBObj, map)
-        return {
-            optionTree: tree,
-            changeMap: map,
-            unionUvr: union,
-            changesFirstFeatureIds: changesFirst,
-            configurations: union.configurations
-        }
-    }, [effectivePairKey, uvrAObj, uvrBObj])
+    const {
+        uvrAObj,
+        uvrBObj,
+        hasOptionsA,
+        hasOptionsB,
+        hasLoadedAnyModel,
+        optionTree,
+        changeMap,
+        unionUvr,
+        changesFirstFeatureIds,
+        configurations
+    } = useCompareDerivedData(options.uvrA, options.uvrB)
 
     const decodedQuery = useMemo(
         () => decodeCompareSelectionQuery(effectiveSearch),

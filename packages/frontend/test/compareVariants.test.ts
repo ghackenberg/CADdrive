@@ -740,6 +740,115 @@ test('QueryCodec decodes, encodes preserving unrelated params like useEmulators=
     )
 })
 
+test('QueryCodec decodes and encodes dual-compare optionsB, variantB, and link=off without adding extra keys when absent', () => {
+    const legacyVariant = decodeCompareSelectionQuery('?variant=ct_long-range.ldr')
+    assert.deepEqual(legacyVariant, { mode: 'variant', variantId: 'ct_long-range' })
+    assert.ok(legacyVariant)
+    assert.equal(Object.prototype.hasOwnProperty.call(legacyVariant, 'variantB'), false)
+    assert.equal(Object.prototype.hasOwnProperty.call(legacyVariant, 'optionsB'), false)
+    assert.equal(Object.prototype.hasOwnProperty.call(legacyVariant, 'linked'), false)
+
+    const legacyOptions = decodeCompareSelectionQuery('?options=ft_a')
+    assert.deepEqual(legacyOptions, { mode: 'options', featureIds: ['ft_a'] })
+    assert.ok(legacyOptions)
+    assert.equal(Object.prototype.hasOwnProperty.call(legacyOptions, 'variantB'), false)
+    assert.equal(Object.prototype.hasOwnProperty.call(legacyOptions, 'optionsB'), false)
+    assert.equal(Object.prototype.hasOwnProperty.call(legacyOptions, 'linked'), false)
+
+    assert.deepEqual(
+        decodeCompareSelectionQuery('?options=ft_a.ldr&optionsB=ft_b.ldr,ft_c (REQ: ft_b),ft_b&link=off'),
+        {
+            mode: 'options',
+            featureIds: ['ft_a'],
+            optionsB: ['ft_b', 'ft_c'],
+            linked: false
+        }
+    )
+    assert.deepEqual(
+        decodeCompareSelectionQuery('?variant=ct_ultralight.ldr&variantB=ct_freestyle (ft_a).ldr&optionsB=ft_ignored&link=false'),
+        {
+            mode: 'variant',
+            variantId: 'ct_ultralight',
+            variantB: 'ct_freestyle',
+            linked: false
+        }
+    )
+    assert.deepEqual(
+        decodeCompareSelectionQuery('?link=off'),
+        { mode: 'changes-first', linked: false }
+    )
+    assert.deepEqual(
+        decodeCompareSelectionQuery('?link=0&useEmulators=0'),
+        { mode: 'changes-first', linked: false }
+    )
+    assert.deepEqual(
+        decodeCompareSelectionQuery('?optionsB=ft_b.ldr'),
+        { mode: 'changes-first', optionsB: ['ft_b'] }
+    )
+    assert.deepEqual(
+        decodeCompareSelectionQuery('?variantB=ct_freestyle.ldr&link=off'),
+        { mode: 'changes-first', variantB: 'ct_freestyle', linked: false }
+    )
+    assert.deepEqual(
+        decodeCompareSelectionQuery('?show=all&variantB=ct_freestyle&optionsB=ft_a&link=off'),
+        { mode: 'all', linked: false }
+    )
+    assert.equal(decodeCompareSelectionQuery('?link=on&useEmulators=0'), null)
+
+    assert.equal(
+        encodeCompareSelectionQuery(
+            {
+                mode: 'options',
+                featureIds: ['ft_a.ldr'],
+                optionsB: ['ft_b.ldr', 'ft_c', 'ft_b'],
+                linked: false
+            },
+            '?useEmulators=0'
+        ),
+        '?useEmulators=0&options=ft_a&optionsB=ft_b%2Cft_c&link=off'
+    )
+    assert.equal(
+        encodeCompareSelectionQuery(
+            {
+                mode: 'variant',
+                variantId: 'ct_ultralight.ldr',
+                variantB: 'ct_freestyle.ldr',
+                linked: true
+            },
+            '?useEmulators=0&optionsB=ft_old&link=off'
+        ),
+        '?useEmulators=0&variant=ct_ultralight&variantB=ct_freestyle'
+    )
+    assert.equal(
+        encodeCompareSelectionQuery(
+            { mode: 'changes-first', optionsB: ['ft_x'], linked: false },
+            '?useEmulators=0&variant=ct_old&variantB=ct_old_b'
+        ),
+        '?useEmulators=0&optionsB=ft_x&link=off'
+    )
+    assert.equal(
+        encodeCompareSelectionQuery(
+            { mode: 'all' },
+            '?useEmulators=0&options=ft_a&optionsB=ft_b&variantB=ct_b&link=off'
+        ),
+        '?useEmulators=0&show=all'
+    )
+    assert.equal(
+        encodeCompareSelectionQuery(
+            { mode: 'collage', variantB: 'ct_b', optionsB: ['ft_b'], linked: false },
+            '?useEmulators=0&variant=ct_a&variantB=ct_b&optionsB=ft_b'
+        ),
+        '?useEmulators=0&show=collage&link=off'
+    )
+    assert.equal(
+        encodeCompareSelectionQuery(
+            { mode: 'changes-first' },
+            '?useEmulators=0&options=ft_a&optionsB=ft_b&variantB=ct_b&link=off'
+        ),
+        '?useEmulators=0'
+    )
+})
+
 test('useCompareSelection supports MemoryRouter sync, mode switches, toggle/reveal/nextUnreachableChange, debounceMs, and stale query reset', async () => {
     const flush = (ms = 25) => new Promise(resolve => setTimeout(resolve, ms))
 
@@ -975,6 +1084,32 @@ test('FileView3D and VersionView3D preserve variantSelection, cache, disposal, a
 
     assert.ok(versionView3d.includes('variantSelection?: VariantSelection'))
     assert.ok(versionView3d.includes('variantSelection={props.variantSelection}'))
+})
+
+test('FileView3D and VersionView3D satisfy compareVariantSelection dual-model contracts', () => {
+    const fileView3d = resolveFrontendSrcFile('scripts', 'components', 'widgets', 'FileView3D.tsx')
+    const versionView3d = resolveFrontendSrcFile('scripts', 'components', 'widgets', 'VersionView3D.tsx')
+
+    assert.ok(versionView3d.includes('compareVariantSelection?: VariantSelection'))
+    assert.ok(versionView3d.includes('compareVariantSelection={props.compareVariantSelection}'))
+
+    for (const token of [
+        'compareVariantSelection?: VariantSelection',
+        'const effectiveCompareSelection = props.compareVariantSelection ?? effectiveSelection',
+        "const compareSelectionKey = effectiveCompareSelection ? makeVariantModelCacheKey('sel', effectiveCompareSelection) : ''",
+        'effectiveCompareSelectionRef',
+        'effectiveCompareSelectionRef.current = effectiveCompareSelection',
+        'getCachedGroup(props.comparePath, effectiveCompareSelection)',
+        'const isCompareCollageActive = Boolean(effectiveCompareSelection && isVariantBuiltGroup(compareGroup))',
+        'const activeSelection = effectiveCompareSelectionRef.current',
+        'getCachedGroup(props.comparePath, activeSelection)',
+        'loadModelWithVariantSelection(props.comparePath, activeSelection)',
+        '}, [props.comparePath, compareSelectionKey])',
+        'VARIANT_MODEL_CACHE.acquire(compareGroup)',
+        'VARIANT_MODEL_CACHE.release(compareGroup)'
+    ]) {
+        assert.ok(fileView3d.includes(token), `FileView3D.tsx missing dual compare token: ${token}`)
+    }
 })
 
 test('FileView3D, VersionView3D, ProductView3D & FileView3D.css satisfy variant tree selection contracts', () => {

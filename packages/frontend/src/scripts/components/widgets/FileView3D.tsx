@@ -393,6 +393,7 @@ export const FileView3D = (props: {
     splitRatio?: number
     variantCollage?: boolean
     variantSelection?: VariantSelection
+    compareVariantSelection?: VariantSelection
     variantTreeSelection?: boolean
     revealObjectRequest?: { objectPath: string; versionId?: string; nonce: number } | null
     hideGraph?: boolean
@@ -439,6 +440,10 @@ export const FileView3D = (props: {
     const selectionKey = effectiveSelection ? makeVariantModelCacheKey('sel', effectiveSelection) : ''
     const effectiveSelectionRef = useRef<VariantSelection | undefined>(effectiveSelection)
     effectiveSelectionRef.current = effectiveSelection
+    const effectiveCompareSelection = props.compareVariantSelection ?? effectiveSelection
+    const compareSelectionKey = effectiveCompareSelection ? makeVariantModelCacheKey('sel', effectiveCompareSelection) : ''
+    const effectiveCompareSelectionRef = useRef<VariantSelection | undefined>(effectiveCompareSelection)
+    effectiveCompareSelectionRef.current = effectiveCompareSelection
     const prevPathRef = useRef<string | undefined>(props.path)
     const prevComparePathRef = useRef<string | undefined>(props.comparePath)
 
@@ -454,7 +459,7 @@ export const FileView3D = (props: {
 
     // Entities
     const [group, setGroup] = useState<Group>(initialGroup)
-    const [compareGroup, setCompareGroup] = useState<Group>(props.comparePath ? getCachedGroup(props.comparePath, effectiveSelection) : undefined)
+    const [compareGroup, setCompareGroup] = useState<Group>(props.comparePath ? getCachedGroup(props.comparePath, effectiveCompareSelection) : undefined)
     const [error, setError] = useState<string>()
     const [compareError, setCompareError] = useState<boolean>(false)
     const [loaded, setLoaded] = useState<number>(initialLoaded)
@@ -475,7 +480,7 @@ export const FileView3D = (props: {
     const [selected, setSelected] = useState<string[]>(props.selected)
 
     const isCollageActive = Boolean(effectiveSelection && isVariantBuiltGroup(group))
-    const isCompareCollageActive = Boolean(effectiveSelection && isVariantBuiltGroup(compareGroup))
+    const isCompareCollageActive = Boolean(effectiveCompareSelection && isVariantBuiltGroup(compareGroup))
     const isStreamLoading = !error && !isCollageActive && isLDrawStream && (loaded === undefined || total === undefined || loaded !== total)
     const isCompareStreamLoading = Boolean(props.comparePath) && !compareError && !isCompareCollageActive && isCompareLDrawStream && (compareLoaded === undefined || compareTotal === undefined || compareLoaded !== compareTotal)
     const isAnyStreamLoading = isStreamLoading || isCompareStreamLoading
@@ -660,7 +665,7 @@ export const FileView3D = (props: {
 
     useEffect(() => {
         let exec = true
-        const activeSelection = effectiveSelectionRef.current
+        const activeSelection = effectiveCompareSelectionRef.current
         const comparePathChanged = prevComparePathRef.current !== props.comparePath
         prevComparePathRef.current = props.comparePath
         setCompareError(false)
@@ -686,7 +691,7 @@ export const FileView3D = (props: {
             setCompareGroup(undefined)
         }
         return () => { exec = false }
-    }, [props.comparePath, selectionKey])
+    }, [props.comparePath, compareSelectionKey])
 
     useEffect(() => { setSelected(props.selected) }, [props.selected])
 

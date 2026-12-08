@@ -15,6 +15,7 @@ export const VersionView3D = (props: {
     splitRatio?: number
     variantCollage?: boolean
     variantSelection?: VariantSelection
+    compareVariantSelection?: VariantSelection
     variantTreeSelection?: boolean
     revealObjectRequest?: { objectPath: string; versionId?: string; nonce: number } | null
     hideGraph?: boolean
@@ -55,6 +56,7 @@ export const VersionView3D = (props: {
                 splitRatio={props.splitRatio}
                 variantCollage={props.variantCollage}
                 variantSelection={props.variantSelection}
+                compareVariantSelection={props.compareVariantSelection}
                 variantTreeSelection={props.variantTreeSelection}
                 revealObjectRequest={props.revealObjectRequest}
                 hideGraph={props.hideGraph}

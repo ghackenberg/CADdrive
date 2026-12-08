@@ -43,6 +43,8 @@
         "src/scripts/hooks/list.ts",
         "src/scripts/hooks/useAuthorizedFileUrl.ts",
         "src/scripts/hooks/useCompareSelection.ts",
+        "src/scripts/hooks/useCompareTreeModels.ts",
+        "src/scripts/hooks/useDualCompareSelection.ts",
         "src/scripts/hooks/useFemSimulation.ts",
         "src/scripts/hooks/useModelSimulations.ts",
         "src/scripts/hooks/useTableState.ts",

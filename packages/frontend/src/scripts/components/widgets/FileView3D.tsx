@@ -24,6 +24,7 @@ import {
     VariantSelection
 } from '../../functions/compareVariants'
 import { disposeReplayGroup } from '../../functions/editor'
+import { CompareDiffPartRole, CompareDisplayMode } from '../../functions/modelTreeDiff'
 import { computePath } from '../../functions/path'
 import { humanizeUvrViolation } from '../../functions/plainLabels'
 import {
@@ -404,6 +405,9 @@ export const FileView3D = (props: {
     selected?: string[]
     compareSelected?: string[]
     preserveOriginalOnMarked?: boolean
+    compareDisplayMode?: CompareDisplayMode
+    compareRoleMap?: Record<string, CompareDiffPartRole>
+    compareCompareRoleMap?: Record<string, CompareDiffPartRole>
     partDragMeta?: ModelGraphPartDragMeta
     onPartTreeDragStart?: (object: Object3D, path: string, event: React.DragEvent<HTMLElement>) => void
     partReferenceDragEnabled?: boolean
@@ -986,6 +990,9 @@ export const FileView3D = (props: {
                             selected={selected}
                             compareSelected={props.compareSelected}
                             preserveOriginalOnMarked={props.preserveOriginalOnMarked}
+                            compareDisplayMode={props.compareDisplayMode}
+                            compareRoleMap={props.compareRoleMap}
+                            compareCompareRoleMap={props.compareCompareRoleMap}
                             partReferenceDragEnabled={props.partReferenceDragEnabled}
                             partReferenceDragMode={props.partReferenceDragMode}
                             onPartReferenceDragStart={props.onPartReferenceDragStart}

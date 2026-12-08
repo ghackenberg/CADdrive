@@ -148,6 +148,9 @@ export const ProductVersionCompareView: React.FC = () => {
                 versionA: modelA,
                 versionB: modelB,
                 splitRatio,
+                compareDisplayMode,
+                compareRoleMap,
+                compareCompareRoleMap,
                 variantSelection,
                 selected,
                 compareSelected,
@@ -164,6 +167,9 @@ export const ProductVersionCompareView: React.FC = () => {
                         version={modelA}
                         compareVersion={modelB}
                         splitRatio={splitRatio}
+                        compareDisplayMode={compareDisplayMode}
+                        compareRoleMap={compareRoleMap}
+                        compareCompareRoleMap={compareCompareRoleMap}
                         variantSelection={variantSelection}
                         selected={selected}
                         compareSelected={compareSelected}

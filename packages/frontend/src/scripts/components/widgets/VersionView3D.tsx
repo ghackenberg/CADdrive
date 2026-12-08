@@ -7,6 +7,7 @@ import { VersionRead } from 'productboard-common'
 import { FileView3D } from './FileView3D'
 import { ModelGraphPartDragMeta } from './ModelGraph'
 import { VariantSelection } from '../../functions/compareVariants'
+import { CompareDiffPartRole, CompareDisplayMode } from '../../functions/modelTreeDiff'
 
 export const VersionView3D = (props: {
     version: VersionRead
@@ -26,6 +27,9 @@ export const VersionView3D = (props: {
     selected?: string[]
     compareSelected?: string[]
     preserveOriginalOnMarked?: boolean
+    compareDisplayMode?: CompareDisplayMode
+    compareRoleMap?: Record<string, CompareDiffPartRole>
+    compareCompareRoleMap?: Record<string, CompareDiffPartRole>
     partDragMeta?: ModelGraphPartDragMeta
     onPartTreeDragStart?: (object: Object3D, path: string, event: React.DragEvent<HTMLElement>) => void
     partReferenceDragEnabled?: boolean
@@ -63,6 +67,9 @@ export const VersionView3D = (props: {
                 selected={props.selected}
                 compareSelected={props.compareSelected}
                 preserveOriginalOnMarked={props.preserveOriginalOnMarked}
+                compareDisplayMode={props.compareDisplayMode}
+                compareRoleMap={props.compareRoleMap}
+                compareCompareRoleMap={props.compareCompareRoleMap}
                 partDragMeta={props.partDragMeta}
                 onPartTreeDragStart={props.onPartTreeDragStart}
                 partReferenceDragEnabled={props.partReferenceDragEnabled}

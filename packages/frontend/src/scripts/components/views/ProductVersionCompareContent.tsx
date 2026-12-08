@@ -33,7 +33,14 @@ import {
     validateCompareSelection,
     VariantSelection
 } from '../../functions/compareVariants'
-import { ModelTreeDiffNode } from '../../functions/modelTreeDiff'
+import {
+    buildCompareDiffRoleMaps,
+    CompareDiffPartRole,
+    CompareDisplayMode,
+    computeModelTreeDiff,
+    ModelTreeDiffNode,
+    ModelTreeDiffResult
+} from '../../functions/modelTreeDiff'
 import { humanizeUvrIdentifier } from '../../functions/plainLabels'
 import { computeColor } from '../../functions/tree'
 import {
@@ -46,8 +53,27 @@ import { CompareOptionsPanel } from '../compare/CompareOptionsPanel'
 import { BackIcon, PartIcon, ShowIcon, VariantsIcon } from '../icons/EditorIcons'
 import { BorderLayout } from '../layout/BorderLayout'
 import { SignatureSidebar } from '../layout/SignatureSidebar'
+import { SignatureTabItem, SignatureTabs } from '../tabs/SignatureTabs'
 import { Toolbar, ToolbarGroup, ToolbarSpacer } from '../toolbar/Toolbar'
 import { ModelTreeDiff } from '../widgets/ModelTreeDiff'
+
+const COMPARE_DISPLAY_MODE_ITEMS: SignatureTabItem[] = [
+    {
+        id: 'normal',
+        label: 'Normal',
+        title: 'Normal 3D shading'
+    },
+    {
+        id: 'transparent',
+        label: 'Transparent',
+        title: 'Transparent unchanged parts with highlighted differences'
+    },
+    {
+        id: 'outline',
+        label: 'Outline',
+        title: 'Outline unchanged parts with highlighted differences'
+    }
+]
 
 export { parseCompareVersionIds }
 
@@ -349,6 +375,9 @@ export interface ProductVersionCompareContentProps {
         versionA: VersionRead
         versionB: VersionRead
         splitRatio: number
+        compareDisplayMode: CompareDisplayMode
+        compareRoleMap: Record<string, CompareDiffPartRole>
+        compareCompareRoleMap: Record<string, CompareDiffPartRole>
         variantSelection?: VariantSelection
         selected?: string[]
         compareSelected?: string[]
@@ -361,6 +390,7 @@ export interface ProductVersionCompareContentProps {
         modelB?: Group
         versionA: VersionRead
         versionB: VersionRead
+        diffResult?: ModelTreeDiffResult
         treeOnly?: boolean
         collapseOneSidedSubtrees?: boolean
         selectedKey?: string | null
@@ -411,6 +441,7 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     const versionB = resolvedSelection.valid ? resolvedSelection.target : undefined
 
     const [splitRatio, setSplitRatio] = useState(0.5)
+    const [displayMode, setDisplayMode] = useState<CompareDisplayMode>('normal')
     const [isDraggingSplit, setIsDraggingSplit] = useState(false)
     const [leftOpen, setLeftOpen] = useState(() => !isCompact)
     const [leftExpanded, setLeftExpanded] = useState(false)
@@ -506,6 +537,18 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     const selectedPathsB = useMemo(
         () => (loadedModels.compareModel && selectedDiffNode?.snapshotB?.path ? [selectedDiffNode.snapshotB.path] : []),
         [loadedModels.compareModel, selectedDiffNode]
+    )
+
+    const diffResult = useMemo(
+        () => (loadedModels.model && loadedModels.compareModel
+            ? computeModelTreeDiff(loadedModels.model, loadedModels.compareModel)
+            : undefined),
+        [loadedModels]
+    )
+
+    const compareRoleMaps = useMemo(
+        () => buildCompareDiffRoleMaps(diffResult),
+        [diffResult]
     )
 
     const handleToggleLeft = () => {
@@ -739,6 +782,7 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                     modelB: loadedModels.compareModel,
                     versionA,
                     versionB,
+                    diffResult,
                     treeOnly: true,
                     collapseOneSidedSubtrees: true,
                     selectedKey: selectedDiffNode?.key ?? null,
@@ -750,6 +794,7 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                     modelB={loadedModels.compareModel}
                     versionA={versionA}
                     versionB={versionB}
+                    diffResult={diffResult}
                     treeOnly={true}
                     collapseOneSidedSubtrees={true}
                     selectedKey={selectedDiffNode?.key ?? null}
@@ -778,7 +823,7 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
 
             <ToolbarSpacer/>
 
-            <ToolbarGroup className='border-layout-bottom-group compare-split-controls' label='Comparison split controls'>
+            <ToolbarGroup className='border-layout-bottom-group compare-split-controls' label='Comparison split and display controls'>
                 <span
                     className='badge version-badge'
                     style={{ backgroundColor: hsl(hueA) }}
@@ -807,6 +852,19 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                 >
                     50%
                 </button>
+                <SignatureTabs
+                    idPrefix='compare-display-mode'
+                    mode='filter'
+                    variant='segmented'
+                    size='sm'
+                    ariaLabel='3D display mode'
+                    items={COMPARE_DISPLAY_MODE_ITEMS}
+                    activeId={displayMode}
+                    onChange={id => setDisplayMode(id as CompareDisplayMode)}
+                    className='compare-display-mode-tabs'
+                    tabClassName='compare-toolbar-btn'
+                    activeTabClassName='active'
+                />
             </ToolbarGroup>
 
             <ToolbarSpacer/>
@@ -863,6 +921,9 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                         versionA,
                         versionB,
                         splitRatio,
+                        compareDisplayMode: displayMode,
+                        compareRoleMap: compareRoleMaps.roleMapA,
+                        compareCompareRoleMap: compareRoleMaps.roleMapB,
                         variantSelection: hasOptions ? effectiveSelection?.variantSelection : undefined,
                         selected: selectedPathsA,
                         compareSelected: selectedPathsB,

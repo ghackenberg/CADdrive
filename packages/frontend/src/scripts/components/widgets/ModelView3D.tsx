@@ -1,22 +1,25 @@
 import * as React from 'react'
 
-import { Box3, BoxGeometry, BoxHelper, Event, GridHelper, Group, Intersection, LineBasicMaterial, LineSegments, Material, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from 'three'
+import { Box3, BoxGeometry, BoxHelper, BufferGeometry, EdgesGeometry, Event, GridHelper, Group, InstancedMesh, Intersection, LineBasicMaterial, LineSegments, Material, Matrix4, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls'
 
-import { getOriginalMaterial, isConditionalLineSegments, isEditableModelObject, isSharedLDrawMaterial, setOriginalMaterial } from 'productboard-ldraw'
+import { getOriginalMaterial, isConditionalLineMaterial, isConditionalLineSegments, isEditableModelObject, isSharedLDrawMaterial, setOriginalMaterial } from 'productboard-ldraw'
 
 import { getInitialResolvedTheme, ResolvedTheme } from '../../contexts/Theme'
 import { getEditorBoxColor, syncEditorSceneTheme } from '../../functions/editor'
 import { FEM_OVERLAY_GROUP_NAME, getGhostBaseMaterial, isGhostMaterial, resolveNonGhostMaterial, syncFemOverlayTheme } from '../../functions/femOverlay'
 import {
     applyCameraResetToBox,
+    COMPARE_OUTLINE_GROUP_NAME,
     computeModelContentBox,
+    isCompareOutlineObject,
     isDynamicGridObject,
     isFiniteBox,
     removeLegacyGridHelpers,
     resetOrbitControls
 } from '../../functions/modelFraming'
 import { buildDynamicGridGroup, computeDynamicGridSpec, disposeDynamicGridGroup, DynamicGridSpec } from '../../functions/modelGrid'
+import { CompareDiffPartRole, CompareDisplayMode } from '../../functions/modelTreeDiff'
 import { comparePath } from '../../functions/path'
 import { initializeCamera, initializeOrbit, initializeRenderer, initializeScene, syncSceneLightingTheme } from '../../functions/render'
 import {
@@ -92,6 +95,27 @@ const HIGHLIGHT_COLORS: Record<ResolvedTheme, Record<HighlightRole, number>> = {
     }
 }
 
+const COMPARE_TRANSPARENT_MESH_OPACITY = 0.16
+const COMPARE_TRANSPARENT_LINE_OPACITY = 0.35
+const COMPARE_OUTLINE_EDGE_THRESHOLD_DEG = 35
+
+type CompareDiffAccentRole = Exclude<CompareDiffPartRole, 'unchanged'>
+
+const COMPARE_DIFF_COLORS: Record<ResolvedTheme, Record<CompareDiffAccentRole, number> & { outline: number }> = {
+    light: {
+        'only-a': 0x2563eb,
+        'only-b': 0x16a34a,
+        modified: 0xd97706,
+        outline: 0x475569
+    },
+    dark: {
+        'only-a': 0x60a5fa,
+        'only-b': 0x4ade80,
+        modified: 0xf59e0b,
+        outline: 0x94a3b8
+    }
+}
+
 interface ClientPoint {
     clientX: number
     clientY: number
@@ -110,6 +134,9 @@ interface Props {
     selected?: string[]
     compareSelected?: string[]
     preserveOriginalOnMarked?: boolean
+    compareDisplayMode?: CompareDisplayMode
+    compareRoleMap?: Record<string, CompareDiffPartRole>
+    compareCompareRoleMap?: Record<string, CompareDiffPartRole>
 
     onMouseOver?: (object: Object3D, intersections: Intersection<Object3D<Event>>[]) => void
     onMouseOut?: (object: Object3D, intersections: Intersection<Object3D<Event>>[]) => void
@@ -191,6 +218,12 @@ export class ModelView3D extends React.Component<Props> {
     private lastCanvasHeight = 0
     private lastPixelRatio = 0
     private lastSplitRatio: number | undefined
+    private modelCompareOutlineGroup?: Group
+    private compareCompareOutlineGroup?: Group
+    private lastCompareDisplayMode?: CompareDisplayMode
+    private lastCompareRoleMap?: Record<string, CompareDiffPartRole>
+    private lastCompareCompareRoleMap?: Record<string, CompareDiffPartRole>
+    private needsOriginalThemeSyncOnCompareRevert = false
 
     private handleOrbitStart = () => {
         this.hasUserInteractedWithCamera = true
@@ -313,7 +346,7 @@ export class ModelView3D extends React.Component<Props> {
         const activeModel = this.mountedModel || this.props.model
         const activeCompareModel = this.mountedCompareModel || this.props.compareModel
 
-        // Revert material
+        // Revert material (LIFO: select -> compareDiff -> highlight)
         if (this.select_cache) {
             if (activeModel) {
                 this.revertSelect(activeModel)
@@ -323,6 +356,19 @@ export class ModelView3D extends React.Component<Props> {
             }
             this.select_cache = undefined
         }
+        if (this.compareDiff_cache) {
+            if (activeModel) {
+                this.revertCompareDiff(activeModel)
+            }
+            if (activeCompareModel) {
+                this.revertCompareDiff(activeCompareModel)
+            }
+            this.compareDiff_cache = undefined
+        }
+        this.disposeCompareOutlineGroup(this.modelCompareOutlineGroup)
+        this.modelCompareOutlineGroup = undefined
+        this.disposeCompareOutlineGroup(this.compareCompareOutlineGroup)
+        this.compareCompareOutlineGroup = undefined
         if (this.highlight_cache && activeModel) {
             this.revertHighlight(activeModel)
             this.highlight_cache = undefined
@@ -623,8 +669,10 @@ export class ModelView3D extends React.Component<Props> {
         const prevCompareModel = this.mountedCompareModel
         const hadSelect = Boolean(this.select_cache && (prevModel || prevCompareModel))
         const hadSelectionBox = Boolean(this.modelSelectionBox?.visible || this.compareSelectionBox?.visible)
+        const hadCompareDiff = Boolean(this.compareDiff_cache && (prevModel || prevCompareModel))
+        const hadCompareOutline = Boolean(this.modelCompareOutlineGroup || this.compareCompareOutlineGroup)
         const hadHighlight = Boolean(this.highlight_cache && prevModel)
-        // Reverting highlight and select
+        // Reverting overlays in strict LIFO order: select -> compareDiff -> highlight
         if (this.select_cache) {
             if (prevModel) {
                 this.revertSelect(prevModel)
@@ -634,6 +682,19 @@ export class ModelView3D extends React.Component<Props> {
             }
             this.select_cache = undefined
         }
+        if (this.compareDiff_cache) {
+            if (prevModel) {
+                this.revertCompareDiff(prevModel)
+            }
+            if (prevCompareModel) {
+                this.revertCompareDiff(prevCompareModel)
+            }
+            this.compareDiff_cache = undefined
+        }
+        this.disposeCompareOutlineGroup(this.modelCompareOutlineGroup)
+        this.modelCompareOutlineGroup = undefined
+        this.disposeCompareOutlineGroup(this.compareCompareOutlineGroup)
+        this.compareCompareOutlineGroup = undefined
         if (this.highlight_cache && prevModel) {
             this.revertHighlight(prevModel)
             this.highlight_cache = undefined
@@ -729,6 +790,10 @@ export class ModelView3D extends React.Component<Props> {
                 this.syncModelTreeTheme(this.mountedModel, this.currentTheme)
                 this.syncModelTreeTheme(this.mountedCompareModel, this.currentTheme)
             }
+        } else if (this.needsOriginalThemeSyncOnCompareRevert && !sceneChanged) {
+            this.syncBaseTreeTheme(this.mountedModel, this.currentTheme)
+            this.syncBaseTreeTheme(this.mountedCompareModel, this.currentTheme)
+            this.needsOriginalThemeSyncOnCompareRevert = false
         }
         if (gridChanged) {
             this.lastGridRevision = this.props.gridRevision
@@ -736,10 +801,30 @@ export class ModelView3D extends React.Component<Props> {
             this.lastShowBackgroundGrid = this.props.showBackgroundGrid
             this.rebuildBackgroundGrids({ recompute: gridGeometryPropsChanged })
         }
-        // Setting highlight and select
+        // Setting highlight, compare diff mode, and select
         if (this.props.model && ((this.props.highlighted && this.props.highlighted.length > 0) || (this.props.marked && this.props.marked.length > 0))) {
             this.highlight_cache = {}
             this.setHighlight(this.props.model)
+        }
+        const nextCompareDisplayMode: CompareDisplayMode = this.props.compareDisplayMode ?? 'normal'
+        if (nextCompareDisplayMode !== 'normal' && (this.props.model || this.props.compareModel)) {
+            this.compareDiff_cache = {}
+            if (this.props.model) {
+                this.modelCompareOutlineGroup = this.applyCompareDiff(
+                    this.props.model,
+                    this.modelAnchor,
+                    this.props.compareRoleMap ?? {},
+                    nextCompareDisplayMode
+                )
+            }
+            if (this.props.compareModel) {
+                this.compareCompareOutlineGroup = this.applyCompareDiff(
+                    this.props.compareModel,
+                    this.compareAnchor,
+                    this.props.compareCompareRoleMap ?? {},
+                    nextCompareDisplayMode
+                )
+            }
         }
         const hasModelSelection = Boolean(this.props.model && this.props.selected && this.props.selected.length > 0)
         const hasCompareSelection = Boolean(this.props.compareModel && this.props.compareSelected && this.props.compareSelected.length > 0)
@@ -767,13 +852,27 @@ export class ModelView3D extends React.Component<Props> {
         this.updateVariantOverlaySelection(this.modelVariantOverlay, this.props.model, this.props.selected)
         this.updateVariantOverlaySelection(this.compareVariantOverlay, this.props.compareModel, this.props.compareSelected)
         const hasHighlight = Boolean(this.highlight_cache)
+        const hasCompareDiff = Boolean(this.compareDiff_cache)
+        const hasCompareOutline = Boolean(this.modelCompareOutlineGroup || this.compareCompareOutlineGroup)
+        const roleMapsChanged =
+            nextCompareDisplayMode !== 'normal' &&
+            (this.lastCompareRoleMap !== this.props.compareRoleMap ||
+                this.lastCompareCompareRoleMap !== this.props.compareCompareRoleMap)
+        const compareDiffChanged =
+            this.lastCompareDisplayMode !== nextCompareDisplayMode ||
+            hadCompareDiff !== hasCompareDiff ||
+            hadCompareOutline !== hasCompareOutline ||
+            roleMapsChanged
+        this.lastCompareDisplayMode = nextCompareDisplayMode
+        this.lastCompareRoleMap = this.props.compareRoleMap
+        this.lastCompareCompareRoleMap = this.props.compareCompareRoleMap
         const hasSelect = Boolean(this.select_cache)
         const hasSelectionBox = Boolean(this.modelSelectionBox?.visible || this.compareSelectionBox?.visible)
         const hasSplitChanged = this.props.splitRatio !== this.lastSplitRatio
         this.lastSplitRatio = this.props.splitRatio
         // Resize
         const resized = this.resize()
-        if (!resized && (sceneChanged || themeChanged || gridChanged || hadHighlight || hasHighlight || hadSelect || hasSelect || hadSelectionBox || hasSelectionBox || hasSplitChanged)) {
+        if (!resized && (sceneChanged || themeChanged || gridChanged || hadHighlight || hasHighlight || compareDiffChanged || hadSelect || hasSelect || hadSelectionBox || hasSelectionBox || hasSplitChanged)) {
             this.paint()
             return true
         }
@@ -863,20 +962,73 @@ export class ModelView3D extends React.Component<Props> {
         })
     }
 
-    private syncModelTreeTheme(root: Object3D | undefined, theme: ResolvedTheme) {
+    private syncBaseTreeTheme(root: Object3D | undefined, theme: ResolvedTheme) {
         if (!root) {
             return
         }
         syncFemOverlayTheme(root, theme)
         syncEditorSceneTheme(root, theme)
         syncLoaderTheme(root, theme)
+    }
+
+    private syncCompareDiffMaterialsTheme(root: Object3D | undefined, theme: ResolvedTheme) {
+        if (!root) {
+            return
+        }
+        const palette = COMPARE_DIFF_COLORS[theme]
+        root.traverse(node => {
+            if (node instanceof Mesh) {
+                const mats = Array.isArray(node.material) ? node.material : [node.material]
+                for (const mat of mats) {
+                    if (mat instanceof MeshStandardMaterial && this.ownedMaterials.has(mat)) {
+                        const role = mat.userData?.['compareDiffRole'] as CompareDiffAccentRole | undefined
+                        if (role && role in palette) {
+                            mat.color.setHex(palette[role])
+                            mat.needsUpdate = true
+                        }
+                    }
+                }
+            } else if (node instanceof LineSegments) {
+                const mats = Array.isArray(node.material) ? node.material : [node.material]
+                for (const mat of mats) {
+                    if (mat instanceof LineBasicMaterial && this.ownedMaterials.has(mat)) {
+                        if (mat.userData?.['compareDiffOutlineLine']) {
+                            mat.color.setHex(palette.outline)
+                            mat.needsUpdate = true
+                        }
+                    }
+                }
+            }
+        })
+    }
+
+    private syncCompareOutlineGroupTheme(group: Group | undefined, theme: ResolvedTheme) {
+        const sharedMat = group?.userData?.['sharedOutlineMaterial']
+        if (sharedMat instanceof LineBasicMaterial) {
+            sharedMat.color.setHex(COMPARE_DIFF_COLORS[theme].outline)
+            sharedMat.needsUpdate = true
+        }
+    }
+
+    private syncModelTreeTheme(root: Object3D | undefined, theme: ResolvedTheme) {
+        if (!root) {
+            return
+        }
+        this.syncBaseTreeTheme(root, theme)
         this.syncHighlightMaterialsTheme(root, theme)
+        this.syncCompareDiffMaterialsTheme(root, theme)
+        if (!this.compareDiff_cache) {
+            this.needsOriginalThemeSyncOnCompareRevert = false
+        }
     }
 
     private applyThemeUpdate(nextTheme: ResolvedTheme) {
         this.currentTheme = nextTheme
         if (this.scene) {
             syncSceneLightingTheme(this.scene, nextTheme)
+        }
+        if (this.compareDiff_cache) {
+            this.needsOriginalThemeSyncOnCompareRevert = true
         }
         this.rebuildBackgroundGrids({ recompute: false })
         updateVariantCollageOverlayColor(
@@ -887,6 +1039,8 @@ export class ModelView3D extends React.Component<Props> {
             this.compareVariantOverlay,
             getVariantCollageOverlayColor('compare', nextTheme)
         )
+        this.syncCompareOutlineGroupTheme(this.modelCompareOutlineGroup, nextTheme)
+        this.syncCompareOutlineGroupTheme(this.compareCompareOutlineGroup, nextTheme)
         this.syncSelectionBoxColor(this.modelSelectionBox, nextTheme)
         this.syncSelectionBoxColor(this.compareSelectionBox, nextTheme)
         this.updateVariantOverlaySelection(this.modelVariantOverlay, this.props.model, this.props.selected)
@@ -1123,7 +1277,12 @@ export class ModelView3D extends React.Component<Props> {
     }
 
     private isProtectedOverlayObject(object: Object3D | null | undefined): boolean {
-        return this.isFemOverlayObject(object) || isVariantCollageOverlay(object) || isDynamicGridObject(object)
+        return (
+            this.isFemOverlayObject(object) ||
+            isVariantCollageOverlay(object) ||
+            isDynamicGridObject(object) ||
+            isCompareOutlineObject(object)
+        )
     }
 
     private trackOwnedMaterial(material: Material | Material[] | undefined) {
@@ -1263,6 +1422,343 @@ export class ModelView3D extends React.Component<Props> {
         // Process children
         for (const child of object.children) {
             this.revertHighlight(child)
+        }
+    }
+
+    // Compare Display Modes (Transparent / Outline + Diff Accents)
+
+    private compareDiff_cache?: {[uuid: string]: Material | Material[]}
+
+    private isRegularEdgeLineSegments(object: Object3D): object is LineSegments {
+        return (
+            object instanceof LineSegments &&
+            !(object instanceof GridHelper) &&
+            !(object instanceof BoxHelper) &&
+            !this.isProtectedOverlayObject(object) &&
+            !isConditionalLineSegments(object)
+        )
+    }
+
+    private hasOwnOrSiblingEdgeLines(mesh: Mesh): boolean {
+        for (const child of mesh.children) {
+            if (this.isRegularEdgeLineSegments(child)) {
+                return true
+            }
+        }
+        if (mesh.parent) {
+            for (const sibling of mesh.parent.children) {
+                if (sibling !== mesh && this.isRegularEdgeLineSegments(sibling)) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private disposeCompareOutlineGroup(group: Group | undefined) {
+        if (!group) {
+            return
+        }
+        const disposedGeometries = new Set<BufferGeometry>()
+        const disposedMaterials = new Set<Material>()
+        group.traverse(node => {
+            if (node instanceof LineSegments) {
+                if (node.geometry && !disposedGeometries.has(node.geometry)) {
+                    disposedGeometries.add(node.geometry)
+                    node.geometry.dispose()
+                }
+                const mats = Array.isArray(node.material) ? node.material : [node.material]
+                for (const mat of mats) {
+                    if (mat && !disposedMaterials.has(mat)) {
+                        disposedMaterials.add(mat)
+                        mat.dispose()
+                    }
+                }
+            }
+        })
+        const sharedMat = group.userData?.['sharedOutlineMaterial'] as Material | undefined
+        if (sharedMat && !disposedMaterials.has(sharedMat)) {
+            disposedMaterials.add(sharedMat)
+            sharedMat.dispose()
+        }
+        group.clear()
+        group.parent?.remove(group)
+    }
+
+    private applyCompareDiff(
+        root: Group,
+        targetAnchor: Group | undefined,
+        roleMap: Record<string, CompareDiffPartRole>,
+        mode: CompareDisplayMode
+    ): Group | undefined {
+        if (mode === 'normal' || !this.compareDiff_cache) {
+            return undefined
+        }
+
+        let outlineGroup: Group | undefined
+        let sharedOutlineMaterial: LineBasicMaterial | undefined
+        const anchorInv = new Matrix4()
+
+        if (mode === 'outline') {
+            if (targetAnchor) {
+                targetAnchor.updateMatrixWorld(true)
+                anchorInv.copy(targetAnchor.matrixWorld).invert()
+            } else {
+                root.updateMatrixWorld(true)
+            }
+            outlineGroup = new Group()
+            outlineGroup.name = COMPARE_OUTLINE_GROUP_NAME
+            outlineGroup.userData['isCompareOutline'] = true
+            outlineGroup.raycast = noopSelectionBoxRaycast
+            sharedOutlineMaterial = new LineBasicMaterial({
+                color: COMPARE_DIFF_COLORS[this.currentTheme].outline
+            })
+            sharedOutlineMaterial.userData['compareDiffOutlineLine'] = true
+            outlineGroup.userData['sharedOutlineMaterial'] = sharedOutlineMaterial
+        }
+
+        this.setCompareDiff(
+            root,
+            '0',
+            roleMap,
+            mode,
+            'unchanged',
+            true,
+            outlineGroup,
+            sharedOutlineMaterial,
+            targetAnchor ? anchorInv : undefined
+        )
+
+        if (outlineGroup) {
+            if (outlineGroup.children.length > 0) {
+                if (targetAnchor) {
+                    targetAnchor.add(outlineGroup)
+                } else if (this.scene) {
+                    this.scene.add(outlineGroup)
+                }
+                return outlineGroup
+            }
+            sharedOutlineMaterial?.dispose()
+            outlineGroup.clear()
+        }
+
+        return undefined
+    }
+
+    private cloneMaterialForCompareOpacity(material: Material, opacity: number): Material {
+        const copy = material.clone()
+        copy.transparent = true
+        copy.opacity = opacity
+        copy.depthWrite = false
+        if (isConditionalLineMaterial(material) || isConditionalLineMaterial(copy)) {
+            if (isConditionalLineMaterial(material)) {
+                (copy as unknown as { isLDrawConditionalLineMaterial?: boolean }).isLDrawConditionalLineMaterial = true
+            }
+            const uniforms = (copy as unknown as { uniforms?: Record<string, { value?: unknown }> }).uniforms
+            if (uniforms?.['opacity']) {
+                uniforms['opacity'].value = opacity
+            }
+        }
+        copy.needsUpdate = true
+        this.trackOwnedMaterial(copy)
+        return copy
+    }
+
+    private cloneHiddenMaterialForOutline(material: Material): Material {
+        const copy = material.clone()
+        if (isConditionalLineMaterial(material)) {
+            (copy as unknown as { isLDrawConditionalLineMaterial?: boolean }).isLDrawConditionalLineMaterial = true
+        }
+        copy.visible = false
+        copy.needsUpdate = true
+        this.trackOwnedMaterial(copy)
+        return copy
+    }
+
+    private setCompareDiff(
+        object: Object3D,
+        path: string,
+        roleMap: Record<string, CompareDiffPartRole>,
+        mode: CompareDisplayMode,
+        inheritedRole: CompareDiffPartRole,
+        parentVisible: boolean,
+        outlineGroup: Group | undefined,
+        sharedOutlineMaterial: LineBasicMaterial | undefined,
+        anchorInv: Matrix4 | undefined
+    ) {
+        if (!this.compareDiff_cache || this.isProtectedOverlayObject(object) || object instanceof GridHelper || object instanceof BoxHelper) {
+            return
+        }
+
+        const role: CompareDiffPartRole = roleMap[path] ?? inheritedRole
+        const isEffectivelyVisible = parentVisible && object.visible
+
+        if (object instanceof Mesh) {
+            const mesh = object
+            const currentMaterial = mesh.material
+            const currentlyGhost = isGhostMaterial(currentMaterial)
+            const originalBase = currentlyGhost ? resolveNonGhostMaterial(mesh) : currentMaterial
+
+            if (role !== 'unchanged') {
+                if (currentMaterial && originalBase) {
+                    const baseList = Array.isArray(originalBase) ? originalBase : [originalBase]
+                    const hasSurfaceSlot = baseList.some(item => Boolean(item && !(item as { wireframe?: boolean }).wireframe))
+                    if (hasSurfaceSlot) {
+                        const createAccentMaterial = (source: Material): MeshStandardMaterial => {
+                            const mat = new MeshStandardMaterial({
+                                color: COMPARE_DIFF_COLORS[this.currentTheme][role],
+                                side: source.side
+                            })
+                            mat.userData['compareDiffRole'] = role
+                            this.trackOwnedMaterial(mat)
+                            return mat
+                        }
+                        this.compareDiff_cache[mesh.uuid] = currentMaterial
+                        this.ensureOriginalMaterialRecorded(mesh, originalBase)
+                        mesh.material = Array.isArray(originalBase)
+                            ? baseList.map(item => (item && !(item as { wireframe?: boolean }).wireframe ? createAccentMaterial(item) : item))
+                            : createAccentMaterial(originalBase)
+                    }
+                }
+            } else if (mode === 'transparent') {
+                if (currentMaterial && originalBase) {
+                    this.compareDiff_cache[mesh.uuid] = currentMaterial
+                    this.ensureOriginalMaterialRecorded(mesh, originalBase)
+                    mesh.material = Array.isArray(originalBase)
+                        ? originalBase.map(item => this.cloneMaterialForCompareOpacity(item, COMPARE_TRANSPARENT_MESH_OPACITY))
+                        : this.cloneMaterialForCompareOpacity(originalBase, COMPARE_TRANSPARENT_MESH_OPACITY)
+                }
+            } else if (mode === 'outline') {
+                if (currentMaterial && originalBase) {
+                    this.compareDiff_cache[mesh.uuid] = currentMaterial
+                    this.ensureOriginalMaterialRecorded(mesh, originalBase)
+                    mesh.material = Array.isArray(originalBase)
+                        ? originalBase.map(item => this.cloneHiddenMaterialForOutline(item))
+                        : this.cloneHiddenMaterialForOutline(originalBase)
+                }
+
+                if (
+                    isEffectivelyVisible &&
+                    outlineGroup &&
+                    sharedOutlineMaterial &&
+                    !this.hasOwnOrSiblingEdgeLines(mesh)
+                ) {
+                    const posAttr = mesh.geometry?.getAttribute?.('position')
+                    const instCount = mesh instanceof InstancedMesh ? mesh.count : 1
+                    if (posAttr && posAttr.count > 0 && instCount > 0) {
+                        const edgesGeo = new EdgesGeometry(mesh.geometry, COMPARE_OUTLINE_EDGE_THRESHOLD_DEG)
+                        const edgePos = edgesGeo.getAttribute?.('position')
+                        if (!edgePos || edgePos.count <= 0) {
+                            edgesGeo.dispose()
+                        } else {
+                            const baseRel = new Matrix4()
+                            if (anchorInv) {
+                                baseRel.multiplyMatrices(anchorInv, mesh.matrixWorld)
+                            } else {
+                                baseRel.copy(mesh.matrixWorld)
+                            }
+                            if (mesh instanceof InstancedMesh) {
+                                const instMatrix = new Matrix4()
+                                const instRel = new Matrix4()
+                                for (let i = 0; i < mesh.count; i++) {
+                                    mesh.getMatrixAt(i, instMatrix)
+                                    instRel.multiplyMatrices(baseRel, instMatrix)
+                                    const line = new LineSegments(edgesGeo, sharedOutlineMaterial)
+                                    instRel.decompose(line.position, line.quaternion, line.scale)
+                                    line.matrixAutoUpdate = false
+                                    line.matrix.copy(instRel)
+                                    line.matrixWorldNeedsUpdate = true
+                                    line.raycast = noopSelectionBoxRaycast
+                                    outlineGroup.add(line)
+                                }
+                            } else {
+                                const line = new LineSegments(edgesGeo, sharedOutlineMaterial)
+                                baseRel.decompose(line.position, line.quaternion, line.scale)
+                                line.matrixAutoUpdate = false
+                                line.matrix.copy(baseRel)
+                                line.matrixWorldNeedsUpdate = true
+                                line.raycast = noopSelectionBoxRaycast
+                                outlineGroup.add(line)
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (object instanceof LineSegments) {
+            const line = object
+            if (role === 'unchanged' && line.material) {
+                const currentMaterial = line.material
+                const currentlyGhost = isGhostMaterial(currentMaterial)
+                const originalBase = currentlyGhost ? resolveNonGhostMaterial(line) : currentMaterial
+                if (originalBase) {
+                    if (mode === 'transparent') {
+                        this.compareDiff_cache[line.uuid] = currentMaterial
+                        line.material = Array.isArray(originalBase)
+                            ? originalBase.map(item => this.cloneMaterialForCompareOpacity(item, COMPARE_TRANSPARENT_LINE_OPACITY))
+                            : this.cloneMaterialForCompareOpacity(originalBase, COMPARE_TRANSPARENT_LINE_OPACITY)
+                    } else if (mode === 'outline') {
+                        this.compareDiff_cache[line.uuid] = currentMaterial
+                        if (isConditionalLineSegments(line)) {
+                            line.material = Array.isArray(originalBase)
+                                ? originalBase.map(item => this.cloneHiddenMaterialForOutline(item))
+                                : this.cloneHiddenMaterialForOutline(originalBase)
+                        } else {
+                            const createOutlineLineMaterial = (): LineBasicMaterial => {
+                                const mat = new LineBasicMaterial({
+                                    color: COMPARE_DIFF_COLORS[this.currentTheme].outline
+                                })
+                                mat.userData['compareDiffOutlineLine'] = true
+                                this.trackOwnedMaterial(mat)
+                                return mat
+                            }
+                            line.material = Array.isArray(originalBase)
+                                ? originalBase.map(() => createOutlineLineMaterial())
+                                : createOutlineLineMaterial()
+                        }
+                    }
+                }
+            }
+        }
+
+        for (let index = 0; index < object.children.length; index++) {
+            const child = object.children[index]
+            this.setCompareDiff(
+                child,
+                `${path}-${index}`,
+                roleMap,
+                mode,
+                role,
+                isEffectivelyVisible,
+                outlineGroup,
+                sharedOutlineMaterial,
+                anchorInv
+            )
+        }
+    }
+
+    private revertCompareDiff(object: Object3D) {
+        if (!object || !this.compareDiff_cache || this.isProtectedOverlayObject(object) || object instanceof GridHelper || object instanceof BoxHelper) {
+            return
+        }
+        if (object instanceof Mesh || object instanceof LineSegments) {
+            if (object.uuid in this.compareDiff_cache) {
+                const original = this.compareDiff_cache[object.uuid]
+                if (isGhostMaterial(object.material)) {
+                    const ghostBase = getGhostBaseMaterial(object)
+                    if (this.isOwnedMaterialOrList(ghostBase)) {
+                        this.disposeMaterial(ghostBase)
+                        object.material = original
+                    }
+                } else {
+                    if (object.material && object.material !== original) {
+                        this.disposeMaterial(object.material)
+                    }
+                    object.material = original
+                }
+            }
+        }
+        for (const child of object.children) {
+            this.revertCompareDiff(child)
         }
     }
 

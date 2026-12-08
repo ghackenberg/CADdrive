@@ -16,12 +16,21 @@ import {
 import { getOriginalMaterial } from 'productboard-ldraw'
 
 import { FEM_OVERLAY_GROUP_NAME } from './femOverlay'
-import { isDynamicGridObject } from './modelFraming'
+import { COMPARE_OUTLINE_GROUP_NAME, isCompareOutlineObject, isDynamicGridObject } from './modelFraming'
 import { ModelGraphNodeKind, resolveModelGraphNodeKind } from './modelNodeKind'
 import { formatModelGraphNodeName } from './plainLabels'
 import { isVariantCollageOverlay, VARIANT_COLLAGE_OVERLAY_NAME } from './variantCollageLayout'
 
+export { COMPARE_OUTLINE_GROUP_NAME, isCompareOutlineObject }
+
 export type TreeDiffStatus = 'unchanged' | 'only-a' | 'only-b' | 'modified'
+export type CompareDisplayMode = 'normal' | 'transparent' | 'outline'
+export type CompareDiffPartRole = TreeDiffStatus
+
+export interface CompareDiffModelRoles {
+    roleMapA: Record<string, CompareDiffPartRole>
+    roleMapB: Record<string, CompareDiffPartRole>
+}
 
 export type TreeDiffChangeKind =
     | 'moved'
@@ -153,6 +162,9 @@ export function isIgnoredDiffObject(node: Object3D | null | undefined): boolean 
         return true
     }
     if (isVariantCollageOverlay(node) || node.name === VARIANT_COLLAGE_OVERLAY_NAME) {
+        return true
+    }
+    if (isCompareOutlineObject(node)) {
         return true
     }
     return false
@@ -994,4 +1006,70 @@ export function collapseOneSidedSubtrees(
         diffCounts: counts,
         children: nextChildren
     }
+}
+
+const SPATIAL_DIFF_CHANGES = new Set<TreeDiffChangeKind>(['moved', 'rotated', 'scaled'])
+
+/**
+ * Derives per-scene-path 3D diff roles for model A and model B from a `ModelTreeDiffResult`.
+ * Container nodes with only child changes preserve inherited roles so unchanged siblings are not miscolored,
+ * whereas rigid-body spatial transforms (`moved`/`rotated`/`scaled`) propagate `'modified'` to unchanged descendants.
+ */
+export function buildCompareDiffRoleMaps(
+    diffResult: ModelTreeDiffResult | undefined
+): CompareDiffModelRoles {
+    const roleMapA: Record<string, CompareDiffPartRole> = {}
+    const roleMapB: Record<string, CompareDiffPartRole> = {}
+    if (!diffResult) {
+        return { roleMapA, roleMapB }
+    }
+
+    const visit = (
+        node: ModelTreeDiffNode,
+        inheritedA: CompareDiffPartRole,
+        inheritedB: CompareDiffPartRole
+    ): void => {
+        let roleA: CompareDiffPartRole = inheritedA
+        let roleB: CompareDiffPartRole = inheritedB
+        let nextInheritedA: CompareDiffPartRole = inheritedA
+        let nextInheritedB: CompareDiffPartRole = inheritedB
+
+        if (node.status === 'only-a') {
+            roleA = 'only-a'
+            nextInheritedA = 'only-a'
+        } else if (node.status === 'only-b') {
+            roleB = 'only-b'
+            nextInheritedB = 'only-b'
+        } else if (node.status === 'unchanged') {
+            roleA = inheritedA
+            roleB = inheritedB
+            nextInheritedA = inheritedA
+            nextInheritedB = inheritedB
+        } else if (node.hasOwnChanges) {
+            roleA = 'modified'
+            roleB = 'modified'
+            const hasSpatialChange = node.changes.some(change => SPATIAL_DIFF_CHANGES.has(change))
+            nextInheritedA = hasSpatialChange ? 'modified' : inheritedA
+            nextInheritedB = hasSpatialChange ? 'modified' : inheritedB
+        } else {
+            roleA = inheritedA
+            roleB = inheritedB
+            nextInheritedA = inheritedA
+            nextInheritedB = inheritedB
+        }
+
+        if (node.snapshotA?.path) {
+            roleMapA[node.snapshotA.path] = roleA
+        }
+        if (node.snapshotB?.path) {
+            roleMapB[node.snapshotB.path] = roleB
+        }
+
+        for (const child of node.children) {
+            visit(child, nextInheritedA, nextInheritedB)
+        }
+    }
+
+    visit(diffResult.root, 'unchanged', 'unchanged')
+    return { roleMapA, roleMapB }
 }

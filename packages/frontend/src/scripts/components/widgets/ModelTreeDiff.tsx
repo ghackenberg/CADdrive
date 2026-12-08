@@ -139,6 +139,7 @@ export interface ModelTreeDiffProps {
     initialFilter?: TreeDiffFilterMode
     initialSelectedKey?: string
     selectedKey?: string | null
+    diffResult?: ModelTreeDiffResult
     treeOnly?: boolean
     collapseOneSidedSubtrees?: boolean
     unreachableChanges?: UnreachableChange[]
@@ -156,6 +157,7 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
     initialFilter = 'all',
     initialSelectedKey,
     selectedKey: selectedKeyProp,
+    diffResult: diffResultProp,
     treeOnly = false,
     collapseOneSidedSubtrees: collapseOneSidedSubtreesProp,
     unreachableChanges,
@@ -172,9 +174,12 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
     const effectiveSelectedKey = isControlledSelection ? (selectedKeyProp ?? undefined) : internalSelectedKey
 
     const diffResult = useMemo(() => {
+        if (diffResultProp !== undefined) {
+            return diffResultProp
+        }
         void revision
         return modelA && modelB ? computeModelTreeDiff(modelA, modelB) : undefined
-    }, [modelA, modelB, revision])
+    }, [diffResultProp, modelA, modelB, revision])
 
     useEffect(() => {
         setCollapsedKeys(new Set())

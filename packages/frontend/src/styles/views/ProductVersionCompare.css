@@ -1380,6 +1380,11 @@ main.view.product-version-merge .compare-split-controls input[type='range'] {
     cursor: pointer;
 }
 
+main.view.product-version-compare .compare-display-mode-tabs {
+    flex: 0 0 auto;
+    margin-left: var(--space-sm);
+}
+
 /* Guard / Empty State */
 
 main.view.product-version-compare.compare-guard-view .border-layout-center {

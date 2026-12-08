@@ -31,6 +31,7 @@ export function getEditorGridOpacity(theme: ResolvedTheme = getInitialResolvedTh
     return theme === 'dark' ? DARK_EDITOR_GRID_OPACITY : EDITOR_GRID_OPACITY
 }
 export const DYNAMIC_GRID_GROUP_NAME = '__dynamic_grid__'
+export const COMPARE_OUTLINE_GROUP_NAME = '__compare_outline__'
 
 export const DEFAULT_CAMERA_VIEW_DIRECTION = new Vector3(-2.3, 1, 2).normalize()
 export const DEFAULT_EMPTY_CAMERA_TARGET: [number, number, number] = [0, 0, 0]
@@ -106,6 +107,18 @@ export function isDynamicGridObject(node: Object3D | null | undefined): boolean 
 }
 
 /**
+ * Returns true for Compare outline helper groups generated for unchanged meshes.
+ */
+export function isCompareOutlineObject(node: Object3D | null | undefined): boolean {
+    return Boolean(
+        node && (
+            node.name === COMPARE_OUTLINE_GROUP_NAME ||
+            node.userData?.['isCompareOutline']
+        )
+    )
+}
+
+/**
  * Returns true for helper, gizmo, overlay, or hidden nodes that must not affect camera framing.
  */
 export function isIgnoredFramingObject(node: Object3D): boolean {
@@ -125,6 +138,9 @@ export function isIgnoredFramingObject(node: Object3D): boolean {
         return true
     }
     if (isVariantCollageOverlay(node) || node.name === VARIANT_COLLAGE_OVERLAY_NAME) {
+        return true
+    }
+    if (isCompareOutlineObject(node)) {
         return true
     }
     return false

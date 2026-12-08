@@ -7,6 +7,7 @@ import * as ReactDOMServer from 'react-dom/server'
 import {
     BoxGeometry,
     BoxHelper,
+    BufferGeometry,
     GridHelper,
     Group,
     LineBasicMaterial,
@@ -14,10 +15,12 @@ import {
     Material,
     Mesh,
     MeshBasicMaterial,
+    MeshPhongMaterial,
     MeshStandardMaterial,
     PerspectiveCamera,
     Quaternion,
     Raycaster,
+    ShaderMaterial,
     Vector3
 } from 'three'
 
@@ -28,8 +31,12 @@ import { ModelView3D } from '../src/scripts/components/widgets/ModelView3D'
 import { UnreachableChange } from '../src/scripts/functions/compareVariants'
 import { getEditorBoxColor } from '../src/scripts/functions/editor'
 import { FEM_OVERLAY_GROUP_NAME } from '../src/scripts/functions/femOverlay'
+import { COMPARE_OUTLINE_GROUP_NAME, isCompareOutlineObject, isIgnoredFramingObject } from '../src/scripts/functions/modelFraming'
 import {
+    buildCompareDiffRoleMaps,
     collapseOneSidedSubtrees,
+    CompareDiffPartRole,
+    CompareDisplayMode,
     computeModelTreeDiff,
     filterModelTreeDiff,
     isIgnoredDiffObject,
@@ -1737,6 +1744,454 @@ test('ModelView3D compare selection: highlights selected & compareSelected subtr
         assert.equal(view.select_cache, undefined)
         assert.equal((partA1.children[0] as Mesh).material, origMatA1)
         assert.equal((partB2.children[0] as Mesh).material, origMatB2)
+    } finally {
+        if (prevDocument === undefined) {
+            delete g.document
+        } else {
+            g.document = prevDocument
+        }
+        if (prevWindow === undefined) {
+            delete g.window
+        } else {
+            g.window = prevWindow
+        }
+    }
+})
+
+test('buildCompareDiffRoleMaps: handles container modified nodes, rigid-body moved submodels, non-spatial parent edits, one-sided subtrees, and outline ignore guards', () => {
+    const outlineGroup = new Group()
+    outlineGroup.name = COMPARE_OUTLINE_GROUP_NAME
+    assert.equal(isCompareOutlineObject(outlineGroup), true)
+    assert.equal(isIgnoredDiffObject(outlineGroup), true)
+    assert.equal(isIgnoredFramingObject(outlineGroup), true)
+
+    const makeSubAssembly = (name: string, id: string, posX = 0): Group => {
+        const sub = new Group()
+        sub.name = name
+        sub.userData['id'] = id
+        sub.userData['isSubmodel'] = true
+        sub.position.set(posX, 0, 0)
+        return sub
+    }
+
+    const modelA = new Group()
+    modelA.name = 'Assembly'
+    const unchangedTopA = makeBrickPart({ name: '3001.dat', id: 'top-unchanged', colorHex: 0x2563eb }) // 0-0
+    const movedSubA = makeSubAssembly('MovedSub', 'moved-sub', 0) // 0-1
+    const movedChildA = makeBrickPart({ name: '3002.dat', id: 'moved-child', colorHex: 0x16a34a }) // 0-1-0
+    const movedOnlyAA = makeBrickPart({ name: '3003.dat', id: 'moved-only-a', colorHex: 0xef4444 }) // 0-1-1
+    movedSubA.add(movedChildA, movedOnlyAA)
+    const colorParentA = makeSubAssembly('ColorSub', 'color-sub') // 0-2
+    const colorDirectMeshA = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ color: 0xcc0000 })) // 0-2-0 (unnamed mesh on ColorSub)
+    const colorUnchangedChildA = makeBrickPart({ name: '3004.dat', id: 'color-unchanged-child', colorHex: 0x111111 }) // 0-2-1
+    colorParentA.add(colorDirectMeshA, colorUnchangedChildA)
+    const wrapperA = new Group() // 0-3 unnamed wrapper
+    const onlyAWrapperChild = makeBrickPart({ name: '3005.dat', id: 'only-a-wrap', colorHex: 0x333333 }) // 0-3-0
+    wrapperA.add(onlyAWrapperChild)
+    modelA.add(unchangedTopA, movedSubA, colorParentA, wrapperA)
+
+    const modelB = new Group()
+    modelB.name = 'Assembly'
+    const unchangedTopB = makeBrickPart({ name: '3001.dat', id: 'top-unchanged', colorHex: 0x2563eb }) // 0-0
+    const movedSubB = makeSubAssembly('MovedSub', 'moved-sub', 15) // 0-1 (moved!)
+    const movedChildB = makeBrickPart({ name: '3002.dat', id: 'moved-child', colorHex: 0x16a34a }) // 0-1-0
+    movedSubB.add(movedChildB)
+    const colorParentB = makeSubAssembly('ColorSub', 'color-sub') // 0-2
+    const colorDirectMeshB = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ color: 0x00cc00 })) // 0-2-0 (color changed!)
+    const colorUnchangedChildB = makeBrickPart({ name: '3004.dat', id: 'color-unchanged-child', colorHex: 0x111111 }) // 0-2-1
+    colorParentB.add(colorDirectMeshB, colorUnchangedChildB)
+    const onlyBB = makeBrickPart({ name: '3006.dat', id: 'only-b', colorHex: 0x444444 }) // 0-3
+    modelB.add(unchangedTopB, movedSubB, colorParentB, onlyBB)
+
+    const diff = computeModelTreeDiff(modelA, modelB)
+    assert.equal(diff.root.status, 'modified')
+    assert.equal(diff.root.hasOwnChanges, false)
+
+    const { roleMapA, roleMapB } = buildCompareDiffRoleMaps(diff)
+
+    // Root container has only child changes -> stays unchanged so siblings aren't miscolored
+    assert.equal(roleMapA['0'], 'unchanged')
+    assert.equal(roleMapB['0'], 'unchanged')
+    assert.equal(roleMapA['0-0'], 'unchanged')
+    assert.equal(roleMapB['0-0'], 'unchanged')
+
+    // Rigid-body moved submodel propagates 'modified' to its unchanged child, while keeping only-a child as 'only-a'
+    assert.equal(roleMapA['0-1'], 'modified')
+    assert.equal(roleMapB['0-1'], 'modified')
+    assert.equal(roleMapA['0-1-0'], 'modified')
+    assert.equal(roleMapB['0-1-0'], 'modified')
+    assert.equal(roleMapA['0-1-1'], 'only-a')
+
+    // Non-spatial parent change ('color') marks parent 'modified', while named unchanged child explicitly stays 'unchanged'
+    assert.equal(roleMapA['0-2'], 'modified')
+    assert.equal(roleMapB['0-2'], 'modified')
+    assert.equal(roleMapA['0-2-1'], 'unchanged')
+    assert.equal(roleMapB['0-2-1'], 'unchanged')
+
+    // One-sided parts across unnamed wrapper and on B
+    assert.equal(roleMapA['0-3-0'], 'only-a')
+    assert.equal(roleMapB['0-3'], 'only-b')
+})
+
+test('ModelView3D compare display modes: supports normal, transparent, outline (LDraw sibling edges vs EdgesGeometry), empty-geometry/UVR guards, selection, theme sync, and disposal', () => {
+    const g = globalThis as unknown as {
+        document?: unknown
+        window?: unknown
+    }
+    const prevDocument = g.document
+    const prevWindow = g.window
+    let currentThemeAttr: 'light' | 'dark' = 'light'
+    const mockHtml = {
+        getAttribute: (name: string) => (name === 'data-theme' ? currentThemeAttr : null)
+    }
+    g.document = { documentElement: mockHtml }
+    g.window = {
+        devicePixelRatio: 1,
+        matchMedia: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }),
+        removeEventListener: () => {},
+        setTimeout: globalThis.setTimeout.bind(globalThis),
+        clearTimeout: globalThis.clearTimeout.bind(globalThis)
+    }
+
+    try {
+        // Model A:
+        // 0-0: unchanged LDraw part (Mesh + sibling regular LineSegments + sibling conditional LineSegments)
+        const ldrawGroupA = new Group()
+        ldrawGroupA.name = '3001.dat'
+        ldrawGroupA.userData['id'] = 'ldraw-unchanged'
+        const ldrawMeshMat = new MeshStandardMaterial({ color: 0xcc0000 })
+        const ldrawMesh = new Mesh(new BoxGeometry(2, 1, 2), ldrawMeshMat)
+        const ldrawEdgeMat = new LineBasicMaterial({ color: 0x111111 })
+        const ldrawEdgeLine = new LineSegments(new BoxGeometry(2, 1, 2), ldrawEdgeMat)
+        const ldrawCondMat = new ShaderMaterial({
+            uniforms: { opacity: { value: 1 } }
+        }) as ShaderMaterial & {
+            isLDrawConditionalLineMaterial?: boolean
+        }
+        ldrawCondMat.isLDrawConditionalLineMaterial = true
+        const ldrawCondLine = new LineSegments(new BoxGeometry(2, 1, 2), ldrawCondMat) as LineSegments & {
+            isConditionalLine?: boolean
+        }
+        ldrawCondLine.isConditionalLine = true
+        ldrawGroupA.add(ldrawMesh, ldrawEdgeLine, ldrawCondLine)
+
+        // 0-1: unchanged pure GLTF/STL-style Mesh (no sibling LineSegments, MeshPhongMaterial)
+        const pureMeshMat = new MeshPhongMaterial({ color: 0x888888 })
+        const pureMeshA = new Mesh(new BoxGeometry(3, 3, 3), pureMeshMat)
+        pureMeshA.name = 'PureBody'
+        pureMeshA.userData['id'] = 'pure-unchanged'
+        pureMeshA.position.set(10, 0, 0)
+
+        // 0-2: only-a part with MeshBasicMaterial
+        const onlyAMat = new MeshBasicMaterial({ color: 0x333333 })
+        const onlyAMesh = new Mesh(new BoxGeometry(1, 2, 1), onlyAMat)
+        onlyAMesh.name = 'OnlyAPart'
+        onlyAMesh.userData['id'] = 'only-a-part'
+        onlyAMesh.position.set(20, 0, 0)
+
+        // 0-3: modified part with MeshStandardMaterial
+        const modAMat = new MeshStandardMaterial({ color: 0x444444 })
+        const modAMesh = new Mesh(new BoxGeometry(1, 1, 1), modAMat)
+        modAMesh.name = 'ModPart'
+        modAMesh.userData['id'] = 'mod-part'
+        modAMesh.position.set(30, 0, 0)
+
+        // 0-4: unchanged UVR-hidden submodel (must not generate EdgesGeometry lines)
+        const uvrHiddenGroup = new Group()
+        uvrHiddenGroup.name = 'HiddenUvrFeature'
+        uvrHiddenGroup.userData['id'] = 'uvr-hidden'
+        uvrHiddenGroup.visible = false
+        const uvrHiddenMeshMat = new MeshStandardMaterial({ color: 0x555555 })
+        const uvrHiddenMesh = new Mesh(new BoxGeometry(2, 2, 2), uvrHiddenMeshMat)
+        uvrHiddenGroup.add(uvrHiddenMesh)
+
+        // 0-5: unchanged mesh with empty BufferGeometry (must not throw TypeError)
+        const emptyGeoMeshMat = new MeshStandardMaterial({ color: 0x666666 })
+        const emptyGeoMesh = new Mesh(new BufferGeometry(), emptyGeoMeshMat)
+        emptyGeoMesh.name = 'EmptyGeo'
+        emptyGeoMesh.userData['id'] = 'empty-geo'
+
+        const modelA = new Group()
+        modelA.name = 'ModelA'
+        modelA.add(ldrawGroupA, pureMeshA, onlyAMesh, modAMesh, uvrHiddenGroup, emptyGeoMesh)
+
+        // Model B:
+        const ldrawGroupB = new Group()
+        ldrawGroupB.name = '3001.dat'
+        ldrawGroupB.userData['id'] = 'ldraw-unchanged'
+        const ldrawMeshB = new Mesh(new BoxGeometry(2, 1, 2), new MeshStandardMaterial({ color: 0xcc0000 }))
+        const ldrawEdgeB = new LineSegments(new BoxGeometry(2, 1, 2), new LineBasicMaterial({ color: 0x111111 }))
+        ldrawGroupB.add(ldrawMeshB, ldrawEdgeB)
+
+        const pureMeshB = new Mesh(new BoxGeometry(3, 3, 3), new MeshPhongMaterial({ color: 0x888888 }))
+        pureMeshB.name = 'PureBody'
+        pureMeshB.userData['id'] = 'pure-unchanged'
+        pureMeshB.position.set(10, 0, 0)
+
+        const modBMat = new MeshStandardMaterial({ color: 0x999999 })
+        const modBMesh = new Mesh(new BoxGeometry(1, 1, 1), modBMat)
+        modBMesh.name = 'ModPart'
+        modBMesh.userData['id'] = 'mod-part'
+        modBMesh.position.set(35, 0, 0) // moved!
+
+        const onlyBMat = new MeshPhongMaterial({ color: 0xaaaaaa })
+        const onlyBMesh = new Mesh(new BoxGeometry(1, 2, 1), onlyBMat)
+        onlyBMesh.name = 'OnlyBPart'
+        onlyBMesh.userData['id'] = 'only-b-part'
+        onlyBMesh.position.set(45, 0, 0)
+
+        const modelB = new Group()
+        modelB.name = 'ModelB'
+        modelB.add(ldrawGroupB, pureMeshB, modBMesh, onlyBMesh)
+
+        const roleMapA: Record<string, CompareDiffPartRole> = {
+            '0': 'unchanged',
+            '0-0': 'unchanged',
+            '0-1': 'unchanged',
+            '0-2': 'only-a',
+            '0-3': 'modified',
+            '0-4': 'unchanged',
+            '0-5': 'unchanged'
+        }
+        const roleMapB: Record<string, CompareDiffPartRole> = {
+            '0': 'unchanged',
+            '0-0': 'unchanged',
+            '0-1': 'unchanged',
+            '0-2': 'modified',
+            '0-3': 'only-b'
+        }
+
+        const props: {
+            model: Group
+            compareModel: Group
+            compareDisplayMode: CompareDisplayMode
+            compareRoleMap: Record<string, CompareDiffPartRole>
+            compareCompareRoleMap: Record<string, CompareDiffPartRole>
+            selected?: string[]
+            compareSelected?: string[]
+            showBackgroundGrid: boolean
+            update: number
+        } = {
+            model: modelA,
+            compareModel: modelB,
+            compareDisplayMode: 'normal',
+            compareRoleMap: roleMapA,
+            compareCompareRoleMap: roleMapB,
+            selected: [],
+            compareSelected: [],
+            showBackgroundGrid: false,
+            update: 0
+        }
+
+        const view = new ModelView3D(props) as unknown as {
+            props: typeof props
+            scene: ReturnType<typeof initializeScene>
+            camera: PerspectiveCamera
+            renderer: Record<string, unknown>
+            orbit: { enabled: boolean; target: Vector3; target0: Vector3; position0: Vector3; update: () => void; reset: () => void; removeEventListener: () => void; dispose: () => void }
+            div: { current: { offsetWidth: number; offsetHeight: number; childElementCount: number; removeEventListener: () => void } }
+            currentTheme: 'light' | 'dark'
+            modelAnchor: Group
+            compareAnchor: Group
+            modelSelectionBox?: BoxHelper
+            modelCompareOutlineGroup?: Group
+            compareCompareOutlineGroup?: Group
+            compareDiff_cache?: Record<string, Material | Material[]>
+            lastCanvasWidth: number
+            lastCanvasHeight: number
+            lastPixelRatio: number
+            update: number
+            reload: () => boolean
+            applyThemeUpdate: (next: 'light' | 'dark') => void
+            componentWillUnmount: () => void
+        }
+
+        let renderCount = 0
+        view.currentTheme = 'light'
+        view.scene = initializeScene('light')
+        view.modelAnchor = new Group()
+        view.compareAnchor = new Group()
+        view.scene.add(view.modelAnchor, view.compareAnchor)
+        view.camera = new PerspectiveCamera(45, 800 / 600, 1, 1000)
+        view.orbit = {
+            enabled: false,
+            target: new Vector3(),
+            target0: new Vector3(),
+            position0: new Vector3(),
+            update: () => {},
+            reset: () => {},
+            removeEventListener: () => {},
+            dispose: () => {}
+        }
+        view.div = {
+            current: {
+                offsetWidth: 800,
+                offsetHeight: 600,
+                childElementCount: 0,
+                removeEventListener: () => {}
+            }
+        }
+        view.lastCanvasWidth = 800
+        view.lastCanvasHeight = 600
+        view.lastPixelRatio = 1
+        view.update = -1
+        view.renderer = {
+            domElement: { width: 800, height: 600 },
+            setPixelRatio: () => {},
+            setSize: () => {},
+            setScissorTest: () => {},
+            setViewport: () => {},
+            setScissor: () => {},
+            setAnimationLoop: () => {},
+            dispose: () => {},
+            forceContextLoss: () => {},
+            render: () => {
+                renderCount += 1
+            }
+        }
+
+        // 1) Normal mode: untouched original materials, no outline groups
+        view.reload()
+        assert.equal(ldrawMesh.material, ldrawMeshMat)
+        assert.equal(pureMeshA.material, pureMeshMat)
+        assert.equal(onlyAMesh.material, onlyAMat)
+        assert.equal(modAMesh.material, modAMat)
+        assert.equal(view.compareDiff_cache, undefined)
+        assert.equal(view.modelCompareOutlineGroup, undefined)
+
+        // 2) Transparent mode: unchanged meshes/lines ghosted, diffs accented in light palette
+        const rendersBeforeTransparent = renderCount
+        props.compareDisplayMode = 'transparent'
+        const didPaintTransparent = view.reload()
+        assert.equal(didPaintTransparent, true)
+        assert.ok(renderCount > rendersBeforeTransparent)
+
+        const transLdrawMeshMat = ldrawMesh.material as Material
+        const transPureMeshMat = pureMeshA.material as Material
+        const transEdgeMat = ldrawEdgeLine.material as Material
+        const transCondMat = ldrawCondLine.material as Material & { uniforms?: Record<string, { value: number }> }
+        assert.notEqual(transLdrawMeshMat, ldrawMeshMat)
+        assert.equal(transLdrawMeshMat.transparent, true)
+        assert.ok(Math.abs(transLdrawMeshMat.opacity - 0.16) < 1e-6)
+        assert.equal(transLdrawMeshMat.depthWrite, false)
+        assert.equal(transPureMeshMat.transparent, true)
+        assert.equal(transEdgeMat.transparent, true)
+        assert.ok(Math.abs(transEdgeMat.opacity - 0.35) < 1e-6)
+        assert.equal(transCondMat.transparent, true)
+        assert.equal(transCondMat.uniforms?.['opacity']?.value, 0.35)
+
+        const transOnlyAMat = onlyAMesh.material as unknown as MeshStandardMaterial
+        const transModAMat = modAMesh.material as unknown as MeshStandardMaterial
+        const transOnlyBMat = onlyBMesh.material as unknown as MeshStandardMaterial
+        assert.ok(transOnlyAMat instanceof MeshStandardMaterial)
+        assert.ok(transOnlyBMat instanceof MeshStandardMaterial)
+        assert.equal(transOnlyAMat.color.getHex(), 0x2563eb)
+        assert.equal(transModAMat.color.getHex(), 0xd97706)
+        assert.equal(transOnlyBMat.color.getHex(), 0x16a34a)
+        assert.equal(transOnlyAMat.userData['compareDiffRole'], 'only-a')
+
+        // Track disposal of transparent materials when switching to outline
+        let disposedTransparentMats = 0
+        for (const mat of [transLdrawMeshMat, transPureMeshMat, transEdgeMat, transOnlyAMat]) {
+            const origDispose = mat.dispose.bind(mat)
+            mat.dispose = () => {
+                disposedTransparentMats += 1
+                origDispose()
+            }
+        }
+
+        // 3) Outline mode: unchanged meshes hidden via material.visible=false (mesh.visible stays true),
+        //    LDraw keeps sibling edges colored & hides conditional lines, pure Mesh gets EdgesGeometry,
+        //    UVR-hidden & empty-geometry meshes are skipped safely
+        props.compareDisplayMode = 'outline'
+        const didPaintOutline = view.reload()
+        assert.equal(didPaintOutline, true)
+        assert.equal(disposedTransparentMats, 4)
+
+        assert.equal(ldrawMesh.visible, true)
+        assert.equal(pureMeshA.visible, true)
+        assert.equal((ldrawMesh.material as Material).visible, false)
+        assert.equal((pureMeshA.material as Material).visible, false)
+        assert.equal((ldrawCondLine.material as Material).visible, false)
+        assert.ok(ldrawEdgeLine.material instanceof LineBasicMaterial)
+        assert.equal(ldrawEdgeLine.material.color.getHex(), 0x475569)
+
+        assert.ok(view.modelCompareOutlineGroup)
+        assert.ok(view.compareCompareOutlineGroup)
+        assert.equal(isCompareOutlineObject(view.modelCompareOutlineGroup), true)
+        assert.equal(view.modelCompareOutlineGroup.parent, view.modelAnchor)
+        // Only pureMeshA (1 mesh) has no sibling edges & visible non-empty geometry
+        assert.equal(view.modelCompareOutlineGroup.children.length, 1)
+        const generatedLine = view.modelCompareOutlineGroup.children[0] as LineSegments
+        assert.equal((generatedLine.material as LineBasicMaterial).color.getHex(), 0x475569)
+        const raycaster = new Raycaster()
+        assert.equal(raycaster.intersectObject(view.modelCompareOutlineGroup, true).length, 0)
+
+        // Selection works cleanly in outline mode (unchanged mesh stays visible=false while BoxHelper frames it!)
+        props.selected = ['0-1', '0-3'] // pureMeshA (unchanged) + modAMesh (modified)
+        view.reload()
+        assert.equal((pureMeshA.material as Material).visible, false)
+        assert.ok(Math.abs((modAMesh.material as MeshStandardMaterial).emissive.r - 0.1) < 1e-6)
+        assert.equal(view.modelSelectionBox?.visible, true)
+
+        // 4) Theme update syncs diff accents + LDraw outline lines + outline group material to dark theme
+        const activeGeneratedLine = view.modelCompareOutlineGroup?.children[0] as LineSegments
+        assert.ok(activeGeneratedLine)
+        currentThemeAttr = 'dark'
+        view.applyThemeUpdate('dark')
+        assert.equal((onlyAMesh.material as unknown as MeshStandardMaterial).color.getHex(), 0x60a5fa)
+        assert.equal((onlyBMesh.material as unknown as MeshStandardMaterial).color.getHex(), 0x4ade80)
+        assert.equal((ldrawEdgeLine.material as LineBasicMaterial).color.getHex(), 0x94a3b8)
+        assert.equal((activeGeneratedLine.material as LineBasicMaterial).color.getHex(), 0x94a3b8)
+
+        // 5) Returning to normal mode restores original materials & disposes outline geometry/materials
+        const outlineGeo = activeGeneratedLine.geometry
+        const outlineSharedMat = view.modelCompareOutlineGroup?.userData['sharedOutlineMaterial'] as Material
+        const ldrawOutlineLineMat = ldrawEdgeLine.material as Material
+        let disposedOutlineResources = 0
+        for (const res of [outlineGeo, outlineSharedMat, ldrawOutlineLineMat]) {
+            const origDispose = res.dispose.bind(res)
+            res.dispose = () => {
+                disposedOutlineResources += 1
+                origDispose()
+            }
+        }
+
+        props.selected = []
+        props.compareDisplayMode = 'normal'
+        const didPaintNormal = view.reload()
+        assert.equal(didPaintNormal, true)
+        assert.equal(disposedOutlineResources, 3)
+        assert.equal(view.modelCompareOutlineGroup, undefined)
+        assert.equal(view.compareCompareOutlineGroup, undefined)
+        assert.equal(view.compareDiff_cache, undefined)
+        assert.equal(ldrawMesh.material, ldrawMeshMat)
+        assert.equal(ldrawEdgeLine.material, ldrawEdgeMat)
+        assert.equal(ldrawCondLine.material, ldrawCondMat)
+        assert.equal(pureMeshA.material, pureMeshMat)
+        assert.equal(onlyAMesh.material, onlyAMat)
+        assert.equal(modAMesh.material, modAMat)
+        assert.equal(onlyBMesh.material, onlyBMat)
+
+        // 6) Unmount while outline + selection are active cleans up everything without leaks
+        props.compareDisplayMode = 'outline'
+        props.selected = ['0-1']
+        view.reload()
+        assert.ok(view.modelCompareOutlineGroup)
+        const unmountGeo = (view.modelCompareOutlineGroup.children[0] as LineSegments).geometry
+        let unmountDisposed = 0
+        const origGeoDispose = unmountGeo.dispose.bind(unmountGeo)
+        unmountGeo.dispose = () => {
+            unmountDisposed += 1
+            origGeoDispose()
+        }
+        view.componentWillUnmount()
+        assert.equal(unmountDisposed, 1)
+        assert.equal(view.modelCompareOutlineGroup, undefined)
+        assert.equal(view.compareCompareOutlineGroup, undefined)
+        assert.equal(view.compareDiff_cache, undefined)
+        assert.equal(pureMeshA.material, pureMeshMat)
+        assert.equal(onlyAMesh.material, onlyAMat)
     } finally {
         if (prevDocument === undefined) {
             delete g.document

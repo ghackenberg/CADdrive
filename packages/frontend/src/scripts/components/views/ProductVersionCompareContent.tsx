@@ -1,10 +1,10 @@
 import * as React from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
-import { Group, Mesh } from 'three'
+import { Group, Mesh, Object3D } from 'three'
 
 import { VersionRead } from 'productboard-common'
-import { canonicalizeUvrId } from 'productboard-ldraw'
+import { canonicalizeUvrId, UvrModel, validateUvrSelection } from 'productboard-ldraw'
 
 import { ProductVersionCompareModal } from './ProductVersionCompareModal'
 import {
@@ -20,17 +20,34 @@ import {
     toVariantSelection
 } from '../../functions/compareHelpers'
 import {
+    CompareSide,
+    computeRelocatedFeatureIds,
+    computeSyncGaps,
+    formatSyncNotice,
+    hasFeature,
+    otherSide,
+    projectSelection,
+    SyncNotice,
+    syncActivateFeatures,
+    syncSelectNamedVariant,
+    syncToggleFeature
+} from '../../functions/compareSync'
+import {
+    buildFeatureDiffById,
+    buildNamePathIndex,
+    buildTreeDiffByNamePath,
+    CompareTreeNodeDiff,
+    makeCompareRowDecorator,
+    mapDerivedPathToTreePath,
+    NamePathIndex
+} from '../../functions/compareTreeDecorations'
+import {
     BASIC_PARTS_OPTION_ID,
-    buildCompareOptionTree,
-    buildUnionUvrModel,
     CompareUvrInput,
-    computeOptionChangeMap,
-    listUnreachableChanges,
     normalizeCanonicalFeatureIds,
-    pickChangesFirstSelection,
+    OptionChangeMap,
     toCompareUvrModel,
     UnreachableChange,
-    validateCompareSelection,
     VariantSelection
 } from '../../functions/compareVariants'
 import {
@@ -45,17 +62,33 @@ import { humanizeUvrIdentifier } from '../../functions/plainLabels'
 import { computeColor } from '../../functions/tree'
 import {
     activateUvrFeatureSelection,
-    sameFeatureSet,
-    toggleUvrFeatureSelection
+    defaultFeatureSelection,
+    findMatchingUvrConfigurationId,
+    sameFeatureSet
 } from '../../functions/uvrStudioHelpers'
-import { UseCompareSelectionResult } from '../../hooks/useCompareSelection'
-import { CompareOptionsPanel } from '../compare/CompareOptionsPanel'
-import { BackIcon, PartIcon, ShowIcon, VariantsIcon } from '../icons/EditorIcons'
+import {
+    findConfigurationById,
+    useCompareDerivedData,
+    UseCompareSelectionResult
+} from '../../hooks/useCompareSelection'
+import { useCompareTreeModels } from '../../hooks/useCompareTreeModels'
+import {
+    DualSideSelection,
+    SYNC_NOTICE_TIMEOUT_MS,
+    UseDualCompareSelectionResult
+} from '../../hooks/useDualCompareSelection'
+import {
+    CompareModelTreeBody,
+    CompareModelTreeHeader,
+    CompareTreeDiffSummary
+} from '../compare/CompareModelTreePanel'
+import { CompareSyncToggle } from '../compare/CompareSyncToggle'
+import { NamedVariantOptionItem, NamedVariantViewModeId } from '../compare/NamedVariantSelect'
+import { BackIcon, ShowIcon, TreeIcon } from '../icons/EditorIcons'
 import { BorderLayout } from '../layout/BorderLayout'
 import { SignatureSidebar } from '../layout/SignatureSidebar'
 import { SignatureTabItem, SignatureTabs } from '../tabs/SignatureTabs'
 import { Toolbar, ToolbarGroup, ToolbarSpacer } from '../toolbar/Toolbar'
-import { ModelTreeDiff } from '../widgets/ModelTreeDiff'
 
 const COMPARE_DISPLAY_MODE_ITEMS: SignatureTabItem[] = [
     {
@@ -74,6 +107,9 @@ const COMPARE_DISPLAY_MODE_ITEMS: SignatureTabItem[] = [
         title: 'Outline unchanged parts with highlighted differences'
     }
 ]
+
+const EMPTY_CHANGE_MAP: OptionChangeMap = {}
+const ALL_MODE_DISABLED_REASON = 'Pick ‘Highlight changes’ or a variant to choose options'
 
 export { parseCompareVersionIds }
 
@@ -101,230 +137,492 @@ export function countModelParts(group: Group | undefined): { meshes: number; nod
     return { meshes, nodes }
 }
 
-interface LocalSelectionState {
-    mode: CompareSelectionMode
-    variantId?: string
-    featureIds: string[]
+function findDiffNodeByKey(node: ModelTreeDiffNode | undefined, key: string): ModelTreeDiffNode | null {
+    if (!node) {
+        return null
+    }
+    if (node.key === key) {
+        return node
+    }
+    for (const child of node.children) {
+        const match = findDiffNodeByKey(child, key)
+        if (match) {
+            return match
+        }
+    }
+    return null
 }
 
-function useLocalFallbackCompareSelection(
+function projectChangesFirstForSide(
+    uvr: UvrModel | null,
+    changesFirstIds: readonly string[]
+): string[] {
+    if (!uvr || !uvr.isUvrModel) {
+        return []
+    }
+    const defaults = normalizeCanonicalFeatureIds(defaultFeatureSelection(uvr))
+    const targets = normalizeCanonicalFeatureIds(changesFirstIds).filter(id => hasFeature(uvr, id))
+    if (targets.length === 0) {
+        return defaults
+    }
+    const candidate = normalizeCanonicalFeatureIds(activateUvrFeatureSelection(uvr, defaults, targets))
+    if (validateUvrSelection(uvr, candidate).valid) {
+        return candidate
+    }
+    let current = defaults
+    for (const targetId of targets) {
+        const next = normalizeCanonicalFeatureIds(activateUvrFeatureSelection(uvr, current, targetId))
+        if (validateUvrSelection(uvr, next).valid) {
+            current = next
+        }
+    }
+    return current
+}
+
+function resolveMatchingVariantIdForSide(
+    uvr: UvrModel | null,
+    selectedFeatureIds: readonly string[],
+    preferredVariantId?: string
+): string | null {
+    if (!uvr || !uvr.isUvrModel) {
+        return null
+    }
+    if (preferredVariantId) {
+        const cfg = findConfigurationById(uvr.configurations, preferredVariantId)
+        if (cfg && sameFeatureSet(cfg.requiredFeatures, selectedFeatureIds)) {
+            return canonicalizeUvrId(cfg.id) || cfg.id
+        }
+    }
+    const matchId = findMatchingUvrConfigurationId(uvr, selectedFeatureIds)
+    return matchId ? (canonicalizeUvrId(matchId) || matchId) : null
+}
+
+function getLocalFeatureLabel(uvr: UvrModel | null, rawId: string): string {
+    const canon = canonicalizeUvrId(rawId) || rawId
+    const node = uvr?.features[canon] ?? uvr?.features[rawId]
+    return humanizeUvrIdentifier(node?.label || node?.submodelName || canon) || node?.label || canon
+}
+
+interface LocalDualSelectionState {
+    mode: CompareSelectionMode
+    variantIdA?: string
+    variantIdB?: string
+    featureIdsA: string[]
+    featureIdsB: string[]
+    linked: boolean
+}
+
+function useLocalFallbackDualSelection(
     pairKey: string,
     uvrA: CompareUvrInput,
     uvrB: CompareUvrInput,
     enabled: boolean
-): UseCompareSelectionResult | undefined {
-    const uvrAObj = useMemo(() => (enabled ? toCompareUvrModel(uvrA) : null), [enabled, uvrA])
-    const uvrBObj = useMemo(() => (enabled ? toCompareUvrModel(uvrB) : null), [enabled, uvrB])
-    const hasOptionsA = Boolean(uvrAObj?.isUvrModel)
-    const hasOptionsB = Boolean(uvrBObj?.isUvrModel)
+): UseDualCompareSelectionResult | undefined {
+    const {
+        uvrAObj,
+        uvrBObj,
+        hasOptionsA,
+        hasOptionsB,
+        optionTree,
+        changeMap,
+        changesFirstFeatureIds
+    } = useCompareDerivedData(enabled ? uvrA : null, enabled ? uvrB : null)
 
-    const { optionTree, changeMap, unionUvr, changesFirstFeatureIds, configurations } = useMemo(() => {
-        const tree = buildCompareOptionTree(uvrAObj, uvrBObj)
-        const map = computeOptionChangeMap(uvrAObj, uvrBObj)
-        const union = buildUnionUvrModel(uvrAObj, uvrBObj)
-        const changesFirst = pickChangesFirstSelection(uvrAObj, uvrBObj, map)
-        return {
-            optionTree: tree,
-            changeMap: map,
-            unionUvr: union,
-            changesFirstFeatureIds: changesFirst,
-            configurations: union.configurations
-        }
-    }, [uvrAObj, uvrBObj])
+    const configurationsA = useMemo(() => uvrAObj?.configurations ?? [], [uvrAObj])
+    const configurationsB = useMemo(() => uvrBObj?.configurations ?? [], [uvrBObj])
+    const relocatedFeatureIds = useMemo(
+        () => computeRelocatedFeatureIds(uvrAObj, uvrBObj),
+        [uvrAObj, uvrBObj]
+    )
 
-    const [localState, setLocalState] = useState<LocalSelectionState>({
+    const { changesFirstA, changesFirstB } = useMemo(() => ({
+        changesFirstA: projectChangesFirstForSide(uvrAObj, changesFirstFeatureIds),
+        changesFirstB: projectChangesFirstForSide(uvrBObj, changesFirstFeatureIds)
+    }), [changesFirstFeatureIds, uvrAObj, uvrBObj])
+
+    const [localState, setLocalState] = useState<LocalDualSelectionState>({
         mode: 'changes-first',
-        featureIds: []
+        featureIdsA: [],
+        featureIdsB: [],
+        linked: true
     })
+    const [lastEditedSide, setLastEditedSide] = useState<CompareSide>('a')
+    const [notice, setNotice] = useState<SyncNotice | null>(null)
     const prevPairKeyRef = useRef(pairKey)
-    const lastSteppedFeatureIdRef = useRef<string | null>(null)
+    const lastSteppedFeatureIdRef = useRef<{ a: string | null; b: string | null }>({ a: null, b: null })
+    const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+    const clearNoticeTimer = useCallback(() => {
+        if (noticeTimerRef.current !== null) {
+            clearTimeout(noticeTimerRef.current)
+            noticeTimerRef.current = null
+        }
+    }, [])
+
+    const showNotice = useCallback((nextNotice: SyncNotice | null) => {
+        clearNoticeTimer()
+        setNotice(nextNotice)
+        if (nextNotice) {
+            noticeTimerRef.current = setTimeout(() => {
+                noticeTimerRef.current = null
+                setNotice(null)
+            }, SYNC_NOTICE_TIMEOUT_MS)
+        }
+    }, [clearNoticeTimer])
+
+    useEffect(() => () => {
+        clearNoticeTimer()
+    }, [clearNoticeTimer])
 
     useEffect(() => {
         if (prevPairKeyRef.current !== pairKey) {
             prevPairKeyRef.current = pairKey
-            lastSteppedFeatureIdRef.current = null
-            setLocalState({ mode: 'changes-first', featureIds: [] })
+            lastSteppedFeatureIdRef.current = { a: null, b: null }
+            setLastEditedSide('a')
+            clearNoticeTimer()
+            setNotice(null)
+            setLocalState(prev => ({
+                mode: 'changes-first',
+                featureIdsA: [],
+                featureIdsB: [],
+                linked: prev.linked
+            }))
         }
-    }, [pairKey])
+    }, [clearNoticeTimer, pairKey])
 
-    const selectedFeatureIds = useMemo(() => {
+    const featureIdsA = useMemo(() => {
         if (localState.mode === 'all' || localState.mode === 'collage') {
             return []
         }
         if (localState.mode === 'changes-first') {
-            return changesFirstFeatureIds
+            return changesFirstA
         }
-        if (localState.mode === 'variant') {
-            if (localState.featureIds.length > 0) {
-                return localState.featureIds
-            }
-            if (localState.variantId) {
-                const canonVariant = canonicalizeUvrId(localState.variantId) || localState.variantId
-                const cfg = configurations.find(c => (canonicalizeUvrId(c.id) || c.id) === canonVariant)
-                if (cfg) {
-                    return normalizeCanonicalFeatureIds(cfg.requiredFeatures)
-                }
-            }
+        return normalizeCanonicalFeatureIds(localState.featureIdsA)
+    }, [changesFirstA, localState.featureIdsA, localState.mode])
+
+    const featureIdsB = useMemo(() => {
+        if (localState.mode === 'all' || localState.mode === 'collage') {
             return []
         }
-        return normalizeCanonicalFeatureIds(localState.featureIds)
-    }, [changesFirstFeatureIds, configurations, localState])
+        if (localState.mode === 'changes-first') {
+            return changesFirstB
+        }
+        return normalizeCanonicalFeatureIds(localState.featureIdsB)
+    }, [changesFirstB, localState.featureIdsB, localState.mode])
 
-    const matchingVariantId = useMemo(() => {
+    const matchingVariantIdA = useMemo(() => {
         if (localState.mode === 'all' || localState.mode === 'collage') {
             return null
         }
-        if (localState.mode === 'variant' && localState.variantId) {
-            const canonVariant = canonicalizeUvrId(localState.variantId) || localState.variantId
-            const cfg = configurations.find(c => (canonicalizeUvrId(c.id) || c.id) === canonVariant)
-            if (cfg && sameFeatureSet(cfg.requiredFeatures, selectedFeatureIds)) {
-                return canonicalizeUvrId(cfg.id) || cfg.id
-            }
-        }
-        const match = configurations.find(cfg => sameFeatureSet(cfg.requiredFeatures, selectedFeatureIds))
-        return match ? (canonicalizeUvrId(match.id) || match.id) : null
-    }, [configurations, localState.mode, localState.variantId, selectedFeatureIds])
+        return resolveMatchingVariantIdForSide(uvrAObj, featureIdsA, localState.variantIdA)
+    }, [featureIdsA, localState.mode, localState.variantIdA, uvrAObj])
 
-    const variantSelection = useMemo(
-        () => toVariantSelection(localState.mode, selectedFeatureIds),
-        [localState.mode, selectedFeatureIds]
+    const matchingVariantIdB = useMemo(() => {
+        if (localState.mode === 'all' || localState.mode === 'collage') {
+            return null
+        }
+        return resolveMatchingVariantIdForSide(uvrBObj, featureIdsB, localState.variantIdB)
+    }, [featureIdsB, localState.mode, localState.variantIdB, uvrBObj])
+
+    const variantSelectionA = useMemo(
+        () => toVariantSelection(localState.mode, featureIdsA),
+        [featureIdsA, localState.mode]
+    )
+    const variantSelectionB = useMemo(
+        () => toVariantSelection(localState.mode, featureIdsB),
+        [featureIdsB, localState.mode]
     )
 
-    const unreachableChanges = useMemo(() => {
+    const combinedSelected = useMemo(
+        () => normalizeCanonicalFeatureIds([...featureIdsA, ...featureIdsB]),
+        [featureIdsA, featureIdsB]
+    )
+
+    const allUnreachableChanges = useMemo(() => {
         if (localState.mode === 'all' || localState.mode === 'collage') {
             return []
         }
-        return listUnreachableChanges(uvrAObj, uvrBObj, changeMap, selectedFeatureIds)
-    }, [changeMap, localState.mode, selectedFeatureIds, uvrAObj, uvrBObj])
+        return listUnreachableChangesForFallback(uvrAObj, uvrBObj, changeMap, combinedSelected)
+    }, [changeMap, combinedSelected, localState.mode, uvrAObj, uvrBObj])
 
-    const violations = useMemo(() => {
+    const unreachableChangesA = useMemo(
+        () => (uvrAObj?.isUvrModel ? allUnreachableChanges.filter(item => hasFeature(uvrAObj, item.featureId)) : []),
+        [allUnreachableChanges, uvrAObj]
+    )
+    const unreachableChangesB = useMemo(
+        () => (uvrBObj?.isUvrModel ? allUnreachableChanges.filter(item => hasFeature(uvrBObj, item.featureId)) : []),
+        [allUnreachableChanges, uvrBObj]
+    )
+
+    const gaps = useMemo(() => {
         if (localState.mode === 'all' || localState.mode === 'collage') {
             return []
         }
-        return validateCompareSelection(uvrAObj, uvrBObj, selectedFeatureIds).violations
-    }, [localState.mode, selectedFeatureIds, uvrAObj, uvrBObj])
+        return computeSyncGaps({ uvrA: uvrAObj, uvrB: uvrBObj }, featureIdsA, featureIdsB)
+    }, [featureIdsA, featureIdsB, localState.mode, uvrAObj, uvrBObj])
 
-    const resetToChangesFirst = useCallback(() => {
-        lastSteppedFeatureIdRef.current = null
-        setLocalState({ mode: 'changes-first', featureIds: [] })
-    }, [])
+    const setMode = useCallback((nextMode: 'changes-first' | 'all' | 'collage') => {
+        if (nextMode === 'changes-first') {
+            lastSteppedFeatureIdRef.current = { a: null, b: null }
+        }
+        showNotice(null)
+        setLocalState(prev => ({
+            mode: nextMode,
+            featureIdsA: nextMode === 'changes-first' ? changesFirstA : [],
+            featureIdsB: nextMode === 'changes-first' ? changesFirstB : [],
+            linked: prev.linked
+        }))
+    }, [changesFirstA, changesFirstB, showNotice])
 
-    const selectVariant = useCallback((variantId: string) => {
-        const canon = canonicalizeUvrId(variantId) || variantId
-        const cfg = configurations.find(c => (canonicalizeUvrId(c.id) || c.id) === canon)
+    const selectVariant = useCallback((side: CompareSide, variantId: string) => {
+        const sideConfigs = side === 'a' ? configurationsA : configurationsB
+        const cfg = findConfigurationById(sideConfigs, variantId)
         if (!cfg) {
             return
         }
-        const canonicalId = canonicalizeUvrId(cfg.id) || cfg.id
-        setLocalState({
+        const seedA = (localState.mode === 'all' || localState.mode === 'collage') ? changesFirstA : featureIdsA
+        const seedB = (localState.mode === 'all' || localState.mode === 'collage') ? changesFirstB : featureIdsB
+        const res = syncSelectNamedVariant(
+            { uvrA: uvrAObj, uvrB: uvrBObj },
+            { a: seedA, b: seedB },
+            side,
+            variantId,
+            localState.linked
+        )
+        setLastEditedSide(side)
+        showNotice(res.notice)
+        const nextVariantIdA = resolveMatchingVariantIdForSide(
+            uvrAObj,
+            res.selA,
+            side === 'a' ? (canonicalizeUvrId(cfg.id) || cfg.id) : localState.variantIdA
+        ) ?? undefined
+        const nextVariantIdB = resolveMatchingVariantIdForSide(
+            uvrBObj,
+            res.selB,
+            side === 'b' ? (canonicalizeUvrId(cfg.id) || cfg.id) : localState.variantIdB
+        ) ?? undefined
+        setLocalState(prev => ({
             mode: 'variant',
-            variantId: canonicalId,
-            featureIds: normalizeCanonicalFeatureIds(cfg.requiredFeatures)
-        })
-    }, [configurations])
-
-    const setSelectedFeatures = useCallback((featureIds: readonly string[]) => {
-        const normalized = normalizeCanonicalFeatureIds(featureIds)
-        const filtered = unionUvr.isUvrModel
-            ? normalized.filter(fid => Boolean(unionUvr.features[fid]))
-            : normalized
-        setLocalState({ mode: 'options', featureIds: filtered })
-    }, [unionUvr])
-
-    const setMode = useCallback((nextMode: CompareSelectionMode) => {
-        if (nextMode === 'all') {
-            setLocalState({ mode: 'all', featureIds: [] })
-            return
-        }
-        if (nextMode === 'collage') {
-            setLocalState({ mode: 'collage', featureIds: [] })
-            return
-        }
-        if (nextMode === 'changes-first') {
-            resetToChangesFirst()
-            return
-        }
-        if (nextMode === 'variant') {
-            const targetId = matchingVariantId ?? configurations[0]?.id
-            if (targetId) {
-                selectVariant(targetId)
-            } else {
-                resetToChangesFirst()
-            }
-            return
-        }
-        const seedFeatures = (localState.mode === 'all' || localState.mode === 'collage')
-            ? changesFirstFeatureIds
-            : selectedFeatureIds
-        setSelectedFeatures(seedFeatures)
+            ...(nextVariantIdA ? { variantIdA: nextVariantIdA } : {}),
+            ...(nextVariantIdB ? { variantIdB: nextVariantIdB } : {}),
+            featureIdsA: res.selA,
+            featureIdsB: res.selB,
+            linked: prev.linked
+        }))
     }, [
-        changesFirstFeatureIds,
-        configurations,
+        changesFirstA,
+        changesFirstB,
+        configurationsA,
+        configurationsB,
+        featureIdsA,
+        featureIdsB,
+        localState.linked,
         localState.mode,
-        matchingVariantId,
-        resetToChangesFirst,
-        selectVariant,
-        selectedFeatureIds,
-        setSelectedFeatures
+        localState.variantIdA,
+        localState.variantIdB,
+        showNotice,
+        uvrAObj,
+        uvrBObj
     ])
 
-    const toggleOption = useCallback((featureId: string) => {
+    const toggleFeature = useCallback((side: CompareSide, featureId: string) => {
         const canonId = canonicalizeUvrId(featureId) || featureId
-        if (!canonId || canonId === BASIC_PARTS_OPTION_ID || !unionUvr.features[canonId]) {
+        const uvrSide = side === 'a' ? uvrAObj : uvrBObj
+        if (!canonId || canonId === BASIC_PARTS_OPTION_ID || !hasFeature(uvrSide, canonId)) {
             return
         }
-        const baseSelection = (localState.mode === 'all' || localState.mode === 'collage')
-            ? changesFirstFeatureIds
-            : selectedFeatureIds
-        const nextFeatures = normalizeCanonicalFeatureIds(
-            toggleUvrFeatureSelection(unionUvr, baseSelection, canonId)
+        const seedA = (localState.mode === 'all' || localState.mode === 'collage') ? changesFirstA : featureIdsA
+        const seedB = (localState.mode === 'all' || localState.mode === 'collage') ? changesFirstB : featureIdsB
+        const res = syncToggleFeature(
+            { uvrA: uvrAObj, uvrB: uvrBObj },
+            { a: seedA, b: seedB },
+            side,
+            canonId,
+            localState.linked
         )
-        setLocalState({ mode: 'options', featureIds: nextFeatures })
-    }, [changesFirstFeatureIds, localState.mode, selectedFeatureIds, unionUvr])
+        setLastEditedSide(side)
+        showNotice(res.notice)
+        setLocalState(prev => ({
+            mode: 'options',
+            featureIdsA: res.selA,
+            featureIdsB: res.selB,
+            linked: prev.linked
+        }))
+    }, [
+        changesFirstA,
+        changesFirstB,
+        featureIdsA,
+        featureIdsB,
+        localState.linked,
+        localState.mode,
+        showNotice,
+        uvrAObj,
+        uvrBObj
+    ])
 
-    const revealOption = useCallback((featureId: string) => {
-        const canonId = canonicalizeUvrId(featureId) || featureId
-        if (!canonId || canonId === BASIC_PARTS_OPTION_ID || !unionUvr.features[canonId]) {
+    const activateFeatures = useCallback((side: CompareSide, featureIds: readonly string[]) => {
+        const uvrSide = side === 'a' ? uvrAObj : uvrBObj
+        const cleanIds = normalizeCanonicalFeatureIds(featureIds).filter(
+            id => id !== BASIC_PARTS_OPTION_ID && hasFeature(uvrSide, id)
+        )
+        if (cleanIds.length === 0) {
             return
         }
-        const baseSelection = (localState.mode === 'all' || localState.mode === 'collage')
-            ? changesFirstFeatureIds
-            : selectedFeatureIds
-        const nextFeatures = normalizeCanonicalFeatureIds(
-            activateUvrFeatureSelection(unionUvr, baseSelection, canonId)
+        const seedA = (localState.mode === 'all' || localState.mode === 'collage') ? changesFirstA : featureIdsA
+        const seedB = (localState.mode === 'all' || localState.mode === 'collage') ? changesFirstB : featureIdsB
+        const res = syncActivateFeatures(
+            { uvrA: uvrAObj, uvrB: uvrBObj },
+            { a: seedA, b: seedB },
+            side,
+            cleanIds,
+            localState.linked
         )
-        setLocalState({ mode: 'options', featureIds: nextFeatures })
-    }, [changesFirstFeatureIds, localState.mode, selectedFeatureIds, unionUvr])
+        setLastEditedSide(side)
+        showNotice(res.notice)
+        setLocalState(prev => ({
+            mode: 'options',
+            featureIdsA: res.selA,
+            featureIdsB: res.selB,
+            linked: prev.linked
+        }))
+    }, [
+        changesFirstA,
+        changesFirstB,
+        featureIdsA,
+        featureIdsB,
+        localState.linked,
+        localState.mode,
+        showNotice,
+        uvrAObj,
+        uvrBObj
+    ])
 
-    const nextUnreachableChange = useCallback((): UnreachableChange | null => {
-        if (unreachableChanges.length === 0) {
+    const setLinked = useCallback((nextLinked: boolean) => {
+        if (!nextLinked) {
+            showNotice(null)
+            setLocalState(prev => ({
+                ...prev,
+                featureIdsA: (prev.mode === 'all' || prev.mode === 'collage') ? [] : featureIdsA,
+                featureIdsB: (prev.mode === 'all' || prev.mode === 'collage') ? [] : featureIdsB,
+                linked: false
+            }))
+            return
+        }
+
+        if (localState.mode === 'all' || localState.mode === 'collage') {
+            showNotice(null)
+            setLocalState(prev => ({
+                mode: prev.mode,
+                featureIdsA: [],
+                featureIdsB: [],
+                linked: true
+            }))
+            return
+        }
+
+        const srcSide = lastEditedSide
+        const dstSide = otherSide(srcSide)
+        const uvrSrc = srcSide === 'a' ? uvrAObj : uvrBObj
+        const uvrDst = srcSide === 'a' ? uvrBObj : uvrAObj
+        const srcFeatures = srcSide === 'a' ? featureIdsA : featureIdsB
+        const dstFeatures = srcSide === 'a' ? featureIdsB : featureIdsA
+        const projected = projectSelection(uvrSrc, uvrDst, srcFeatures, dstFeatures)
+        const nextSelA = srcSide === 'a' ? srcFeatures : projected.sel
+        const nextSelB = srcSide === 'a' ? projected.sel : srcFeatures
+
+        if (projected.blocked.length > 0) {
+            showNotice({
+                side: dstSide,
+                kind: 'rule-blocked',
+                featureLabel: getLocalFeatureLabel(uvrSrc ?? uvrDst, projected.blocked[0])
+            })
+        } else {
+            showNotice(null)
+        }
+
+        const nextVariantIdA = resolveMatchingVariantIdForSide(uvrAObj, nextSelA, localState.variantIdA) ?? undefined
+        const nextVariantIdB = resolveMatchingVariantIdForSide(uvrBObj, nextSelB, localState.variantIdB) ?? undefined
+        const nextMode: CompareSelectionMode = localState.mode === 'changes-first'
+            && sameFeatureSet(nextSelA, changesFirstA)
+            && sameFeatureSet(nextSelB, changesFirstB)
+            ? 'changes-first'
+            : localState.mode === 'variant' && (nextVariantIdA || nextVariantIdB)
+                ? 'variant'
+                : 'options'
+
+        setLocalState({
+            mode: nextMode,
+            ...(nextMode === 'variant' && nextVariantIdA ? { variantIdA: nextVariantIdA } : {}),
+            ...(nextMode === 'variant' && nextVariantIdB ? { variantIdB: nextVariantIdB } : {}),
+            featureIdsA: nextSelA,
+            featureIdsB: nextSelB,
+            linked: true
+        })
+    }, [
+        changesFirstA,
+        changesFirstB,
+        featureIdsA,
+        featureIdsB,
+        lastEditedSide,
+        localState.mode,
+        localState.variantIdA,
+        localState.variantIdB,
+        showNotice,
+        uvrAObj,
+        uvrBObj
+    ])
+
+    const nextUnreachableChange = useCallback((side: CompareSide): UnreachableChange | null => {
+        const sideChanges = side === 'a' ? unreachableChangesA : unreachableChangesB
+        if (sideChanges.length === 0) {
             return null
         }
         const orderIndexById = new Map<string, number>()
         optionTree.allOptionIds.forEach((id, idx) => {
             orderIndexById.set(id, idx)
         })
-        const prevId = lastSteppedFeatureIdRef.current
+        const prevId = lastSteppedFeatureIdRef.current[side]
         const prevOrder = prevId !== null ? (orderIndexById.get(prevId) ?? -1) : -1
 
         let target: UnreachableChange | undefined
         if (prevOrder >= 0) {
-            target = unreachableChanges.find(item => (orderIndexById.get(item.featureId) ?? -1) > prevOrder)
+            target = sideChanges.find(item => (orderIndexById.get(item.featureId) ?? -1) > prevOrder)
         }
         if (!target) {
-            target = unreachableChanges[0]
+            target = sideChanges[0]
         }
         if (!target) {
             return null
         }
-        lastSteppedFeatureIdRef.current = target.featureId
-        revealOption(target.featureId)
+        lastSteppedFeatureIdRef.current = {
+            ...lastSteppedFeatureIdRef.current,
+            [side]: target.featureId
+        }
+        activateFeatures(side, [target.featureId])
         return target
-    }, [optionTree.allOptionIds, revealOption, unreachableChanges])
+    }, [activateFeatures, optionTree.allOptionIds, unreachableChangesA, unreachableChangesB])
+
+    const dismissNotice = useCallback(() => {
+        showNotice(null)
+    }, [showNotice])
 
     const dismissResetNotice = useCallback(() => {
         // Local router-less fallback has no query notice
     }, [])
+
+    const a = useMemo<DualSideSelection>(() => ({
+        featureIds: featureIdsA,
+        matchingVariantId: matchingVariantIdA,
+        variantSelection: variantSelectionA,
+        unreachableChanges: unreachableChangesA
+    }), [featureIdsA, matchingVariantIdA, unreachableChangesA, variantSelectionA])
+
+    const b = useMemo<DualSideSelection>(() => ({
+        featureIds: featureIdsB,
+        matchingVariantId: matchingVariantIdB,
+        variantSelection: variantSelectionB,
+        unreachableChanges: unreachableChangesB
+    }), [featureIdsB, matchingVariantIdB, unreachableChangesB, variantSelectionB])
 
     if (!enabled) {
         return undefined
@@ -333,29 +631,292 @@ function useLocalFallbackCompareSelection(
     return {
         pairKey,
         mode: localState.mode,
-        optionTree,
-        changeMap,
-        unionUvr,
-        configurations,
-        changesFirstFeatureIds,
-        selectedFeatureIds,
-        matchingVariantId,
-        variantSelection,
-        immediateVariantSelection: variantSelection,
-        unreachableChanges,
-        violations,
-        resetNotice: null,
+        linked: localState.linked,
+        lastEditedSide,
         hasOptionsA,
         hasOptionsB,
+        uvrA: uvrAObj,
+        uvrB: uvrBObj,
+        optionTree,
+        changeMap,
+        configurationsA,
+        configurationsB,
+        a,
+        b,
+        gaps,
+        notice,
+        relocatedFeatureIds,
+        resetNotice: null,
+        setLinked,
         setMode,
         selectVariant,
-        setSelectedFeatures,
-        toggleOption,
-        revealOption,
+        toggleFeature,
+        activateFeatures,
         nextUnreachableChange,
-        resetToChangesFirst,
+        dismissNotice,
         dismissResetNotice
     }
+}
+
+function listUnreachableChangesForFallback(
+    uvrA: UvrModel | null,
+    uvrB: UvrModel | null,
+    changeMap: OptionChangeMap,
+    selectedIds: readonly string[]
+): UnreachableChange[] {
+    const normalized = normalizeCanonicalFeatureIds(selectedIds)
+    const selectedSet = new Set(normalized)
+    if (uvrA?.isUvrModel) {
+        for (const id of validateUvrSelection(uvrA, normalized).activeFeatureIds) {
+            const canon = canonicalizeUvrId(id) || id
+            selectedSet.add(canon)
+        }
+    }
+    if (uvrB?.isUvrModel) {
+        for (const id of validateUvrSelection(uvrB, normalized).activeFeatureIds) {
+            const canon = canonicalizeUvrId(id) || id
+            selectedSet.add(canon)
+        }
+    }
+    const items: UnreachableChange[] = []
+    for (const [rawId, status] of Object.entries(changeMap)) {
+        if (status === 'same') {
+            continue
+        }
+        const fid = canonicalizeUvrId(rawId) || rawId
+        const nodeA = uvrA?.features[fid]
+        const nodeB = uvrB?.features[fid]
+        if (!nodeA && !nodeB) {
+            continue
+        }
+        if (selectedSet.has(fid)) {
+            continue
+        }
+        const node = nodeA ?? nodeB
+        if (node?.nature === 'abstract' && (node.childFeatureIds?.length ?? 0) > 0) {
+            continue
+        }
+        items.push({
+            featureId: fid,
+            label: getLocalFeatureLabel(nodeA ? uvrA : uvrB, fid),
+            status,
+            presence: nodeA && nodeB ? 'both' : (nodeA ? 'only-a' : 'only-b'),
+            reason: 'unselected',
+            conflictingFeatureIds: []
+        })
+    }
+    return items
+}
+
+function useAdaptedCompareSelection(
+    legacy: UseCompareSelectionResult | undefined,
+    uvrA: CompareUvrInput,
+    uvrB: CompareUvrInput
+): UseDualCompareSelectionResult | undefined {
+    const uvrAObj = useMemo(() => (legacy ? toCompareUvrModel(uvrA) : null), [legacy, uvrA])
+    const uvrBObj = useMemo(() => (legacy ? toCompareUvrModel(uvrB) : null), [legacy, uvrB])
+
+    return useMemo(() => {
+        if (!legacy) {
+            return undefined
+        }
+        const resolvedUvrA = uvrAObj ?? (legacy.hasOptionsA ? legacy.unionUvr : null)
+        const resolvedUvrB = uvrBObj ?? (legacy.hasOptionsB ? legacy.unionUvr : null)
+        const emptySelection = toVariantSelection(legacy.mode, [])
+
+        const a: DualSideSelection = legacy.hasOptionsA
+            ? {
+                featureIds: legacy.selectedFeatureIds,
+                matchingVariantId: legacy.matchingVariantId,
+                variantSelection: legacy.variantSelection,
+                unreachableChanges: legacy.unreachableChanges
+            }
+            : {
+                featureIds: [],
+                matchingVariantId: null,
+                variantSelection: emptySelection,
+                unreachableChanges: []
+            }
+
+        const b: DualSideSelection = legacy.hasOptionsB
+            ? {
+                featureIds: legacy.selectedFeatureIds,
+                matchingVariantId: legacy.matchingVariantId,
+                variantSelection: legacy.variantSelection,
+                unreachableChanges: legacy.unreachableChanges
+            }
+            : {
+                featureIds: [],
+                matchingVariantId: null,
+                variantSelection: emptySelection,
+                unreachableChanges: []
+            }
+
+        return {
+            pairKey: legacy.pairKey,
+            mode: legacy.mode,
+            linked: true,
+            lastEditedSide: 'a',
+            hasOptionsA: legacy.hasOptionsA,
+            hasOptionsB: legacy.hasOptionsB,
+            uvrA: resolvedUvrA,
+            uvrB: resolvedUvrB,
+            optionTree: legacy.optionTree,
+            changeMap: legacy.changeMap,
+            configurationsA: uvrAObj?.isUvrModel
+                ? uvrAObj.configurations
+                : (legacy.hasOptionsA ? legacy.configurations : []),
+            configurationsB: uvrBObj?.isUvrModel
+                ? uvrBObj.configurations
+                : (legacy.hasOptionsB ? legacy.configurations : []),
+            a,
+            b,
+            gaps: [],
+            notice: null,
+            relocatedFeatureIds: computeRelocatedFeatureIds(resolvedUvrA, resolvedUvrB),
+            resetNotice: legacy.resetNotice,
+            setLinked: () => {
+                // Legacy compareSelection is single-selection only
+            },
+            setMode: nextMode => {
+                legacy.setMode(nextMode)
+            },
+            selectVariant: (_side, variantId) => {
+                legacy.selectVariant(variantId)
+            },
+            toggleFeature: (_side, featureId) => {
+                legacy.toggleOption(featureId)
+            },
+            activateFeatures: (_side, featureIds) => {
+                if (featureIds.length === 1) {
+                    legacy.revealOption(featureIds[0])
+                    return
+                }
+                if (featureIds.length > 1) {
+                    legacy.setSelectedFeatures(
+                        normalizeCanonicalFeatureIds([...legacy.selectedFeatureIds, ...featureIds])
+                    )
+                }
+            },
+            nextUnreachableChange: () => legacy.nextUnreachableChange(),
+            dismissNotice: () => {
+                // Legacy compareSelection has no sync notice
+            },
+            dismissResetNotice: legacy.dismissResetNotice
+        }
+    }, [legacy, uvrAObj, uvrBObj])
+}
+
+function buildVariantOptionItems(
+    configurations: UseDualCompareSelectionResult['configurationsA'] | undefined,
+    changeMap: OptionChangeMap
+): NamedVariantOptionItem[] {
+    if (!configurations || configurations.length === 0) {
+        return []
+    }
+    return configurations.map(cfg => {
+        const cfgId = canonicalizeUvrId(cfg.id) || cfg.id
+        const name = humanizeUvrIdentifier(cfg.name) || cfg.name
+        const hasChange = cfg.requiredFeatures.some(fid => {
+            const canonFid = canonicalizeUvrId(fid) || fid
+            const status = changeMap[canonFid]
+            return Boolean(status && status !== 'same')
+        })
+        return {
+            id: cfgId,
+            name,
+            hasChange
+        }
+    })
+}
+
+function buildRelocatedParentLabels(
+    relocatedFeatureIds: ReadonlySet<string> | undefined,
+    otherUvr: UvrModel | null | undefined
+): Map<string, string> {
+    const map = new Map<string, string>()
+    if (!relocatedFeatureIds || relocatedFeatureIds.size === 0 || !otherUvr || !otherUvr.isUvrModel) {
+        return map
+    }
+    for (const fid of relocatedFeatureIds) {
+        const canonFid = canonicalizeUvrId(fid) || fid
+        const node = otherUvr.features[canonFid] ?? otherUvr.features[fid]
+        const rawPid = node?.parentIds?.[0]
+        if (!rawPid) {
+            continue
+        }
+        const canonPid = canonicalizeUvrId(rawPid) || rawPid
+        const parentNode = otherUvr.features[canonPid] ?? otherUvr.features[rawPid]
+        const rawLabel = parentNode?.label || parentNode?.submodelName || canonPid
+        const label = humanizeUvrIdentifier(rawLabel) || rawLabel
+        if (label) {
+            map.set(canonFid, label)
+        }
+    }
+    return map
+}
+
+function buildHiddenFeatureIdSet(changes: readonly UnreachableChange[] | undefined): Set<string> {
+    const set = new Set<string>()
+    if (!changes) {
+        return set
+    }
+    for (const item of changes) {
+        const canon = canonicalizeUvrId(item.featureId) || item.featureId
+        if (canon) {
+            set.add(canon)
+        }
+    }
+    return set
+}
+
+function computeSideDiffSummary(
+    nodeDiffByNamePath: ReadonlyMap<string, CompareTreeNodeDiff>,
+    ownOnlyStatus: 'only-a' | 'only-b',
+    hiddenCount: number,
+    isCollageMode: boolean
+): CompareTreeDiffSummary {
+    if (isCollageMode) {
+        return {
+            onlyHere: 0,
+            changed: 0,
+            hiddenInOtherOptions: 0
+        }
+    }
+    let onlyHere = 0
+    let changed = 0
+    for (const nodeDiff of nodeDiffByNamePath.values()) {
+        if (nodeDiff.status === ownOnlyStatus && nodeDiff.isOneSidedTop) {
+            onlyHere += 1
+        } else if (nodeDiff.status === 'modified' && nodeDiff.hasOwnChanges) {
+            changed += 1
+        }
+    }
+    return {
+        onlyHere,
+        changed,
+        hiddenInOtherOptions: hiddenCount
+    }
+}
+
+function collectInitialExpandedPaths(
+    treeIndex: NamePathIndex,
+    nodeDiffByNamePath: ReadonlyMap<string, CompareTreeNodeDiff>,
+    ownOnlyStatus: 'only-a' | 'only-b'
+): string[] {
+    const paths: string[] = []
+    for (const [namePath, nodeDiff] of nodeDiffByNamePath) {
+        if (
+            (nodeDiff.status === ownOnlyStatus && nodeDiff.isOneSidedTop)
+            || (nodeDiff.status === 'modified' && nodeDiff.hasOwnChanges)
+        ) {
+            const treePath = treeIndex.byNamePath.get(namePath)
+            if (treePath) {
+                paths.push(treePath)
+            }
+        }
+    }
+    return paths
 }
 
 export interface ProductVersionCompareContentProps {
@@ -363,6 +924,8 @@ export interface ProductVersionCompareContentProps {
     versionIdParam?: string
     versions: VersionRead[]
     selection?: CompareUrlSelectionResult
+    dualSelection?: UseDualCompareSelectionResult
+    /** @deprecated Use dualSelection instead */
     compareSelection?: UseCompareSelectionResult
     uvrA?: CompareUvrInput
     uvrB?: CompareUvrInput
@@ -379,24 +942,28 @@ export interface ProductVersionCompareContentProps {
         compareRoleMap: Record<string, CompareDiffPartRole>
         compareCompareRoleMap: Record<string, CompareDiffPartRole>
         variantSelection?: VariantSelection
+        compareVariantSelection?: VariantSelection
         selected?: string[]
         compareSelected?: string[]
         isUvrLoading?: boolean
         onModelsLoaded: (models: { model?: Group; compareModel?: Group }) => void
     }) => React.ReactNode
     initialModels?: { model?: Group; compareModel?: Group }
-    renderModelTreeDiff?: (params: {
-        modelA?: Group
-        modelB?: Group
-        versionA: VersionRead
-        versionB: VersionRead
+    treeModels?: { a?: Group; b?: Group; loading: boolean }
+    renderModelTree?: (params: {
+        side: CompareSide
+        version: VersionRead
+        otherVersion: VersionRead
+        treeModel?: Group
+        model?: Group
         diffResult?: ModelTreeDiffResult
-        treeOnly?: boolean
-        collapseOneSidedSubtrees?: boolean
-        selectedKey?: string | null
-        onSelectNode?: (node: ModelTreeDiffNode | undefined) => void
-        unreachableChanges?: UnreachableChange[]
-        onRevealOption?: (featureId: string) => void
+        selectedTreePaths: string[]
+        initialExpandedPaths: string[]
+        isCollageMode: boolean
+        isAllMode: boolean
+        hasOptions: boolean
+        dualSelection?: UseDualCompareSelectionResult
+        onTreeObjectClick: (object: Object3D) => void
     }) => React.ReactNode
     onSelectVersionPair?: (versionA: VersionRead, versionB: VersionRead) => void
     onClose: () => void
@@ -406,6 +973,7 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     versionIdParam,
     versions,
     selection,
+    dualSelection,
     compareSelection,
     uvrA,
     uvrB,
@@ -416,7 +984,8 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     onCloseTargetPicker,
     renderViewport,
     initialModels,
-    renderModelTreeDiff,
+    treeModels,
+    renderModelTree,
     onSelectVersionPair,
     onClose
 }) => {
@@ -453,20 +1022,54 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     const [loadedModels, setLoadedModels] = useState<{ model?: Group; compareModel?: Group }>(
         () => initialModels ?? {}
     )
-    const [selectedDiffNode, setSelectedDiffNode] = useState<ModelTreeDiffNode | null>(null)
+    const [selectedDiffKey, setSelectedDiffKey] = useState<string | null>(null)
+    const [followNotice, setFollowNotice] = useState<{ side: CompareSide; text: string } | null>(null)
+
     const pairKey = `${versionA?.versionId ?? ''}+${versionB?.versionId ?? ''}`
-    const fallbackSelection = useLocalFallbackCompareSelection(
+    const fallbackSelection = useLocalFallbackDualSelection(
         pairKey,
         uvrA,
         uvrB,
-        !compareSelection && Boolean(uvrA || uvrB)
+        !dualSelection && !compareSelection && Boolean(uvrA || uvrB)
     )
-    const effectiveSelection = compareSelection ?? fallbackSelection
-    const hasOptions = Boolean(
-        effectiveSelection && (effectiveSelection.hasOptionsA || effectiveSelection.hasOptionsB)
+    const adaptedCompareSelection = useAdaptedCompareSelection(
+        !dualSelection ? compareSelection : undefined,
+        uvrA,
+        uvrB
     )
+    const effectiveSelection = dualSelection ?? adaptedCompareSelection ?? fallbackSelection
+
+    const hasOptionsA = Boolean(effectiveSelection?.hasOptionsA)
+    const hasOptionsB = Boolean(effectiveSelection?.hasOptionsB)
+    const hasOptions = hasOptionsA || hasOptionsB
+    const bothHaveOptions = hasOptionsA && hasOptionsB
+    const isAllMode = effectiveSelection?.mode === 'all'
+    const isCollageMode = effectiveSelection?.mode === 'collage'
+
+    const tagA = versionA ? formatVersionTag(versionA) : ''
+    const tagB = versionB ? formatVersionTag(versionB) : ''
+
+    const pathA = versionA ? `${versionA.versionId}.${versionA.modelType}` : undefined
+    const pathB = versionB ? `${versionB.versionId}.${versionB.modelType}` : undefined
+
+    const internalTreeModels = useCompareTreeModels({
+        pathA,
+        pathB,
+        uvrDocA: uvrA ?? effectiveSelection?.uvrA,
+        uvrDocB: uvrB ?? effectiveSelection?.uvrB,
+        loadedModels
+    })
+
+    const treeModelA = treeModels ? treeModels.a : internalTreeModels.treeModelA
+    const treeModelB = treeModels ? treeModels.b : internalTreeModels.treeModelB
+    const treeModelsLoading = treeModels ? treeModels.loading : internalTreeModels.loading
+
     const prevPairKeyRef = useRef(pairKey)
     const splitStageRef = useRef<HTMLDivElement | null>(null)
+    const pendingSelectRef = useRef<{ side: CompareSide; namePath: string } | null>(null)
+    const lastSteppedKeyRef = useRef<{ a: string | null; b: string | null }>({ a: null, b: null })
+    const prevSyncRef = useRef<{ pairKey: string; linked: boolean } | null>(null)
+    const followTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
     useEffect(() => {
         setLeftOpen(!isCompact)
@@ -485,9 +1088,85 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
         if (prevPairKeyRef.current !== pairKey) {
             prevPairKeyRef.current = pairKey
             setLoadedModels({})
-            setSelectedDiffNode(null)
+            setSelectedDiffKey(null)
+            pendingSelectRef.current = null
+            lastSteppedKeyRef.current = { a: null, b: null }
         }
     }, [pairKey])
+
+    useEffect(() => {
+        if (isCollageMode) {
+            pendingSelectRef.current = null
+            setSelectedDiffKey(null)
+        } else if (isAllMode) {
+            pendingSelectRef.current = null
+        }
+    }, [isAllMode, isCollageMode])
+
+    useEffect(() => () => {
+        if (followTimerRef.current !== null) {
+            clearTimeout(followTimerRef.current)
+            followTimerRef.current = null
+        }
+    }, [])
+
+    const currentLinked = effectiveSelection?.linked ?? true
+    const currentSelectionMode = effectiveSelection?.mode
+    const currentNoticeKind = effectiveSelection?.notice?.kind
+    const lastEditedSide = effectiveSelection?.lastEditedSide ?? 'a'
+
+    useEffect(() => {
+        const prev = prevSyncRef.current
+        prevSyncRef.current = { pairKey, linked: currentLinked }
+
+        if (!prev || prev.pairKey !== pairKey) {
+            if (followTimerRef.current !== null) {
+                clearTimeout(followTimerRef.current)
+                followTimerRef.current = null
+            }
+            setFollowNotice(null)
+            return
+        }
+
+        if (
+            !prev.linked
+            && currentLinked
+            && currentSelectionMode !== 'all'
+            && currentSelectionMode !== 'collage'
+            && currentNoticeKind !== 'rule-blocked'
+        ) {
+            const dstSide = otherSide(lastEditedSide)
+            const dstLabel = dstSide === 'a' ? tagA : tagB
+            const srcLabel = lastEditedSide === 'a' ? tagA : tagB
+            if (dstLabel && srcLabel) {
+                if (followTimerRef.current !== null) {
+                    clearTimeout(followTimerRef.current)
+                }
+                setFollowNotice({
+                    side: dstSide,
+                    text: `${dstLabel} now follows ${srcLabel}`
+                })
+                followTimerRef.current = setTimeout(() => {
+                    followTimerRef.current = null
+                    setFollowNotice(null)
+                }, SYNC_NOTICE_TIMEOUT_MS)
+            }
+        } else if (!currentLinked || currentNoticeKind === 'rule-blocked') {
+            if (followTimerRef.current !== null) {
+                clearTimeout(followTimerRef.current)
+                followTimerRef.current = null
+            }
+            setFollowNotice(null)
+        }
+    }, [
+        currentLinked,
+        currentNoticeKind,
+        currentSelectionMode,
+        lastEditedSide,
+        pairKey,
+        tagA,
+        tagB
+    ])
 
     const updateSplitFromClientX = useCallback((clientX: number) => {
         const stageEl = splitStageRef.current
@@ -525,31 +1204,317 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
         setLoadedModels(models)
     }, [])
 
-    const handleSelectDiffNode = useCallback((node: ModelTreeDiffNode | undefined) => {
-        setSelectedDiffNode(node ?? null)
-    }, [])
-
-    const selectedPathsA = useMemo(
-        () => (loadedModels.model && selectedDiffNode?.snapshotA?.path ? [selectedDiffNode.snapshotA.path] : []),
-        [loadedModels.model, selectedDiffNode]
-    )
-
-    const selectedPathsB = useMemo(
-        () => (loadedModels.compareModel && selectedDiffNode?.snapshotB?.path ? [selectedDiffNode.snapshotB.path] : []),
-        [loadedModels.compareModel, selectedDiffNode]
-    )
-
     const diffResult = useMemo(
-        () => (loadedModels.model && loadedModels.compareModel
+        () => (!isCollageMode && loadedModels.model && loadedModels.compareModel
             ? computeModelTreeDiff(loadedModels.model, loadedModels.compareModel)
             : undefined),
-        [loadedModels]
+        [isCollageMode, loadedModels.compareModel, loadedModels.model]
+    )
+
+    const prevDiffResultRef = useRef<ModelTreeDiffResult | undefined>(diffResult)
+
+    useEffect(() => {
+        const prevDiff = prevDiffResultRef.current
+        prevDiffResultRef.current = diffResult
+        if (prevDiff !== diffResult && selectedDiffKey && !findDiffNodeByKey(diffResult?.root, selectedDiffKey)) {
+            setSelectedDiffKey(null)
+        }
+    }, [diffResult, selectedDiffKey])
+
+    const selectedDiffNode = useMemo(
+        () => (!isCollageMode && diffResult && selectedDiffKey ? findDiffNodeByKey(diffResult.root, selectedDiffKey) : null),
+        [diffResult, isCollageMode, selectedDiffKey]
     )
 
     const compareRoleMaps = useMemo(
         () => buildCompareDiffRoleMaps(diffResult),
         [diffResult]
     )
+
+    const derivedIndexA = useMemo(
+        () => buildNamePathIndex(loadedModels.model),
+        [loadedModels.model]
+    )
+    const derivedIndexB = useMemo(
+        () => buildNamePathIndex(loadedModels.compareModel),
+        [loadedModels.compareModel]
+    )
+    const treeIndexA = useMemo(
+        () => (treeModelA === loadedModels.model ? derivedIndexA : buildNamePathIndex(treeModelA)),
+        [derivedIndexA, loadedModels.model, treeModelA]
+    )
+    const treeIndexB = useMemo(
+        () => (treeModelB === loadedModels.compareModel ? derivedIndexB : buildNamePathIndex(treeModelB)),
+        [derivedIndexB, loadedModels.compareModel, treeModelB]
+    )
+
+    const nodeDiffByNamePathA = useMemo(
+        () => buildTreeDiffByNamePath(diffResult, 'a', derivedIndexA, derivedIndexB),
+        [derivedIndexA, derivedIndexB, diffResult]
+    )
+    const nodeDiffByNamePathB = useMemo(
+        () => buildTreeDiffByNamePath(diffResult, 'b', derivedIndexB, derivedIndexA),
+        [derivedIndexA, derivedIndexB, diffResult]
+    )
+
+    useEffect(() => {
+        const pending = pendingSelectRef.current
+        if (!pending || !diffResult) {
+            return
+        }
+        const map = pending.side === 'a' ? nodeDiffByNamePathA : nodeDiffByNamePathB
+        const found = map.get(pending.namePath)
+        if (found) {
+            pendingSelectRef.current = null
+            setSelectedDiffKey(found.diffKey)
+        }
+    }, [diffResult, nodeDiffByNamePathA, nodeDiffByNamePathB])
+
+    const changeMap = effectiveSelection?.changeMap ?? EMPTY_CHANGE_MAP
+    const featureDiffByIdA = useMemo(
+        () => buildFeatureDiffById(changeMap, 'a'),
+        [changeMap]
+    )
+    const featureDiffByIdB = useMemo(
+        () => buildFeatureDiffById(changeMap, 'b'),
+        [changeMap]
+    )
+
+    const hiddenChangeFeatureIdsA = useMemo(
+        () => buildHiddenFeatureIdSet(isAllMode || isCollageMode ? undefined : effectiveSelection?.a.unreachableChanges),
+        [effectiveSelection?.a.unreachableChanges, isAllMode, isCollageMode]
+    )
+    const hiddenChangeFeatureIdsB = useMemo(
+        () => buildHiddenFeatureIdSet(isAllMode || isCollageMode ? undefined : effectiveSelection?.b.unreachableChanges),
+        [effectiveSelection?.b.unreachableChanges, isAllMode, isCollageMode]
+    )
+
+    const relocatedParentLabelsA = useMemo(
+        () => buildRelocatedParentLabels(effectiveSelection?.relocatedFeatureIds, effectiveSelection?.uvrB),
+        [effectiveSelection?.relocatedFeatureIds, effectiveSelection?.uvrB]
+    )
+    const relocatedParentLabelsB = useMemo(
+        () => buildRelocatedParentLabels(effectiveSelection?.relocatedFeatureIds, effectiveSelection?.uvrA),
+        [effectiveSelection?.relocatedFeatureIds, effectiveSelection?.uvrA]
+    )
+
+    const rowDecoratorA = useMemo(
+        () => (isCollageMode
+            ? undefined
+            : makeCompareRowDecorator({
+                side: 'a',
+                otherLabel: tagB,
+                treeIndex: treeIndexA,
+                nodeDiffByNamePath: nodeDiffByNamePathA,
+                featureDiffById: featureDiffByIdA,
+                hiddenChangeFeatureIds: hiddenChangeFeatureIdsA,
+                relocatedFeatureIds: effectiveSelection?.relocatedFeatureIds,
+                relocatedParentLabels: relocatedParentLabelsA
+            })),
+        [
+            effectiveSelection?.relocatedFeatureIds,
+            featureDiffByIdA,
+            hiddenChangeFeatureIdsA,
+            isCollageMode,
+            nodeDiffByNamePathA,
+            relocatedParentLabelsA,
+            tagB,
+            treeIndexA
+        ]
+    )
+    const rowDecoratorB = useMemo(
+        () => (isCollageMode
+            ? undefined
+            : makeCompareRowDecorator({
+                side: 'b',
+                otherLabel: tagA,
+                treeIndex: treeIndexB,
+                nodeDiffByNamePath: nodeDiffByNamePathB,
+                featureDiffById: featureDiffByIdB,
+                hiddenChangeFeatureIds: hiddenChangeFeatureIdsB,
+                relocatedFeatureIds: effectiveSelection?.relocatedFeatureIds,
+                relocatedParentLabels: relocatedParentLabelsB
+            })),
+        [
+            effectiveSelection?.relocatedFeatureIds,
+            featureDiffByIdB,
+            hiddenChangeFeatureIdsB,
+            isCollageMode,
+            nodeDiffByNamePathB,
+            relocatedParentLabelsB,
+            tagA,
+            treeIndexB
+        ]
+    )
+
+    const selectedPathsA = useMemo(
+        () => (!isCollageMode && loadedModels.model && selectedDiffNode?.snapshotA?.path
+            ? [selectedDiffNode.snapshotA.path]
+            : []),
+        [isCollageMode, loadedModels.model, selectedDiffNode]
+    )
+    const selectedPathsB = useMemo(
+        () => (!isCollageMode && loadedModels.compareModel && selectedDiffNode?.snapshotB?.path
+            ? [selectedDiffNode.snapshotB.path]
+            : []),
+        [isCollageMode, loadedModels.compareModel, selectedDiffNode]
+    )
+
+    const selectedTreePathsA = useMemo(() => {
+        if (isCollageMode || !treeModelA || !selectedDiffNode?.snapshotA?.path) {
+            return []
+        }
+        const mapped = mapDerivedPathToTreePath(selectedDiffNode.snapshotA.path, derivedIndexA, treeIndexA)
+        return mapped ? [mapped] : []
+    }, [derivedIndexA, isCollageMode, selectedDiffNode, treeIndexA, treeModelA])
+
+    const selectedTreePathsB = useMemo(() => {
+        if (isCollageMode || !treeModelB || !selectedDiffNode?.snapshotB?.path) {
+            return []
+        }
+        const mapped = mapDerivedPathToTreePath(selectedDiffNode.snapshotB.path, derivedIndexB, treeIndexB)
+        return mapped ? [mapped] : []
+    }, [derivedIndexB, isCollageMode, selectedDiffNode, treeIndexB, treeModelB])
+
+    const initialExpandedPathsA = useMemo(
+        () => (isCollageMode ? [] : collectInitialExpandedPaths(treeIndexA, nodeDiffByNamePathA, 'only-a')),
+        [isCollageMode, nodeDiffByNamePathA, treeIndexA]
+    )
+    const initialExpandedPathsB = useMemo(
+        () => (isCollageMode ? [] : collectInitialExpandedPaths(treeIndexB, nodeDiffByNamePathB, 'only-b')),
+        [isCollageMode, nodeDiffByNamePathB, treeIndexB]
+    )
+
+    const diffSummaryA = useMemo(
+        () => computeSideDiffSummary(
+            nodeDiffByNamePathA,
+            'only-a',
+            isAllMode ? 0 : (effectiveSelection?.a.unreachableChanges.length ?? 0),
+            isCollageMode
+        ),
+        [effectiveSelection?.a.unreachableChanges.length, isAllMode, isCollageMode, nodeDiffByNamePathA]
+    )
+    const diffSummaryB = useMemo(
+        () => computeSideDiffSummary(
+            nodeDiffByNamePathB,
+            'only-b',
+            isAllMode ? 0 : (effectiveSelection?.b.unreachableChanges.length ?? 0),
+            isCollageMode
+        ),
+        [effectiveSelection?.b.unreachableChanges.length, isAllMode, isCollageMode, nodeDiffByNamePathB]
+    )
+
+    const uvrModelA = effectiveSelection?.uvrA ?? null
+    const uvrModelB = effectiveSelection?.uvrB ?? null
+
+    const validationA = useMemo(() => {
+        if (isAllMode || isCollageMode || !uvrModelA?.isUvrModel || !effectiveSelection) {
+            return null
+        }
+        return validateUvrSelection(uvrModelA, effectiveSelection.a.featureIds)
+    }, [effectiveSelection, isAllMode, isCollageMode, uvrModelA])
+
+    const validationB = useMemo(() => {
+        if (isAllMode || isCollageMode || !uvrModelB?.isUvrModel || !effectiveSelection) {
+            return null
+        }
+        return validateUvrSelection(uvrModelB, effectiveSelection.b.featureIds)
+    }, [effectiveSelection, isAllMode, isCollageMode, uvrModelB])
+
+    const allFeatureIdsA = useMemo(
+        () => (uvrModelA?.isUvrModel ? normalizeCanonicalFeatureIds(Object.keys(uvrModelA.features)) : []),
+        [uvrModelA]
+    )
+    const allFeatureIdsB = useMemo(
+        () => (uvrModelB?.isUvrModel ? normalizeCanonicalFeatureIds(Object.keys(uvrModelB.features)) : []),
+        [uvrModelB]
+    )
+
+    const variantsA = useMemo(
+        () => buildVariantOptionItems(effectiveSelection?.configurationsA, changeMap),
+        [changeMap, effectiveSelection?.configurationsA]
+    )
+    const variantsB = useMemo(
+        () => buildVariantOptionItems(effectiveSelection?.configurationsB, changeMap),
+        [changeMap, effectiveSelection?.configurationsB]
+    )
+
+    const activeViewMode: NamedVariantViewModeId | null = useMemo(() => {
+        if (effectiveSelection?.mode === 'changes-first'
+            || effectiveSelection?.mode === 'all'
+            || effectiveSelection?.mode === 'collage') {
+            return effectiveSelection.mode
+        }
+        return null
+    }, [effectiveSelection?.mode])
+
+    const handleTreeObjectClick = useCallback((side: CompareSide, object: Object3D) => {
+        if (isCollageMode) {
+            return
+        }
+        const treeIndex = side === 'a' ? treeIndexA : treeIndexB
+        const derivedIndex = side === 'a' ? derivedIndexA : derivedIndexB
+        const nodeDiffByNamePath = side === 'a' ? nodeDiffByNamePathA : nodeDiffByNamePathB
+        const hasOptionsSide = side === 'a' ? hasOptionsA : hasOptionsB
+
+        const namePath = treeIndex.byObject.get(object)
+        const nodeDiff = namePath !== undefined ? nodeDiffByNamePath.get(namePath) : undefined
+        if (nodeDiff) {
+            pendingSelectRef.current = null
+            setSelectedDiffKey(prev => (prev === nodeDiff.diffKey ? null : nodeDiff.diffKey))
+            return
+        }
+        if (
+            namePath !== undefined
+            && !derivedIndex.byNamePath.has(namePath)
+            && hasOptionsSide
+            && !isAllMode
+        ) {
+            pendingSelectRef.current = { side, namePath }
+            setSelectedDiffKey(null)
+        }
+    }, [
+        derivedIndexA,
+        derivedIndexB,
+        hasOptionsA,
+        hasOptionsB,
+        isAllMode,
+        isCollageMode,
+        nodeDiffByNamePathA,
+        nodeDiffByNamePathB,
+        treeIndexA,
+        treeIndexB
+    ])
+
+    const handleStepNextDiff = useCallback((side: CompareSide) => {
+        const treeIndex = side === 'a' ? treeIndexA : treeIndexB
+        const nodeDiffByNamePath = side === 'a' ? nodeDiffByNamePathA : nodeDiffByNamePathB
+        const ownOnlyStatus: 'only-a' | 'only-b' = side === 'a' ? 'only-a' : 'only-b'
+
+        const orderedKeys: string[] = []
+        for (const namePath of treeIndex.byNamePath.keys()) {
+            const nd = nodeDiffByNamePath.get(namePath)
+            if (
+                nd
+                && ((nd.status === ownOnlyStatus && nd.isOneSidedTop)
+                    || (nd.status === 'modified' && nd.hasOwnChanges))
+            ) {
+                orderedKeys.push(nd.diffKey)
+            }
+        }
+        if (orderedKeys.length === 0) {
+            return
+        }
+        const prevKey = lastSteppedKeyRef.current[side]
+        const prevIdx = prevKey ? orderedKeys.indexOf(prevKey) : -1
+        const nextKey = orderedKeys[(prevIdx + 1) % orderedKeys.length]
+        lastSteppedKeyRef.current = {
+            ...lastSteppedKeyRef.current,
+            [side]: nextKey
+        }
+        pendingSelectRef.current = null
+        setSelectedDiffKey(nextKey)
+    }, [nodeDiffByNamePathA, nodeDiffByNamePathB, treeIndexA, treeIndexB])
 
     const handleToggleLeft = () => {
         setLeftOpen(prev => {
@@ -665,98 +1630,133 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
 
     const hueA = versionColors[versionA.versionId] ?? 240
     const hueB = versionColors[versionB.versionId] ?? 240
+    const isComparingModels = Boolean(
+        isUvrLoading
+        || treeModelsLoading
+        || !loadedModels.model
+        || !loadedModels.compareModel
+    )
 
-    const variantConfigurations = effectiveSelection?.configurations ?? []
-    const hasNamedVariants = variantConfigurations.length > 0
-    const canonMatchVariantId = effectiveSelection?.matchingVariantId
-        ? (canonicalizeUvrId(effectiveSelection.matchingVariantId) || effectiveSelection.matchingVariantId)
-        : ''
-    const matchedNamedVariant = canonMatchVariantId
-        ? variantConfigurations.find(cfg => (canonicalizeUvrId(cfg.id) || cfg.id) === canonMatchVariantId)
-        : undefined
-    const matchedNamedVariantLabel = matchedNamedVariant
-        ? (humanizeUvrIdentifier(matchedNamedVariant.name) || matchedNamedVariant.name)
-        : ''
-    const isCustomMix = !matchedNamedVariant
-    const resolvedSelectedVariantId = matchedNamedVariant
-        ? (canonicalizeUvrId(matchedNamedVariant.id) || matchedNamedVariant.id)
-        : ''
+    const rawSyncNotice = effectiveSelection?.notice
+        ? formatSyncNotice(
+            effectiveSelection.notice,
+            effectiveSelection.notice.side === 'a' ? tagB : tagA
+        )
+        : null
+    const baseNoticeA = effectiveSelection?.notice?.side === 'a' && rawSyncNotice
+        ? rawSyncNotice
+        : (followNotice?.side === 'a' ? followNotice.text : null)
+    const baseNoticeB = effectiveSelection?.notice?.side === 'b' && rawSyncNotice
+        ? rawSyncNotice
+        : (followNotice?.side === 'b' ? followNotice.text : null)
 
-    const namedVariantsSubHeader = hasOptions && effectiveSelection ? (
-        <div className='compare-variants-toolbar' role='region' aria-label='Named variants'>
-            <div className='compare-variants-row'>
-                <div className='compare-variants-select-wrap'>
-                    <span className='compare-variants-icon' aria-hidden='true'>
-                        <VariantsIcon/>
-                    </span>
-                    <select
-                        className={`app-toolbar-select compare-variants-select${isCustomMix ? ' is-custom-mix' : ''}`}
-                        aria-label='Named variant'
-                        title={isCustomMix
-                            ? (hasNamedVariants ? 'Unsaved custom mix' : 'No saved variants')
-                            : `Viewing design: ${matchedNamedVariantLabel}`}
-                        value={resolvedSelectedVariantId}
-                        disabled={!hasNamedVariants}
-                        onChange={event => {
-                            const nextId = event.currentTarget.value
-                            if (nextId) {
-                                effectiveSelection.selectVariant(nextId)
-                            }
-                        }}
-                    >
-                        {isCustomMix && (
-                            <option value='' disabled>
-                                {hasNamedVariants ? 'Custom mix' : 'Custom mix (no saved variants)'}
-                            </option>
-                        )}
-                        {variantConfigurations.map(cfg => {
-                            const cfgId = canonicalizeUvrId(cfg.id) || cfg.id
-                            const label = humanizeUvrIdentifier(cfg.name) || cfg.name
-                            const hasVariantChange = cfg.requiredFeatures.some(fid => {
-                                const canonFid = canonicalizeUvrId(fid) || fid
-                                const status = effectiveSelection.changeMap[canonFid]
-                                return Boolean(status && status !== 'same')
-                            })
-                            return (
-                                <option key={cfgId} value={cfgId}>
-                                    {hasVariantChange ? `${label} ●` : label}
-                                </option>
-                            )
-                        })}
-                    </select>
-                </div>
-            </div>
-        </div>
-    ) : undefined
+    let displayNoticeA = baseNoticeA
+    let displayNoticeB = baseNoticeB
+    if (isCompact) {
+        if (leftOpen && !rightOpen && !displayNoticeA && baseNoticeB) {
+            displayNoticeA = `${tagB}: ${baseNoticeB}`
+        } else if (rightOpen && !leftOpen && !displayNoticeB && baseNoticeA) {
+            displayNoticeB = `${tagA}: ${baseNoticeA}`
+        }
+    }
 
-    const leftSidebar = hasOptions && effectiveSelection ? (
+    const resetNoticeForA = (hasOptionsA || !hasOptionsB)
+        ? (effectiveSelection?.resetNotice ?? null)
+        : null
+    const resetNoticeForB = (!hasOptionsA && hasOptionsB)
+        ? (effectiveSelection?.resetNotice ?? null)
+        : null
+
+    const syncDisabledTitle = !hasOptionsA && !hasOptionsB
+        ? 'No choices to link'
+        : (!hasOptionsA
+            ? `${tagA} has no choices to link`
+            : (!hasOptionsB ? `${tagB} has no choices to link` : undefined))
+
+    const leftSidebar = (
         <SignatureSidebar
             side='left'
             mode='docked'
             size='standard'
             open={leftOpen}
             keepMounted
-            ariaLabel='Options'
-            title='Options'
+            ariaLabel={`Model tree ${tagA} sidebar`}
+            title={(
+                <>
+                    <span
+                        className='compare-tree-title-dot'
+                        style={{ backgroundColor: hsl(hueA) }}
+                        aria-hidden='true'
+                    />
+                    <span>{tagA}</span>
+                </>
+            )}
             titleTag='h3'
             expanded={!isCompact && leftExpanded}
             onExpandToggle={() => setLeftExpanded(prev => !prev)}
             onClose={() => setLeftOpen(false)}
-            closeLabel='Close Options sidebar'
-            closeTitle='Close Options sidebar'
-            subHeader={namedVariantsSubHeader}
+            closeLabel={`Close ${tagA} model tree`}
+            closeTitle={`Close ${tagA} model tree`}
+            subHeader={(
+                <CompareModelTreeHeader
+                    versionLabel={tagA}
+                    otherVersionLabel={tagB}
+                    hasOptions={hasOptionsA}
+                    bothHaveOptions={bothHaveOptions}
+                    linked={effectiveSelection?.linked ?? true}
+                    variants={variantsA}
+                    selectedVariantId={effectiveSelection?.a.matchingVariantId ?? null}
+                    activeViewMode={activeViewMode}
+                    onSelectVariant={id => effectiveSelection?.selectVariant('a', id)}
+                    onSelectViewMode={nextMode => effectiveSelection?.setMode(nextMode)}
+                    diffSummary={diffSummaryA}
+                    isLoadingModels={isComparingModels}
+                    isCollageMode={isCollageMode}
+                    onStepNextDiff={() => handleStepNextDiff('a')}
+                    onRevealHiddenChange={() => {
+                        effectiveSelection?.nextUnreachableChange('a')
+                    }}
+                    syncNotice={displayNoticeA}
+                    resetNotice={resetNoticeForA}
+                    onDismissResetNotice={() => effectiveSelection?.dismissResetNotice()}
+                />
+            )}
             bodyScrollable={false}
-            bodyClassName='compare-options-sidebar-body'
+            bodyClassName='compare-tree-sidebar-shell-body'
         >
-            <CompareOptionsPanel
-                labelA={formatVersionTag(versionA)}
-                labelB={formatVersionTag(versionB)}
-                hasOptionsA={effectiveSelection.hasOptionsA}
-                hasOptionsB={effectiveSelection.hasOptionsB}
-                selection={effectiveSelection}
-            />
+            {renderModelTree ? renderModelTree({
+                side: 'a',
+                version: versionA,
+                otherVersion: versionB,
+                treeModel: treeModelA,
+                model: loadedModels.model,
+                diffResult,
+                selectedTreePaths: selectedTreePathsA,
+                initialExpandedPaths: initialExpandedPathsA,
+                isCollageMode,
+                isAllMode,
+                hasOptions: hasOptionsA,
+                dualSelection: effectiveSelection,
+                onTreeObjectClick: object => handleTreeObjectClick('a', object)
+            }) : (
+                <CompareModelTreeBody
+                    versionLabel={tagA}
+                    treeModel={treeModelA}
+                    hasOptions={hasOptionsA && !isCollageMode}
+                    selectedTreePaths={selectedTreePathsA}
+                    initialExpandedPaths={initialExpandedPathsA}
+                    rowDecorator={rowDecoratorA}
+                    uvrVariantSelectionDisabledReason={isAllMode ? ALL_MODE_DISABLED_REASON : undefined}
+                    selectedFeatureIds={isAllMode ? allFeatureIdsA : effectiveSelection?.a.featureIds}
+                    activeFeatureIds={isAllMode ? allFeatureIdsA : validationA?.activeFeatureIds}
+                    onToggleFeature={id => effectiveSelection?.toggleFeature('a', id)}
+                    onActivateFeatures={ids => effectiveSelection?.activateFeatures('a', ids)}
+                    constraintViolations={!isAllMode && !isCollageMode ? validationA?.violations : undefined}
+                    onTreeObjectClick={object => handleTreeObjectClick('a', object)}
+                />
+            )}
         </SignatureSidebar>
-    ) : undefined
+    )
 
     const rightSidebar = (
         <SignatureSidebar
@@ -765,40 +1765,79 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
             size='standard'
             open={rightOpen}
             keepMounted
-            ariaLabel='Changes'
-            title='Changes'
+            ariaLabel={`Model tree ${tagB} sidebar`}
+            title={(
+                <>
+                    <span
+                        className='compare-tree-title-dot'
+                        style={{ backgroundColor: hsl(hueB) }}
+                        aria-hidden='true'
+                    />
+                    <span>{tagB}</span>
+                </>
+            )}
             titleTag='h3'
             expanded={!isCompact && rightExpanded}
             onExpandToggle={() => setRightExpanded(prev => !prev)}
             onClose={() => setRightOpen(false)}
-            closeLabel='Close Changes sidebar'
-            closeTitle='Close Changes sidebar'
+            closeLabel={`Close ${tagB} model tree`}
+            closeTitle={`Close ${tagB} model tree`}
+            subHeader={(
+                <CompareModelTreeHeader
+                    versionLabel={tagB}
+                    otherVersionLabel={tagA}
+                    hasOptions={hasOptionsB}
+                    bothHaveOptions={bothHaveOptions}
+                    linked={effectiveSelection?.linked ?? true}
+                    variants={variantsB}
+                    selectedVariantId={effectiveSelection?.b.matchingVariantId ?? null}
+                    activeViewMode={activeViewMode}
+                    onSelectVariant={id => effectiveSelection?.selectVariant('b', id)}
+                    onSelectViewMode={nextMode => effectiveSelection?.setMode(nextMode)}
+                    diffSummary={diffSummaryB}
+                    isLoadingModels={isComparingModels}
+                    isCollageMode={isCollageMode}
+                    onStepNextDiff={() => handleStepNextDiff('b')}
+                    onRevealHiddenChange={() => {
+                        effectiveSelection?.nextUnreachableChange('b')
+                    }}
+                    syncNotice={displayNoticeB}
+                    resetNotice={resetNoticeForB}
+                    onDismissResetNotice={() => effectiveSelection?.dismissResetNotice()}
+                />
+            )}
             bodyScrollable={false}
-            bodyClassName='compare-details-body'
+            bodyClassName='compare-tree-sidebar-shell-body'
         >
-            {renderModelTreeDiff ? (
-                renderModelTreeDiff({
-                    modelA: loadedModels.model,
-                    modelB: loadedModels.compareModel,
-                    versionA,
-                    versionB,
-                    diffResult,
-                    treeOnly: true,
-                    collapseOneSidedSubtrees: true,
-                    selectedKey: selectedDiffNode?.key ?? null,
-                    onSelectNode: handleSelectDiffNode
-                })
-            ) : (
-                <ModelTreeDiff
-                    modelA={loadedModels.model}
-                    modelB={loadedModels.compareModel}
-                    versionA={versionA}
-                    versionB={versionB}
-                    diffResult={diffResult}
-                    treeOnly={true}
-                    collapseOneSidedSubtrees={true}
-                    selectedKey={selectedDiffNode?.key ?? null}
-                    onSelectNode={handleSelectDiffNode}
+            {renderModelTree ? renderModelTree({
+                side: 'b',
+                version: versionB,
+                otherVersion: versionA,
+                treeModel: treeModelB,
+                model: loadedModels.compareModel,
+                diffResult,
+                selectedTreePaths: selectedTreePathsB,
+                initialExpandedPaths: initialExpandedPathsB,
+                isCollageMode,
+                isAllMode,
+                hasOptions: hasOptionsB,
+                dualSelection: effectiveSelection,
+                onTreeObjectClick: object => handleTreeObjectClick('b', object)
+            }) : (
+                <CompareModelTreeBody
+                    versionLabel={tagB}
+                    treeModel={treeModelB}
+                    hasOptions={hasOptionsB && !isCollageMode}
+                    selectedTreePaths={selectedTreePathsB}
+                    initialExpandedPaths={initialExpandedPathsB}
+                    rowDecorator={rowDecoratorB}
+                    uvrVariantSelectionDisabledReason={isAllMode ? ALL_MODE_DISABLED_REASON : undefined}
+                    selectedFeatureIds={isAllMode ? allFeatureIdsB : effectiveSelection?.b.featureIds}
+                    activeFeatureIds={isAllMode ? allFeatureIdsB : validationB?.activeFeatureIds}
+                    onToggleFeature={id => effectiveSelection?.toggleFeature('b', id)}
+                    onActivateFeatures={ids => effectiveSelection?.activateFeatures('b', ids)}
+                    constraintViolations={!isAllMode && !isCollageMode ? validationB?.violations : undefined}
+                    onTreeObjectClick={object => handleTreeObjectClick('b', object)}
                 />
             )}
         </SignatureSidebar>
@@ -806,20 +1845,18 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
 
     const bottomBar = (
         <Toolbar embedded={true} label='Compare bottom toolbar'>
-            {hasOptions && (
-                <ToolbarGroup className='border-layout-bottom-group' label='Options sidebar toggle'>
-                    <button
-                        type='button'
-                        className={`border-layout-toggle-btn${leftOpen ? ' active' : ''}`}
-                        aria-expanded={leftOpen}
-                        onClick={handleToggleLeft}
-                        title='Toggle Options sidebar'
-                    >
-                        <VariantsIcon/>
-                        <span>Options</span>
-                    </button>
-                </ToolbarGroup>
-            )}
+            <ToolbarGroup className='border-layout-bottom-group' label={`${tagA} model tree toggle`}>
+                <button
+                    type='button'
+                    className={`border-layout-toggle-btn${leftOpen ? ' active' : ''}`}
+                    aria-expanded={leftOpen}
+                    onClick={handleToggleLeft}
+                    title={`Toggle ${tagA} model tree`}
+                >
+                    <TreeIcon/>
+                    <span>{tagA}</span>
+                </button>
+            </ToolbarGroup>
 
             <ToolbarSpacer/>
 
@@ -828,21 +1865,30 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                     className='badge version-badge'
                     style={{ backgroundColor: hsl(hueA) }}
                 >
-                    {formatVersionTag(versionA)}
+                    {tagA}
                 </span>
                 <input
                     type='range'
                     min={5}
                     max={95}
-                    aria-label={`3D split slider between ${formatVersionTag(versionA)} and ${formatVersionTag(versionB)}`}
+                    aria-label={`3D split slider between ${tagA} and ${tagB}`}
                     value={Math.round(splitRatio * 100)}
                     onChange={event => setSplitRatio(clampSplitRatio(Number(event.currentTarget.value) / 100))}
+                />
+                <CompareSyncToggle
+                    linked={effectiveSelection?.linked ?? true}
+                    disabled={!bothHaveOptions}
+                    disabledTitle={syncDisabledTitle}
+                    labelA={tagA}
+                    labelB={tagB}
+                    gaps={effectiveSelection?.gaps ?? []}
+                    onToggle={() => effectiveSelection?.setLinked(!(effectiveSelection?.linked ?? true))}
                 />
                 <span
                     className='badge version-badge'
                     style={{ backgroundColor: hsl(hueB) }}
                 >
-                    {formatVersionTag(versionB)}
+                    {tagB}
                 </span>
                 <button
                     type='button'
@@ -856,16 +1902,16 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
 
             <ToolbarSpacer/>
 
-            <ToolbarGroup className='border-layout-bottom-group' label='Changes sidebar toggle'>
+            <ToolbarGroup className='border-layout-bottom-group' label={`${tagB} model tree toggle`}>
                 <button
                     type='button'
                     className={`border-layout-toggle-btn${rightOpen ? ' active' : ''}`}
                     aria-expanded={rightOpen}
                     onClick={handleToggleRight}
-                    title='Toggle Changes sidebar'
+                    title={`Toggle ${tagB} model tree`}
                 >
-                    <PartIcon/>
-                    <span>Changes</span>
+                    <TreeIcon/>
+                    <span>{tagB}</span>
                 </button>
             </ToolbarGroup>
         </Toolbar>
@@ -876,13 +1922,13 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
             className='product-version-compare'
             bottomClassName='compare-bottom-bar'
             bottomAriaLabel='Compare bottom toolbar'
-            leftAriaLabel='Options sidebar'
-            rightAriaLabel='Changes sidebar'
+            leftAriaLabel={`${tagA} sidebar container`}
+            rightAriaLabel={`${tagB} sidebar container`}
             centerAriaLabel='3D split comparison viewport'
             bottomBar={bottomBar}
             leftSidebar={leftSidebar}
             rightSidebar={rightSidebar}
-            leftOpen={hasOptions ? leftOpen : false}
+            leftOpen={leftOpen}
             rightOpen={rightOpen}
             leftExpanded={!isCompact && leftExpanded}
             rightExpanded={!isCompact && rightExpanded}
@@ -932,7 +1978,8 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                         compareDisplayMode: displayMode,
                         compareRoleMap: compareRoleMaps.roleMapA,
                         compareCompareRoleMap: compareRoleMaps.roleMapB,
-                        variantSelection: hasOptions ? effectiveSelection?.variantSelection : undefined,
+                        variantSelection: hasOptions ? effectiveSelection?.a.variantSelection : undefined,
+                        compareVariantSelection: hasOptions ? effectiveSelection?.b.variantSelection : undefined,
                         selected: selectedPathsA,
                         compareSelected: selectedPathsB,
                         isUvrLoading,

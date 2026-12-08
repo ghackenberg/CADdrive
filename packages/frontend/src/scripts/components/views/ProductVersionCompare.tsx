@@ -18,7 +18,7 @@ import { resolveCompareUrlSelection } from '../../functions/compareHelpers'
 import { isLDrawCollagePath, loadLDrawDocumentFromPath } from '../../functions/variantCollage'
 import { useAsyncHistory } from '../../hooks/history'
 import { useVersions } from '../../hooks/list'
-import { useCompareSelection } from '../../hooks/useCompareSelection'
+import { useDualCompareSelection } from '../../hooks/useDualCompareSelection'
 import { useCompactLayout } from '../layout/BorderLayout'
 import { VersionView3D } from '../widgets/VersionView3D'
 
@@ -112,7 +112,7 @@ export const ProductVersionCompareView: React.FC = () => {
     const uvrDocA = uvrState.pairKey === pairKey ? uvrState.docA : null
     const uvrDocB = uvrState.pairKey === pairKey ? uvrState.docB : null
 
-    const compareSelection = useCompareSelection({
+    const dualSelection = useDualCompareSelection({
         pairKey,
         uvrA: uvrDocA,
         uvrB: uvrDocB
@@ -141,7 +141,9 @@ export const ProductVersionCompareView: React.FC = () => {
             versionIdParam={versionId}
             versions={versions}
             selection={urlSelection}
-            compareSelection={compareSelection}
+            dualSelection={dualSelection}
+            uvrA={uvrDocA}
+            uvrB={uvrDocB}
             isUvrLoading={isUvrLoading}
             isCompact={isCompact}
             renderViewport={({
@@ -152,6 +154,7 @@ export const ProductVersionCompareView: React.FC = () => {
                 compareRoleMap,
                 compareCompareRoleMap,
                 variantSelection,
+                compareVariantSelection,
                 selected,
                 compareSelected,
                 isUvrLoading: viewportLoading,
@@ -171,6 +174,7 @@ export const ProductVersionCompareView: React.FC = () => {
                         compareRoleMap={compareRoleMap}
                         compareCompareRoleMap={compareCompareRoleMap}
                         variantSelection={variantSelection}
+                        compareVariantSelection={compareVariantSelection}
                         selected={selected}
                         compareSelected={compareSelected}
                         hideGraph={true}

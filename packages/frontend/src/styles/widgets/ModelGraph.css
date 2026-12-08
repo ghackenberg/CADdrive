@@ -991,6 +991,15 @@ div.widget.model_graph .model-graph-constraint-remove-btn:hover {
     flex-wrap: wrap;
 }
 
+div.widget.model_graph .model-graph-row-badges {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: calc(var(--space-sm) - 2px);
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .app-modal.model-graph-insert-modal .model-graph-formula-action-btn,
     .app-modal.model-graph-insert-modal .model-graph-formula-mode-switch,

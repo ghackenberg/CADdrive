@@ -522,6 +522,19 @@ export interface ModelGraphRowDecoration {
     title?: string
 }
 
+export interface ModelGraphNodeCollapseChange {
+    path: string
+    object: Object3D
+    collapseKey: string
+    collapsed: boolean
+}
+
+export interface ModelGraphCollapseCommand {
+    seq: number
+    targetPath: string
+    collapsed: boolean
+}
+
 export interface ModelGraphProps {
     model: Group
     highlighted?: string[]
@@ -557,6 +570,8 @@ export interface ModelGraphProps {
     initialExpandedPaths?: string[]
     visiblePaths?: ReadonlySet<string>
     emptyFilteredMessage?: string
+    onToggleNodeCollapse?: (change: ModelGraphNodeCollapseChange) => void
+    externalCollapseCommand?: ModelGraphCollapseCommand | null
 }
 
 export interface ModelGraphBrickDragState {
@@ -573,6 +588,7 @@ export interface ModelGraphDropTargetInfo {
 interface TreeAnalysis {
     brickByPath: Map<string, { partId: string; parentSubmodelName: string | null }>
     collapseKeysByPath: Map<string, string[]>
+    ownCollapseKeyByPath: Map<string, string>
     collapseKeysBySubmodelName: Map<string, string[]>
     defaultCollapsedKeys: Set<string>
     defaultCollapsedPaths: Set<string>
@@ -668,6 +684,7 @@ function getNodeCollapseKey(object: Object3D, path: string): string {
 function analyzeModelTree(root: Group): TreeAnalysis {
     const brickByPath = new Map<string, { partId: string; parentSubmodelName: string | null }>()
     const collapseKeysByPath = new Map<string, string[]>()
+    const ownCollapseKeyByPath = new Map<string, string>()
     const collapseKeysBySubmodelName = new Map<string, string[]>()
     const defaultCollapsedKeys = new Set<string>()
     const defaultCollapsedPaths = new Set<string>()
@@ -696,6 +713,7 @@ function analyzeModelTree(root: Group): TreeAnalysis {
         }
 
         const currentKey = getNodeCollapseKey(node, path)
+        ownCollapseKeyByPath.set(path, currentKey)
         collapseKeysByPath.set(path, ancestorCollapseKeys)
         if (isLeafModelGraphGroupNode(node, isRoot)) {
             defaultCollapsedKeys.add(currentKey)
@@ -801,6 +819,7 @@ function analyzeModelTree(root: Group): TreeAnalysis {
     return {
         brickByPath,
         collapseKeysByPath,
+        ownCollapseKeyByPath,
         collapseKeysBySubmodelName,
         defaultCollapsedKeys,
         defaultCollapsedPaths,
@@ -1252,7 +1271,7 @@ interface SharedNodeProps {
     readOnly: boolean
     defaultCollapsedPaths: ReadonlySet<string>
     collapseOverrides: Record<string, boolean>
-    onToggleCollapse: (collapseKey: string, defaultCollapsed: boolean) => void
+    onToggleCollapse: (path: string, object: Object3D, collapseKey: string, defaultCollapsed: boolean) => void
     canReparent: boolean
     canInsertHierarchyNode: boolean
     canInsertConstraint: boolean
@@ -1851,7 +1870,7 @@ const NodeItem: React.FC<{
                             className='model-graph-toggle-btn'
                             onClick={event => {
                                 event.stopPropagation()
-                                shared.onToggleCollapse(collapseKey, isDefaultCollapsed)
+                                shared.onToggleCollapse(path, object, collapseKey, isDefaultCollapsed)
                             }}
                         />
                     )}
@@ -2725,6 +2744,11 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
     const revealAnchorRef = React.useRef<ModelGraphAnchorEntry | null>(null)
     const lastScrolledRevealNonceRef = React.useRef<number | null>(null)
     const lastScrolledFocusedIdRef = React.useRef<string | null>(null)
+    const lastExternalCollapseSeqRef = React.useRef<number | null>(null)
+    const collapseOverridesRef = React.useRef(collapseOverrides)
+    collapseOverridesRef.current = collapseOverrides
+    const onToggleNodeCollapseRef = React.useRef(props.onToggleNodeCollapse)
+    onToggleNodeCollapseRef.current = props.onToggleNodeCollapse
     const insertNameInputRef = React.useRef<HTMLInputElement | null>(null)
 
     const featureOptions = React.useMemo(
@@ -2837,6 +2861,27 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
     }, [analysis, props.initialExpandedPaths])
 
     React.useEffect(() => {
+        const cmd = props.externalCollapseCommand
+        if (!cmd) {
+            lastExternalCollapseSeqRef.current = null
+            return
+        }
+        if (lastExternalCollapseSeqRef.current === cmd.seq) {
+            return
+        }
+        lastExternalCollapseSeqRef.current = cmd.seq
+        const targetKey = analysis.ownCollapseKeyByPath.get(cmd.targetPath)
+        if (!targetKey) {
+            return
+        }
+        setCollapseOverrides(prev => (
+            prev[targetKey] === cmd.collapsed
+                ? prev
+                : { ...prev, [targetKey]: cmd.collapsed }
+        ))
+    }, [analysis, props.externalCollapseCommand])
+
+    React.useEffect(() => {
         if (!isDrawerVisible) {
             return
         }
@@ -2867,16 +2912,37 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         }
     }, [analysis, collapseOverrides, focusedCanonicalId, isDrawerVisible, props.revealInsertedNode, revealAnchorPath])
 
-    const handleToggleCollapse = React.useCallback((collapseKey: string, defaultCollapsed: boolean) => {
-        setCollapseOverrides(prev => {
-            const currentOverride = prev[collapseKey]
+    const handleToggleCollapse = React.useCallback(
+        (path: string, object: Object3D, collapseKey: string, defaultCollapsed: boolean) => {
+            const currentOverrides = collapseOverridesRef.current
+            const currentOverride = currentOverrides[collapseKey]
             const isCurrentlyCollapsed = currentOverride !== undefined ? currentOverride : defaultCollapsed
-            return {
-                ...prev,
-                [collapseKey]: !isCurrentlyCollapsed
+            const nextCollapsed = !isCurrentlyCollapsed
+            collapseOverridesRef.current = {
+                ...currentOverrides,
+                [collapseKey]: nextCollapsed
             }
-        })
-    }, [])
+            setCollapseOverrides(prev => {
+                const prevOverride = prev[collapseKey]
+                const prevCollapsed = prevOverride !== undefined ? prevOverride : defaultCollapsed
+                const computedNext = !prevCollapsed
+                if (prev[collapseKey] === computedNext) {
+                    return prev
+                }
+                return {
+                    ...prev,
+                    [collapseKey]: computedNext
+                }
+            })
+            onToggleNodeCollapseRef.current?.({
+                path,
+                object,
+                collapseKey,
+                collapsed: nextCollapsed
+            })
+        },
+        []
+    )
 
     const canReparent = Boolean(!props.readOnly && props.onReparentParts)
     const canInsertHierarchyNode = Boolean(!props.readOnly && props.onInsertNode)

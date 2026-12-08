@@ -40,7 +40,9 @@ import {
     CompareTreeNodeDiff,
     makeCompareRowDecorator,
     mapDerivedPathToTreePath,
-    NamePathIndex
+    mapTreePathToDerivedPath,
+    NamePathIndex,
+    resolveCompareTreeCounterpartPath
 } from '../../functions/compareTreeDecorations'
 import {
     BASIC_PARTS_OPTION_ID,
@@ -90,6 +92,7 @@ import { BorderLayout } from '../layout/BorderLayout'
 import { SignatureSidebar } from '../layout/SignatureSidebar'
 import { SignatureTabItem, SignatureTabs } from '../tabs/SignatureTabs'
 import { Toolbar, ToolbarGroup, ToolbarSpacer } from '../toolbar/Toolbar'
+import { ModelGraphCollapseCommand, ModelGraphNodeCollapseChange } from '../widgets/ModelGraph'
 
 const COMPARE_DISPLAY_MODE_ITEMS: SignatureTabItem[] = [
     {
@@ -119,6 +122,37 @@ export function clampSplitRatio(value: number): number {
         return 0.5
     }
     return Math.min(0.95, Math.max(0.05, value))
+}
+
+export function computeSyncedScrollOffset(
+    srcOffset: number,
+    srcScrollSize: number,
+    srcClientSize: number,
+    dstScrollSize: number,
+    dstClientSize: number
+): number {
+    const safeSrcOffset = Number.isFinite(srcOffset) ? Math.max(0, srcOffset) : 0
+    const hasSrcGeometry = Number.isFinite(srcScrollSize) && Number.isFinite(srcClientSize) && srcClientSize > 0
+    const hasDstGeometry = Number.isFinite(dstScrollSize) && Number.isFinite(dstClientSize) && dstClientSize > 0
+    const srcMax = hasSrcGeometry ? Math.max(0, srcScrollSize - srcClientSize) : 0
+    const dstMax = hasDstGeometry ? Math.max(0, dstScrollSize - dstClientSize) : 0
+
+    if (hasSrcGeometry && hasDstGeometry) {
+        if (srcMax > 0 && dstMax > 0) {
+            const ratio = Math.min(1, Math.max(0, safeSrcOffset / srcMax))
+            return Math.round(ratio * dstMax)
+        }
+        if (dstMax === 0) {
+            return 0
+        }
+    }
+    return Math.round(safeSrcOffset)
+}
+
+interface SuppressedScrollState {
+    top: number
+    left: number
+    expiresAt: number
 }
 
 export function countModelParts(group: Group | undefined): { meshes: number; nodes: number } {
@@ -966,6 +1000,8 @@ export interface ProductVersionCompareContentProps {
         hasOptions: boolean
         dualSelection?: UseDualCompareSelectionResult
         onTreeObjectClick: (object: Object3D) => void
+        onToggleNodeCollapse?: (change: ModelGraphNodeCollapseChange) => void
+        externalCollapseCommand?: ModelGraphCollapseCommand | null
     }) => React.ReactNode
     onSelectVersionPair?: (versionA: VersionRead, versionB: VersionRead) => void
     onClose: () => void
@@ -1025,6 +1061,9 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
         () => initialModels ?? {}
     )
     const [selectedDiffKey, setSelectedDiffKey] = useState<string | null>(null)
+    const [selectedTreePair, setSelectedTreePair] = useState<{ a?: string; b?: string } | null>(null)
+    const [collapseCommandA, setCollapseCommandA] = useState<ModelGraphCollapseCommand | null>(null)
+    const [collapseCommandB, setCollapseCommandB] = useState<ModelGraphCollapseCommand | null>(null)
     const [followNotice, setFollowNotice] = useState<{ side: CompareSide; text: string } | null>(null)
 
     const pairKey = `${versionA?.versionId ?? ''}+${versionB?.versionId ?? ''}`
@@ -1067,11 +1106,36 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     const treeModelsLoading = treeModels ? treeModels.loading : internalTreeModels.loading
 
     const prevPairKeyRef = useRef(pairKey)
+    const prevCollageModeRef = useRef(isCollageMode)
     const splitStageRef = useRef<HTMLDivElement | null>(null)
+    const treeScrollRefA = useRef<HTMLDivElement | null>(null)
+    const treeScrollRefB = useRef<HTMLDivElement | null>(null)
+    const suppressedScrollRef = useRef<{ a: SuppressedScrollState | null; b: SuppressedScrollState | null }>({
+        a: null,
+        b: null
+    })
+    const isSyncingScrollRef = useRef(false)
+    const pendingScrollIntoViewRef = useRef<{ a: boolean; b: boolean }>({ a: false, b: false })
+    const scrollRetryTimersRef = useRef<{
+        a: ReturnType<typeof setTimeout> | null
+        b: ReturnType<typeof setTimeout> | null
+    }>({ a: null, b: null })
+    const collapseSeqRef = useRef(0)
     const pendingSelectRef = useRef<{ side: CompareSide; namePath: string } | null>(null)
     const lastSteppedKeyRef = useRef<{ a: string | null; b: string | null }>({ a: null, b: null })
     const prevSyncRef = useRef<{ pairKey: string; linked: boolean } | null>(null)
     const followTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+    const clearScrollRetryTimers = useCallback(() => {
+        if (scrollRetryTimersRef.current.a !== null) {
+            clearTimeout(scrollRetryTimersRef.current.a)
+            scrollRetryTimersRef.current.a = null
+        }
+        if (scrollRetryTimersRef.current.b !== null) {
+            clearTimeout(scrollRetryTimersRef.current.b)
+            scrollRetryTimersRef.current.b = null
+        }
+    }, [])
 
     useEffect(() => {
         setLeftOpen(!isCompact)
@@ -1091,12 +1155,23 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
             prevPairKeyRef.current = pairKey
             setLoadedModels({})
             setSelectedDiffKey(null)
+            setSelectedTreePair(null)
+            setCollapseCommandA(null)
+            setCollapseCommandB(null)
+            suppressedScrollRef.current = { a: null, b: null }
+            pendingScrollIntoViewRef.current = { a: false, b: false }
+            clearScrollRetryTimers()
             pendingSelectRef.current = null
             lastSteppedKeyRef.current = { a: null, b: null }
         }
-    }, [pairKey])
+    }, [clearScrollRetryTimers, pairKey])
 
     useEffect(() => {
+        const wasCollage = prevCollageModeRef.current
+        prevCollageModeRef.current = isCollageMode
+        if (wasCollage !== isCollageMode) {
+            setSelectedTreePair(null)
+        }
         if (isCollageMode) {
             pendingSelectRef.current = null
             setSelectedDiffKey(null)
@@ -1106,11 +1181,12 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     }, [isAllMode, isCollageMode])
 
     useEffect(() => () => {
+        clearScrollRetryTimers()
         if (followTimerRef.current !== null) {
             clearTimeout(followTimerRef.current)
             followTimerRef.current = null
         }
-    }, [])
+    }, [clearScrollRetryTimers])
 
     const currentLinked = effectiveSelection?.linked ?? true
     const currentSelectionMode = effectiveSelection?.mode
@@ -1220,6 +1296,9 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
         prevDiffResultRef.current = diffResult
         if (prevDiff !== diffResult && selectedDiffKey && !findDiffNodeByKey(diffResult?.root, selectedDiffKey)) {
             setSelectedDiffKey(null)
+            if (!pendingSelectRef.current) {
+                setSelectedTreePair(null)
+            }
         }
     }, [diffResult, selectedDiffKey])
 
@@ -1349,34 +1428,149 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
         ]
     )
 
-    const selectedPathsA = useMemo(
-        () => (!isCollageMode && loadedModels.model && selectedDiffNode?.snapshotA?.path
-            ? [selectedDiffNode.snapshotA.path]
-            : []),
-        [isCollageMode, loadedModels, selectedDiffNode]
-    )
-    const selectedPathsB = useMemo(
-        () => (!isCollageMode && loadedModels.compareModel && selectedDiffNode?.snapshotB?.path
-            ? [selectedDiffNode.snapshotB.path]
-            : []),
-        [isCollageMode, loadedModels, selectedDiffNode]
-    )
+    const selectedPathsA = useMemo(() => {
+        if (isCollageMode || !loadedModels.model) {
+            return []
+        }
+        if (selectedDiffNode?.snapshotA?.path) {
+            return [selectedDiffNode.snapshotA.path]
+        }
+        if (selectedTreePair?.a) {
+            const mapped = mapTreePathToDerivedPath(selectedTreePair.a, treeIndexA, derivedIndexA)
+            if (mapped) {
+                return [mapped]
+            }
+        }
+        return []
+    }, [derivedIndexA, isCollageMode, loadedModels, selectedDiffNode, selectedTreePair, treeIndexA])
+
+    const selectedPathsB = useMemo(() => {
+        if (isCollageMode || !loadedModels.compareModel) {
+            return []
+        }
+        if (selectedDiffNode?.snapshotB?.path) {
+            return [selectedDiffNode.snapshotB.path]
+        }
+        if (selectedTreePair?.b) {
+            const mapped = mapTreePathToDerivedPath(selectedTreePair.b, treeIndexB, derivedIndexB)
+            if (mapped) {
+                return [mapped]
+            }
+        }
+        return []
+    }, [derivedIndexB, isCollageMode, loadedModels, selectedDiffNode, selectedTreePair, treeIndexB])
 
     const selectedTreePathsA = useMemo(() => {
-        if (isCollageMode || !treeModelA || !selectedDiffNode?.snapshotA?.path) {
+        if (!treeModelA) {
             return []
         }
-        const mapped = mapDerivedPathToTreePath(selectedDiffNode.snapshotA.path, derivedIndexA, treeIndexA)
-        return mapped ? [mapped] : []
-    }, [derivedIndexA, isCollageMode, selectedDiffNode, treeIndexA, treeModelA])
+        if (!isCollageMode && selectedDiffNode?.snapshotA?.path) {
+            const mapped = mapDerivedPathToTreePath(selectedDiffNode.snapshotA.path, derivedIndexA, treeIndexA)
+            if (mapped) {
+                return [mapped]
+            }
+        }
+        if (selectedTreePair?.a && treeIndexA.byIndexPath.has(selectedTreePair.a)) {
+            return [selectedTreePair.a]
+        }
+        return []
+    }, [derivedIndexA, isCollageMode, selectedDiffNode, selectedTreePair, treeIndexA, treeModelA])
 
     const selectedTreePathsB = useMemo(() => {
-        if (isCollageMode || !treeModelB || !selectedDiffNode?.snapshotB?.path) {
+        if (!treeModelB) {
             return []
         }
-        const mapped = mapDerivedPathToTreePath(selectedDiffNode.snapshotB.path, derivedIndexB, treeIndexB)
-        return mapped ? [mapped] : []
-    }, [derivedIndexB, isCollageMode, selectedDiffNode, treeIndexB, treeModelB])
+        if (!isCollageMode && selectedDiffNode?.snapshotB?.path) {
+            const mapped = mapDerivedPathToTreePath(selectedDiffNode.snapshotB.path, derivedIndexB, treeIndexB)
+            if (mapped) {
+                return [mapped]
+            }
+        }
+        if (selectedTreePair?.b && treeIndexB.byIndexPath.has(selectedTreePair.b)) {
+            return [selectedTreePair.b]
+        }
+        return []
+    }, [derivedIndexB, isCollageMode, selectedDiffNode, selectedTreePair, treeIndexB, treeModelB])
+
+    const scrollSelectedRowIntoView = useCallback((side: CompareSide): boolean => {
+        const container = side === 'a' ? treeScrollRefA.current : treeScrollRefB.current
+        if (!container) {
+            return false
+        }
+        const selectedBtn = container.querySelector?.('.model-graph-node-btn.selected')
+        if (!selectedBtn) {
+            return false
+        }
+        if (
+            typeof container.getBoundingClientRect !== 'function'
+            || typeof selectedBtn.getBoundingClientRect !== 'function'
+        ) {
+            return true
+        }
+        const containerRect = container.getBoundingClientRect()
+        const btnRect = selectedBtn.getBoundingClientRect()
+        if (
+            !Number.isFinite(containerRect.height)
+            || containerRect.height <= 0
+            || !Number.isFinite(btnRect.height)
+            || btnRect.height <= 0
+        ) {
+            return true
+        }
+        const currentTop = Number.isFinite(container.scrollTop) ? container.scrollTop : 0
+        const currentLeft = Number.isFinite(container.scrollLeft) ? container.scrollLeft : 0
+        let nextTop = currentTop
+        if (btnRect.top < containerRect.top) {
+            nextTop = Math.max(0, currentTop + (btnRect.top - containerRect.top))
+        } else if (btnRect.bottom > containerRect.bottom) {
+            nextTop = Math.max(0, currentTop + (btnRect.bottom - containerRect.bottom))
+        }
+        if (Math.abs(nextTop - currentTop) >= 1) {
+            const token: SuppressedScrollState = {
+                top: nextTop,
+                left: currentLeft,
+                expiresAt: Date.now() + 150
+            }
+            suppressedScrollRef.current[side] = token
+            isSyncingScrollRef.current = true
+            try {
+                container.scrollTop = nextTop
+            } finally {
+                isSyncingScrollRef.current = false
+            }
+            if (suppressedScrollRef.current[side] === token) {
+                token.top = Number.isFinite(container.scrollTop) ? container.scrollTop : nextTop
+            }
+        }
+        return true
+    }, [])
+
+    useEffect(() => {
+        const sides: CompareSide[] = ['a', 'b']
+        for (const side of sides) {
+            if (!pendingScrollIntoViewRef.current[side]) {
+                continue
+            }
+            if (scrollRetryTimersRef.current[side] !== null) {
+                clearTimeout(scrollRetryTimersRef.current[side]!)
+                scrollRetryTimersRef.current[side] = null
+            }
+            const sidePaths = side === 'a' ? selectedTreePathsA : selectedTreePathsB
+            if (sidePaths.length === 0) {
+                pendingScrollIntoViewRef.current[side] = false
+                continue
+            }
+            if (scrollSelectedRowIntoView(side)) {
+                pendingScrollIntoViewRef.current[side] = false
+            } else {
+                scrollRetryTimersRef.current[side] = setTimeout(() => {
+                    scrollRetryTimersRef.current[side] = null
+                    pendingScrollIntoViewRef.current[side] = false
+                    scrollSelectedRowIntoView(side)
+                }, 0)
+            }
+        }
+    }, [scrollSelectedRowIntoView, selectedTreePathsA, selectedTreePathsB])
 
     const initialExpandedPathsA = useMemo(
         () => (isCollageMode ? [] : collectInitialExpandedPaths(treeIndexA, nodeDiffByNamePathA, 'only-a')),
@@ -1501,30 +1695,209 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
         return null
     }, [effectiveSelection?.mode])
 
-    const handleTreeObjectClick = useCallback((side: CompareSide, object: Object3D) => {
-        if (isCollageMode) {
+    const handleTreeScroll = useCallback((side: CompareSide) => {
+        if (isSyncingScrollRef.current) {
             return
         }
+        const srcEl = side === 'a' ? treeScrollRefA.current : treeScrollRefB.current
+        const dstSide = otherSide(side)
+        const dstEl = dstSide === 'a' ? treeScrollRefA.current : treeScrollRefB.current
+        if (!srcEl || !dstEl) {
+            return
+        }
+
+        const srcTop = Number.isFinite(srcEl.scrollTop) ? Math.max(0, srcEl.scrollTop) : 0
+        const srcLeft = Number.isFinite(srcEl.scrollLeft) ? Math.max(0, srcEl.scrollLeft) : 0
+        const now = Date.now()
+        const suppressed = suppressedScrollRef.current[side]
+        if (
+            suppressed
+            && now <= suppressed.expiresAt
+            && Math.abs(srcTop - suppressed.top) <= 1
+            && Math.abs(srcLeft - suppressed.left) <= 1
+        ) {
+            suppressedScrollRef.current[side] = null
+            return
+        }
+
+        const targetTop = computeSyncedScrollOffset(
+            srcTop,
+            srcEl.scrollHeight,
+            srcEl.clientHeight,
+            dstEl.scrollHeight,
+            dstEl.clientHeight
+        )
+        const targetLeft = computeSyncedScrollOffset(
+            srcLeft,
+            srcEl.scrollWidth,
+            srcEl.clientWidth,
+            dstEl.scrollWidth,
+            dstEl.clientWidth
+        )
+
+        const prevDstTop = Number.isFinite(dstEl.scrollTop) ? dstEl.scrollTop : 0
+        const prevDstLeft = Number.isFinite(dstEl.scrollLeft) ? dstEl.scrollLeft : 0
+        const topChanged = Math.abs(prevDstTop - targetTop) >= 1
+        const leftChanged = Math.abs(prevDstLeft - targetLeft) >= 1
+        if (!topChanged && !leftChanged) {
+            return
+        }
+
+        const token: SuppressedScrollState = {
+            top: targetTop,
+            left: targetLeft,
+            expiresAt: now + 150
+        }
+        suppressedScrollRef.current[dstSide] = token
+        isSyncingScrollRef.current = true
+        try {
+            if (topChanged) {
+                dstEl.scrollTop = targetTop
+            }
+            if (leftChanged) {
+                dstEl.scrollLeft = targetLeft
+            }
+        } finally {
+            isSyncingScrollRef.current = false
+        }
+        if (suppressedScrollRef.current[dstSide] === token) {
+            token.top = Number.isFinite(dstEl.scrollTop) ? dstEl.scrollTop : targetTop
+            token.left = Number.isFinite(dstEl.scrollLeft) ? dstEl.scrollLeft : targetLeft
+        }
+    }, [])
+
+    const handleTreeToggleCollapse = useCallback((side: CompareSide, change: ModelGraphNodeCollapseChange) => {
+        const srcTreeIndex = side === 'a' ? treeIndexA : treeIndexB
+        const dstTreeIndex = side === 'a' ? treeIndexB : treeIndexA
+        const srcNodeDiffByNamePath = side === 'a' ? nodeDiffByNamePathA : nodeDiffByNamePathB
+        const dstDerivedIndex = side === 'a' ? derivedIndexB : derivedIndexA
+
+        const targetPath = resolveCompareTreeCounterpartPath({
+            srcObject: change.object,
+            srcTreePath: change.path,
+            srcTreeIndex,
+            dstTreeIndex,
+            srcNodeDiffByNamePath,
+            dstDerivedIndex,
+            isCollageMode
+        })
+        if (!targetPath) {
+            return
+        }
+        const cmd: ModelGraphCollapseCommand = {
+            seq: ++collapseSeqRef.current,
+            targetPath,
+            collapsed: change.collapsed
+        }
+        if (side === 'a') {
+            setCollapseCommandB(cmd)
+        } else {
+            setCollapseCommandA(cmd)
+        }
+    }, [
+        derivedIndexA,
+        derivedIndexB,
+        isCollageMode,
+        nodeDiffByNamePathA,
+        nodeDiffByNamePathB,
+        treeIndexA,
+        treeIndexB
+    ])
+
+    const handleActivateFeatures = useCallback((side: CompareSide, featureIds: readonly string[]) => {
+        if (!effectiveSelection) {
+            return
+        }
+        const cleanIds = normalizeCanonicalFeatureIds(featureIds)
+        if (cleanIds.length === 0) {
+            return
+        }
+        const uvrSide = side === 'a' ? uvrModelA : uvrModelB
+        const uvrOther = side === 'a' ? uvrModelB : uvrModelA
+        const sideSelected = side === 'a' ? effectiveSelection.a.featureIds : effectiveSelection.b.featureIds
+        const sideActive = side === 'a' ? validationA?.activeFeatureIds : validationB?.activeFeatureIds
+        const sideActiveSet = new Set(normalizeCanonicalFeatureIds([...sideSelected, ...(sideActive ?? [])]))
+
+        const sideTargets = uvrSide?.isUvrModel ? cleanIds.filter(id => hasFeature(uvrSide, id)) : cleanIds
+        const allAlreadyActiveOnSide = sideTargets.length > 0 && sideTargets.every(id => sideActiveSet.has(id))
+
+        if (allAlreadyActiveOnSide) {
+            if (!effectiveSelection.linked || !uvrOther?.isUvrModel) {
+                return
+            }
+            const otherSelected = side === 'a' ? effectiveSelection.b.featureIds : effectiveSelection.a.featureIds
+            const otherActive = side === 'a' ? validationB?.activeFeatureIds : validationA?.activeFeatureIds
+            const otherActiveSet = new Set(normalizeCanonicalFeatureIds([...otherSelected, ...(otherActive ?? [])]))
+            const allSatisfiedOnOther = sideTargets.every(id => !hasFeature(uvrOther, id) || otherActiveSet.has(id))
+            if (allSatisfiedOnOther) {
+                return
+            }
+        }
+
+        effectiveSelection.activateFeatures(side, featureIds)
+    }, [effectiveSelection, uvrModelA, uvrModelB, validationA, validationB])
+
+    const handleTreeObjectClick = useCallback((side: CompareSide, object: Object3D) => {
         const treeIndex = side === 'a' ? treeIndexA : treeIndexB
+        const otherTreeIndex = side === 'a' ? treeIndexB : treeIndexA
         const derivedIndex = side === 'a' ? derivedIndexA : derivedIndexB
+        const otherDerivedIndex = side === 'a' ? derivedIndexB : derivedIndexA
         const nodeDiffByNamePath = side === 'a' ? nodeDiffByNamePathA : nodeDiffByNamePathB
         const hasOptionsSide = side === 'a' ? hasOptionsA : hasOptionsB
+        const currentSelectedSidePaths = side === 'a' ? selectedTreePathsA : selectedTreePathsB
 
+        const srcTreePath = treeIndex.indexPathByObject.get(object)
         const namePath = treeIndex.byObject.get(object)
-        const nodeDiff = namePath !== undefined ? nodeDiffByNamePath.get(namePath) : undefined
-        if (nodeDiff) {
+        const nodeDiff = !isCollageMode && namePath !== undefined ? nodeDiffByNamePath.get(namePath) : undefined
+
+        const isAlreadySelected = Boolean(
+            (nodeDiff && selectedDiffKey === nodeDiff.diffKey)
+            || (srcTreePath !== undefined && currentSelectedSidePaths.includes(srcTreePath))
+        )
+        if (isAlreadySelected) {
             pendingSelectRef.current = null
-            setSelectedDiffKey(prev => (prev === nodeDiff.diffKey ? null : nodeDiff.diffKey))
+            setSelectedDiffKey(null)
+            setSelectedTreePair(null)
             return
         }
-        if (
-            namePath !== undefined
-            && !derivedIndex.byNamePath.has(namePath)
-            && hasOptionsSide
-            && !isAllMode
-        ) {
-            pendingSelectRef.current = { side, namePath }
+
+        const counterpartTreePath = resolveCompareTreeCounterpartPath({
+            srcObject: object,
+            srcTreePath,
+            srcTreeIndex: treeIndex,
+            dstTreeIndex: otherTreeIndex,
+            srcNodeDiffByNamePath: nodeDiffByNamePath,
+            dstDerivedIndex: otherDerivedIndex,
+            isCollageMode
+        })
+        const nextPair: { a?: string; b?: string } | null = srcTreePath !== undefined
+            ? (side === 'a'
+                ? { a: srcTreePath, ...(counterpartTreePath !== undefined ? { b: counterpartTreePath } : {}) }
+                : { ...(counterpartTreePath !== undefined ? { a: counterpartTreePath } : {}), b: srcTreePath })
+            : null
+
+        if (nodeDiff) {
+            pendingSelectRef.current = null
+            setSelectedDiffKey(nodeDiff.diffKey)
+            setSelectedTreePair(nextPair)
+        } else {
             setSelectedDiffKey(null)
+            setSelectedTreePair(nextPair)
+            if (
+                !isCollageMode
+                && namePath !== undefined
+                && !derivedIndex.byNamePath.has(namePath)
+                && hasOptionsSide
+                && !isAllMode
+            ) {
+                pendingSelectRef.current = { side, namePath }
+            } else {
+                pendingSelectRef.current = null
+            }
+        }
+
+        if (counterpartTreePath !== undefined) {
+            pendingScrollIntoViewRef.current[otherSide(side)] = true
         }
     }, [
         derivedIndexA,
@@ -1535,39 +1908,69 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
         isCollageMode,
         nodeDiffByNamePathA,
         nodeDiffByNamePathB,
+        selectedDiffKey,
+        selectedTreePathsA,
+        selectedTreePathsB,
         treeIndexA,
         treeIndexB
     ])
 
     const handleStepNextDiff = useCallback((side: CompareSide) => {
         const treeIndex = side === 'a' ? treeIndexA : treeIndexB
+        const otherTreeIndex = side === 'a' ? treeIndexB : treeIndexA
         const nodeDiffByNamePath = side === 'a' ? nodeDiffByNamePathA : nodeDiffByNamePathB
+        const otherDerivedIndex = side === 'a' ? derivedIndexB : derivedIndexA
         const ownOnlyStatus: 'only-a' | 'only-b' = side === 'a' ? 'only-a' : 'only-b'
 
-        const orderedKeys: string[] = []
-        for (const namePath of treeIndex.byNamePath.keys()) {
+        const orderedEntries: { diffKey: string; treePath: string }[] = []
+        for (const [namePath, treePath] of treeIndex.byNamePath.entries()) {
             const nd = nodeDiffByNamePath.get(namePath)
             if (
                 nd
                 && ((nd.status === ownOnlyStatus && nd.isOneSidedTop)
                     || (nd.status === 'modified' && nd.hasOwnChanges))
             ) {
-                orderedKeys.push(nd.diffKey)
+                orderedEntries.push({ diffKey: nd.diffKey, treePath })
             }
         }
-        if (orderedKeys.length === 0) {
+        if (orderedEntries.length === 0) {
             return
         }
         const prevKey = lastSteppedKeyRef.current[side]
-        const prevIdx = prevKey ? orderedKeys.indexOf(prevKey) : -1
-        const nextKey = orderedKeys[(prevIdx + 1) % orderedKeys.length]
+        const prevIdx = prevKey ? orderedEntries.findIndex(entry => entry.diffKey === prevKey) : -1
+        const nextEntry = orderedEntries[(prevIdx + 1) % orderedEntries.length]
         lastSteppedKeyRef.current = {
             ...lastSteppedKeyRef.current,
-            [side]: nextKey
+            [side]: nextEntry.diffKey
         }
         pendingSelectRef.current = null
-        setSelectedDiffKey(nextKey)
-    }, [nodeDiffByNamePathA, nodeDiffByNamePathB, treeIndexA, treeIndexB])
+        setSelectedDiffKey(nextEntry.diffKey)
+
+        const counterpartTreePath = resolveCompareTreeCounterpartPath({
+            srcTreePath: nextEntry.treePath,
+            srcTreeIndex: treeIndex,
+            dstTreeIndex: otherTreeIndex,
+            srcNodeDiffByNamePath: nodeDiffByNamePath,
+            dstDerivedIndex: otherDerivedIndex,
+            isCollageMode
+        })
+        const nextPair: { a?: string; b?: string } = side === 'a'
+            ? { a: nextEntry.treePath, ...(counterpartTreePath !== undefined ? { b: counterpartTreePath } : {}) }
+            : { ...(counterpartTreePath !== undefined ? { a: counterpartTreePath } : {}), b: nextEntry.treePath }
+        setSelectedTreePair(nextPair)
+        pendingScrollIntoViewRef.current[side] = true
+        if (counterpartTreePath !== undefined) {
+            pendingScrollIntoViewRef.current[otherSide(side)] = true
+        }
+    }, [
+        derivedIndexA,
+        derivedIndexB,
+        isCollageMode,
+        nodeDiffByNamePathA,
+        nodeDiffByNamePathB,
+        treeIndexA,
+        treeIndexB
+    ])
 
     const handleToggleLeft = () => {
         setLeftOpen(prev => {
@@ -1758,8 +2161,14 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                     variants={variantsA}
                     selectedVariantId={effectiveSelection?.a.matchingVariantId ?? null}
                     activeViewMode={activeViewMode}
-                    onSelectVariant={id => effectiveSelection?.selectVariant('a', id)}
-                    onSelectViewMode={nextMode => effectiveSelection?.setMode(nextMode)}
+                    onSelectVariant={id => {
+                        pendingSelectRef.current = null
+                        effectiveSelection?.selectVariant('a', id)
+                    }}
+                    onSelectViewMode={nextMode => {
+                        pendingSelectRef.current = null
+                        effectiveSelection?.setMode(nextMode)
+                    }}
                     diffSummary={diffSummaryA}
                     isLoadingModels={isComparingModels}
                     isCollageMode={isCollageMode}
@@ -1789,7 +2198,9 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                 isAllMode,
                 hasOptions: hasOptionsA,
                 dualSelection: effectiveSelection,
-                onTreeObjectClick: object => handleTreeObjectClick('a', object)
+                onTreeObjectClick: object => handleTreeObjectClick('a', object),
+                onToggleNodeCollapse: change => handleTreeToggleCollapse('a', change),
+                externalCollapseCommand: collapseCommandA
             }) : (
                 <CompareModelTreeBody
                     versionLabel={tagA}
@@ -1804,9 +2215,13 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                     selectedFeatureIds={isAllMode ? allFeatureIdsA : effectiveSelection?.a.featureIds}
                     activeFeatureIds={isAllMode ? allFeatureIdsA : validationA?.activeFeatureIds}
                     onToggleFeature={id => effectiveSelection?.toggleFeature('a', id)}
-                    onActivateFeatures={ids => effectiveSelection?.activateFeatures('a', ids)}
+                    onActivateFeatures={ids => handleActivateFeatures('a', ids)}
                     constraintViolations={!isAllMode && !isCollageMode ? validationA?.violations : undefined}
                     onTreeObjectClick={object => handleTreeObjectClick('a', object)}
+                    scrollRef={treeScrollRefA}
+                    onScroll={() => handleTreeScroll('a')}
+                    onToggleNodeCollapse={change => handleTreeToggleCollapse('a', change)}
+                    externalCollapseCommand={collapseCommandA}
                 />
             )}
         </SignatureSidebar>
@@ -1844,8 +2259,14 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                     variants={variantsB}
                     selectedVariantId={effectiveSelection?.b.matchingVariantId ?? null}
                     activeViewMode={activeViewMode}
-                    onSelectVariant={id => effectiveSelection?.selectVariant('b', id)}
-                    onSelectViewMode={nextMode => effectiveSelection?.setMode(nextMode)}
+                    onSelectVariant={id => {
+                        pendingSelectRef.current = null
+                        effectiveSelection?.selectVariant('b', id)
+                    }}
+                    onSelectViewMode={nextMode => {
+                        pendingSelectRef.current = null
+                        effectiveSelection?.setMode(nextMode)
+                    }}
                     diffSummary={diffSummaryB}
                     isLoadingModels={isComparingModels}
                     isCollageMode={isCollageMode}
@@ -1875,7 +2296,9 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                 isAllMode,
                 hasOptions: hasOptionsB,
                 dualSelection: effectiveSelection,
-                onTreeObjectClick: object => handleTreeObjectClick('b', object)
+                onTreeObjectClick: object => handleTreeObjectClick('b', object),
+                onToggleNodeCollapse: change => handleTreeToggleCollapse('b', change),
+                externalCollapseCommand: collapseCommandB
             }) : (
                 <CompareModelTreeBody
                     versionLabel={tagB}
@@ -1890,9 +2313,13 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                     selectedFeatureIds={isAllMode ? allFeatureIdsB : effectiveSelection?.b.featureIds}
                     activeFeatureIds={isAllMode ? allFeatureIdsB : validationB?.activeFeatureIds}
                     onToggleFeature={id => effectiveSelection?.toggleFeature('b', id)}
-                    onActivateFeatures={ids => effectiveSelection?.activateFeatures('b', ids)}
+                    onActivateFeatures={ids => handleActivateFeatures('b', ids)}
                     constraintViolations={!isAllMode && !isCollageMode ? validationB?.violations : undefined}
                     onTreeObjectClick={object => handleTreeObjectClick('b', object)}
+                    scrollRef={treeScrollRefB}
+                    onScroll={() => handleTreeScroll('b')}
+                    onToggleNodeCollapse={change => handleTreeToggleCollapse('b', change)}
+                    externalCollapseCommand={collapseCommandB}
                 />
             )}
         </SignatureSidebar>

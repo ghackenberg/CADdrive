@@ -25,6 +25,10 @@ export interface NamePathIndex {
     byObject: WeakMap<Object3D, string>
     byNamePath: Map<string, string>
     byIndexPath: Map<string, string>
+    objectByIndexPath: Map<string, Object3D>
+    indexPathByObject: WeakMap<Object3D, string>
+    pathsByCanonicalUvrId: Map<string, string[]>
+    pathsByStableId: Map<string, string[]>
 }
 
 export interface CompareTreeNodeDiff {
@@ -101,19 +105,66 @@ function collectTreeChildEntries(parent: Object3D, parentPath: string): Collecte
     return collected
 }
 
+function readTreeStableId(node: Object3D): string | undefined {
+    const variantId = node.userData?.['variantId']
+    if (typeof variantId === 'string' && variantId.trim().length > 0) {
+        return `variant:${variantId.trim()}`
+    }
+    const id = node.userData?.['id']
+    if (typeof id === 'string' && id.trim().length > 0) {
+        return `id:${id.trim()}`
+    }
+    return undefined
+}
+
+function pushIndexListEntry(map: Map<string, string[]>, key: string, value: string): void {
+    const list = map.get(key)
+    if (list) {
+        list.push(value)
+    } else {
+        map.set(key, [value])
+    }
+}
+
 export function buildNamePathIndex(root: Object3D | undefined): NamePathIndex {
     const byObject = new WeakMap<Object3D, string>()
     const byNamePath = new Map<string, string>()
     const byIndexPath = new Map<string, string>()
+    const objectByIndexPath = new Map<string, Object3D>()
+    const indexPathByObject = new WeakMap<Object3D, string>()
+    const pathsByCanonicalUvrId = new Map<string, string[]>()
+    const pathsByStableId = new Map<string, string[]>()
 
     if (!root) {
-        return { byObject, byNamePath, byIndexPath }
+        return {
+            byObject,
+            byNamePath,
+            byIndexPath,
+            objectByIndexPath,
+            indexPathByObject,
+            pathsByCanonicalUvrId,
+            pathsByStableId
+        }
     }
 
     const visit = (node: Object3D, indexPath: string, namePath: string, isRoot: boolean): void => {
         byObject.set(node, namePath)
         byNamePath.set(namePath, indexPath)
         byIndexPath.set(indexPath, namePath)
+        objectByIndexPath.set(indexPath, node)
+        indexPathByObject.set(node, indexPath)
+
+        if (!isRoot) {
+            const tierInfo = resolveUvrTierInfo(node, false)
+            if (tierInfo.canonicalId) {
+                const canonUvrId = canonicalizeUvrId(tierInfo.canonicalId) || tierInfo.canonicalId
+                pushIndexListEntry(pathsByCanonicalUvrId, canonUvrId, indexPath)
+            }
+            const stableId = readTreeStableId(node)
+            if (stableId) {
+                pushIndexListEntry(pathsByStableId, stableId, indexPath)
+            }
+        }
 
         if (isLeafDatPartNode(node, isRoot) || !isGroupNode(node, isRoot)) {
             return
@@ -136,7 +187,15 @@ export function buildNamePathIndex(root: Object3D | undefined): NamePathIndex {
     }
 
     visit(root, '0', '', true)
-    return { byObject, byNamePath, byIndexPath }
+    return {
+        byObject,
+        byNamePath,
+        byIndexPath,
+        objectByIndexPath,
+        indexPathByObject,
+        pathsByCanonicalUvrId,
+        pathsByStableId
+    }
 }
 
 export function buildTreeDiffByNamePath(
@@ -456,6 +515,254 @@ export function mapDerivedPathToTreePath(
         return undefined
     }
     return treeIndex.byNamePath.get(namePath)
+}
+
+export interface ResolveCompareTreeCounterpartInput {
+    srcObject?: Object3D
+    srcTreePath?: string
+    srcTreeIndex: NamePathIndex
+    dstTreeIndex: NamePathIndex
+    srcNodeDiffByNamePath?: ReadonlyMap<string, CompareTreeNodeDiff>
+    dstDerivedIndex?: NamePathIndex
+    isCollageMode?: boolean
+}
+
+function resolveUvrCanonicalMatch(
+    canonId: string,
+    expectedTier: string | null,
+    srcTreePath: string | undefined,
+    srcTreeIndex: NamePathIndex,
+    dstTreeIndex: NamePathIndex
+): string | undefined {
+    const dstRaw = dstTreeIndex.pathsByCanonicalUvrId.get(canonId)
+    if (!dstRaw || dstRaw.length === 0) {
+        return undefined
+    }
+    const dstFiltered = expectedTier
+        ? dstRaw.filter(p => {
+            const obj = dstTreeIndex.objectByIndexPath.get(p)
+            return obj ? resolveUvrTierInfo(obj, p === '0').tier === expectedTier : false
+        })
+        : dstRaw
+    const candidates = dstFiltered.length > 0 ? dstFiltered : dstRaw
+    if (candidates.length === 1) {
+        return candidates[0]
+    }
+    const srcRaw = srcTreeIndex.pathsByCanonicalUvrId.get(canonId) ?? []
+    const srcFiltered = expectedTier
+        ? srcRaw.filter(p => {
+            const obj = srcTreeIndex.objectByIndexPath.get(p)
+            return obj ? resolveUvrTierInfo(obj, p === '0').tier === expectedTier : false
+        })
+        : srcRaw
+    const srcList = srcFiltered.length > 0 ? srcFiltered : srcRaw
+    const occIdx = srcTreePath ? srcList.indexOf(srcTreePath) : -1
+    if (occIdx >= 0 && occIdx < candidates.length) {
+        return candidates[occIdx]
+    }
+    return candidates[0]
+}
+
+export function resolveCompareTreeCounterpartPath(
+    input: ResolveCompareTreeCounterpartInput
+): string | undefined {
+    const {
+        srcObject,
+        srcTreePath,
+        srcTreeIndex,
+        dstTreeIndex,
+        srcNodeDiffByNamePath,
+        dstDerivedIndex,
+        isCollageMode = false
+    } = input
+
+    const resolvedSrcObject = srcObject
+        ?? (srcTreePath !== undefined ? srcTreeIndex.objectByIndexPath.get(srcTreePath) : undefined)
+    const resolvedSrcTreePath = srcTreePath
+        ?? (resolvedSrcObject ? srcTreeIndex.indexPathByObject.get(resolvedSrcObject) : undefined)
+    const srcNamePath = (resolvedSrcObject ? srcTreeIndex.byObject.get(resolvedSrcObject) : undefined)
+        ?? (resolvedSrcTreePath !== undefined ? srcTreeIndex.byIndexPath.get(resolvedSrcTreePath) : undefined)
+
+    // 1. Root always maps to counterpart root
+    if (resolvedSrcTreePath === '0' || srcNamePath === '') {
+        return dstTreeIndex.byNamePath.get('')
+    }
+
+    // 2. Active diff counterpart (handles renamed and modified nodes); falls through on one-sided diffs
+    if (!isCollageMode && srcNamePath !== undefined && srcNodeDiffByNamePath && dstDerivedIndex) {
+        const nodeDiff = srcNodeDiffByNamePath.get(srcNamePath)
+        if (nodeDiff?.counterpartIndexPath) {
+            const mapped = mapDerivedPathToTreePath(
+                nodeDiff.counterpartIndexPath,
+                dstDerivedIndex,
+                dstTreeIndex
+            )
+            if (mapped !== undefined) {
+                return mapped
+            }
+        }
+    }
+
+    // 3. Direct namePath lookup (inactive UVR branches, unlinked/collage/pre-diff)
+    if (srcNamePath !== undefined) {
+        const direct = dstTreeIndex.byNamePath.get(srcNamePath)
+        if (direct !== undefined) {
+            return direct
+        }
+    }
+
+    if (!resolvedSrcObject) {
+        return undefined
+    }
+
+    // 4. UVR canonicalId lookup and ancestor walk for relocated features / subtrees
+    const srcTier = resolveUvrTierInfo(resolvedSrcObject, false)
+    const srcCanonId = srcTier.canonicalId
+        ? (canonicalizeUvrId(srcTier.canonicalId) || srcTier.canonicalId)
+        : ''
+
+    if (srcCanonId && (srcTier.tier === 'feature' || srcTier.tier === 'constraint')) {
+        const match = resolveUvrCanonicalMatch(
+            srcCanonId,
+            srcTier.tier,
+            resolvedSrcTreePath,
+            srcTreeIndex,
+            dstTreeIndex
+        )
+        if (match !== undefined) {
+            return match
+        }
+    } else {
+        let nearestFeatureAncestor: {
+            namePath: string
+            treePath: string
+            canonicalId: string
+        } | null = null
+        let nearestPartAncestor: {
+            namePath: string
+            treePath: string
+            canonicalId: string
+        } | null = null
+        let cursor = resolvedSrcObject.parent
+        while (cursor) {
+            const ancNamePath = srcTreeIndex.byObject.get(cursor)
+            if (ancNamePath === '') {
+                break
+            }
+            if (ancNamePath !== undefined) {
+                const ancTier = resolveUvrTierInfo(cursor, false)
+                const ancCanon = ancTier.canonicalId
+                    ? (canonicalizeUvrId(ancTier.canonicalId) || ancTier.canonicalId)
+                    : ''
+                const ancTreePath = srcTreeIndex.indexPathByObject.get(cursor)
+                if (ancTreePath && ancCanon) {
+                    if (!nearestPartAncestor && ancTier.tier === 'part') {
+                        nearestPartAncestor = { namePath: ancNamePath, treePath: ancTreePath, canonicalId: ancCanon }
+                    }
+                    if (ancTier.tier === 'feature') {
+                        nearestFeatureAncestor = { namePath: ancNamePath, treePath: ancTreePath, canonicalId: ancCanon }
+                        break
+                    }
+                }
+            }
+            cursor = cursor.parent
+        }
+
+        if (nearestFeatureAncestor) {
+            const dstFeaturePath = resolveUvrCanonicalMatch(
+                nearestFeatureAncestor.canonicalId,
+                'feature',
+                nearestFeatureAncestor.treePath,
+                srcTreeIndex,
+                dstTreeIndex
+            )
+            if (dstFeaturePath !== undefined) {
+                const dstFeatureNamePath = dstTreeIndex.byIndexPath.get(dstFeaturePath)
+                const featurePrefix = `${nearestFeatureAncestor.namePath}/`
+                if (dstFeatureNamePath !== undefined && srcNamePath && srcNamePath.startsWith(featurePrefix)) {
+                    const relSuffix = srcNamePath.slice(featurePrefix.length)
+                    const candidate = dstTreeIndex.byNamePath.get(`${dstFeatureNamePath}/${relSuffix}`)
+                    if (candidate !== undefined) {
+                        return candidate
+                    }
+                    if (nearestPartAncestor && nearestPartAncestor.namePath.startsWith(featurePrefix)) {
+                        const dstPartPaths = (dstTreeIndex.pathsByCanonicalUvrId.get(nearestPartAncestor.canonicalId) ?? [])
+                            .filter(p => {
+                                const np = dstTreeIndex.byIndexPath.get(p)
+                                return Boolean(np && np.startsWith(`${dstFeatureNamePath}/`))
+                            })
+                        const srcPartPaths = (srcTreeIndex.pathsByCanonicalUvrId.get(nearestPartAncestor.canonicalId) ?? [])
+                            .filter(p => {
+                                const np = srcTreeIndex.byIndexPath.get(p)
+                                return Boolean(np && np.startsWith(featurePrefix))
+                            })
+                        if (srcPartPaths.length === 1 && dstPartPaths.length === 1) {
+                            const dstPartNamePath = dstTreeIndex.byIndexPath.get(dstPartPaths[0])
+                            const partPrefix = `${nearestPartAncestor.namePath}/`
+                            if (dstPartNamePath && srcNamePath.startsWith(partPrefix)) {
+                                const partRel = srcNamePath.slice(partPrefix.length)
+                                const partCandidate = dstTreeIndex.byNamePath.get(`${dstPartNamePath}/${partRel}`)
+                                if (partCandidate !== undefined) {
+                                    return partCandidate
+                                }
+                            }
+                        }
+                    }
+                    if (srcCanonId && srcTier.tier === 'part') {
+                        const srcPartPaths = (srcTreeIndex.pathsByCanonicalUvrId.get(srcCanonId) ?? [])
+                            .filter(p => {
+                                const np = srcTreeIndex.byIndexPath.get(p)
+                                return Boolean(np && np.startsWith(featurePrefix))
+                            })
+                        const dstPartPaths = (dstTreeIndex.pathsByCanonicalUvrId.get(srcCanonId) ?? [])
+                            .filter(p => {
+                                const np = dstTreeIndex.byIndexPath.get(p)
+                                return Boolean(np && np.startsWith(`${dstFeatureNamePath}/`))
+                            })
+                        if (srcPartPaths.length === 1 && dstPartPaths.length === 1) {
+                            return dstPartPaths[0]
+                        }
+                    }
+                }
+            }
+        } else {
+            if (srcCanonId && srcTier.tier === 'part') {
+                const srcPaths = srcTreeIndex.pathsByCanonicalUvrId.get(srcCanonId)
+                const dstPaths = dstTreeIndex.pathsByCanonicalUvrId.get(srcCanonId)
+                if (srcPaths?.length === 1 && dstPaths?.length === 1) {
+                    return dstPaths[0]
+                }
+            }
+            if (nearestPartAncestor) {
+                const srcPaths = srcTreeIndex.pathsByCanonicalUvrId.get(nearestPartAncestor.canonicalId)
+                const dstPaths = dstTreeIndex.pathsByCanonicalUvrId.get(nearestPartAncestor.canonicalId)
+                if (srcPaths?.length === 1 && dstPaths?.length === 1) {
+                    const dstPartNamePath = dstTreeIndex.byIndexPath.get(dstPaths[0])
+                    const partPrefix = `${nearestPartAncestor.namePath}/`
+                    if (dstPartNamePath && srcNamePath && srcNamePath.startsWith(partPrefix)) {
+                        const partRel = srcNamePath.slice(partPrefix.length)
+                        const candidate = dstTreeIndex.byNamePath.get(`${dstPartNamePath}/${partRel}`)
+                        if (candidate !== undefined) {
+                            return candidate
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 5. Unique persistent stableId fallback
+    const stableId = readTreeStableId(resolvedSrcObject)
+    if (stableId) {
+        const srcPaths = srcTreeIndex.pathsByStableId.get(stableId)
+        const dstPaths = dstTreeIndex.pathsByStableId.get(stableId)
+        if (srcPaths?.length === 1 && dstPaths?.length === 1) {
+            return dstPaths[0]
+        }
+    }
+
+    // 6. No counterpart in destination tree
+    return undefined
 }
 
 export interface BuildCompareVisibleTreePathsInput {

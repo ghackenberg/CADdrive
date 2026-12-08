@@ -14,6 +14,8 @@ import { CloseIcon, InfoIcon, TreeIcon } from '../icons/EditorIcons'
 import { SignatureSidebarEmpty } from '../layout/SignatureSidebar'
 import {
     ModelGraph,
+    ModelGraphCollapseCommand,
+    ModelGraphNodeCollapseChange,
     ModelGraphRowDecoration,
     ModelGraphRowDecorationContext
 } from '../widgets/ModelGraph'
@@ -67,6 +69,10 @@ export interface CompareModelTreeBodyProps {
     onActivateFeatures?: (featureIds: readonly string[]) => void
     constraintViolations?: UvrConstraintViolation[]
     onTreeObjectClick?: (object: Object3D) => void
+    scrollRef?: React.Ref<HTMLDivElement>
+    onScroll?: React.UIEventHandler<HTMLDivElement>
+    onToggleNodeCollapse?: (change: ModelGraphNodeCollapseChange) => void
+    externalCollapseCommand?: ModelGraphCollapseCommand | null
 }
 
 export interface CompareModelTreePanelProps extends CompareModelTreeHeaderProps, CompareModelTreeBodyProps {}
@@ -195,10 +201,18 @@ export const CompareModelTreeBody: React.FC<CompareModelTreeBodyProps> = ({
     onToggleFeature,
     onActivateFeatures,
     constraintViolations,
-    onTreeObjectClick
+    onTreeObjectClick,
+    scrollRef,
+    onScroll,
+    onToggleNodeCollapse,
+    externalCollapseCommand
 }) => (
     <div className='compare-tree-sidebar-body'>
-        <div className='compare-tree-scroll'>
+        <div
+            ref={scrollRef}
+            className='compare-tree-scroll'
+            onScroll={onScroll}
+        >
             {!treeModel ? (
                 <SignatureSidebarEmpty icon={<TreeIcon/>} title='Loading model…'/>
             ) : (
@@ -219,6 +233,8 @@ export const CompareModelTreeBody: React.FC<CompareModelTreeBodyProps> = ({
                     onActivateFeatureSelection={hasOptions ? onActivateFeatures : undefined}
                     constraintViolations={constraintViolations}
                     click={onTreeObjectClick}
+                    onToggleNodeCollapse={onToggleNodeCollapse}
+                    externalCollapseCommand={externalCollapseCommand}
                 />
             )}
         </div>
@@ -256,7 +272,11 @@ export const CompareModelTreePanel: React.FC<CompareModelTreePanelProps> = ({
     onToggleFeature,
     onActivateFeatures,
     constraintViolations,
-    onTreeObjectClick
+    onTreeObjectClick,
+    scrollRef,
+    onScroll,
+    onToggleNodeCollapse,
+    externalCollapseCommand
 }) => (
     <div className='compare-tree-panel'>
         <CompareModelTreeHeader
@@ -283,7 +303,7 @@ export const CompareModelTreePanel: React.FC<CompareModelTreePanelProps> = ({
             versionLabel={versionLabel}
             treeModel={treeModel}
             hasOptions={Boolean(hasOptions && !isCollageMode)}
-            selectedTreePaths={isCollageMode ? [] : selectedTreePaths}
+            selectedTreePaths={selectedTreePaths}
             initialExpandedPaths={initialExpandedPaths}
             visiblePaths={isCollageMode ? undefined : visiblePaths}
             emptyFilteredMessage={isCollageMode ? undefined : emptyFilteredMessage}
@@ -295,6 +315,10 @@ export const CompareModelTreePanel: React.FC<CompareModelTreePanelProps> = ({
             onActivateFeatures={onActivateFeatures}
             constraintViolations={constraintViolations}
             onTreeObjectClick={onTreeObjectClick}
+            scrollRef={scrollRef}
+            onScroll={onScroll}
+            onToggleNodeCollapse={onToggleNodeCollapse}
+            externalCollapseCommand={externalCollapseCommand}
         />
     </div>
 )

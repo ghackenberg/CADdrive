@@ -3,81 +3,38 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { Group, Mesh } from 'three'
 
-import { UserRead, VersionRead } from 'productboard-common'
+import { VersionRead } from 'productboard-common'
 
+import { ProductVersionCompareModal } from './ProductVersionCompareModal'
 import {
     formatVersionTag,
     hsl,
-    orderVersionsChronological,
-    orderVersionsNewestFirst
+    orderVersionsChronological
 } from './ProductVersionContent'
+import {
+    CompareUrlSelectionResult,
+    getCompareCandidateNotice,
+    parseCompareVersionIds,
+    resolveCompareUrlSelection
+} from '../../functions/compareHelpers'
 import { formatDateHourMinute } from '../../functions/time'
 import { computeColor } from '../../functions/tree'
 import { useUsersMap } from '../../hooks/map'
-import { PartIcon, TreeIcon } from '../icons/EditorIcons'
+import { BackIcon, PartIcon, ShowIcon } from '../icons/EditorIcons'
 import { BorderLayout } from '../layout/BorderLayout'
-import { SignatureSidebar, SignatureSidebarEmpty, SignatureSidebarSearch } from '../layout/SignatureSidebar'
+import { SignatureSidebar } from '../layout/SignatureSidebar'
 import { Toolbar, ToolbarGroup, ToolbarSpacer } from '../toolbar/Toolbar'
 import { ProductUserName } from '../values/ProductUserName'
 import { ProductUserPicture } from '../values/ProductUserPicture'
 import { ModelTreeDiff } from '../widgets/ModelTreeDiff'
+
+export { parseCompareVersionIds }
 
 export function clampSplitRatio(value: number): number {
     if (!Number.isFinite(value)) {
         return 0.5
     }
     return Math.min(0.95, Math.max(0.05, value))
-}
-
-export function parseCompareVersionIds(
-    versionIdParam: string | undefined,
-    orderedVersions: VersionRead[]
-): { versionA?: VersionRead; versionB?: VersionRead } {
-    if (orderedVersions.length === 0) {
-        return {}
-    }
-    const rawIds = (versionIdParam ?? '')
-        .split('+')
-        .map(part => part.trim())
-        .filter(Boolean)
-
-    const matchedA = rawIds[0] ? orderedVersions.find(v => v.versionId === rawIds[0]) : undefined
-    const versionA = matchedA ?? orderedVersions[0]
-    if (!versionA) {
-        return {}
-    }
-
-    const matchedB = rawIds[1]
-        ? orderedVersions.find(v => v.versionId === rawIds[1] && v.versionId !== versionA.versionId)
-        : undefined
-    const basePartner = !matchedB
-        ? (versionA.baseVersionIds || [])
-            .map(id => orderedVersions.find(v => v.versionId === id && v.versionId !== versionA.versionId))
-            .find((v): v is VersionRead => Boolean(v))
-        : undefined
-    const versionB = matchedB ?? basePartner ?? orderedVersions.find(v => v.versionId !== versionA.versionId)
-
-    return { versionA, versionB }
-}
-
-/** Filters compare versions by version tag, description, or resolved creator name. */
-export function filterCompareVersions(
-    versions: VersionRead[],
-    search: string,
-    usersById: Record<string, UserRead | undefined> = {}
-): VersionRead[] {
-    const normalized = search.trim().toLowerCase()
-    if (!normalized) {
-        return versions
-    }
-    return versions.filter(version => {
-        const tag = formatVersionTag(version).toLowerCase()
-        const desc = (version.description || '').toLowerCase()
-        const authorName = (usersById[version.userId]?.name || '').toLowerCase()
-        return tag.includes(normalized)
-            || desc.includes(normalized)
-            || authorName.includes(normalized)
-    })
 }
 
 export function countModelParts(group: Group | undefined): { meshes: number; nodes: number } {
@@ -101,7 +58,11 @@ export interface ProductVersionCompareContentProps {
     productId: string
     versionIdParam?: string
     versions: VersionRead[]
+    selection?: CompareUrlSelectionResult
     isCompact: boolean
+    targetPickerOpen?: boolean
+    onOpenTargetPicker?: () => void
+    onCloseTargetPicker?: () => void
     renderViewport?: (params: {
         versionA: VersionRead
         versionB: VersionRead
@@ -123,7 +84,11 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     productId,
     versionIdParam,
     versions,
+    selection,
     isCompact,
+    targetPickerOpen,
+    onOpenTargetPicker,
+    onCloseTargetPicker,
     renderViewport,
     initialModels,
     renderModelTreeDiff,
@@ -138,51 +103,47 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
         () => orderVersionsChronological(visibleVersions),
         [visibleVersions]
     )
-    const orderedVersions = useMemo(
-        () => orderVersionsNewestFirst(visibleVersions),
-        [visibleVersions]
-    )
     const versionColors = useMemo(
         () => computeColor(chronologicalVersions),
         [chronologicalVersions]
     )
 
-    const { versionA, versionB } = useMemo(
-        () => parseCompareVersionIds(versionIdParam, orderedVersions),
-        [versionIdParam, orderedVersions]
+    const resolvedSelection = useMemo(
+        () => selection ?? resolveCompareUrlSelection(versionIdParam, versions),
+        [selection, versionIdParam, versions]
     )
+    const versionA = resolvedSelection.valid ? resolvedSelection.source : undefined
+    const versionB = resolvedSelection.valid ? resolvedSelection.target : undefined
 
-    const [versionSearch, setVersionSearch] = useState('')
     const [splitRatio, setSplitRatio] = useState(0.5)
     const [isDraggingSplit, setIsDraggingSplit] = useState(false)
-    const [leftOpen, setLeftOpen] = useState(() => !isCompact)
     const [rightOpen, setRightOpen] = useState(() => !isCompact)
-    const [leftExpanded, setLeftExpanded] = useState(false)
     const [rightExpanded, setRightExpanded] = useState(false)
+    const [localTargetPickerOpen, setLocalTargetPickerOpen] = useState<boolean>(
+        () => Boolean(resolvedSelection.needsTarget)
+    )
     const [loadedModels, setLoadedModels] = useState<{ model?: Group; compareModel?: Group }>(
         () => initialModels ?? {}
     )
     const userIds = useMemo(
-        () => orderedVersions.map(v => v.userId),
-        [orderedVersions]
+        () => [versionA?.userId, versionB?.userId].filter((id): id is string => Boolean(id)),
+        [versionA?.userId, versionB?.userId]
     )
     const usersById = useUsersMap(userIds)
-    const filteredVersions = useMemo(
-        () => filterCompareVersions(orderedVersions, versionSearch, usersById),
-        [orderedVersions, versionSearch, usersById]
-    )
     const pairKey = `${versionA?.versionId ?? ''}+${versionB?.versionId ?? ''}`
     const prevPairKeyRef = useRef(pairKey)
     const splitStageRef = useRef<HTMLDivElement | null>(null)
 
     useEffect(() => {
-        setLeftOpen(!isCompact)
         setRightOpen(!isCompact)
         if (isCompact) {
-            setLeftExpanded(false)
             setRightExpanded(false)
         }
     }, [isCompact])
+
+    useEffect(() => {
+        setLocalTargetPickerOpen(Boolean(resolvedSelection.needsTarget))
+    }, [versionIdParam, resolvedSelection.needsTarget, resolvedSelection.valid])
 
     useEffect(() => {
         if (prevPairKeyRef.current !== pairKey) {
@@ -227,58 +188,95 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
         setLoadedModels(models)
     }, [])
 
-    const handleToggleLeft = () => {
-        setLeftOpen(prev => {
-            const next = !prev
-            if (isCompact && next) {
-                setRightOpen(false)
-            }
-            return next
-        })
-    }
-
     const handleToggleRight = () => {
-        setRightOpen(prev => {
-            const next = !prev
-            if (isCompact && next) {
-                setLeftOpen(false)
-            }
-            return next
-        })
+        setRightOpen(prev => !prev)
     }
 
     const handleCloseOverlays = () => {
-        setLeftOpen(false)
         setRightOpen(false)
     }
 
-    if (!versionA || !versionB) {
+    const effectiveTargetPickerOpen = targetPickerOpen ?? localTargetPickerOpen
+    const openTargetPicker = () => {
+        if (onOpenTargetPicker) {
+            onOpenTargetPicker()
+        } else {
+            setLocalTargetPickerOpen(true)
+        }
+    }
+    const closeTargetPicker = () => {
+        if (onCloseTargetPicker) {
+            onCloseTargetPicker()
+        } else {
+            setLocalTargetPickerOpen(false)
+        }
+    }
+
+    if (!resolvedSelection.valid || !versionA || !versionB) {
+        const singleSource = resolvedSelection.singleSourceCandidate
+        const canPickTarget = Boolean(singleSource) && visibleVersions.length >= 2
+        const handleGuardModalClose = () => {
+            closeTargetPicker()
+            if (resolvedSelection.needsTarget) {
+                onClose()
+            }
+        }
+        const guardModal = canPickTarget && singleSource ? (
+            <ProductVersionCompareModal
+                isOpen={effectiveTargetPickerOpen}
+                sourceVersion={singleSource}
+                versions={visibleVersions}
+                onConfirm={(source, target) => {
+                    closeTargetPicker()
+                    onSelectVersionPair?.(source, target)
+                }}
+                onClose={handleGuardModalClose}
+            />
+        ) : undefined
+
+        const guardTitle = resolvedSelection.needsTarget
+            ? 'Pick a model to compare with'
+            : resolvedSelection.reasonCode === 'unavailable'
+                ? 'Model unavailable'
+                : 'Compare models'
+        const guardMessage = resolvedSelection.reason || 'Pick two models to compare side by side.'
+
         return (
             <BorderLayout
-                className='product-version-compare'
+                className='product-version-compare compare-guard-view'
                 isCompact={isCompact}
                 leftOpen={false}
                 rightOpen={false}
+                overlay={guardModal}
             >
                 <div className='compare-empty-state'>
-                    <div className='compare-empty-card'>
-                        <h2>Compare Models</h2>
-                        <p>At least two non-deleted versions in product {productId} are required to compare 3D models.</p>
-                        <button type='button' className='button fill blue' onClick={onClose}>
-                            Back to Versions
-                        </button>
+                    <div className='compare-empty-card' role='alert'>
+                        <h2>{guardTitle}</h2>
+                        <p>{guardMessage}</p>
+                        <div className='compare-empty-actions'>
+                            {canPickTarget && (
+                                <button
+                                    type='button'
+                                    className='button fill blue editor-icon-btn'
+                                    onClick={openTargetPicker}
+                                >
+                                    <ShowIcon/>
+                                    <span>{resolvedSelection.needsTarget ? 'Pick a model' : 'Pick another model'}</span>
+                                </button>
+                            )}
+                            <button
+                                type='button'
+                                className={canPickTarget ? 'button stroke gray editor-icon-btn' : 'button fill blue editor-icon-btn'}
+                                onClick={onClose}
+                            >
+                                <BackIcon/>
+                                <span>Back to models</span>
+                            </button>
+                        </div>
                     </div>
                 </div>
             </BorderLayout>
         )
-    }
-
-    const handlePickVersion = (picked: VersionRead) => {
-        if (picked.versionId === versionA.versionId) {
-            onSelectVersionPair?.(versionB, versionA)
-        } else if (picked.versionId !== versionB.versionId) {
-            onSelectVersionPair?.(versionA, picked)
-        }
     }
 
     const handleSwap = () => {
@@ -289,102 +287,9 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
         setSplitRatio(0.5)
     }
 
-    const leftSidebar = (
-        <SignatureSidebar
-            side='left'
-            mode='docked'
-            size='standard'
-            open={leftOpen}
-            keepMounted
-            ariaLabel='Models'
-            title='Models'
-            titleTag='h3'
-            expanded={!isCompact && leftExpanded}
-            onExpandToggle={() => setLeftExpanded(prev => !prev)}
-            onClose={() => setLeftOpen(false)}
-            closeLabel='Close Models sidebar'
-            closeTitle='Close Models sidebar'
-            subHeader={(
-                <SignatureSidebarSearch
-                    value={versionSearch}
-                    onChange={setVersionSearch}
-                    placeholder='Filter versions...'
-                    ariaLabel='Filter versions'
-                    clearLabel='Clear version filter'
-                />
-            )}
-            bodyScrollable={true}
-        >
-            <div
-                id='compare-version-list'
-                className='compare-version-list'
-            >
-                {filteredVersions.length === 0 ? (
-                    <SignatureSidebarEmpty
-                        title='No matching models'
-                        description='Try clearing or adjusting the search filter.'
-                        action={versionSearch ? (
-                            <button
-                                type='button'
-                                className='compare-toolbar-btn'
-                                onClick={() => setVersionSearch('')}
-                            >
-                                Reset filter
-                            </button>
-                        ) : undefined}
-                    />
-                ) : (
-                    filteredVersions.map(version => {
-                        const isA = version.versionId === versionA.versionId
-                        const isB = version.versionId === versionB.versionId
-                        const hue = versionColors[version.versionId] ?? 240
-                        return (
-                            <button
-                                key={version.versionId}
-                                type='button'
-                                aria-pressed={isA || isB}
-                                className={`compare-version-item${isA ? ' is-a' : ''}${isB ? ' is-b' : ''}`}
-                                onClick={() => handlePickVersion(version)}
-                            >
-                                <span className='compare-version-info'>
-                                    <span className='compare-version-heading'>
-                                        <span
-                                            className='badge version-badge'
-                                            style={{ backgroundColor: hsl(hue) }}
-                                        >
-                                            {formatVersionTag(version)}
-                                        </span>
-                                        <span className='compare-version-timestamp'>
-                                            {formatDateHourMinute(new Date(version.created))}
-                                        </span>
-                                    </span>
-                                    <span className='compare-version-desc'>
-                                        {version.description || 'Model snapshot'}
-                                    </span>
-                                    <span className='compare-version-meta'>
-                                        <span className='compare-version-author'>
-                                            <ProductUserPicture
-                                                userId={version.userId}
-                                                productId={productId}
-                                                user={usersById[version.userId]}
-                                                class='icon small round middle'
-                                            />
-                                            <span className='compare-version-author-name'>
-                                                <ProductUserName
-                                                    userId={version.userId}
-                                                    productId={productId}
-                                                />
-                                            </span>
-                                        </span>
-                                    </span>
-                                </span>
-                            </button>
-                        )
-                    })
-                )}
-            </div>
-        </SignatureSidebar>
-    )
+    const hueA = versionColors[versionA.versionId] ?? 240
+    const hueB = versionColors[versionB.versionId] ?? 240
+    const crossTypeNotice = getCompareCandidateNotice(versionA, versionB)
 
     const rightSidebar = (
         <SignatureSidebar
@@ -393,14 +298,14 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
             size='standard'
             open={rightOpen}
             keepMounted
-            ariaLabel='Model Tree Diff'
-            title='Model Tree Diff'
+            ariaLabel='Changes'
+            title='Changes'
             titleTag='h3'
             expanded={!isCompact && rightExpanded}
             onExpandToggle={() => setRightExpanded(prev => !prev)}
             onClose={() => setRightOpen(false)}
-            closeLabel='Close Details sidebar'
-            closeTitle='Close Details sidebar'
+            closeLabel='Close Changes sidebar'
+            closeTitle='Close Changes sidebar'
             bodyScrollable={false}
             bodyClassName='compare-details-body'
         >
@@ -424,40 +329,29 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
 
     const bottomBar = (
         <Toolbar embedded={true} label='Compare bottom toolbar'>
-            <ToolbarGroup className='border-layout-bottom-group' label='Models sidebar toggle'>
-                <button
-                    type='button'
-                    className={`border-layout-toggle-btn${leftOpen ? ' active' : ''}`}
-                    aria-expanded={leftOpen}
-                    onClick={handleToggleLeft}
-                    title='Toggle Models sidebar'
-                >
-                    <TreeIcon/>
-                    <span>Models</span>
-                </button>
-            </ToolbarGroup>
-
             <ToolbarSpacer/>
 
             <ToolbarGroup className='border-layout-bottom-group compare-split-controls' label='Comparison split controls'>
-                <span className='badge blue'>A: {formatVersionTag(versionA)}</span>
+                <span
+                    className='badge version-badge'
+                    style={{ backgroundColor: hsl(hueA) }}
+                >
+                    {formatVersionTag(versionA)}
+                </span>
                 <input
                     type='range'
                     min={5}
                     max={95}
-                    aria-label='3D split slider between model A and model B'
+                    aria-label={`3D split slider between ${formatVersionTag(versionA)} and ${formatVersionTag(versionB)}`}
                     value={Math.round(splitRatio * 100)}
                     onChange={event => setSplitRatio(clampSplitRatio(Number(event.currentTarget.value) / 100))}
                 />
-                <span className='badge green'>B: {formatVersionTag(versionB)}</span>
-                <button
-                    type='button'
-                    className='compare-toolbar-btn'
-                    onClick={handleSwap}
-                    title='Swap model A and model B'
+                <span
+                    className='badge version-badge'
+                    style={{ backgroundColor: hsl(hueB) }}
                 >
-                    Swap
-                </button>
+                    {formatVersionTag(versionB)}
+                </span>
                 <button
                     type='button'
                     className='compare-toolbar-btn'
@@ -470,16 +364,16 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
 
             <ToolbarSpacer/>
 
-            <ToolbarGroup className='border-layout-bottom-group' label='Details sidebar toggle'>
+            <ToolbarGroup className='border-layout-bottom-group' label='Changes sidebar toggle'>
                 <button
                     type='button'
                     className={`border-layout-toggle-btn${rightOpen ? ' active' : ''}`}
                     aria-expanded={rightOpen}
                     onClick={handleToggleRight}
-                    title='Toggle Details sidebar'
+                    title='Toggle Changes sidebar'
                 >
                     <PartIcon/>
-                    <span>Details</span>
+                    <span>Changes</span>
                 </button>
             </ToolbarGroup>
         </Toolbar>
@@ -490,19 +384,117 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
             className='product-version-compare'
             bottomClassName='compare-bottom-bar'
             bottomAriaLabel='Compare bottom toolbar'
-            leftAriaLabel='Models sidebar'
-            rightAriaLabel='Details sidebar'
+            rightAriaLabel='Changes sidebar'
             centerAriaLabel='3D split comparison viewport'
             bottomBar={bottomBar}
-            leftSidebar={leftSidebar}
             rightSidebar={rightSidebar}
-            leftOpen={leftOpen}
+            leftOpen={false}
             rightOpen={rightOpen}
-            leftExpanded={!isCompact && leftExpanded}
             rightExpanded={!isCompact && rightExpanded}
             isCompact={isCompact}
             onBackdropClick={handleCloseOverlays}
+            overlay={(
+                <ProductVersionCompareModal
+                    isOpen={effectiveTargetPickerOpen}
+                    sourceVersion={versionA}
+                    defaultTargetId={versionB.versionId}
+                    versions={visibleVersions}
+                    onConfirm={(source, target) => {
+                        closeTargetPicker()
+                        onSelectVersionPair?.(source, target)
+                    }}
+                    onClose={closeTargetPicker}
+                />
+            )}
         >
+            <div className='compare-context-bar' role='region' aria-label='Compared models'>
+                <div className='compare-context-models'>
+                    <div
+                        className='compare-context-model is-source'
+                        title={versionA.description || formatVersionTag(versionA)}
+                    >
+                        <span
+                            className='badge version-badge'
+                            style={{ backgroundColor: hsl(hueA) }}
+                        >
+                            {formatVersionTag(versionA)}
+                        </span>
+                        <span className='compare-context-role'>Your model</span>
+                        <span className='compare-context-meta'>
+                            <ProductUserPicture
+                                userId={versionA.userId}
+                                productId={productId}
+                                user={usersById[versionA.userId]}
+                                class='icon small round middle'
+                            />
+                            <ProductUserName
+                                userId={versionA.userId}
+                                productId={productId}
+                            />
+                            <span className='compare-context-sep' aria-hidden='true'>·</span>
+                            <span className='compare-context-time'>
+                                {formatDateHourMinute(new Date(versionA.created))}
+                            </span>
+                        </span>
+                    </div>
+
+                    <span className='compare-context-vs' aria-hidden='true'>⇄</span>
+
+                    <div
+                        className='compare-context-model is-target'
+                        title={versionB.description || formatVersionTag(versionB)}
+                    >
+                        <span
+                            className='badge version-badge'
+                            style={{ backgroundColor: hsl(hueB) }}
+                        >
+                            {formatVersionTag(versionB)}
+                        </span>
+                        <span className='compare-context-role'>Compared with</span>
+                        <span className='compare-context-meta'>
+                            <ProductUserPicture
+                                userId={versionB.userId}
+                                productId={productId}
+                                user={usersById[versionB.userId]}
+                                class='icon small round middle'
+                            />
+                            <ProductUserName
+                                userId={versionB.userId}
+                                productId={productId}
+                            />
+                            <span className='compare-context-sep' aria-hidden='true'>·</span>
+                            <span className='compare-context-time'>
+                                {formatDateHourMinute(new Date(versionB.created))}
+                            </span>
+                        </span>
+                    </div>
+
+                    {crossTypeNotice && (
+                        <span className='compare-context-notice' role='note'>
+                            {crossTypeNotice}
+                        </span>
+                    )}
+                </div>
+
+                <div className='compare-context-actions'>
+                    <button
+                        type='button'
+                        className='compare-toolbar-btn'
+                        onClick={openTargetPicker}
+                    >
+                        Change...
+                    </button>
+                    <button
+                        type='button'
+                        className='compare-toolbar-btn'
+                        onClick={handleSwap}
+                        title='Swap Your model and Compared with'
+                    >
+                        Swap sides
+                    </button>
+                </div>
+            </div>
+
             <div className='compare-viewport'>
                 {renderViewport ? (
                     renderViewport({

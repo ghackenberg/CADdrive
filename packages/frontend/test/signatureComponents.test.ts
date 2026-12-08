@@ -597,12 +597,13 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     // B2: Compare, Merge, and MergeCards keyboard/a11y parity
     const compareContentSrc = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionCompareContent.tsx')
     assert.ok(compareContentSrc.includes('<SignatureSidebar'))
+    assert.ok(compareContentSrc.includes('<ProductVersionCompareModal'))
+    assert.ok(compareContentSrc.includes('compare-context-bar'))
     assert.equal(compareContentSrc.includes('<SignatureTabs'), false)
-    assert.ok(compareContentSrc.includes('<SignatureSidebarSearch'))
-    assert.ok(compareContentSrc.includes('<SignatureSidebarEmpty'))
-    assert.ok(compareContentSrc.includes('expanded={!isCompact && leftExpanded}'))
+    assert.equal(compareContentSrc.includes('<SignatureSidebarSearch'), false)
+    assert.equal(compareContentSrc.includes('<SignatureSidebarEmpty'), false)
+    assert.equal(compareContentSrc.includes('leftExpanded'), false)
     assert.ok(compareContentSrc.includes('expanded={!isCompact && rightExpanded}'))
-    assert.ok(compareContentSrc.includes('leftExpanded={!isCompact && leftExpanded}'))
     assert.ok(compareContentSrc.includes('rightExpanded={!isCompact && rightExpanded}'))
 
     const mergeContentSrc = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionMergeContent.tsx')

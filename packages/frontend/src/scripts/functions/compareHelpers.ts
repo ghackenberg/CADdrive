@@ -3,6 +3,194 @@ import { VersionRead } from 'productboard-common'
 import { pickDefaultMergeTarget } from './mergeHelpers'
 import { getPlainModelTypeLabel } from './plainLabels'
 
+export type CompareUrlInvalidReason =
+    | 'loading'
+    | 'too_few_versions'
+    | 'missing_versions'
+    | 'missing_target'
+    | 'duplicate_target'
+    | 'unavailable'
+
+export interface CompareUrlSelectionResult<T extends VersionRead = VersionRead> {
+    valid: boolean
+    isLoading: boolean
+    versionIds: string[]
+    source?: T
+    target?: T
+    reasonCode?: CompareUrlInvalidReason
+    reason?: string
+    needsTarget: boolean
+    singleSourceCandidate?: T
+}
+
+export function parseCompareVersionIds<
+    T extends Pick<VersionRead, 'versionId'>
+>(
+    versionIdParam: string | undefined,
+    orderedVersions: readonly T[]
+): { versionA?: T; versionB?: T } {
+    if (orderedVersions.length === 0) {
+        return {}
+    }
+    const rawIds = (versionIdParam ?? '')
+        .split('+')
+        .map(part => part.trim())
+        .filter(Boolean)
+    if (rawIds.length === 0) {
+        return {}
+    }
+
+    const versionA = rawIds[0] ? orderedVersions.find(v => v.versionId === rawIds[0]) : undefined
+    const versionB = rawIds[1] && rawIds[1] !== rawIds[0]
+        ? orderedVersions.find(v => v.versionId === rawIds[1])
+        : undefined
+
+    return { versionA, versionB }
+}
+
+export function resolveCompareUrlSelection<T extends VersionRead = VersionRead>(
+    versionIdParam: string | undefined,
+    versions: readonly T[] | null | undefined
+): CompareUrlSelectionResult<T> {
+    if (!versions) {
+        return {
+            valid: false,
+            isLoading: true,
+            versionIds: [],
+            needsTarget: false,
+            reasonCode: 'loading'
+        }
+    }
+
+    const visibleVersions = versions.filter(version => !version.deleted)
+    const rawIds = (versionIdParam ?? '')
+        .split('+')
+        .map(part => part.trim())
+        .filter(Boolean)
+
+    const uniqueIds: string[] = []
+    const seenIds = new Set<string>()
+    for (const id of rawIds) {
+        if (!seenIds.has(id)) {
+            seenIds.add(id)
+            uniqueIds.push(id)
+        }
+    }
+    const hasDuplicateIds = uniqueIds.length !== rawIds.length
+
+    const visibleById = new Map(visibleVersions.map(version => [version.versionId, version]))
+    const matchedA = rawIds[0] ? visibleById.get(rawIds[0]) : undefined
+    const matchedB = rawIds[1] && rawIds[1] !== rawIds[0] ? visibleById.get(rawIds[1]) : undefined
+
+    if (visibleVersions.length < 2) {
+        return {
+            valid: false,
+            isLoading: false,
+            source: matchedA,
+            target: matchedB,
+            versionIds: uniqueIds,
+            needsTarget: false,
+            reasonCode: 'too_few_versions',
+            reason: 'At least two models in this product are needed to compare side by side.'
+        }
+    }
+
+    if (rawIds.length === 0) {
+        return {
+            valid: false,
+            isLoading: false,
+            versionIds: [],
+            needsTarget: false,
+            reasonCode: 'missing_versions',
+            reason: 'Pick two models to compare side by side.'
+        }
+    }
+
+    if (rawIds.length === 1) {
+        if (matchedA) {
+            return {
+                valid: false,
+                isLoading: false,
+                source: matchedA,
+                versionIds: [matchedA.versionId],
+                needsTarget: true,
+                singleSourceCandidate: matchedA,
+                reasonCode: 'missing_target',
+                reason: 'Pick a model to compare with.'
+            }
+        }
+        return {
+            valid: false,
+            isLoading: false,
+            versionIds: uniqueIds,
+            needsTarget: false,
+            reasonCode: 'unavailable',
+            reason: 'This model is no longer available.'
+        }
+    }
+
+    if (hasDuplicateIds && uniqueIds.length === 1) {
+        if (matchedA) {
+            return {
+                valid: false,
+                isLoading: false,
+                source: matchedA,
+                versionIds: [matchedA.versionId],
+                needsTarget: true,
+                singleSourceCandidate: matchedA,
+                reasonCode: 'duplicate_target',
+                reason: 'Pick a model to compare with.'
+            }
+        }
+        return {
+            valid: false,
+            isLoading: false,
+            versionIds: uniqueIds,
+            needsTarget: false,
+            reasonCode: 'unavailable',
+            reason: 'This model is no longer available.'
+        }
+    }
+
+    if (rawIds.length === 2) {
+        if (matchedA && matchedB) {
+            return {
+                valid: true,
+                isLoading: false,
+                source: matchedA,
+                target: matchedB,
+                versionIds: [matchedA.versionId, matchedB.versionId],
+                needsTarget: false
+            }
+        }
+        const remainingValid = matchedA ?? matchedB
+        return {
+            valid: false,
+            isLoading: false,
+            source: matchedA,
+            target: matchedB,
+            versionIds: uniqueIds,
+            needsTarget: false,
+            singleSourceCandidate: remainingValid,
+            reasonCode: 'unavailable',
+            reason: 'This model is no longer available.'
+        }
+    }
+
+    const remainingValid = matchedA ?? matchedB
+    return {
+        valid: false,
+        isLoading: false,
+        source: matchedA,
+        target: matchedB,
+        versionIds: uniqueIds,
+        needsTarget: Boolean(remainingValid),
+        singleSourceCandidate: remainingValid,
+        reasonCode: remainingValid ? 'missing_target' : 'unavailable',
+        reason: remainingValid ? 'Pick a model to compare with.' : 'This model is no longer available.'
+    }
+}
+
 export function pickCompareSourceVersion<
     T extends Pick<VersionRead, 'versionId' | 'deleted'>
 >(

@@ -1,6 +1,6 @@
 import * as React from 'react'
 import { useContext, useEffect, useMemo } from 'react'
-import { useParams } from 'react-router'
+import { useLocation, useParams } from 'react-router'
 
 import { VersionRead } from 'productboard-common'
 
@@ -12,8 +12,8 @@ import {
     ProductVersionCompareContent,
     ProductVersionCompareContentProps
 } from './ProductVersionCompareContent'
-import { orderVersionsNewestFirst } from './ProductVersionContent'
 import { VersionContext } from '../../contexts/Version'
+import { resolveCompareUrlSelection } from '../../functions/compareHelpers'
 import { useAsyncHistory } from '../../hooks/history'
 import { useVersions } from '../../hooks/list'
 import { useCompactLayout } from '../layout/BorderLayout'
@@ -28,30 +28,25 @@ export {
 }
 
 export const ProductVersionCompareView: React.FC = () => {
+    const { search } = useLocation()
     const { productId, versionId } = useParams<{ productId: string; versionId: string }>()
     const versions = useVersions(productId)
     const { contextVersion, setContextVersion } = useContext(VersionContext)
     const { goBack, push, replace } = useAsyncHistory()
     const isCompact = useCompactLayout()
 
-    const visibleVersions = useMemo(
-        () => (versions ? versions.filter(v => !v.deleted) : []),
-        [versions]
+    const urlSelection = useMemo(
+        () => resolveCompareUrlSelection(versionId, versions),
+        [versionId, versions]
     )
-    const orderedVersions = useMemo(
-        () => orderVersionsNewestFirst(visibleVersions),
-        [visibleVersions]
-    )
-    const { versionA } = useMemo(
-        () => parseCompareVersionIds(versionId, orderedVersions),
-        [versionId, orderedVersions]
-    )
+    const contextCandidate = urlSelection.source
+        ?? (urlSelection.needsTarget ? urlSelection.singleSourceCandidate : undefined)
 
     useEffect(() => {
-        if (versionA && contextVersion?.versionId !== versionA.versionId) {
-            setContextVersion(versionA)
+        if (contextCandidate && contextVersion?.versionId !== contextCandidate.versionId) {
+            setContextVersion(contextCandidate)
         }
-    }, [versionA, contextVersion, setContextVersion])
+    }, [contextCandidate, contextVersion, setContextVersion])
 
     if (!versions) {
         return <LoadingView/>
@@ -59,7 +54,7 @@ export const ProductVersionCompareView: React.FC = () => {
 
     const handleSelectVersionPair = (nextA: VersionRead, nextB: VersionRead) => {
         setContextVersion(nextA)
-        void replace(`/products/${productId}/versions/${nextA.versionId}+${nextB.versionId}/compare`)
+        void replace(`/products/${productId}/versions/${nextA.versionId}+${nextB.versionId}/compare${search}`)
     }
 
     const handleClose = () => {
@@ -75,6 +70,7 @@ export const ProductVersionCompareView: React.FC = () => {
             productId={productId}
             versionIdParam={versionId}
             versions={versions}
+            selection={urlSelection}
             isCompact={isCompact}
             renderViewport={({ versionA: modelA, versionB: modelB, splitRatio, onModelsLoaded }) => (
                 <VersionView3D

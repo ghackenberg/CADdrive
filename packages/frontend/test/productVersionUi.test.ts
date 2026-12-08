@@ -1110,6 +1110,11 @@ test('VersionTree uniform preview CSS & modular toolbar/stage CSS: enforces fixe
     assert.ok(modalCss.includes('.merge-modal-thumb-fallback'))
     assert.ok(modalCss.includes('.merge-modal-target-badge'))
     assert.ok(modalCss.includes('.merge-modal-version-badge'))
+    assert.ok(
+        /\.app-modal\s+span\.badge\.model-picker-target-badge,\s*\.app-modal\s+span\.badge\.model-picker-version-badge,\s*\.app-modal\s+span\.badge\.merge-modal-target-badge,\s*\.app-modal\s+span\.badge\.merge-modal-version-badge\s*\{[^}]*display:\s*inline-flex;[^}]*margin:\s*0;[^}]*line-height:\s*1;[^}]*color:\s*var\(--ink-on-accent\);[^}]*text-shadow:\s*0 1px 1px var\(--backdrop-scrim\);/s.test(
+            modalCss
+        )
+    )
     assert.ok(modalCss.includes('.merge-modal-target-relation'))
     assert.ok(/max-width:\s*1023px[^@]*\.model-picker-target-option[^}]*min-height:\s*44px;/s.test(modalCss))
     assert.ok(/max-width:\s*1023px[^@]*\.merge-modal-target-option[^}]*min-height:\s*44px;/s.test(modalCss))

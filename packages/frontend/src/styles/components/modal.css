@@ -1042,13 +1042,14 @@
     min-width: 0;
 }
 
-.model-picker-target-badge,
-.model-picker-version-badge,
-.merge-modal-target-badge,
-.merge-modal-version-badge {
+.app-modal span.badge.model-picker-target-badge,
+.app-modal span.badge.model-picker-version-badge,
+.app-modal span.badge.merge-modal-target-badge,
+.app-modal span.badge.merge-modal-version-badge {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    flex: 0 0 auto;
     margin: 0;
     padding: 0 var(--space-sm);
     height: 1.5rem;

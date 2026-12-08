@@ -541,6 +541,7 @@ export interface ModelGraphProps {
     isDrawerVisible?: boolean
     onInspectUvrFeature?: (featureId: string) => void
     uvrVariantSelectionEnabled?: boolean
+    uvrVariantSelectionDisabledReason?: string
     selectedFeatureIds?: string[]
     activeFeatureIds?: string[]
     onToggleFeatureSelection?: (featureId: string) => void
@@ -1260,6 +1261,7 @@ interface SharedNodeProps {
     revealAnchorPath: string | null
     revealAnchorRef: React.MutableRefObject<ModelGraphAnchorEntry | null>
     hasVariantSelection: boolean
+    uvrVariantSelectionDisabledReason?: string
     hasExplicitActiveFeatures: boolean
     selectedFeatureSet: Set<string>
     activeFeatureSet: Set<string>
@@ -1599,6 +1601,7 @@ const NodeItem: React.FC<{
     }, [ancestorChoiceIds, ownChoiceId])
     const canActivateChoiceChain = Boolean(
         shared.hasVariantSelection
+        && !shared.uvrVariantSelectionDisabledReason
         && tierInfo.tier !== 'constraint'
         && choiceChainToActivate.length > 0
     )
@@ -1844,11 +1847,12 @@ const NodeItem: React.FC<{
                                 role='radio'
                                 aria-checked={isOptionChecked}
                                 aria-label={`Choose ${displayName}`}
-                                title={`Choose ${displayName}`}
+                                title={shared.uvrVariantSelectionDisabledReason || `Choose ${displayName}`}
+                                disabled={Boolean(shared.uvrVariantSelectionDisabledReason)}
                                 className={`model-graph-variant-selector is-radio${isOptionChecked ? ' is-checked' : ''}`}
                                 onClick={event => {
                                     event.stopPropagation()
-                                    if (Date.now() < shared.suppressClickUntilRef.current) {
+                                    if (shared.uvrVariantSelectionDisabledReason || Date.now() < shared.suppressClickUntilRef.current) {
                                         return
                                     }
                                     if (shared.onActivateFeatureSelection) {
@@ -1866,11 +1870,12 @@ const NodeItem: React.FC<{
                                 role='checkbox'
                                 aria-checked={isOptionChecked}
                                 aria-label={`${isOptionChecked ? 'Hide' : 'Show'} ${displayName}`}
-                                title={`${isOptionChecked ? 'Hide' : 'Show'} ${displayName}`}
+                                title={shared.uvrVariantSelectionDisabledReason || `${isOptionChecked ? 'Hide' : 'Show'} ${displayName}`}
+                                disabled={Boolean(shared.uvrVariantSelectionDisabledReason)}
                                 className={`model-graph-variant-selector is-checkbox${isOptionChecked ? ' is-checked' : ''}`}
                                 onClick={event => {
                                     event.stopPropagation()
-                                    if (Date.now() < shared.suppressClickUntilRef.current) {
+                                    if (shared.uvrVariantSelectionDisabledReason || Date.now() < shared.suppressClickUntilRef.current) {
                                         return
                                     }
                                     if (!isOptionChecked && canActivateChoiceChain) {
@@ -3542,6 +3547,7 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         revealAnchorPath,
         revealAnchorRef,
         hasVariantSelection,
+        uvrVariantSelectionDisabledReason: props.uvrVariantSelectionDisabledReason,
         hasExplicitActiveFeatures,
         selectedFeatureSet,
         activeFeatureSet,

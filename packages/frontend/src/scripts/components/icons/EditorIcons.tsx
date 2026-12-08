@@ -599,6 +599,15 @@ export const LinkIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
     </>
 )
 
+export const UnlinkIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
+    props,
+    <>
+        <path d='M18.84 12.25l1.72-1.71h-.02a5.004 5.004 0 0 0-.12-7.07 5.006 5.006 0 0 0-6.95 0l-1.72 1.71'/>
+        <path d='M5.17 11.75l-1.71 1.71a5.004 5.004 0 0 0 .12 7.07 5.006 5.006 0 0 0 6.95 0l1.71-1.71'/>
+        <line x1='2' y1='2' x2='22' y2='22'/>
+    </>
+)
+
 export const PaperclipIcon: React.FC<EditorIconProps> = props => renderSvgIcon(
     props,
     <path d='M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48'/>

@@ -17,6 +17,7 @@ import { formatDateHourMinute, formatTime } from '../../functions/time'
 import { FormulaFeatureOption } from '../../functions/uvrFormulaBuilder'
 import { OperationThumbnailMap, TimeTravelBranch } from '../../hooks/useEditorOperations'
 import { SimulationListItem } from '../../hooks/useModelSimulations'
+import { NamedVariantSelect } from '../compare/NamedVariantSelect'
 import { AbortIcon, ChevronDownIcon, ChevronRightIcon, ConflictIcon, DeleteIcon, EditorOperationIcon, HistoryIcon, PlusIcon, SaveIcon, TreeIcon, VariantsIcon } from '../icons/EditorIcons'
 import { SignatureSidebar, SignatureSidebarEmpty, SignatureSidebarTab } from '../layout/SignatureSidebar'
 import { ConfirmDialog } from '../modal/ConfirmDialog'
@@ -297,12 +298,9 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
     const resolvedSize = 'standard'
     const showPartsVariantsToolbar = resolvedTab === 'tree' && Boolean(uvrVariantSelectionEnabled)
     const variantOptions = namedVariants ?? []
-    const hasNamedVariants = variantOptions.length > 0
     const matchedVariant = selectedVariantId
         ? variantOptions.find(variant => variant.id === selectedVariantId)
         : undefined
-    const resolvedSelectedVariantId = matchedVariant ? matchedVariant.id : ''
-    const isCustomMix = !resolvedSelectedVariantId
     const showSaveCurrentVariant = Boolean(!readOnly && canSaveCurrentVariant && onSaveCurrentVariant)
     const showDeleteSelectedVariant = Boolean(!readOnly && matchedVariant && onDeleteNamedVariant)
 
@@ -387,69 +385,45 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
     }
 
     const partsVariantsToolbar = (
-        <div className='editor-parts-variants-toolbar' role='region' aria-label='Named variants'>
-            <div className='editor-parts-variants-row'>
-                <div className='editor-parts-variants-select-wrap'>
-                    <span className='editor-parts-variants-icon' aria-hidden='true'>
-                        <VariantsIcon/>
-                    </span>
-                    <select
-                        className={`app-toolbar-select editor-parts-variants-select${isCustomMix ? ' is-custom-mix' : ''}`}
-                        aria-label='Named variant'
-                        title={isCustomMix ? 'Unsaved custom mix' : `Viewing design: ${matchedVariant?.name ?? ''}`}
-                        value={resolvedSelectedVariantId}
-                        disabled={!hasNamedVariants || !onSelectNamedVariant}
-                        onChange={event => {
-                            const nextId = event.currentTarget.value
-                            if (nextId) {
-                                onSelectNamedVariant?.(nextId)
-                            }
-                        }}
-                    >
-                        {isCustomMix && (
-                            <option value='' disabled>
-                                {hasNamedVariants ? 'Custom mix' : 'Custom mix (no saved variants)'}
-                            </option>
-                        )}
-                        {variantOptions.map(variant => (
-                            <option key={variant.id} value={variant.id}>
-                                {variant.name}
-                            </option>
-                        ))}
-                    </select>
-                </div>
+        <NamedVariantSelect
+            classPrefix='editor-parts-variants'
+            variants={variantOptions}
+            selectedVariantId={matchedVariant?.id ?? null}
+            onSelectVariant={onSelectNamedVariant}
+            trailing={(showSaveCurrentVariant || (showDeleteSelectedVariant && matchedVariant)) ? (
+                <>
+                    {showSaveCurrentVariant && (
+                        <button
+                            type='button'
+                            className='button fill green editor-parts-variants-save-btn'
+                            title='Save current mix as a named variant'
+                            onClick={() => {
+                                setSaveVariantError(null)
+                                setIsSaveVariantOpen(true)
+                            }}
+                        >
+                            <PlusIcon/>
+                            <span>Save</span>
+                        </button>
+                    )}
 
-                {showSaveCurrentVariant && (
-                    <button
-                        type='button'
-                        className='button fill green editor-parts-variants-save-btn'
-                        title='Save current mix as a named variant'
-                        onClick={() => {
-                            setSaveVariantError(null)
-                            setIsSaveVariantOpen(true)
-                        }}
-                    >
-                        <PlusIcon/>
-                        <span>Save</span>
-                    </button>
-                )}
-
-                {showDeleteSelectedVariant && matchedVariant && (
-                    <button
-                        type='button'
-                        className='button stroke red editor-parts-variants-delete-btn'
-                        title={`Delete variant "${matchedVariant.name}"`}
-                        aria-label={`Delete variant ${matchedVariant.name}`}
-                        onClick={() => {
-                            setDeleteVariantError(null)
-                            setDeleteVariantTarget(matchedVariant)
-                        }}
-                    >
-                        <DeleteIcon/>
-                    </button>
-                )}
-            </div>
-        </div>
+                    {showDeleteSelectedVariant && matchedVariant && (
+                        <button
+                            type='button'
+                            className='button stroke red editor-parts-variants-delete-btn'
+                            title={`Delete variant "${matchedVariant.name}"`}
+                            aria-label={`Delete variant ${matchedVariant.name}`}
+                            onClick={() => {
+                                setDeleteVariantError(null)
+                                setDeleteVariantTarget(matchedVariant)
+                            }}
+                        >
+                            <DeleteIcon/>
+                        </button>
+                    )}
+                </>
+            ) : undefined}
+        />
     )
 
     return (

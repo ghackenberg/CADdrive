@@ -9,17 +9,22 @@ import {
     OptionChangeMap,
     OptionChangeStatus
 } from '../../functions/compareVariants'
+import { ModelGraphNodeKind } from '../../functions/modelNodeKind'
 import { humanizeUvrIdentifier, humanizeUvrViolation } from '../../functions/plainLabels'
 import { applyConstraintAutoFixSelection, sameFeatureSet } from '../../functions/uvrStudioHelpers'
 import { UseCompareSelectionResult } from '../../hooks/useCompareSelection'
 import {
-    ChevronDownIcon,
     ChevronRightIcon,
     CloseIcon,
     ConflictIcon,
     InfoIcon,
     VariantsIcon
 } from '../icons/EditorIcons'
+import {
+    ModelNodeTypeIcon,
+    ModelTreeNodeShell,
+    ModelTreeToggleButton
+} from '../widgets/ModelTreePrimitives'
 
 export type CompareOptionsSelection = Pick<
     UseCompareSelectionResult,
@@ -55,27 +60,86 @@ function getCanonicalId(rawId: string): string {
     return canonicalizeUvrId(rawId) || rawId
 }
 
+function nodeHasChangesOrUnreachable(
+    node: CompareOptionNode,
+    changeMap: OptionChangeMap,
+    unreachableIds: ReadonlySet<string>,
+    visited = new Set<string>()
+): boolean {
+    if (visited.has(node.id)) {
+        return false
+    }
+    visited.add(node.id)
+    const status = changeMap[node.id]
+    if ((status && status !== 'same') || unreachableIds.has(node.id)) {
+        return true
+    }
+    if (node.children.some(child => nodeHasChangesOrUnreachable(child, changeMap, unreachableIds, visited))) {
+        return true
+    }
+    return node.subGroups.some(sub => groupHasChangesOrUnreachable(sub, changeMap, unreachableIds))
+}
+
 function groupHasChangesOrUnreachable(
     group: CompareOptionGroup,
     changeMap: OptionChangeMap,
     unreachableIds: ReadonlySet<string>
 ): boolean {
-    const visitNode = (node: CompareOptionNode): boolean => {
-        const status = changeMap[node.id]
-        if ((status && status !== 'same') || unreachableIds.has(node.id)) {
-            return true
-        }
-        if (node.subGroups.some(sub => groupHasChangesOrUnreachable(sub, changeMap, unreachableIds))) {
-            return true
-        }
-        return node.children.some(child => visitNode(child))
-    }
-
     const groupStatus = changeMap[group.id]
     if ((groupStatus && groupStatus !== 'same') || unreachableIds.has(group.id)) {
         return true
     }
-    return group.options.some(opt => visitNode(opt))
+    return group.options.some(opt => nodeHasChangesOrUnreachable(opt, changeMap, unreachableIds))
+}
+
+function resolveGroupIconKind(group: CompareOptionGroup): ModelGraphNodeKind {
+    if (group.isBasicParts) {
+        return 'group'
+    }
+    if (group.kind === 'xor') {
+        return 'choice-xor'
+    }
+    if (group.kind === 'or') {
+        return 'choice-or'
+    }
+    if (group.kind === 'optional') {
+        return 'choice-optional'
+    }
+    return 'choice-mandatory'
+}
+
+function resolveNodeIconKind(
+    node: CompareOptionNode,
+    parentGroupKind: CompareOptionGroup['kind']
+): { kind: ModelGraphNodeKind; className?: string } {
+    if (node.isBasicParts) {
+        return { kind: 'group' }
+    }
+    const parentChoiceClass = parentGroupKind === 'xor'
+        ? 'is-xor-option'
+        : parentGroupKind === 'or'
+            ? 'is-or-option'
+            : undefined
+    if (node.nature === 'abstract') {
+        if (node.groupLogic === 'xor') {
+            return { kind: 'choice-xor', className: parentChoiceClass }
+        }
+        if (node.groupLogic === 'or') {
+            return { kind: 'choice-or', className: parentChoiceClass }
+        }
+        if (parentChoiceClass) {
+            return { kind: 'choice', className: parentChoiceClass }
+        }
+        return {
+            kind: node.featurePresence === 'optional' ? 'choice-optional' : 'choice-mandatory'
+        }
+    }
+    if (parentChoiceClass) {
+        return { kind: 'choice', className: parentChoiceClass }
+    }
+    return {
+        kind: node.featurePresence === 'optional' ? 'choice-optional' : 'choice-mandatory'
+    }
 }
 
 function renderConcreteChangeBadge(
@@ -186,8 +250,7 @@ export const CompareOptionsPanel: React.FC<CompareOptionsPanelProps> = ({
                 activateMandatoryFrom(canonRootId)
             }
         }
-        const parentVisited = new Set<string>()
-        const activateParents = (featureId: string) => {
+        const activateParents = (featureId: string, parentVisited: Set<string>) => {
             if (parentVisited.has(featureId)) {
                 return
             }
@@ -200,12 +263,33 @@ export const CompareOptionsPanel: React.FC<CompareOptionsPanelProps> = ({
                 const parentId = getCanonicalId(rawParentId)
                 if (unionUvr.features[parentId]) {
                     active.add(parentId)
-                    activateParents(parentId)
+                    activateParents(parentId, parentVisited)
                 }
             }
         }
-        for (const fid of Array.from(active)) {
-            activateParents(fid)
+        const maxPasses = Math.max(1, Object.keys(unionUvr.features).length)
+        for (let pass = 0; pass < maxPasses; pass++) {
+            const sizeBefore = active.size
+            const parentVisited = new Set<string>()
+            for (const fid of Array.from(active)) {
+                activateParents(fid, parentVisited)
+            }
+            for (const fid of Array.from(active)) {
+                const node = unionUvr.features[fid]
+                if (!node) {
+                    continue
+                }
+                for (const rawChildId of node.childFeatureIds) {
+                    const childId = getCanonicalId(rawChildId)
+                    const child = unionUvr.features[childId]
+                    if (child && child.presence === 'mandatory' && !active.has(childId)) {
+                        activateMandatoryFrom(childId)
+                    }
+                }
+            }
+            if (active.size === sizeBefore) {
+                break
+            }
         }
         return active
     }, [mode, selectedFeatureIds, unionUvr.features, unionUvr.rootFeatureIds])
@@ -247,151 +331,235 @@ export const CompareOptionsPanel: React.FC<CompareOptionsPanelProps> = ({
         return ''
     }, [configurations.length, matchingConfig, mode])
 
-    const renderOptionNode = (
+    const renderTreeNode = (
         opt: CompareOptionNode,
         parentGroupKind: CompareOptionGroup['kind'],
-        radioGroupName: string
+        radioGroupName: string,
+        parentInactive: boolean
     ): React.ReactNode => {
+        const hasChildren = opt.children.length > 0
         const isChecked = activeFeatureSet.has(opt.id)
         const isUnreachable = unreachableIdSet.has(opt.id)
         const optStatus = changeMap[opt.id]
         const hasStatusChange = Boolean(optStatus && optStatus !== 'same')
-
-        if (!opt.selectable && opt.nature === 'abstract' && opt.subGroups.length === 0 && opt.children.length > 0) {
-            const nestedGroup: CompareOptionGroup = {
-                id: opt.id,
-                label: opt.label,
-                kind: resolveNestedNodeGroupKind(opt),
-                presence: opt.presence,
-                featurePresence: opt.featurePresence,
-                options: opt.children
-            }
-            return (
-                <div key={opt.id} className='compare-options-nested-group'>
-                    {renderOptionGroup(nestedGroup, true)}
-                </div>
-            )
-        }
-
-        const hasSubGroups = opt.subGroups.length > 0
-        const hasSubtreeActivity = hasSubGroups && opt.subGroups.some(sub =>
-            groupHasChangesOrUnreachable(sub, changeMap, unreachableIdSet)
+        const hasDescendantActivity = hasChildren && opt.children.some(child =>
+            nodeHasChangesOrUnreachable(child, changeMap, unreachableIdSet)
         )
-        const shouldAutoExpand = hasSubGroups && (isChecked || hasSubtreeActivity)
-        const isSubExpanded = expandedOverrides[opt.id] ?? shouldAutoExpand
+        const isNonSelectableAbstractContainer = opt.nature === 'abstract' && !opt.selectable && hasChildren
+        const hasExplicitSelection = mode === 'options' || mode === 'variant' || mode === 'changes-first'
+        const isInactiveSelection = !opt.isBasicParts && hasExplicitSelection && opt.selectable && !isChecked
+        const isVariantInactive = !isChecked && (isInactiveSelection || parentInactive)
+
+        const shouldAutoExpand = isNonSelectableAbstractContainer
+            ? true
+            : hasChildren && (isChecked || hasDescendantActivity)
+        const isExpanded = expandedOverrides[opt.id] ?? shouldAutoExpand
+
+        const iconMeta = resolveNodeIconKind(opt, parentGroupKind)
+        const nodeGroupKind = resolveNestedNodeGroupKind(opt)
+        const childRadioGroupName = `compare-option-xor-${opt.id}`
+
+        const showConcreteBadge = (opt.nature === 'concrete' || Boolean(opt.isBasicParts)) && hasStatusChange
+        const showGroupDot = isNonSelectableAbstractContainer
+            ? (hasStatusChange || hasDescendantActivity)
+            : !showConcreteBadge && (hasDescendantActivity || (opt.nature === 'abstract' && hasStatusChange))
+        const showAlwaysIncluded = !opt.selectable && (!hasChildren || opt.groupLogic === 'none')
 
         const rowClasses = [
+            'compare-options-row',
             'compare-options-item',
+            isNonSelectableAbstractContainer ? 'is-group-header' : '',
             isChecked ? 'is-selected' : '',
-            hasStatusChange ? 'has-change' : '',
+            hasStatusChange && !isNonSelectableAbstractContainer ? 'has-change' : '',
+            hasDescendantActivity && !showConcreteBadge ? 'has-subtree-change' : '',
             isUnreachable ? 'is-unreachable' : '',
-            !opt.selectable ? 'is-mandatory' : ''
+            showAlwaysIncluded ? 'is-mandatory' : '',
+            isVariantInactive ? 'is-variant-inactive' : ''
         ].filter(Boolean).join(' ')
 
         return (
-            <div key={opt.id} className='compare-options-node'>
-                <div className={rowClasses}>
-                    {opt.selectable ? (
-                        <label className='compare-options-control-label'>
-                            {parentGroupKind === 'xor' ? (
-                                <input
-                                    type='radio'
-                                    className='compare-options-input'
-                                    name={radioGroupName}
-                                    value={opt.id}
-                                    checked={isChecked}
-                                    aria-checked={isChecked}
-                                    aria-label={opt.label}
-                                    onChange={() => toggleOption(opt.id)}
-                                />
-                            ) : (
-                                <input
-                                    type='checkbox'
-                                    className='compare-options-input'
-                                    checked={isChecked}
-                                    aria-checked={isChecked}
-                                    aria-label={opt.label}
-                                    onChange={() => toggleOption(opt.id)}
-                                />
-                            )}
-                            <span className='compare-options-item-label'>{opt.label}</span>
-                        </label>
-                    ) : (
-                        <div className='compare-options-static-label'>
-                            <span className='compare-options-item-label'>{opt.label}</span>
-                            <span className='compare-options-always-included'>Always included</span>
-                        </div>
-                    )}
-                    <div className='compare-options-item-meta'>
-                        {renderConcreteChangeBadge(optStatus, labelA, labelB)}
-                        {hasSubGroups && (
-                            <button
-                                type='button'
-                                className='compare-options-expand-btn'
-                                aria-expanded={isSubExpanded}
-                                aria-label={isSubExpanded ? `Hide sub-options for ${opt.label}` : `Show sub-options for ${opt.label}`}
-                                onClick={() => {
+            <ModelTreeNodeShell
+                nodeClassName='compare-options-node'
+                rowWrapClassName='compare-options-row-wrap'
+                rowClassName={rowClasses}
+                rowContent={(
+                    <>
+                        {hasChildren && (
+                            <ModelTreeToggleButton
+                                expanded={isExpanded}
+                                label={opt.label}
+                                className='compare-options-toggle-btn'
+                                onClick={event => {
+                                    event.stopPropagation()
                                     setExpandedOverrides(prev => ({
                                         ...prev,
-                                        [opt.id]: !isSubExpanded
+                                        [opt.id]: !isExpanded
                                     }))
                                 }}
-                            >
-                                {isSubExpanded ? <ChevronDownIcon/> : <ChevronRightIcon/>}
-                            </button>
+                            />
                         )}
-                    </div>
-                </div>
-                {hasSubGroups && isSubExpanded && (
-                    <div className='compare-options-subgroups'>
-                        {opt.subGroups.map(subGroup => renderOptionGroup(subGroup, true))}
-                    </div>
+                        {opt.selectable ? (
+                            <label className='compare-options-control-label'>
+                                {parentGroupKind === 'xor' ? (
+                                    <input
+                                        type='radio'
+                                        className='compare-options-input'
+                                        name={radioGroupName}
+                                        value={opt.id}
+                                        checked={isChecked}
+                                        aria-checked={isChecked}
+                                        aria-label={opt.label}
+                                        onChange={() => toggleOption(opt.id)}
+                                    />
+                                ) : (
+                                    <input
+                                        type='checkbox'
+                                        className='compare-options-input'
+                                        checked={isChecked}
+                                        aria-checked={isChecked}
+                                        aria-label={opt.label}
+                                        onChange={() => toggleOption(opt.id)}
+                                    />
+                                )}
+                                <ModelNodeTypeIcon
+                                    kind={iconMeta.kind}
+                                    className={['compare-options-type-icon', iconMeta.className || ''].filter(Boolean).join(' ')}
+                                />
+                                <span className='compare-options-item-label'>{opt.label}</span>
+                            </label>
+                        ) : (
+                            <div className='compare-options-static-label'>
+                                <ModelNodeTypeIcon
+                                    kind={iconMeta.kind}
+                                    className={['compare-options-type-icon', iconMeta.className || ''].filter(Boolean).join(' ')}
+                                />
+                                <span className={isNonSelectableAbstractContainer ? 'compare-options-group-title' : 'compare-options-item-label'}>
+                                    {opt.label}
+                                </span>
+                                {showAlwaysIncluded && (
+                                    <span className='compare-options-always-included'>Always included</span>
+                                )}
+                            </div>
+                        )}
+                        {(showConcreteBadge || showGroupDot) && (
+                            <div className='compare-options-item-meta'>
+                                {showConcreteBadge && renderConcreteChangeBadge(optStatus, labelA, labelB)}
+                                {showGroupDot && (
+                                    <span
+                                        className='compare-options-group-dot'
+                                        aria-label='Contains changes'
+                                        title='Contains changes'
+                                    >
+                                        ●
+                                    </span>
+                                )}
+                            </div>
+                        )}
+                    </>
                 )}
-            </div>
+            >
+                {hasChildren && isExpanded && (
+                    <ul
+                        className='model-tree-list compare-options-sublist'
+                        role={nodeGroupKind === 'xor' ? 'radiogroup' : 'group'}
+                        aria-label={opt.label}
+                    >
+                        {opt.children.map(child => (
+                            <li key={child.id}>
+                                {renderTreeNode(child, nodeGroupKind, childRadioGroupName, isVariantInactive)}
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </ModelTreeNodeShell>
         )
     }
 
-    const renderOptionGroup = (group: CompareOptionGroup, isSubGroup = false): React.ReactNode => {
-        const isRadioGroup = group.kind === 'xor'
-        const isSingleConcreteRoot = !isSubGroup && group.options.length === 1 && group.options[0].id === group.id
-        const isSyntheticChildrenGroup = isSubGroup && group.id.endsWith('__children')
-        const groupStatus = changeMap[group.id]
-        const showAbstractDot = !isSingleConcreteRoot && !isSyntheticChildrenGroup && Boolean(groupStatus && groupStatus !== 'same')
-        const showHeader = !isSingleConcreteRoot && !isSyntheticChildrenGroup
-
-        const groupClasses = [
-            'compare-options-group',
-            `kind-${group.kind}`,
-            isSubGroup ? 'is-subgroup' : ''
-        ].filter(Boolean).join(' ')
-
+    const renderOptionGroup = (group: CompareOptionGroup): React.ReactNode => {
+        const isSingleRootNode = group.options.length === 1 && group.options[0].id === group.id
         const radioGroupName = `compare-option-xor-${group.id}`
 
+        if (isSingleRootNode) {
+            return (
+                <li key={group.id}>
+                    {renderTreeNode(group.options[0], group.kind, radioGroupName, false)}
+                </li>
+            )
+        }
+
+        const isRadioGroup = group.kind === 'xor'
+        const groupStatus = changeMap[group.id]
+        const hasGroupChange = Boolean(groupStatus && groupStatus !== 'same')
+            || groupHasChangesOrUnreachable(group, changeMap, unreachableIdSet)
+        const isExpanded = expandedOverrides[group.id] ?? true
+        const isGroupChecked = activeFeatureSet.has(group.id)
+        const groupClasses = [
+            'compare-options-row',
+            'compare-options-item',
+            'is-group-header',
+            `kind-${group.kind}`,
+            isGroupChecked ? 'is-selected' : '',
+            hasGroupChange ? 'has-subtree-change' : ''
+        ].filter(Boolean).join(' ')
+
         return (
-            <div
-                key={group.id}
-                className={groupClasses}
-                role={isRadioGroup ? 'radiogroup' : 'group'}
-                aria-label={group.label}
-            >
-                {showHeader && (
-                    <div className='compare-options-group-header'>
-                        <span className='compare-options-group-title'>{group.label}</span>
-                        {showAbstractDot && (
-                            <span
-                                className='compare-options-group-dot'
-                                aria-label='Contains changes'
-                                title='Contains changes'
-                            >
-                                ●
-                            </span>
-                        )}
-                    </div>
-                )}
-                <div className='compare-options-group-items'>
-                    {group.options.map(opt => renderOptionNode(opt, group.kind, radioGroupName))}
-                </div>
-            </div>
+            <li key={group.id}>
+                <ModelTreeNodeShell
+                    nodeClassName='compare-options-node compare-options-group-node'
+                    rowWrapClassName='compare-options-row-wrap'
+                    rowClassName={groupClasses}
+                    rowContent={(
+                        <>
+                            {group.options.length > 0 && (
+                                <ModelTreeToggleButton
+                                    expanded={isExpanded}
+                                    label={group.label}
+                                    className='compare-options-toggle-btn'
+                                    onClick={event => {
+                                        event.stopPropagation()
+                                        setExpandedOverrides(prev => ({
+                                            ...prev,
+                                            [group.id]: !isExpanded
+                                        }))
+                                    }}
+                                />
+                            )}
+                            <div className='compare-options-static-label'>
+                                <ModelNodeTypeIcon
+                                    kind={resolveGroupIconKind(group)}
+                                    className='compare-options-type-icon'
+                                />
+                                <span className='compare-options-group-title'>{group.label}</span>
+                            </div>
+                            {hasGroupChange && (
+                                <div className='compare-options-item-meta'>
+                                    <span
+                                        className='compare-options-group-dot'
+                                        aria-label='Contains changes'
+                                        title='Contains changes'
+                                    >
+                                        ●
+                                    </span>
+                                </div>
+                            )}
+                        </>
+                    )}
+                >
+                    {isExpanded && group.options.length > 0 && (
+                        <ul
+                            className='model-tree-list compare-options-sublist'
+                            role={isRadioGroup ? 'radiogroup' : 'group'}
+                            aria-label={group.label}
+                        >
+                            {group.options.map(opt => (
+                                <li key={opt.id}>
+                                    {renderTreeNode(opt, group.kind, radioGroupName, false)}
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </ModelTreeNodeShell>
+            </li>
         )
     }
 
@@ -619,11 +787,13 @@ export const CompareOptionsPanel: React.FC<CompareOptionsPanelProps> = ({
                     </div>
                 )}
 
-                <div className='compare-options-groups' role='region' aria-label='Options'>
+                <div className='compare-options-groups model-tree' role='region' aria-label='Options'>
                     {optionTree.groups.length === 0 ? (
                         <p className='compare-options-empty'>No selectable options in these models.</p>
                     ) : (
-                        optionTree.groups.map(group => renderOptionGroup(group, false))
+                        <ul className='model-tree-list root compare-options-tree-list'>
+                            {optionTree.groups.map(group => renderOptionGroup(group))}
+                        </ul>
                     )}
                 </div>
             </div>

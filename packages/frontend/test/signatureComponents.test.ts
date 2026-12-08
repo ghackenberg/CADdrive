@@ -608,6 +608,15 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.ok(compareContentSrc.includes('rightExpanded={!isCompact && rightExpanded}'))
     assert.ok(compareContentSrc.includes("closeLabel='Close Changes sidebar'"))
     assert.ok(compareContentSrc.includes('treeOnly={true}'))
+    assert.ok(compareContentSrc.includes('subHeader={namedVariantsSubHeader}'))
+    assert.ok(compareContentSrc.includes('compare-variants-toolbar'))
+    assert.ok(compareContentSrc.includes('compare-variants-select'))
+
+    const compareSidebarCssSrc = resolveFrontendSrcFile('styles', 'views', 'ProductVersionCompare.css')
+    assert.ok(compareSidebarCssSrc.includes('.compare-variants-toolbar'))
+    assert.ok(compareSidebarCssSrc.includes('.compare-variants-select'))
+    assert.ok(compareSidebarCssSrc.includes('.compare-options-groups.model-tree'))
+    assert.ok(compareSidebarCssSrc.includes('.compare-options-toggle-btn'))
 
     const mergeContentSrc = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionMergeContent.tsx')
     assert.ok(mergeContentSrc.includes('<SignatureSidebar'))

@@ -6,6 +6,7 @@ import test from 'node:test'
 import * as React from 'react'
 import * as ReactDOM from 'react-dom'
 import * as ReactDOMServer from 'react-dom/server'
+import * as ReactTestUtils from 'react-dom/test-utils'
 import { BoxGeometry, Euler, Group, Mesh, MeshBasicMaterial, Vector3 } from 'three'
 
 import { VersionRead } from 'productboard-common'
@@ -657,6 +658,10 @@ test('ProductVersionCompareContent: renders Options sidebar & toggle for UVR (wi
     )
     assert.ok(fullUvrHtml.includes('aria-label="Options sidebar"'))
     assert.ok(fullUvrHtml.includes('<h3>Options</h3>'))
+    assert.ok(fullUvrHtml.includes('aria-label="Named variants"'))
+    assert.ok(fullUvrHtml.includes('aria-label="Named variant"'))
+    assert.ok(fullUvrHtml.includes('compare-variants-toolbar'))
+    assert.ok(fullUvrHtml.includes('compare-variants-select'))
     assert.ok(fullUvrHtml.includes('compare-options-sidebar-body'))
     assert.ok(fullUvrHtml.includes('compare-options-panel'))
     assert.ok(fullUvrHtml.includes('aria-expanded="true" title="Toggle Options sidebar"'))
@@ -1117,6 +1122,82 @@ test('ProductVersionCompareContent: renders Options sidebar & toggle for UVR (wi
         await new Promise(resolve => setTimeout(resolve, 25))
         assert.equal(optionsToggle.getAttribute('aria-expanded'), 'false')
         assert.equal(changesToggle.getAttribute('aria-expanded'), 'true')
+
+        // 6) Named variants subHeader sync (Named Variants present with ● indicator <-> Custom mix, plus disabled state without Named Variants)
+        const namedA = JSON.parse(JSON.stringify(uvrDrone)) as CustomLDrawDocument
+        const namedB = JSON.parse(JSON.stringify(uvrDrone)) as CustomLDrawDocument
+        const battMedB = namedB.submodels.find(s => s.name === 'pt_lipo_850mAh.ldr')
+        assert.ok(battMedB?.parts[0])
+        battMedB.parts[0].color = '4'
+
+        let namedVariantSelection: VariantSelection | undefined
+        ReactDOM.render(
+            React.createElement(ProductVersionCompareContent, {
+                productId: 'prod-1',
+                versionIdParam: 'ver-3+ver-1',
+                versions,
+                uvrA: namedA,
+                uvrB: namedB,
+                isCompact: false,
+                renderViewport: ({ variantSelection }) => {
+                    namedVariantSelection = variantSelection
+                    return React.createElement('div', { className: 'stub-3d' })
+                },
+                onClose: () => {}
+            }),
+            rootEl as unknown as Element
+        )
+        await new Promise(resolve => setTimeout(resolve, 25))
+
+        const variantsRegion = rootEl.querySelector('[aria-label="Named variants"]')
+        assert.ok(variantsRegion)
+        const topVariantSelect = rootEl.querySelector('[aria-label="Named variant"]')
+        assert.ok(topVariantSelect)
+        assert.equal(topVariantSelect.disabled, false)
+        assert.ok(topVariantSelect.className.split(/\s+/).includes('compare-variants-select'))
+        assert.ok(topVariantSelect.textContent.includes('Freestyle ●'))
+
+        // Selecting a named variant via subHeader updates variantSelection and drops .is-custom-mix
+        topVariantSelect.value = 'ct_freestyle'
+        ReactTestUtils.Simulate.change(
+            topVariantSelect as unknown as Element,
+            { currentTarget: topVariantSelect, target: topVariantSelect } as unknown as ReactTestUtils.SyntheticEventData
+        )
+        await new Promise(resolve => setTimeout(resolve, 25))
+        assert.equal(topVariantSelect.className.split(/\s+/).includes('is-custom-mix'), false)
+        assert.equal(topVariantSelect.getAttribute('title'), 'Viewing design: Freestyle')
+        assert.ok(namedVariantSelection?.featureIds?.includes('ft_c_batt_medium'))
+        assert.ok(namedVariantSelection?.featureIds?.includes('ft_c_prop_medium'))
+
+        // Toggling a single feature in Options panel turns subHeader into Custom mix (.is-custom-mix)
+        const propLargeRadio = rootEl.querySelectorAll('input').find(el => el.getAttribute('aria-label') === 'Prop Large')
+        assert.ok(propLargeRadio)
+        ReactTestUtils.Simulate.change(propLargeRadio as unknown as Element)
+        await new Promise(resolve => setTimeout(resolve, 25))
+        assert.ok(topVariantSelect.className.split(/\s+/).includes('is-custom-mix'))
+        assert.equal(topVariantSelect.getAttribute('title'), 'Unsaved custom mix')
+        assert.ok(topVariantSelect.textContent.includes('Custom mix'))
+
+        // Without Named Variants: subHeader <select> is disabled with clear empty label
+        ReactDOM.render(
+            React.createElement(ProductVersionCompareContent, {
+                productId: 'prod-1',
+                versionIdParam: 'ver-3+ver-1',
+                versions,
+                uvrA: noNamedA,
+                uvrB: noNamedB,
+                isCompact: false,
+                onClose: () => {}
+            }),
+            rootEl as unknown as Element
+        )
+        await new Promise(resolve => setTimeout(resolve, 25))
+        const disabledVariantSelect = rootEl.querySelector('[aria-label="Named variant"]')
+        assert.ok(disabledVariantSelect)
+        assert.equal(disabledVariantSelect.disabled, true)
+        assert.ok(disabledVariantSelect.className.split(/\s+/).includes('is-custom-mix'))
+        assert.equal(disabledVariantSelect.getAttribute('title'), 'No saved variants')
+        assert.ok(disabledVariantSelect.textContent.includes('Custom mix (no saved variants)'))
     } finally {
         try {
             ReactDOM.unmountComponentAtNode(rootEl as unknown as Element)
@@ -1690,6 +1771,10 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
 
     assert.ok(compareCss.includes('.compare-viewport-loading'))
     assert.ok(compareCss.includes('.compare-options-panel'))
+    assert.ok(compareCss.includes('.compare-variants-toolbar'))
+    assert.ok(compareCss.includes('.compare-variants-select'))
+    assert.ok(compareCss.includes('.compare-options-groups.model-tree'))
+    assert.ok(compareCss.includes('.compare-options-toggle-btn'))
     assert.ok(compareCss.includes('.model-tree-diff-hidden-banner'))
 
     // CSS contracts: far-right Close button, compact overlays, >=44px touch targets, non-wrapping toolbars

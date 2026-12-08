@@ -783,18 +783,24 @@ test('CompareOptionsPanel: supports Saved variant select, Collage mode, subGroup
         assert.equal(nextBanner.getAttribute('aria-live'), 'polite')
 
         // 4) Progressive disclosure for nested subGroup (Gps -> Gps Mount)
-        const expandBtn = root.querySelector('.compare-options-expand-btn')
+        const expandBtn = root.querySelector('[aria-label="Collapse Gps"]')
         assert.ok(expandBtn)
+        assert.ok(expandBtn.className.split(/\s+/).includes('model-tree-toggle-btn'))
+        assert.ok(expandBtn.className.split(/\s+/).includes('compare-options-toggle-btn'))
         // Auto-expanded because gps_mount has changes
         assert.equal(expandBtn.getAttribute('aria-expanded'), 'true')
         assert.ok(root.textContent.includes('Gps Mount'))
         expandBtn.click()
         await flush()
-        assert.equal(expandBtn.getAttribute('aria-expanded'), 'false')
+        const collapsedBtn = root.querySelector('[aria-label="Expand Gps"]')
+        assert.ok(collapsedBtn)
+        assert.equal(collapsedBtn.getAttribute('aria-expanded'), 'false')
         assert.equal(root.textContent.includes('Gps Mount'), false)
-        expandBtn.click()
+        collapsedBtn.click()
         await flush()
-        assert.equal(expandBtn.getAttribute('aria-expanded'), 'true')
+        const reExpandedBtn = root.querySelector('[aria-label="Collapse Gps"]')
+        assert.ok(reExpandedBtn)
+        assert.equal(reExpandedBtn.getAttribute('aria-expanded'), 'true')
         assert.ok(root.textContent.includes('Gps Mount'))
 
         // 5) Validation violation + Fix it button
@@ -912,4 +918,201 @@ test('CompareOptionsPanel: supports Saved variant select, Collage mode, subGroup
         })
     )
     assert.ok(onlyBHtml.includes('Only v0.2.0 has options.'))
+})
+
+test('CompareOptionsPanel: renders recursive ModelTreePrimitives tree for deep nesting, mixed children, selectable abstract choice, toggle, and .is-variant-inactive', async () => {
+    const docA: CustomLDrawDocument = {
+        version: 2,
+        parts: [
+            makePart('r-airframe', 'ft_ma_airframe.ldr', '16', 0, 0, 0, 'ft_ma_airframe.ldr'),
+            makePart('r-power', 'ft_ma_power_system.ldr', '16', 0, 0, 0, 'ft_ma_power_system.ldr'),
+            makePart('r-payload', 'ft_oc_payload_bay.ldr', '16', 0, 0, 0, 'ft_oc_payload_bay.ldr'),
+            makePart('r-cockpit', 'ft_ma_xor_cockpit.ldr', '16', 0, 0, 0, 'ft_ma_xor_cockpit.ldr')
+        ],
+        submodels: [
+            // abstract -> abstract -> concrete
+            {
+                name: 'ft_ma_airframe.ldr',
+                parts: [makePart('af-w', 'ft_ma_wing_layout.ldr', '16', 0, 0, 0, 'ft_ma_wing_layout.ldr')]
+            },
+            {
+                name: 'ft_ma_wing_layout.ldr',
+                parts: [makePart('wl-spar', 'ft_mc_wing_spar.ldr', '16', 0, 0, 0, 'ft_mc_wing_spar.ldr')]
+            },
+            { name: 'ft_mc_wing_spar.ldr', parts: [makePart('ws-b', '3001.dat', '7')] },
+
+            // mixed abstract + concrete under abstract
+            {
+                name: 'ft_ma_power_system.ldr',
+                parts: [
+                    makePart('ps-esc', 'ft_ma_xor_esc.ldr', '16', 0, 0, 0, 'ft_ma_xor_esc.ldr'),
+                    makePart('ps-sink', 'ft_oc_heat_sink.ldr', '16', 0, 0, 0, 'ft_oc_heat_sink.ldr')
+                ]
+            },
+            {
+                name: 'ft_ma_xor_esc.ldr',
+                parts: [
+                    makePart('esc-20', 'ft_c_esc_20a.ldr', '16', 0, 0, 0, 'ft_c_esc_20a.ldr'),
+                    makePart('esc-40', 'ft_c_esc_40a.ldr', '16', 0, 0, 0, 'ft_c_esc_40a.ldr')
+                ]
+            },
+            { name: 'ft_c_esc_20a.ldr', parts: [makePart('e20-b', '3023.dat', '0')] },
+            { name: 'ft_c_esc_40a.ldr', parts: [makePart('e40-b', '3023.dat', '14')] },
+            { name: 'ft_oc_heat_sink.ldr', parts: [makePart('hs-b', '4073.dat', '72')] },
+
+            // concrete -> abstract -> xor -> concrete
+            {
+                name: 'ft_oc_payload_bay.ldr',
+                parts: [makePart('pb-cam', 'ft_ma_camera_system.ldr', '16', 0, 0, 0, 'ft_ma_camera_system.ldr')]
+            },
+            {
+                name: 'ft_ma_camera_system.ldr',
+                parts: [makePart('cs-lens', 'ft_ma_xor_lens.ldr', '16', 0, 0, 0, 'ft_ma_xor_lens.ldr')]
+            },
+            {
+                name: 'ft_ma_xor_lens.ldr',
+                parts: [
+                    makePart('l-w', 'ft_c_lens_wide.ldr', '16', 0, 0, 0, 'ft_c_lens_wide.ldr'),
+                    makePart('l-t', 'ft_c_lens_tele.ldr', '16', 0, 0, 0, 'ft_c_lens_tele.ldr')
+                ]
+            },
+            { name: 'ft_c_lens_wide.ldr', parts: [makePart('lw-b', '3062b.dat', '1')] },
+            { name: 'ft_c_lens_tele.ldr', parts: [makePart('lt-b', '3062b.dat', '4')] },
+
+            // selectable abstract under xor choice parent
+            {
+                name: 'ft_ma_xor_cockpit.ldr',
+                parts: [
+                    makePart('ck-open', 'ft_c_open_cockpit.ldr', '16', 0, 0, 0, 'ft_c_open_cockpit.ldr'),
+                    makePart('ck-pack', 'ft_a_canopy_pack.ldr', '16', 0, 0, 0, 'ft_a_canopy_pack.ldr')
+                ]
+            },
+            { name: 'ft_c_open_cockpit.ldr', parts: [makePart('oc-b', '3004.dat', '7')] },
+            {
+                name: 'ft_a_canopy_pack.ldr',
+                parts: [
+                    makePart('cp-glass', 'ft_mc_canopy_glass.ldr', '16', 0, 0, 0, 'ft_mc_canopy_glass.ldr'),
+                    makePart('cp-tint', 'ft_oc_canopy_tint.ldr', '16', 0, 0, 0, 'ft_oc_canopy_tint.ldr')
+                ]
+            },
+            { name: 'ft_mc_canopy_glass.ldr', parts: [makePart('cg-b', '3024.dat', '47')] },
+            { name: 'ft_oc_canopy_tint.ldr', parts: [makePart('ct-b', '3024.dat', '40')] }
+        ]
+    }
+
+    const docB = cloneDocument(docA)
+    const esc20B = docB.submodels.find(s => s.name === 'ft_c_esc_20a.ldr')
+    const lensWideB = docB.submodels.find(s => s.name === 'ft_c_lens_wide.ldr')
+    const openCockpitB = docB.submodels.find(s => s.name === 'ft_c_open_cockpit.ldr')
+    assert.ok(esc20B?.parts[0] && lensWideB?.parts[0] && openCockpitB?.parts[0])
+    esc20B.parts[0].color = '4'
+    lensWideB.parts[0].color = '14'
+    openCockpitB.parts[0].color = '2'
+
+    await withPanelDom(async root => {
+        let latestSelection: UseCompareSelectionResult | undefined
+
+        const Harness: React.FC = () => {
+            const selection = useCompareSelection({
+                pairKey: 'v1+v2',
+                uvrA: docA,
+                uvrB: docB,
+                debounceMs: 0
+            })
+            latestSelection = selection
+            return React.createElement(CompareOptionsPanel, {
+                labelA: 'v0.1.0',
+                labelB: 'v0.2.0',
+                hasOptionsA: selection.hasOptionsA,
+                hasOptionsB: selection.hasOptionsB,
+                selection
+            })
+        }
+
+        ReactDOM.render(
+            React.createElement(
+                MemoryRouter,
+                { initialEntries: ['/products/p1/compare/v1+v2'] },
+                React.createElement(Harness)
+            ),
+            root
+        )
+        await flush()
+
+        assert.ok(latestSelection)
+        // ModelTreePrimitives structure
+        const treeContainer = root.querySelector('.model-tree')
+        assert.ok(treeContainer)
+        assert.ok(root.querySelectorAll('.model-tree-list').length >= 2)
+        assert.ok(root.querySelectorAll('.model-tree-toggle-btn').length >= 3)
+        assert.ok(root.querySelectorAll('.model-tree-type-icon').length >= 6)
+
+        // Deep hierarchy labels visible across abstract->abstract->concrete, mixed, concrete->abstract->xor->concrete
+        assert.ok(root.textContent.includes('Wing Layout'))
+        assert.ok(root.textContent.includes('Wing Spar'))
+        assert.ok(root.textContent.includes('Heat Sink'))
+        assert.ok(root.textContent.includes('Camera System'))
+        assert.ok(root.textContent.includes('Lens Wide'))
+        assert.ok(root.textContent.includes('Lens Tele'))
+        assert.ok(root.textContent.includes('Canopy Pack'))
+
+        // Inactive rows marked with .is-variant-inactive (e.g. Esc 40a, Canopy Pack, Heat Sink)
+        const inactiveRows = root.querySelectorAll('.is-variant-inactive')
+        assert.ok(inactiveRows.length >= 2)
+        assert.ok(inactiveRows.some(row => row.textContent.includes('Esc 40a')))
+        assert.ok(inactiveRows.some(row => row.textContent.includes('Canopy Pack')))
+
+        // Collapse / Expand nested abstract container (Wing Layout)
+        const collapseWingBtn = root.querySelector('[aria-label="Collapse Wing Layout"]')
+        assert.ok(collapseWingBtn)
+        assert.equal(collapseWingBtn.getAttribute('aria-expanded'), 'true')
+        collapseWingBtn.click()
+        await flush()
+        const expandWingBtn = root.querySelector('[aria-label="Expand Wing Layout"]')
+        assert.ok(expandWingBtn)
+        assert.equal(expandWingBtn.getAttribute('aria-expanded'), 'false')
+        assert.equal(root.textContent.includes('Wing Spar'), false)
+        expandWingBtn.click()
+        await flush()
+        assert.ok(root.querySelector('[aria-label="Collapse Wing Layout"]'))
+        assert.ok(root.textContent.includes('Wing Spar'))
+
+        // Toggle optional checkbox (Heat Sink)
+        const heatSinkCheckbox = root.querySelectorAll('input').find(el => el.getAttribute('aria-label') === 'Heat Sink')
+        assert.ok(heatSinkCheckbox)
+        assert.equal(heatSinkCheckbox.checked, false)
+        ReactTestUtils.Simulate.change(heatSinkCheckbox as unknown as Element)
+        await flush()
+        assert.ok(latestSelection.selectedFeatureIds.includes('ft_oc_heat_sink'))
+        assert.equal(
+            root.querySelectorAll('.is-variant-inactive').some(row => row.textContent.includes('Heat Sink')),
+            false
+        )
+
+        // Toggle XOR radio to selectable abstract parent (Canopy Pack) & then nested child checkbox (Canopy Tint)
+        const canopyPackRadio = root.querySelectorAll('input').find(el => el.getAttribute('aria-label') === 'Canopy Pack')
+        assert.ok(canopyPackRadio)
+        assert.equal(canopyPackRadio.getAttribute('type'), 'radio')
+        ReactTestUtils.Simulate.change(canopyPackRadio as unknown as Element)
+        await flush()
+        assert.ok(latestSelection.selectedFeatureIds.includes('ft_a_canopy_pack'))
+        assert.equal(root.textContent.includes('Canopy Glass'), true)
+        assert.equal(root.textContent.includes('Canopy Tint'), true)
+
+        const canopyTintCheckbox = root.querySelectorAll('input').find(el => el.getAttribute('aria-label') === 'Canopy Tint')
+        assert.ok(canopyTintCheckbox)
+        ReactTestUtils.Simulate.change(canopyTintCheckbox as unknown as Element)
+        await flush()
+        assert.ok(latestSelection.selectedFeatureIds.includes('ft_oc_canopy_tint'))
+
+        // Toggle deep XOR radio (Lens Tele under concrete -> abstract -> xor -> concrete)
+        const lensTeleRadio = root.querySelectorAll('input').find(el => el.getAttribute('aria-label') === 'Lens Tele')
+        assert.ok(lensTeleRadio)
+        ReactTestUtils.Simulate.change(lensTeleRadio as unknown as Element)
+        await flush()
+        assert.ok(latestSelection.selectedFeatureIds.includes('ft_c_lens_tele'))
+        assert.equal(latestSelection.selectedFeatureIds.includes('ft_c_lens_wide'), false)
+
+        assertNoJargonInVisibleTextAndLabels(root)
+    })
 })

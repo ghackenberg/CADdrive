@@ -1028,3 +1028,285 @@ test('FileView3D, VersionView3D, ProductView3D & FileView3D.css satisfy variant 
         assert.ok(fileViewCss.includes(selector), `FileView3D.css missing selector: ${selector}`)
     }
 })
+
+test('buildCompareOptionTree preserves deep abstract->abstract->concrete, mixed abstract+concrete children, concrete->abstract->xor->concrete, and selectable abstract under choice parent', () => {
+    const docA: CustomLDrawDocument = {
+        version: 2,
+        parts: [
+            makePart('r-airframe', 'ft_ma_airframe.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_ma_airframe.ldr'),
+            makePart('r-power', 'ft_ma_power_system.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_ma_power_system.ldr'),
+            makePart('r-payload', 'ft_oc_payload_bay.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_oc_payload_bay.ldr'),
+            makePart('r-cockpit', 'ft_ma_xor_cockpit.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_ma_xor_cockpit.ldr')
+        ],
+        submodels: [
+            // (a) abstract -> abstract -> concrete
+            {
+                name: 'ft_ma_airframe.ldr',
+                parts: [makePart('af-w', 'ft_ma_xor_wings.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_ma_xor_wings.ldr')]
+            },
+            {
+                name: 'ft_ma_xor_wings.ldr',
+                parts: [
+                    makePart('w-s', 'ft_c_wings_short.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_c_wings_short.ldr'),
+                    makePart('w-l', 'ft_c_wings_long.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_c_wings_long.ldr')
+                ]
+            },
+            { name: 'ft_c_wings_short.ldr', parts: [makePart('ws-b', '3005.dat', '1')] },
+            { name: 'ft_c_wings_long.ldr', parts: [makePart('wl-b', '3001.dat', '4')] },
+
+            // (b) mixed abstract + concrete children under abstract
+            {
+                name: 'ft_ma_power_system.ldr',
+                parts: [makePart('ps-d', 'ft_ma_distribution.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_ma_distribution.ldr')]
+            },
+            {
+                name: 'ft_ma_distribution.ldr',
+                parts: [
+                    makePart('dist-esc', 'ft_ma_xor_esc.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_ma_xor_esc.ldr'),
+                    makePart('dist-sink', 'ft_oc_heat_sink.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_oc_heat_sink.ldr')
+                ]
+            },
+            {
+                name: 'ft_ma_xor_esc.ldr',
+                parts: [
+                    makePart('esc-20', 'ft_c_esc_20a.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_c_esc_20a.ldr'),
+                    makePart('esc-40', 'ft_c_esc_40a.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_c_esc_40a.ldr')
+                ]
+            },
+            { name: 'ft_c_esc_20a.ldr', parts: [makePart('e20-b', '3023.dat', '0')] },
+            { name: 'ft_c_esc_40a.ldr', parts: [makePart('e40-b', '3023.dat', '14')] },
+            { name: 'ft_oc_heat_sink.ldr', parts: [makePart('hs-b', '4073.dat', '72')] },
+
+            // (c1) concrete -> abstract -> xor -> concrete
+            {
+                name: 'ft_oc_payload_bay.ldr',
+                parts: [makePart('pb-cam', 'ft_ma_camera_system.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_ma_camera_system.ldr')]
+            },
+            {
+                name: 'ft_ma_camera_system.ldr',
+                parts: [makePart('cs-lens', 'ft_ma_xor_lens.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_ma_xor_lens.ldr')]
+            },
+            {
+                name: 'ft_ma_xor_lens.ldr',
+                parts: [
+                    makePart('l-w', 'ft_c_lens_wide.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_c_lens_wide.ldr'),
+                    makePart('l-t', 'ft_c_lens_tele.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_c_lens_tele.ldr')
+                ]
+            },
+            { name: 'ft_c_lens_wide.ldr', parts: [makePart('lw-b', '3062b.dat', '1')] },
+            { name: 'ft_c_lens_tele.ldr', parts: [makePart('lt-b', '3062b.dat', '4')] },
+
+            // (c2) selectable abstract under xor choice parent
+            {
+                name: 'ft_ma_xor_cockpit.ldr',
+                parts: [
+                    makePart('ck-pack', 'ft_a_canopy_pack.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_a_canopy_pack.ldr'),
+                    makePart('ck-open', 'ft_c_open_cockpit.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_c_open_cockpit.ldr')
+                ]
+            },
+            {
+                name: 'ft_a_canopy_pack.ldr',
+                parts: [
+                    makePart('cp-glass', 'ft_mc_canopy_glass.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_mc_canopy_glass.ldr'),
+                    makePart('cp-tint', 'ft_oc_canopy_tint.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_oc_canopy_tint.ldr')
+                ]
+            },
+            { name: 'ft_mc_canopy_glass.ldr', parts: [makePart('cg-b', '3024.dat', '47')] },
+            { name: 'ft_oc_canopy_tint.ldr', parts: [makePart('ct-b', '3024.dat', '40')] },
+            { name: 'ft_c_open_cockpit.ldr', parts: [makePart('oc-b', '3004.dat', '7')] }
+        ]
+    }
+    const docB = cloneDocument(docA)
+    const tree = buildCompareOptionTree(docA, docB)
+
+    // (a) abstract -> abstract -> concrete
+    const airframeGroup = tree.groups.find(g => g.id === 'ft_ma_airframe')
+    assert.ok(airframeGroup)
+    assert.equal(airframeGroup.options.length, 1)
+    const wingsNode = airframeGroup.options[0]
+    assert.ok(wingsNode)
+    assert.equal(wingsNode.id, 'ft_ma_xor_wings')
+    assert.equal(wingsNode.nature, 'abstract')
+    assert.equal(wingsNode.selectable, false)
+    assert.deepEqual(wingsNode.children.map(c => c.id), ['ft_c_wings_short', 'ft_c_wings_long'])
+    assert.equal(wingsNode.subGroups.length, 1)
+    assert.equal(wingsNode.subGroups[0]?.kind, 'xor')
+
+    // (b) mixed abstract + concrete children under abstract keep both subGroups & children
+    const powerGroup = tree.groups.find(g => g.id === 'ft_ma_power_system')
+    assert.ok(powerGroup)
+    const distNode = powerGroup.options.find(o => o.id === 'ft_ma_distribution')
+    assert.ok(distNode)
+    assert.deepEqual(distNode.children.map(c => c.id), ['ft_ma_xor_esc', 'ft_oc_heat_sink'])
+    assert.deepEqual(distNode.subGroups.map(sg => sg.id), ['ft_ma_xor_esc', 'ft_ma_distribution__children'])
+    assert.deepEqual(distNode.subGroups[0]?.options.map(o => o.id), ['ft_c_esc_20a', 'ft_c_esc_40a'])
+    assert.deepEqual(distNode.subGroups[1]?.options.map(o => o.id), ['ft_oc_heat_sink'])
+    assert.equal(distNode.subGroups[1]?.kind, 'optional')
+
+    // (c1) concrete -> abstract -> xor -> concrete
+    const payloadGroup = tree.groups.find(g => g.id === 'ft_oc_payload_bay')
+    assert.ok(payloadGroup)
+    const payloadNode = payloadGroup.options[0]
+    assert.ok(payloadNode)
+    assert.equal(payloadNode.nature, 'concrete')
+    assert.equal(payloadNode.selectable, true)
+    const camSystemNode = payloadNode.children.find(c => c.id === 'ft_ma_camera_system')
+    assert.ok(camSystemNode)
+    const lensXorNode = camSystemNode.children.find(c => c.id === 'ft_ma_xor_lens')
+    assert.ok(lensXorNode)
+    assert.equal(lensXorNode.groupLogic, 'xor')
+    assert.deepEqual(lensXorNode.children.map(c => c.id), ['ft_c_lens_wide', 'ft_c_lens_tele'])
+
+    // (c2) selectable abstract under xor choice parent keeps children & subGroups
+    const cockpitGroup = tree.groups.find(g => g.id === 'ft_ma_xor_cockpit')
+    assert.ok(cockpitGroup)
+    const canopyPack = cockpitGroup.options.find(o => o.id === 'ft_a_canopy_pack')
+    assert.ok(canopyPack)
+    assert.equal(canopyPack.nature, 'abstract')
+    assert.equal(canopyPack.selectable, true)
+    assert.deepEqual(canopyPack.children.map(c => c.id), ['ft_mc_canopy_glass', 'ft_oc_canopy_tint'])
+    assert.equal(canopyPack.subGroups.length, 1)
+    assert.equal(canopyPack.subGroups[0]?.id, 'ft_a_canopy_pack__children')
+})
+
+test('pickChangesFirstSelection & completeMandatoryActiveChoiceGroups skip inactive nested mandatory xor branches and complete active multi-level mandatory choice branches with 0 violations', () => {
+    const docA: CustomLDrawDocument = {
+        version: 2,
+        parts: [
+            makePart('cfg-1', 'ct_standard (ft_c_mode_a).ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ct_standard (ft_c_mode_a).ldr'),
+            makePart('r-mode', 'ft_ma_xor_mode.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_ma_xor_mode.ldr'),
+            makePart('r-payload', 'ft_oc_payload.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_oc_payload.ldr'),
+            makePart('r-wing', 'ft_oc_unused_wing.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_oc_unused_wing.ldr')
+        ],
+        submodels: [
+            { name: 'ct_standard (ft_c_mode_a).ldr', parts: [] },
+            {
+                name: 'ft_ma_xor_mode.ldr',
+                parts: [
+                    makePart('m-a', 'ft_c_mode_a.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_c_mode_a.ldr'),
+                    makePart('m-b', 'ft_c_mode_b.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_c_mode_b.ldr')
+                ]
+            },
+            { name: 'ft_c_mode_a.ldr', parts: [makePart('ma-brick', '3005.dat', '1')] },
+            {
+                name: 'ft_c_mode_b.ldr',
+                parts: [
+                    makePart('mb-brick', '3005.dat', '4'),
+                    makePart('mb-sub', 'ft_ma_xor_submode.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_ma_xor_submode.ldr')
+                ]
+            },
+            {
+                name: 'ft_ma_xor_submode.ldr',
+                parts: [
+                    makePart('sub-1', 'ft_c_sub_1.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_c_sub_1.ldr'),
+                    makePart('sub-2', 'ft_c_sub_2.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_c_sub_2.ldr')
+                ]
+            },
+            { name: 'ft_c_sub_1.ldr', parts: [makePart('s1-b', '3024.dat', '14')] },
+            { name: 'ft_c_sub_2.ldr', parts: [makePart('s2-b', '3024.dat', '2')] },
+
+            // Active multi-level optional payload -> mandatory xor sensor_bus -> selectable abstract ft_a_bus_spi -> mandatory or -> concrete
+            {
+                name: 'ft_oc_payload.ldr',
+                parts: [
+                    makePart('pl-base', '3001.dat', '7'),
+                    makePart('pl-bus', 'ft_ma_xor_sensor_bus.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_ma_xor_sensor_bus.ldr')
+                ]
+            },
+            {
+                name: 'ft_ma_xor_sensor_bus.ldr',
+                parts: [
+                    makePart('bus-can', 'ft_a_bus_can.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_a_bus_can.ldr'),
+                    makePart('bus-spi', 'ft_a_bus_spi.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_a_bus_spi.ldr')
+                ]
+            },
+            {
+                name: 'ft_a_bus_can.ldr',
+                parts: [makePart('can-hw', 'ft_mc_bus_can_hw.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_mc_bus_can_hw.ldr')]
+            },
+            { name: 'ft_mc_bus_can_hw.ldr', parts: [makePart('can-b', '4073.dat', '0')] },
+            {
+                name: 'ft_a_bus_spi.ldr',
+                parts: [makePart('spi-lines', 'ft_ma_or_spi_lines.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_ma_or_spi_lines.ldr')]
+            },
+            {
+                name: 'ft_ma_or_spi_lines.ldr',
+                parts: [
+                    makePart('spi-miso', 'ft_c_spi_miso.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_c_spi_miso.ldr'),
+                    makePart('spi-clk', 'ft_c_spi_clk.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_c_spi_clk.ldr')
+                ]
+            },
+            { name: 'ft_c_spi_miso.ldr', parts: [makePart('miso-b', '3023.dat', '1')] },
+            { name: 'ft_c_spi_clk.ldr', parts: [makePart('clk-b', '3023.dat', '7')] },
+
+            // Inactive optional branch with nested mandatory xor (must stay unselected)
+            {
+                name: 'ft_oc_unused_wing.ldr',
+                parts: [
+                    makePart('uw-base', '3003.dat', '7'),
+                    makePart('uw-tip', 'ft_ma_xor_wing_tip.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_ma_xor_wing_tip.ldr')
+                ]
+            },
+            {
+                name: 'ft_ma_xor_wing_tip.ldr',
+                parts: [
+                    makePart('wt-flat', 'ft_c_tip_flat.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_c_tip_flat.ldr'),
+                    makePart('wt-curled', 'ft_c_tip_curled.ldr', '16', 0, 0, 0, IDENTITY_ORIENTATION, 'ft_c_tip_curled.ldr')
+                ]
+            },
+            { name: 'ft_c_tip_flat.ldr', parts: [makePart('tf-b', '3062b.dat', '7')] },
+            { name: 'ft_c_tip_curled.ldr', parts: [makePart('tc-b', '3062b.dat', '15')] }
+        ]
+    }
+
+    const docB = cloneDocument(docA)
+    const modeAB = docB.submodels.find(s => s.name === 'ft_c_mode_a.ldr')
+    const payloadB = docB.submodels.find(s => s.name === 'ft_oc_payload.ldr')
+    const spiMisoB = docB.submodels.find(s => s.name === 'ft_c_spi_miso.ldr')
+    assert.ok(modeAB?.parts[0] && payloadB?.parts[0] && spiMisoB?.parts[0])
+    modeAB.parts[0].color = '14'
+    payloadB.parts[0].color = '4'
+    spiMisoB.parts[0].color = '2'
+
+    const changeMap = computeOptionChangeMap(docA, docB)
+    const selection = pickChangesFirstSelection(docA, docB, changeMap)
+
+    // Active root mode A; inactive branch mode B and its nested mandatory xor children stay unselected
+    assert.ok(selection.includes('ft_c_mode_a'))
+    assert.equal(selection.includes('ft_c_mode_b'), false)
+    assert.equal(selection.includes('ft_c_sub_1'), false)
+    assert.equal(selection.includes('ft_c_sub_2'), false)
+
+    // Inactive optional wing branch and its nested mandatory xor children stay unselected
+    assert.equal(selection.includes('ft_oc_unused_wing'), false)
+    assert.equal(selection.includes('ft_c_tip_flat'), false)
+    assert.equal(selection.includes('ft_c_tip_curled'), false)
+
+    // Active payload branch completes multi-level mandatory xor & or choices toward changed leaf
+    assert.ok(selection.includes('ft_oc_payload'))
+    assert.ok(selection.includes('ft_a_bus_spi'))
+    assert.ok(selection.includes('ft_c_spi_miso'))
+
+    const validation = validateCompareSelection(docA, docB, selection)
+    assert.deepEqual(validation.violations, [])
+
+    // Also verify when configurations is empty (no ct_* configs): inactive mandatory xor remains inactive
+    const docANoCfg: CustomLDrawDocument = {
+        ...docA,
+        parts: docA.parts.filter(p => !p.name.startsWith('ct_')),
+        submodels: docA.submodels.filter(s => !s.name.startsWith('ct_'))
+    }
+    const docBNoCfg: CustomLDrawDocument = {
+        ...docB,
+        parts: docB.parts.filter(p => !p.name.startsWith('ct_')),
+        submodels: docB.submodels.filter(s => !s.name.startsWith('ct_'))
+    }
+    const noCfgChangeMap = computeOptionChangeMap(docANoCfg, docBNoCfg)
+    const noCfgSelection = pickChangesFirstSelection(docANoCfg, docBNoCfg, noCfgChangeMap)
+    assert.equal(noCfgSelection.includes('ft_oc_unused_wing'), false)
+    assert.equal(noCfgSelection.includes('ft_c_tip_flat'), false)
+    assert.equal(noCfgSelection.includes('ft_c_tip_curled'), false)
+    assert.ok(noCfgSelection.includes('ft_c_mode_a'))
+    assert.ok(noCfgSelection.includes('ft_c_spi_miso'))
+    assert.deepEqual(validateCompareSelection(docANoCfg, docBNoCfg, noCfgSelection).violations, [])
+})

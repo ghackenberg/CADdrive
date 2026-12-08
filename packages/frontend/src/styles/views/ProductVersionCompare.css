@@ -199,6 +199,74 @@ main.view.product-version-compare .compare-options-sidebar-body {
     padding: 0;
 }
 
+main.view.product-version-compare .compare-variants-toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    width: 100%;
+    min-width: 0;
+}
+
+main.view.product-version-compare .compare-variants-row {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: var(--space-sm);
+    width: 100%;
+    min-width: 0;
+}
+
+main.view.product-version-compare .compare-variants-select-wrap {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: calc(var(--space-sm) - 2px);
+}
+
+main.view.product-version-compare .compare-variants-icon {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-muted);
+}
+
+main.view.product-version-compare .compare-variants-icon > svg.editor-icon {
+    width: 0.95rem;
+    height: 0.95rem;
+}
+
+main.view.product-version-compare .compare-variants-select {
+    flex: 1 1 0;
+    width: 100%;
+    min-width: 0;
+    height: 2rem;
+    min-height: 2rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--font-size-xs);
+}
+
+main.view.product-version-compare .compare-variants-select:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+main.view.product-version-compare .compare-variants-select.is-custom-mix {
+    border-style: dashed;
+    border-color: var(--accent-focus);
+    background-color: var(--accent-info-bg);
+    color: var(--accent-info-ink);
+}
+
+main.view.product-version-compare .compare-variants-select:focus-visible {
+    outline: 2px solid var(--accent-focus);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 3px var(--accent-focus-ring);
+}
+
 main.view.product-version-compare .compare-options-panel {
     flex: 1 1 auto;
     min-width: 0;
@@ -520,6 +588,19 @@ main.view.product-version-compare .compare-options-groups {
     min-width: 0;
 }
 
+main.view.product-version-compare .compare-options-groups.model-tree {
+    --model-tree-toggle-size: 1.25rem;
+    --model-tree-row-border: 1px;
+    --model-tree-branch-indent: var(--space-lg);
+}
+
+main.view.product-version-compare ul.model-tree-list.compare-options-tree-list,
+main.view.product-version-compare ul.model-tree-list.compare-options-sublist {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--space-sm) - 2px);
+}
+
 main.view.product-version-compare .compare-options-empty {
     margin: 0;
     padding: var(--space-sm);
@@ -568,25 +649,34 @@ main.view.product-version-compare .compare-options-group-dot {
 
 main.view.product-version-compare .compare-options-group-items,
 main.view.product-version-compare .compare-options-nested-group,
-main.view.product-version-compare .compare-options-node {
+main.view.product-version-compare .compare-options-node,
+main.view.product-version-compare .compare-options-row-wrap {
     display: flex;
     flex-direction: column;
     gap: calc(var(--space-sm) - 2px);
     min-width: 0;
 }
 
+main.view.product-version-compare .compare-options-row,
 main.view.product-version-compare .compare-options-item {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: var(--space-sm);
+    width: 100%;
     padding: calc(var(--space-sm) - 2px) var(--space-sm);
     border: 1px solid transparent;
     border-radius: var(--radius-sm);
+    box-sizing: border-box;
     min-width: 0;
 }
 
-main.view.product-version-compare .compare-options-item:hover:not(.is-mandatory) {
+main.view.product-version-compare .compare-options-row.is-group-header {
+    background: var(--surface-subtle);
+    border-color: var(--border-subtle);
+}
+
+main.view.product-version-compare .compare-options-item:hover:not(.is-mandatory):not(.is-group-header) {
     background: var(--surface-hover);
 }
 
@@ -600,8 +690,39 @@ main.view.product-version-compare .compare-options-item.has-change:not(.is-selec
     background: var(--accent-warning-bg);
 }
 
+main.view.product-version-compare .compare-options-row.has-subtree-change:not(.is-selected):not(.has-change) {
+    border-color: var(--accent-warning-border);
+}
+
+main.view.product-version-compare .compare-options-row.is-unreachable:not(.is-selected) {
+    border-style: dashed;
+    border-color: var(--accent-warning);
+}
+
 main.view.product-version-compare .compare-options-item.is-mandatory {
     background: var(--surface-subtle);
+}
+
+main.view.product-version-compare .compare-options-row.is-variant-inactive {
+    opacity: 0.65;
+}
+
+main.view.product-version-compare .compare-options-row.is-variant-inactive:hover {
+    opacity: 0.9;
+}
+
+main.view.product-version-compare .compare-options-toggle-btn {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+main.view.product-version-compare .compare-options-type-icon {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
 }
 
 main.view.product-version-compare .compare-options-control-label,
@@ -741,6 +862,7 @@ main.view.product-version-compare .compare-options-variant-select:focus-visible,
 main.view.product-version-compare .compare-options-reset-dismiss:focus-visible,
 main.view.product-version-compare .compare-options-next-btn:focus-visible,
 main.view.product-version-compare .compare-options-fix-btn:focus-visible,
+main.view.product-version-compare .compare-options-toggle-btn:focus-visible,
 main.view.product-version-compare .compare-options-expand-btn:focus-visible,
 main.view.product-version-compare .compare-options-reset-btn:focus-visible {
     outline: 2px solid var(--accent-focus);
@@ -1362,8 +1484,13 @@ main.view.product-version-compare .editor-icon-btn svg.editor-icon {
         --model-tree-toggle-size: 2.75rem;
     }
 
+    main.view.product-version-compare .compare-options-groups.model-tree {
+        --model-tree-toggle-size: 2.75rem;
+    }
+
     main.view.product-version-compare .model-tree-diff-toggle,
-    main.view.product-version-merge .model-tree-diff-toggle {
+    main.view.product-version-merge .model-tree-diff-toggle,
+    main.view.product-version-compare .compare-options-toggle-btn {
         min-width: 2.75rem;
         min-height: 2.75rem;
     }
@@ -1373,12 +1500,18 @@ main.view.product-version-compare .editor-icon-btn svg.editor-icon {
         min-height: 2.75rem;
     }
 
+    main.view.product-version-compare .compare-variants-select {
+        height: 44px;
+        min-height: 44px;
+    }
+
     main.view.product-version-compare .compare-options-mode-option,
     main.view.product-version-compare .compare-options-variant-select,
     main.view.product-version-compare .compare-options-reset-dismiss,
     main.view.product-version-compare .compare-options-next-btn,
     main.view.product-version-compare .compare-options-fix-btn,
     main.view.product-version-compare .compare-options-control-label,
+    main.view.product-version-compare .compare-options-toggle-btn,
     main.view.product-version-compare .compare-options-expand-btn,
     main.view.product-version-compare .compare-options-reset-btn,
     main.view.product-version-compare .model-tree-diff-hidden-btn,

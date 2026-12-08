@@ -442,19 +442,26 @@ export function buildCompareOptionTree(
         }
     }
 
-    const isSelectableNode = (id: string): boolean => {
-        const meta = resolveMergedNodeMeta(id)
-        if (meta.nature === 'abstract') {
-            return false
-        }
-        if (meta.featurePresence === 'optional') {
-            return true
-        }
+    const hasChoiceGroupParent = (id: string): boolean => {
         const parents = parentIdsById.get(id) ?? []
         return parents.some(pid => {
             const pMeta = resolveMergedNodeMeta(pid)
             return pMeta.nature === 'abstract' && (pMeta.groupLogic === 'xor' || pMeta.groupLogic === 'or')
         })
+    }
+
+    const isSelectableNode = (id: string): boolean => {
+        const meta = resolveMergedNodeMeta(id)
+        if (meta.nature === 'abstract') {
+            if (meta.groupLogic === 'xor' || meta.groupLogic === 'or') {
+                return hasChoiceGroupParent(id)
+            }
+            return meta.featurePresence === 'optional' || hasChoiceGroupParent(id)
+        }
+        if (meta.featurePresence === 'optional') {
+            return true
+        }
+        return hasChoiceGroupParent(id)
     }
 
     const buildOptionNode = (id: string, branchStack: Set<string>): CompareOptionNode => {
@@ -467,35 +474,41 @@ export function buildCompareOptionTree(
         const children = childIds.map(cid => buildOptionNode(cid, nextStack))
 
         const subGroups: CompareOptionGroup[] = []
-        if (childIds.length > 0) {
-            const directConcreteChildren: CompareOptionNode[] = []
-            for (const childId of childIds) {
-                const childMeta = resolveMergedNodeMeta(childId)
-                const grandChildIds = childIdsById.get(childId) ?? []
-                if (childMeta.nature === 'abstract' && grandChildIds.length > 0) {
-                    const childNode = children.find(c => c.id === childId)!
+        if (children.length > 0) {
+            const directChildren: CompareOptionNode[] = []
+            for (const childNode of children) {
+                if (childNode.nature === 'abstract' && !childNode.selectable && childNode.children.length > 0) {
                     subGroups.push({
-                        id: childId,
-                        label: childMeta.label,
-                        kind: resolveGroupKind({ ...getPrimaryNode(childId), groupLogic: childMeta.groupLogic, presence: childMeta.featurePresence }),
-                        presence: childMeta.presence,
-                        featurePresence: childMeta.featurePresence,
+                        id: childNode.id,
+                        label: childNode.label,
+                        kind: resolveGroupKind({
+                            ...getPrimaryNode(childNode.id),
+                            groupLogic: childNode.groupLogic,
+                            presence: childNode.featurePresence
+                        }),
+                        presence: childNode.presence,
+                        featurePresence: childNode.featurePresence,
                         options: childNode.children
                     })
                 } else {
-                    const childNode = children.find(c => c.id === childId)!
-                    directConcreteChildren.push(childNode)
+                    directChildren.push(childNode)
                 }
             }
-            if (directConcreteChildren.length > 0 && meta.nature !== 'abstract') {
-                const hasOptional = directConcreteChildren.some(c => c.featurePresence === 'optional')
+            if (directChildren.length > 0) {
+                const hasOptional = directChildren.some(c => c.featurePresence === 'optional')
                 subGroups.push({
                     id: `${id}__children`,
                     label: meta.label,
-                    kind: meta.groupLogic === 'xor' ? 'xor' : meta.groupLogic === 'or' ? 'or' : hasOptional ? 'optional' : 'mandatory',
+                    kind: meta.groupLogic === 'xor'
+                        ? 'xor'
+                        : meta.groupLogic === 'or'
+                            ? 'or'
+                            : hasOptional
+                                ? 'optional'
+                                : 'mandatory',
                     presence: meta.presence,
                     featurePresence: meta.featurePresence,
-                    options: directConcreteChildren
+                    options: directChildren
                 })
             }
         }
@@ -524,7 +537,7 @@ export function buildCompareOptionTree(
         placedAsRoot.add(rootId)
         const meta = resolveMergedNodeMeta(rootId)
         const rootNode = buildOptionNode(rootId, new Set<string>())
-        const hasAbstractChildren = meta.nature === 'abstract' && rootNode.children.length > 0
+        const unwrapAbstractRoot = !rootNode.selectable && meta.nature === 'abstract' && rootNode.children.length > 0
         const groupKind: CompareOptionGroupKind =
             meta.groupLogic === 'xor'
                 ? 'xor'
@@ -539,7 +552,7 @@ export function buildCompareOptionTree(
             kind: groupKind,
             presence: meta.presence,
             featurePresence: meta.featurePresence,
-            options: hasAbstractChildren ? rootNode.children : [rootNode]
+            options: unwrapAbstractRoot ? rootNode.children : [rootNode]
         })
     }
 
@@ -749,6 +762,53 @@ function isUvrOrDocument(value: unknown): value is UvrModel | CustomLDrawDocumen
     return ('isUvrModel' in value && 'features' in value) || ('version' in value && 'parts' in value)
 }
 
+function completeMandatoryActiveChoiceGroups(
+    unionUvr: UvrModel,
+    selectedFeatureIds: readonly string[],
+    changeMap: OptionChangeMap
+): string[] {
+    let next = normalizeCanonicalFeatureIds(selectedFeatureIds)
+    if (!unionUvr.isUvrModel) {
+        return next
+    }
+    const maxIterations = Math.max(1, Object.keys(unionUvr.features).length)
+    for (let step = 0; step < maxIterations; step++) {
+        const validation = validateUvrSelection(unionUvr, next)
+        const activeSet = new Set(Array.from(validation.activeFeatureIds, id => canonicalizeUvrId(id) || id))
+        let added = false
+        for (const node of Object.values(unionUvr.features)) {
+            const nodeId = canonicalizeUvrId(node.id) || node.id
+            if (
+                !activeSet.has(nodeId)
+                || node.nature !== 'abstract'
+                || (node.groupLogic !== 'xor' && node.groupLogic !== 'or')
+                || node.childFeatureIds.length === 0
+            ) {
+                continue
+            }
+            const hasActiveChild = node.childFeatureIds.some(cid => activeSet.has(canonicalizeUvrId(cid) || cid))
+            if (hasActiveChild) {
+                continue
+            }
+            const preferredChild =
+                node.childFeatureIds.find(cid => {
+                    const canon = canonicalizeUvrId(cid) || cid
+                    return Boolean(changeMap[canon] && changeMap[canon] !== 'same')
+                })
+                ?? node.childFeatureIds[0]
+            if (preferredChild) {
+                next = normalizeCanonicalFeatureIds(activateUvrFeatureSelection(unionUvr, next, preferredChild))
+                added = true
+                break
+            }
+        }
+        if (!added) {
+            break
+        }
+    }
+    return next
+}
+
 function resolveDefaultSelectionForCompare(
     uvrA: UvrModel | null,
     uvrB: UvrModel | null,
@@ -756,29 +816,10 @@ function resolveDefaultSelectionForCompare(
     changeMap: OptionChangeMap
 ): string[] {
     const seedSource = uvrA && uvrA.isUvrModel ? uvrA : uvrB && uvrB.isUvrModel ? uvrB : unionUvr
-    const base = normalizeCanonicalFeatureIds(defaultFeatureSelection(seedSource))
-    const next = [...base]
-
-    // Ensure mandatory abstract xor/or groups unique to uvrB (or union) also get a valid default child
-    for (const node of Object.values(unionUvr.features)) {
-        if (
-            node.nature === 'abstract' &&
-            node.presence === 'mandatory' &&
-            (node.groupLogic === 'xor' || node.groupLogic === 'or') &&
-            node.childFeatureIds.length > 0
-        ) {
-            const hasActiveChild = node.childFeatureIds.some(cid => next.includes(cid))
-            if (!hasActiveChild) {
-                const preferredChild =
-                    node.childFeatureIds.find(cid => changeMap[cid] && changeMap[cid] !== 'same') ??
-                    node.childFeatureIds[0]
-                if (preferredChild) {
-                    next.push(preferredChild)
-                }
-            }
-        }
-    }
-    return normalizeCanonicalFeatureIds(next)
+    const base = seedSource.configurations.length > 0
+        ? normalizeCanonicalFeatureIds(defaultFeatureSelection(seedSource))
+        : []
+    return completeMandatoryActiveChoiceGroups(unionUvr, base, changeMap)
 }
 
 function getBranchAncestors(unionUvr: UvrModel, featureId: string): string[] {
@@ -896,7 +937,7 @@ export function pickChangesFirstSelection(
         activatedChanged.add(candidateId)
     }
 
-    return normalizeCanonicalFeatureIds(selection)
+    return completeMandatoryActiveChoiceGroups(unionUvr, selection, changeMap)
 }
 
 function getCombinedActiveFeatureSet(

@@ -33,6 +33,7 @@ import {
     validateCompareSelection,
     VariantSelection
 } from '../../functions/compareVariants'
+import { humanizeUvrIdentifier } from '../../functions/plainLabels'
 import { computeColor } from '../../functions/tree'
 import {
     activateUvrFeatureSelection,
@@ -601,6 +602,69 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     const hueA = versionColors[versionA.versionId] ?? 240
     const hueB = versionColors[versionB.versionId] ?? 240
 
+    const variantConfigurations = effectiveSelection?.configurations ?? []
+    const hasNamedVariants = variantConfigurations.length > 0
+    const canonMatchVariantId = effectiveSelection?.matchingVariantId
+        ? (canonicalizeUvrId(effectiveSelection.matchingVariantId) || effectiveSelection.matchingVariantId)
+        : ''
+    const matchedNamedVariant = canonMatchVariantId
+        ? variantConfigurations.find(cfg => (canonicalizeUvrId(cfg.id) || cfg.id) === canonMatchVariantId)
+        : undefined
+    const matchedNamedVariantLabel = matchedNamedVariant
+        ? (humanizeUvrIdentifier(matchedNamedVariant.name) || matchedNamedVariant.name)
+        : ''
+    const isCustomMix = !matchedNamedVariant
+    const resolvedSelectedVariantId = matchedNamedVariant
+        ? (canonicalizeUvrId(matchedNamedVariant.id) || matchedNamedVariant.id)
+        : ''
+
+    const namedVariantsSubHeader = hasOptions && effectiveSelection ? (
+        <div className='compare-variants-toolbar' role='region' aria-label='Named variants'>
+            <div className='compare-variants-row'>
+                <div className='compare-variants-select-wrap'>
+                    <span className='compare-variants-icon' aria-hidden='true'>
+                        <VariantsIcon/>
+                    </span>
+                    <select
+                        className={`app-toolbar-select compare-variants-select${isCustomMix ? ' is-custom-mix' : ''}`}
+                        aria-label='Named variant'
+                        title={isCustomMix
+                            ? (hasNamedVariants ? 'Unsaved custom mix' : 'No saved variants')
+                            : `Viewing design: ${matchedNamedVariantLabel}`}
+                        value={resolvedSelectedVariantId}
+                        disabled={!hasNamedVariants}
+                        onChange={event => {
+                            const nextId = event.currentTarget.value
+                            if (nextId) {
+                                effectiveSelection.selectVariant(nextId)
+                            }
+                        }}
+                    >
+                        {isCustomMix && (
+                            <option value='' disabled>
+                                {hasNamedVariants ? 'Custom mix' : 'Custom mix (no saved variants)'}
+                            </option>
+                        )}
+                        {variantConfigurations.map(cfg => {
+                            const cfgId = canonicalizeUvrId(cfg.id) || cfg.id
+                            const label = humanizeUvrIdentifier(cfg.name) || cfg.name
+                            const hasVariantChange = cfg.requiredFeatures.some(fid => {
+                                const canonFid = canonicalizeUvrId(fid) || fid
+                                const status = effectiveSelection.changeMap[canonFid]
+                                return Boolean(status && status !== 'same')
+                            })
+                            return (
+                                <option key={cfgId} value={cfgId}>
+                                    {hasVariantChange ? `${label} ●` : label}
+                                </option>
+                            )
+                        })}
+                    </select>
+                </div>
+            </div>
+        </div>
+    ) : undefined
+
     const leftSidebar = hasOptions && effectiveSelection ? (
         <SignatureSidebar
             side='left'
@@ -616,6 +680,7 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
             onClose={() => setLeftOpen(false)}
             closeLabel='Close Options sidebar'
             closeTitle='Close Options sidebar'
+            subHeader={namedVariantsSubHeader}
             bodyScrollable={false}
             bodyClassName='compare-options-sidebar-body'
         >

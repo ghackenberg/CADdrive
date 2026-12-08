@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import * as React from 'react'
+import * as ReactDOM from 'react-dom'
 import * as ReactDOMServer from 'react-dom/server'
 import {
     BoxGeometry,
@@ -17,6 +18,7 @@ import {
 import { VersionRead } from 'productboard-common'
 
 import { ModelTreeDiff } from '../src/scripts/components/widgets/ModelTreeDiff'
+import { UnreachableChange } from '../src/scripts/functions/compareVariants'
 import {
     computeModelTreeDiff,
     filterModelTreeDiff,
@@ -498,4 +500,399 @@ test('computeModelTreeDiff & ModelTreeDiff SSR: classifies UVR nodeKind snapshot
     assert.ok(ssrHtml.includes('Pick 1+ Variant Group'))
     assert.equal(ssrHtml.includes('<img'), false)
     assert.equal(ssrHtml.includes('/src/images/types/'), false)
+})
+
+interface MockDiffRoot {
+    querySelectorAll: (selector: string) => Array<{
+        textContent: string
+        getAttribute: (name: string) => string | null
+        click: () => void
+    }>
+}
+
+async function withMockDiffDom(run: (root: MockDiffRoot) => Promise<void> | void): Promise<void> {
+    type Listener = (event: Record<string, unknown>) => void
+
+    class MockNode {
+        nodeType: number
+        ownerDocument: MockDocument
+        childNodes: MockNode[] = []
+        parentNode: MockNode | null = null
+        nodeValue: string | null = null
+        listeners = new Map<string, Set<Listener>>()
+
+        constructor(nodeType: number, ownerDocument: MockDocument) {
+            this.nodeType = nodeType
+            this.ownerDocument = ownerDocument
+        }
+
+        get firstChild(): MockNode | null {
+            return this.childNodes[0] ?? null
+        }
+
+        get nextSibling(): MockNode | null {
+            if (!this.parentNode) {
+                return null
+            }
+            const idx = this.parentNode.childNodes.indexOf(this)
+            return idx >= 0 && idx + 1 < this.parentNode.childNodes.length
+                ? (this.parentNode.childNodes[idx + 1] ?? null)
+                : null
+        }
+
+        get textContent(): string {
+            if (this.nodeType === 3) {
+                return this.nodeValue ?? ''
+            }
+            return this.childNodes.map(c => c.textContent).join('')
+        }
+
+        set textContent(value: string) {
+            if (this.nodeType === 3) {
+                this.nodeValue = value
+                return
+            }
+            this.childNodes = []
+            if (value) {
+                this.appendChild(this.ownerDocument.createTextNode(value))
+            }
+        }
+
+        appendChild(child: MockNode): MockNode {
+            if (child.parentNode) {
+                const idx = child.parentNode.childNodes.indexOf(child)
+                if (idx >= 0) {
+                    child.parentNode.childNodes.splice(idx, 1)
+                }
+            }
+            child.parentNode = this
+            this.childNodes.push(child)
+            return child
+        }
+
+        insertBefore(child: MockNode, ref: MockNode | null): MockNode {
+            if (!ref) {
+                return this.appendChild(child)
+            }
+            if (child.parentNode) {
+                const oldIdx = child.parentNode.childNodes.indexOf(child)
+                if (oldIdx >= 0) {
+                    child.parentNode.childNodes.splice(oldIdx, 1)
+                }
+            }
+            const idx = this.childNodes.indexOf(ref)
+            child.parentNode = this
+            if (idx >= 0) {
+                this.childNodes.splice(idx, 0, child)
+            } else {
+                this.childNodes.push(child)
+            }
+            return child
+        }
+
+        removeChild(child: MockNode): MockNode {
+            const idx = this.childNodes.indexOf(child)
+            if (idx >= 0) {
+                this.childNodes.splice(idx, 1)
+                child.parentNode = null
+            }
+            return child
+        }
+
+        contains(other: MockNode | null): boolean {
+            let cur: MockNode | null = other
+            while (cur) {
+                if (cur === this) {
+                    return true
+                }
+                cur = cur.parentNode
+            }
+            return false
+        }
+
+        addEventListener(type: string, listener: Listener): void {
+            let set = this.listeners.get(type)
+            if (!set) {
+                set = new Set()
+                this.listeners.set(type, set)
+            }
+            set.add(listener)
+        }
+
+        removeEventListener(type: string, listener: Listener): void {
+            this.listeners.get(type)?.delete(listener)
+        }
+
+        dispatchEvent(event: Record<string, unknown>): boolean {
+            if (!('target' in event)) {
+                event['target'] = this
+            }
+            const bubbles = event['bubbles'] !== false
+            let cur: MockNode | null = this
+            while (cur) {
+                event['currentTarget'] = cur
+                const listeners = cur.listeners.get(String(event['type']))
+                if (listeners) {
+                    for (const fn of Array.from(listeners)) {
+                        fn(event)
+                    }
+                }
+                if (!bubbles) {
+                    break
+                }
+                cur = cur.parentNode
+            }
+            return true
+        }
+    }
+
+    class MockElement extends MockNode {
+        tagName: string
+        nodeName: string
+        namespaceURI = 'http://www.w3.org/1999/xhtml'
+        attributes = new Map<string, string>()
+        style: Record<string, string> = {}
+        dataset: Record<string, string> = {}
+
+        constructor(tagName: string, ownerDocument: MockDocument) {
+            super(1, ownerDocument)
+            this.tagName = tagName.toUpperCase()
+            this.nodeName = this.tagName
+        }
+
+        get children(): MockElement[] {
+            return this.childNodes.filter((n): n is MockElement => n.nodeType === 1)
+        }
+
+        get className(): string {
+            return this.attributes.get('class') || ''
+        }
+
+        set className(value: string) {
+            if (value) {
+                this.attributes.set('class', value)
+            } else {
+                this.attributes.delete('class')
+            }
+        }
+
+        setAttribute(name: string, value: string): void {
+            this.attributes.set(name, String(value))
+        }
+
+        getAttribute(name: string): string | null {
+            return this.attributes.has(name) ? this.attributes.get(name)! : null
+        }
+
+        removeAttribute(name: string): void {
+            this.attributes.delete(name)
+        }
+
+        querySelectorAll(selector: string): MockElement[] {
+            const out: MockElement[] = []
+            const cls = selector.startsWith('.') ? selector.slice(1) : null
+            const walk = (el: MockElement) => {
+                for (const child of el.children) {
+                    if (cls ? child.className.split(/\s+/).includes(cls) : child.tagName === selector.toUpperCase()) {
+                        out.push(child)
+                    }
+                    walk(child)
+                }
+            }
+            walk(this)
+            return out
+        }
+
+        click(): void {
+            this.dispatchEvent({
+                type: 'click',
+                bubbles: true,
+                cancelable: true,
+                preventDefault: () => {},
+                stopPropagation: () => {}
+            })
+        }
+    }
+
+    class MockDocument {
+        nodeType = 9
+        documentElement: MockElement
+        body: MockElement
+        activeElement: MockElement | null = null
+        constructor() {
+            this.documentElement = new MockElement('html', this)
+            this.body = new MockElement('body', this)
+            this.documentElement.appendChild(this.body)
+            this.activeElement = this.body
+        }
+        createElement(tag: string): MockElement {
+            return new MockElement(tag, this)
+        }
+        createElementNS(_ns: string, tag: string): MockElement {
+            return new MockElement(tag, this)
+        }
+        createTextNode(text: string): MockNode {
+            const node = new MockNode(3, this)
+            node.nodeValue = text
+            return node
+        }
+        contains(other: MockNode | null): boolean {
+            return this.documentElement.contains(other)
+        }
+        addEventListener(): void { /* noop */ }
+        removeEventListener(): void { /* noop */ }
+    }
+
+    const g = globalThis as unknown as {
+        document?: unknown
+        window?: unknown
+        Node?: unknown
+        HTMLElement?: unknown
+    }
+    const prevDocument = g.document
+    const prevWindow = g.window
+    const prevNode = g.Node
+    const prevHTMLElement = g.HTMLElement
+    const doc = new MockDocument()
+    const root = doc.createElement('div')
+    doc.body.appendChild(root)
+    g.document = doc
+    g.window = {
+        document: doc,
+        HTMLIFrameElement: class MockHTMLIFrameElement {},
+        getSelection: (): null => null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        setTimeout: globalThis.setTimeout.bind(globalThis),
+        clearTimeout: globalThis.clearTimeout.bind(globalThis),
+        requestAnimationFrame: () => 1,
+        cancelAnimationFrame: () => {}
+    }
+    g.Node = MockNode
+    g.HTMLElement = MockElement
+
+    try {
+        await run(root as unknown as MockDiffRoot)
+    } finally {
+        try {
+            ReactDOM.unmountComponentAtNode(root as unknown as Element)
+        } finally {
+            if (prevDocument === undefined) delete g.document; else g.document = prevDocument
+            if (prevWindow === undefined) delete g.window; else g.window = prevWindow
+            if (prevNode === undefined) delete g.Node; else g.Node = prevNode
+            if (prevHTMLElement === undefined) delete g.HTMLElement; else g.HTMLElement = prevHTMLElement
+        }
+    }
+}
+
+test('ModelTreeDiff: renders Hidden-Changes-Brücke banner, non-identical notice when hidden changes exist, and triggers onRevealOption on Show click', async () => {
+    const versionA = makeVersion('ver-2', 0, 2, 0)
+    const versionB = makeVersion('ver-1', 0, 1, 0)
+
+    const visibleMatchA = new Group()
+    visibleMatchA.name = 'Model'
+    visibleMatchA.add(makeBrickPart({ name: '3001.dat', id: 'p1', colorCode: 4, colorHex: 0xc91a09, position: [0, 0, 0] }))
+
+    const visibleMatchB = new Group()
+    visibleMatchB.name = 'Model'
+    visibleMatchB.add(makeBrickPart({ name: '3001.dat', id: 'p1', colorCode: 4, colorHex: 0xc91a09, position: [0, 0, 0] }))
+
+    const unreachableTwo: UnreachableChange[] = [
+        {
+            featureId: 'ft_c_frame_large',
+            label: 'Frame Large',
+            status: 'changed',
+            presence: 'both',
+            reason: 'xor_conflict',
+            conflictingFeatureIds: ['ft_c_frame_small']
+        },
+        {
+            featureId: 'ft_oc_radar',
+            label: 'Radar',
+            status: 'only-b',
+            presence: 'only-b',
+            reason: 'unselected',
+            conflictingFeatureIds: []
+        }
+    ]
+
+    // 1) Identical visible parts + 2 hidden option changes -> never claims completely identical
+    const hiddenZeroVisibleHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelTreeDiff, {
+            modelA: visibleMatchA,
+            modelB: visibleMatchB,
+            versionA,
+            versionB,
+            unreachableChanges: unreachableTwo
+        })
+    )
+    assert.ok(hiddenZeroVisibleHtml.includes('class="model-tree-diff-hidden-banner" role="status" aria-live="polite"'))
+    assert.ok(hiddenZeroVisibleHtml.includes('0 differences shown (2 in other options; 2 total).'))
+    assert.ok(hiddenZeroVisibleHtml.includes('Frame Large → Show'))
+    assert.ok(hiddenZeroVisibleHtml.includes('Radar → Show'))
+    assert.ok(hiddenZeroVisibleHtml.includes('No differences in currently shown options (2 changes in other options above).'))
+    assert.equal(hiddenZeroVisibleHtml.includes('Identical model structure and parts'), false)
+
+    // Singular phrasing when 1 hidden change exists
+    const singleHiddenHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelTreeDiff, {
+            modelA: visibleMatchA,
+            modelB: visibleMatchB,
+            versionA,
+            versionB,
+            unreachableChanges: [unreachableTwo[0]!]
+        })
+    )
+    assert.ok(singleHiddenHtml.includes('0 differences shown (1 in other options; 1 total).'))
+    assert.ok(singleHiddenHtml.includes('No differences in currently shown options (1 change in other options above).'))
+    assert.equal(singleHiddenHtml.includes('Identical model structure and parts'), false)
+
+    // Empty unreachableChanges still preserves exact identical message
+    const emptyUnreachableHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelTreeDiff, {
+            modelA: visibleMatchA,
+            modelB: visibleMatchB,
+            versionA,
+            versionB,
+            unreachableChanges: []
+        })
+    )
+    assert.ok(emptyUnreachableHtml.includes('Identical model structure and parts'))
+    assert.equal(emptyUnreachableHtml.includes('model-tree-diff-hidden-banner'), false)
+
+    // 2) Visible differences + hidden changes -> shows "Showing X of Y differences (N in other options):" and fires onRevealOption on click
+    const visibleDiffB = new Group()
+    visibleDiffB.name = 'Model'
+    visibleDiffB.add(makeBrickPart({ name: '3001.dat', id: 'p1', colorCode: 14, colorHex: 0xf2cd37, position: [10, 0, 0] }))
+
+    const revealedIds: string[] = []
+    await withMockDiffDom(async root => {
+        ReactDOM.render(
+            React.createElement(ModelTreeDiff, {
+                modelA: visibleMatchA,
+                modelB: visibleDiffB,
+                versionA,
+                versionB,
+                unreachableChanges: unreachableTwo,
+                onRevealOption: featureId => revealedIds.push(featureId)
+            }),
+            root as unknown as Element
+        )
+        await new Promise(resolve => setTimeout(resolve, 10))
+
+        const banners = root.querySelectorAll('.model-tree-diff-hidden-banner')
+        assert.equal(banners.length, 1)
+        assert.equal(banners[0]!.getAttribute('role'), 'status')
+        assert.equal(banners[0]!.getAttribute('aria-live'), 'polite')
+        assert.ok(banners[0]!.textContent.includes('Showing 1 of 3 differences (2 in other options):'))
+
+        const buttons = root.querySelectorAll('.model-tree-diff-hidden-btn')
+        assert.equal(buttons.length, 2)
+        assert.equal(buttons[0]!.textContent, 'Frame Large → Show')
+        assert.equal(buttons[1]!.textContent, 'Radar → Show')
+
+        buttons[0]!.click()
+        buttons[1]!.click()
+        assert.deepEqual(revealedIds, ['ft_c_frame_large', 'ft_oc_radar'])
+    })
 })

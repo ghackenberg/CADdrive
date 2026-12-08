@@ -602,7 +602,8 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.equal(compareContentSrc.includes('<SignatureTabs'), false)
     assert.equal(compareContentSrc.includes('<SignatureSidebarSearch'), false)
     assert.equal(compareContentSrc.includes('<SignatureSidebarEmpty'), false)
-    assert.equal(compareContentSrc.includes('leftExpanded'), false)
+    assert.ok(compareContentSrc.includes('expanded={!isCompact && leftExpanded}'))
+    assert.ok(compareContentSrc.includes('leftExpanded={!isCompact && leftExpanded}'))
     assert.ok(compareContentSrc.includes('expanded={!isCompact && rightExpanded}'))
     assert.ok(compareContentSrc.includes('rightExpanded={!isCompact && rightExpanded}'))
 

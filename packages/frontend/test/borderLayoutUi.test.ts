@@ -4,12 +4,20 @@ import * as path from 'node:path'
 import test from 'node:test'
 
 import * as React from 'react'
+import * as ReactDOM from 'react-dom'
 import * as ReactDOMServer from 'react-dom/server'
 import { BoxGeometry, Euler, Group, Mesh, MeshBasicMaterial, Vector3 } from 'three'
 
 import { CacheAPI } from 'productboard-client'
 import { MemberRead, UserRead, VersionRead } from 'productboard-common'
-import { ColorOperation, createMergePlan, InsertOperation } from 'productboard-ldraw'
+import {
+    ColorOperation,
+    createFpvDroneUvrDocument,
+    createMergePlan,
+    CustomLDrawDocument,
+    CustomLDrawModelPart,
+    InsertOperation
+} from 'productboard-ldraw'
 
 import {
     ColorSwatchPopover,
@@ -30,6 +38,7 @@ import {
 } from '../src/scripts/components/views/ProductVersionCompareContent'
 import { ProductVersionMergeContent } from '../src/scripts/components/views/ProductVersionMergeContent'
 import { resolveCompareUrlSelection } from '../src/scripts/functions/compareHelpers'
+import { VariantSelection } from '../src/scripts/functions/compareVariants'
 import {
     evaluateMergePlanUvrStatus,
     getMergeSaveGateState,
@@ -540,6 +549,481 @@ test('ProductVersionCompareContent: context bar renders creator, version badges,
     } finally {
         CacheAPI.getUser = origGetUser
         CacheAPI.getMembers = origGetMembers
+    }
+})
+
+test('ProductVersionCompareContent: renders Options sidebar & toggle for UVR (with & without Named Variants), single-sided notice, compact mutual exclusion, isUvrLoading, and ModelTreeDiff onRevealOption wiring', async () => {
+    const versions = makeVersions()
+    const uvrDrone = createFpvDroneUvrDocument()
+
+    // 1) Non-UVR baseline: omits Options sidebar & toggle and passes variantSelection: undefined
+    let nonUvrVariantSelection: VariantSelection | undefined = { mode: 'all' }
+    let nonUvrLoadingFlag: boolean | undefined
+    const nonUvrHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionCompareContent, {
+            productId: 'prod-1',
+            versionIdParam: 'ver-3+ver-1',
+            versions,
+            isCompact: false,
+            renderViewport: ({ variantSelection, isUvrLoading }) => {
+                nonUvrVariantSelection = variantSelection
+                nonUvrLoadingFlag = isUvrLoading
+                return React.createElement('div', { className: 'stub-3d' })
+            },
+            onClose: () => {}
+        })
+    )
+    assert.equal(nonUvrHtml.includes('aria-label="Options sidebar"'), false)
+    assert.equal(nonUvrHtml.includes('title="Toggle Options sidebar"'), false)
+    assert.equal(nonUvrVariantSelection, undefined)
+    assert.equal(nonUvrLoadingFlag, false)
+
+    // 2) Full UVR pair (with Named Variants) + isUvrLoading forwarding
+    let uvrLoadingSeen: boolean | undefined
+    let uvrSelectionSeen: VariantSelection | undefined
+    const fullUvrHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionCompareContent, {
+            productId: 'prod-1',
+            versionIdParam: 'ver-3+ver-1',
+            versions,
+            uvrA: uvrDrone,
+            uvrB: uvrDrone,
+            isUvrLoading: true,
+            isCompact: false,
+            renderViewport: ({ variantSelection, isUvrLoading }) => {
+                uvrLoadingSeen = isUvrLoading
+                uvrSelectionSeen = variantSelection
+                return React.createElement('div', { className: 'stub-3d' })
+            },
+            onClose: () => {}
+        })
+    )
+    assert.ok(fullUvrHtml.includes('aria-label="Options sidebar"'))
+    assert.ok(fullUvrHtml.includes('<h3>Options</h3>'))
+    assert.ok(fullUvrHtml.includes('compare-options-sidebar-body'))
+    assert.ok(fullUvrHtml.includes('compare-options-panel'))
+    assert.ok(fullUvrHtml.includes('aria-expanded="true" title="Toggle Options sidebar"'))
+    assert.equal(uvrLoadingSeen, true)
+    assert.ok(uvrSelectionSeen && uvrSelectionSeen.mode === 'features')
+
+    // 3) Single-sided UVR notice
+    const singleSideAHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionCompareContent, {
+            productId: 'prod-1',
+            versionIdParam: 'ver-3+ver-1',
+            versions,
+            uvrA: uvrDrone,
+            uvrB: null,
+            isCompact: false,
+            onClose: () => {}
+        })
+    )
+    assert.ok(singleSideAHtml.includes('Only v0.3.0 has options.'))
+
+    const singleSideBHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionCompareContent, {
+            productId: 'prod-1',
+            versionIdParam: 'ver-3+ver-1',
+            versions,
+            uvrA: null,
+            uvrB: uvrDrone,
+            isCompact: false,
+            onClose: () => {}
+        })
+    )
+    assert.ok(singleSideBHtml.includes('Only v0.1.0 has options.'))
+
+    // 4) E2E/Unit scenario: UVR WITHOUT Named Variants (configurations: [])
+    const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+    const makeUvrPart = (id: string, name: string, color: string, submodel?: string): CustomLDrawModelPart => ({
+        id,
+        name,
+        color,
+        position: { x: 0, y: 0, z: 0 },
+        orientation: [...IDENTITY],
+        ...(submodel ? { submodel } : {})
+    })
+    const noNamedA: CustomLDrawDocument = {
+        version: 2,
+        parts: [
+            makeUvrPart('m-grp', 'ft_ma_xor_motor.ldr', '16', 'ft_ma_xor_motor.ldr')
+        ],
+        submodels: [
+            {
+                name: 'ft_ma_xor_motor.ldr',
+                parts: [
+                    makeUvrPart('m-1', 'ft_c_motor_light.ldr', '16', 'ft_c_motor_light.ldr'),
+                    makeUvrPart('m-2', 'ft_c_motor_heavy.ldr', '16', 'ft_c_motor_heavy.ldr')
+                ]
+            },
+            {
+                name: 'ft_c_motor_light.ldr',
+                parts: [makeUvrPart('p-1', '3005.dat', '1')]
+            },
+            {
+                name: 'ft_c_motor_heavy.ldr',
+                parts: [makeUvrPart('p-2', '3003.dat', '4')]
+            }
+        ]
+    }
+    const noNamedB: CustomLDrawDocument = JSON.parse(JSON.stringify(noNamedA)) as CustomLDrawDocument
+    noNamedB.submodels[1]!.parts[0]!.color = '14'
+    noNamedB.submodels[2]!.parts[0]!.color = '2'
+
+    let noNamedVariantSelection: VariantSelection | undefined
+    const noNamedHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionCompareContent, {
+            productId: 'prod-1',
+            versionIdParam: 'ver-3+ver-1',
+            versions,
+            uvrA: noNamedA,
+            uvrB: noNamedB,
+            isCompact: false,
+            renderViewport: ({ variantSelection }) => {
+                noNamedVariantSelection = variantSelection
+                return React.createElement('div', { className: 'stub-3d' })
+            },
+            onClose: () => {}
+        })
+    )
+    assert.ok(noNamedHtml.includes('aria-label="Options sidebar"'))
+    assert.ok(noNamedHtml.includes('No saved variants'))
+    assert.ok(noNamedHtml.includes('Motor Light'))
+    assert.ok(noNamedHtml.includes('Motor Heavy'))
+    assert.ok(noNamedHtml.includes('● Changed'))
+    assert.equal(noNamedVariantSelection?.mode, 'features')
+    assert.ok(noNamedVariantSelection?.featureIds?.includes('ft_c_motor_light'))
+    assert.equal(noNamedVariantSelection?.featureIds?.includes('ft_c_motor_heavy'), false)
+
+    // 5) Interactive DOM wiring: ModelTreeDiff Show button triggers onRevealOption -> updates variantSelection & compact mutual exclusion
+    type Listener = (event: Record<string, unknown>) => void
+    class CompareMockNode {
+        nodeType: number
+        ownerDocument: CompareMockDoc
+        childNodes: CompareMockNode[] = []
+        parentNode: CompareMockNode | null = null
+        nodeValue: string | null = null
+        listeners = new Map<string, Set<Listener>>()
+        constructor(nodeType: number, ownerDocument: CompareMockDoc) {
+            this.nodeType = nodeType
+            this.ownerDocument = ownerDocument
+        }
+        get firstChild(): CompareMockNode | null { return this.childNodes[0] ?? null }
+        get nextSibling(): CompareMockNode | null {
+            if (!this.parentNode) return null
+            const i = this.parentNode.childNodes.indexOf(this)
+            return i >= 0 && i + 1 < this.parentNode.childNodes.length ? (this.parentNode.childNodes[i + 1] ?? null) : null
+        }
+        get textContent(): string {
+            return this.nodeType === 3 ? (this.nodeValue ?? '') : this.childNodes.map(c => c.textContent).join('')
+        }
+        set textContent(v: string) {
+            if (this.nodeType === 3) {
+                this.nodeValue = v
+                return
+            }
+            this.childNodes = []
+            if (v) this.appendChild(this.ownerDocument.createTextNode(v))
+        }
+        appendChild(child: CompareMockNode): CompareMockNode {
+            if (child.parentNode) {
+                const idx = child.parentNode.childNodes.indexOf(child)
+                if (idx >= 0) child.parentNode.childNodes.splice(idx, 1)
+            }
+            child.parentNode = this
+            this.childNodes.push(child)
+            return child
+        }
+        insertBefore(child: CompareMockNode, ref: CompareMockNode | null): CompareMockNode {
+            if (!ref) return this.appendChild(child)
+            if (child.parentNode) {
+                const oldIdx = child.parentNode.childNodes.indexOf(child)
+                if (oldIdx >= 0) child.parentNode.childNodes.splice(oldIdx, 1)
+            }
+            const idx = this.childNodes.indexOf(ref)
+            child.parentNode = this
+            if (idx >= 0) this.childNodes.splice(idx, 0, child)
+            else this.childNodes.push(child)
+            return child
+        }
+        removeChild(child: CompareMockNode): CompareMockNode {
+            const idx = this.childNodes.indexOf(child)
+            if (idx >= 0) {
+                this.childNodes.splice(idx, 1)
+                child.parentNode = null
+            }
+            return child
+        }
+        contains(other: CompareMockNode | null): boolean {
+            let cur = other
+            while (cur) {
+                if (cur === this) return true
+                cur = cur.parentNode
+            }
+            return false
+        }
+        addEventListener(type: string, fn: Listener): void {
+            let set = this.listeners.get(type)
+            if (!set) {
+                set = new Set()
+                this.listeners.set(type, set)
+            }
+            set.add(fn)
+        }
+        removeEventListener(type: string, fn: Listener): void {
+            this.listeners.get(type)?.delete(fn)
+        }
+        dispatchEvent(event: Record<string, unknown>): boolean {
+            if (!('target' in event)) event['target'] = this
+            const bubbles = event['bubbles'] !== false
+            let cur: CompareMockNode | null = this
+            while (cur) {
+                event['currentTarget'] = cur
+                const set = cur.listeners.get(String(event['type']))
+                if (set) {
+                    for (const fn of Array.from(set)) fn(event)
+                }
+                if (!bubbles) break
+                cur = cur.parentNode
+            }
+            return true
+        }
+    }
+    class CompareMockElement extends CompareMockNode {
+        tagName: string
+        nodeName: string
+        namespaceURI = 'http://www.w3.org/1999/xhtml'
+        attributes = new Map<string, string>()
+        style: Record<string, string> = {}
+        dataset: Record<string, string> = {}
+        clientWidth = 0
+        value = ''
+        checked = false
+        disabled = false
+        constructor(tagName: string, ownerDocument: CompareMockDoc) {
+            super(1, ownerDocument)
+            this.tagName = tagName.toUpperCase()
+            this.nodeName = this.tagName
+        }
+        get classList(): {
+            contains: (token: string) => boolean
+            add: (...tokens: string[]) => void
+            remove: (...tokens: string[]) => void
+            toggle: (token: string, force?: boolean) => boolean
+        } {
+            const tokens = () => this.className.split(/\s+/).filter(Boolean)
+            return {
+                contains: (token: string) => tokens().includes(token),
+                add: (...next: string[]) => {
+                    const set = new Set(tokens())
+                    for (const t of next) set.add(t)
+                    this.className = Array.from(set).join(' ')
+                },
+                remove: (...next: string[]) => {
+                    const drop = new Set(next)
+                    this.className = tokens().filter(t => !drop.has(t)).join(' ')
+                },
+                toggle: (token: string, force?: boolean) => {
+                    const set = new Set(tokens())
+                    const shouldAdd = force !== undefined ? force : !set.has(token)
+                    if (shouldAdd) set.add(token)
+                    else set.delete(token)
+                    this.className = Array.from(set).join(' ')
+                    return shouldAdd
+                }
+            }
+        }
+        get children(): CompareMockElement[] {
+            return this.childNodes.filter((n): n is CompareMockElement => n.nodeType === 1)
+        }
+        get options(): CompareMockElement[] {
+            return this.querySelectorAll('option')
+        }
+        selected = false
+        defaultSelected = false
+        get className(): string { return this.attributes.get('class') || '' }
+        set className(v: string) {
+            if (v) this.attributes.set('class', v)
+            else this.attributes.delete('class')
+        }
+        setAttribute(k: string, v: string): void {
+            const s = String(v)
+            if (k === 'disabled') this.disabled = true
+            else if (k === 'checked') this.checked = true
+            else if (k === 'value') this.value = s
+            this.attributes.set(k, s)
+        }
+        getAttribute(k: string): string | null { return this.attributes.has(k) ? this.attributes.get(k)! : null }
+        removeAttribute(k: string): void {
+            if (k === 'disabled') this.disabled = false
+            else if (k === 'checked') this.checked = false
+            this.attributes.delete(k)
+        }
+        querySelectorAll(selector: string): CompareMockElement[] {
+            const out: CompareMockElement[] = []
+            const cls = selector.startsWith('.') ? selector.slice(1) : null
+            const attrMatch = selector.match(/^\[([a-z0-9-]+)="([^"]*)"\]$/i)
+            const walk = (el: CompareMockElement) => {
+                for (const child of el.children) {
+                    const matched = cls
+                        ? child.className.split(/\s+/).includes(cls)
+                        : attrMatch
+                            ? child.getAttribute(attrMatch[1]!) === attrMatch[2]
+                            : child.tagName === selector.toUpperCase()
+                    if (matched) out.push(child)
+                    walk(child)
+                }
+            }
+            walk(this)
+            return out
+        }
+        querySelector(selector: string): CompareMockElement | null {
+            return this.querySelectorAll(selector)[0] ?? null
+        }
+        click(): void {
+            this.dispatchEvent({
+                type: 'click',
+                bubbles: true,
+                cancelable: true,
+                preventDefault: () => {},
+                stopPropagation: () => {}
+            })
+        }
+    }
+    class CompareMockDoc {
+        nodeType = 9
+        documentElement: CompareMockElement
+        body: CompareMockElement
+        activeElement: CompareMockElement | null = null
+        constructor() {
+            this.documentElement = new CompareMockElement('html', this)
+            this.body = new CompareMockElement('body', this)
+            this.documentElement.appendChild(this.body)
+            this.activeElement = this.body
+        }
+        createElement(t: string): CompareMockElement { return new CompareMockElement(t, this) }
+        createElementNS(_ns: string, t: string): CompareMockElement { return new CompareMockElement(t, this) }
+        createTextNode(text: string): CompareMockNode {
+            const n = new CompareMockNode(3, this)
+            n.nodeValue = text
+            return n
+        }
+        contains(other: CompareMockNode | null): boolean { return this.documentElement.contains(other) }
+        addEventListener(): void { /* noop */ }
+        removeEventListener(): void { /* noop */ }
+    }
+
+    const g = globalThis as unknown as { document?: unknown; window?: unknown; Node?: unknown; HTMLElement?: unknown }
+    const prevDoc = g.document
+    const prevWin = g.window
+    const prevNode = g.Node
+    const prevEl = g.HTMLElement
+    const mockDoc = new CompareMockDoc()
+    const rootEl = mockDoc.createElement('div')
+    mockDoc.body.appendChild(rootEl)
+    g.document = mockDoc
+    g.window = {
+        document: mockDoc,
+        HTMLIFrameElement: class MockHTMLIFrameElement {},
+        getSelection: (): null => null,
+        getComputedStyle: () => ({ display: 'none' }),
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        setTimeout: globalThis.setTimeout.bind(globalThis),
+        clearTimeout: globalThis.clearTimeout.bind(globalThis),
+        requestAnimationFrame: () => 1,
+        cancelAnimationFrame: () => {}
+    }
+    g.Node = CompareMockNode
+    g.HTMLElement = CompareMockElement
+
+    const modelGroupA = new Group()
+    modelGroupA.name = 'Assembly'
+    const partA = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ color: 0x2563eb }))
+    partA.name = '3005.dat'
+    partA.userData['id'] = 'p-1'
+    modelGroupA.add(partA)
+
+    const modelGroupB = new Group()
+    modelGroupB.name = 'Assembly'
+    const partB = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ color: 0xf2cd37 }))
+    partB.name = '3005.dat'
+    partB.userData['id'] = 'p-1'
+    modelGroupB.add(partB)
+
+    try {
+        let interactiveVariantSelection: VariantSelection | undefined
+        ReactDOM.render(
+            React.createElement(ProductVersionCompareContent, {
+                productId: 'prod-1',
+                versionIdParam: 'ver-3+ver-1',
+                versions,
+                uvrA: noNamedA,
+                uvrB: noNamedB,
+                isCompact: false,
+                initialModels: { model: modelGroupA, compareModel: modelGroupB },
+                renderViewport: ({ variantSelection }) => {
+                    interactiveVariantSelection = variantSelection
+                    return React.createElement('div', { className: 'stub-3d' })
+                },
+                onClose: () => {}
+            }),
+            rootEl as unknown as Element
+        )
+        await new Promise(resolve => setTimeout(resolve, 25))
+
+        assert.ok(interactiveVariantSelection?.featureIds?.includes('ft_c_motor_light'))
+        assert.equal(interactiveVariantSelection?.featureIds?.includes('ft_c_motor_heavy'), false)
+
+        const revealBtn = rootEl.querySelector('.model-tree-diff-hidden-btn')
+        assert.ok(revealBtn)
+        assert.equal(revealBtn.textContent, 'Motor Heavy → Show')
+        revealBtn.click()
+        await new Promise(resolve => setTimeout(resolve, 25))
+
+        assert.ok(interactiveVariantSelection?.featureIds?.includes('ft_c_motor_heavy'))
+        assert.equal(interactiveVariantSelection?.featureIds?.includes('ft_c_motor_light'), false)
+        assert.equal(rootEl.querySelector('.model-tree-diff-hidden-btn')?.textContent.includes('Motor Heavy'), false)
+
+        // Compact mutual exclusion: Options toggle closes Changes, Changes toggle closes Options
+        ReactDOM.render(
+            React.createElement(ProductVersionCompareContent, {
+                productId: 'prod-1',
+                versionIdParam: 'ver-3+ver-1',
+                versions,
+                uvrA: noNamedA,
+                uvrB: noNamedB,
+                isCompact: true,
+                onClose: () => {}
+            }),
+            rootEl as unknown as Element
+        )
+        await new Promise(resolve => setTimeout(resolve, 25))
+
+        const optionsToggle = rootEl.querySelector('[title="Toggle Options sidebar"]')
+        const changesToggle = rootEl.querySelector('[title="Toggle Changes sidebar"]')
+        assert.ok(optionsToggle && changesToggle)
+        assert.equal(optionsToggle.getAttribute('aria-expanded'), 'false')
+        assert.equal(changesToggle.getAttribute('aria-expanded'), 'false')
+
+        optionsToggle.click()
+        await new Promise(resolve => setTimeout(resolve, 25))
+        assert.equal(optionsToggle.getAttribute('aria-expanded'), 'true')
+        assert.equal(changesToggle.getAttribute('aria-expanded'), 'false')
+
+        changesToggle.click()
+        await new Promise(resolve => setTimeout(resolve, 25))
+        assert.equal(optionsToggle.getAttribute('aria-expanded'), 'false')
+        assert.equal(changesToggle.getAttribute('aria-expanded'), 'true')
+    } finally {
+        try {
+            ReactDOM.unmountComponentAtNode(rootEl as unknown as Element)
+        } finally {
+            if (prevDoc === undefined) delete g.document; else g.document = prevDoc
+            if (prevWin === undefined) delete g.window; else g.window = prevWin
+            if (prevNode === undefined) delete g.Node; else g.Node = prevNode
+            if (prevEl === undefined) delete g.HTMLElement; else g.HTMLElement = prevEl
+        }
     }
 })
 
@@ -1088,6 +1572,17 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     assert.ok(compareContentTsx.includes('ProductUserName'))
     assert.ok(compareContentTsx.includes('badge version-badge'))
     assert.ok(compareContentTsx.includes('onClick={handleSwap}'))
+
+    const compareTsx = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionCompare.tsx')
+    assert.ok(compareTsx.includes('useCompareSelection'))
+    assert.ok(compareTsx.includes('isUvrLoading'))
+    assert.ok(compareTsx.includes('compare-viewport-loading'))
+    assert.ok(compareTsx.includes('variantSelection={variantSelection}'))
+    assert.equal(compareTsx.includes('variantCollage={true}'), false)
+
+    assert.ok(compareCss.includes('.compare-viewport-loading'))
+    assert.ok(compareCss.includes('.compare-options-panel'))
+    assert.ok(compareCss.includes('.model-tree-diff-hidden-banner'))
 
     // CSS contracts: far-right Close button, compact overlays, >=44px touch targets, non-wrapping toolbars
     assert.ok(/\.border-layout-close-btn\s*\{[^}]*margin-left:\s*auto;/s.test(borderCss))

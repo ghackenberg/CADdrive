@@ -1588,52 +1588,6 @@ main.view.product-version-compare .compare-tree-variants-select:focus-visible {
     box-shadow: 0 0 0 3px var(--accent-focus-ring);
 }
 
-main.view.product-version-compare .compare-tree-diff-summary {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-sm);
-    font-size: var(--font-size-xs);
-    font-weight: 600;
-    color: var(--ink-secondary);
-    line-height: 1.35;
-}
-
-main.view.product-version-compare .compare-tree-next-btn,
-main.view.product-version-compare .compare-tree-show-hidden-btn {
-    appearance: none;
-    -webkit-appearance: none;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: 0 0 auto;
-    min-height: 1.5rem;
-    padding: 0 var(--space-sm);
-    border: 1px solid var(--border-control);
-    border-radius: var(--radius-pill);
-    background: var(--surface-card);
-    color: var(--ink-primary);
-    font-size: var(--font-size-xs);
-    font-weight: 700;
-    cursor: pointer;
-    white-space: nowrap;
-    box-sizing: border-box;
-}
-
-main.view.product-version-compare .compare-tree-next-btn:hover,
-main.view.product-version-compare .compare-tree-show-hidden-btn:hover {
-    background: var(--surface-hover);
-    border-color: var(--border-control-hover);
-}
-
-main.view.product-version-compare .compare-tree-next-btn:focus-visible,
-main.view.product-version-compare .compare-tree-show-hidden-btn:focus-visible {
-    outline: 2px solid var(--accent-focus);
-    outline-offset: 2px;
-    box-shadow: 0 0 0 3px var(--accent-focus-ring);
-}
-
 main.view.product-version-compare .compare-tree-unlinked-hint {
     font-size: var(--font-size-xs);
     font-weight: 600;
@@ -1904,8 +1858,6 @@ main.view.product-version-compare .compare-relocated-icon {
         min-height: 44px;
     }
 
-    main.view.product-version-compare .compare-tree-next-btn,
-    main.view.product-version-compare .compare-tree-show-hidden-btn,
     main.view.product-version-compare .compare-sync-toggle,
     main.view.product-version-compare .compare-sync-gap-badge {
         min-height: 44px;

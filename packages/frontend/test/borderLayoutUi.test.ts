@@ -504,7 +504,8 @@ test('ProductVersionCompareContent: helpers & SSR markup for desktop, compact, a
     assert.equal(leftSidebarHtml.includes('compare-tree-title-dot'), false)
     assert.ok(leftSidebarHtml.includes('class="badge version-badge" style="background-color:hsl('))
     assert.ok(leftSidebarHtml.includes('>v0.3.0<'))
-    assert.ok(leftSidebarHtml.includes('Comparing…'))
+    assert.equal(leftSidebarHtml.includes('Comparing…'), false)
+    assert.equal(leftSidebarHtml.includes('sig-sidebar-subheader'), false)
     assert.ok(leftSidebarHtml.includes('Loading model…'))
     assert.equal(leftSidebarHtml.includes('<h3>Options</h3>'), false)
     assert.equal(leftSidebarHtml.includes('<h3>Changes</h3>'), false)
@@ -564,7 +565,8 @@ test('ProductVersionCompareContent: helpers & SSR markup for desktop, compact, a
     assert.equal(rightSidebarHtml.includes('B: v0.1.0'), false)
     assert.equal(rightSidebarHtml.includes('model-tree-diff-waiting'), false)
     assert.equal(rightSidebarHtml.includes('is-tree-only'), false)
-    assert.ok(rightSidebarHtml.includes('Comparing…'))
+    assert.equal(rightSidebarHtml.includes('Comparing…'), false)
+    assert.equal(rightSidebarHtml.includes('sig-sidebar-subheader'), false)
     assert.ok(rightSidebarHtml.includes('Loading model…'))
     assert.equal(rightSidebarHtml.includes('compare-detail-card'), false)
     assert.equal(rightSidebarHtml.includes('Model Hierarchy'), false)
@@ -644,10 +646,11 @@ test('ProductVersionCompareContent: helpers & SSR markup for desktop, compact, a
 
     const loadedLeftHtml = loadedHtml.slice(loadedLeftStart, loadedCenterStart)
     assert.ok(loadedLeftHtml.includes('aria-label="Model tree v0.3.0"'))
-    assert.ok(loadedLeftHtml.includes('compare-tree-diff-summary'))
-    assert.ok(loadedLeftHtml.includes('1 only here · 1 changed'))
-    assert.ok(loadedLeftHtml.includes('compare-tree-next-btn'))
-    assert.ok(loadedLeftHtml.includes('>Next ›<'))
+    assert.equal(loadedLeftHtml.includes('sig-sidebar-subheader'), false)
+    assert.equal(loadedLeftHtml.includes('compare-tree-diff-summary'), false)
+    assert.equal(loadedLeftHtml.includes('1 only here'), false)
+    assert.equal(loadedLeftHtml.includes('compare-tree-next-btn'), false)
+    assert.equal(loadedLeftHtml.includes('>Next ›<'), false)
     assert.ok(loadedLeftHtml.includes('is-diff-only-here is-side-a'))
     assert.ok(loadedLeftHtml.includes('compare-diff-badge only-here is-side-a'))
     assert.ok(loadedLeftHtml.includes('>Only here<'))
@@ -673,7 +676,6 @@ test('ProductVersionCompareContent: helpers & SSR markup for desktop, compact, a
         assert.ok(
             btnTag.includes('sig-sidebar-expand-btn')
             || btnTag.includes('sig-sidebar-close-btn')
-            || btnTag.includes('compare-tree-next-btn')
             || btnTag.includes('model-tree-toggle-btn')
             || btnTag.includes('model-graph-node-btn'),
             `Unexpected button in left model tree sidebar: ${btnTag}`
@@ -682,8 +684,10 @@ test('ProductVersionCompareContent: helpers & SSR markup for desktop, compact, a
 
     const loadedRightHtml = loadedHtml.slice(loadedRightStart, loadedBottomStart)
     assert.ok(loadedRightHtml.includes('aria-label="Model tree v0.1.0"'))
-    assert.ok(loadedRightHtml.includes('1 only here · 1 changed'))
-    assert.ok(loadedRightHtml.includes('compare-tree-next-btn'))
+    assert.equal(loadedRightHtml.includes('sig-sidebar-subheader'), false)
+    assert.equal(loadedRightHtml.includes('compare-tree-diff-summary'), false)
+    assert.equal(loadedRightHtml.includes('1 only here'), false)
+    assert.equal(loadedRightHtml.includes('compare-tree-next-btn'), false)
     assert.ok(loadedRightHtml.includes('is-diff-only-here is-side-b'))
     assert.ok(loadedRightHtml.includes('compare-diff-badge only-here is-side-b'))
     assert.ok(loadedRightHtml.includes('>Only here<'))
@@ -750,7 +754,7 @@ test('ProductVersionCompareContent: omits top context bar, renders bottom split 
     assert.equal(bottomHtml.includes('B: v0.2.0'), false)
 })
 
-test('ProductVersionCompareContent: Dual model trees badge one-sided subtrees at their topmost node and show Same as label when identical', () => {
+test('ProductVersionCompareContent: Dual model trees badge one-sided subtrees at their topmost node without diff summary bar', () => {
     const makeSubGroup = (name: string, id: string): Group => {
         const g = new Group()
         g.name = name
@@ -807,7 +811,9 @@ test('ProductVersionCompareContent: Dual model trees badge one-sided subtrees at
     assert.ok(leftStart > -1 && centerStart > leftStart && rightStart > centerStart && bottomStart > rightStart)
 
     const leftHtml = html.slice(leftStart, centerStart)
-    assert.ok(leftHtml.includes('1 only here'))
+    assert.equal(leftHtml.includes('sig-sidebar-subheader'), false)
+    assert.equal(leftHtml.includes('compare-tree-diff-summary'), false)
+    assert.equal(leftHtml.includes('1 only here'), false)
     assert.ok(leftHtml.includes('Shared Frame'))
     assert.ok(leftHtml.includes('compare-diff-badge child-diffs'))
     assert.equal(leftHtml.includes('Core Brick'), false)
@@ -821,7 +827,9 @@ test('ProductVersionCompareContent: Dual model trees badge one-sided subtrees at
     assert.equal(leftHtml.includes('Hidden Removed Part'), false)
 
     const rightHtml = html.slice(rightStart, bottomStart)
-    assert.ok(rightHtml.includes('2 only here'))
+    assert.equal(rightHtml.includes('sig-sidebar-subheader'), false)
+    assert.equal(rightHtml.includes('compare-tree-diff-summary'), false)
+    assert.equal(rightHtml.includes('2 only here'), false)
     assert.ok(rightHtml.includes('Shared Frame'))
     assert.ok(rightHtml.includes('Collapse Shared Frame'))
     assert.equal(rightHtml.includes('Core Brick'), false)
@@ -856,8 +864,10 @@ test('ProductVersionCompareContent: Dual model trees badge one-sided subtrees at
     const identicalLeftHtml = identicalHtml.slice(identicalLeftStart, identicalCenterStart)
     const identicalRightHtml = identicalHtml.slice(identicalRightStart, identicalBottomStart)
     assert.equal((identicalHtml.match(/role="tree"/g) || []).length, 2)
-    assert.ok(identicalLeftHtml.includes('Same as v0.1.0'))
-    assert.ok(identicalRightHtml.includes('Same as v0.3.0'))
+    assert.equal(identicalLeftHtml.includes('Same as v0.1.0'), false)
+    assert.equal(identicalRightHtml.includes('Same as v0.3.0'), false)
+    assert.equal(identicalLeftHtml.includes('sig-sidebar-subheader'), false)
+    assert.equal(identicalRightHtml.includes('sig-sidebar-subheader'), false)
     for (const sideHtml of [identicalLeftHtml, identicalRightHtml]) {
         assert.ok(sideHtml.includes('No differences'))
         assert.equal(sideHtml.includes('Shared Frame'), false)
@@ -936,8 +946,8 @@ test('ProductVersionCompareContent: renders dual model trees with UVR controls, 
     assert.ok(fullUvrHtml.includes('aria-label="Model tree v0.1.0 sidebar"'))
     assert.ok(fullUvrHtml.includes('compare-tree-variants-toolbar'))
     assert.ok(fullUvrHtml.includes('compare-tree-variants-select'))
-    assert.ok(fullUvrHtml.includes('aria-label="v0.3.0 variant or view"'))
-    assert.ok(fullUvrHtml.includes('aria-label="v0.1.0 variant or view"'))
+    assert.ok(fullUvrHtml.includes('aria-label="v0.3.0 variant"'))
+    assert.ok(fullUvrHtml.includes('aria-label="v0.1.0 variant"'))
     assert.ok(fullUvrHtml.includes('model-graph-variant-selector'))
     assert.ok(fullUvrHtml.includes('compare-sync-toggle active" aria-pressed="true"'))
     assert.ok(fullUvrHtml.includes('aria-expanded="true" title="Toggle v0.3.0 model tree"'))
@@ -961,8 +971,8 @@ test('ProductVersionCompareContent: renders dual model trees with UVR controls, 
             onClose: () => {}
         })
     )
-    assert.ok(singleSideAHtml.includes('aria-label="v0.3.0 variant or view"'))
-    assert.equal(singleSideAHtml.includes('aria-label="v0.1.0 variant or view"'), false)
+    assert.ok(singleSideAHtml.includes('aria-label="v0.3.0 variant"'))
+    assert.equal(singleSideAHtml.includes('aria-label="v0.1.0 variant"'), false)
     assert.ok(singleSideAHtml.includes('title="v0.1.0 has no choices to link"'))
 
     const singleSideBHtml = ReactDOMServer.renderToStaticMarkup(
@@ -977,11 +987,11 @@ test('ProductVersionCompareContent: renders dual model trees with UVR controls, 
             onClose: () => {}
         })
     )
-    assert.equal(singleSideBHtml.includes('aria-label="v0.3.0 variant or view"'), false)
-    assert.ok(singleSideBHtml.includes('aria-label="v0.1.0 variant or view"'))
+    assert.equal(singleSideBHtml.includes('aria-label="v0.3.0 variant"'), false)
+    assert.ok(singleSideBHtml.includes('aria-label="v0.1.0 variant"'))
     assert.ok(singleSideBHtml.includes('title="v0.3.0 has no choices to link"'))
 
-    // 4) UVR WITHOUT Named Variants (configurations: []): Highlight changes view mode enabled, XOR radios inside ModelGraph
+    // 4) UVR WITHOUT Named Variants (configurations: []): disabled Custom mix (no saved variants) select, XOR radios inside ModelGraph
     const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
     const makeUvrPart = (id: string, name: string, color: string, submodel?: string): CustomLDrawModelPart => ({
         id,
@@ -1039,14 +1049,17 @@ test('ProductVersionCompareContent: renders dual model trees with UVR controls, 
     )
     assert.ok(noNamedHtml.includes('aria-label="Model tree v0.3.0 sidebar"'))
     assert.ok(noNamedHtml.includes('aria-label="Model tree v0.1.0 sidebar"'))
-    assert.ok(noNamedHtml.includes('Highlight changes'))
+    assert.ok(noNamedHtml.includes('Custom mix (no saved variants)'))
+    assert.equal(noNamedHtml.includes('Highlight changes'), false)
+    assert.equal(noNamedHtml.includes('All parts'), false)
+    assert.equal(noNamedHtml.includes('All variants side by side'), false)
     assert.ok(noNamedHtml.includes('Motor Light'))
     assert.ok(noNamedHtml.includes('Motor Heavy'))
     assert.equal(noNamedVariantSelection?.mode, 'features')
     assert.ok(noNamedVariantSelection?.featureIds?.includes('ft_c_motor_light'))
     assert.equal(noNamedVariantSelection?.featureIds?.includes('ft_c_motor_heavy'), false)
 
-    // 5) Interactive DOM wiring: sidebar expand/close/toggle, ModelGraph collapse toggle, Next › & Show hidden change, compact mutual exclusion
+    // 5) Interactive DOM wiring: sidebar expand/close/toggle, ModelGraph collapse toggle, tree click selection, compact mutual exclusion
     type Listener = (event: Record<string, unknown>) => void
     class CompareMockNode {
         nodeType: number
@@ -1379,7 +1392,7 @@ test('ProductVersionCompareContent: renders dual model trees with UVR controls, 
         await new Promise(resolve => setTimeout(resolve, 25))
         assert.equal(chevronToggle.getAttribute('aria-expanded'), 'true')
 
-        // Next › steps to the first diff node when treeModels and loadedModels share namePaths
+        // Direct tree view without summary bar / Next button; clicking a diff node selects both sides
         ReactDOM.unmountComponentAtNode(rootEl as unknown as Element)
         ReactDOM.render(
             React.createElement(ProductVersionCompareContent, {
@@ -1398,14 +1411,20 @@ test('ProductVersionCompareContent: renders dual model trees with UVR controls, 
         )
         await new Promise(resolve => setTimeout(resolve, 25))
 
-        const nextDiffBtn = rootEl.querySelector('.compare-tree-next-btn')
-        assert.ok(nextDiffBtn)
-        nextDiffBtn.click()
+        assert.equal(rootEl.querySelector('.sig-sidebar-subheader'), null)
+        assert.equal(rootEl.querySelector('.compare-tree-diff-summary'), null)
+        assert.equal(rootEl.querySelector('.compare-tree-next-btn'), null)
+        const leftDiffNodeBtn = rootEl
+            .querySelector('[aria-label="Model tree v0.3.0"]')
+            ?.querySelectorAll('.model-graph-node-btn')
+            .find(btn => !btn.textContent.includes('Assembly'))
+        assert.ok(leftDiffNodeBtn)
+        leftDiffNodeBtn.click()
         await new Promise(resolve => setTimeout(resolve, 25))
         assert.deepEqual(interactiveSelected, ['0-0'])
         assert.equal(rootEl.querySelectorAll('.model-graph-node-btn.selected').length, 2)
 
-        // When visible models have no differences but another option has changes, Show reveals the unreachable change
+        // When visible models have no differences but another option has changes, tree keeps the inactive diff option visible without summary/Show button
         ReactDOM.unmountComponentAtNode(rootEl as unknown as Element)
         ReactDOM.render(
             React.createElement(ProductVersionCompareContent, {
@@ -1427,10 +1446,13 @@ test('ProductVersionCompareContent: renders dual model trees with UVR controls, 
         )
         await new Promise(resolve => setTimeout(resolve, 25))
 
-        const showHiddenBtn = rootEl.querySelector('.compare-tree-show-hidden-btn')
-        assert.ok(showHiddenBtn)
-        assert.ok(rootEl.textContent.includes('No differences in this selection · 1 in other options'))
-        showHiddenBtn.click()
+        assert.equal(rootEl.querySelector('.compare-tree-diff-summary'), null)
+        assert.equal(rootEl.querySelector('.compare-tree-show-hidden-btn'), null)
+        assert.ok(rootEl.textContent.includes('Motor Heavy'))
+        assert.equal(rootEl.textContent.includes('1 in other options'), false)
+        const switchHeavyRadio = rootEl.querySelector('[aria-label="Model tree v0.3.0 sidebar"] button[aria-label="Choose Motor Heavy"]')
+        assert.ok(switchHeavyRadio)
+        switchHeavyRadio.click()
         await new Promise(resolve => setTimeout(resolve, 25))
         assert.ok(interactiveVariantSelection?.featureIds?.includes('ft_c_motor_heavy'))
         assert.equal(interactiveVariantSelection?.featureIds?.includes('ft_c_motor_light'), false)
@@ -1468,7 +1490,7 @@ test('ProductVersionCompareContent: renders dual model trees with UVR controls, 
         assert.equal(leftCompactToggle.getAttribute('aria-expanded'), 'false')
         assert.equal(rightCompactToggle.getAttribute('aria-expanded'), 'true')
 
-        // 6) NamedVariantSelect sync (Named Variants present with ● indicator <-> Custom mix, plus enabled view modes without Named Variants)
+        // 6) NamedVariantSelect sync (Named Variants present with ● indicator <-> Custom mix, plus Custom mix (no saved variants) without Named Variants)
         const namedA = JSON.parse(JSON.stringify(uvrDrone)) as CustomLDrawDocument
         const namedB = JSON.parse(JSON.stringify(uvrDrone)) as CustomLDrawDocument
         const battMedB = namedB.submodels.find(s => s.name === 'pt_lipo_850mAh.ldr')
@@ -1502,15 +1524,15 @@ test('ProductVersionCompareContent: renders dual model trees with UVR controls, 
 
         const leftVariantsRegion = rootEl.querySelector('[aria-label="v0.3.0 variants"]')
         assert.ok(leftVariantsRegion)
-        const topVariantSelect = rootEl.querySelector('[aria-label="v0.3.0 variant or view"]')
-        const rightVariantSelect = rootEl.querySelector('[aria-label="v0.1.0 variant or view"]')
+        const topVariantSelect = rootEl.querySelector('[aria-label="v0.3.0 variant"]')
+        const rightVariantSelect = rootEl.querySelector('[aria-label="v0.1.0 variant"]')
         assert.ok(topVariantSelect && rightVariantSelect)
         assert.equal(topVariantSelect.disabled, false)
         assert.ok(topVariantSelect.classList.contains('compare-tree-variants-select'))
         assert.ok(topVariantSelect.textContent.includes('Freestyle ●'))
-        assert.ok(topVariantSelect.textContent.includes('Highlight changes'))
-        assert.ok(topVariantSelect.textContent.includes('All parts'))
-        assert.ok(topVariantSelect.textContent.includes('All variants side by side'))
+        assert.equal(topVariantSelect.textContent.includes('Highlight changes'), false)
+        assert.equal(topVariantSelect.textContent.includes('All parts'), false)
+        assert.equal(topVariantSelect.textContent.includes('All variants side by side'), false)
 
         // Selecting a named variant via NamedVariantSelect updates both sides and drops .is-custom-mix
         topVariantSelect.value = 'ct_freestyle'
@@ -1535,7 +1557,7 @@ test('ProductVersionCompareContent: renders dual model trees with UVR controls, 
         assert.equal(topVariantSelect.getAttribute('title'), 'Unsaved custom mix')
         assert.ok(topVariantSelect.textContent.includes('Custom mix'))
 
-        // Without Named Variants: <select> remains enabled for Highlight changes / All parts / Collage, then shows Custom mix (no saved variants) once toggled
+        // Without Named Variants: <select> is disabled and shows Custom mix (no saved variants)
         ReactDOM.unmountComponentAtNode(rootEl as unknown as Element)
         ReactDOM.render(
             React.createElement(ProductVersionCompareContent, {
@@ -1551,11 +1573,15 @@ test('ProductVersionCompareContent: renders dual model trees with UVR controls, 
             rootEl as unknown as Element
         )
         await new Promise(resolve => setTimeout(resolve, 25))
-        const noNamedSelect = rootEl.querySelector('[aria-label="v0.3.0 variant or view"]')
+        const noNamedSelect = rootEl.querySelector('[aria-label="v0.3.0 variant"]')
         assert.ok(noNamedSelect)
-        assert.equal(noNamedSelect.disabled, false)
-        assert.equal(noNamedSelect.classList.contains('is-custom-mix'), false)
-        assert.equal(noNamedSelect.getAttribute('title'), 'Highlight changes')
+        assert.equal(noNamedSelect.disabled, true)
+        assert.ok(noNamedSelect.classList.contains('is-custom-mix'))
+        assert.equal(noNamedSelect.getAttribute('title'), 'Unsaved custom mix')
+        assert.ok(noNamedSelect.textContent.includes('Custom mix (no saved variants)'))
+        assert.equal(noNamedSelect.textContent.includes('Highlight changes'), false)
+        assert.equal(noNamedSelect.textContent.includes('All parts'), false)
+        assert.equal(noNamedSelect.textContent.includes('All variants side by side'), false)
 
         const heavyMotorRadio = rootEl.querySelector('[aria-label="Model tree v0.3.0 sidebar"] button[aria-label="Choose Motor Heavy"]')
         assert.ok(heavyMotorRadio)
@@ -2176,8 +2202,9 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     assert.ok(compareCss.includes('.compare-tree-header'))
     assert.ok(compareCss.includes('.compare-tree-variants-toolbar'))
     assert.ok(compareCss.includes('.compare-tree-variants-select'))
-    assert.ok(compareCss.includes('.compare-tree-diff-summary'))
-    assert.ok(compareCss.includes('.compare-tree-next-btn'))
+    assert.equal(compareCss.includes('.compare-tree-diff-summary'), false)
+    assert.equal(compareCss.includes('.compare-tree-next-btn'), false)
+    assert.equal(compareCss.includes('.compare-tree-show-hidden-btn'), false)
     assert.ok(compareCss.includes('.compare-sync-toggle'))
     assert.ok(compareCss.includes('.compare-sync-gap-badge'))
     assert.ok(compareCss.includes('.compare-sync-notice'))

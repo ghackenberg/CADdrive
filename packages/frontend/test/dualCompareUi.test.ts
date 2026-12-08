@@ -818,7 +818,7 @@ test('ARCH 5.8 Scenario 4 (A-only Option -> "isn’t in" + Gap Badge "1"): toggl
     })
 })
 
-test('ARCH 5.8 Scenario 5 (Diff Decoration): extra part on A renders .is-diff-only-here.is-side-a badge and "1 only here" summary only on left tree', async () => {
+test('ARCH 5.8 Scenario 5 (Diff Decoration): extra part on A renders .is-diff-only-here.is-side-a badge without diff summary bar', async () => {
     const versions = makeVersions()
     const modelA = new Group()
     modelA.name = 'Assembly'
@@ -858,9 +858,9 @@ test('ARCH 5.8 Scenario 5 (Diff Decoration): extra part on A renders .is-diff-on
         assert.equal(rightSidebar.querySelector('.is-diff-only-here'), null)
         assert.equal(rightSidebar.querySelector('.compare-diff-badge.only-here'), null)
 
-        const leftSummary = leftSidebar.querySelector('.compare-tree-diff-summary')
-        assert.ok(leftSummary)
-        assert.ok(leftSummary.textContent.includes('1 only here'))
+        assert.equal(leftSidebar.querySelector('.compare-tree-diff-summary'), null)
+        assert.equal(leftSidebar.querySelector('.compare-tree-next-btn'), null)
+        assert.equal(leftSidebar.textContent.includes('1 only here'), false)
 
         assert.equal(leftSidebar.textContent.includes('2×4 Brick'), false)
         assert.equal(rightSidebar.textContent.includes('2×4 Brick'), false)

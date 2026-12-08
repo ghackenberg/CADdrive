@@ -82,11 +82,10 @@ import {
 } from '../../hooks/useDualCompareSelection'
 import {
     CompareModelTreeBody,
-    CompareModelTreeHeader,
-    CompareTreeDiffSummary
+    CompareModelTreeHeader
 } from '../compare/CompareModelTreePanel'
 import { CompareSyncToggle } from '../compare/CompareSyncToggle'
-import { NamedVariantOptionItem, NamedVariantViewModeId } from '../compare/NamedVariantSelect'
+import { NamedVariantOptionItem } from '../compare/NamedVariantSelect'
 import { BackIcon, ShowIcon, TreeIcon } from '../icons/EditorIcons'
 import { BorderLayout } from '../layout/BorderLayout'
 import { SignatureSidebar } from '../layout/SignatureSidebar'
@@ -113,7 +112,7 @@ const COMPARE_DISPLAY_MODE_ITEMS: SignatureTabItem[] = [
 ]
 
 const EMPTY_CHANGE_MAP: OptionChangeMap = {}
-const ALL_MODE_DISABLED_REASON = 'Pick ‘Highlight changes’ or a variant to choose options'
+const ALL_MODE_DISABLED_REASON = 'Pick a variant to choose options'
 
 export { parseCompareVersionIds }
 
@@ -905,35 +904,6 @@ function buildHiddenFeatureIdSet(changes: readonly UnreachableChange[] | undefin
     return set
 }
 
-function computeSideDiffSummary(
-    nodeDiffByNamePath: ReadonlyMap<string, CompareTreeNodeDiff>,
-    ownOnlyStatus: 'only-a' | 'only-b',
-    hiddenCount: number,
-    isCollageMode: boolean
-): CompareTreeDiffSummary {
-    if (isCollageMode) {
-        return {
-            onlyHere: 0,
-            changed: 0,
-            hiddenInOtherOptions: 0
-        }
-    }
-    let onlyHere = 0
-    let changed = 0
-    for (const nodeDiff of nodeDiffByNamePath.values()) {
-        if (nodeDiff.status === ownOnlyStatus && nodeDiff.isOneSidedTop) {
-            onlyHere += 1
-        } else if (nodeDiff.status === 'modified' && nodeDiff.hasOwnChanges) {
-            changed += 1
-        }
-    }
-    return {
-        onlyHere,
-        changed,
-        hiddenInOtherOptions: hiddenCount
-    }
-}
-
 function collectInitialExpandedPaths(
     treeIndex: NamePathIndex,
     nodeDiffByNamePath: ReadonlyMap<string, CompareTreeNodeDiff>,
@@ -1103,7 +1073,6 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
 
     const treeModelA = treeModels ? treeModels.a : internalTreeModels.treeModelA
     const treeModelB = treeModels ? treeModels.b : internalTreeModels.treeModelB
-    const treeModelsLoading = treeModels ? treeModels.loading : internalTreeModels.loading
 
     const prevPairKeyRef = useRef(pairKey)
     const prevCollageModeRef = useRef(isCollageMode)
@@ -1122,7 +1091,6 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     }>({ a: null, b: null })
     const collapseSeqRef = useRef(0)
     const pendingSelectRef = useRef<{ side: CompareSide; namePath: string } | null>(null)
-    const lastSteppedKeyRef = useRef<{ a: string | null; b: string | null }>({ a: null, b: null })
     const prevSyncRef = useRef<{ pairKey: string; linked: boolean } | null>(null)
     const followTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -1162,7 +1130,6 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
             pendingScrollIntoViewRef.current = { a: false, b: false }
             clearScrollRetryTimers()
             pendingSelectRef.current = null
-            lastSteppedKeyRef.current = { a: null, b: null }
         }
     }, [clearScrollRetryTimers, pairKey])
 
@@ -1581,25 +1548,6 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
         [isCollageMode, nodeDiffByNamePathB, treeIndexB]
     )
 
-    const diffSummaryA = useMemo(
-        () => computeSideDiffSummary(
-            nodeDiffByNamePathA,
-            'only-a',
-            isAllMode ? 0 : (effectiveSelection?.a.unreachableChanges.length ?? 0),
-            isCollageMode
-        ),
-        [effectiveSelection?.a.unreachableChanges.length, isAllMode, isCollageMode, nodeDiffByNamePathA]
-    )
-    const diffSummaryB = useMemo(
-        () => computeSideDiffSummary(
-            nodeDiffByNamePathB,
-            'only-b',
-            isAllMode ? 0 : (effectiveSelection?.b.unreachableChanges.length ?? 0),
-            isCollageMode
-        ),
-        [effectiveSelection?.b.unreachableChanges.length, isAllMode, isCollageMode, nodeDiffByNamePathB]
-    )
-
     const visibleTreePathsA = useMemo(
         () => buildCompareVisibleTreePaths({
             treeModel: treeModelA,
@@ -1685,15 +1633,6 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
         () => buildVariantOptionItems(effectiveSelection?.configurationsB, changeMap),
         [changeMap, effectiveSelection?.configurationsB]
     )
-
-    const activeViewMode: NamedVariantViewModeId | null = useMemo(() => {
-        if (effectiveSelection?.mode === 'changes-first'
-            || effectiveSelection?.mode === 'all'
-            || effectiveSelection?.mode === 'collage') {
-            return effectiveSelection.mode
-        }
-        return null
-    }, [effectiveSelection?.mode])
 
     const handleTreeScroll = useCallback((side: CompareSide) => {
         if (isSyncingScrollRef.current) {
@@ -1915,63 +1854,6 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
         treeIndexB
     ])
 
-    const handleStepNextDiff = useCallback((side: CompareSide) => {
-        const treeIndex = side === 'a' ? treeIndexA : treeIndexB
-        const otherTreeIndex = side === 'a' ? treeIndexB : treeIndexA
-        const nodeDiffByNamePath = side === 'a' ? nodeDiffByNamePathA : nodeDiffByNamePathB
-        const otherDerivedIndex = side === 'a' ? derivedIndexB : derivedIndexA
-        const ownOnlyStatus: 'only-a' | 'only-b' = side === 'a' ? 'only-a' : 'only-b'
-
-        const orderedEntries: { diffKey: string; treePath: string }[] = []
-        for (const [namePath, treePath] of treeIndex.byNamePath.entries()) {
-            const nd = nodeDiffByNamePath.get(namePath)
-            if (
-                nd
-                && ((nd.status === ownOnlyStatus && nd.isOneSidedTop)
-                    || (nd.status === 'modified' && nd.hasOwnChanges))
-            ) {
-                orderedEntries.push({ diffKey: nd.diffKey, treePath })
-            }
-        }
-        if (orderedEntries.length === 0) {
-            return
-        }
-        const prevKey = lastSteppedKeyRef.current[side]
-        const prevIdx = prevKey ? orderedEntries.findIndex(entry => entry.diffKey === prevKey) : -1
-        const nextEntry = orderedEntries[(prevIdx + 1) % orderedEntries.length]
-        lastSteppedKeyRef.current = {
-            ...lastSteppedKeyRef.current,
-            [side]: nextEntry.diffKey
-        }
-        pendingSelectRef.current = null
-        setSelectedDiffKey(nextEntry.diffKey)
-
-        const counterpartTreePath = resolveCompareTreeCounterpartPath({
-            srcTreePath: nextEntry.treePath,
-            srcTreeIndex: treeIndex,
-            dstTreeIndex: otherTreeIndex,
-            srcNodeDiffByNamePath: nodeDiffByNamePath,
-            dstDerivedIndex: otherDerivedIndex,
-            isCollageMode
-        })
-        const nextPair: { a?: string; b?: string } = side === 'a'
-            ? { a: nextEntry.treePath, ...(counterpartTreePath !== undefined ? { b: counterpartTreePath } : {}) }
-            : { ...(counterpartTreePath !== undefined ? { a: counterpartTreePath } : {}), b: nextEntry.treePath }
-        setSelectedTreePair(nextPair)
-        pendingScrollIntoViewRef.current[side] = true
-        if (counterpartTreePath !== undefined) {
-            pendingScrollIntoViewRef.current[otherSide(side)] = true
-        }
-    }, [
-        derivedIndexA,
-        derivedIndexB,
-        isCollageMode,
-        nodeDiffByNamePathA,
-        nodeDiffByNamePathB,
-        treeIndexA,
-        treeIndexB
-    ])
-
     const handleToggleLeft = () => {
         setLeftOpen(prev => {
             const next = !prev
@@ -2086,12 +1968,6 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
 
     const hueA = versionColors[versionA.versionId] ?? 240
     const hueB = versionColors[versionB.versionId] ?? 240
-    const isComparingModels = Boolean(
-        isUvrLoading
-        || treeModelsLoading
-        || !loadedModels.model
-        || !loadedModels.compareModel
-    )
 
     const rawSyncNotice = effectiveSelection?.notice
         ? formatSyncNotice(
@@ -2129,6 +2005,12 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
             ? `${tagA} has no choices to link`
             : (!hasOptionsB ? `${tagB} has no choices to link` : undefined))
 
+    const linkedState = effectiveSelection?.linked ?? true
+    const hasSubHeaderA = Boolean(hasOptionsA || (bothHaveOptions && !linkedState) || displayNoticeA || resetNoticeForA)
+    const hasSubHeaderB = Boolean(hasOptionsB || (bothHaveOptions && !linkedState) || displayNoticeB || resetNoticeForB)
+    const hasUnreachableChangesA = !isAllMode && !isCollageMode && (effectiveSelection?.a.unreachableChanges.length ?? 0) > 0
+    const hasUnreachableChangesB = !isAllMode && !isCollageMode && (effectiveSelection?.b.unreachableChanges.length ?? 0) > 0
+
     const leftSidebar = (
         <SignatureSidebar
             side='left'
@@ -2151,36 +2033,23 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
             onClose={() => setLeftOpen(false)}
             closeLabel={`Close ${tagA} model tree`}
             closeTitle={`Close ${tagA} model tree`}
-            subHeader={(
+            subHeader={hasSubHeaderA ? (
                 <CompareModelTreeHeader
                     versionLabel={tagA}
-                    otherVersionLabel={tagB}
                     hasOptions={hasOptionsA}
                     bothHaveOptions={bothHaveOptions}
-                    linked={effectiveSelection?.linked ?? true}
+                    linked={linkedState}
                     variants={variantsA}
                     selectedVariantId={effectiveSelection?.a.matchingVariantId ?? null}
-                    activeViewMode={activeViewMode}
                     onSelectVariant={id => {
                         pendingSelectRef.current = null
                         effectiveSelection?.selectVariant('a', id)
-                    }}
-                    onSelectViewMode={nextMode => {
-                        pendingSelectRef.current = null
-                        effectiveSelection?.setMode(nextMode)
-                    }}
-                    diffSummary={diffSummaryA}
-                    isLoadingModels={isComparingModels}
-                    isCollageMode={isCollageMode}
-                    onStepNextDiff={() => handleStepNextDiff('a')}
-                    onRevealHiddenChange={() => {
-                        effectiveSelection?.nextUnreachableChange('a')
                     }}
                     syncNotice={displayNoticeA}
                     resetNotice={resetNoticeForA}
                     onDismissResetNotice={() => effectiveSelection?.dismissResetNotice()}
                 />
-            )}
+            ) : undefined}
             bodyScrollable={false}
             bodyClassName='compare-tree-sidebar-shell-body'
         >
@@ -2209,7 +2078,7 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                     selectedTreePaths={selectedTreePathsA}
                     initialExpandedPaths={initialExpandedPathsA}
                     visiblePaths={visibleTreePathsA}
-                    emptyFilteredMessage={diffSummaryA.hiddenInOtherOptions > 0 ? 'No differences in this selection' : 'No differences'}
+                    emptyFilteredMessage={hasUnreachableChangesA ? 'No differences in this selection' : 'No differences'}
                     rowDecorator={rowDecoratorA}
                     uvrVariantSelectionDisabledReason={isAllMode ? ALL_MODE_DISABLED_REASON : undefined}
                     selectedFeatureIds={isAllMode ? allFeatureIdsA : effectiveSelection?.a.featureIds}
@@ -2249,36 +2118,23 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
             onClose={() => setRightOpen(false)}
             closeLabel={`Close ${tagB} model tree`}
             closeTitle={`Close ${tagB} model tree`}
-            subHeader={(
+            subHeader={hasSubHeaderB ? (
                 <CompareModelTreeHeader
                     versionLabel={tagB}
-                    otherVersionLabel={tagA}
                     hasOptions={hasOptionsB}
                     bothHaveOptions={bothHaveOptions}
-                    linked={effectiveSelection?.linked ?? true}
+                    linked={linkedState}
                     variants={variantsB}
                     selectedVariantId={effectiveSelection?.b.matchingVariantId ?? null}
-                    activeViewMode={activeViewMode}
                     onSelectVariant={id => {
                         pendingSelectRef.current = null
                         effectiveSelection?.selectVariant('b', id)
-                    }}
-                    onSelectViewMode={nextMode => {
-                        pendingSelectRef.current = null
-                        effectiveSelection?.setMode(nextMode)
-                    }}
-                    diffSummary={diffSummaryB}
-                    isLoadingModels={isComparingModels}
-                    isCollageMode={isCollageMode}
-                    onStepNextDiff={() => handleStepNextDiff('b')}
-                    onRevealHiddenChange={() => {
-                        effectiveSelection?.nextUnreachableChange('b')
                     }}
                     syncNotice={displayNoticeB}
                     resetNotice={resetNoticeForB}
                     onDismissResetNotice={() => effectiveSelection?.dismissResetNotice()}
                 />
-            )}
+            ) : undefined}
             bodyScrollable={false}
             bodyClassName='compare-tree-sidebar-shell-body'
         >
@@ -2307,7 +2163,7 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                     selectedTreePaths={selectedTreePathsB}
                     initialExpandedPaths={initialExpandedPathsB}
                     visiblePaths={visibleTreePathsB}
-                    emptyFilteredMessage={diffSummaryB.hiddenInOtherOptions > 0 ? 'No differences in this selection' : 'No differences'}
+                    emptyFilteredMessage={hasUnreachableChangesB ? 'No differences in this selection' : 'No differences'}
                     rowDecorator={rowDecoratorB}
                     uvrVariantSelectionDisabledReason={isAllMode ? ALL_MODE_DISABLED_REASON : undefined}
                     selectedFeatureIds={isAllMode ? allFeatureIdsB : effectiveSelection?.b.featureIds}

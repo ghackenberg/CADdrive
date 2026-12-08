@@ -210,50 +210,68 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
         onSelectNode?.(node)
     }
 
-    const renderTreeNode = (node: ModelTreeDiffNode): React.ReactNode => {
+    const renderTreeNode = (node: ModelTreeDiffNode, isRoot = false): React.ReactNode => {
         const primarySnapshot = node.snapshotA ?? node.snapshotB
         const displayName = primarySnapshot?.displayName || 'Model'
+        const isUnnamedNonRoot = !isRoot && !primarySnapshot?.name
         const nodeKind = resolveSnapshotNodeKind(primarySnapshot)
         const hasChildren = node.children.length > 0
         const isExpanded = !collapsedKeys.has(node.key)
         const isSelected = selectedNode?.key === node.key
         const isRenamed = node.changes.includes('renamed') && Boolean(node.snapshotA && node.snapshotB)
+        const hasBadges = node.status !== 'unchanged' || node.changes.length > 0
 
         return (
-            <li key={node.key} className='model-tree-diff-item' role='treeitem' aria-expanded={hasChildren ? isExpanded : undefined} aria-selected={isSelected}>
+            <li
+                key={node.key}
+                role='treeitem'
+                aria-expanded={hasChildren ? isExpanded : undefined}
+                aria-selected={isSelected}
+            >
                 <ModelTreeNodeShell
                     nodeClassName='model-tree-diff-node'
                     rowWrapClassName='model-tree-diff-row-wrap'
-                    rowClassName={`model-tree-diff-row status-${node.status}${isSelected ? ' is-selected' : ''}`}
+                    rowClassName={`model-tree-diff-row status-${node.status}${node.hasOwnChanges ? ' has-own-changes' : ''}${isSelected ? ' is-selected' : ''}`}
+                    onRowClick={() => handleSelectNode(node)}
                     rowContent={(
                         <>
-                            {hasChildren ? (
+                            {hasChildren && (
                                 <ModelTreeToggleButton
                                     expanded={isExpanded}
                                     label={displayName}
                                     className='model-tree-diff-toggle'
-                                    onClick={() => handleToggleExpand(node.key)}
+                                    onClick={event => {
+                                        event.stopPropagation()
+                                        handleToggleExpand(node.key)
+                                    }}
                                 />
-                            ) : (
-                                <span className='model-tree-diff-toggle-spacer' aria-hidden='true'/>
                             )}
 
                             <button
                                 type='button'
                                 className='model-tree-node-btn model-tree-diff-node-btn'
-                                onClick={() => handleSelectNode(node)}
+                                onClick={event => {
+                                    event.stopPropagation()
+                                    handleSelectNode(node)
+                                }}
                                 aria-pressed={isSelected}
                             >
                                 <ModelNodeTypeIcon kind={nodeKind} className='model-tree-diff-type-icon'/>
                                 <span className='model-tree-diff-node-label'>
-                                    <span className='model-tree-diff-name'>{displayName}</span>
+                                    {isUnnamedNonRoot ? (
+                                        <em className='model-tree-diff-name'>Anonymous</em>
+                                    ) : (
+                                        <span className='model-tree-diff-name'>{displayName}</span>
+                                    )}
                                     {isRenamed && node.snapshotB && (
                                         <span className='model-tree-diff-rename-note'>
                                             vs {node.snapshotB.displayName}
                                         </span>
                                     )}
                                 </span>
+                            </button>
 
+                            {hasBadges && (
                                 <span className='model-tree-diff-badges'>
                                     {node.status === 'only-a' && (
                                         <span className='model-tree-diff-badge status-only-a'>{labels.a} only</span>
@@ -275,7 +293,7 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
                                         </span>
                                     ))}
                                 </span>
-                            </button>
+                            )}
                         </>
                     )}
                 >
@@ -347,7 +365,7 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
             {visibleRoot ? (
                 <div className='model-tree-diff-tree-scroll'>
                     <ul className='model-tree-list model-tree-diff-list root' role='tree' aria-label='Model tree diff hierarchy'>
-                        {renderTreeNode(visibleRoot)}
+                        {renderTreeNode(visibleRoot, true)}
                     </ul>
                 </div>
             ) : (

@@ -118,6 +118,27 @@
     --accent-danger-tint-hover: #fee2e2;
     --accent-danger-border: #fecaca;
     --accent-danger-ink: #991b1b;
+
+    --role-start: #64748b;
+    --role-start-bg: var(--surface-hover);
+    --role-start-ink: var(--ink-secondary);
+    --role-a: var(--accent-focus);
+    --role-a-bg: var(--accent-info-bg);
+    --role-a-border: var(--accent-info-border);
+    --role-a-ink: var(--accent-info-ink);
+    --role-b: var(--accent-primary);
+    --role-b-bg: var(--accent-primary-tint);
+    --role-b-border: var(--accent-primary-border);
+    --role-b-ink: var(--accent-primary-ink);
+    --role-new: var(--accent-indigo);
+    --role-new-hover: var(--accent-indigo-hover);
+    --role-new-bg: var(--accent-indigo-bg);
+    --role-new-border: var(--accent-indigo-border);
+    --role-new-ink: var(--accent-indigo-ink);
+    --role-decide: var(--accent-warning);
+    --role-decide-bg: var(--accent-warning-bg);
+    --role-decide-border: var(--accent-warning-border);
+    --role-decide-ink: var(--accent-warning-ink);
 }
 
 :root[data-theme="dark"] {
@@ -237,6 +258,27 @@
     --accent-danger-tint-hover: #3f151b;
     --accent-danger-border: #7f1d1d;
     --accent-danger-ink: #fca5a5;
+
+    --role-start: #94a3b8;
+    --role-start-bg: var(--surface-hover);
+    --role-start-ink: var(--ink-secondary);
+    --role-a: var(--accent-focus);
+    --role-a-bg: var(--accent-info-bg);
+    --role-a-border: var(--accent-info-border);
+    --role-a-ink: var(--accent-info-ink);
+    --role-b: var(--accent-primary);
+    --role-b-bg: var(--accent-primary-tint);
+    --role-b-border: var(--accent-primary-border);
+    --role-b-ink: var(--accent-primary-ink);
+    --role-new: var(--accent-indigo);
+    --role-new-hover: var(--accent-indigo-hover);
+    --role-new-bg: var(--accent-indigo-bg);
+    --role-new-border: var(--accent-indigo-border);
+    --role-new-ink: var(--accent-indigo-ink);
+    --role-decide: var(--accent-warning);
+    --role-decide-bg: var(--accent-warning-bg);
+    --role-decide-border: var(--accent-warning-border);
+    --role-decide-ink: var(--accent-warning-ink);
 }
 
 * {

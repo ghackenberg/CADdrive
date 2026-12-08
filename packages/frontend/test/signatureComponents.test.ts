@@ -662,8 +662,8 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.ok(mergeContentSrc.includes('expanded={!isCompact && rightExpanded}'))
     assert.ok(mergeContentSrc.includes('leftExpanded={!isCompact && leftExpanded}'))
     assert.ok(mergeContentSrc.includes('rightExpanded={!isCompact && rightExpanded}'))
-    assert.ok(mergeContentSrc.includes("idPrefix='merge-stage'"))
-    assert.ok(mergeContentSrc.includes("idPrefix='merge-ref'"))
+    assert.ok(mergeContentSrc.includes("idPrefix='merge-filter'"))
+    assert.ok(mergeContentSrc.includes("idPrefix='merge-peek'"))
     assert.ok(mergeContentSrc.includes("variant='segmented'"))
     assert.equal(mergeContentSrc.includes("variant='pill'"), false)
     assert.equal(mergeContentSrc.includes("tabClassName='merge-chip'"), false)
@@ -674,9 +674,10 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     const mergeCssSrc = resolveFrontendSrcFile('styles', 'views', 'ProductVersionMerge.css')
     assert.ok(mergeCssSrc.includes('.merge-chip:not(.sig-tab)'))
 
+    const mergeTreeSrc = resolveFrontendSrcFile('scripts', 'components', 'merge', 'MergeResultTree.tsx')
+    assert.ok(mergeTreeSrc.includes('aria-selected={isSelected}'))
+    assert.ok(mergeTreeSrc.includes('aria-pressed={isSelected}'))
     const mergeCardsSrc = resolveFrontendSrcFile('scripts', 'components', 'merge', 'MergeCards.tsx')
-    assert.ok(mergeCardsSrc.includes('aria-pressed={isFocused}'))
-    assert.ok(mergeCardsSrc.includes('aria-pressed={inspectedOpId === op.operationId}'))
     assert.ok(mergeCardsSrc.includes('aria-pressed={isSelected}'))
 
     // B3: Footer, ProductNav, Landscape Rails, FileView3D & CSS tokenization

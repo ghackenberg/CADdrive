@@ -252,6 +252,8 @@ test('Phase 6b monochrome icons use .app-mono-icon without inverting colored ass
         'src/scripts/components/editor/PartPaletteDrawer.tsx',
         'src/scripts/components/editor/HistoryTreeDrawer.tsx',
         'src/scripts/components/merge/MergeCards.tsx',
+        'src/scripts/components/merge/MergeDecisionPanel.tsx',
+        'src/scripts/components/merge/MergeResultTree.tsx',
         'src/scripts/components/views/ProductVersionMergeModal.tsx',
         'src/scripts/components/widgets/UserPicture.tsx',
         'src/scripts/components/values/ProductUserPicture.tsx'

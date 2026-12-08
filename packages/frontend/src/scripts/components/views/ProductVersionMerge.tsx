@@ -5,13 +5,16 @@ import { VersionRead } from 'productboard-common'
 
 import { LoadingView } from './Loading'
 import {
-    MergeViewMode,
+    MergeColorMode,
+    MergePeekKey,
+    MergeViewportParams,
     ProductVersionMergeContent,
     ProductVersionMergeContentProps
 } from './ProductVersionMergeContent'
 import { UserContext } from '../../contexts/User'
 import { VersionContext } from '../../contexts/Version'
 import { resolveMergeUrlSelection } from '../../functions/mergeHelpers'
+import { CompareDiffPartRole } from '../../functions/modelTreeDiff'
 import { SemVerBump } from '../../functions/semver'
 import { useAsyncHistory } from '../../hooks/history'
 import { useVersions } from '../../hooks/list'
@@ -22,10 +25,15 @@ import { ConfirmDialog } from '../modal/ConfirmDialog'
 import { ModelView3D } from '../widgets/ModelView3D'
 
 export {
-    MergeViewMode,
+    MergeColorMode,
+    MergePeekKey,
+    MergeViewportParams,
     ProductVersionMergeContent,
     ProductVersionMergeContentProps
 }
+
+const EMPTY_PATHS: string[] = []
+const NO_ROLES: Record<string, CompareDiffPartRole> = {}
 
 export const ProductVersionMergeView: React.FC = () => {
     const { search } = useLocation()
@@ -154,18 +162,29 @@ export const ProductVersionMergeView: React.FC = () => {
             onReferenceNeededChange={session.setReferenceNeeded}
             resultModel={session.mergedModel}
             referenceModel={session.referenceModel}
-            renderViewport={({ viewMode, splitRatio }) => session.mergedModel && (
-                <ModelView3D
-                    ref={viewRef}
-                    model={session.mergedModel}
-                    compareModel={viewMode === 'split' ? session.referenceModel : undefined}
-                    splitRatio={splitRatio}
-                    update={modelLoadVersion}
-                    gridRevision={sceneTick}
-                    highlighted={session.highlightedPaths}
-                    selected={session.selectedPaths}
-                />
-            )}
+            renderViewport={({ peek, displayMode, colorMode }) => {
+                const viewModel = peek === 'new'
+                    ? session.mergedModel
+                    : (session.referenceModel ?? session.mergedModel)
+                if (!viewModel) {
+                    return null
+                }
+                const isNewPeek = peek === 'new'
+                return (
+                    <ModelView3D
+                        ref={viewRef}
+                        model={viewModel}
+                        compareDisplayMode={isNewPeek ? displayMode : 'normal'}
+                        compareRoleMap={isNewPeek ? session.originRoleMap : NO_ROLES}
+                        compareColorInNormal={isNewPeek && colorMode === 'origin'}
+                        compareKeepChangedColors={isNewPeek && colorMode === 'real'}
+                        update={modelLoadVersion}
+                        gridRevision={sceneTick}
+                        highlighted={isNewPeek ? session.highlightedPaths : EMPTY_PATHS}
+                        selected={isNewPeek ? session.selectedPaths : EMPTY_PATHS}
+                    />
+                )
+            }}
             targetPickerOpen={targetPickerOpen}
             onOpenTargetPicker={() => setTargetPickerOpen(true)}
             onCloseTargetPicker={() => setTargetPickerOpen(false)}

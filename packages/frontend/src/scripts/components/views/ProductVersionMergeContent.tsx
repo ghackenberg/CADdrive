@@ -1,55 +1,93 @@
 import * as React from 'react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { Group } from 'three'
 
 import { VersionRead } from 'productboard-common'
-import { getVersionColorHSL } from 'productboard-ldraw'
 
-import { clampSplitRatio } from './ProductVersionCompareContent'
-import { formatVersionTag, orderVersionsChronological } from './ProductVersionContent'
+import { formatVersionTag } from './ProductVersionContent'
 import { ProductVersionMergeModal } from './ProductVersionMergeModal'
 import {
-    canMoveMergeStep,
+    buildMergeChangeEntries,
+    buildMergeSides,
+    canCombineConflictOperations,
+    countMergeChangeEntries,
+    deriveConflictOutcome,
+    findNextOpenConflictId,
+    findPreviewedConflictSide,
     formatVersionSemVerLabel,
-    getAdjacentConflictIndex,
+    groupConflictSides,
+    MergeChangeEntry,
     MergeReferenceKey,
     MergeUrlSelectionResult,
-    pickDefaultMergeReference,
+    resolveMergeOperationOrigin,
     resolveOperationPlainSummary
 } from '../../functions/mergeHelpers'
-import { getPlainPartLabel, humanizeOperationType } from '../../functions/plainLabels'
-import { computeColor } from '../../functions/tree'
+import { CompareDisplayMode } from '../../functions/modelTreeDiff'
+import { formatSemVer } from '../../functions/semver'
 import { MergeSessionActions, MergeSessionState } from '../../hooks/useMergeSession'
 import {
     AbortIcon,
-    ArrowDownIcon,
-    ArrowUpIcon,
     BackIcon,
-    CheckIcon,
     ChevronDownIcon,
-    ChevronLeftIcon,
-    ChevronRightIcon,
     ChevronUpIcon,
     ConflictIcon,
-    HideIcon,
     HistoryIcon,
+    LockIcon,
     MergeIcon,
     PartIcon,
     RedoIcon,
     ResetCameraIcon,
     SaveIcon,
-    ShowIcon,
+    TreeIcon,
     UndoIcon
 } from '../icons/EditorIcons'
 import { BorderLayout } from '../layout/BorderLayout'
-import { SignatureSidebar, SignatureSidebarEmpty, SignatureSidebarSearch } from '../layout/SignatureSidebar'
-import { MergeChoiceCard, MergeFinalCheck, MergeStepCard, MergeThumb } from '../merge/MergeCards'
+import { SignatureSidebar, SignatureSidebarEmpty, SignatureSidebarSearch, SignatureSidebarTab } from '../layout/SignatureSidebar'
+import { MergeStepCard } from '../merge/MergeCards'
+import { MergeDecisionPanel } from '../merge/MergeDecisionPanel'
+import { collectMergeTreeGrouping, MergeResultTree, resolveEntryGroupLabel } from '../merge/MergeResultTree'
 import { SignatureTabItem, SignatureTabPanel, SignatureTabs } from '../tabs/SignatureTabs'
 import { Toolbar, ToolbarGroup, ToolbarSpacer } from '../toolbar/Toolbar'
 import { ModelTreeDiff } from '../widgets/ModelTreeDiff'
 
-export type MergeViewMode = 'result' | 'split'
+export type MergePeekKey = 'new' | 'start' | string
+export type MergeColorMode = 'origin' | 'real'
+
+export interface MergeViewportParams {
+    peek: MergePeekKey
+    displayMode: CompareDisplayMode
+    colorMode: MergeColorMode
+}
+
+const COMPARE_DISPLAY_MODE_ITEMS: SignatureTabItem[] = [
+    {
+        id: 'normal',
+        label: 'Normal',
+        title: 'Normal 3D shading'
+    },
+    {
+        id: 'transparent',
+        label: 'Transparent',
+        title: 'Transparent unchanged parts with highlighted differences'
+    },
+    {
+        id: 'outline',
+        label: 'Outline',
+        title: 'Outline unchanged parts with highlighted differences'
+    }
+]
+
+const COLOR_MODE_ITEMS: SignatureTabItem[] = [
+    {
+        id: 'origin',
+        label: 'Color by origin'
+    },
+    {
+        id: 'real',
+        label: 'Real colors'
+    }
+]
 
 export interface ProductVersionMergeContentProps {
     productId: string
@@ -59,14 +97,17 @@ export interface ProductVersionMergeContentProps {
     session?: MergeSessionState
     actions: MergeSessionActions
     initialShowAllSteps?: boolean
-    initialViewMode?: MergeViewMode
+    initialPeek?: MergePeekKey
+    initialDisplayMode?: CompareDisplayMode
+    initialWholeModelDiffOpen?: boolean
+    initialSearch?: string
     referenceKey?: MergeReferenceKey
     onReferenceKeyChange?: (key: MergeReferenceKey) => void
     onReferenceNeededChange?: (needed: boolean) => void
     initialModels?: { result?: Group; reference?: Group }
     resultModel?: Group
     referenceModel?: Group
-    renderViewport?: (params: { viewMode: MergeViewMode; splitRatio: number }) => React.ReactNode
+    renderViewport?: (params: MergeViewportParams) => React.ReactNode
     renderModelTreeDiff?: (params: { modelA?: Group; modelB?: Group; labelA: string; labelB: string }) => React.ReactNode
     targetPickerOpen?: boolean
     onOpenTargetPicker?: () => void
@@ -85,8 +126,10 @@ export const ProductVersionMergeContent: React.FC<ProductVersionMergeContentProp
     session,
     actions,
     initialShowAllSteps = false,
-    initialViewMode = 'result',
-    referenceKey,
+    initialPeek = 'new',
+    initialDisplayMode = 'normal',
+    initialWholeModelDiffOpen = false,
+    initialSearch = '',
     onReferenceKeyChange,
     onReferenceNeededChange,
     initialModels,
@@ -107,28 +150,22 @@ export const ProductVersionMergeContent: React.FC<ProductVersionMergeContentProp
         () => versions.filter(v => !v.deleted),
         [versions]
     )
-    const chronologicalVersions = useMemo(
-        () => orderVersionsChronological(visibleVersions),
-        [visibleVersions]
-    )
-    const versionColors = useMemo(
-        () => computeColor(chronologicalVersions),
-        [chronologicalVersions]
-    )
 
     const [leftOpen, setLeftOpen] = useState<boolean>(() => !isCompact)
     const [rightOpen, setRightOpen] = useState<boolean>(() => !isCompact)
     const [leftExpanded, setLeftExpanded] = useState<boolean>(false)
     const [rightExpanded, setRightExpanded] = useState<boolean>(false)
-    const [viewMode, setViewMode] = useState<MergeViewMode>(initialViewMode)
-    const [splitRatio, setSplitRatio] = useState<number>(0.5)
-    const [isDraggingSplit, setIsDraggingSplit] = useState<boolean>(false)
+    const [leftTab, setLeftTab] = useState<'parts' | 'steps'>(initialShowAllSteps ? 'steps' : 'parts')
+    const [treeFilter, setTreeFilter] = useState<'all' | 'changed' | 'choose'>('all')
+    const [search, setSearch] = useState<string>(initialSearch)
+    const [unchangedOpen, setUnchangedOpen] = useState<boolean>(false)
+    const [peek, setPeek] = useState<MergePeekKey>(initialPeek)
+    const [displayMode, setDisplayMode] = useState<CompareDisplayMode>(initialDisplayMode)
+    const [colorMode, setColorMode] = useState<MergeColorMode>('origin')
+    const [wholeDiffOpen, setWholeDiffOpen] = useState<boolean>(initialWholeModelDiffOpen)
     const [showBaseSteps, setShowBaseSteps] = useState<boolean>(false)
-    const [showCompatibleSteps, setShowCompatibleSteps] = useState<boolean>(true)
-    const [showAllSteps, setShowAllSteps] = useState<boolean>(initialShowAllSteps)
-    const [stepSearch, setStepSearch] = useState<string>('')
+    const [showBranchSteps, setShowBranchSteps] = useState<boolean>(true)
     const [localTargetPickerOpen, setLocalTargetPickerOpen] = useState<boolean>(false)
-    const splitStageRef = useRef<HTMLDivElement | null>(null)
 
     const plan = session?.plan ?? null
     const conflicts = useMemo(() => (plan ? plan.conflicts : []), [plan])
@@ -140,17 +177,9 @@ export const ProductVersionMergeContent: React.FC<ProductVersionMergeContentProp
         () => (plan ? plan.steps.map((step, stepIndex) => ({ step, stepIndex })).filter(entry => !entry.step.isBase) : []),
         [plan]
     )
-    const compatibleStepsWithIndex = useMemo(
-        () => branchStepsWithIndex.filter(entry => !entry.step.isConflict),
+    const activeBranchStepsCount = useMemo(
+        () => branchStepsWithIndex.filter(entry => !entry.step.disabled).length,
         [branchStepsWithIndex]
-    )
-    const conflictStepsWithIndex = useMemo(
-        () => branchStepsWithIndex.filter(entry => entry.step.isConflict),
-        [branchStepsWithIndex]
-    )
-    const activeCompatibleCount = useMemo(
-        () => compatibleStepsWithIndex.filter(entry => !entry.step.disabled).length,
-        [compatibleStepsWithIndex]
     )
     const saveGate = session?.saveGate ?? {
         allowed: false,
@@ -159,99 +188,144 @@ export const ProductVersionMergeContent: React.FC<ProductVersionMergeContentProp
         openConflicts: 0,
         statusLabel: 'Loading...'
     }
-    const currentStage: MergeSessionState['stage'] = session?.stage ?? 'choices'
     const partNameIndex = useMemo(
         () => session?.partNameIndex ?? new Map<string, string>(),
         [session?.partNameIndex]
     )
 
-    const activeReferenceKey = referenceKey ?? pickDefaultMergeReference(selection.selectedVersions, plan?.baseCount ?? 0)
-    const matchedRefVersion = activeReferenceKey === 'start'
-        ? undefined
-        : (selection.selectedVersions.find(v => v.versionId === activeReferenceKey)
-            ?? visibleVersions.find(v => v.versionId === activeReferenceKey))
-    const refLabel = activeReferenceKey === 'start'
-        ? 'Start'
-        : (matchedRefVersion ? formatVersionTag(matchedRefVersion) : 'Reference')
+    const effectiveResultModel = resultModel ?? initialModels?.result
+    const effectiveReferenceModel = referenceModel ?? initialModels?.reference
 
-    const stepperItems = useMemo<SignatureTabItem[]>(() => [
-        {
-            id: 'matching',
-            label: `1. Matching (${compatibleStepsWithIndex.length})`,
-            done: currentStage !== 'matching',
-            panelId: 'merge-stage-panel'
-        },
-        {
-            id: 'choices',
-            label: `2. Choices (${conflicts.length})`,
-            done: saveGate.allowed && currentStage === 'finish',
-            tone: conflicts.length > 0 && !saveGate.allowed ? 'warning' : undefined,
-            panelId: 'merge-stage-panel'
-        },
-        {
-            id: 'finish',
-            label: '3. Finish',
-            panelId: 'merge-stage-panel'
+    const sides = useMemo(
+        () => buildMergeSides(selection.selectedVersions),
+        [selection.selectedVersions]
+    )
+    const sideByVersionId = useMemo(
+        () => new Map(sides.map(side => [side.versionId, side])),
+        [sides]
+    )
+    const operationOrigins = useMemo(
+        () => session?.operationOrigins ?? new Map<string, string>(),
+        [session?.operationOrigins]
+    )
+
+    const entries = useMemo(
+        () => (plan
+            ? buildMergeChangeEntries(plan, {
+                sides,
+                origins: operationOrigins,
+                selectedVersions: selection.selectedVersions,
+                reviewedConflictIds: session?.reviewedConflictIds ?? [],
+                partNameIndex
+            })
+            : []),
+        [plan, sides, operationOrigins, selection.selectedVersions, session?.reviewedConflictIds, partNameIndex]
+    )
+
+    const counts = useMemo(
+        () => countMergeChangeEntries(entries),
+        [entries]
+    )
+
+    const treeGrouping = useMemo(
+        () => collectMergeTreeGrouping(effectiveResultModel, entries, partNameIndex),
+        [effectiveResultModel, entries, partNameIndex]
+    )
+
+    const stepCountsBySide = useMemo(() => {
+        const map = new Map<string, number>()
+        if (!plan) {
+            return map
         }
-    ], [compatibleStepsWithIndex.length, conflicts.length, currentStage, saveGate.allowed])
-
-    const referenceItems = useMemo<SignatureTabItem[]>(() => {
-        const items: SignatureTabItem[] = []
-        if (plan && plan.baseCount > 0) {
-            items.push({ id: 'start', label: 'Start' })
+        for (const step of plan.steps) {
+            if (step.isBase) {
+                continue
+            }
+            const originId = resolveMergeOperationOrigin(step.operation, operationOrigins, selection.selectedVersions)
+            if (originId) {
+                map.set(originId, (map.get(originId) ?? 0) + 1)
+            }
         }
-        for (const ver of selection.selectedVersions) {
-            items.push({ id: ver.versionId, label: formatVersionTag(ver) })
-        }
-        return items
-    }, [plan, selection.selectedVersions])
+        return map
+    }, [plan, operationOrigins, selection.selectedVersions])
 
-    const viewModeItems = useMemo<SignatureTabItem[]>(() => [
-        { id: 'result', label: 'Result' },
-        { id: 'split', label: 'Before/After' }
-    ], [])
-
-    const normalizedStepSearch = stepSearch.trim().toLowerCase()
+    const normalizedSearch = search.trim().toLowerCase()
     const stepMatchesSearch = useCallback((step: (typeof baseStepsWithIndex)[number]['step']) => {
-        if (!normalizedStepSearch) {
+        if (!normalizedSearch) {
             return true
         }
         const summary = resolveOperationPlainSummary(step.operation, partNameIndex)
-        const versionLabel = formatVersionSemVerLabel(step.operation.versionId, visibleVersions, step.isBase ? 'Starter' : 'Model')
+        const versionLabel = formatVersionSemVerLabel(step.operation.versionId, visibleVersions, step.isBase ? 'Starting point' : 'Model')
         const haystack = `${summary.headline} ${summary.detail} ${versionLabel}`.toLowerCase()
-        return haystack.includes(normalizedStepSearch)
-    }, [normalizedStepSearch, partNameIndex, visibleVersions])
+        return haystack.includes(normalizedSearch)
+    }, [normalizedSearch, partNameIndex, visibleVersions])
 
     const filteredBaseSteps = useMemo(
-        () => (normalizedStepSearch ? baseStepsWithIndex.filter(entry => stepMatchesSearch(entry.step)) : baseStepsWithIndex),
-        [baseStepsWithIndex, normalizedStepSearch, stepMatchesSearch]
+        () => (normalizedSearch ? baseStepsWithIndex.filter(entry => stepMatchesSearch(entry.step)) : baseStepsWithIndex),
+        [baseStepsWithIndex, normalizedSearch, stepMatchesSearch]
     )
-    const filteredCompatibleSteps = useMemo(
-        () => (normalizedStepSearch ? compatibleStepsWithIndex.filter(entry => stepMatchesSearch(entry.step)) : compatibleStepsWithIndex),
-        [compatibleStepsWithIndex, normalizedStepSearch, stepMatchesSearch]
+    const filteredBranchSteps = useMemo(
+        () => (normalizedSearch ? branchStepsWithIndex.filter(entry => stepMatchesSearch(entry.step)) : branchStepsWithIndex),
+        [branchStepsWithIndex, normalizedSearch, stepMatchesSearch]
     )
-    const filteredConflictSteps = useMemo(
-        () => (normalizedStepSearch ? conflictStepsWithIndex.filter(entry => stepMatchesSearch(entry.step)) : conflictStepsWithIndex),
-        [conflictStepsWithIndex, normalizedStepSearch, stepMatchesSearch]
+
+    const focusedConflict = useMemo(
+        () => (plan && session?.focusedConflictId ? conflicts.find(c => c.conflictId === session.focusedConflictId) : undefined),
+        [plan, session?.focusedConflictId, conflicts]
     )
-    const filteredConflicts = useMemo(() => {
-        if (!normalizedStepSearch) {
-            return conflicts
+    const conflictSides = useMemo(
+        () => (focusedConflict && plan
+            ? groupConflictSides(focusedConflict, plan.steps, sides, operationOrigins, selection.selectedVersions)
+            : []),
+        [focusedConflict, plan, sides, operationOrigins, selection.selectedVersions]
+    )
+    const isFocusedReviewed = Boolean(
+        focusedConflict && session?.reviewedConflictIds.includes(focusedConflict.conflictId)
+    )
+    const outcome = useMemo(
+        () => (focusedConflict && plan
+            ? deriveConflictOutcome(focusedConflict.conflictId, plan.steps, conflictSides, isFocusedReviewed)
+            : undefined),
+        [focusedConflict, plan, conflictSides, isFocusedReviewed]
+    )
+    const previewedSide = useMemo(
+        () => (focusedConflict && plan
+            ? findPreviewedConflictSide(focusedConflict.conflictId, plan.steps, conflictSides)
+            : undefined),
+        [focusedConflict, plan, conflictSides]
+    )
+    const canCombine = useMemo(
+        () => (focusedConflict && plan ? canCombineConflictOperations(focusedConflict, plan.steps) : false),
+        [focusedConflict, plan]
+    )
+    const stepCardActions = useMemo(() => ({
+        ...actions,
+        inspectOperation: (opId: string, cid?: string) => {
+            const matchedConflictId = cid ?? plan?.steps.find(s => s.operation.operationId === opId)?.conflictId ?? ''
+            actions.inspectOperation(opId, matchedConflictId)
         }
-        return conflicts.filter(conflict => {
-            const types = conflict.types.map(t => humanizeOperationType(t)).join(' ').toLowerCase()
-            const partNames = conflict.partIds
-                .map(pid => partNameIndex.get(pid))
-                .filter((name): name is string => Boolean(name))
-                .map(name => getPlainPartLabel(name))
-                .join(' ')
-                .toLowerCase()
-            const opsMatch = (plan?.steps ?? [])
-                .filter(s => s.conflictId === conflict.conflictId)
-                .some(stepMatchesSearch)
-            return types.includes(normalizedStepSearch) || partNames.includes(normalizedStepSearch) || opsMatch
-        })
-    }, [conflicts, normalizedStepSearch, partNameIndex, plan?.steps, stepMatchesSearch])
+    }), [actions, plan?.steps])
+    const peekItems = useMemo<SignatureTabItem[]>(() => {
+        const sideTabs: SignatureTabItem[] = sides.map(side => ({
+            id: side.versionId,
+            label: `Only ${side.letter}`
+        }))
+        const newTab: SignatureTabItem = { id: 'new', label: 'New version' }
+        const startTab: SignatureTabItem[] = plan && plan.baseCount > 0
+            ? [{ id: 'start', label: 'Starting point' }]
+            : []
+        if (sideTabs.length === 0) {
+            return [...startTab, newTab]
+        }
+        return [...startTab, sideTabs[0], newTab, ...sideTabs.slice(1)]
+    }, [plan, sides])
+    const displayModeItems = useMemo<SignatureTabItem[]>(() => (
+        COMPARE_DISPLAY_MODE_ITEMS.map(item => ({
+            ...item,
+            disabled: peek !== 'new',
+            title: peek !== 'new' ? 'Available for the new version' : item.title
+        }))
+    ), [peek])
 
     useEffect(() => {
         setLeftOpen(!isCompact)
@@ -263,40 +337,24 @@ export const ProductVersionMergeContent: React.FC<ProductVersionMergeContentProp
     }, [isCompact])
 
     useEffect(() => {
-        onReferenceNeededChange?.(selection.valid && (viewMode === 'split' || rightOpen))
-    }, [selection.valid, viewMode, rightOpen, onReferenceNeededChange])
-
-    const updateSplitFromClientX = useCallback((clientX: number) => {
-        const stageEl = splitStageRef.current
-        if (!stageEl) {
-            return
-        }
-        const rect = stageEl.getBoundingClientRect()
-        if (rect.width <= 0) {
-            return
-        }
-        setSplitRatio(clampSplitRatio((clientX - rect.left) / rect.width))
-    }, [])
+        onReferenceNeededChange?.(selection.valid && (peek !== 'new' || (rightOpen && wholeDiffOpen)))
+    }, [selection.valid, peek, rightOpen, wholeDiffOpen, onReferenceNeededChange])
 
     useEffect(() => {
-        if (!isDraggingSplit) {
-            return undefined
+        if (onReferenceKeyChange) {
+            onReferenceKeyChange(peek !== 'new' ? peek : 'start')
         }
-        const handlePointerMove = (event: PointerEvent) => {
-            updateSplitFromClientX(event.clientX)
+    }, [peek, wholeDiffOpen, onReferenceKeyChange])
+
+    useEffect(() => {
+        if (!session || session.isLoading) {
+            return
         }
-        const stopDragging = () => {
-            setIsDraggingSplit(false)
+        const targetStage: MergeSessionState['stage'] = leftTab === 'steps' ? 'matching' : 'choices'
+        if (session.stage !== targetStage) {
+            actions.setStage(targetStage)
         }
-        window.addEventListener('pointermove', handlePointerMove)
-        window.addEventListener('pointerup', stopDragging)
-        window.addEventListener('pointercancel', stopDragging)
-        return () => {
-            window.removeEventListener('pointermove', handlePointerMove)
-            window.removeEventListener('pointerup', stopDragging)
-            window.removeEventListener('pointercancel', stopDragging)
-        }
-    }, [isDraggingSplit, updateSplitFromClientX])
+    }, [leftTab, session, actions])
 
     const handleToggleLeft = () => {
         setLeftOpen(prev => {
@@ -404,262 +462,198 @@ export const ProductVersionMergeContent: React.FC<ProductVersionMergeContentProp
         )
     }
 
-    const focusedConflictIndex = session?.focusedConflictId
-        ? conflicts.findIndex(c => c.conflictId === session.focusedConflictId)
-        : -1
-    const focusedConflict = plan && session?.focusedConflictId
-        ? conflicts.find(c => c.conflictId === session.focusedConflictId)
-        : undefined
-    const inspectedEntry = (() => {
-        if (!plan || !session?.inspectedOpId) {
-            return undefined
+    const selectedEntry: MergeChangeEntry | undefined = (() => {
+        if (session?.focusedConflictId) {
+            return entries.find(e => e.conflictId === session.focusedConflictId)
         }
-        const idx = plan.steps.findIndex(s => s.operation.operationId === session.inspectedOpId)
-        return idx >= 0 ? { step: plan.steps[idx], stepIndex: idx } : undefined
+        if (session?.inspectedOpId) {
+            return entries.find(e => e.operationIds.includes(session.inspectedOpId))
+        }
+        return undefined
     })()
 
-    const effectiveResultModel = resultModel ?? initialModels?.result
-    const effectiveReferenceModel = referenceModel ?? initialModels?.reference
+    const selectedGroupLabel = selectedEntry
+        ? resolveEntryGroupLabel(selectedEntry, treeGrouping.partGroup, Boolean(effectiveResultModel))
+        : undefined
+
+    const prevOpenConflictId = findNextOpenConflictId(
+        conflicts,
+        session?.reviewedConflictIds ?? [],
+        session?.focusedConflictId ?? '',
+        -1
+    )
+    const nextOpenConflictId = findNextOpenConflictId(
+        conflicts,
+        session?.reviewedConflictIds ?? [],
+        session?.focusedConflictId ?? '',
+        1
+    )
 
     const handleJumpToConflict = (conflictId: string) => {
         actions.focusConflict(conflictId)
-        actions.setStage('choices')
+        setLeftTab('parts')
+        if (isCompact) {
+            setLeftOpen(false)
+            setRightOpen(true)
+        }
     }
 
-    const renderMatchingStage = () => {
+    const handleSelectTreeEntry = (entry: MergeChangeEntry) => {
+        if (entry.kind === 'choice' && entry.conflictId) {
+            actions.focusConflict(entry.conflictId)
+        } else if (entry.operationIds[0]) {
+            actions.inspectOperation(entry.operationIds[0], '')
+        }
+        if (isCompact) {
+            setLeftOpen(false)
+            setRightOpen(true)
+        }
+    }
+
+    const nextDraftLabel = session?.nextSemVer ? `v${formatSemVer(session.nextSemVer)} · draft` : 'draft'
+    const leftTabs: SignatureSidebarTab[] = [
+        { id: 'parts', label: 'Parts', icon: <TreeIcon/>, badge: counts.total },
+        { id: 'steps', label: 'Build steps', icon: <HistoryIcon/> }
+    ]
+
+    const filterItems: SignatureTabItem[] = [
+        { id: 'all', label: 'All', badge: counts.total + treeGrouping.unchangedCount },
+        { id: 'changed', label: 'Changed', badge: counts.total - counts.keptStart },
+        {
+            id: 'choose',
+            label: 'To choose',
+            badge: counts.toChoose,
+            tone: saveGate.openConflicts > 0 ? 'warning' : undefined
+        }
+    ]
+
+    const matchedPeekSide = peek !== 'new' && peek !== 'start'
+        ? sides.find(s => s.versionId === peek)
+        : undefined
+    const peekTargetLabel = peek === 'start'
+        ? 'Starting point'
+        : (matchedPeekSide ? `${matchedPeekSide.letter} ${formatVersionTag(matchedPeekSide.version)}` : 'Selected version')
+
+    const joinedSideLetters = sides.length > 0 ? sides.map(s => s.letter).join(' and ') : 'A and B'
+    const sideCountsText = sides
+        .map(side => `${counts.perSide.get(side.versionId) ?? 0} from ${side.letter}`)
+        .join(' · ')
+    const bothCountsText = counts.both > 0 ? ` · ${counts.both} from both` : ''
+    const footerSideSummary = `${sideCountsText}${bothCountsText}`
+
+    const renderBuildSteps = () => {
         if (!plan || !session) {
             return null
         }
-        const noMatchingSearchResults = Boolean(normalizedStepSearch)
+        const noMatchingSearchResults = Boolean(normalizedSearch)
             && filteredBaseSteps.length === 0
-            && filteredCompatibleSteps.length === 0
-            && filteredConflictSteps.length === 0
-        const baseExpanded = Boolean(normalizedStepSearch) || showBaseSteps
-        const compatibleExpanded = Boolean(normalizedStepSearch) || showCompatibleSteps
-        const conflictsExpanded = Boolean(normalizedStepSearch) || showAllSteps
+            && filteredBranchSteps.length === 0
 
-        return (
-            <div className='merge-steps-panel'>
-                {noMatchingSearchResults ? (
+        if (noMatchingSearchResults) {
+            return (
+                <div className='merge-steps-panel'>
                     <SignatureSidebarEmpty
-                        title='No matching steps'
+                        title='No steps match your search'
                         description='Try clearing or adjusting the search filter.'
                         action={(
                             <button
                                 type='button'
                                 className='compare-toolbar-btn'
-                                onClick={() => setStepSearch('')}
+                                onClick={() => setSearch('')}
                             >
                                 Reset filter
                             </button>
                         )}
                     />
-                ) : (
-                    <>
-                        {filteredBaseSteps.length > 0 && (
-                            <div className='merge-base-section'>
-                                <button
-                                    type='button'
-                                    className='merge-base-toggle'
-                                    aria-expanded={baseExpanded}
-                                    onClick={() => setShowBaseSteps(prev => !prev)}
-                                >
-                                    {baseExpanded ? <ChevronUpIcon/> : <ChevronDownIcon/>}
-                                    <span>Starter parts ({filteredBaseSteps.length})</span>
-                                </button>
-
-                                {baseExpanded && (
-                                    <ol className='merge-steps-list base-list'>
-                                        {filteredBaseSteps.map(({ step, stepIndex }) => (
-                                            <MergeStepCard
-                                                key={step.operation.operationId}
-                                                step={step}
-                                                stepIndex={stepIndex}
-                                                steps={plan.steps}
-                                                displayIndex={stepIndex}
-                                                isSelected={session.inspectedOpId === step.operation.operationId}
-                                                thumbnail={session.thumbnails[step.operation.operationId]}
-                                                partNameIndex={partNameIndex}
-                                                versionColors={versionColors}
-                                                versions={visibleVersions}
-                                                actions={actions}
-                                            />
-                                        ))}
-                                    </ol>
-                                )}
-                            </div>
-                        )}
-
-                        {(!normalizedStepSearch || filteredCompatibleSteps.length > 0) && (
-                            <div className='merge-group-section'>
-                                <button
-                                    type='button'
-                                    className='merge-base-toggle'
-                                    aria-expanded={compatibleExpanded}
-                                    onClick={() => setShowCompatibleSteps(prev => !prev)}
-                                >
-                                    {compatibleExpanded ? <ChevronUpIcon/> : <ChevronDownIcon/>}
-                                    <span>Changes that fit ({activeCompatibleCount}/{compatibleStepsWithIndex.length} included)</span>
-                                </button>
-
-                                {compatibleExpanded && (
-                                    filteredCompatibleSteps.length === 0 ? (
-                                        <div className='merge-empty-state compact'>
-                                            <p>No separate matching edits found between these models.</p>
-                                        </div>
-                                    ) : (
-                                        <ol className='merge-steps-list'>
-                                            {filteredCompatibleSteps.map(({ step, stepIndex }) => (
-                                                <MergeStepCard
-                                                    key={step.operation.operationId}
-                                                    step={step}
-                                                    stepIndex={stepIndex}
-                                                    steps={plan.steps}
-                                                    isSelected={session.inspectedOpId === step.operation.operationId}
-                                                    thumbnail={session.thumbnails[step.operation.operationId]}
-                                                    partNameIndex={partNameIndex}
-                                                    versionColors={versionColors}
-                                                    versions={visibleVersions}
-                                                    actions={actions}
-                                                    onJumpToConflict={handleJumpToConflict}
-                                                />
-                                            ))}
-                                        </ol>
-                                    )
-                                )}
-                            </div>
-                        )}
-
-                        {filteredConflictSteps.length > 0 && (
-                            <div className='merge-group-section'>
-                                <button
-                                    type='button'
-                                    className='merge-base-toggle'
-                                    aria-expanded={conflictsExpanded}
-                                    onClick={() => setShowAllSteps(prev => !prev)}
-                                >
-                                    {conflictsExpanded ? <ChevronUpIcon/> : <ChevronDownIcon/>}
-                                    <span>Changes to choose ({filteredConflictSteps.length})</span>
-                                </button>
-                                {conflictsExpanded && (
-                                    <ol className='merge-steps-list'>
-                                        {filteredConflictSteps.map(({ step, stepIndex }) => (
-                                            <MergeStepCard
-                                                key={step.operation.operationId}
-                                                step={step}
-                                                stepIndex={stepIndex}
-                                                steps={plan.steps}
-                                                isSelected={session.inspectedOpId === step.operation.operationId}
-                                                thumbnail={session.thumbnails[step.operation.operationId]}
-                                                partNameIndex={partNameIndex}
-                                                versionColors={versionColors}
-                                                versions={visibleVersions}
-                                                actions={actions}
-                                                onJumpToConflict={handleJumpToConflict}
-                                            />
-                                        ))}
-                                    </ol>
-                                )}
-                            </div>
-                        )}
-                    </>
-                )}
-
-                <div className='merge-wizard-nav'>
-                    <button
-                        type='button'
-                        className='button fill blue editor-icon-btn'
-                        onClick={() => actions.setStage(conflicts.length > 0 ? 'choices' : 'finish')}
-                    >
-                        <span>{conflicts.length > 0 ? 'Next: Choices' : 'Next: Finish'}</span>
-                        <ChevronRightIcon/>
-                    </button>
-                </div>
-            </div>
-        )
-    }
-
-    const renderChoicesStage = () => {
-        if (!plan || !session) {
-            return null
-        }
-        if (conflicts.length === 0) {
-            return (
-                <div className='merge-empty-state clean'>
-                    <CheckIcon size={32}/>
-                    <h3>All changes fit together!</h3>
-                    <p>
-                        {plan.baseCount} starter part{plan.baseCount === 1 ? '' : 's'} and {compatibleStepsWithIndex.length} matching change{compatibleStepsWithIndex.length === 1 ? '' : 's'} fit cleanly.
-                    </p>
-                    <button
-                        type='button'
-                        className='button fill blue editor-icon-btn'
-                        onClick={() => actions.setStage('finish')}
-                    >
-                        <HistoryIcon/>
-                        <span>Continue to Finish</span>
-                    </button>
                 </div>
             )
         }
 
+        const baseExpanded = Boolean(normalizedSearch) || showBaseSteps
+        const branchExpanded = Boolean(normalizedSearch) || showBranchSteps
+
         return (
-            <>
-                {filteredConflicts.length === 0 ? (
-                    <SignatureSidebarEmpty
-                        title='No matching choices'
-                        description='Try clearing or adjusting the search filter.'
-                        action={(
-                            <button
-                                type='button'
-                                className='compare-toolbar-btn'
-                                onClick={() => setStepSearch('')}
-                            >
-                                Reset filter
-                            </button>
+            <div className='merge-steps-panel'>
+                {filteredBaseSteps.length > 0 && (
+                    <div className='merge-base-section'>
+                        <button
+                            type='button'
+                            className='merge-base-toggle'
+                            aria-expanded={baseExpanded}
+                            onClick={() => setShowBaseSteps(prev => !prev)}
+                        >
+                            {baseExpanded ? <ChevronUpIcon/> : <ChevronDownIcon/>}
+                            <span>Starting point steps ({filteredBaseSteps.length})</span>
+                        </button>
+                        {baseExpanded && (
+                            <ol className='merge-steps-list base-list'>
+                                {filteredBaseSteps.map(({ step, stepIndex }) => (
+                                    <MergeStepCard
+                                        key={step.operation.operationId}
+                                        step={step}
+                                        stepIndex={stepIndex}
+                                        steps={plan.steps}
+                                        isSelected={session.inspectedOpId === step.operation.operationId}
+                                        thumbnail={session.thumbnails[step.operation.operationId]}
+                                        partNameIndex={partNameIndex}
+                                        versions={visibleVersions}
+                                        actions={stepCardActions}
+                                    />
+                                ))}
+                            </ol>
                         )}
-                    />
-                ) : (
-                    <div className='merge-conflict-list'>
-                        {filteredConflicts.map(conflict => (
-                            <MergeChoiceCard
-                                key={conflict.conflictId}
-                                conflict={conflict}
-                                conflictIndex={conflicts.indexOf(conflict)}
-                                steps={plan.steps}
-                                isFocused={session.focusedConflictId === conflict.conflictId}
-                                isReviewed={session.reviewedConflictIds.includes(conflict.conflictId)}
-                                isolateIn3D={session.isolateIn3D}
-                                inspectedOpId={session.inspectedOpId}
-                                thumbnails={session.thumbnails}
-                                partNameIndex={partNameIndex}
-                                versionColors={versionColors}
-                                versions={visibleVersions}
-                                actions={actions}
-                                onFocusIn3D={handleFocusIn3D}
-                            />
-                        ))}
                     </div>
                 )}
-                <div className='merge-wizard-nav'>
-                    <button
-                        type='button'
-                        className='button stroke gray editor-icon-btn'
-                        onClick={() => actions.setStage('matching')}
-                    >
-                        <ChevronLeftIcon/>
-                        <span>Matching</span>
-                    </button>
-                    <button
-                        type='button'
-                        className='button fill blue editor-icon-btn'
-                        onClick={() => actions.setStage('finish')}
-                    >
-                        <span>Finish</span>
-                        <ChevronRightIcon/>
-                    </button>
-                </div>
-            </>
+
+                {(!normalizedSearch || filteredBranchSteps.length > 0) && (
+                    <div className='merge-group-section'>
+                        <button
+                            type='button'
+                            className='merge-base-toggle'
+                            aria-expanded={branchExpanded}
+                            onClick={() => setShowBranchSteps(prev => !prev)}
+                        >
+                            {branchExpanded ? <ChevronUpIcon/> : <ChevronDownIcon/>}
+                            <span>
+                                Changes from {joinedSideLetters} ({activeBranchStepsCount}/{branchStepsWithIndex.length} used)
+                            </span>
+                        </button>
+                        {branchExpanded && (
+                            filteredBranchSteps.length === 0 ? (
+                                <div className='merge-empty-state compact'>
+                                    <p>No changes recorded from {joinedSideLetters}.</p>
+                                </div>
+                            ) : (
+                                <ol className='merge-steps-list'>
+                                    {filteredBranchSteps.map(({ step, stepIndex }) => {
+                                        const originVersionId = resolveMergeOperationOrigin(
+                                            step.operation,
+                                            operationOrigins,
+                                            selection.selectedVersions
+                                        )
+                                        const originSide = originVersionId ? sideByVersionId.get(originVersionId) : undefined
+                                        return (
+                                            <MergeStepCard
+                                                key={step.operation.operationId}
+                                                step={step}
+                                                stepIndex={stepIndex}
+                                                steps={plan.steps}
+                                                isSelected={session.inspectedOpId === step.operation.operationId}
+                                                thumbnail={session.thumbnails[step.operation.operationId]}
+                                                partNameIndex={partNameIndex}
+                                                origin={originSide}
+                                                versions={visibleVersions}
+                                                actions={stepCardActions}
+                                                onJumpToConflict={handleJumpToConflict}
+                                            />
+                                        )
+                                    })}
+                                </ol>
+                            )
+                        )}
+                    </div>
+                )}
+            </div>
         )
     }
 
@@ -671,15 +665,16 @@ export const ProductVersionMergeContent: React.FC<ProductVersionMergeContentProp
             tone={saveGate.openConflicts > 0 ? 'warning' : 'neutral'}
             open={leftOpen}
             keepMounted
-            ariaLabel='Combine'
-            title='Combine'
+            ariaLabel='New version'
+            title='New version'
             titleTag='h3'
+            statusBadge={<span className='merge-role-chip is-new'>{nextDraftLabel}</span>}
             className='merge-left-panel'
             expanded={!isCompact && leftExpanded}
             onExpandToggle={() => setLeftExpanded(prev => !prev)}
             onClose={() => setLeftOpen(false)}
-            closeLabel='Close Combine sidebar'
-            closeTitle='Close Combine sidebar'
+            closeLabel='Close New version sidebar'
+            closeTitle='Close New version sidebar'
             headerActions={(
                 <div className='compare-sidebar-actions'>
                     <button
@@ -692,76 +687,56 @@ export const ProductVersionMergeContent: React.FC<ProductVersionMergeContentProp
                         <BackIcon/>
                         <span>Back</span>
                     </button>
-                    <button
-                        type='button'
-                        className='compare-toolbar-btn'
-                        title='Undo last choice (Ctrl+Z)'
-                        aria-label='Undo'
-                        disabled={!session?.canUndo || session?.isLoading}
-                        onClick={actions.undo}
-                    >
-                        <UndoIcon/>
-                    </button>
-                    <button
-                        type='button'
-                        className='compare-toolbar-btn'
-                        title='Redo choice (Ctrl+Y)'
-                        aria-label='Redo'
-                        disabled={!session?.canRedo || session?.isLoading}
-                        onClick={actions.redo}
-                    >
-                        <RedoIcon/>
-                    </button>
                 </div>
             )}
+            tabs={leftTabs}
+            activeTab={leftTab}
+            onTabChange={id => setLeftTab(id === 'steps' ? 'steps' : 'parts')}
+            tabsIdPrefix='merge-left'
+            tabsAriaLabel='Parts or build steps'
+            tabsVariant='segmented'
             subHeader={plan && session ? (
-                <>
-                    <div className='merge-wizard-header'>
+                leftTab === 'parts' ? (
+                    <>
+                        <SignatureSidebarSearch
+                            value={search}
+                            onChange={setSearch}
+                            placeholder='Find a part...'
+                            ariaLabel='Find a part'
+                            clearLabel='Clear search'
+                        />
                         <SignatureTabs
-                            idPrefix='merge-stage'
-                            mode='tabs'
+                            idPrefix='merge-filter'
+                            mode='filter'
                             variant='segmented'
                             size='sm'
-                            overflow='scroll'
-                            ariaLabel='Combine progress'
-                            items={stepperItems}
-                            activeId={currentStage}
-                            onChange={id => actions.setStage(id as MergeSessionState['stage'])}
-                            className='merge-wizard-stepper'
-                            tabClassName='merge-wizard-pill'
+                            overflow='stretch'
+                            ariaLabel='Filter parts'
+                            items={filterItems}
+                            activeId={treeFilter}
+                            onChange={id => setTreeFilter(id as 'all' | 'changed' | 'choose')}
+                            className='merge-filter-tabs'
+                            tabClassName='compare-toolbar-btn'
                             activeTabClassName='active'
                         />
-
-                        <div className='merge-left-chips'>
-                            <button
-                                type='button'
-                                className={`merge-chip ${session.thumbnailsEnabled ? 'active' : ''}`}
-                                title='Toggle part preview thumbnails'
-                                aria-pressed={session.thumbnailsEnabled}
-                                onClick={() => actions.setThumbnailsEnabled(!session.thumbnailsEnabled)}
-                            >
-                                <span>{session.thumbnailsGenerating ? 'Rendering...' : session.thumbnailsEnabled ? 'Previews On' : 'Previews Off'}</span>
-                            </button>
-                            {session.uvrStatus.totalVariants > 0 && (
-                                <button
-                                    type='button'
-                                    className={`merge-uvr-badge ${session.uvrStatus.allValid ? 'valid' : 'invalid'}`}
-                                    title='Review model variants in Finish'
-                                    onClick={() => actions.setStage('finish')}
-                                >
-                                    {`Variants: ${session.uvrStatus.validVariants}/${session.uvrStatus.totalVariants}${session.uvrStatus.allValid ? ' ✓' : ''}`}
-                                </button>
-                            )}
+                        <div className='merge-legend-row'>
+                            {sides.map(side => (
+                                <span key={side.versionId} className={`merge-role-chip is-${side.tone}`}>
+                                    {side.letter} {formatVersionTag(side.version)}
+                                </span>
+                            ))}
+                            <span className='merge-role-chip is-decide'>? To choose</span>
                         </div>
-                    </div>
+                    </>
+                ) : (
                     <SignatureSidebarSearch
-                        value={stepSearch}
-                        onChange={setStepSearch}
-                        placeholder='Filter steps or choices...'
-                        ariaLabel='Filter steps or choices'
-                        clearLabel='Clear step filter'
+                        value={search}
+                        onChange={setSearch}
+                        placeholder='Filter build steps...'
+                        ariaLabel='Filter build steps'
+                        clearLabel='Clear search'
                     />
-                </>
+                )
             ) : undefined}
             bodyScrollable={false}
         >
@@ -781,15 +756,14 @@ export const ProductVersionMergeContent: React.FC<ProductVersionMergeContentProp
             )}
 
             <SignatureTabPanel
-                tabId={currentStage}
-                activeId={currentStage}
-                idPrefix='merge-stage'
-                panelId='merge-stage-panel'
+                tabId={leftTab}
+                activeId={leftTab}
+                idPrefix='merge-left'
                 className='main merge-content'
             >
                 {session?.isLoading ? (
                     <div className='merge-empty-state'>
-                        <p>Comparing models and preparing combine plan...</p>
+                        <p>Preparing parts and build steps...</p>
                     </div>
                 ) : session?.loadError ? (
                     <div className='merge-empty-state error' role='alert'>
@@ -806,162 +780,46 @@ export const ProductVersionMergeContent: React.FC<ProductVersionMergeContentProp
                         </div>
                     </div>
                 ) : plan && session ? (
-                    currentStage === 'matching' ? (
-                        renderMatchingStage()
-                    ) : currentStage === 'choices' ? (
-                        renderChoicesStage()
-                    ) : (
-                        <MergeFinalCheck
-                            saveGate={saveGate}
-                            friendlySaveStatus={session.friendlySaveStatus}
-                            compatibleCount={compatibleStepsWithIndex.length}
-                            activeCompatibleCount={activeCompatibleCount}
-                            activeBranchCount={session.activeBranchCount}
-                            uvrStatus={session.uvrStatus}
-                            hasConflicts={conflicts.length > 0}
-                            onBack={() => actions.setStage(conflicts.length > 0 ? 'choices' : 'matching')}
-                            onRequestSave={onRequestSave}
+                    leftTab === 'parts' ? (
+                        <MergeResultTree
+                            entries={entries}
+                            sides={sides}
+                            resultModel={effectiveResultModel}
+                            partNameIndex={partNameIndex}
+                            filter={treeFilter}
+                            search={search}
+                            selectedKey={session.focusedConflictId || session.inspectedOpId}
+                            unchangedOpen={unchangedOpen}
+                            onToggleUnchanged={() => setUnchangedOpen(prev => !prev)}
+                            onSelect={handleSelectTreeEntry}
+                            onResetFilter={() => {
+                                setSearch('')
+                                setTreeFilter('all')
+                            }}
+                            renderEmpty={() => (
+                                <SignatureSidebarEmpty
+                                    title='No matching parts'
+                                    description='Try clearing or adjusting the search filter.'
+                                    action={(
+                                        <button
+                                            type='button'
+                                            className='compare-toolbar-btn'
+                                            onClick={() => {
+                                                setSearch('')
+                                                setTreeFilter('all')
+                                            }}
+                                        >
+                                            Reset filter
+                                        </button>
+                                    )}
+                                />
+                            )}
                         />
-                    )
+                    ) : renderBuildSteps()
                 ) : null}
             </SignatureTabPanel>
         </SignatureSidebar>
     )
-
-    const renderActionsCard = () => {
-        if (plan && session && currentStage === 'choices' && focusedConflict) {
-            const conflictSteps = plan.steps.filter(s => s.conflictId === focusedConflict.conflictId)
-            const multiLabel = conflictSteps.length > 2 ? 'all' : 'both'
-            const typesLabel = Array.from(new Set(focusedConflict.types.map(t => humanizeOperationType(t)))).join(' vs ')
-            const partNames = Array.from(new Set(
-                focusedConflict.partIds
-                    .map(pid => partNameIndex.get(pid))
-                    .filter((name): name is string => Boolean(name))
-                    .map(name => getPlainPartLabel(name))
-            ))
-            const partSummary = partNames.length > 0
-                ? partNames.slice(0, 3).join(', ')
-                : `${focusedConflict.partIds.length} part(s)`
-            const isReviewed = session.reviewedConflictIds.includes(focusedConflict.conflictId)
-
-            return (
-                <section className='merge-actions-card'>
-                    <div className='merge-actions-card-head'>
-                        <strong>
-                            Choice #{conflicts.findIndex(c => c.conflictId === focusedConflict.conflictId) + 1}
-                        </strong>
-                        <span className={`merge-review-pill ${isReviewed ? 'reviewed' : ''}`}>
-                            {isReviewed ? 'Picked ✓' : 'Needs decision'}
-                        </span>
-                    </div>
-                    <p className='merge-actions-sub'>
-                        {typesLabel} · {partSummary}
-                    </p>
-                    <div className='merge-actions-buttons'>
-                        <button
-                            type='button'
-                            className={`merge-chip ${session.isolateIn3D ? 'active' : ''}`}
-                            onClick={() => handleFocusIn3D(focusedConflict.conflictId)}
-                        >
-                            Focus 3D
-                        </button>
-                        <button
-                            type='button'
-                            className='merge-chip'
-                            onClick={() => actions.resolveConflict(
-                                focusedConflict.conflictId,
-                                focusedConflict.operations.map(op => op.operationId)
-                            )}
-                        >
-                            {`Keep ${multiLabel}`}
-                        </button>
-                        <button
-                            type='button'
-                            className='merge-chip'
-                            onClick={() => actions.resolveConflict(focusedConflict.conflictId, [])}
-                        >
-                            {`Skip ${multiLabel}`}
-                        </button>
-                    </div>
-                </section>
-            )
-        }
-
-        if (plan && session && inspectedEntry) {
-            const { step, stepIndex } = inspectedEntry
-            const op = step.operation
-            const versionBg = getVersionColorHSL(op.versionId, versionColors, visibleVersions)
-            const versionLabel = formatVersionSemVerLabel(op.versionId, visibleVersions, step.isBase ? 'Starter' : 'Model')
-            const summary = resolveOperationPlainSummary(op, partNameIndex)
-            const canMoveEarlier = canMoveMergeStep(plan.steps, stepIndex, -1)
-            const canMoveLater = canMoveMergeStep(plan.steps, stepIndex, 1)
-
-            return (
-                <section className='merge-actions-card'>
-                    <div className='merge-actions-card-head'>
-                        <span className='version label' style={{ backgroundColor: versionBg }}>
-                            {versionLabel}
-                        </span>
-                        <span className={`merge-review-pill ${step.disabled ? '' : 'reviewed'}`}>
-                            {step.disabled ? 'Excluded' : 'Included'}
-                        </span>
-                    </div>
-                    <div className='merge-actions-step-row'>
-                        <MergeThumb
-                            thumb={session.thumbnails[op.operationId]}
-                            opType={op.type}
-                            alt={summary.headline}
-                            small
-                        />
-                        <div className='merge-actions-step-meta'>
-                            <strong>{summary.headline}</strong>
-                            <span className='merge-actions-sub'>
-                                {step.isBase ? 'Starter part (fixed)' : summary.detail} · Step #{stepIndex + 1}
-                            </span>
-                        </div>
-                    </div>
-                    {!step.isBase && (
-                        <div className='merge-actions-buttons'>
-                            <button
-                                type='button'
-                                className={`button ${step.disabled ? 'fill lightgray' : 'fill blue'} editor-icon-btn`}
-                                onClick={() => actions.toggleStep(step)}
-                            >
-                                {step.disabled ? <ShowIcon/> : <HideIcon/>}
-                                <span>{step.disabled ? 'Include' : 'Exclude'}</span>
-                            </button>
-                            <button
-                                type='button'
-                                className='button fill white editor-icon-btn'
-                                disabled={!canMoveEarlier}
-                                onClick={() => actions.moveStep(stepIndex, stepIndex - 1)}
-                            >
-                                <ArrowUpIcon/>
-                                <span>Move Earlier</span>
-                            </button>
-                            <button
-                                type='button'
-                                className='button fill white editor-icon-btn'
-                                disabled={!canMoveLater}
-                                onClick={() => actions.moveStep(stepIndex, stepIndex + 1)}
-                            >
-                                <ArrowDownIcon/>
-                                <span>Move Later</span>
-                            </button>
-                        </div>
-                    )}
-                </section>
-            )
-        }
-
-        return (
-            <section className='merge-actions-card'>
-                <p className='merge-actions-sub'>
-                    Select a choice or change step on the left to inspect or adjust it.
-                </p>
-            </section>
-        )
-    }
 
     const rightSidebar = (
         <SignatureSidebar
@@ -970,214 +828,171 @@ export const ProductVersionMergeContent: React.FC<ProductVersionMergeContentProp
             size='standard'
             open={rightOpen}
             keepMounted
-            ariaLabel='Differences'
-            title='Differences'
+            ariaLabel='Inspector'
+            title='Inspector'
             titleTag='h3'
+            className='merge-right-panel'
             expanded={!isCompact && rightExpanded}
             onExpandToggle={() => setRightExpanded(prev => !prev)}
             onClose={() => setRightOpen(false)}
-            closeLabel='Close Differences sidebar'
-            closeTitle='Close Differences sidebar'
-            headerActions={(
-                <div className='compare-diff-pair-badges'>
-                    <span className='badge blue'>Result</span>
-                    <span className='badge green'>vs {refLabel}</span>
-                </div>
-            )}
-            subHeader={(
-                <SignatureTabs
-                    idPrefix='merge-ref'
-                    mode='tabs'
-                    variant='segmented'
-                    size='sm'
-                    overflow='scroll'
-                    ariaLabel='Compare result against'
-                    items={referenceItems}
-                    activeId={activeReferenceKey}
-                    onChange={id => onReferenceKeyChange?.(id as MergeReferenceKey)}
-                    className='merge-reference-picker'
-                    activeTabClassName='active'
-                />
-            )}
-            bodyScrollable={false}
+            closeLabel='Close Inspector sidebar'
+            closeTitle='Close Inspector sidebar'
+            bodyScrollable={true}
         >
-            {renderActionsCard()}
-
-            <div className='compare-details-body'>
-                {renderModelTreeDiff ? (
-                    renderModelTreeDiff({
-                        modelA: effectiveResultModel,
-                        modelB: effectiveReferenceModel,
-                        labelA: 'Result',
-                        labelB: refLabel
-                    })
-                ) : (
-                    <ModelTreeDiff
-                        modelA={effectiveResultModel}
-                        modelB={effectiveReferenceModel}
-                        labels={{ a: 'Result', b: refLabel }}
-                        revision={session?.sceneTick}
-                    />
-                )}
-            </div>
+            <MergeDecisionPanel
+                plan={plan}
+                sides={sides}
+                entry={selectedEntry}
+                conflict={focusedConflict}
+                conflictSides={conflictSides}
+                outcome={outcome}
+                previewedSide={previewedSide}
+                canCombine={canCombine}
+                groupLabel={selectedGroupLabel}
+                session={session}
+                actions={actions}
+                counts={counts}
+                hasPrevious={Boolean(prevOpenConflictId)}
+                hasNextOpen={Boolean(nextOpenConflictId)}
+                onPrevious={() => {
+                    if (prevOpenConflictId) {
+                        actions.focusConflict(prevOpenConflictId)
+                    }
+                }}
+                onNextOpen={() => {
+                    if (nextOpenConflictId) {
+                        actions.focusConflict(nextOpenConflictId)
+                    }
+                }}
+                onFocusIn3D={handleFocusIn3D}
+                wholeModelDiff={
+                    renderModelTreeDiff ? (
+                        renderModelTreeDiff({
+                            modelA: effectiveResultModel,
+                            modelB: effectiveReferenceModel,
+                            labelA: 'New version',
+                            labelB: 'Starting point'
+                        })
+                    ) : (
+                        <ModelTreeDiff
+                            modelA={effectiveResultModel}
+                            modelB={effectiveReferenceModel}
+                            labels={{ a: 'New version', b: 'Starting point' }}
+                            revision={session?.sceneTick}
+                        />
+                    )
+                }
+                wholeDiffOpen={wholeDiffOpen}
+                onToggleWholeDiff={() => setWholeDiffOpen(prev => !prev)}
+            />
         </SignatureSidebar>
     )
 
+    const saveReasonText = saveGate.openConflicts > 0
+        ? (saveGate.openConflicts === 1 ? 'Resolve 1 choice to save' : `Resolve ${saveGate.openConflicts} items to save`)
+        : (session?.friendlySaveStatus || '')
+    const showSaveReason = Boolean(plan && session && !session.isLoading && !saveGate.allowed && saveReasonText)
+
     const bottomBar = (
         <Toolbar embedded={true} label='Combine bottom toolbar'>
-            <ToolbarGroup className='border-layout-bottom-group' label='Steps sidebar toggle'>
+            <ToolbarGroup className='border-layout-bottom-group' label='Parts sidebar toggle'>
                 <button
                     type='button'
                     className={`border-layout-toggle-btn${leftOpen ? ' active' : ''}`}
                     aria-expanded={leftOpen}
                     onClick={handleToggleLeft}
-                    title='Toggle Steps sidebar'
+                    title='Toggle Parts sidebar'
                 >
-                    <HistoryIcon/>
-                    <span>Steps</span>
+                    <TreeIcon/>
+                    <span>Parts</span>
                 </button>
             </ToolbarGroup>
 
             <ToolbarSpacer/>
 
-            <ToolbarGroup className='border-layout-bottom-group compare-split-controls merge-center-controls' label='Combine viewport and save controls'>
-                <SignatureTabs
-                    idPrefix='merge-view-mode'
-                    mode='tabs'
-                    variant='segmented'
-                    size='sm'
-                    overflow='stretch'
-                    ariaLabel='3D viewport mode'
-                    items={viewModeItems}
-                    activeId={viewMode}
-                    onChange={id => setViewMode(id as MergeViewMode)}
-                    className='merge-view-mode-tabs'
-                    tabClassName='compare-toolbar-btn'
-                    activeTabClassName='active'
-                />
-
-                {viewMode === 'split' && (
-                    <>
-                        <input
-                            type='range'
-                            min={5}
-                            max={95}
-                            aria-label='3D split slider between result and reference'
-                            value={Math.round(splitRatio * 100)}
-                            onChange={event => setSplitRatio(clampSplitRatio(Number(event.currentTarget.value) / 100))}
-                        />
-                        <button
-                            type='button'
-                            className='compare-toolbar-btn'
-                            onClick={() => setSplitRatio(0.5)}
-                            title='Reset split to 50%'
-                        >
-                            50%
-                        </button>
-                    </>
-                )}
-
-                {conflicts.length > 0 && (
-                    <div className='merge-bottom-stepper'>
-                        <button
-                            type='button'
-                            className='border-layout-toggle-btn'
-                            title='Previous choice'
-                            aria-label='Previous choice'
-                            onClick={() => {
-                                const prevIdx = getAdjacentConflictIndex(focusedConflictIndex, conflicts.length, -1)
-                                if (prevIdx >= 0) {
-                                    actions.focusConflict(conflicts[prevIdx].conflictId)
-                                }
-                            }}
-                        >
-                            <ChevronLeftIcon/>
-                        </button>
-                        <span className='merge-bottom-stepper-label'>
-                            {saveGate.openConflicts > 0
-                                ? `${saveGate.openConflicts} open`
-                                : `${conflicts.length} resolved ✓`}
-                        </span>
-                        <button
-                            type='button'
-                            className='border-layout-toggle-btn'
-                            title='Next choice'
-                            aria-label='Next choice'
-                            onClick={() => {
-                                const nextIdx = getAdjacentConflictIndex(focusedConflictIndex, conflicts.length, 1)
-                                if (nextIdx >= 0) {
-                                    actions.focusConflict(conflicts[nextIdx].conflictId)
-                                }
-                            }}
-                        >
-                            <ChevronRightIcon/>
-                        </button>
-                    </div>
-                )}
-
-                <button
-                    type='button'
-                    className={`border-layout-toggle-btn${session?.isolateIn3D ? ' active' : ''}`}
-                    title='Focus selected part in 3D view'
-                    aria-pressed={Boolean(session?.isolateIn3D)}
-                    onClick={() => actions.setIsolateIn3D(!session?.isolateIn3D)}
-                >
-                    <ShowIcon/>
-                    <span>{session?.isolateIn3D ? 'Isolated' : 'Isolate'}</span>
-                </button>
+            <ToolbarGroup className='border-layout-bottom-group merge-footer-center' label='Progress and save'>
+                <span className='merge-footer-counts'>
+                    {footerSideSummary && (
+                        <span className='merge-footer-counts-sides'>{footerSideSummary}</span>
+                    )}
+                    {counts.toChoose > 0 && (
+                        <>
+                            {footerSideSummary ? ' · ' : ''}
+                            <span className='is-decide'>{counts.toChoose} to choose</span>
+                        </>
+                    )}
+                </span>
 
                 <button
                     type='button'
                     className='border-layout-toggle-btn'
-                    title='Reset camera to fit combined model'
-                    aria-label='Reset camera'
-                    onClick={() => onResetCamera?.()}
+                    title='Undo last pick (Ctrl+Z)'
+                    aria-label='Undo'
+                    disabled={!session?.canUndo || session?.isLoading}
+                    onClick={actions.undo}
                 >
-                    <ResetCameraIcon/>
-                    <span>Reset camera</span>
+                    <UndoIcon/>
+                </button>
+                <button
+                    type='button'
+                    className='border-layout-toggle-btn'
+                    title='Redo pick (Ctrl+Y)'
+                    aria-label='Redo'
+                    disabled={!session?.canRedo || session?.isLoading}
+                    onClick={actions.redo}
+                >
+                    <RedoIcon/>
                 </button>
 
                 <button
                     type='button'
-                    className='button fill green editor-icon-btn'
+                    className='button fill merge-save-btn editor-icon-btn'
                     disabled={!session || session.isLoading || Boolean(session.loadError) || !plan || !saveGate.allowed}
-                    title={saveGate.allowed ? 'Save combined model' : (session?.friendlySaveStatus || 'Save combined model')}
-                    aria-label={saveGate.allowed ? 'Save combined model' : (session?.friendlySaveStatus || 'Save combined model')}
+                    aria-describedby={showSaveReason ? 'merge-save-reason' : undefined}
+                    title={saveGate.allowed
+                        ? (session?.nextSemVer ? `Save as v${formatSemVer(session.nextSemVer)}` : 'Save')
+                        : (saveReasonText || 'Save')}
                     onClick={onRequestSave}
                 >
-                    <SaveIcon/>
-                    <span>Save</span>
-                    {Boolean(session && session.activeBranchCount > 0) && (
-                        <span className='merge-badge-count'>{session?.activeBranchCount}</span>
-                    )}
+                    {saveGate.allowed ? <SaveIcon/> : <LockIcon/>}
+                    <span>{session?.nextSemVer ? `Save as v${formatSemVer(session.nextSemVer)}` : 'Save'}</span>
                 </button>
+                {showSaveReason && (
+                    <span id='merge-save-reason' className='merge-save-reason'>
+                        {saveReasonText}
+                    </span>
+                )}
             </ToolbarGroup>
 
             <ToolbarSpacer/>
 
-            <ToolbarGroup className='border-layout-bottom-group' label='Details sidebar toggle'>
+            <ToolbarGroup className='border-layout-bottom-group' label='Inspector sidebar toggle'>
                 <button
                     type='button'
                     className={`border-layout-toggle-btn${rightOpen ? ' active' : ''}`}
                     aria-expanded={rightOpen}
                     onClick={handleToggleRight}
-                    title='Toggle Details sidebar'
+                    title='Toggle Inspector sidebar'
                 >
                     <PartIcon/>
-                    <span>Details</span>
+                    <span>Inspector</span>
                 </button>
             </ToolbarGroup>
         </Toolbar>
     )
+
+    const sideProcessParts = sides
+        .map(side => `${side.letter} ${formatVersionTag(side.version)} (${stepCountsBySide.get(side.versionId) ?? 0})`)
+        .join(' + ')
 
     return (
         <BorderLayout
             className='product-version-merge'
             bottomClassName='merge-bottom-bar'
             bottomAriaLabel='Combine bottom toolbar'
-            leftAriaLabel='Steps sidebar'
-            rightAriaLabel='Details sidebar'
-            centerAriaLabel='Combined 3D model viewport'
+            leftAriaLabel='Parts sidebar'
+            rightAriaLabel='Inspector sidebar'
+            centerAriaLabel='New version 3D viewport'
             leftSize='wide'
             isCompact={isCompact}
             leftOpen={leftOpen}
@@ -1190,46 +1005,119 @@ export const ProductVersionMergeContent: React.FC<ProductVersionMergeContentProp
             rightSidebar={rightSidebar}
             overlay={overlay}
         >
+            <Toolbar
+                label='3D display mode toolbar'
+                compact={isCompact}
+                className='compare-viewport-topbar merge-viewport-topbar'
+            >
+                <SignatureTabs
+                    idPrefix='merge-peek'
+                    mode='filter'
+                    variant='segmented'
+                    size='sm'
+                    ariaLabel='Show version'
+                    className='merge-peek-tabs'
+                    tabClassName='compare-toolbar-btn'
+                    activeTabClassName='active'
+                    items={peekItems}
+                    activeId={peek}
+                    onChange={id => setPeek(id)}
+                />
+                <ToolbarSpacer/>
+                <SignatureTabs
+                    idPrefix='merge-display-mode'
+                    mode='filter'
+                    variant='segmented'
+                    size='sm'
+                    ariaLabel='3D display mode'
+                    items={displayModeItems}
+                    activeId={displayMode}
+                    onChange={id => setDisplayMode(id as CompareDisplayMode)}
+                    className='compare-display-mode-tabs'
+                    tabClassName='compare-toolbar-btn'
+                    activeTabClassName='active'
+                />
+                <button
+                    type='button'
+                    className='compare-toolbar-btn'
+                    aria-label='Reset camera'
+                    title='Reset camera to fit the model'
+                    onClick={() => onResetCamera?.()}
+                >
+                    <ResetCameraIcon/>
+                </button>
+            </Toolbar>
+
             <div className='compare-viewport merge-viewport'>
                 {renderViewport ? (
-                    renderViewport({ viewMode, splitRatio })
+                    renderViewport({ peek, displayMode, colorMode })
                 ) : (
                     <div className='compare-viewport-placeholder'/>
                 )}
-                {viewMode === 'split' && (
-                    <>
-                        <div className='merge-split-label is-result'>Result</div>
-                        <div className='merge-split-label is-reference'>{refLabel}</div>
-                        <div ref={splitStageRef} className='version-split-stage'>
-                            <div
-                                role='slider'
-                                tabIndex={0}
-                                aria-label='3D split comparison divider'
-                                aria-valuemin={5}
-                                aria-valuemax={95}
-                                aria-valuenow={Math.round(splitRatio * 100)}
-                                className={`version-split-divider${isDraggingSplit ? ' dragging' : ''}`}
-                                style={{ left: `${splitRatio * 100}%` }}
-                                onPointerDown={event => {
-                                    event.stopPropagation()
-                                    event.preventDefault()
-                                    setIsDraggingSplit(true)
-                                    updateSplitFromClientX(event.clientX)
-                                }}
-                                onKeyDown={event => {
-                                    if (event.key === 'ArrowLeft') {
-                                        event.preventDefault()
-                                        setSplitRatio(prev => clampSplitRatio(prev - 0.05))
-                                    } else if (event.key === 'ArrowRight') {
-                                        event.preventDefault()
-                                        setSplitRatio(prev => clampSplitRatio(prev + 0.05))
-                                    }
-                                }}
+
+                <div className='merge-top-pill' role='status'>
+                    {peek === 'new' ? (
+                        <>
+                            <span>
+                                {plan && plan.baseCount > 0 ? 'Starting point + ' : ''}
+                                {sideProcessParts}
+                                {` → New ${nextDraftLabel}`}
+                            </span>
+                            <span className='merge-top-pill-extra'>
+                                {` · ${joinedSideLetters} stay unchanged`}
+                            </span>
+                        </>
+                    ) : (
+                        <>
+                            <span>
+                                {!effectiveReferenceModel
+                                    ? `Loading ${peekTargetLabel}...`
+                                    : (peek === 'start'
+                                        ? 'Showing Starting point'
+                                        : `Showing ${peekTargetLabel} as it is`)}
+                            </span>
+                            <span> · </span>
+                            <button
+                                type='button'
+                                className='merge-top-pill-back'
+                                onClick={() => setPeek('new')}
                             >
-                                <span className='version-split-handle' aria-hidden='true'>⇄</span>
+                                Back to New version
+                            </button>
+                        </>
+                    )}
+                </div>
+
+                {peek === 'new' && (
+                    <div className='merge-origin-legend'>
+                        <SignatureTabs
+                            idPrefix='merge-color-mode'
+                            mode='filter'
+                            variant='segmented'
+                            size='sm'
+                            ariaLabel='3D colors'
+                            items={COLOR_MODE_ITEMS}
+                            activeId={colorMode}
+                            onChange={id => setColorMode(id as MergeColorMode)}
+                            tabClassName='compare-toolbar-btn'
+                            activeTabClassName='active'
+                        />
+                        {colorMode === 'origin' && (
+                            <div className='merge-origin-legend-counts'>
+                                {sides.map(side => (
+                                    <span key={side.versionId} className={`merge-role-chip is-${side.tone}`}>
+                                        {side.letter} {counts.perSide.get(side.versionId) ?? 0}
+                                    </span>
+                                ))}
+                                <span className='merge-role-chip is-decide'>
+                                    To choose {counts.toChoose}
+                                </span>
+                                <span className='merge-role-chip is-start'>
+                                    Unchanged
+                                </span>
                             </div>
-                        </div>
-                    </>
+                        )}
+                    </div>
                 )}
             </div>
         </BorderLayout>

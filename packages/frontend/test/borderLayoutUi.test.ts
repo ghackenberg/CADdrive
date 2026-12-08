@@ -16,8 +16,11 @@ import {
     createMergePlan,
     CustomLDrawDocument,
     CustomLDrawModelPart,
+    DeleteOperation,
     InsertOperation,
-    parseCustomLDrawModel
+    MoveOperation,
+    parseCustomLDrawModel,
+    resolveMergeConflict
 } from 'productboard-ldraw'
 
 import {
@@ -25,7 +28,7 @@ import {
     ContextualSelectionBar
 } from '../src/scripts/components/editor/ContextualSelectionBar'
 import { EditorBottomToolbar, EditorToolbar } from '../src/scripts/components/editor/EditorToolbar'
-import { PinIcon, ResetCameraIcon, ResetGridIcon, RotateIcon, VariantsIcon } from '../src/scripts/components/icons/EditorIcons'
+import { LockIcon, PinIcon, ResetCameraIcon, ResetGridIcon, RotateIcon, VariantsIcon } from '../src/scripts/components/icons/EditorIcons'
 import {
     BorderLayout,
     isFullscreenWorkbenchPath
@@ -1689,6 +1692,10 @@ test('ProductVersionMergeContent: SSR markup for guard, desktop result/split, co
         thumbnailsEnabled: false,
         thumbnailsGenerating: false,
         partNameIndex: new Map(),
+        operationOrigins: new Map([
+            ['op-a', 'ver-3'],
+            ['op-b', 'ver-2']
+        ]),
         uvrStatus: evaluateMergePlanUvrStatus(plan, null, null),
         saveGate: getMergeSaveGateState(conflictIds, []),
         friendlySaveStatus: 'Pick all choices first (1 open)',
@@ -1708,8 +1715,8 @@ test('ProductVersionMergeContent: SSR markup for guard, desktop result/split, co
             selection: validSelection,
             session,
             actions: noopActions,
-            renderViewport: ({ viewMode, splitRatio }) => (
-                React.createElement('div', { className: 'stub-3d' }, `${viewMode}:${Math.round(splitRatio * 100)}`)
+            renderViewport: ({ peek, displayMode, colorMode }) => (
+                React.createElement('div', { className: 'stub-3d' }, `${peek}:${displayMode}:${colorMode}`)
             ),
             onRequestSave: () => {},
             onLeave: () => {}
@@ -1719,43 +1726,50 @@ test('ProductVersionMergeContent: SSR markup for guard, desktop result/split, co
     assert.equal(desktopHtml.includes('border-layout-top'), false)
     assert.equal(desktopHtml.includes('border-layout-close-btn'), false)
 
-    const stepsStart = desktopHtml.indexOf('aria-label="Steps sidebar"')
-    const detailsStart = desktopHtml.indexOf('aria-label="Details sidebar"')
+    const partsStart = desktopHtml.indexOf('aria-label="Parts sidebar"')
+    const inspectorStart = desktopHtml.indexOf('aria-label="Inspector sidebar"')
     const bottomStart = desktopHtml.indexOf('<footer class="border-layout-bottom merge-bottom-bar')
-    assert.ok(stepsStart > -1 && detailsStart > stepsStart && bottomStart > detailsStart)
+    assert.ok(partsStart > -1 && inspectorStart > partsStart && bottomStart > inspectorStart)
 
-    const leftHtml = desktopHtml.slice(stepsStart, detailsStart)
+    const leftHtml = desktopHtml.slice(partsStart, inspectorStart)
     assert.ok(leftHtml.includes('sig-sidebar--size-wide'))
-    assert.ok(leftHtml.includes('<h3>Combine</h3>'))
+    assert.ok(leftHtml.includes('<h3>New version</h3>'))
+    assert.ok(leftHtml.includes('v0.4.0 · draft'))
     assert.ok(leftHtml.includes('sig-sidebar-expand-btn'))
     assert.ok(leftHtml.includes('aria-expanded="false"'))
-    assert.ok(leftHtml.includes('merge-wizard-stepper'))
-    assert.ok(leftHtml.includes('role="tablist" aria-label="Combine progress"'))
+    assert.ok(leftHtml.includes('role="tablist" aria-label="Parts or build steps"'))
+    assert.ok(leftHtml.includes('role="group" aria-label="Filter parts"'))
     assert.ok(leftHtml.includes('sig-sidebar-search'))
     assert.ok(leftHtml.includes('role="tabpanel"'))
-    assert.ok(leftHtml.includes('merge-conflict-card focused" role="button" tabIndex="0" aria-pressed="true"') || leftHtml.includes('merge-conflict-card focused" role="button" tabindex="0" aria-pressed="true"'))
-    assert.ok(leftHtml.includes('class="merge-option-body" role="button" tabindex="0"'))
+    assert.ok(leftHtml.includes('merge-tree-row is-to-choose is-selected'))
+    assert.ok(leftHtml.includes('role="treeitem" aria-selected="true"'))
 
-    const rightHtml = desktopHtml.slice(detailsStart, bottomStart)
-    assert.ok(rightHtml.includes('<h3>Differences</h3>'))
+    const rightHtml = desktopHtml.slice(inspectorStart, bottomStart)
+    assert.ok(rightHtml.includes('<h3>Inspector</h3>'))
     assert.ok(rightHtml.includes('sig-sidebar-expand-btn'))
     assert.ok(rightHtml.includes('aria-expanded="false"'))
-    assert.ok(rightHtml.includes('merge-reference-picker'))
-    assert.ok(rightHtml.includes('role="tablist" aria-label="Compare result against"'))
-    assert.ok(rightHtml.includes('merge-actions-card'))
-    assert.ok(rightHtml.includes('model-tree-diff-waiting'))
+    assert.ok(rightHtml.includes('<th scope="row">Info</th>'))
+    assert.ok(rightHtml.includes('role="radiogroup" aria-label="Choose what the new version uses"'))
+    assert.ok(rightHtml.includes('Keep starting point'))
+    assert.ok(rightHtml.includes('Use both, one after the other'))
+    assert.ok(rightHtml.includes('merge-actions-card merge-decision-card'))
     assert.equal(rightHtml.includes('merge-inspector'), false)
     assert.equal(rightHtml.includes('Merge Summary'), false)
 
-    assert.ok(desktopHtml.includes('class="stub-3d">result:50<'))
+    assert.ok(desktopHtml.includes('class="stub-3d">new:normal:origin<'))
     assert.equal(desktopHtml.includes('role="slider"'), false)
+    assert.ok(desktopHtml.includes('role="group" aria-label="Show version"'))
+    assert.ok(desktopHtml.includes('role="group" aria-label="3D display mode"'))
+    assert.ok(desktopHtml.includes('role="group" aria-label="3D colors"'))
+    assert.equal((desktopHtml.match(/role="toolbar"/g) || []).length, 2)
 
     const bottomHtml = desktopHtml.slice(bottomStart)
-    assert.ok(bottomHtml.includes('role="tablist" aria-label="3D viewport mode"'))
-    assert.ok(bottomHtml.includes('title="Toggle Steps sidebar"'))
-    assert.ok(bottomHtml.includes('aria-expanded="true" title="Toggle Steps sidebar"') || bottomHtml.includes('aria-expanded="true"'))
-    assert.ok(bottomHtml.includes('title="Toggle Details sidebar"'))
-    assert.match(bottomHtml, /<button[^>]*class="button fill green editor-icon-btn"[^>]*disabled=""/)
+    assert.ok(bottomHtml.includes('title="Toggle Parts sidebar"'))
+    assert.ok(bottomHtml.includes('aria-expanded="true" title="Toggle Parts sidebar"') || bottomHtml.includes('aria-expanded="true"'))
+    assert.ok(bottomHtml.includes('title="Toggle Inspector sidebar"'))
+    assert.match(bottomHtml, /<button[^>]*class="button fill merge-save-btn editor-icon-btn"[^>]*disabled=""/)
+    assert.ok(bottomHtml.includes('Resolve 1 choice to save'))
+    assert.ok(bottomHtml.includes('Save as v0.4.0'))
     assert.ok(bottomHtml.includes('<div class="app-toolbar is-embedded">'))
     assert.equal((bottomHtml.match(/role="toolbar"/g) || []).length, 1)
     assert.equal(desktopHtml.includes('Swap'), false)
@@ -1776,8 +1790,9 @@ test('ProductVersionMergeContent: SSR markup for guard, desktop result/split, co
     )
     assert.ok(matchingHtml.includes('merge-step-card selected'))
     assert.ok(matchingHtml.includes('role="button" tabindex="0" aria-pressed="true"'))
+    assert.equal(matchingHtml.includes('#1'), false)
 
-    const splitHtml = ReactDOMServer.renderToStaticMarkup(
+    const startPeekHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(ProductVersionMergeContent, {
             productId: 'prod-1',
             versions,
@@ -1785,19 +1800,34 @@ test('ProductVersionMergeContent: SSR markup for guard, desktop result/split, co
             selection: validSelection,
             session,
             actions: noopActions,
-            initialViewMode: 'split',
-            renderViewport: ({ viewMode, splitRatio }) => (
-                React.createElement('div', { className: 'stub-3d' }, `${viewMode}:${splitRatio}`)
+            initialPeek: 'start',
+            renderViewport: ({ peek, displayMode, colorMode }) => (
+                React.createElement('div', { className: 'stub-3d' }, `${peek}:${displayMode}:${colorMode}`)
             ),
             onRequestSave: () => {},
             onLeave: () => {}
         })
     )
-    assert.ok(splitHtml.includes('role="slider"'))
-    assert.ok(splitHtml.includes('aria-valuenow="50"'))
-    assert.ok(splitHtml.includes('left:50%'))
-    assert.ok(splitHtml.includes('type="range"'))
-    assert.ok(splitHtml.includes('class="stub-3d">split:0.5<'))
+    assert.ok(startPeekHtml.includes('class="stub-3d">start:normal:origin<'))
+    assert.match(startPeekHtml, /<button[^>]*id="merge-peek-tab-start"[^>]*aria-pressed="true"/)
+    assert.equal(startPeekHtml.includes('role="slider"'), false)
+    assert.equal(startPeekHtml.includes('type="range"'), false)
+
+    const waitingDiffHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionMergeContent, {
+            productId: 'prod-1',
+            versions,
+            isCompact: false,
+            selection: validSelection,
+            session: { ...session, focusedConflictId: undefined },
+            actions: noopActions,
+            initialWholeModelDiffOpen: true,
+            onRequestSave: () => {},
+            onLeave: () => {}
+        })
+    )
+    assert.ok(waitingDiffHtml.includes('1 left to choose'))
+    assert.ok(waitingDiffHtml.includes('model-tree-diff-waiting'))
 
     const groupResult = new Group()
     groupResult.name = 'Assembly'
@@ -1826,18 +1856,19 @@ test('ProductVersionMergeContent: SSR markup for guard, desktop result/split, co
             versions,
             isCompact: false,
             selection: validSelection,
-            session,
+            session: { ...session, focusedConflictId: undefined },
             actions: noopActions,
+            initialWholeModelDiffOpen: true,
             initialModels: { result: groupResult, reference: groupRef },
             onRequestSave: () => {},
             onLeave: () => {}
         })
     )
-    const diffRightStart = diffHtml.indexOf('aria-label="Details sidebar"')
+    const diffRightStart = diffHtml.indexOf('aria-label="Inspector sidebar"')
     const diffBottomStart = diffHtml.indexOf('<footer class="border-layout-bottom')
     assert.ok(diffRightStart > -1 && diffBottomStart > diffRightStart)
     const diffRightHtml = diffHtml.slice(diffRightStart, diffBottomStart)
-    assert.ok(diffRightHtml.includes('Only in Result: 1'))
+    assert.ok(diffRightHtml.includes('Only in New version: 1'))
     assert.ok(diffRightHtml.includes('>Moved<'))
 
     const compactHtml = ReactDOMServer.renderToStaticMarkup(
@@ -1853,8 +1884,8 @@ test('ProductVersionMergeContent: SSR markup for guard, desktop result/split, co
         })
     )
     assert.ok(compactHtml.includes('class="view border-layout compact product-version-merge"'))
-    assert.ok(compactHtml.includes('aria-expanded="false" title="Toggle Steps sidebar"'))
-    assert.ok(compactHtml.includes('aria-expanded="false" title="Toggle Details sidebar"'))
+    assert.ok(compactHtml.includes('aria-expanded="false" title="Toggle Parts sidebar"'))
+    assert.ok(compactHtml.includes('aria-expanded="false" title="Toggle Inspector sidebar"'))
     assert.equal(compactHtml.includes('border-layout-backdrop'), false)
 })
 
@@ -2085,12 +2116,13 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     assert.equal(simulationPanelTsx.includes('Will it hold?'), false)
 
     const mergeContentTsx = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionMergeContent.tsx')
+    const mergeModalTsx = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionMergeModal.tsx')
     assert.ok(mergeTsx.includes('<ProductVersionMergeContent'))
     assert.ok(mergeTsx.includes('useCompactLayout()'))
     assert.ok(mergeTsx.includes('resolveMergeUrlSelection(versionId, versions)'))
     assert.ok(mergeTsx.includes('const { goBack, push, replace } = useAsyncHistory()'))
     assert.ok(mergeTsx.includes('/products/${productId}/versions/${source.versionId}+${target.versionId}/merge'))
-    assert.ok(mergeTsx.includes('compareModel={'))
+    assert.ok(mergeTsx.includes('compareDisplayMode={'))
     assert.ok(mergeContentTsx.includes('<BorderLayout'))
     assert.ok(mergeContentTsx.includes("leftSize='wide'"))
     assert.ok(mergeContentTsx.includes('<SignatureSidebar'))
@@ -2103,10 +2135,12 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
         assert.equal(tag.includes('onClose={'), false)
     }
     assert.ok(mergeContentTsx.includes('<ModelTreeDiff'))
-    assert.ok(mergeContentTsx.includes('version-split-stage'))
-    assert.ok(mergeContentTsx.includes('clampSplitRatio'))
-    assert.ok(mergeContentTsx.includes('orderVersionsChronological(visibleVersions)'))
-    assert.ok(mergeContentTsx.includes('computeColor(chronologicalVersions)'))
+    assert.ok(mergeContentTsx.includes('merge-viewport-topbar'))
+    assert.ok(mergeContentTsx.includes('buildMergeSides('))
+    assert.ok(mergeModalTsx.includes('orderVersionsChronological(visibleVersions)'))
+    assert.equal(mergeContentTsx.includes('version-split-stage'), false)
+    assert.equal(mergeContentTsx.includes('clampSplitRatio'), false)
+    assert.equal(mergeContentTsx.includes('computeColor('), false)
     assert.ok(mergeContentTsx.includes('<ProductVersionMergeModal'))
     assert.ok(mergeContentTsx.includes('merge-guard-view'))
     assert.ok(mergeContentTsx.includes('merge-guard-actions'))
@@ -2300,13 +2334,17 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     assert.equal(editorCss.includes('.fem-toolbar-btn'), false)
     assert.equal(editorCss.includes('.editor-toolbar'), false)
     assert.ok(mergeCss.includes('.merge-left-panel'))
-    assert.ok(mergeCss.includes('.merge-bottom-stepper'))
+    assert.ok(mergeCss.includes('.merge-footer-counts'))
     assert.ok(mergeCss.includes('.merge-viewport'))
     assert.ok(mergeCss.includes('.merge-actions-card'))
-    assert.ok(mergeCss.includes('.merge-reference-picker'))
+    assert.ok(mergeCss.includes('.merge-viewport-topbar'))
+    assert.ok(mergeCss.includes('.merge-role-chip'))
+    assert.ok(mergeCss.includes('.merge-outcome-option'))
     assert.equal(mergeCss.includes('.merge-inspector-panel'), false)
     assert.equal(mergeCss.includes('.merge-toolbar'), false)
     assert.equal(mergeCss.includes('.merge-version-pill'), false)
+    assert.equal(mergeCss.includes('.merge-split-label'), false)
+    assert.equal(mergeCss.includes('.merge-conflict-card'), false)
     assert.ok(/main\.view\.product-version-merge\s+\.merge-guard-actions\s*\{[^}]*display:\s*flex;[^}]*flex-wrap:\s*wrap;[^}]*justify-content:\s*center;/s.test(mergeCss))
     assert.equal(mergeCss.includes('.merge-preview-hud'), false)
     assert.ok(compareCss.includes('main.view.product-version-merge .version-split-divider'))
@@ -2952,5 +2990,437 @@ test('ProductVersionCompareContent: toggles 3D display mode (Normal/Transparent/
             if (prevNode === undefined) delete g.Node; else g.Node = prevNode
             if (prevEl === undefined) delete g.HTMLElement; else g.HTMLElement = prevEl
         }
+    }
+})
+
+function createMergeBlueprintFixture() {
+    const versions = makeVersions()
+    const base1 = new InsertOperation('base-1', 'u-base', 'ver-1', 10, ['part-1'], ['3001.dat'], ['4'], [new Vector3(0, 0, 0)], [new Euler(0, 0, 0)])
+    const base2 = new InsertOperation('base-2', 'u-base', 'ver-1', 11, ['part-2'], ['3068b.dat'], ['1'], [new Vector3(40, 0, 0)], [new Euler(0, 0, 0)])
+    const base3 = new InsertOperation('base-3', 'u-base', 'ver-1', 12, ['part-3'], ['3003.dat'], ['14'], [new Vector3(80, 0, 0)], [new Euler(0, 0, 0)])
+    const baseUnchanged = new InsertOperation('base-4', 'u-base', 'ver-1', 13, ['part-4'], ['3004.dat'], ['16'], [new Vector3(120, 0, 0)], [new Euler(0, 0, 0)])
+
+    const moveA = new MoveOperation('op-move-a', 'u1', 'ver-3', 20, ['part-1'], new Vector3(20, 0, 0))
+    const compatA = new ColorOperation('op-compat-a', 'u1', 'ver-3', 25, ['part-2'], ['1'], '14')
+    const moveB = new MoveOperation('op-move-b', 'u2', 'ver-2', 30, ['part-1'], new Vector3(0, 10, 0))
+    const compatB = new MoveOperation('op-compat-b', 'u2', 'ver-2', 35, ['part-3'], new Vector3(0, 8, 0))
+
+    const plan = createMergePlan([
+        [base1, base2, base3, baseUnchanged, moveA, compatA],
+        [base1, base2, base3, baseUnchanged, moveB, compatB]
+    ])
+    const conflictIds = plan.conflicts.map(c => c.conflictId)
+    const partNameIndex = new Map<string, string>([
+        ['part-1', '3001.dat'],
+        ['part-2', '3068b.dat'],
+        ['part-3', '3003.dat'],
+        ['part-4', '3004.dat']
+    ])
+    const operationOrigins = new Map<string, string>([
+        ['op-move-a', 'ver-3'],
+        ['op-compat-a', 'ver-3'],
+        ['op-move-b', 'ver-2'],
+        ['op-compat-b', 'ver-2']
+    ])
+
+    const resultModel = new Group()
+    const assembly = new Group()
+    assembly.name = 'Assembly'
+    for (const [id, name] of partNameIndex.entries()) {
+        const partGroup = new Group()
+        partGroup.name = name
+        partGroup.userData['id'] = id
+        partGroup.add(new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ color: 0x333333 })))
+        assembly.add(partGroup)
+    }
+    resultModel.add(assembly)
+
+    const session: MergeSessionState = {
+        plan,
+        isLoading: false,
+        stage: 'choices',
+        focusedConflictId: conflictIds[0],
+        inspectedOpId: undefined,
+        isolateIn3D: false,
+        reviewedConflictIds: [],
+        canUndo: false,
+        canRedo: false,
+        thumbnails: {},
+        thumbnailsEnabled: false,
+        thumbnailsGenerating: false,
+        partNameIndex,
+        operationOrigins,
+        uvrStatus: evaluateMergePlanUvrStatus(plan, null, null),
+        saveGate: getMergeSaveGateState(conflictIds, []),
+        friendlySaveStatus: 'Pick all choices first (1 open)',
+        hasUnsavedChanges: false,
+        activeBranchCount: 3,
+        baseVersionLabel: 'v0.1.0',
+        nextSemVer: { major: 0, minor: 4, patch: 0 },
+        sceneTick: 1
+    }
+
+    const actions: MergeSessionActions = {
+        setStage: () => {},
+        resolveConflict: () => {},
+        toggleStep: () => {},
+        moveStep: () => {},
+        undo: () => {},
+        redo: () => {},
+        focusConflict: () => {},
+        inspectOperation: () => {},
+        focusIn3D: () => {},
+        setIsolateIn3D: () => {},
+        setThumbnailsEnabled: () => {},
+        requestThumbnail: () => {},
+        retry: () => {},
+        dismissReplayError: () => {}
+    }
+
+    return {
+        versions,
+        selection: resolveMergeUrlSelection('ver-3+ver-2', versions),
+        plan,
+        conflictIds,
+        resultModel,
+        session,
+        actions
+    }
+}
+
+test('Merge Blueprint: Konzept-3 flow renders origin counts, status pill, grouped tree and unchanged section', () => {
+    const fixture = createMergeBlueprintFixture()
+    const html = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionMergeContent, {
+            productId: 'prod-1',
+            versions: fixture.versions,
+            isCompact: false,
+            selection: fixture.selection,
+            session: fixture.session,
+            actions: fixture.actions,
+            resultModel: fixture.resultModel,
+            onRequestSave: () => {},
+            onLeave: () => {}
+        })
+    )
+
+    assert.ok(html.includes('1 from A · 1 from B'))
+    assert.ok(html.includes('1 to choose'))
+    assert.ok(html.includes('→ New v0.4.0 · draft'))
+    assert.ok(html.includes('A and B stay unchanged'))
+    assert.ok(html.includes('merge-tree-group'))
+    assert.ok(html.includes('merge-role-chip is-decide">?<'))
+    assert.ok(html.includes('1 unchanged part from Starting point'))
+})
+
+test('Merge Blueprint: tree filter badge and empty search states for parts and build steps', () => {
+    const fixture = createMergeBlueprintFixture()
+    const defaultHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionMergeContent, {
+            productId: 'prod-1',
+            versions: fixture.versions,
+            isCompact: false,
+            selection: fixture.selection,
+            session: fixture.session,
+            actions: fixture.actions,
+            onRequestSave: () => {},
+            onLeave: () => {}
+        })
+    )
+    assert.ok(defaultHtml.includes('<span class="sig-tab-label">To choose</span><span class="sig-tab-badge">1</span>'))
+
+    const emptyPartsHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionMergeContent, {
+            productId: 'prod-1',
+            versions: fixture.versions,
+            isCompact: false,
+            selection: fixture.selection,
+            session: fixture.session,
+            actions: fixture.actions,
+            initialSearch: 'nonexistent-part-query',
+            onRequestSave: () => {},
+            onLeave: () => {}
+        })
+    )
+    assert.ok(emptyPartsHtml.includes('No matching parts'))
+
+    const emptyStepsHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionMergeContent, {
+            productId: 'prod-1',
+            versions: fixture.versions,
+            isCompact: false,
+            selection: fixture.selection,
+            session: fixture.session,
+            actions: fixture.actions,
+            initialShowAllSteps: true,
+            initialSearch: 'nonexistent-step-query',
+            onRequestSave: () => {},
+            onLeave: () => {}
+        })
+    )
+    assert.ok(emptyStepsHtml.includes('No steps match your search'))
+})
+
+test('Merge Blueprint: inspector outcome selection, kept-start tree label, and delete-conflict combine guard', () => {
+    const fixture = createMergeBlueprintFixture()
+    const conflictId = fixture.conflictIds[0]
+    const resolvedUseAPlan = resolveMergeConflict(fixture.plan, conflictId, ['op-move-a'])
+
+    const useAHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionMergeContent, {
+            productId: 'prod-1',
+            versions: fixture.versions,
+            isCompact: false,
+            selection: fixture.selection,
+            session: {
+                ...fixture.session,
+                plan: resolvedUseAPlan,
+                reviewedConflictIds: [conflictId],
+                saveGate: getMergeSaveGateState(fixture.conflictIds, [conflictId])
+            },
+            actions: fixture.actions,
+            onRequestSave: () => {},
+            onLeave: () => {}
+        })
+    )
+    assert.match(useAHtml, /<label class="merge-outcome-option is-checked"><input type="radio"[^>]*checked=""[^>]*\/><span class="merge-outcome-text"><strong>Use A<\/strong>/)
+    assert.ok(useAHtml.includes('Everything fits together') === false)
+
+    const resolvedStartPlan = resolveMergeConflict(fixture.plan, conflictId, [])
+    const keptStartHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionMergeContent, {
+            productId: 'prod-1',
+            versions: fixture.versions,
+            isCompact: false,
+            selection: fixture.selection,
+            session: {
+                ...fixture.session,
+                plan: resolvedStartPlan,
+                focusedConflictId: undefined,
+                reviewedConflictIds: [conflictId],
+                saveGate: getMergeSaveGateState(fixture.conflictIds, [conflictId])
+            },
+            actions: fixture.actions,
+            onRequestSave: () => {},
+            onLeave: () => {}
+        })
+    )
+    assert.ok(keptStartHtml.includes('Same as starting point'))
+    assert.ok(keptStartHtml.includes('Everything fits together'))
+
+    const basePart = new InsertOperation('base-del', 'u-base', 'ver-1', 10, ['part-del'], ['3001.dat'], ['4'], [new Vector3(0, 0, 0)], [new Euler(0, 0, 0)])
+    const delA = new DeleteOperation('op-del-a', 'u1', 'ver-3', 20, ['part-del'], ['3001.dat'], ['4'], [new Vector3(0, 0, 0)], [new Euler(0, 0, 0)])
+    const colorB = new ColorOperation('op-col-b', 'u2', 'ver-2', 30, ['part-del'], ['4'], '14')
+    const delPlan = createMergePlan([[basePart, delA], [basePart, colorB]])
+    const delConflictId = delPlan.conflicts[0].conflictId
+
+    const deleteConflictHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionMergeContent, {
+            productId: 'prod-1',
+            versions: fixture.versions,
+            isCompact: false,
+            selection: fixture.selection,
+            session: {
+                ...fixture.session,
+                plan: delPlan,
+                focusedConflictId: delConflictId,
+                operationOrigins: new Map([['op-del-a', 'ver-3'], ['op-col-b', 'ver-2']]),
+                partNameIndex: new Map([['part-del', '3001.dat']]),
+                saveGate: getMergeSaveGateState([delConflictId], [])
+            },
+            actions: fixture.actions,
+            onRequestSave: () => {},
+            onLeave: () => {}
+        })
+    )
+    assert.match(deleteConflictHtml, /<label class="merge-outcome-option is-disabled"><input type="radio"[^>]*disabled=""[^>]*\/><span class="merge-outcome-text"><strong>Use both, one after the other<\/strong>/)
+    assert.ok(deleteConflictHtml.includes('Not possible: one version removes this part.'))
+})
+
+test('Merge Blueprint: variant effect section shown only for UVR models with invalid state details', () => {
+    const fixture = createMergeBlueprintFixture()
+    const uvrHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionMergeContent, {
+            productId: 'prod-1',
+            versions: fixture.versions,
+            isCompact: false,
+            selection: fixture.selection,
+            session: {
+                ...fixture.session,
+                uvrStatus: {
+                    isUvrModel: true,
+                    totalVariants: 3,
+                    validVariants: 1,
+                    allValid: false,
+                    badgeLabel: 'Variants Check: 1 / 3 valid',
+                    variants: [
+                        { configId: 'ct_sport', label: 'Sport', valid: true, issues: [] },
+                        { configId: 'ct_heavy', label: 'Heavy', valid: false, issues: ['Missing Motor Mount'] },
+                        { configId: 'ct_custom', label: 'Custom', valid: false, issues: [] }
+                    ]
+                }
+            },
+            actions: fixture.actions,
+            onRequestSave: () => {},
+            onLeave: () => {}
+        })
+    )
+    assert.ok(uvrHtml.includes('Effect on variants'))
+    assert.ok(uvrHtml.includes('Missing Motor Mount'))
+    assert.ok(uvrHtml.includes('Needs adjustment'))
+
+    const nonUvrHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionMergeContent, {
+            productId: 'prod-1',
+            versions: fixture.versions,
+            isCompact: false,
+            selection: fixture.selection,
+            session: fixture.session,
+            actions: fixture.actions,
+            onRequestSave: () => {},
+            onLeave: () => {}
+        })
+    )
+    assert.equal(nonUvrHtml.includes('Effect on variants'), false)
+})
+
+test('Merge Blueprint: save gate shows LockIcon + open count reason and unlocks when all resolved', () => {
+    const fixture = createMergeBlueprintFixture()
+    const lockSvg = ReactDOMServer.renderToStaticMarkup(React.createElement(LockIcon))
+
+    const lockedOneHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionMergeContent, {
+            productId: 'prod-1',
+            versions: fixture.versions,
+            isCompact: false,
+            selection: fixture.selection,
+            session: fixture.session,
+            actions: fixture.actions,
+            onRequestSave: () => {},
+            onLeave: () => {}
+        })
+    )
+    assert.ok(lockedOneHtml.includes(lockSvg))
+    assert.ok(lockedOneHtml.includes('Resolve 1 choice to save'))
+    assert.match(lockedOneHtml, /<button[^>]*class="button fill merge-save-btn editor-icon-btn"[^>]*disabled=""/)
+
+    const lockedTwoHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionMergeContent, {
+            productId: 'prod-1',
+            versions: fixture.versions,
+            isCompact: false,
+            selection: fixture.selection,
+            session: {
+                ...fixture.session,
+                saveGate: getMergeSaveGateState(['c1', 'c2'], [])
+            },
+            actions: fixture.actions,
+            onRequestSave: () => {},
+            onLeave: () => {}
+        })
+    )
+    assert.ok(lockedTwoHtml.includes('Resolve 2 items to save'))
+
+    const unlockedHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionMergeContent, {
+            productId: 'prod-1',
+            versions: fixture.versions,
+            isCompact: false,
+            selection: fixture.selection,
+            session: {
+                ...fixture.session,
+                reviewedConflictIds: fixture.conflictIds,
+                saveGate: getMergeSaveGateState(fixture.conflictIds, fixture.conflictIds)
+            },
+            actions: fixture.actions,
+            onRequestSave: () => {},
+            onLeave: () => {}
+        })
+    )
+    assert.equal(/<button[^>]*class="button fill merge-save-btn editor-icon-btn"[^>]*disabled=""/.test(unlockedHtml), false)
+    assert.equal(unlockedHtml.includes('Resolve '), false)
+})
+
+test('Merge Blueprint: non-3D metadata badge appears in both tree and inspector', () => {
+    const fixture = createMergeBlueprintFixture()
+    const metaIndex = new Map<string, string>([
+        ['part-1', 'ct_city.ldr'],
+        ['part-2', '3068b.dat'],
+        ['part-3', '3003.dat'],
+        ['part-4', '3004.dat']
+    ])
+
+    const html = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionMergeContent, {
+            productId: 'prod-1',
+            versions: fixture.versions,
+            isCompact: false,
+            selection: fixture.selection,
+            session: {
+                ...fixture.session,
+                partNameIndex: metaIndex
+            },
+            actions: fixture.actions,
+            onRequestSave: () => {},
+            onLeave: () => {}
+        })
+    )
+    const partsStart = html.indexOf('aria-label="Parts sidebar"')
+    const inspectorStart = html.indexOf('aria-label="Inspector sidebar"')
+    const bottomStart = html.indexOf('<footer class="border-layout-bottom merge-bottom-bar')
+    assert.ok(partsStart > -1 && inspectorStart > partsStart && bottomStart > inspectorStart)
+    assert.ok(html.slice(partsStart, inspectorStart).includes('Not visible in 3D'))
+    assert.ok(html.slice(inspectorStart, bottomStart).includes('Not visible in 3D'))
+})
+
+test('Merge Blueprint: topbar peek/display controls and exactly two toolbars', () => {
+    const fixture = createMergeBlueprintFixture()
+    const html = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionMergeContent, {
+            productId: 'prod-1',
+            versions: fixture.versions,
+            isCompact: false,
+            selection: fixture.selection,
+            session: fixture.session,
+            actions: fixture.actions,
+            onRequestSave: () => {},
+            onLeave: () => {}
+        })
+    )
+    const peekStart = html.indexOf('aria-label="Show version"')
+    const displayStart = html.indexOf('aria-label="3D display mode"')
+    assert.ok(peekStart > -1 && displayStart > peekStart)
+    const peekSlice = html.slice(peekStart, displayStart)
+    assert.ok(peekSlice.includes('Starting point'))
+    assert.ok(peekSlice.includes('Only A'))
+    assert.ok(peekSlice.includes('New version'))
+    assert.ok(peekSlice.includes('Only B'))
+    assert.equal((html.match(/role="toolbar"/g) || []).length, 2)
+})
+
+test('Merge Blueprint: CSS wrapping, no-overflow, and 44px touch contracts hold', () => {
+    const mergeCss = resolveFrontendSrcFile('styles', 'views', 'ProductVersionMerge.css')
+    assert.match(mergeCss, /\.merge-tree-label\s*\{[^}]*white-space:\s*normal;[^}]*overflow-wrap:\s*anywhere;/s)
+    assert.match(mergeCss, /\.merge-top-pill\s*\{[^}]*width:\s*max-content;[^}]*white-space:\s*nowrap;/s)
+    assert.equal(/\.merge-tree-(label|detail)\s*\{[^}]*text-overflow:\s*ellipsis/s.test(mergeCss), false)
+    assert.match(mergeCss, /max-width:\s*1023px[\s\S]*\.merge-tree-row[\s\S]*min-height:\s*44px/)
+})
+
+test('Merge Blueprint: jargon guard excludes legacy merge terminology', () => {
+    const fixture = createMergeBlueprintFixture()
+    const html = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionMergeContent, {
+            productId: 'prod-1',
+            versions: fixture.versions,
+            isCompact: false,
+            selection: fixture.selection,
+            session: fixture.session,
+            actions: fixture.actions,
+            onRequestSave: () => {},
+            onLeave: () => {}
+        })
+    )
+    for (const forbidden of ['>Matching', 'Choices', 'Keep this', 'Picked', 'Starter', 'Differences', 'Steps sidebar', 'Result<']) {
+        assert.equal(html.includes(forbidden), false, `Forbidden legacy merge jargon found: ${forbidden}`)
     }
 })

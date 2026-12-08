@@ -61,6 +61,8 @@
         "src/scripts/components/icons/EditorIcons.tsx",
         "src/scripts/components/layout/BorderLayout.tsx",
         "src/scripts/components/layout/SignatureSidebar.tsx",
+        "src/scripts/components/merge/MergeDecisionPanel.tsx",
+        "src/scripts/components/merge/MergeResultTree.tsx",
         "src/scripts/components/snippets/ProductFooter.tsx",
         "src/scripts/components/tabs/SignatureTabs.tsx",
         "src/scripts/components/toolbar/Toolbar.tsx",

@@ -11,7 +11,6 @@ import {
     ensureUvrPartModuleForFeature,
     findUvrConfiguration,
     insertUvrHierarchyNode,
-    isEditableModelObject,
     parseUvrModel,
     removeUvrConfiguration,
     removeUvrGlobalConstraint,
@@ -30,9 +29,11 @@ import { collectUvrSubmodelPaths } from './UvrEditorPanel'
 import { getInitialResolvedTheme, useOptionalTheme } from '../../contexts/Theme'
 import { serializeCustomLDrawGroup } from '../../functions/editor'
 import { humanizeUvrIdentifier } from '../../functions/plainLabels'
-import { FormulaFeatureOption } from '../../functions/uvrFormulaBuilder'
 import {
     activateUvrFeatureSelection,
+    applyUvrVisibilityFilter,
+    buildUvrFeatureOptions,
+    buildUvrNamedVariantOptions,
     defaultFeatureSelection,
     DropInsertTargetResult,
     findMatchingUvrConfigurationId,
@@ -62,45 +63,7 @@ import {
 
 const EMPTY_DOC: CustomLDrawDocument = { version: 2, parts: [], submodels: [] }
 
-export function applyVisibilityFilter(
-    activeModel: Group,
-    activeSubmodels: Set<string> | null,
-    options?: { dryRun?: boolean }
-): boolean {
-    let changed = false
-    const setVisible = (node: Object3D, nextVisible: boolean) => {
-        if (node.visible !== nextVisible) {
-            changed = true
-            if (!options?.dryRun) {
-                node.visible = nextVisible
-            }
-        }
-    }
-
-    const visit = (node: Object3D, parentVisible: boolean) => {
-        for (const child of node.children) {
-            if (!isEditableModelObject(child)) {
-                continue
-            }
-            if (child.userData?.['isSubmodel']) {
-                const subName = String(child.userData['submodel'] || child.name || '')
-                if (activeSubmodels === null) {
-                    setVisible(child, true)
-                    visit(child, true)
-                } else {
-                    const isVisible = parentVisible && activeSubmodels.has(subName)
-                    setVisible(child, isVisible)
-                    visit(child, isVisible)
-                }
-            } else {
-                setVisible(child, parentVisible)
-            }
-        }
-    }
-
-    visit(activeModel, true)
-    return changed
-}
+export const applyVisibilityFilter = applyUvrVisibilityFilter
 
 export function collectConflictFeatureIds(uvrModel: UvrModel, selectedTarget: string | string[]): string[] {
     if (!uvrModel.isUvrModel) {
@@ -1012,27 +975,9 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             </>
         ) : undefined
 
-        const uvrFeatureOptions: FormulaFeatureOption[] | undefined = uvrModel.isUvrModel
-            ? Object.values(uvrModel.features).map(feat => {
-                const parentId = feat.parentIds[0]
-                const parentFeat = parentId ? uvrModel.features[parentId] : undefined
-                const groupLabel = parentFeat
-                    ? humanizeUvrIdentifier(parentFeat.label || parentFeat.id)
-                    : undefined
-                return {
-                    id: feat.id,
-                    label: humanizeUvrIdentifier(feat.label || feat.id),
-                    ...(groupLabel ? { groupLabel } : {})
-                }
-            })
-            : undefined
+        const uvrFeatureOptions = buildUvrFeatureOptions(uvrModel)
 
-        const namedVariants = uvrModel.isUvrModel
-            ? uvrModel.configurations.map(cfg => ({
-                id: cfg.id,
-                name: humanizeUvrIdentifier(cfg.name)
-            }))
-            : undefined
+        const namedVariants = buildUvrNamedVariantOptions(uvrModel)
 
         return {
             extraPaletteTabs: femBundle.extraPaletteTabs,

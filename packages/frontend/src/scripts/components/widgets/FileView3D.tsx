@@ -1,11 +1,20 @@
 import * as React from 'react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { Group, LineSegments, Material, Mesh, Object3D, Texture } from 'three'
 import { GLTF } from 'three/examples/jsm/loaders/GLTFLoader'
 
 import { FileClient } from 'productboard-client'
-import { parseCustomLDrawModel } from 'productboard-ldraw'
+import {
+    canonicalizeUvrId,
+    deriveUvrVariant,
+    findUvrConfiguration,
+    parseCustomLDrawModel,
+    parseUvrModel,
+    UvrFeatureNode,
+    UvrModel,
+    validateUvrSelection
+} from 'productboard-ldraw'
 
 import { ModelGraph, ModelGraphPartDragMeta } from './ModelGraph'
 import { ModelView3D } from './ModelView3D'
@@ -16,11 +25,25 @@ import {
 } from '../../functions/compareVariants'
 import { disposeReplayGroup } from '../../functions/editor'
 import { computePath } from '../../functions/path'
+import { humanizeUvrViolation } from '../../functions/plainLabels'
+import {
+    activateUvrFeatureSelection,
+    applyConstraintAutoFixSelection,
+    applyUvrVisibilityFilter,
+    buildUvrFeatureOptions,
+    buildUvrNamedVariantOptions,
+    defaultFeatureSelection,
+    findMatchingUvrConfigurationId,
+    resolveUvrFeaturesAlongPath,
+    sameFeatureSet,
+    toggleUvrFeatureSelection
+} from '../../functions/uvrStudioHelpers'
 import {
     buildVariantSelectionFromPath,
     clearVariantDocumentCache,
     isLDrawCollagePath,
     isVariantBuiltGroup,
+    loadLDrawDocumentFromPath,
     VariantModelCache
 } from '../../functions/variantCollage'
 import { loadColladaModel } from '../../loaders/collada'
@@ -31,7 +54,7 @@ import { LDRAW_LOADER, loadMaterials, loadLDrawModel, pauseLoadLDrawPath, resume
 import { loadPLYModel } from '../../loaders/ply'
 import { loadSTEPModel } from '../../loaders/step'
 import { loadSTLModel } from '../../loaders/stl'
-import { ConflictIcon, TreeIcon } from '../icons/EditorIcons'
+import { ConflictIcon, TreeIcon, VariantsIcon } from '../icons/EditorIcons'
 import { useCompactLayout } from '../layout/BorderLayout'
 import { SignatureSidebar } from '../layout/SignatureSidebar'
 
@@ -369,6 +392,8 @@ export const FileView3D = (props: {
     splitRatio?: number
     variantCollage?: boolean
     variantSelection?: VariantSelection
+    variantTreeSelection?: boolean
+    revealObjectRequest?: { objectPath: string; versionId?: string; nonce: number } | null
     hideGraph?: boolean
     graphOpen?: boolean
     onGraphOpenChange?: (open: boolean) => void
@@ -431,6 +456,12 @@ export const FileView3D = (props: {
     const [compareLoaded, setCompareLoaded] = useState<number>(initialCompareLoaded)
     const [compareTotal, setCompareTotal] = useState<number>(initialCompareTotal)
     const [update, setUpdate] = useState<number>(0)
+    const [gridRevision, setGridRevision] = useState<number>(0)
+    const [uvrDocState, setUvrDocState] = useState<{ path: string | null; uvrModel: UvrModel | null }>({
+        path: null,
+        uvrModel: null
+    })
+    const [selectedFeatureIds, setSelectedFeatureIds] = useState<string[]>([])
 
     // Interactions
     const [toggle, setToggle] = useState(false)
@@ -443,7 +474,95 @@ export const FileView3D = (props: {
     const isCompareStreamLoading = Boolean(props.comparePath) && !compareError && !isCompareCollageActive && isCompareLDrawStream && (compareLoaded === undefined || compareTotal === undefined || compareLoaded !== compareTotal)
     const isAnyStreamLoading = isStreamLoading || isCompareStreamLoading
 
+    const canUseVariantTree = Boolean(props.variantTreeSelection && !effectiveSelection && isLDrawCollagePath(props.path))
+    const isVariantMetaLoading = canUseVariantTree && uvrDocState.path !== props.path
+    const uvrModel = canUseVariantTree && !isVariantMetaLoading ? uvrDocState.uvrModel : null
+    const uvrVariantSelectionActive = Boolean(uvrModel?.isUvrModel)
+
+    const groupRef = useRef<Group | undefined>(group)
+    groupRef.current = group
+    const isStreamLoadingRef = useRef<boolean>(isStreamLoading)
+    isStreamLoadingRef.current = isStreamLoading
+    const initialFramedGroupRef = useRef<Group | null>(null)
+    const handledRevealNonceRef = useRef<number | null>(null)
+
+    const derived = useMemo(() => {
+        if (!uvrModel || !uvrModel.isUvrModel) {
+            return null
+        }
+        return deriveUvrVariant(uvrModel, selectedFeatureIds, { allowInvalid: true })
+    }, [uvrModel, selectedFeatureIds])
+
+    const targetSubmodels = useMemo(
+        () => (derived ? new Set(derived.activeSubmodelNames) : null),
+        [derived]
+    )
+
+    const validation = useMemo(() => {
+        if (!uvrModel || !uvrModel.isUvrModel) {
+            return null
+        }
+        return validateUvrSelection(uvrModel, selectedFeatureIds)
+    }, [uvrModel, selectedFeatureIds])
+
+    const uvrFeatureOptions = useMemo(
+        () => (uvrVariantSelectionActive ? buildUvrFeatureOptions(uvrModel) : undefined),
+        [uvrModel, uvrVariantSelectionActive]
+    )
+
+    const namedVariants = useMemo(
+        () => (uvrVariantSelectionActive ? buildUvrNamedVariantOptions(uvrModel) : undefined),
+        [uvrModel, uvrVariantSelectionActive]
+    )
+
+    const featureById = useMemo(() => {
+        const map = new Map<string, UvrFeatureNode>()
+        if (uvrModel?.isUvrModel) {
+            for (const [id, feat] of Object.entries(uvrModel.features)) {
+                map.set(id, feat)
+                const canon = canonicalizeUvrId(id)
+                if (canon) {
+                    map.set(canon, feat)
+                }
+            }
+        }
+        return map
+    }, [uvrModel])
+
     // EFFECTS
+
+    useEffect(() => {
+        let exec = true
+        if (!canUseVariantTree || !props.path) {
+            setUvrDocState({ path: null, uvrModel: null })
+            setSelectedFeatureIds([])
+            return () => { exec = false }
+        }
+        const targetPath = props.path
+        void loadLDrawDocumentFromPath(targetPath)
+            .then(doc => {
+                if (!exec) {
+                    return
+                }
+                const parsedUvr = doc ? parseUvrModel(doc) : null
+                const nextUvr = parsedUvr?.isUvrModel ? parsedUvr : null
+                const initialIds = nextUvr ? defaultFeatureSelection(nextUvr) : []
+                if (nextUvr && groupRef.current && !isStreamLoadingRef.current && !isVariantBuiltGroup(groupRef.current)) {
+                    const initialDerived = deriveUvrVariant(nextUvr, initialIds, { allowInvalid: true })
+                    applyUvrVisibilityFilter(groupRef.current, new Set(initialDerived.activeSubmodelNames))
+                }
+                setUvrDocState({ path: targetPath, uvrModel: nextUvr })
+                setSelectedFeatureIds(initialIds)
+            })
+            .catch(() => {
+                if (!exec) {
+                    return
+                }
+                setUvrDocState({ path: targetPath, uvrModel: null })
+                setSelectedFeatureIds([])
+            })
+        return () => { exec = false }
+    }, [canUseVariantTree, props.path])
 
     useEffect(() => {
         const stream = Boolean(props.path && (props.path.toLowerCase().endsWith('.ldr') || props.path.toLowerCase().endsWith('.mpd')))
@@ -565,11 +684,81 @@ export const FileView3D = (props: {
 
     useEffect(() => { setSelected(props.selected) }, [props.selected])
 
+    useLayoutEffect(() => {
+        if (!group || isVariantBuiltGroup(group) || isAnyStreamLoading || isVariantMetaLoading) {
+            return
+        }
+        if (!canUseVariantTree && initialFramedGroupRef.current !== group) {
+            return
+        }
+        const changed = applyUvrVisibilityFilter(group, targetSubmodels, { dryRun: true })
+        if (changed) {
+            applyUvrVisibilityFilter(group, targetSubmodels)
+            if (uvrVariantSelectionActive && initialFramedGroupRef.current !== group) {
+                initialFramedGroupRef.current = group
+                setUpdate(prev => prev + 1)
+            } else {
+                setGridRevision(prev => prev + 1)
+            }
+        } else if (uvrVariantSelectionActive && initialFramedGroupRef.current !== group) {
+            initialFramedGroupRef.current = group
+        } else if (!uvrVariantSelectionActive && initialFramedGroupRef.current === group) {
+            initialFramedGroupRef.current = null
+        }
+    }, [group, canUseVariantTree, targetSubmodels, uvrVariantSelectionActive, isAnyStreamLoading, isVariantMetaLoading])
+
+    useEffect(() => () => {
+        if (group && !isVariantBuiltGroup(group)) {
+            applyUvrVisibilityFilter(group, null)
+        }
+    }, [group])
+
+    useEffect(() => {
+        const request = props.revealObjectRequest
+        if (!request || handledRevealNonceRef.current === request.nonce) {
+            return
+        }
+        if (request.versionId && !props.path.startsWith(`${request.versionId}.`)) {
+            return
+        }
+        if (!group || isAnyStreamLoading || isVariantMetaLoading) {
+            return
+        }
+        handledRevealNonceRef.current = request.nonce
+        if (!uvrModel || !uvrModel.isUvrModel) {
+            return
+        }
+        const rawPathFeatureIds = resolveUvrFeaturesAlongPath(group, request.objectPath)
+        const pathFeatureIds = rawPathFeatureIds
+            .map(id => {
+                const canon = canonicalizeUvrId(id)
+                if (canon && uvrModel.features[canon]) {
+                    return canon
+                }
+                return uvrModel.features[id] ? id : ''
+            })
+            .filter(Boolean)
+        if (pathFeatureIds.length === 0) {
+            return
+        }
+        setSelectedFeatureIds(prev => {
+            const currentValidation = validateUvrSelection(uvrModel, prev)
+            const activeSet = new Set(currentValidation.activeFeatureIds.map(id => canonicalizeUvrId(id) || id))
+            if (pathFeatureIds.every(id => activeSet.has(id))) {
+                return prev
+            }
+            return activateUvrFeatureSelection(uvrModel, prev, pathFeatureIds)
+        })
+    }, [props.revealObjectRequest, props.path, group, uvrModel, isAnyStreamLoading, isVariantMetaLoading])
+
     useEffect(() => {
         if (!isAnyStreamLoading) {
+            if (isVariantMetaLoading) {
+                return
+            }
             onModelsLoaded?.({ model: group, compareModel: compareGroup })
         }
-    }, [group, compareGroup, update, isAnyStreamLoading, onModelsLoaded])
+    }, [group, compareGroup, update, gridRevision, isAnyStreamLoading, isVariantMetaLoading, onModelsLoaded])
 
     // RETURN
 
@@ -598,6 +787,130 @@ export const FileView3D = (props: {
         onGraphOpenChange?.(nextOpen)
     }
 
+    const handleSelectNamedVariant = (variantId: string) => {
+        if (!uvrModel || !uvrModel.isUvrModel || !variantId) {
+            return
+        }
+        const cfg = findUvrConfiguration(uvrModel, variantId)
+        if (cfg) {
+            setSelectedFeatureIds([...cfg.requiredFeatures])
+        }
+    }
+
+    const handleToggleFeatureSelection = (featureId: string) => {
+        if (!uvrModel || !uvrModel.isUvrModel) {
+            return
+        }
+        const canonId = canonicalizeUvrId(featureId)
+        const targetId = (canonId && uvrModel.features[canonId])
+            ? canonId
+            : (uvrModel.features[featureId] ? featureId : '')
+        if (!targetId) {
+            return
+        }
+        setSelectedFeatureIds(prev => toggleUvrFeatureSelection(uvrModel, prev, targetId))
+    }
+
+    const handleActivateFeatureSelection = (featureIds: readonly string[]) => {
+        if (!uvrModel || !uvrModel.isUvrModel || featureIds.length === 0) {
+            return
+        }
+        const resolvedIds = featureIds
+            .map(id => {
+                const canonId = canonicalizeUvrId(id)
+                if (canonId && uvrModel.features[canonId]) {
+                    return canonId
+                }
+                return uvrModel.features[id] ? id : ''
+            })
+            .filter(Boolean)
+        if (resolvedIds.length === 0) {
+            return
+        }
+        setSelectedFeatureIds(prev => activateUvrFeatureSelection(uvrModel, prev, resolvedIds))
+    }
+
+    const isScenePending = isAnyStreamLoading || isVariantMetaLoading
+    const showVariantsToolbar = !isScenePending && uvrVariantSelectionActive
+    const variantOptions = namedVariants ?? []
+    const hasNamedVariants = variantOptions.length > 0
+    const matchingVariantId = showVariantsToolbar && uvrModel
+        ? findMatchingUvrConfigurationId(uvrModel, selectedFeatureIds)
+        : null
+    const matchedVariant = matchingVariantId
+        ? variantOptions.find(variant => variant.id === matchingVariantId)
+        : undefined
+    const resolvedSelectedVariantId = matchedVariant ? matchedVariant.id : ''
+    const isCustomMix = !resolvedSelectedVariantId
+
+    const firstViolation = showVariantsToolbar && validation && !validation.valid
+        ? validation.violations[0]
+        : undefined
+    const plainViolation = firstViolation
+        ? humanizeUvrViolation(firstViolation, featureById)
+        : undefined
+    const hasViolationAutoFix = Boolean(
+        plainViolation && (
+            (plainViolation.selectFeatureIds && plainViolation.selectFeatureIds.length > 0) ||
+            (plainViolation.deselectFeatureIds && plainViolation.deselectFeatureIds.length > 0)
+        )
+    )
+    const fixedSelectionIds = uvrModel && plainViolation && hasViolationAutoFix
+        ? applyConstraintAutoFixSelection(selectedFeatureIds, plainViolation, uvrModel)
+        : null
+
+    const variantsSubHeader = showVariantsToolbar ? (
+        <div className='file-view-variants-toolbar' role='region' aria-label='Named variants'>
+            <div className='file-view-variants-row'>
+                <div className='file-view-variants-select-wrap'>
+                    <span className='file-view-variants-icon' aria-hidden='true'>
+                        <VariantsIcon/>
+                    </span>
+                    <select
+                        className={`app-toolbar-select file-view-variants-select${isCustomMix ? ' is-custom-mix' : ''}`}
+                        aria-label='Named variant'
+                        title={isCustomMix ? 'Unsaved custom mix' : `Viewing design: ${matchedVariant?.name ?? ''}`}
+                        value={resolvedSelectedVariantId}
+                        disabled={!hasNamedVariants}
+                        onChange={event => {
+                            const nextId = event.currentTarget.value
+                            if (nextId) {
+                                handleSelectNamedVariant(nextId)
+                            }
+                        }}
+                    >
+                        {isCustomMix && (
+                            <option value='' disabled>
+                                {hasNamedVariants ? 'Custom mix' : 'Custom mix (no saved variants)'}
+                            </option>
+                        )}
+                        {variantOptions.map(variant => (
+                            <option key={variant.id} value={variant.id}>
+                                {variant.name}
+                            </option>
+                        ))}
+                    </select>
+                </div>
+            </div>
+            {plainViolation && (
+                <div className='file-view-variants-warning' role='status'>
+                    <span className='file-view-variants-warning-text'>
+                        {plainViolation.headline}
+                    </span>
+                    {fixedSelectionIds && !sameFeatureSet(fixedSelectionIds, selectedFeatureIds) && (
+                        <button
+                            type='button'
+                            className='file-view-variants-fix-btn'
+                            onClick={() => setSelectedFeatureIds(fixedSelectionIds)}
+                        >
+                            {plainViolation.fixLabel || 'Fix'}
+                        </button>
+                    )}
+                </div>
+            )}
+        </div>
+    ) : undefined
+
     const rootClassName = [
         'widget',
         'file_view_3d',
@@ -621,6 +934,7 @@ export const FileView3D = (props: {
                             title='Model Parts'
                             titleIcon={<TreeIcon/>}
                             className='file-view-graph-sidebar'
+                            subHeader={variantsSubHeader}
                             expanded={effectiveGraphExpanded}
                             onExpandToggle={() => setIsGraphExpanded(prev => !prev)}
                             onClose={isControlledGraph ? () => onGraphOpenChange?.(false) : (effectiveGraphOpen ? handleToggleGraph : undefined)}
@@ -628,17 +942,35 @@ export const FileView3D = (props: {
                             closeTitle='Close Model Parts'
                             bodyScrollable={true}
                         >
-                            {isAnyStreamLoading ? (
+                            {isScenePending ? (
                                 <div className='widget model_graph'>
                                     Loading ...
                                 </div>
                             ) : (
-                                <ModelGraph model={group} highlighted={props.highlighted} marked={props.marked} selected={selected} partDragMeta={props.partDragMeta} onPartDragStart={props.onPartTreeDragStart} over={over} out={out} click={props.click}/>
+                                <ModelGraph
+                                    model={group}
+                                    highlighted={props.highlighted}
+                                    marked={props.marked}
+                                    selected={selected}
+                                    partDragMeta={props.partDragMeta}
+                                    onPartDragStart={props.onPartTreeDragStart}
+                                    over={over}
+                                    out={out}
+                                    click={props.click}
+                                    readOnly={uvrVariantSelectionActive ? true : undefined}
+                                    uvrVariantSelectionEnabled={uvrVariantSelectionActive}
+                                    selectedFeatureIds={uvrVariantSelectionActive ? selectedFeatureIds : undefined}
+                                    activeFeatureIds={uvrVariantSelectionActive ? validation?.activeFeatureIds : undefined}
+                                    onToggleFeatureSelection={uvrVariantSelectionActive ? handleToggleFeatureSelection : undefined}
+                                    onActivateFeatureSelection={uvrVariantSelectionActive ? handleActivateFeatureSelection : undefined}
+                                    uvrFeatureOptions={uvrFeatureOptions}
+                                    constraintViolations={uvrVariantSelectionActive ? validation?.violations : undefined}
+                                />
                             )}
                         </SignatureSidebar>
                     )}
 
-                    {isAnyStreamLoading ? (
+                    {isScenePending ? (
                         <img src={LoadIcon} className='icon medium position center animation spin app-mono-icon'/>
                     ) : (
                         <ModelView3D
@@ -646,6 +978,7 @@ export const FileView3D = (props: {
                             compareModel={compareGroup}
                             splitRatio={props.splitRatio}
                             update={update}
+                            gridRevision={gridRevision}
                             highlighted={props.highlighted}
                             marked={props.marked}
                             selected={selected}

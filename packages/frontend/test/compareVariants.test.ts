@@ -976,3 +976,55 @@ test('FileView3D and VersionView3D preserve variantSelection, cache, disposal, a
     assert.ok(versionView3d.includes('variantSelection?: VariantSelection'))
     assert.ok(versionView3d.includes('variantSelection={props.variantSelection}'))
 })
+
+test('FileView3D, VersionView3D, ProductView3D & FileView3D.css satisfy variant tree selection contracts', () => {
+    const fileView3d = resolveFrontendSrcFile('scripts', 'components', 'widgets', 'FileView3D.tsx')
+    const versionView3d = resolveFrontendSrcFile('scripts', 'components', 'widgets', 'VersionView3D.tsx')
+    const productView3d = resolveFrontendSrcFile('scripts', 'components', 'widgets', 'ProductView3D.tsx')
+    const fileViewCss = resolveFrontendSrcFile('styles', 'widgets', 'FileView3D.css')
+
+    for (const token of [
+        'variantTreeSelection?: boolean',
+        'revealObjectRequest?: { objectPath: string; versionId?: string; nonce: number } | null',
+        'loadLDrawDocumentFromPath',
+        'applyUvrVisibilityFilter',
+        'resolveUvrFeaturesAlongPath',
+        'buildUvrFeatureOptions',
+        'buildUvrNamedVariantOptions',
+        'humanizeUvrViolation',
+        'applyConstraintAutoFixSelection',
+        'gridRevision={gridRevision}',
+        'subHeader={variantsSubHeader}',
+        'file-view-variants-toolbar',
+        'file-view-variants-warning',
+        'file-view-variants-fix-btn',
+        'readOnly={uvrVariantSelectionActive ? true : undefined}',
+        'uvrVariantSelectionEnabled={uvrVariantSelectionActive}'
+    ]) {
+        assert.ok(fileView3d.includes(token), `FileView3D.tsx missing variant tree token: ${token}`)
+    }
+
+    assert.ok(versionView3d.includes('variantTreeSelection?: boolean'))
+    assert.ok(versionView3d.includes('variantTreeSelection={props.variantTreeSelection}'))
+    assert.ok(versionView3d.includes('revealObjectRequest={props.revealObjectRequest}'))
+
+    assert.ok(productView3d.includes('variantSelection?: VariantSelection'))
+    assert.ok(productView3d.includes('variantTreeSelection?: boolean'))
+    assert.ok(productView3d.includes('variantSelection={props.variantSelection}'))
+    assert.ok(productView3d.includes('variantTreeSelection={props.variantTreeSelection}'))
+    assert.ok(productView3d.includes('revealObjectRequest={props.revealObjectRequest}'))
+
+    for (const selector of [
+        '.file-view-variants-toolbar',
+        '.file-view-variants-row',
+        '.file-view-variants-select-wrap',
+        '.file-view-variants-icon',
+        '.file-view-variants-select',
+        '.file-view-variants-select.is-custom-mix',
+        '.file-view-variants-warning',
+        '.file-view-variants-warning-text',
+        '.file-view-variants-fix-btn'
+    ]) {
+        assert.ok(fileViewCss.includes(selector), `FileView3D.css missing selector: ${selector}`)
+    }
+})

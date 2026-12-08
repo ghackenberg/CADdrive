@@ -13,6 +13,7 @@ import {
 } from './LiveModelStage'
 import { VersionView3D } from './VersionView3D'
 import { VersionContext } from '../../contexts/Version'
+import { VariantSelection } from '../../functions/compareVariants'
 import { collectParts } from '../../functions/markdown'
 import { useVersions, useComments } from '../../hooks/list'
 import { useModalRoute } from '../../hooks/useModalRoute'
@@ -47,6 +48,9 @@ export const ProductView3D = (props: {
     mouse: boolean
     hideVersionSelect?: boolean
     variantCollage?: boolean
+    variantSelection?: VariantSelection
+    variantTreeSelection?: boolean
+    revealObjectRequest?: { objectPath: string; versionId?: string; nonce: number } | null
     hideGraph?: boolean
     compareVersion?: VersionRead
     splitRatio?: number
@@ -255,6 +259,9 @@ export const ProductView3D = (props: {
                             compareVersion={props.compareVersion}
                             splitRatio={props.splitRatio}
                             variantCollage={props.variantCollage}
+                            variantSelection={props.variantSelection}
+                            variantTreeSelection={props.variantTreeSelection}
+                            revealObjectRequest={props.revealObjectRequest}
                             hideGraph={props.hideGraph}
                             graphOpen={resolvedGraphOpen}
                             onGraphOpenChange={props.hideGraph ? undefined : handleGraphOpenChange}

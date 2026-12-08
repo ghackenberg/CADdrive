@@ -6,6 +6,7 @@ import type { Group, Object3D } from 'three'
 
 import { CommentClient, IssueClient } from 'productboard-client'
 import { CommentRead, VersionRead } from 'productboard-common'
+import { parseUvrSubmodelName } from 'productboard-ldraw'
 
 import { LoadingView } from './Loading'
 import { buildIssueStageContextActions, IssueDetailToolbar } from './ProductIssueCommentContent'
@@ -60,9 +61,11 @@ export const ProductIssueCommentView = () => {
 
     const sidebarRef = useRef<HTMLDivElement>(null)
     const workspaceRef = useRef<IssueThreadWorkspaceHandle>(null)
+    const revealNonceRef = useRef(0)
 
     const [selected, setSelected] = useState<Part[]>([])
     const [marked, setMarked] = useState<Part[]>([])
+    const [revealObjectRequest, setRevealObjectRequest] = useState<{ objectPath: string; versionId?: string; nonce: number } | null>(null)
     const [availableParts, setAvailableParts] = useState<ModelPartOption[]>([])
     const [loadedVersion, setLoadedVersion] = useState<VersionRead | undefined>(undefined)
     const [partReferenceDragMode, setPartReferenceDragMode] = useState(false)
@@ -86,6 +89,7 @@ export const ProductIssueCommentView = () => {
         setToggleAction(undefined)
         setToggling(false)
         setToggleError(undefined)
+        setRevealObjectRequest(null)
     }, [productId, issueId])
 
     const activeVersion = useMemo(() => {
@@ -150,6 +154,12 @@ export const ProductIssueCommentView = () => {
     const clickPart = useCallback(async (event: React.MouseEvent<HTMLAnchorElement>, part: Part) => {
         event.preventDefault()
         setSelected([part])
+        const nonce = ++revealNonceRef.current
+        setRevealObjectRequest({
+            objectPath: part.objectPath,
+            versionId: part.versionId,
+            nonce
+        })
         if ((!contextVersion || contextVersion.versionId !== part.versionId) && versions) {
             const target = versions.find(v => v.versionId === part.versionId)
             if (target) {
@@ -175,6 +185,12 @@ export const ProductIssueCommentView = () => {
     }, [])
 
     const clickObject3D = useCallback((version: VersionRead, object: Object3D) => {
+        if (object.userData?.['isSubmodel']) {
+            const subName = String(object.userData['submodel'] || object.name || '')
+            if (parseUvrSubmodelName(subName).tier === 'feature') {
+                return
+            }
+        }
         workspaceRef.current?.handleObject3DClick(version, object)
     }, [])
 
@@ -332,6 +348,8 @@ export const ProductIssueCommentView = () => {
                             <ProductView3D
                                 productId={productId}
                                 mouse={true}
+                                variantTreeSelection={true}
+                                revealObjectRequest={revealObjectRequest}
                                 contextActions={stageContextActions}
                                 highlighted={highlighted}
                                 selected={selected}

@@ -89,6 +89,7 @@ export interface ModelPartOption {
 
 interface ModelNodeLike {
     name?: string
+    visible?: boolean
     children?: ArrayLike<ModelNodeLike>
 }
 
@@ -101,6 +102,9 @@ export function collectModelPartOptions(
     }
     const out: ModelPartOption[] = []
     const visit = (node: ModelNodeLike, path: string, depth: number, ancestors: string[]) => {
+        if (node.visible === false) {
+            return
+        }
         const rawName = (node.name || '').trim()
         let nextAncestors = ancestors
         if (rawName && rawName !== 'box' && path !== '0') {
@@ -119,7 +123,7 @@ export function collectModelPartOptions(
         if (children) {
             for (let i = 0; i < children.length; i++) {
                 const child = children[i]
-                if (child && (child.name || (child.children && child.children.length > 0))) {
+                if (child && child.visible !== false && (child.name || (child.children && child.children.length > 0))) {
                     visit(child, `${path}-${i}`, depth + 1, nextAncestors)
                 }
             }

@@ -417,6 +417,34 @@ test('T12: collectModelPartOptions disambiguates identically named siblings/subm
         { objectPath: '0-2-0', rawName: '3020.dat - 2×4 Plate', displayName: '2×4 Plate', depth: 2, contextLabel: 'Chassis' }
     ])
 
+    const filteredByVisibility = collectModelPartOptions(
+        {
+            name: 'root',
+            children: [
+                {
+                    name: 'ft_c_hidden.ldr',
+                    visible: false,
+                    children: [
+                        { name: '3001.dat - Hidden Brick' }
+                    ]
+                },
+                {
+                    name: 'ft_c_visible.ldr',
+                    visible: true,
+                    children: [
+                        { name: '3005.dat - Hidden Leaf', visible: false },
+                        { name: '3020.dat - Visible Plate' }
+                    ]
+                }
+            ]
+        },
+        raw => raw.replace(/^[^-]+-\s*/, '')
+    )
+    assert.deepEqual(filteredByVisibility, [
+        { objectPath: '0-1', rawName: 'ft_c_visible.ldr', displayName: 'ft_c_visible.ldr', depth: 1 },
+        { objectPath: '0-1-1', rawName: '3020.dat - Visible Plate', displayName: 'Visible Plate', depth: 2, contextLabel: 'ft_c_visible.ldr' }
+    ])
+
     const parsedLegacy = parsePartHref('/products/prod-1/versions/ver-1/objects/0-1-2', 'Wheel')
     assert.deepEqual(parsedLegacy, {
         productId: 'prod-1',
@@ -777,6 +805,10 @@ test('ProductIssueComment & IssueThread.css satisfy view and styling contracts',
         assert.ok(src.includes('partReferenceDragMode={partReferenceDragMode}'), `${viewFile} wires partReferenceDragMode`)
         assert.ok(src.includes('collectModelPartOptions'), `${viewFile} collects model part options`)
         assert.ok(src.includes('collectPartsFromMarkdown'), `${viewFile} highlights referenced parts`)
+        assert.ok(src.includes('variantTreeSelection={true}'), `${viewFile} enables variant tree selection`)
+        assert.ok(src.includes('revealObjectRequest={revealObjectRequest}'), `${viewFile} wires revealObjectRequest`)
+        assert.ok(src.includes('parseUvrSubmodelName'), `${viewFile} inspects UVR submodel tier on 3D/tree clicks`)
+        assert.ok(src.includes("tier === 'feature'"), `${viewFile} skips comment composer open when clicking UVR feature nodes`)
         assert.ok(src.includes("text: 'Model view'"), `${viewFile} keeps Model view footer item`)
         assert.ok(!src.includes('<NavLink'), `${viewFile} avoids legacy NavLink`)
         assert.ok(!src.includes("className='button"), `${viewFile} avoids legacy button class`)

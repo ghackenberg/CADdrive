@@ -5,6 +5,7 @@ import {
     CustomLDrawDocument,
     CustomLDrawModelPart,
     CustomLDrawSubmodel,
+    isEditableModelObject,
     parseUvrSubmodelName,
     UvrFeatureNode,
     UvrModel,
@@ -12,6 +13,7 @@ import {
 } from 'productboard-ldraw'
 
 import { humanizeUvrIdentifier, PlainConstraintMessage } from './plainLabels'
+import { FormulaFeatureOption } from './uvrFormulaBuilder'
 
 export const IDENTITY_ORIENTATION_16: number[] = [
     1, 0, 0, 0,
@@ -885,4 +887,111 @@ export function resolveDropInsertTarget(input: ResolveDropInsertTargetInput): Dr
         submodelName: undefined,
         priority: 'root'
     })
+}
+
+export function applyUvrVisibilityFilter(
+    activeModel: Group,
+    activeSubmodels: Set<string> | null,
+    options?: { dryRun?: boolean }
+): boolean {
+    let changed = false
+    const setVisible = (node: Object3D, nextVisible: boolean) => {
+        if (node.visible !== nextVisible) {
+            changed = true
+            if (!options?.dryRun) {
+                node.visible = nextVisible
+            }
+        }
+    }
+
+    const visit = (node: Object3D, parentVisible: boolean) => {
+        for (const child of node.children) {
+            if (!isEditableModelObject(child)) {
+                continue
+            }
+            if (child.userData?.['isSubmodel']) {
+                const subName = String(child.userData['submodel'] || child.name || '')
+                if (activeSubmodels === null) {
+                    setVisible(child, true)
+                    visit(child, true)
+                } else {
+                    const isVisible = parentVisible && activeSubmodels.has(subName)
+                    setVisible(child, isVisible)
+                    visit(child, isVisible)
+                }
+            } else {
+                setVisible(child, parentVisible)
+            }
+        }
+    }
+
+    visit(activeModel, true)
+    return changed
+}
+
+export function buildUvrFeatureOptions(
+    uvrModel: UvrModel | null | undefined
+): FormulaFeatureOption[] | undefined {
+    if (!uvrModel || !uvrModel.isUvrModel) {
+        return undefined
+    }
+    return Object.values(uvrModel.features).map(feat => {
+        const parentId = feat.parentIds[0]
+        const parentFeat = parentId ? uvrModel.features[parentId] : undefined
+        const groupLabel = parentFeat
+            ? humanizeUvrIdentifier(parentFeat.label || parentFeat.id)
+            : undefined
+        return {
+            id: feat.id,
+            label: humanizeUvrIdentifier(feat.label || feat.id),
+            ...(groupLabel ? { groupLabel } : {})
+        }
+    })
+}
+
+export function buildUvrNamedVariantOptions(
+    uvrModel: UvrModel | null | undefined
+): Array<{ id: string; name: string }> | undefined {
+    if (!uvrModel || !uvrModel.isUvrModel) {
+        return undefined
+    }
+    return uvrModel.configurations.map(cfg => ({
+        id: cfg.id,
+        name: humanizeUvrIdentifier(cfg.name)
+    }))
+}
+
+export function resolveUvrFeaturesAlongPath(
+    root: Group | null | undefined,
+    objectPath: string
+): string[] {
+    if (!root || !objectPath) {
+        return []
+    }
+    const segments = objectPath.split('-').filter(Boolean)
+    if (segments.length === 0 || segments[0] !== '0') {
+        return []
+    }
+    const featureIds: string[] = []
+    const seen = new Set<string>()
+    let current: Object3D = root
+    for (let i = 1; i < segments.length; i++) {
+        const idx = Number(segments[i])
+        if (!Number.isInteger(idx) || idx < 0 || idx >= current.children.length) {
+            break
+        }
+        current = current.children[idx]
+        if (current.userData?.['isSubmodel']) {
+            const subName = String(current.userData['submodel'] || current.name || '')
+            const parsed = parseUvrSubmodelName(subName)
+            if (parsed.tier === 'feature') {
+                const canonId = canonicalizeUvrId(parsed.id) || parsed.id
+                if (canonId && !seen.has(canonId)) {
+                    seen.add(canonId)
+                    featureIds.push(canonId)
+                }
+            }
+        }
+    }
+    return featureIds
 }

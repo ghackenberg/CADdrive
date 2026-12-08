@@ -51,7 +51,11 @@ import { ModelGraphFormulaBuilder } from '../src/scripts/components/widgets/Mode
 import { type FormulaFeatureOption } from '../src/scripts/functions/uvrFormulaBuilder'
 import {
     activateUvrFeatureSelection,
+    applyUvrVisibilityFilter,
+    buildUvrFeatureOptions,
+    buildUvrNamedVariantOptions,
     IDENTITY_ORIENTATION_16,
+    resolveUvrFeaturesAlongPath,
     toggleUvrFeatureSelection
 } from '../src/scripts/functions/uvrStudioHelpers'
 import {
@@ -5337,4 +5341,68 @@ test('HistoryTreeDrawer syncs 3D multi-instance submodel selection across tab sw
         await flushReactEffects()
         assert.deepEqual(hiddenBrickRows[0]!.scrollIntoViewCalls, [{ block: 'nearest' }])
     })
+})
+
+test('uvrStudioHelpers: applyUvrVisibilityFilter, buildUvrFeatureOptions, buildUvrNamedVariantOptions & resolveUvrFeaturesAlongPath', async () => {
+    const loader = createMockLDrawLoader()
+    const doc = createFpvDroneUvrDocument()
+    const uvr = parseUvrModel(doc)
+    const scene = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(doc))
+
+    const featureOpts = buildUvrFeatureOptions(uvr)
+    assert.ok(featureOpts && featureOpts.length > 0)
+    assert.equal(buildUvrFeatureOptions(null), undefined)
+
+    const variantOpts = buildUvrNamedVariantOptions(uvr)
+    assert.ok(variantOpts && variantOpts.length > 0)
+    assert.equal(buildUvrNamedVariantOptions(null), undefined)
+
+    const inactiveSubName = 'ft_c_batt_large.ldr'
+    const activeSet = new Set<string>(
+        Object.values(uvr.features)
+            .map(f => f.submodelName)
+            .filter(name => name !== inactiveSubName)
+    )
+    for (const part of Object.values(uvr.parts)) {
+        activeSet.add(part.submodelName)
+    }
+
+    // dryRun reports changes without mutating visible flags
+    assert.equal(applyUvrVisibilityFilter(scene, activeSet, { dryRun: true }), true)
+    scene.traverse(obj => {
+        if (obj.userData?.['isSubmodel'] && obj.userData['submodel'] === inactiveSubName) {
+            assert.equal(obj.visible, true)
+        }
+    })
+
+    // Actual filter hides inactive feature and its children, then becomes idempotent
+    assert.equal(applyUvrVisibilityFilter(scene, activeSet), true)
+    assert.equal(applyUvrVisibilityFilter(scene, activeSet, { dryRun: true }), false)
+
+    let targetBrickPath = ''
+    const findPath = (node: Object3D, path: string): boolean => {
+        if (node.userData?.['isSubmodel'] && node.userData['submodel'] === inactiveSubName) {
+            assert.equal(node.visible, false)
+            if (node.children.length > 0) {
+                targetBrickPath = `${path}-0`
+                return true
+            }
+        }
+        for (let i = 0; i < node.children.length; i++) {
+            if (findPath(node.children[i], `${path}-${i}`)) {
+                return true
+            }
+        }
+        return false
+    }
+    assert.equal(findPath(scene, '0'), true)
+    assert.ok(targetBrickPath.length > 0)
+
+    const resolvedFeatures = resolveUvrFeaturesAlongPath(scene, targetBrickPath)
+    assert.ok(resolvedFeatures.includes('ft_c_batt_large'))
+    assert.deepEqual(resolveUvrFeaturesAlongPath(null, targetBrickPath), [])
+
+    // Null activeSubmodels restores visibility
+    assert.equal(applyUvrVisibilityFilter(scene, null), true)
+    assert.equal(applyUvrVisibilityFilter(scene, null, { dryRun: true }), false)
 })

@@ -33,6 +33,9 @@ import {
 } from '../functions/editor'
 import {
     applyMergeDecisionSnapshot,
+    buildMergeChangeEntries,
+    buildMergeOriginPartIds,
+    buildMergeSides,
     buildPartNameIndex,
     canRedoMerge,
     canUndoMerge,
@@ -57,6 +60,7 @@ import {
     undoMergeSnapshot
 } from '../functions/mergeHelpers'
 import { buildMergeReferenceGroup, replayMergePlanIntoGroup } from '../functions/mergeReplay'
+import { CompareDiffPartRole } from '../functions/modelTreeDiff'
 import { render, renderCleanPreviewBlob } from '../functions/render'
 import { computeNextSemVer, SemVer, SemVerBump } from '../functions/semver'
 import { getMaterials, LDRAW_LOADER, loadMaterials } from '../loaders/ldraw'
@@ -77,6 +81,7 @@ export interface MergeSessionState {
     thumbnailsEnabled: boolean
     thumbnailsGenerating: boolean
     partNameIndex: Map<string, string>
+    operationOrigins?: ReadonlyMap<string, string>
     uvrStatus: MergeUvrStatus
     saveGate: MergeSaveGateState
     friendlySaveStatus: string
@@ -127,6 +132,7 @@ export interface UseMergeSessionResult {
     sceneTick: number
     highlightedPaths: string[]
     selectedPaths: string[]
+    originRoleMap: Record<string, CompareDiffPartRole>
     isSaving: boolean
     saveError?: string
     clearSaveError: () => void
@@ -163,6 +169,7 @@ export function useMergeSession({
     const [referenceNeeded, setReferenceNeeded] = React.useState<boolean>(false)
     const [modelLoadVersion, setModelLoadVersion] = React.useState<number>(0)
     const [sceneTick, setSceneTick] = React.useState<number>(0)
+    const [operationOrigins, setOperationOrigins] = React.useState<ReadonlyMap<string, string>>(() => new Map())
 
     const [isLoading, setIsLoading] = React.useState<boolean>(true)
     const [loadError, setLoadError] = React.useState<string>()
@@ -269,6 +276,7 @@ export function useMergeSession({
         if (!urlSelection.valid) {
             initialPlanRef.current = null
             operationVersionMapRef.current = new Map()
+            setOperationOrigins(new Map())
             referenceRunRef.current += 1
             if (referenceModelRef.current) {
                 disposeReplayGroup(referenceModelRef.current, availableMaterialsRef.current || [])
@@ -289,6 +297,7 @@ export function useMergeSession({
         referenceRunRef.current += 1
         initialPlanRef.current = null
         operationVersionMapRef.current = new Map()
+        setOperationOrigins(new Map())
         if (referenceModelRef.current) {
             disposeReplayGroup(referenceModelRef.current, availableMaterialsRef.current || [])
             referenceModelRef.current = undefined
@@ -378,6 +387,7 @@ export function useMergeSession({
                 mergePlanRef.current = plan
                 initialPlanRef.current = plan
                 operationVersionMapRef.current = opVersionMap
+                setOperationOrigins(opVersionMap)
                 historyRef.current = initialHistory
                 reviewedRef.current = []
 
@@ -995,6 +1005,32 @@ export function useMergeSession({
         return collectObjectPathsByIds(mergedModel, targetPartIds, 'document')
     }, [isolateIn3D, mergedModel, targetPartIds])
 
+    const originRoleMap = React.useMemo<Record<string, CompareDiffPartRole>>(() => {
+        if (!mergePlan || !mergedModel) {
+            return {}
+        }
+        const sides = buildMergeSides(selectedVersions)
+        const entries = buildMergeChangeEntries(mergePlan, {
+            sides,
+            origins: operationOrigins,
+            selectedVersions,
+            reviewedConflictIds,
+            partNameIndex
+        })
+        const ids = buildMergeOriginPartIds(entries, sides)
+        const map: Record<string, CompareDiffPartRole> = {}
+        for (const p of collectObjectPathsByIds(mergedModel, ids.a, 'document')) {
+            map[p] = 'only-a'
+        }
+        for (const p of collectObjectPathsByIds(mergedModel, ids.b, 'document')) {
+            map[p] = 'only-b'
+        }
+        for (const p of collectObjectPathsByIds(mergedModel, ids.decide, 'document')) {
+            map[p] = 'modified'
+        }
+        return map
+    }, [mergePlan, mergedModel, sceneTick, selectedVersions, operationOrigins, reviewedConflictIds, partNameIndex])
+
     const canUndo = canUndoMerge(decisionHistory)
     const canRedo = canRedoMerge(decisionHistory)
 
@@ -1014,6 +1050,7 @@ export function useMergeSession({
         thumbnailsEnabled,
         thumbnailsGenerating,
         partNameIndex,
+        operationOrigins,
         uvrStatus,
         saveGate,
         friendlySaveStatus,
@@ -1038,6 +1075,7 @@ export function useMergeSession({
         thumbnailsEnabled,
         thumbnailsGenerating,
         partNameIndex,
+        operationOrigins,
         uvrStatus,
         saveGate,
         friendlySaveStatus,
@@ -1089,6 +1127,7 @@ export function useMergeSession({
         sceneTick,
         highlightedPaths,
         selectedPaths,
+        originRoleMap,
         isSaving,
         saveError,
         clearSaveError,

@@ -1,12 +1,16 @@
 import { VersionRead } from 'productboard-common'
 import {
+    AbstractOperation,
     applyOperationsToCustomDocument,
+    ColorOperation,
     CustomLDrawDocument,
     findVersionForOperation,
     formatSemVer,
+    MergeConflict,
     MergePlan,
     MergeStep,
     parseUvrModel,
+    toDocumentPartId,
     UvrFeatureNode,
     validateUvrSelection,
     validateVersionsForMerge,
@@ -24,6 +28,7 @@ import {
     resolveOperationPlainSummary
 } from './operationSummary'
 import {
+    humanizeOperationType,
     humanizeUvrIdentifier,
     humanizeUvrViolation
 } from './plainLabels'
@@ -683,4 +688,502 @@ export function canMoveMergeStep(
         return false
     }
     return moveInsideVersions || adjacent.sourceVersionId !== step.sourceVersionId
+}
+
+export type MergeSideTone = 'a' | 'b' | 'other'
+
+export interface MergeSideInfo {
+    versionId: string
+    letter: string
+    tone: MergeSideTone
+    version: VersionRead
+}
+
+export function buildMergeSides(selectedVersions: readonly VersionRead[]): MergeSideInfo[] {
+    return selectedVersions.map((version, index) => ({
+        versionId: version.versionId,
+        letter: String.fromCharCode(65 + index),
+        tone: index === 0 ? 'a' : index === 1 ? 'b' : 'other',
+        version
+    }))
+}
+
+export function resolveMergeOperationOrigin(
+    op: Pick<AbstractOperation, 'operationId' | 'versionId'>,
+    origins: ReadonlyMap<string, string> | undefined,
+    selectedVersions: readonly VersionRead[]
+): string | undefined {
+    return origins?.get(op.operationId) ?? findVersionForOperation(op.versionId, [...selectedVersions])?.versionId
+}
+
+export interface MergeConflictSide extends MergeSideInfo {
+    operationIds: string[]
+}
+
+const UNKNOWN_ORIGIN_VERSION: VersionRead = {
+    userId: '',
+    productId: '',
+    versionId: 'unknown',
+    created: 0,
+    updated: 0,
+    deleted: 0,
+    modelType: 'ldraw-model',
+    deltaType: 'ldraw-delta',
+    imageType: null,
+    baseVersionIds: [],
+    major: 0,
+    minor: 0,
+    patch: 0,
+    description: ''
+}
+
+/** Gruppiert Konflikt-Ops je Seite in Plan-Reihenfolge; Ops ohne Herkunft landen in einer Seite letter '?' tone 'other'. */
+export function groupConflictSides(
+    conflict: MergeConflict,
+    steps: readonly MergeStep[],
+    sides: readonly MergeSideInfo[],
+    origins: ReadonlyMap<string, string> | undefined,
+    selectedVersions: readonly VersionRead[]
+): MergeConflictSide[] {
+    const stepOps = steps
+        .filter(step => step.conflictId === conflict.conflictId && !step.isBase)
+        .map(step => step.operation)
+    const orderedOps = stepOps.length > 0 ? stepOps : conflict.operations
+
+    const buckets = new Map<string, string[]>()
+    for (const side of sides) {
+        buckets.set(side.versionId, [])
+    }
+    const unknownOpIds: string[] = []
+    const seenOpIds = new Set<string>()
+
+    for (const op of orderedOps) {
+        if (seenOpIds.has(op.operationId)) {
+            continue
+        }
+        seenOpIds.add(op.operationId)
+        const originId = resolveMergeOperationOrigin(op, origins, selectedVersions)
+        const bucket = originId ? buckets.get(originId) : undefined
+        if (bucket) {
+            bucket.push(op.operationId)
+        } else {
+            unknownOpIds.push(op.operationId)
+        }
+    }
+
+    const result: MergeConflictSide[] = []
+    for (const side of sides) {
+        const operationIds = buckets.get(side.versionId)
+        if (operationIds && operationIds.length > 0) {
+            result.push({
+                ...side,
+                operationIds
+            })
+        }
+    }
+    if (unknownOpIds.length > 0) {
+        result.push({
+            versionId: UNKNOWN_ORIGIN_VERSION.versionId,
+            letter: '?',
+            tone: 'other',
+            version: UNKNOWN_ORIGIN_VERSION,
+            operationIds: unknownOpIds
+        })
+    }
+    return result
+}
+
+export type MergeConflictOutcome =
+    | { kind: 'start' }
+    | { kind: 'use'; versionId: string }
+    | { kind: 'both' }
+    | { kind: 'mixed' }
+
+export function deriveConflictOutcome(
+    conflictId: string,
+    steps: readonly MergeStep[],
+    sides: readonly MergeConflictSide[],
+    isReviewed: boolean
+): MergeConflictOutcome | undefined {
+    if (!isReviewed) {
+        return undefined
+    }
+    const kept = new Set(
+        steps
+            .filter(step => step.conflictId === conflictId && !step.isBase && !step.disabled)
+            .map(step => step.operation.operationId)
+    )
+    if (kept.size === 0) {
+        return { kind: 'start' }
+    }
+    const all = sides.flatMap(side => side.operationIds)
+    if (sides.length > 1 && all.length === kept.size && all.every(id => kept.has(id))) {
+        return { kind: 'both' }
+    }
+    const exact = sides.find(
+        side => side.operationIds.length === kept.size && side.operationIds.every(id => kept.has(id))
+    )
+    return exact ? { kind: 'use', versionId: exact.versionId } : { kind: 'mixed' }
+}
+
+export function getConflictOutcomeKeepIds(
+    outcome: Exclude<MergeConflictOutcome, { kind: 'mixed' }>,
+    sides: readonly MergeConflictSide[]
+): string[] {
+    if (outcome.kind === 'start') {
+        return []
+    }
+    if (outcome.kind === 'both') {
+        return sides.flatMap(side => side.operationIds)
+    }
+    return sides.find(side => side.versionId === outcome.versionId)?.operationIds ?? []
+}
+
+/** Liefert die Seite, deren Ops aktuell aktiv sind (für „3D shows A for now“), sonst undefined. */
+export function findPreviewedConflictSide(
+    conflictId: string,
+    steps: readonly MergeStep[],
+    sides: readonly MergeConflictSide[]
+): MergeConflictSide | undefined {
+    const active = new Set(
+        steps
+            .filter(step => step.conflictId === conflictId && !step.isBase && !step.disabled)
+            .map(step => step.operation.operationId)
+    )
+    if (active.size === 0) {
+        return undefined
+    }
+    return sides.find(
+        side => side.operationIds.length === active.size && side.operationIds.every(id => active.has(id))
+    )
+}
+
+/** false, wenn in Plan-Reihenfolge eine delete-Op vor einer weiteren Op auf demselben Teil liegt (Replay würde scheitern). */
+export function canCombineConflictOperations(
+    conflict: MergeConflict,
+    steps: readonly MergeStep[]
+): boolean {
+    const stepOps = steps
+        .filter(step => step.conflictId === conflict.conflictId && !step.isBase)
+        .map(step => step.operation)
+    const ordered = stepOps.length > 0 ? stepOps : conflict.operations
+    const deleted = new Set<string>()
+
+    for (const op of ordered) {
+        const docIds = op.getIds().map(toDocumentPartId).filter(Boolean)
+        if (docIds.some(id => deleted.has(id))) {
+            return false
+        }
+        if (op.type === 'delete') {
+            for (const id of docIds) {
+                deleted.add(id)
+            }
+        }
+    }
+    return true
+}
+
+export function isNonGeometricChange(
+    op: AbstractOperation,
+    partNameIndex: ReadonlyMap<string, string>
+): boolean {
+    const names = resolveOperationPartNames(op, partNameIndex)
+    return names.length > 0 && names.every(raw => {
+        const base = raw.split(/[\\/]/).pop()?.toLowerCase() ?? ''
+        return base.startsWith('ct_') || base.startsWith('ft_cst_')
+    })
+}
+
+export type MergeChangeState = 'to-choose' | 'from-side' | 'kept-start' | 'both' | 'mixed' | 'left-out'
+
+export interface MergeChangeEntry {
+    key: string
+    kind: 'choice' | 'change'
+    conflictId?: string
+    operationIds: string[]
+    partIds: string[]
+    state: MergeChangeState
+    originVersionId?: string
+    headline: string
+    detail: string
+    partLabels: string[]
+    nonGeometric: boolean
+    isDelete: boolean
+}
+
+export interface MergeChangeContext {
+    sides: readonly MergeSideInfo[]
+    origins: ReadonlyMap<string, string> | undefined
+    selectedVersions: readonly VersionRead[]
+    reviewedConflictIds: readonly string[]
+    partNameIndex: ReadonlyMap<string, string>
+}
+
+function normalizeUniqueDocumentPartIds(ids: readonly string[]): string[] {
+    const seen = new Set<string>()
+    const unique: string[] = []
+    for (const raw of ids) {
+        const docId = toDocumentPartId(raw)
+        if (docId && !seen.has(docId)) {
+            seen.add(docId)
+            unique.push(docId)
+        }
+    }
+    return unique
+}
+
+export function buildMergeChangeEntries(
+    plan: MergePlan | null,
+    ctx: MergeChangeContext
+): MergeChangeEntry[] {
+    if (!plan) {
+        return []
+    }
+
+    const entries: MergeChangeEntry[] = []
+    const reviewedSet = new Set(ctx.reviewedConflictIds)
+
+    for (const conflict of plan.conflicts) {
+        const conflictSteps = plan.steps.filter(step => step.conflictId === conflict.conflictId && !step.isBase)
+        const conflictOps = conflictSteps.length > 0 ? conflictSteps.map(step => step.operation) : conflict.operations
+        const conflictSides = groupConflictSides(conflict, plan.steps, ctx.sides, ctx.origins, ctx.selectedVersions)
+        const outcome = deriveConflictOutcome(conflict.conflictId, plan.steps, conflictSides, reviewedSet.has(conflict.conflictId))
+
+        const state: MergeChangeState = !outcome
+            ? 'to-choose'
+            : outcome.kind === 'start'
+                ? 'kept-start'
+                : outcome.kind === 'use'
+                    ? 'from-side'
+                    : outcome.kind
+
+        const partIds = normalizeUniqueDocumentPartIds(
+            conflict.partIds.length > 0 ? conflict.partIds : conflictOps.flatMap(op => op.getIds())
+        )
+
+        const partLabels: string[] = []
+        const seenPartLabels = new Set<string>()
+        const typeLabels: string[] = []
+        const seenTypeLabels = new Set<string>()
+
+        for (const op of conflictOps) {
+            if (resolveOperationPartNames(op, ctx.partNameIndex).length > 0) {
+                const summary = resolveOperationPlainSummary(op, ctx.partNameIndex)
+                for (const label of summary.partLabels) {
+                    if (!seenPartLabels.has(label)) {
+                        seenPartLabels.add(label)
+                        partLabels.push(label)
+                    }
+                }
+            }
+            const humanizedType = humanizeOperationType(op.type)
+            if (!seenTypeLabels.has(humanizedType)) {
+                seenTypeLabels.add(humanizedType)
+                typeLabels.push(humanizedType)
+            }
+        }
+        if (typeLabels.length === 0) {
+            for (const opType of conflict.types) {
+                const humanizedType = humanizeOperationType(opType)
+                if (!seenTypeLabels.has(humanizedType)) {
+                    seenTypeLabels.add(humanizedType)
+                    typeLabels.push(humanizedType)
+                }
+            }
+        }
+
+        const headline = partLabels.join(', ') || (partIds.length === 1 ? '1 part' : `${partIds.length} parts`)
+        const detail = typeLabels.join(' vs ')
+
+        entries.push({
+            key: conflict.conflictId,
+            kind: 'choice',
+            conflictId: conflict.conflictId,
+            operationIds: conflictOps.map(op => op.operationId),
+            partIds,
+            state,
+            originVersionId: outcome?.kind === 'use' ? outcome.versionId : undefined,
+            headline,
+            detail,
+            partLabels,
+            nonGeometric: conflictOps.length > 0 && conflictOps.every(op => isNonGeometricChange(op, ctx.partNameIndex)),
+            isDelete: conflictSteps.length > 0
+                ? conflictSteps.some(step => !step.disabled && step.operation.type === 'delete')
+                : conflictOps.length > 0 && conflictOps.every(op => op.type === 'delete')
+        })
+    }
+
+    for (const step of plan.steps) {
+        if (step.isBase || step.isConflict) {
+            continue
+        }
+        const op = step.operation
+        const summary = resolveOperationPlainSummary(op, ctx.partNameIndex)
+        entries.push({
+            key: op.operationId,
+            kind: 'change',
+            operationIds: [op.operationId],
+            partIds: normalizeUniqueDocumentPartIds(op.getIds()),
+            state: step.disabled ? 'left-out' : 'from-side',
+            originVersionId: resolveMergeOperationOrigin(op, ctx.origins, ctx.selectedVersions),
+            headline: summary.headline,
+            detail: summary.detail,
+            partLabels: summary.partLabels,
+            nonGeometric: isNonGeometricChange(op, ctx.partNameIndex),
+            isDelete: op.type === 'delete'
+        })
+    }
+
+    return entries
+}
+
+export interface MergeChangeCounts {
+    perSide: Map<string, number>
+    both: number
+    toChoose: number
+    keptStart: number
+    leftOut: number
+    total: number
+}
+
+export function countMergeChangeEntries(entries: readonly MergeChangeEntry[]): MergeChangeCounts {
+    const perSide = new Map<string, number>()
+    let both = 0
+    let toChoose = 0
+    let keptStart = 0
+    let leftOut = 0
+
+    for (const entry of entries) {
+        switch (entry.state) {
+            case 'from-side':
+                if (entry.originVersionId) {
+                    perSide.set(entry.originVersionId, (perSide.get(entry.originVersionId) ?? 0) + 1)
+                }
+                break
+            case 'both':
+                both += 1
+                break
+            case 'to-choose':
+                toChoose += 1
+                break
+            case 'kept-start':
+                keptStart += 1
+                break
+            case 'left-out':
+                leftOut += 1
+                break
+            case 'mixed':
+                break
+        }
+    }
+
+    return {
+        perSide,
+        both,
+        toChoose,
+        keptStart,
+        leftOut,
+        total: entries.length
+    }
+}
+
+/** Part-ID-Listen für die 3D-Herkunftsfärbung (A/B/offen). Spätere Einträge überschreiben frühere; 'to-choose' gewinnt immer. */
+export function buildMergeOriginPartIds(
+    entries: readonly MergeChangeEntry[],
+    sides: readonly MergeSideInfo[]
+): { a: string[]; b: string[]; decide: string[] } {
+    const toneByVersion = new Map<string, MergeSideTone>(sides.map(side => [side.versionId, side.tone]))
+    const roleByPart = new Map<string, 'a' | 'b' | 'decide'>()
+
+    for (const entry of entries) {
+        if (entry.state === 'to-choose') {
+            for (const partId of entry.partIds) {
+                roleByPart.set(partId, 'decide')
+            }
+            continue
+        }
+        if (entry.state !== 'from-side' || !entry.originVersionId) {
+            continue
+        }
+        const tone = toneByVersion.get(entry.originVersionId)
+        if (tone !== 'a' && tone !== 'b') {
+            continue
+        }
+        for (const partId of entry.partIds) {
+            if (roleByPart.get(partId) !== 'decide') {
+                roleByPart.set(partId, tone)
+            }
+        }
+    }
+
+    const a: string[] = []
+    const b: string[] = []
+    const decide: string[] = []
+    roleByPart.forEach((role, partId) => {
+        if (role === 'a') {
+            a.push(partId)
+        } else if (role === 'b') {
+            b.push(partId)
+        } else {
+            decide.push(partId)
+        }
+    })
+    return { a, b, decide }
+}
+
+export function findNextOpenConflictId(
+    conflicts: readonly MergeConflict[],
+    reviewedConflictIds: readonly string[],
+    currentId: string | undefined,
+    dir: -1 | 1
+): string | undefined {
+    const n = conflicts.length
+    if (n === 0) {
+        return undefined
+    }
+    const currentIndex = currentId ? conflicts.findIndex(c => c.conflictId === currentId) : -1
+    const reviewed = new Set(reviewedConflictIds)
+
+    if (currentIndex === -1) {
+        const start = dir === 1 ? 0 : n - 1
+        for (let offset = 0; offset < n; offset++) {
+            const idx = ((start + offset * dir) % n + n) % n
+            const candidate = conflicts[idx]
+            if (candidate && !reviewed.has(candidate.conflictId)) {
+                return candidate.conflictId
+            }
+        }
+    } else {
+        for (let offset = 1; offset < n; offset++) {
+            const idx = ((currentIndex + offset * dir) % n + n) % n
+            const candidate = conflicts[idx]
+            if (candidate && !reviewed.has(candidate.conflictId) && candidate.conflictId !== currentId) {
+                return candidate.conflictId
+            }
+        }
+    }
+
+    const fallbackIndex = getAdjacentConflictIndex(currentIndex, n, dir)
+    return fallbackIndex >= 0 ? conflicts[fallbackIndex]?.conflictId : undefined
+}
+
+/** Start-Zustand für die Vergleichstabelle (ohne Fantasiewerte). */
+export function describeMergeStartState(op: AbstractOperation): string {
+    switch (op.type) {
+        case 'color change': {
+            const colorOp = op as ColorOperation
+            const prevCodes = Array.from(new Set((colorOp.oldcolor || []).filter(Boolean)))
+            return prevCodes.length === 1 ? formatLDrawColorLabel(prevCodes[0]) : 'Original color'
+        }
+        case 'move':
+            return 'Original position'
+        case 'rotate':
+            return 'Original angle'
+        case 'insert':
+            return 'Not in the model'
+        case 'delete':
+            return 'In the model'
+        default:
+            return 'No change'
+    }
 }

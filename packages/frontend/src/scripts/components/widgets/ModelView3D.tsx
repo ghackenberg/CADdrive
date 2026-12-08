@@ -137,6 +137,10 @@ interface Props {
     compareDisplayMode?: CompareDisplayMode
     compareRoleMap?: Record<string, CompareDiffPartRole>
     compareCompareRoleMap?: Record<string, CompareDiffPartRole>
+    /** Merge: Rollenfarben auch im Modus 'normal' anwenden (Default false → Compare unverändert). */
+    compareColorInNormal?: boolean
+    /** Merge „Real colors“: geänderte Teile behalten Originalmaterial; nur unveränderte werden transparent/outline. */
+    compareKeepChangedColors?: boolean
 
     onMouseOver?: (object: Object3D, intersections: Intersection<Object3D<Event>>[]) => void
     onMouseOut?: (object: Object3D, intersections: Intersection<Object3D<Event>>[]) => void
@@ -221,6 +225,7 @@ export class ModelView3D extends React.Component<Props> {
     private modelCompareOutlineGroup?: Group
     private compareCompareOutlineGroup?: Group
     private lastCompareDisplayMode?: CompareDisplayMode
+    private lastCompareColorFlags?: string
     private lastCompareRoleMap?: Record<string, CompareDiffPartRole>
     private lastCompareCompareRoleMap?: Record<string, CompareDiffPartRole>
     private needsOriginalThemeSyncOnCompareRevert = false
@@ -807,7 +812,7 @@ export class ModelView3D extends React.Component<Props> {
             this.setHighlight(this.props.model)
         }
         const nextCompareDisplayMode: CompareDisplayMode = this.props.compareDisplayMode ?? 'normal'
-        if (nextCompareDisplayMode !== 'normal' && (this.props.model || this.props.compareModel)) {
+        if ((nextCompareDisplayMode !== 'normal' || this.props.compareColorInNormal) && (this.props.model || this.props.compareModel)) {
             this.compareDiff_cache = {}
             if (this.props.model) {
                 this.modelCompareOutlineGroup = this.applyCompareDiff(
@@ -854,16 +859,19 @@ export class ModelView3D extends React.Component<Props> {
         const hasHighlight = Boolean(this.highlight_cache)
         const hasCompareDiff = Boolean(this.compareDiff_cache)
         const hasCompareOutline = Boolean(this.modelCompareOutlineGroup || this.compareCompareOutlineGroup)
+        const colorFlags = `${Boolean(this.props.compareColorInNormal)}:${Boolean(this.props.compareKeepChangedColors)}`
         const roleMapsChanged =
-            nextCompareDisplayMode !== 'normal' &&
+            (nextCompareDisplayMode !== 'normal' || Boolean(this.props.compareColorInNormal)) &&
             (this.lastCompareRoleMap !== this.props.compareRoleMap ||
                 this.lastCompareCompareRoleMap !== this.props.compareCompareRoleMap)
         const compareDiffChanged =
             this.lastCompareDisplayMode !== nextCompareDisplayMode ||
+            this.lastCompareColorFlags !== colorFlags ||
             hadCompareDiff !== hasCompareDiff ||
             hadCompareOutline !== hasCompareOutline ||
             roleMapsChanged
         this.lastCompareDisplayMode = nextCompareDisplayMode
+        this.lastCompareColorFlags = colorFlags
         this.lastCompareRoleMap = this.props.compareRoleMap
         this.lastCompareCompareRoleMap = this.props.compareCompareRoleMap
         const hasSelect = Boolean(this.select_cache)
@@ -1491,7 +1499,7 @@ export class ModelView3D extends React.Component<Props> {
         roleMap: Record<string, CompareDiffPartRole>,
         mode: CompareDisplayMode
     ): Group | undefined {
-        if (mode === 'normal' || !this.compareDiff_cache) {
+        if ((mode === 'normal' && !this.props.compareColorInNormal) || !this.compareDiff_cache) {
             return undefined
         }
 
@@ -1599,7 +1607,7 @@ export class ModelView3D extends React.Component<Props> {
             const currentlyGhost = isGhostMaterial(currentMaterial)
             const originalBase = currentlyGhost ? resolveNonGhostMaterial(mesh) : currentMaterial
 
-            if (role !== 'unchanged') {
+            if (role !== 'unchanged' && !this.props.compareKeepChangedColors) {
                 if (currentMaterial && originalBase) {
                     const baseList = Array.isArray(originalBase) ? originalBase : [originalBase]
                     const hasSurfaceSlot = baseList.some(item => Boolean(item && !(item as { wireframe?: boolean }).wireframe))
@@ -1620,6 +1628,8 @@ export class ModelView3D extends React.Component<Props> {
                             : createAccentMaterial(originalBase)
                     }
                 }
+            } else if (role !== 'unchanged') {
+                // Keep original material when compareKeepChangedColors is enabled
             } else if (mode === 'transparent') {
                 if (currentMaterial && originalBase) {
                     this.compareDiff_cache[mesh.uuid] = currentMaterial

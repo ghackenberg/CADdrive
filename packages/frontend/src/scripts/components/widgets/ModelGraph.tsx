@@ -555,6 +555,8 @@ export interface ModelGraphProps {
     rowDecorator?: (ctx: ModelGraphRowDecorationContext) => ModelGraphRowDecoration | undefined
     treeAriaLabel?: string
     initialExpandedPaths?: string[]
+    visiblePaths?: ReadonlySet<string>
+    emptyFilteredMessage?: string
 }
 
 export interface ModelGraphBrickDragState {
@@ -612,7 +614,12 @@ function isDesignRuleNode(object: Object3D, isRoot: boolean): boolean {
     return tier === 'configuration' || tier === 'constraint'
 }
 
-function countBricksInSubtree(object: Object3D, isRoot: boolean): number {
+function countBricksInSubtree(
+    object: Object3D,
+    isRoot: boolean,
+    path: string,
+    visiblePaths?: ReadonlySet<string>
+): number {
     if (!isRoot && isLeafBrickNode(object, false)) {
         return 1
     }
@@ -620,12 +627,16 @@ function countBricksInSubtree(object: Object3D, isRoot: boolean): number {
         return 0
     }
     let count = 0
-    for (const child of object.children) {
+    object.children.forEach((child, originalIndex) => {
         if (!child.name) {
-            continue
+            return
         }
-        count += countBricksInSubtree(child, false)
-    }
+        const childPath = `${path}-${originalIndex}`
+        if (visiblePaths && !visiblePaths.has(childPath)) {
+            return
+        }
+        count += countBricksInSubtree(child, false, childPath, visiblePaths)
+    })
     return count
 }
 
@@ -1275,6 +1286,7 @@ interface SharedNodeProps {
     onRemoveConstraint?: (row: ModelGraphConstraintRowModel) => Promise<void> | void
     onFocusFeature?: (featureId: string) => void
     rowDecorator?: (ctx: ModelGraphRowDecorationContext) => ModelGraphRowDecoration | undefined
+    visiblePaths?: ReadonlySet<string>
 }
 
 export const ConstraintRow: React.FC<{
@@ -1453,8 +1465,12 @@ const NodeItem: React.FC<{
         }
         return object.children
             .map((child, originalIndex) => ({ child, originalIndex }))
-            .filter(({ child }) => Boolean(child.name) && resolveUvrTierInfo(child, false).tier !== 'configuration')
-    }, [isGroup, object.children])
+            .filter(({ child, originalIndex }) => (
+                Boolean(child.name)
+                && resolveUvrTierInfo(child, false).tier !== 'configuration'
+                && (!shared.visiblePaths || shared.visiblePaths.has(`${path}-${originalIndex}`))
+            ))
+    }, [isGroup, object.children, path, shared.visiblePaths])
 
     const collapseKey = getNodeCollapseKey(object, path)
     const hasChildren = visibleChildren.length > 0 || localConstraintRows.length > 0
@@ -1464,9 +1480,9 @@ const NodeItem: React.FC<{
 
     const brickCount = React.useMemo(
         () => (isGroup && tierInfo.tier !== 'configuration' && tierInfo.tier !== 'constraint'
-            ? countBricksInSubtree(object, isRoot)
+            ? countBricksInSubtree(object, isRoot, path, shared.visiblePaths)
             : 0),
-        [isGroup, isRoot, object, tierInfo.tier]
+        [isGroup, isRoot, object, path, shared.visiblePaths, tierInfo.tier]
     )
 
     const dropTargetInfo = resolveModelGraphBrickDropTarget(object, isRoot, {
@@ -3510,7 +3526,11 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
     )
 
     const hasChildrenOnRoot = props.model.children.some(
-        child => Boolean(child.name) && resolveUvrTierInfo(child, false).tier !== 'configuration'
+        (child, originalIndex) => (
+            Boolean(child.name)
+            && resolveUvrTierInfo(child, false).tier !== 'configuration'
+            && (!props.visiblePaths || props.visiblePaths.has(`0-${originalIndex}`))
+        )
     )
 
     const shared: SharedNodeProps = {
@@ -3560,7 +3580,8 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         onOpenEditLocalConstraint: handleOpenEditLocalConstraint,
         onRemoveConstraint: props.onRemoveConstraint,
         onFocusFeature: props.onFocusFeature,
-        rowDecorator: props.rowDecorator
+        rowDecorator: props.rowDecorator,
+        visiblePaths: props.visiblePaths
     }
 
     return (
@@ -3572,6 +3593,11 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
             {canInsertHierarchyNode && !hasChildrenOnRoot && (
                 <p className='model-graph-empty-hint'>
                     No nodes yet. Add a feature, component, or group to structure this model.
+                </p>
+            )}
+            {props.visiblePaths && !hasChildrenOnRoot && props.emptyFilteredMessage && (
+                <p className='model-graph-empty-hint'>
+                    {props.emptyFilteredMessage}
                 </p>
             )}
 

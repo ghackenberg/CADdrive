@@ -1363,8 +1363,14 @@ main.view.product-version-merge .model-tree-diff-inspector-hint {
     color: var(--ink-muted);
 }
 
-/* Bottom Split Controls */
+/* Bottom Split Controls & Sidebar Version Badges */
 
+main.view.product-version-compare .sig-sidebar-heading > h3 {
+    display: flex;
+    align-items: center;
+}
+
+main.view.product-version-compare .sig-sidebar-heading .badge.version-badge,
 main.view.product-version-compare .compare-split-controls > .badge.version-badge {
     display: inline-flex;
     align-items: center;
@@ -1378,6 +1384,7 @@ main.view.product-version-compare .compare-split-controls > .badge.version-badge
     font-weight: 700;
     color: var(--ink-on-accent);
     text-shadow: 0 1px 1px var(--backdrop-scrim);
+    white-space: nowrap;
     flex: 0 0 auto;
 }
 
@@ -1471,15 +1478,6 @@ main.view.product-version-compare .editor-icon-btn svg.editor-icon {
 }
 
 /* Dual-Model-Tree Compare Panels, Sync Toggle & Row Decorations */
-
-main.view.product-version-compare .compare-tree-title-dot {
-    display: inline-block;
-    width: 0.625rem;
-    height: 0.625rem;
-    border-radius: var(--radius-pill);
-    flex: 0 0 auto;
-    box-shadow: inset 0 0 0 1px var(--backdrop-scrim);
-}
 
 main.view.product-version-compare .compare-tree-sidebar-shell-body {
     flex: 1 1 auto;

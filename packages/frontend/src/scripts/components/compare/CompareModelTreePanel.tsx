@@ -57,6 +57,8 @@ export interface CompareModelTreeBodyProps {
     hasOptions: boolean
     selectedTreePaths?: string[]
     initialExpandedPaths?: string[]
+    visiblePaths?: ReadonlySet<string>
+    emptyFilteredMessage?: string
     rowDecorator?: (ctx: ModelGraphRowDecorationContext) => ModelGraphRowDecoration | undefined
     uvrVariantSelectionDisabledReason?: string
     selectedFeatureIds?: string[]
@@ -184,6 +186,8 @@ export const CompareModelTreeBody: React.FC<CompareModelTreeBodyProps> = ({
     hasOptions,
     selectedTreePaths,
     initialExpandedPaths,
+    visiblePaths,
+    emptyFilteredMessage,
     rowDecorator,
     uvrVariantSelectionDisabledReason,
     selectedFeatureIds,
@@ -203,6 +207,8 @@ export const CompareModelTreeBody: React.FC<CompareModelTreeBodyProps> = ({
                     readOnly={true}
                     selected={selectedTreePaths}
                     initialExpandedPaths={initialExpandedPaths}
+                    visiblePaths={visiblePaths}
+                    emptyFilteredMessage={emptyFilteredMessage}
                     treeAriaLabel={`Model tree ${versionLabel}`}
                     rowDecorator={rowDecorator}
                     uvrVariantSelectionEnabled={hasOptions}
@@ -241,6 +247,8 @@ export const CompareModelTreePanel: React.FC<CompareModelTreePanelProps> = ({
     treeModel,
     selectedTreePaths,
     initialExpandedPaths,
+    visiblePaths,
+    emptyFilteredMessage,
     rowDecorator,
     uvrVariantSelectionDisabledReason,
     selectedFeatureIds,
@@ -277,6 +285,8 @@ export const CompareModelTreePanel: React.FC<CompareModelTreePanelProps> = ({
             hasOptions={Boolean(hasOptions && !isCollageMode)}
             selectedTreePaths={isCollageMode ? [] : selectedTreePaths}
             initialExpandedPaths={initialExpandedPaths}
+            visiblePaths={isCollageMode ? undefined : visiblePaths}
+            emptyFilteredMessage={isCollageMode ? undefined : emptyFilteredMessage}
             rowDecorator={isCollageMode ? undefined : rowDecorator}
             uvrVariantSelectionDisabledReason={uvrVariantSelectionDisabledReason}
             selectedFeatureIds={selectedFeatureIds}

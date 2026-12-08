@@ -33,6 +33,7 @@ import {
     syncToggleFeature
 } from '../../functions/compareSync'
 import {
+    buildCompareVisibleTreePaths,
     buildFeatureDiffById,
     buildNamePathIndex,
     buildTreeDiffByNamePath,
@@ -959,6 +960,7 @@ export interface ProductVersionCompareContentProps {
         diffResult?: ModelTreeDiffResult
         selectedTreePaths: string[]
         initialExpandedPaths: string[]
+        visibleTreePaths?: ReadonlySet<string>
         isCollageMode: boolean
         isAllMode: boolean
         hasOptions: boolean
@@ -1404,6 +1406,57 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
         [effectiveSelection?.b.unreachableChanges.length, isAllMode, isCollageMode, nodeDiffByNamePathB]
     )
 
+    const visibleTreePathsA = useMemo(
+        () => buildCompareVisibleTreePaths({
+            treeModel: treeModelA,
+            diffResult,
+            side: 'a',
+            treeIndex: treeIndexA,
+            derivedIndex: derivedIndexA,
+            nodeDiffByNamePath: nodeDiffByNamePathA,
+            featureDiffById: featureDiffByIdA,
+            hiddenChangeFeatureIds: hiddenChangeFeatureIdsA,
+            relocatedFeatureIds: effectiveSelection?.relocatedFeatureIds,
+            isCollageMode
+        }),
+        [
+            derivedIndexA,
+            diffResult,
+            effectiveSelection?.relocatedFeatureIds,
+            featureDiffByIdA,
+            hiddenChangeFeatureIdsA,
+            isCollageMode,
+            nodeDiffByNamePathA,
+            treeIndexA,
+            treeModelA
+        ]
+    )
+    const visibleTreePathsB = useMemo(
+        () => buildCompareVisibleTreePaths({
+            treeModel: treeModelB,
+            diffResult,
+            side: 'b',
+            treeIndex: treeIndexB,
+            derivedIndex: derivedIndexB,
+            nodeDiffByNamePath: nodeDiffByNamePathB,
+            featureDiffById: featureDiffByIdB,
+            hiddenChangeFeatureIds: hiddenChangeFeatureIdsB,
+            relocatedFeatureIds: effectiveSelection?.relocatedFeatureIds,
+            isCollageMode
+        }),
+        [
+            derivedIndexB,
+            diffResult,
+            effectiveSelection?.relocatedFeatureIds,
+            featureDiffByIdB,
+            hiddenChangeFeatureIdsB,
+            isCollageMode,
+            nodeDiffByNamePathB,
+            treeIndexB,
+            treeModelB
+        ]
+    )
+
     const uvrModelA = effectiveSelection?.uvrA ?? null
     const uvrModelB = effectiveSelection?.uvrB ?? null
 
@@ -1682,14 +1735,12 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
             keepMounted
             ariaLabel={`Model tree ${tagA} sidebar`}
             title={(
-                <>
-                    <span
-                        className='compare-tree-title-dot'
-                        style={{ backgroundColor: hsl(hueA) }}
-                        aria-hidden='true'
-                    />
-                    <span>{tagA}</span>
-                </>
+                <span
+                    className='badge version-badge'
+                    style={{ backgroundColor: hsl(hueA) }}
+                >
+                    {tagA}
+                </span>
             )}
             titleTag='h3'
             expanded={!isCompact && leftExpanded}
@@ -1733,6 +1784,7 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                 diffResult,
                 selectedTreePaths: selectedTreePathsA,
                 initialExpandedPaths: initialExpandedPathsA,
+                visibleTreePaths: visibleTreePathsA,
                 isCollageMode,
                 isAllMode,
                 hasOptions: hasOptionsA,
@@ -1745,6 +1797,8 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                     hasOptions={hasOptionsA && !isCollageMode}
                     selectedTreePaths={selectedTreePathsA}
                     initialExpandedPaths={initialExpandedPathsA}
+                    visiblePaths={visibleTreePathsA}
+                    emptyFilteredMessage={diffSummaryA.hiddenInOtherOptions > 0 ? 'No differences in this selection' : 'No differences'}
                     rowDecorator={rowDecoratorA}
                     uvrVariantSelectionDisabledReason={isAllMode ? ALL_MODE_DISABLED_REASON : undefined}
                     selectedFeatureIds={isAllMode ? allFeatureIdsA : effectiveSelection?.a.featureIds}
@@ -1767,14 +1821,12 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
             keepMounted
             ariaLabel={`Model tree ${tagB} sidebar`}
             title={(
-                <>
-                    <span
-                        className='compare-tree-title-dot'
-                        style={{ backgroundColor: hsl(hueB) }}
-                        aria-hidden='true'
-                    />
-                    <span>{tagB}</span>
-                </>
+                <span
+                    className='badge version-badge'
+                    style={{ backgroundColor: hsl(hueB) }}
+                >
+                    {tagB}
+                </span>
             )}
             titleTag='h3'
             expanded={!isCompact && rightExpanded}
@@ -1818,6 +1870,7 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                 diffResult,
                 selectedTreePaths: selectedTreePathsB,
                 initialExpandedPaths: initialExpandedPathsB,
+                visibleTreePaths: visibleTreePathsB,
                 isCollageMode,
                 isAllMode,
                 hasOptions: hasOptionsB,
@@ -1830,6 +1883,8 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                     hasOptions={hasOptionsB && !isCollageMode}
                     selectedTreePaths={selectedTreePathsB}
                     initialExpandedPaths={initialExpandedPathsB}
+                    visiblePaths={visibleTreePathsB}
+                    emptyFilteredMessage={diffSummaryB.hiddenInOtherOptions > 0 ? 'No differences in this selection' : 'No differences'}
                     rowDecorator={rowDecoratorB}
                     uvrVariantSelectionDisabledReason={isAllMode ? ALL_MODE_DISABLED_REASON : undefined}
                     selectedFeatureIds={isAllMode ? allFeatureIdsB : effectiveSelection?.b.featureIds}

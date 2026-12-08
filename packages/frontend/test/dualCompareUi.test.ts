@@ -623,12 +623,24 @@ test('ARCH 5.8 Scenario 1 (SSR Desktop): renders dual Model tree sidebars withou
     assert.ok(html.includes('aria-label="Model tree v0.1.0 sidebar"'))
     assert.equal(html.includes('<h3>Options</h3>'), false)
     assert.equal(html.includes('<h3>Changes</h3>'), false)
+    assert.equal(html.includes('compare-tree-title-dot'), false)
     assert.equal((html.match(/role="tree"/g) || []).length, 2)
     assert.ok(html.includes('aria-label="Model tree v0.3.0"'))
     assert.ok(html.includes('aria-label="Model tree v0.1.0"'))
 
+    const leftStart = html.indexOf('aria-label="Model tree v0.3.0 sidebar"')
+    const rightStart = html.indexOf('aria-label="Model tree v0.1.0 sidebar"')
     const bottomStart = html.indexOf('<footer class="border-layout-bottom compare-bottom-bar"')
-    assert.ok(bottomStart > -1)
+    assert.ok(leftStart > -1 && rightStart > leftStart && bottomStart > rightStart)
+    const leftHtml = html.slice(leftStart, rightStart)
+    const rightHtml = html.slice(rightStart, bottomStart)
+    assert.ok(leftHtml.includes('class="badge version-badge" style="background-color:hsl('))
+    assert.ok(rightHtml.includes('class="badge version-badge" style="background-color:hsl('))
+    assert.equal(leftHtml.includes('2×4 Brick'), false)
+    assert.equal(rightHtml.includes('2×4 Brick'), false)
+    assert.ok(leftHtml.includes('No differences'))
+    assert.ok(rightHtml.includes('No differences'))
+
     const bottomHtml = html.slice(bottomStart)
     assert.ok(bottomHtml.includes('title="Toggle v0.3.0 model tree"'))
     assert.ok(bottomHtml.includes('title="Toggle v0.1.0 model tree"'))
@@ -849,6 +861,11 @@ test('ARCH 5.8 Scenario 5 (Diff Decoration): extra part on A renders .is-diff-on
         const leftSummary = leftSidebar.querySelector('.compare-tree-diff-summary')
         assert.ok(leftSummary)
         assert.ok(leftSummary.textContent.includes('1 only here'))
+
+        assert.equal(leftSidebar.textContent.includes('2×4 Brick'), false)
+        assert.equal(rightSidebar.textContent.includes('2×4 Brick'), false)
+        assert.ok(leftSidebar.textContent.includes('1×2 Brick'))
+        assert.ok(rightSidebar.textContent.includes('No differences'))
     })
 })
 
@@ -993,4 +1010,98 @@ test('ARCH 5.8 Scenario 8 (Non-UVR Both Sides): omits variant selectors and disa
         assert.notEqual(syncToggle.getAttribute('disabled'), null)
         assert.equal(syncToggle.getAttribute('title'), 'No choices to link')
     })
+})
+
+test('ARCH 5.8 Scenario 9 (UVR Diff Filtering): hides unchanged UVR options and parts while keeping diff options visible', async () => {
+    const versions = makeVersions()
+    const makeUvr = (withRoofRack: boolean): CustomLDrawDocument => {
+        const doc = createWheelsUvrDocument({ withRoofRack, standardWheelColor: '16' })
+        doc.parts.push(makeUvrPart('opt-bumper', 'ft_oc_bumper.ldr', '16', 'ft_oc_bumper.ldr'))
+        doc.submodels.push({
+            name: 'ft_oc_bumper.ldr',
+            parts: [makeUvrPart('p-bumper', '3002.dat', '15')]
+        })
+        return doc
+    }
+    const uvrA = makeUvr(true)
+    const uvrB = makeUvr(false)
+    const loader = createMockLDrawLoader()
+    const treeA = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(uvrA))
+    const treeB = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(uvrB))
+
+    // Active default models (Standard Wheels active and identical in both, Roof Rack active only in A)
+    const activeDocA: CustomLDrawDocument = {
+        version: 2,
+        parts: [
+            makeUvrPart('grp-wheels', 'ft_ma_xor_wheels.ldr', '16', 'ft_ma_xor_wheels.ldr'),
+            makeUvrPart('opt-roof-rack', 'ft_oc_roof_rack.ldr', '16', 'ft_oc_roof_rack.ldr')
+        ],
+        submodels: [
+            {
+                name: 'ft_ma_xor_wheels.ldr',
+                parts: [makeUvrPart('opt-std-wheels', 'ft_c_standard_wheels.ldr', '16', 'ft_c_standard_wheels.ldr')]
+            },
+            {
+                name: 'ft_c_standard_wheels.ldr',
+                parts: [makeUvrPart('p-std-wheel', '4624.dat', '16')]
+            },
+            {
+                name: 'ft_oc_roof_rack.ldr',
+                parts: [makeUvrPart('p-roof-rack', '3001.dat', '0')]
+            }
+        ]
+    }
+    const activeDocB: CustomLDrawDocument = {
+        version: 2,
+        parts: [
+            makeUvrPart('grp-wheels', 'ft_ma_xor_wheels.ldr', '16', 'ft_ma_xor_wheels.ldr')
+        ],
+        submodels: [
+            {
+                name: 'ft_ma_xor_wheels.ldr',
+                parts: [makeUvrPart('opt-std-wheels', 'ft_c_standard_wheels.ldr', '16', 'ft_c_standard_wheels.ldr')]
+            },
+            {
+                name: 'ft_c_standard_wheels.ldr',
+                parts: [makeUvrPart('p-std-wheel', '4624.dat', '16')]
+            }
+        ]
+    }
+    const activeModelA = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(activeDocA))
+    const activeModelB = await parseCustomLDrawModel(loader, Promise.resolve(), JSON.stringify(activeDocB))
+
+    const html = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionCompareContent, {
+            productId: 'prod-1',
+            versionIdParam: 'ver-3+ver-1',
+            versions,
+            uvrA,
+            uvrB,
+            treeModels: { a: treeA, b: treeB, loading: false },
+            initialModels: { model: activeModelA, compareModel: activeModelB },
+            isCompact: false,
+            onClose: () => {}
+        })
+    )
+
+    const leftStart = html.indexOf('aria-label="Model tree v0.3.0 sidebar"')
+    const rightStart = html.indexOf('aria-label="Model tree v0.1.0 sidebar"')
+    const bottomStart = html.indexOf('<footer class="border-layout-bottom')
+    assert.ok(leftStart > -1 && rightStart > leftStart && bottomStart > rightStart)
+
+    const leftHtml = html.slice(leftStart, rightStart)
+    const rightHtml = html.slice(rightStart, bottomStart)
+
+    // Left tree shows Roof Rack (only in A) and hides unchanged Wheels & Bumper options
+    assert.ok(leftHtml.includes('Roof Rack'))
+    assert.equal(leftHtml.includes('Standard Wheels'), false)
+    assert.equal(leftHtml.includes('Sport Wheels'), false)
+    assert.equal(leftHtml.includes('Bumper'), false)
+    assert.equal(leftHtml.includes('Wheel Rim'), false)
+
+    // Right tree has no differences and hides all unchanged options
+    assert.equal(rightHtml.includes('Standard Wheels'), false)
+    assert.equal(rightHtml.includes('Sport Wheels'), false)
+    assert.equal(rightHtml.includes('Bumper'), false)
+    assert.ok(rightHtml.includes('No differences'))
 })

@@ -5,6 +5,7 @@ import * as ReactDOMServer from 'react-dom/server'
 import { BoxGeometry, GridHelper, Group, Mesh, MeshStandardMaterial } from 'three'
 
 import {
+    buildCompareVisibleTreePaths,
     buildFeatureDiffById,
     buildNamePathIndex,
     buildTreeDiffByNamePath,
@@ -397,4 +398,222 @@ test('4. makeCompareRowDecorator produces expected classes, badges, tooltips, an
     const relocatedHtml = ReactDOMServer.renderToStaticMarkup(relocatedDec.badges as React.ReactElement)
     assert.ok(relocatedHtml.includes('compare-relocated-icon'))
     assert.ok(relocatedHtml.includes('↪'))
+})
+
+test('5. buildCompareVisibleTreePaths returns undefined without diffResult or in collage mode and filters identical branches', () => {
+    const rootA = new Group()
+    rootA.name = 'Model'
+    const sharedFrameA = makeSubmodel('Shared Frame', [
+        makeBrickPart('3001.dat', { id: 'core-1' })
+    ])
+    const unchangedWingA = makeSubmodel('Unchanged Wing', [
+        makeBrickPart('3002.dat', { id: 'wing-1' })
+    ])
+    const removedAsm = makeSubmodel('Removed Assembly', [
+        makeSubmodel('Hidden Removed Subassembly', [
+            makeBrickPart('3003.dat', { id: 'rem-leaf' })
+        ])
+    ])
+    rootA.add(sharedFrameA, unchangedWingA, removedAsm)
+
+    const rootB = new Group()
+    rootB.name = 'Model'
+    const sharedFrameB = makeSubmodel('Shared Frame', [
+        makeBrickPart('3001.dat', { id: 'core-1' }),
+        makeSubmodel('Nested Added Bracket', [
+            makeBrickPart('3004.dat', { id: 'add-bolt' })
+        ])
+    ])
+    const unchangedWingB = makeSubmodel('Unchanged Wing', [
+        makeBrickPart('3002.dat', { id: 'wing-1' })
+    ])
+    const addedAsm = makeSubmodel('Added Assembly', [
+        makeBrickPart('3005.dat', { id: 'add-leaf' })
+    ])
+    rootB.add(sharedFrameB, unchangedWingB, addedAsm)
+
+    const indexA = buildNamePathIndex(rootA)
+    const indexB = buildNamePathIndex(rootB)
+    const diffResult = computeModelTreeDiff(rootA, rootB)
+    const nodeDiffA = buildTreeDiffByNamePath(diffResult, 'a', indexA, indexB)
+    const nodeDiffB = buildTreeDiffByNamePath(diffResult, 'b', indexB, indexA)
+
+    assert.equal(
+        buildCompareVisibleTreePaths({
+            treeModel: rootA,
+            diffResult: undefined,
+            side: 'a',
+            treeIndex: indexA,
+            derivedIndex: indexA,
+            nodeDiffByNamePath: nodeDiffA,
+            featureDiffById: new Map(),
+            hiddenChangeFeatureIds: new Set()
+        }),
+        undefined
+    )
+    assert.equal(
+        buildCompareVisibleTreePaths({
+            treeModel: rootA,
+            diffResult,
+            side: 'a',
+            treeIndex: indexA,
+            derivedIndex: indexA,
+            nodeDiffByNamePath: nodeDiffA,
+            featureDiffById: new Map(),
+            hiddenChangeFeatureIds: new Set(),
+            isCollageMode: true
+        }),
+        undefined
+    )
+
+    const visibleA = buildCompareVisibleTreePaths({
+        treeModel: rootA,
+        diffResult,
+        side: 'a',
+        treeIndex: indexA,
+        derivedIndex: indexA,
+        nodeDiffByNamePath: nodeDiffA,
+        featureDiffById: new Map(),
+        hiddenChangeFeatureIds: new Set()
+    })
+    assert.ok(visibleA)
+    assert.equal(visibleA.has('0'), true)
+    assert.equal(visibleA.has('0-0'), true) // Shared Frame (modified via childDiffCount=1)
+    assert.equal(visibleA.has('0-0-0'), false) // Core Brick unchanged -> hidden
+    assert.equal(visibleA.has('0-1'), false) // Unchanged Wing -> hidden
+    assert.equal(visibleA.has('0-1-0'), false) // Unchanged Wing brick -> hidden
+    assert.equal(visibleA.has('0-2'), true) // Removed Assembly -> visible
+    assert.equal(visibleA.has('0-2-0'), true) // Hidden Removed Subassembly -> visible
+    assert.equal(visibleA.has('0-2-0-0'), true) // Hidden Removed Part -> visible
+
+    const visibleB = buildCompareVisibleTreePaths({
+        treeModel: rootB,
+        diffResult,
+        side: 'b',
+        treeIndex: indexB,
+        derivedIndex: indexB,
+        nodeDiffByNamePath: nodeDiffB,
+        featureDiffById: new Map(),
+        hiddenChangeFeatureIds: new Set()
+    })
+    assert.ok(visibleB)
+    assert.equal(visibleB.has('0'), true)
+    assert.equal(visibleB.has('0-0'), true) // Shared Frame -> visible
+    assert.equal(visibleB.has('0-0-0'), false) // Core Brick unchanged -> hidden
+    assert.equal(visibleB.has('0-0-1'), true) // Nested Added Bracket -> visible
+    assert.equal(visibleB.has('0-0-1-0'), true) // Nested Added Bolt -> visible
+    assert.equal(visibleB.has('0-1'), false) // Unchanged Wing -> hidden
+    assert.equal(visibleB.has('0-2'), true) // Added Assembly -> visible
+
+    const identicalDiff = computeModelTreeDiff(rootA, rootA)
+    const identicalVisible = buildCompareVisibleTreePaths({
+        treeModel: rootA,
+        diffResult: identicalDiff,
+        side: 'a',
+        treeIndex: indexA,
+        derivedIndex: indexA,
+        nodeDiffByNamePath: buildTreeDiffByNamePath(identicalDiff, 'a', indexA, indexA),
+        featureDiffById: new Map(),
+        hiddenChangeFeatureIds: new Set()
+    })
+    assert.deepEqual(identicalVisible, new Set(['0']))
+})
+
+test('6. buildCompareVisibleTreePaths keeps inactive UVR options with diffs and hides unchanged active/inactive options', () => {
+    const rootAll = new Group()
+    rootAll.name = 'All Parts'
+
+    const wheelsGroup = makeSubmodel('ft_ma_wheels.ldr', [
+        makeSubmodel('ft_c_std_wheels.ldr', [makeBrickPart('4624.dat', { id: 'std-wheel' })]),
+        makeSubmodel('ft_c_sport_wheels.ldr', [
+            makeSubmodel('pt_sport_rim.ldr', [makeBrickPart('3641.dat', { id: 'sport-wheel' })])
+        ])
+    ])
+    const unchangedOpt = makeSubmodel('ft_oc_bumper.ldr', [
+        makeBrickPart('3001.dat', { id: 'bumper-part' })
+    ])
+    const relocatedOpt = makeSubmodel('ft_oc_lights.ldr', [
+        makeBrickPart('4073.dat', { id: 'light-part' })
+    ])
+    const inactiveParentWithNested = makeSubmodel('ft_oc_aero.ldr', [
+        makeBrickPart('3020.dat', { id: 'aero-mount' }),
+        makeSubmodel('ft_oc_aero_unchanged_sub.ldr', [makeBrickPart('3023.dat', { id: 'aero-sub-same' })]),
+        makeSubmodel('ft_oc_aero_changed_sub.ldr', [makeBrickPart('3024.dat', { id: 'aero-sub-diff' })])
+    ])
+    rootAll.add(wheelsGroup, unchangedOpt, relocatedOpt, inactiveParentWithNested)
+
+    const derivedA = new Group()
+    derivedA.name = 'Configured A'
+    derivedA.add(
+        makeSubmodel('ft_ma_wheels.ldr', [
+            makeSubmodel('ft_c_std_wheels.ldr', [makeBrickPart('4624.dat', { id: 'std-wheel' })])
+        ]),
+        makeSubmodel('ft_oc_lights.ldr', [
+            makeBrickPart('4073.dat', { id: 'light-part' })
+        ])
+    )
+
+    const derivedB = new Group()
+    derivedB.name = 'Configured B'
+    derivedB.add(
+        makeSubmodel('ft_ma_wheels.ldr', [
+            makeSubmodel('ft_c_std_wheels.ldr', [makeBrickPart('4624.dat', { id: 'std-wheel' })])
+        ]),
+        makeSubmodel('ft_oc_lights.ldr', [
+            makeBrickPart('4073.dat', { id: 'light-part' })
+        ])
+    )
+
+    const diffResult = computeModelTreeDiff(derivedA, derivedB)
+    const treeIndex = buildNamePathIndex(rootAll)
+    const derivedIndexA = buildNamePathIndex(derivedA)
+    const derivedIndexB = buildNamePathIndex(derivedB)
+    const nodeDiffA = buildTreeDiffByNamePath(diffResult, 'a', derivedIndexA, derivedIndexB)
+
+    const changeMap: OptionChangeMap = {
+        ft_ma_wheels: 'changed',
+        ft_c_std_wheels: 'same',
+        ft_c_sport_wheels: 'changed',
+        ft_oc_bumper: 'same',
+        ft_oc_lights: 'same',
+        ft_oc_aero_unchanged_sub: 'same',
+        ft_oc_aero_changed_sub: 'changed'
+    }
+    const featureDiffById = buildFeatureDiffById(changeMap, 'a')
+
+    const visible = buildCompareVisibleTreePaths({
+        treeModel: rootAll,
+        diffResult,
+        side: 'a',
+        treeIndex,
+        derivedIndex: derivedIndexA,
+        nodeDiffByNamePath: nodeDiffA,
+        featureDiffById,
+        hiddenChangeFeatureIds: new Set(['ft_c_sport_wheels']),
+        relocatedFeatureIds: new Set(['ft_oc_lights'])
+    })
+    assert.ok(visible)
+    assert.equal(visible.has('0'), true)
+    // Wheels XOR group visible via child sport wheels, active unchanged std wheels hidden
+    assert.equal(visible.has('0-0'), true)
+    assert.equal(visible.has('0-0-0'), false)
+    assert.equal(visible.has('0-0-0-0'), false)
+    assert.equal(visible.has('0-0-1'), true) // ft_c_sport_wheels
+    assert.equal(visible.has('0-0-1-0'), true) // pt_sport_rim
+    assert.equal(visible.has('0-0-1-0-0'), true) // 3641.dat under inactive changed feature
+
+    // Unchanged inactive option hidden
+    assert.equal(visible.has('0-1'), false)
+    assert.equal(visible.has('0-1-0'), false)
+
+    // Relocated active option visible, while its unchanged part child is not blindly exposed unless diffed
+    assert.equal(visible.has('0-2'), true)
+    assert.equal(visible.has('0-2-0'), false)
+
+    // Parent inactive feature kept via child feature diff: its own unchanged parts & unchanged child options stay hidden
+    assert.equal(visible.has('0-3'), true)
+    assert.equal(visible.has('0-3-0'), false) // aero-mount not propagated when parent has no own featureDiff
+    assert.equal(visible.has('0-3-1'), false) // ft_oc_aero_unchanged_sub hidden
+    assert.equal(visible.has('0-3-2'), true) // ft_oc_aero_changed_sub visible
+    assert.equal(visible.has('0-3-2-0'), true) // aero-sub-diff visible
 })

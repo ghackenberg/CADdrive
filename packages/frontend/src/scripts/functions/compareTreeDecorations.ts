@@ -457,3 +457,113 @@ export function mapDerivedPathToTreePath(
     }
     return treeIndex.byNamePath.get(namePath)
 }
+
+export interface BuildCompareVisibleTreePathsInput {
+    treeModel: Object3D | undefined
+    diffResult: ModelTreeDiffResult | undefined
+    side: CompareSide
+    treeIndex: NamePathIndex
+    derivedIndex: NamePathIndex
+    nodeDiffByNamePath: ReadonlyMap<string, CompareTreeNodeDiff>
+    featureDiffById: ReadonlyMap<string, CompareFeatureDiffEntry>
+    hiddenChangeFeatureIds: ReadonlySet<string>
+    relocatedFeatureIds?: ReadonlySet<string>
+    isCollageMode?: boolean
+}
+
+export function buildCompareVisibleTreePaths(
+    input: BuildCompareVisibleTreePathsInput
+): Set<string> | undefined {
+    const {
+        treeModel,
+        diffResult,
+        side,
+        treeIndex,
+        derivedIndex,
+        nodeDiffByNamePath,
+        featureDiffById,
+        hiddenChangeFeatureIds,
+        relocatedFeatureIds,
+        isCollageMode = false
+    } = input
+
+    if (!treeModel || !diffResult || isCollageMode) {
+        return undefined
+    }
+
+    const ownOnlyStatus: TreeDiffStatus = side === 'a' ? 'only-a' : 'only-b'
+    const visiblePaths = new Set<string>(['0'])
+
+    const visit = (
+        node: Object3D,
+        path: string,
+        isRoot: boolean,
+        insideVisibleInactiveFeature: boolean
+    ): boolean => {
+        let ownVisible = false
+        let nextInsideVisibleInactiveFeature = false
+
+        if (!isRoot) {
+            const tierInfo = resolveUvrTierInfo(node, false)
+            if (tierInfo.tier === 'configuration') {
+                return false
+            }
+
+            const namePath = treeIndex.byObject.get(node) ?? treeIndex.byIndexPath.get(path)
+            const nodeDiff = namePath !== undefined ? nodeDiffByNamePath.get(namePath) : undefined
+            const isNodeOnlyHere = Boolean(nodeDiff && nodeDiff.status === ownOnlyStatus)
+            const hasNodeDiff = Boolean(
+                nodeDiff
+                && (isNodeOnlyHere
+                    || (nodeDiff.status === 'modified' && (nodeDiff.hasOwnChanges || nodeDiff.childDiffCount > 0)))
+            )
+
+            const isInactiveInDerived = namePath === undefined || !derivedIndex.byNamePath.has(namePath)
+            const featureId = tierInfo.tier === 'feature' && tierInfo.canonicalId
+                ? (canonicalizeUvrId(tierInfo.canonicalId) || tierInfo.canonicalId)
+                : ''
+            const featureDiff = featureId ? featureDiffById.get(featureId) : undefined
+            const hasFeatureDiff = Boolean(featureDiff)
+            const hasHiddenChange = Boolean(
+                isInactiveInDerived && featureId && hiddenChangeFeatureIds.has(featureId)
+            )
+            const isRelocated = Boolean(featureId && relocatedFeatureIds?.has(featureId))
+
+            if (tierInfo.tier === 'feature') {
+                ownVisible = hasNodeDiff || hasFeatureDiff || hasHiddenChange || isRelocated
+                const canPropagateToParts = Boolean(
+                    isInactiveInDerived
+                    && (
+                        hasNodeDiff
+                        || hasHiddenChange
+                        || isRelocated
+                        || (featureDiff && (featureDiff.onlyHere || tierInfo.nature !== 'abstract'))
+                    )
+                )
+                nextInsideVisibleInactiveFeature = canPropagateToParts
+            } else {
+                ownVisible = hasNodeDiff || (insideVisibleInactiveFeature && tierInfo.tier !== 'constraint')
+                nextInsideVisibleInactiveFeature = insideVisibleInactiveFeature && tierInfo.tier !== 'constraint'
+            }
+        }
+
+        let hasVisibleChild = false
+        if (isGroupNode(node, isRoot) && !isLeafDatPartNode(node, isRoot)) {
+            const childEntries = collectTreeChildEntries(node, path)
+            for (const entry of childEntries) {
+                if (visit(entry.object, entry.path, false, nextInsideVisibleInactiveFeature)) {
+                    hasVisibleChild = true
+                }
+            }
+        }
+
+        if (isRoot || ownVisible || hasVisibleChild) {
+            visiblePaths.add(path)
+            return true
+        }
+        return false
+    }
+
+    visit(treeModel, '0', true, false)
+    return visiblePaths
+}

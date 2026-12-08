@@ -1,7 +1,117 @@
 import { VersionRead } from 'productboard-common'
+import { canonicalizeUvrId } from 'productboard-ldraw'
 
+import { normalizeCanonicalFeatureIds, VariantSelection } from './compareVariants'
 import { pickDefaultMergeTarget } from './mergeHelpers'
 import { getPlainModelTypeLabel } from './plainLabels'
+
+export type CompareSelectionMode = 'changes-first' | 'variant' | 'options' | 'all' | 'collage'
+
+export type CompareQuerySelection =
+    | { mode: 'all' }
+    | { mode: 'collage' }
+    | { mode: 'variant'; variantId: string }
+    | { mode: 'options'; featureIds: string[] }
+
+export type EncodeCompareQueryInput =
+    | { mode: 'changes-first' }
+    | { mode: 'all' }
+    | { mode: 'collage' }
+    | { mode: 'variant'; variantId?: string | null }
+    | { mode: 'options'; featureIds?: readonly string[] }
+
+export function decodeCompareSelectionQuery(search: string | undefined | null): CompareQuerySelection | null {
+    if (!search) {
+        return null
+    }
+    const params = new URLSearchParams(search)
+    const showParam = (params.get('show') || '').trim().toLowerCase()
+    if (showParam === 'all') {
+        return { mode: 'all' }
+    }
+    if (showParam === 'collage') {
+        return { mode: 'collage' }
+    }
+
+    const variantRaw = (params.get('variant') || '').trim()
+    if (variantRaw) {
+        const variantId = canonicalizeUvrId(variantRaw)
+        if (variantId) {
+            return { mode: 'variant', variantId }
+        }
+    }
+
+    const optionTokens = params
+        .getAll('options')
+        .flatMap(entry => entry.split(','))
+        .map(token => token.trim())
+        .filter(Boolean)
+    const featureIds = normalizeCanonicalFeatureIds(optionTokens)
+    if (featureIds.length > 0) {
+        return { mode: 'options', featureIds }
+    }
+
+    return null
+}
+
+export function encodeCompareSelectionQuery(
+    selection: EncodeCompareQueryInput,
+    currentSearch?: string | null
+): string {
+    const params = new URLSearchParams(currentSearch || '')
+    params.delete('show')
+    params.delete('variant')
+    params.delete('options')
+
+    switch (selection.mode) {
+        case 'all':
+            params.set('show', 'all')
+            break
+        case 'collage':
+            params.set('show', 'collage')
+            break
+        case 'variant': {
+            const variantId = selection.variantId ? canonicalizeUvrId(selection.variantId) : ''
+            if (variantId) {
+                params.set('variant', variantId)
+            }
+            break
+        }
+        case 'options': {
+            const featureIds = normalizeCanonicalFeatureIds(selection.featureIds)
+            if (featureIds.length > 0) {
+                params.set('options', featureIds.join(','))
+            }
+            break
+        }
+        case 'changes-first':
+            break
+    }
+
+    const serialized = params.toString()
+    return serialized ? `?${serialized}` : ''
+}
+
+export function toVariantSelection(
+    modeOrSelection: CompareSelectionMode | { mode: CompareSelectionMode; featureIds?: readonly string[] },
+    featureIds?: readonly string[]
+): VariantSelection {
+    const mode = typeof modeOrSelection === 'string' ? modeOrSelection : modeOrSelection.mode
+    const rawFeatureIds = typeof modeOrSelection === 'string'
+        ? featureIds
+        : (featureIds ?? modeOrSelection.featureIds)
+
+    if (mode === 'all') {
+        return { mode: 'all' }
+    }
+    if (mode === 'collage') {
+        return { mode: 'collage' }
+    }
+    return {
+        mode: 'features',
+        featureIds: normalizeCanonicalFeatureIds(rawFeatureIds)
+    }
+}
 
 export type CompareUrlInvalidReason =
     | 'loading'

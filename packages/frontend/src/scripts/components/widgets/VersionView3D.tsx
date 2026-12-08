@@ -6,12 +6,14 @@ import { VersionRead } from 'productboard-common'
 
 import { FileView3D } from './FileView3D'
 import { ModelGraphPartDragMeta } from './ModelGraph'
+import { VariantSelection } from '../../functions/compareVariants'
 
 export const VersionView3D = (props: {
     version: VersionRead
     compareVersion?: VersionRead
     splitRatio?: number
     variantCollage?: boolean
+    variantSelection?: VariantSelection
     hideGraph?: boolean
     graphOpen?: boolean
     onGraphOpenChange?: (open: boolean) => void
@@ -45,6 +47,7 @@ export const VersionView3D = (props: {
                 comparePath={comparePath}
                 splitRatio={props.splitRatio}
                 variantCollage={props.variantCollage}
+                variantSelection={props.variantSelection}
                 hideGraph={props.hideGraph}
                 graphOpen={props.graphOpen}
                 onGraphOpenChange={props.onGraphOpenChange}

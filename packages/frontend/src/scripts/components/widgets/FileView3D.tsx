@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { Group, LineSegments, Material, Mesh, Object3D, Texture } from 'three'
 import { GLTF } from 'three/examples/jsm/loaders/GLTFLoader'
@@ -9,9 +9,20 @@ import { parseCustomLDrawModel } from 'productboard-ldraw'
 
 import { ModelGraph, ModelGraphPartDragMeta } from './ModelGraph'
 import { ModelView3D } from './ModelView3D'
+import {
+    makeVariantModelCacheKey,
+    resolveEffectiveVariantSelection,
+    VariantSelection
+} from '../../functions/compareVariants'
 import { disposeReplayGroup } from '../../functions/editor'
 import { computePath } from '../../functions/path'
-import { buildVariantCollageFromPath, isLDrawCollagePath, isVariantCollageGroup } from '../../functions/variantCollage'
+import {
+    buildVariantSelectionFromPath,
+    clearVariantDocumentCache,
+    isLDrawCollagePath,
+    isVariantBuiltGroup,
+    VariantModelCache
+} from '../../functions/variantCollage'
 import { loadColladaModel } from '../../loaders/collada'
 import { loadFBXModel } from '../../loaders/fbx'
 import { loadFreeCADModel } from '../../loaders/freecad'
@@ -42,9 +53,18 @@ const LDRAW_TOTAL_CACHE: {[path: string]: number} = {}
 const LDRAW_UPDATE_CACHE: {[path: string]: Callback[]} = {}
 
 const CUSTOM_LDRAW_MODEL_CACHE: {[path: string]: Group} = {}
-const COLLAGE_MODEL_CACHE: {[path: string]: Group} = {}
-const COLLAGE_NON_UVR_CACHE: {[path: string]: true} = {}
-const COLLAGE_INFLIGHT: {[path: string]: Promise<Group | null>} = {}
+const VARIANT_MODEL_CACHE = new VariantModelCache({
+    maxEntries: 16,
+    disposeGroup: group => {
+        if (group.parent) {
+            group.parent.remove(group)
+        }
+        disposeReplayGroup(group, LDRAW_LOADER.materials || [])
+        group.clear()
+    }
+})
+const VARIANT_NON_UVR_CACHE: {[path: string]: true} = {}
+const VARIANT_NO_COLLAGE_CACHE: {[path: string]: true} = {}
 
 const GROUP_MODEL_CACHES: {[path: string]: Group}[] = [
     STL_MODEL_CACHE,
@@ -127,12 +147,25 @@ function disposeGLTFResources(gltf: GLTF | undefined, sharedMaterials: Set<Mater
     }
 }
 
-function getCachedGroup(path: string, variantCollage?: boolean): Group | undefined {
+function canUseVariantSelection(path: string, selection?: VariantSelection): boolean {
+    if (!path || !selection || !isLDrawCollagePath(path)) {
+        return false
+    }
+    if (path in VARIANT_NON_UVR_CACHE) {
+        return false
+    }
+    if (selection.mode === 'collage' && (path in VARIANT_NO_COLLAGE_CACHE)) {
+        return false
+    }
+    return true
+}
+
+function getCachedGroup(path: string, selection?: VariantSelection): Group | undefined {
     if (!path) {
         return undefined
     }
-    if (variantCollage && isLDrawCollagePath(path) && !(path in COLLAGE_NON_UVR_CACHE)) {
-        return COLLAGE_MODEL_CACHE[path]
+    if (canUseVariantSelection(path, selection) && selection) {
+        return VARIANT_MODEL_CACHE.get(makeVariantModelCacheKey(path, selection))
     }
     const lower = path.toLowerCase()
     if (lower.endsWith('.stl')) {
@@ -278,23 +311,22 @@ async function loadModelByPath(path: string): Promise<Group> {
     throw new Error(`Unsupported 3D model format: ${path}`)
 }
 
-async function loadModelWithCollageOption(path: string, variantCollage?: boolean): Promise<Group> {
-    if (variantCollage && isLDrawCollagePath(path) && !(path in COLLAGE_NON_UVR_CACHE)) {
-        if (path in COLLAGE_MODEL_CACHE) {
-            return COLLAGE_MODEL_CACHE[path]
+async function loadModelWithVariantSelection(path: string, selection?: VariantSelection): Promise<Group> {
+    if (canUseVariantSelection(path, selection) && selection) {
+        const cacheKey = makeVariantModelCacheKey(path, selection)
+        const startGen = VARIANT_MODEL_CACHE.getGeneration(path)
+        const built = await VARIANT_MODEL_CACHE.getOrBuild(cacheKey, path, () =>
+            buildVariantSelectionFromPath(path, selection)
+        )
+        if (built) {
+            return built
         }
-        if (!(path in COLLAGE_INFLIGHT)) {
-            COLLAGE_INFLIGHT[path] = buildVariantCollageFromPath(path)
-        }
-        try {
-            const collage = await COLLAGE_INFLIGHT[path]
-            if (collage) {
-                COLLAGE_MODEL_CACHE[path] = collage
-                return collage
+        if (VARIANT_MODEL_CACHE.getGeneration(path) === startGen) {
+            if (selection.mode === 'collage') {
+                VARIANT_NO_COLLAGE_CACHE[path] = true
+            } else {
+                VARIANT_NON_UVR_CACHE[path] = true
             }
-            COLLAGE_NON_UVR_CACHE[path] = true
-        } finally {
-            delete COLLAGE_INFLIGHT[path]
         }
     }
     return loadModelByPath(path)
@@ -313,12 +345,10 @@ export function clearModel(path: string) {
         }
     }
 
-    if (path in COLLAGE_MODEL_CACHE) {
-        disposeReplayGroup(COLLAGE_MODEL_CACHE[path], LDRAW_LOADER.materials || [])
-        delete COLLAGE_MODEL_CACHE[path]
-    }
-    delete COLLAGE_NON_UVR_CACHE[path]
-    delete COLLAGE_INFLIGHT[path]
+    VARIANT_MODEL_CACHE.clearPath(path)
+    clearVariantDocumentCache(path)
+    delete VARIANT_NON_UVR_CACHE[path]
+    delete VARIANT_NO_COLLAGE_CACHE[path]
 
     if (path in GLTF_MODEL_CACHE) {
         disposeGLTFResources(GLTF_MODEL_CACHE[path], sharedMaterials)
@@ -338,6 +368,7 @@ export const FileView3D = (props: {
     comparePath?: string
     splitRatio?: number
     variantCollage?: boolean
+    variantSelection?: VariantSelection
     hideGraph?: boolean
     graphOpen?: boolean
     onGraphOpenChange?: (open: boolean) => void
@@ -373,7 +404,14 @@ export const FileView3D = (props: {
 
     // INITIAL STATES
 
-    const initialGroup = getCachedGroup(props.path, props.variantCollage)
+    const effectiveSelection = resolveEffectiveVariantSelection(props.variantSelection, props.variantCollage)
+    const selectionKey = effectiveSelection ? makeVariantModelCacheKey('sel', effectiveSelection) : ''
+    const effectiveSelectionRef = useRef<VariantSelection | undefined>(effectiveSelection)
+    effectiveSelectionRef.current = effectiveSelection
+    const prevPathRef = useRef<string | undefined>(props.path)
+    const prevComparePathRef = useRef<string | undefined>(props.comparePath)
+
+    const initialGroup = getCachedGroup(props.path, effectiveSelection)
     const isLDrawStream = Boolean(props.path && (props.path.toLowerCase().endsWith('.ldr') || props.path.toLowerCase().endsWith('.mpd')))
     const initialLoaded = isLDrawStream ? LDRAW_LOADED_CACHE[props.path] : undefined
     const initialTotal = isLDrawStream ? LDRAW_TOTAL_CACHE[props.path] : undefined
@@ -385,7 +423,7 @@ export const FileView3D = (props: {
 
     // Entities
     const [group, setGroup] = useState<Group>(initialGroup)
-    const [compareGroup, setCompareGroup] = useState<Group>(props.comparePath ? getCachedGroup(props.comparePath, props.variantCollage) : undefined)
+    const [compareGroup, setCompareGroup] = useState<Group>(props.comparePath ? getCachedGroup(props.comparePath, effectiveSelection) : undefined)
     const [error, setError] = useState<string>()
     const [compareError, setCompareError] = useState<boolean>(false)
     const [loaded, setLoaded] = useState<number>(initialLoaded)
@@ -399,8 +437,8 @@ export const FileView3D = (props: {
     const [isGraphExpanded, setIsGraphExpanded] = useState(false)
     const [selected, setSelected] = useState<string[]>(props.selected)
 
-    const isCollageActive = Boolean(props.variantCollage && isVariantCollageGroup(group))
-    const isCompareCollageActive = Boolean(props.variantCollage && isVariantCollageGroup(compareGroup))
+    const isCollageActive = Boolean(effectiveSelection && isVariantBuiltGroup(group))
+    const isCompareCollageActive = Boolean(effectiveSelection && isVariantBuiltGroup(compareGroup))
     const isStreamLoading = !error && !isCollageActive && isLDrawStream && (loaded === undefined || total === undefined || loaded !== total)
     const isCompareStreamLoading = Boolean(props.comparePath) && !compareError && !isCompareCollageActive && isCompareLDrawStream && (compareLoaded === undefined || compareTotal === undefined || compareLoaded !== compareTotal)
     const isAnyStreamLoading = isStreamLoading || isCompareStreamLoading
@@ -446,11 +484,37 @@ export const FileView3D = (props: {
     }, [props.comparePath, isCompareCollageActive])
 
     useEffect(() => {
+        if (!group || !isVariantBuiltGroup(group)) {
+            return undefined
+        }
+        VARIANT_MODEL_CACHE.acquire(group)
+        return () => {
+            VARIANT_MODEL_CACHE.release(group)
+        }
+    }, [group])
+
+    useEffect(() => {
+        if (!compareGroup || !isVariantBuiltGroup(compareGroup)) {
+            return undefined
+        }
+        VARIANT_MODEL_CACHE.acquire(compareGroup)
+        return () => {
+            VARIANT_MODEL_CACHE.release(compareGroup)
+        }
+    }, [compareGroup])
+
+    useEffect(() => {
         let exec = true
+        const activeSelection = effectiveSelectionRef.current
+        const pathChanged = prevPathRef.current !== props.path
+        prevPathRef.current = props.path
         setError(undefined)
         if (props.path) {
-            setGroup(getCachedGroup(props.path, props.variantCollage))
-            loadModelWithCollageOption(props.path, props.variantCollage)
+            const cached = getCachedGroup(props.path, activeSelection)
+            if (cached || pathChanged || !canUseVariantSelection(props.path, activeSelection)) {
+                setGroup(cached)
+            }
+            loadModelWithVariantSelection(props.path, activeSelection)
                 .then(loadedGroup => {
                     if (exec) {
                         setGroup(loadedGroup)
@@ -467,14 +531,20 @@ export const FileView3D = (props: {
             setGroup(undefined)
         }
         return () => { exec = false }
-    }, [props.path, props.variantCollage])
+    }, [props.path, selectionKey])
 
     useEffect(() => {
         let exec = true
+        const activeSelection = effectiveSelectionRef.current
+        const comparePathChanged = prevComparePathRef.current !== props.comparePath
+        prevComparePathRef.current = props.comparePath
         setCompareError(false)
         if (props.comparePath) {
-            setCompareGroup(getCachedGroup(props.comparePath, props.variantCollage))
-            loadModelWithCollageOption(props.comparePath, props.variantCollage)
+            const cached = getCachedGroup(props.comparePath, activeSelection)
+            if (cached || comparePathChanged || !canUseVariantSelection(props.comparePath, activeSelection)) {
+                setCompareGroup(cached)
+            }
+            loadModelWithVariantSelection(props.comparePath, activeSelection)
                 .then(loadedGroup => {
                     if (exec) {
                         setCompareGroup(loadedGroup)
@@ -491,7 +561,7 @@ export const FileView3D = (props: {
             setCompareGroup(undefined)
         }
         return () => { exec = false }
-    }, [props.comparePath, props.variantCollage])
+    }, [props.comparePath, selectionKey])
 
     useEffect(() => { setSelected(props.selected) }, [props.selected])
 

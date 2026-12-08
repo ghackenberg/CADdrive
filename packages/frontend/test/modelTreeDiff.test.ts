@@ -904,7 +904,7 @@ test('ModelTreeDiff: renders Hidden-Changes-Brücke banner, non-identical notice
     })
 })
 
-test('ModelTreeDiff treeOnly: renders edge-to-edge tree without summary, toolbar, hidden-banner, identical notice, inspector, or node buttons while preserving expand chevrons', async () => {
+test('ModelTreeDiff treeOnly: renders edge-to-edge changes-only tree without summary, toolbar, hidden-banner, identical notice, inspector, or node buttons while pruning unchanged branches and preserving expand chevrons', async () => {
     const versionA = makeVersion('ver-2', 0, 2, 0)
     const versionB = makeVersion('ver-1', 0, 1, 0)
 
@@ -956,8 +956,12 @@ test('ModelTreeDiff treeOnly: renders edge-to-edge tree without summary, toolbar
         })
     )
     assert.ok(identicalTreeOnlyHtml.includes('class="widget model-tree model-tree-diff is-tree-only"'))
-    assert.ok(identicalTreeOnlyHtml.includes('class="model-tree-diff-tree-scroll"'))
-    assert.ok(identicalTreeOnlyHtml.includes('model-tree-toggle-btn'))
+    assert.ok(identicalTreeOnlyHtml.includes('compare-details-placeholder'))
+    assert.ok(identicalTreeOnlyHtml.includes('No changes to display.'))
+    assert.equal(identicalTreeOnlyHtml.includes('model-tree-diff-tree-scroll'), false)
+    assert.equal(identicalTreeOnlyHtml.includes('model-tree-toggle-btn'), false)
+    assert.equal(identicalTreeOnlyHtml.includes('2×4 Brick'), false)
+    assert.equal(identicalTreeOnlyHtml.includes('2×3 Brick'), false)
     assert.equal(identicalTreeOnlyHtml.includes('model-tree-diff-summary'), false)
     assert.equal(identicalTreeOnlyHtml.includes('model-tree-diff-toolbar'), false)
     assert.equal(identicalTreeOnlyHtml.includes('model-tree-diff-hidden-banner'), false)
@@ -977,8 +981,9 @@ test('ModelTreeDiff treeOnly: renders edge-to-edge tree without summary, toolbar
             unreachableChanges: unreachable
         })
     )
+    assert.ok(diffTreeOnlyHtml.includes('class="model-tree-diff-tree-scroll"'))
     assert.ok(diffTreeOnlyHtml.includes('2×4 Brick'))
-    assert.ok(diffTreeOnlyHtml.includes('2×3 Brick'))
+    assert.equal(diffTreeOnlyHtml.includes('2×3 Brick'), false)
     assert.ok(diffTreeOnlyHtml.includes('>Moved<'))
     assert.ok(diffTreeOnlyHtml.includes('>Color<'))
     assert.ok(diffTreeOnlyHtml.includes('<span class="model-tree-node-btn model-tree-diff-node-btn">'))
@@ -1004,7 +1009,7 @@ test('ModelTreeDiff treeOnly: renders edge-to-edge tree without summary, toolbar
         const toggleBtn = allButtons[0]!
         assert.ok(toggleBtn.getAttribute('class').includes('model-tree-toggle-btn'))
         assert.equal(toggleBtn.getAttribute('aria-expanded'), 'true')
-        assert.equal(root.querySelectorAll('[role="treeitem"]').length, 3)
+        assert.equal(root.querySelectorAll('[role="treeitem"]').length, 2)
 
         toggleBtn.click()
         await new Promise(resolve => setTimeout(resolve, 10))
@@ -1014,8 +1019,39 @@ test('ModelTreeDiff treeOnly: renders edge-to-edge tree without summary, toolbar
         toggleBtn.click()
         await new Promise(resolve => setTimeout(resolve, 10))
         assert.equal(toggleBtn.getAttribute('aria-expanded'), 'true')
-        assert.equal(root.querySelectorAll('[role="treeitem"]').length, 3)
+        assert.equal(root.querySelectorAll('[role="treeitem"]').length, 2)
     })
+
+    // Submodel with own changes and only unchanged children: keeps the submodel row without stale chevrons or unchanged children
+    const makeOwnChangeSub = (posX: number): Group => {
+        const root = new Group()
+        root.name = 'Model'
+        const sub = new Group()
+        sub.name = 'Moved Subassembly'
+        sub.userData['id'] = 'moved-sub'
+        sub.userData['isSubmodel'] = true
+        sub.position.set(posX, 0, 0)
+        sub.add(makeBrickPart({ name: '3003.dat', id: 'unchanged-sub-brick', colorCode: 1, colorHex: 0x0055bf }))
+        root.add(sub)
+        return root
+    }
+    const ownChangeHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelTreeDiff, {
+            modelA: makeOwnChangeSub(0),
+            modelB: makeOwnChangeSub(15),
+            versionA,
+            versionB,
+            treeOnly: true
+        })
+    )
+    assert.ok(ownChangeHtml.includes('Moved Subassembly'))
+    assert.ok(ownChangeHtml.includes('>Changed<'))
+    assert.ok(ownChangeHtml.includes('>Moved<'))
+    assert.equal(ownChangeHtml.includes('2×2 Brick'), false)
+    assert.equal(ownChangeHtml.includes('Collapse Moved Subassembly'), false)
+    assert.equal(ownChangeHtml.includes('Expand Moved Subassembly'), false)
+    assert.equal((ownChangeHtml.match(/status-subtree/g) ?? []).length, 1)
+    assert.ok(ownChangeHtml.includes('>1 change<'))
 })
 
 test('collapseOneSidedSubtrees & ModelTreeDiff: compresses complete only-a/only-b subtrees to their topmost node in treeOnly mode while keeping full subtrees by default', async () => {
@@ -1110,7 +1146,7 @@ test('collapseOneSidedSubtrees & ModelTreeDiff: compresses complete only-a/only-
     const flatDiff = computeModelTreeDiff(flatA, flatB)
     assert.equal(collapseOneSidedSubtrees(flatDiff.root), flatDiff.root)
 
-    // 2) ModelTreeDiff treeOnly SSR & DOM: hides descendants of only-a/only-b subtrees and removes their chevrons
+    // 2) ModelTreeDiff treeOnly SSR & DOM: hides unchanged nodes/branches, hides descendants of only-a/only-b subtrees, and removes their chevrons
     const treeOnlyHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(ModelTreeDiff, {
             modelA,
@@ -1121,7 +1157,7 @@ test('collapseOneSidedSubtrees & ModelTreeDiff: compresses complete only-a/only-
         })
     )
     assert.ok(treeOnlyHtml.includes('Shared Pod'))
-    assert.ok(treeOnlyHtml.includes('2×4 Brick'))
+    assert.equal(treeOnlyHtml.includes('2×4 Brick'), false)
     assert.ok(treeOnlyHtml.includes('Removed Pod Bracket'))
     assert.ok(treeOnlyHtml.includes('Removed Wing Assembly'))
     assert.ok(treeOnlyHtml.includes('Added Radar Assembly'))
@@ -1151,9 +1187,9 @@ test('collapseOneSidedSubtrees & ModelTreeDiff: compresses complete only-a/only-
         )
         await new Promise(resolve => setTimeout(resolve, 10))
 
-        // Treeitems: Drone (root), Shared Pod, 2x4 Brick, Removed Pod Bracket, Removed Wing Assembly, Added Radar Assembly = 6
+        // Treeitems: Drone (root), Shared Pod, Removed Pod Bracket, Removed Wing Assembly, Added Radar Assembly = 5 (unchanged 2x4 Brick is pruned)
         const items = root.querySelectorAll('[role="treeitem"]')
-        assert.equal(items.length, 6)
+        assert.equal(items.length, 5)
         const toggleButtons = root.querySelectorAll('.model-tree-toggle-btn')
         assert.equal(toggleButtons.length, 2) // Only Drone & Shared Pod have expandable children
     })

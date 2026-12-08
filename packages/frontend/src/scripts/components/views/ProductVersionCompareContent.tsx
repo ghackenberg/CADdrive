@@ -409,6 +409,7 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     const [leftOpen, setLeftOpen] = useState(() => !isCompact)
     const [leftExpanded, setLeftExpanded] = useState(false)
     const [rightOpen, setRightOpen] = useState(() => !isCompact)
+    const [rightExpanded, setRightExpanded] = useState(false)
     const [localTargetPickerOpen, setLocalTargetPickerOpen] = useState<boolean>(
         () => Boolean(resolvedSelection.needsTarget)
     )
@@ -434,6 +435,7 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
         setRightOpen(!isCompact)
         if (isCompact) {
             setLeftExpanded(false)
+            setRightExpanded(false)
         }
     }, [isCompact])
 
@@ -637,6 +639,11 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
             ariaLabel='Changes'
             title='Changes'
             titleTag='h3'
+            expanded={!isCompact && rightExpanded}
+            onExpandToggle={() => setRightExpanded(prev => !prev)}
+            onClose={() => setRightOpen(false)}
+            closeLabel='Close Changes sidebar'
+            closeTitle='Close Changes sidebar'
             bodyScrollable={false}
             bodyClassName='compare-details-body'
         >
@@ -743,6 +750,7 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
             leftOpen={hasOptions ? leftOpen : false}
             rightOpen={rightOpen}
             leftExpanded={!isCompact && leftExpanded}
+            rightExpanded={!isCompact && rightExpanded}
             isCompact={isCompact}
             onBackdropClick={handleCloseOverlays}
             overlay={(

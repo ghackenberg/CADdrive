@@ -355,10 +355,19 @@ test('ProductVersionCompareContent: helpers & SSR markup for desktop, compact, a
     const rightSidebarHtml = desktopHtml.slice(rightSidebarStart, bottomBarStart)
     assert.equal(rightSidebarHtml.includes('compare-swap-btn'), false)
     assert.equal(rightSidebarHtml.includes('compare-diff-pair-badges'), false)
-    assert.equal(rightSidebarHtml.includes('sig-sidebar-expand-btn'), false)
-    assert.equal(rightSidebarHtml.includes('sig-sidebar-close-btn'), false)
-    assert.equal(rightSidebarHtml.includes('sig-sidebar-header-actions'), false)
-    assert.equal(rightSidebarHtml.includes('<button'), false)
+    assert.ok(rightSidebarHtml.includes('sig-sidebar-expand-btn'))
+    assert.ok(rightSidebarHtml.includes('aria-expanded="false"'))
+    assert.ok(rightSidebarHtml.includes('sig-sidebar-close-btn'))
+    assert.ok(rightSidebarHtml.includes('aria-label="Close Changes sidebar"'))
+    assert.ok(rightSidebarHtml.includes('sig-sidebar-header-actions'))
+    const waitingRightButtons = rightSidebarHtml.match(/<button\b[^>]*>/g) ?? []
+    assert.equal(waitingRightButtons.length, 2)
+    for (const btnTag of waitingRightButtons) {
+        assert.ok(
+            btnTag.includes('sig-sidebar-expand-btn') || btnTag.includes('sig-sidebar-close-btn'),
+            `Unexpected button in waiting Changes sidebar: ${btnTag}`
+        )
+    }
     assert.ok(rightSidebarHtml.includes('<h3>Changes</h3>'))
     assert.equal(rightSidebarHtml.includes('A: v0.3.0'), false)
     assert.equal(rightSidebarHtml.includes('B: v0.1.0'), false)
@@ -433,8 +442,8 @@ test('ProductVersionCompareContent: helpers & SSR markup for desktop, compact, a
     assert.ok(loadedRightHtml.includes('>Changed<'))
     assert.ok(loadedRightHtml.includes('>Moved<'))
     assert.ok(loadedRightHtml.includes('>Color<'))
-    assert.equal(loadedRightHtml.includes('sig-sidebar-expand-btn'), false)
-    assert.equal(loadedRightHtml.includes('sig-sidebar-close-btn'), false)
+    assert.ok(loadedRightHtml.includes('sig-sidebar-expand-btn'))
+    assert.ok(loadedRightHtml.includes('sig-sidebar-close-btn'))
     assert.equal(loadedRightHtml.includes('model-tree-diff-summary'), false)
     assert.equal(loadedRightHtml.includes('model-tree-diff-toolbar'), false)
     assert.equal(loadedRightHtml.includes('model-tree-diff-hidden-banner'), false)
@@ -442,9 +451,14 @@ test('ProductVersionCompareContent: helpers & SSR markup for desktop, compact, a
     assert.equal(loadedRightHtml.includes('model-tree-diff-inspector'), false)
     assert.equal(loadedRightHtml.includes('model-tree-diff-inspector-hint'), false)
     const loadedRightButtons = loadedRightHtml.match(/<button\b[^>]*>/g) ?? []
-    assert.ok(loadedRightButtons.length > 0)
+    assert.ok(loadedRightButtons.length > 2)
     for (const btnTag of loadedRightButtons) {
-        assert.ok(btnTag.includes('model-tree-toggle-btn'), `Unexpected non-chevron button in Changes sidebar: ${btnTag}`)
+        assert.ok(
+            btnTag.includes('sig-sidebar-expand-btn')
+            || btnTag.includes('sig-sidebar-close-btn')
+            || btnTag.includes('model-tree-toggle-btn'),
+            `Unexpected button in Changes sidebar: ${btnTag}`
+        )
     }
     assert.equal(loadedRightHtml.includes('compare-detail-card'), false)
     assert.equal(loadedRightHtml.includes('Parts / Meshes'), false)
@@ -504,7 +518,7 @@ test('ProductVersionCompareContent: omits top context bar, renders bottom split 
     assert.equal(bottomHtml.includes('B: v0.2.0'), false)
 })
 
-test('ProductVersionCompareContent: Changes sidebar compresses complete one-sided subtrees to their topmost node', () => {
+test('ProductVersionCompareContent: Changes sidebar omits unchanged branches and compresses one-sided subtrees to their topmost node', () => {
     const makeSubGroup = (name: string, id: string): Group => {
         const g = new Group()
         g.name = name
@@ -523,11 +537,13 @@ test('ProductVersionCompareContent: Changes sidebar compresses complete one-side
     modelA.name = 'Model'
     const sharedFrameA = makeSubGroup('Shared Frame', 'frame')
     sharedFrameA.add(makeNamedMesh('Core Brick', 'core-1'))
+    const unchangedWingA = makeSubGroup('Unchanged Wing', 'unchanged-wing')
+    unchangedWingA.add(makeNamedMesh('Unchanged Wing Brick', 'unchanged-wing-brick'))
     const removedSub = makeSubGroup('Removed Assembly', 'rem-asm')
     const removedDeep = makeSubGroup('Hidden Removed Subassembly', 'rem-sub')
     removedDeep.add(makeNamedMesh('Hidden Removed Part', 'rem-leaf'))
     removedSub.add(removedDeep)
-    modelA.add(sharedFrameA, removedSub)
+    modelA.add(sharedFrameA, unchangedWingA, removedSub)
 
     const modelB = new Group()
     modelB.name = 'Model'
@@ -536,9 +552,11 @@ test('ProductVersionCompareContent: Changes sidebar compresses complete one-side
     const nestedAdded = makeSubGroup('Nested Added Bracket', 'nested-add')
     nestedAdded.add(makeNamedMesh('Hidden Nested Bolt', 'nested-bolt'))
     sharedFrameB.add(nestedAdded)
+    const unchangedWingB = makeSubGroup('Unchanged Wing', 'unchanged-wing')
+    unchangedWingB.add(makeNamedMesh('Unchanged Wing Brick', 'unchanged-wing-brick'))
     const addedSub = makeSubGroup('Added Assembly', 'add-asm')
     addedSub.add(makeNamedMesh('Hidden Added Part', 'add-leaf'))
-    modelB.add(sharedFrameB, addedSub)
+    modelB.add(sharedFrameB, unchangedWingB, addedSub)
 
     const html = ReactDOMServer.renderToStaticMarkup(
         React.createElement(ProductVersionCompareContent, {
@@ -556,7 +574,9 @@ test('ProductVersionCompareContent: Changes sidebar compresses complete one-side
     const changesHtml = html.slice(rightStart, bottomStart)
 
     assert.ok(changesHtml.includes('Shared Frame'))
-    assert.ok(changesHtml.includes('Core Brick'))
+    assert.equal(changesHtml.includes('Core Brick'), false)
+    assert.equal(changesHtml.includes('Unchanged Wing'), false)
+    assert.equal(changesHtml.includes('Unchanged Wing Brick'), false)
     assert.ok(changesHtml.includes('Removed Assembly'))
     assert.ok(changesHtml.includes('Added Assembly'))
     assert.ok(changesHtml.includes('Nested Added Bracket'))
@@ -568,6 +588,25 @@ test('ProductVersionCompareContent: Changes sidebar compresses complete one-side
     assert.equal(changesHtml.includes('Collapse Added Assembly'), false)
     assert.equal(changesHtml.includes('Collapse Nested Added Bracket'), false)
     assert.ok(changesHtml.includes('Collapse Shared Frame'))
+
+    const identicalHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ProductVersionCompareContent, {
+            productId: 'prod-1',
+            versionIdParam: 'ver-3+ver-1',
+            versions: makeVersions(),
+            isCompact: false,
+            initialModels: { model: modelA, compareModel: modelA },
+            onClose: () => {}
+        })
+    )
+    const identicalRightStart = identicalHtml.indexOf('aria-label="Changes sidebar"')
+    const identicalBottomStart = identicalHtml.indexOf('<footer class="border-layout-bottom')
+    assert.ok(identicalRightStart > -1 && identicalBottomStart > identicalRightStart)
+    const identicalChangesHtml = identicalHtml.slice(identicalRightStart, identicalBottomStart)
+    assert.ok(identicalChangesHtml.includes('No changes to display.'))
+    assert.equal(identicalChangesHtml.includes('model-tree-diff-tree-scroll'), false)
+    assert.equal(identicalChangesHtml.includes('Shared Frame'), false)
+    assert.equal(identicalChangesHtml.includes('Unchanged Wing'), false)
 })
 
 test('ProductVersionCompareContent: renders Options sidebar & toggle for UVR (with & without Named Variants), single-sided notice, compact mutual exclusion, isUvrLoading, and ModelTreeDiff onRevealOption wiring', async () => {
@@ -998,12 +1037,40 @@ test('ProductVersionCompareContent: renders Options sidebar & toggle for UVR (wi
 
         const changesAside = rootEl.querySelector('[aria-label="Changes"]')
         assert.ok(changesAside)
-        assert.equal(changesAside.querySelector('.sig-sidebar-expand-btn'), null)
-        assert.equal(changesAside.querySelector('.sig-sidebar-close-btn'), null)
+        const expandBtn = changesAside.querySelector('.sig-sidebar-expand-btn')
+        const closeBtn = changesAside.querySelector('.sig-sidebar-close-btn')
+        const rightBorderAside = rootEl.querySelector('.border-layout-right')
+        assert.ok(expandBtn && closeBtn && rightBorderAside)
         const changesButtons = changesAside.querySelectorAll('button')
-        assert.equal(changesButtons.length, 1)
-        const chevronToggle = changesButtons[0]!
-        assert.ok(chevronToggle.classList.contains('model-tree-toggle-btn'))
+        assert.equal(changesButtons.length, 3)
+
+        assert.equal(expandBtn.getAttribute('aria-expanded'), 'false')
+        assert.equal(rightBorderAside.classList.contains('is-expanded'), false)
+        expandBtn.click()
+        await new Promise(resolve => setTimeout(resolve, 25))
+        assert.equal(expandBtn.getAttribute('aria-expanded'), 'true')
+        assert.ok(changesAside.classList.contains('is-expanded'))
+        assert.ok(rightBorderAside.classList.contains('is-expanded'))
+        expandBtn.click()
+        await new Promise(resolve => setTimeout(resolve, 25))
+        assert.equal(expandBtn.getAttribute('aria-expanded'), 'false')
+        assert.equal(rightBorderAside.classList.contains('is-expanded'), false)
+
+        const desktopChangesToggle = rootEl.querySelector('[title="Toggle Changes sidebar"]')
+        assert.ok(desktopChangesToggle)
+        assert.equal(desktopChangesToggle.getAttribute('aria-expanded'), 'true')
+        closeBtn.click()
+        await new Promise(resolve => setTimeout(resolve, 25))
+        assert.equal(desktopChangesToggle.getAttribute('aria-expanded'), 'false')
+        assert.ok(changesAside.classList.contains('is-closed'))
+        assert.ok(rightBorderAside.classList.contains('collapsed'))
+        desktopChangesToggle.click()
+        await new Promise(resolve => setTimeout(resolve, 25))
+        assert.equal(desktopChangesToggle.getAttribute('aria-expanded'), 'true')
+        assert.equal(changesAside.classList.contains('is-closed'), false)
+
+        const chevronToggle = changesAside.querySelector('.model-tree-toggle-btn')
+        assert.ok(chevronToggle)
         assert.equal(chevronToggle.getAttribute('aria-expanded'), 'true')
         chevronToggle.click()
         await new Promise(resolve => setTimeout(resolve, 25))
@@ -1609,8 +1676,10 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     assert.equal(compareContentTsx.includes('ProductUserName'), false)
     assert.ok(compareContentTsx.includes('badge version-badge'))
     assert.equal(compareContentTsx.includes('handleSwap'), false)
-    assert.equal(compareContentTsx.includes('Close Changes sidebar'), false)
-    assert.equal(compareContentTsx.includes('rightExpanded'), false)
+    assert.ok(compareContentTsx.includes("closeLabel='Close Changes sidebar'"))
+    assert.ok(compareContentTsx.includes('expanded={!isCompact && rightExpanded}'))
+    assert.ok(compareContentTsx.includes('rightExpanded={!isCompact && rightExpanded}'))
+    assert.ok(compareContentTsx.includes('onExpandToggle={() => setRightExpanded(prev => !prev)}'))
 
     const compareTsx = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionCompare.tsx')
     assert.ok(compareTsx.includes('useCompareSelection'))

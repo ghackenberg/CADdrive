@@ -176,7 +176,7 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
         setSelectedKey(initialSelectedKey)
     }, [modelA, modelB, initialSelectedKey])
 
-    const effectiveFilterMode: TreeDiffFilterMode = treeOnly ? 'all' : filterMode
+    const effectiveFilterMode: TreeDiffFilterMode = treeOnly ? 'diff' : filterMode
     const effectiveCollapseOneSidedSubtrees = collapseOneSidedSubtreesProp ?? treeOnly
     const visibleRoot = useMemo(() => {
         if (!diffResult) {
@@ -438,7 +438,7 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
                 </div>
             ) : (
                 <p className='compare-details-placeholder'>
-                    No changes to display in Changes only view.
+                    {treeOnly ? 'No changes to display.' : 'No changes to display in Changes only view.'}
                 </p>
             )}
 

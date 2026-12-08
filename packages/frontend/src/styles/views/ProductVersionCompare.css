@@ -774,7 +774,8 @@ main.view.product-version-compare .model-tree-diff.is-tree-only {
     gap: 0;
 }
 
-main.view.product-version-compare .model-tree-diff-waiting.is-tree-only {
+main.view.product-version-compare .model-tree-diff-waiting.is-tree-only,
+main.view.product-version-compare .model-tree-diff.is-tree-only > .compare-details-placeholder {
     padding: var(--space-lg);
 }
 

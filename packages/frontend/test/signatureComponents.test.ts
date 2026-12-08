@@ -604,8 +604,9 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.equal(compareContentSrc.includes('<SignatureSidebarEmpty'), false)
     assert.ok(compareContentSrc.includes('expanded={!isCompact && leftExpanded}'))
     assert.ok(compareContentSrc.includes('leftExpanded={!isCompact && leftExpanded}'))
-    assert.equal(compareContentSrc.includes('rightExpanded'), false)
-    assert.equal(compareContentSrc.includes('Close Changes sidebar'), false)
+    assert.ok(compareContentSrc.includes('expanded={!isCompact && rightExpanded}'))
+    assert.ok(compareContentSrc.includes('rightExpanded={!isCompact && rightExpanded}'))
+    assert.ok(compareContentSrc.includes("closeLabel='Close Changes sidebar'"))
     assert.ok(compareContentSrc.includes('treeOnly={true}'))
 
     const mergeContentSrc = resolveFrontendSrcFile('scripts', 'components', 'views', 'ProductVersionMergeContent.tsx')

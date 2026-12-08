@@ -569,7 +569,6 @@ export interface ModelGraphProps {
     treeAriaLabel?: string
     initialExpandedPaths?: string[]
     visiblePaths?: ReadonlySet<string>
-    emptyFilteredMessage?: string
     onToggleNodeCollapse?: (change: ModelGraphNodeCollapseChange) => void
     externalCollapseCommand?: ModelGraphCollapseCommand | null
 }
@@ -3659,11 +3658,6 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
             {canInsertHierarchyNode && !hasChildrenOnRoot && (
                 <p className='model-graph-empty-hint'>
                     No nodes yet. Add a feature, component, or group to structure this model.
-                </p>
-            )}
-            {props.visiblePaths && !hasChildrenOnRoot && props.emptyFilteredMessage && (
-                <p className='model-graph-empty-hint'>
-                    {props.emptyFilteredMessage}
                 </p>
             )}
 

@@ -869,7 +869,11 @@ test('ProductVersionCompareContent: Dual model trees badge one-sided subtrees at
     assert.equal(identicalLeftHtml.includes('sig-sidebar-subheader'), false)
     assert.equal(identicalRightHtml.includes('sig-sidebar-subheader'), false)
     for (const sideHtml of [identicalLeftHtml, identicalRightHtml]) {
-        assert.ok(sideHtml.includes('No differences'))
+        assert.equal(sideHtml.includes('No differences'), false)
+        assert.equal(sideHtml.includes('model-graph-empty-hint'), false)
+        assert.ok(sideHtml.includes('>Model<'))
+        assert.equal(sideHtml.includes('model-tree-list'), false)
+        assert.equal((sideHtml.match(/model-graph-node-btn/g) || []).length, 1)
         assert.equal(sideHtml.includes('Shared Frame'), false)
         assert.equal(sideHtml.includes('Unchanged Wing'), false)
         assert.equal(sideHtml.includes('Removed Assembly'), false)

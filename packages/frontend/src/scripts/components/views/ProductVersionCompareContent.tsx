@@ -2008,8 +2008,6 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     const linkedState = effectiveSelection?.linked ?? true
     const hasSubHeaderA = Boolean(hasOptionsA || (bothHaveOptions && !linkedState) || displayNoticeA || resetNoticeForA)
     const hasSubHeaderB = Boolean(hasOptionsB || (bothHaveOptions && !linkedState) || displayNoticeB || resetNoticeForB)
-    const hasUnreachableChangesA = !isAllMode && !isCollageMode && (effectiveSelection?.a.unreachableChanges.length ?? 0) > 0
-    const hasUnreachableChangesB = !isAllMode && !isCollageMode && (effectiveSelection?.b.unreachableChanges.length ?? 0) > 0
 
     const leftSidebar = (
         <SignatureSidebar
@@ -2078,7 +2076,6 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                     selectedTreePaths={selectedTreePathsA}
                     initialExpandedPaths={initialExpandedPathsA}
                     visiblePaths={visibleTreePathsA}
-                    emptyFilteredMessage={hasUnreachableChangesA ? 'No differences in this selection' : 'No differences'}
                     rowDecorator={rowDecoratorA}
                     uvrVariantSelectionDisabledReason={isAllMode ? ALL_MODE_DISABLED_REASON : undefined}
                     selectedFeatureIds={isAllMode ? allFeatureIdsA : effectiveSelection?.a.featureIds}
@@ -2163,7 +2160,6 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                     selectedTreePaths={selectedTreePathsB}
                     initialExpandedPaths={initialExpandedPathsB}
                     visiblePaths={visibleTreePathsB}
-                    emptyFilteredMessage={hasUnreachableChangesB ? 'No differences in this selection' : 'No differences'}
                     rowDecorator={rowDecoratorB}
                     uvrVariantSelectionDisabledReason={isAllMode ? ALL_MODE_DISABLED_REASON : undefined}
                     selectedFeatureIds={isAllMode ? allFeatureIdsB : effectiveSelection?.b.featureIds}

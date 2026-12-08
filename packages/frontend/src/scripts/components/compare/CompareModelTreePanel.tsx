@@ -38,7 +38,6 @@ export interface CompareModelTreeBodyProps {
     selectedTreePaths?: string[]
     initialExpandedPaths?: string[]
     visiblePaths?: ReadonlySet<string>
-    emptyFilteredMessage?: string
     rowDecorator?: (ctx: ModelGraphRowDecorationContext) => ModelGraphRowDecoration | undefined
     uvrVariantSelectionDisabledReason?: string
     selectedFeatureIds?: string[]
@@ -120,7 +119,6 @@ export const CompareModelTreeBody: React.FC<CompareModelTreeBodyProps> = ({
     selectedTreePaths,
     initialExpandedPaths,
     visiblePaths,
-    emptyFilteredMessage,
     rowDecorator,
     uvrVariantSelectionDisabledReason,
     selectedFeatureIds,
@@ -149,7 +147,6 @@ export const CompareModelTreeBody: React.FC<CompareModelTreeBodyProps> = ({
                     selected={selectedTreePaths}
                     initialExpandedPaths={initialExpandedPaths}
                     visiblePaths={visiblePaths}
-                    emptyFilteredMessage={emptyFilteredMessage}
                     treeAriaLabel={`Model tree ${versionLabel}`}
                     rowDecorator={rowDecorator}
                     uvrVariantSelectionEnabled={hasOptions}
@@ -183,7 +180,6 @@ export const CompareModelTreePanel: React.FC<CompareModelTreePanelProps> = ({
     selectedTreePaths,
     initialExpandedPaths,
     visiblePaths,
-    emptyFilteredMessage,
     rowDecorator,
     uvrVariantSelectionDisabledReason,
     selectedFeatureIds,
@@ -217,7 +213,6 @@ export const CompareModelTreePanel: React.FC<CompareModelTreePanelProps> = ({
             selectedTreePaths={selectedTreePaths}
             initialExpandedPaths={initialExpandedPaths}
             visiblePaths={visiblePaths}
-            emptyFilteredMessage={emptyFilteredMessage}
             rowDecorator={rowDecorator}
             uvrVariantSelectionDisabledReason={uvrVariantSelectionDisabledReason}
             selectedFeatureIds={selectedFeatureIds}

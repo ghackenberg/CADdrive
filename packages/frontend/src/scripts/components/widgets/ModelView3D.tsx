@@ -1,12 +1,12 @@
 import * as React from 'react'
 
-import { Box3, BoxHelper, Event, GridHelper, Group, Intersection, LineSegments, Material, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from 'three'
+import { Box3, BoxGeometry, BoxHelper, Event, GridHelper, Group, Intersection, LineBasicMaterial, LineSegments, Material, Mesh, MeshStandardMaterial, Object3D, PerspectiveCamera, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls'
 
 import { getOriginalMaterial, isConditionalLineSegments, isEditableModelObject, isSharedLDrawMaterial, setOriginalMaterial } from 'productboard-ldraw'
 
 import { getInitialResolvedTheme, ResolvedTheme } from '../../contexts/Theme'
-import { syncEditorSceneTheme } from '../../functions/editor'
+import { getEditorBoxColor, syncEditorSceneTheme } from '../../functions/editor'
 import { FEM_OVERLAY_GROUP_NAME, getGhostBaseMaterial, isGhostMaterial, resolveNonGhostMaterial, syncFemOverlayTheme } from '../../functions/femOverlay'
 import {
     applyCameraResetToBox,
@@ -35,6 +35,45 @@ import {
 import { syncLoaderTheme } from '../../loaders/loaderTheme'
 
 const THRESHOLD = 3
+
+const noopSelectionBoxRaycast = () => {
+    // Non-interactive selection bounding-box overlay
+}
+
+function resolveObjectByScenePath(root: Object3D | undefined, path: string): Object3D | null {
+    if (!root || !path) {
+        return null
+    }
+    const parts = path.split('-')
+    if (parts[0] !== '0') {
+        return null
+    }
+    let current: Object3D = root
+    for (let i = 1; i < parts.length; i++) {
+        const idx = Number(parts[i])
+        if (!Number.isInteger(idx) || idx < 0 || idx >= current.children.length) {
+            return null
+        }
+        current = current.children[idx]
+    }
+    return current
+}
+
+function resolveObjectsByScenePaths(root: Object3D | undefined, paths: string[] | undefined): Object3D[] {
+    if (!root || !paths || paths.length === 0) {
+        return []
+    }
+    const result: Object3D[] = []
+    const seen = new Set<Object3D>()
+    for (const path of paths) {
+        const obj = resolveObjectByScenePath(root, path)
+        if (obj && !seen.has(obj)) {
+            seen.add(obj)
+            result.push(obj)
+        }
+    }
+    return result
+}
 
 type HighlightRole = 'both' | 'highlighted' | 'marked' | 'ghost'
 
@@ -69,6 +108,7 @@ interface Props {
     highlighted?: string[]
     marked?: string[]
     selected?: string[]
+    compareSelected?: string[]
     preserveOriginalOnMarked?: boolean
 
     onMouseOver?: (object: Object3D, intersections: Intersection<Object3D<Event>>[]) => void
@@ -121,13 +161,16 @@ export class ModelView3D extends React.Component<Props> {
     private modelAnchor?: Group
     private mountedModel?: Group
     private modelVariantOverlay?: Group
+    private modelSelectionBox?: BoxHelper
     private modelGridGroup?: Group
     private modelGridSpec?: DynamicGridSpec
     private compareAnchor?: Group
     private mountedCompareModel?: Group
     private compareVariantOverlay?: Group
+    private compareSelectionBox?: BoxHelper
     private compareGridGroup?: Group
     private compareGridSpec?: DynamicGridSpec
+    private scratchSelectionMesh?: Mesh
     private pendingGridFrame?: number
     private pendingGridUsesTimeout = false
     private modelGridWorldY = 0
@@ -268,15 +311,41 @@ export class ModelView3D extends React.Component<Props> {
 
     override componentWillUnmount() {
         const activeModel = this.mountedModel || this.props.model
+        const activeCompareModel = this.mountedCompareModel || this.props.compareModel
 
         // Revert material
-        if (this.select_cache && activeModel) {
-            this.revertSelect(activeModel)
+        if (this.select_cache) {
+            if (activeModel) {
+                this.revertSelect(activeModel)
+            }
+            if (activeCompareModel) {
+                this.revertSelect(activeCompareModel)
+            }
             this.select_cache = undefined
         }
         if (this.highlight_cache && activeModel) {
             this.revertHighlight(activeModel)
             this.highlight_cache = undefined
+        }
+        if (this.modelSelectionBox) {
+            this.modelSelectionBox.parent?.remove(this.modelSelectionBox)
+            this.modelSelectionBox.dispose()
+            this.modelSelectionBox = undefined
+        }
+        if (this.compareSelectionBox) {
+            this.compareSelectionBox.parent?.remove(this.compareSelectionBox)
+            this.compareSelectionBox.dispose()
+            this.compareSelectionBox = undefined
+        }
+        if (this.scratchSelectionMesh) {
+            this.scratchSelectionMesh.geometry?.dispose()
+            const scratchMat = this.scratchSelectionMesh.material
+            if (Array.isArray(scratchMat)) {
+                scratchMat.forEach(mat => mat.dispose())
+            } else {
+                scratchMat?.dispose()
+            }
+            this.scratchSelectionMesh = undefined
         }
         if (this.modelVariantOverlay) {
             disposeVariantCollageOverlay(this.modelVariantOverlay)
@@ -551,11 +620,18 @@ export class ModelView3D extends React.Component<Props> {
             }
         }
         const prevModel = this.mountedModel
-        const hadSelect = Boolean(this.select_cache && prevModel)
+        const prevCompareModel = this.mountedCompareModel
+        const hadSelect = Boolean(this.select_cache && (prevModel || prevCompareModel))
+        const hadSelectionBox = Boolean(this.modelSelectionBox?.visible || this.compareSelectionBox?.visible)
         const hadHighlight = Boolean(this.highlight_cache && prevModel)
         // Reverting highlight and select
-        if (this.select_cache && prevModel) {
-            this.revertSelect(prevModel)
+        if (this.select_cache) {
+            if (prevModel) {
+                this.revertSelect(prevModel)
+            }
+            if (prevCompareModel) {
+                this.revertSelect(prevCompareModel)
+            }
             this.select_cache = undefined
         }
         if (this.highlight_cache && prevModel) {
@@ -665,17 +741,39 @@ export class ModelView3D extends React.Component<Props> {
             this.highlight_cache = {}
             this.setHighlight(this.props.model)
         }
-        if (this.props.model && this.props.selected && this.props.selected.length > 0) {
+        const hasModelSelection = Boolean(this.props.model && this.props.selected && this.props.selected.length > 0)
+        const hasCompareSelection = Boolean(this.props.compareModel && this.props.compareSelected && this.props.compareSelected.length > 0)
+        if (hasModelSelection || hasCompareSelection) {
             this.select_cache = {}
-            this.setSelect(this.props.model)
+            if (hasModelSelection && this.props.model) {
+                this.setSelect(this.props.model, '0', this.props.selected)
+            }
+            if (hasCompareSelection && this.props.compareModel) {
+                this.setSelect(this.props.compareModel, '0', this.props.compareSelected)
+            }
         }
+        this.modelSelectionBox = this.updateSelectionBox(
+            this.modelAnchor,
+            this.modelSelectionBox,
+            this.props.model,
+            this.props.selected
+        )
+        this.compareSelectionBox = this.updateSelectionBox(
+            this.compareAnchor,
+            this.compareSelectionBox,
+            this.props.compareModel,
+            this.props.compareSelected
+        )
+        this.updateVariantOverlaySelection(this.modelVariantOverlay, this.props.model, this.props.selected)
+        this.updateVariantOverlaySelection(this.compareVariantOverlay, this.props.compareModel, this.props.compareSelected)
         const hasHighlight = Boolean(this.highlight_cache)
         const hasSelect = Boolean(this.select_cache)
+        const hasSelectionBox = Boolean(this.modelSelectionBox?.visible || this.compareSelectionBox?.visible)
         const hasSplitChanged = this.props.splitRatio !== this.lastSplitRatio
         this.lastSplitRatio = this.props.splitRatio
         // Resize
         const resized = this.resize()
-        if (!resized && (sceneChanged || themeChanged || gridChanged || hadHighlight || hasHighlight || hadSelect || hasSelect || hasSplitChanged)) {
+        if (!resized && (sceneChanged || themeChanged || gridChanged || hadHighlight || hasHighlight || hadSelect || hasSelect || hadSelectionBox || hasSelectionBox || hasSplitChanged)) {
             this.paint()
             return true
         }
@@ -789,6 +887,10 @@ export class ModelView3D extends React.Component<Props> {
             this.compareVariantOverlay,
             getVariantCollageOverlayColor('compare', nextTheme)
         )
+        this.syncSelectionBoxColor(this.modelSelectionBox, nextTheme)
+        this.syncSelectionBoxColor(this.compareSelectionBox, nextTheme)
+        this.updateVariantOverlaySelection(this.modelVariantOverlay, this.props.model, this.props.selected)
+        this.updateVariantOverlaySelection(this.compareVariantOverlay, this.props.compareModel, this.props.compareSelected)
         removeLegacyGridHelpers(this.mountedModel)
         removeLegacyGridHelpers(this.mountedCompareModel)
         this.syncModelTreeTheme(this.mountedModel, nextTheme)
@@ -1168,13 +1270,152 @@ export class ModelView3D extends React.Component<Props> {
 
     private select_cache: {[uuid: string]: Material | Material[]}
 
-    private setSelect(object: Object3D, path = '0') {
+    private syncSelectionBoxColor(box: BoxHelper | undefined, theme: ResolvedTheme) {
+        if (!box) {
+            return
+        }
+        const boxColor = getEditorBoxColor(theme)
+        const materials = Array.isArray(box.material) ? box.material : [box.material]
+        for (const mat of materials) {
+            if (mat instanceof LineBasicMaterial) {
+                mat.color.setHex(boxColor)
+                mat.needsUpdate = true
+            }
+        }
+    }
+
+    private updateSelectionBox(
+        targetAnchor: Group | undefined,
+        existingBox: BoxHelper | undefined,
+        model: Group | undefined,
+        paths: string[] | undefined
+    ): BoxHelper | undefined {
+        if (!model || !paths || paths.length === 0) {
+            if (existingBox) {
+                existingBox.visible = false
+            }
+            return existingBox
+        }
+
+        const resolvedObjects = resolveObjectsByScenePaths(model, paths)
+        if (resolvedObjects.length === 0) {
+            if (existingBox) {
+                existingBox.visible = false
+            }
+            return existingBox
+        }
+
+        if (targetAnchor) {
+            targetAnchor.updateMatrixWorld(true)
+        } else {
+            model.updateMatrixWorld(true)
+        }
+
+        const selectionBounds = new Box3()
+        for (const obj of resolvedObjects) {
+            const partBox = computeModelContentBox(obj)
+            if (isFiniteBox(partBox)) {
+                selectionBounds.union(partBox)
+            }
+        }
+        if (!isFiniteBox(selectionBounds)) {
+            if (existingBox) {
+                existingBox.visible = false
+            }
+            return existingBox
+        }
+
+        const sizeX = selectionBounds.max.x - selectionBounds.min.x
+        const sizeY = selectionBounds.max.y - selectionBounds.min.y
+        const sizeZ = selectionBounds.max.z - selectionBounds.min.z
+        const maxDim = Math.max(sizeX, sizeY, sizeZ)
+        const pad = Math.min(2, Math.max(0.05, maxDim * 0.025))
+
+        const boxMesh = this.scratchSelectionMesh ?? new Mesh(new BoxGeometry(1, 1, 1))
+        this.scratchSelectionMesh = boxMesh
+        boxMesh.scale.set(
+            Math.max(sizeX + pad * 2, 0.1),
+            Math.max(sizeY + pad * 2, 0.1),
+            Math.max(sizeZ + pad * 2, 0.1)
+        )
+        boxMesh.position.set(
+            (selectionBounds.min.x + selectionBounds.max.x) * 0.5,
+            (selectionBounds.min.y + selectionBounds.max.y) * 0.5,
+            (selectionBounds.min.z + selectionBounds.max.z) * 0.5
+        )
+        boxMesh.updateMatrixWorld(true)
+
+        const boxColor = getEditorBoxColor(this.currentTheme)
+        const box = existingBox ?? new BoxHelper(boxMesh, boxColor)
+        if (!existingBox) {
+            box.name = 'box'
+            box.userData['isSelectionBox'] = true
+            box.raycast = noopSelectionBoxRaycast
+            if (targetAnchor) {
+                targetAnchor.add(box)
+            } else if (this.scene) {
+                this.scene.add(box)
+            }
+        } else {
+            this.syncSelectionBoxColor(box, this.currentTheme)
+        }
+        box.setFromObject(boxMesh)
+        box.visible = true
+        return box
+    }
+
+    private updateVariantOverlaySelection(
+        overlay: Group | undefined,
+        model: Group | undefined,
+        paths: string[] | undefined
+    ) {
+        if (!overlay) {
+            return
+        }
+        const sharedMat = overlay.userData?.['sharedOverlayMaterial'] as Material | undefined
+        if (!sharedMat) {
+            return
+        }
+        const selectedVariantIds = new Set<string>()
+        const resolvedObjects = resolveObjectsByScenePaths(model, paths)
+        for (const obj of resolvedObjects) {
+            const variantId = obj.userData?.['variantId']
+            if (typeof variantId === 'string' && variantId.trim().length > 0) {
+                selectedVariantIds.add(variantId.trim())
+            }
+        }
+
+        let selectedMat = overlay.userData?.['selectedOverlayMaterial'] as LineBasicMaterial | undefined
+        if (selectedVariantIds.size > 0) {
+            const boxColor = getEditorBoxColor(this.currentTheme)
+            if (!selectedMat) {
+                selectedMat = new LineBasicMaterial({
+                    color: boxColor,
+                    transparent: false,
+                    opacity: 1
+                })
+                overlay.userData['selectedOverlayMaterial'] = selectedMat
+            } else {
+                selectedMat.color.setHex(boxColor)
+                selectedMat.needsUpdate = true
+            }
+        }
+
+        overlay.traverse(node => {
+            if (node instanceof LineSegments) {
+                const variantId = node.userData?.['variantId']
+                const isSelectedVariant = typeof variantId === 'string' && selectedVariantIds.has(variantId.trim())
+                node.material = isSelectedVariant && selectedMat ? selectedMat : sharedMat
+            }
+        })
+    }
+
+    private setSelect(object: Object3D, path = '0', selectedList: string[] = this.props.selected || []) {
         if (this.isProtectedOverlayObject(object) || object instanceof GridHelper || object instanceof BoxHelper) {
             return
         }
         if (object instanceof Mesh) {
             const mesh = object
-            const selectedList = this.props.selected || []
             if (selectedList.filter(prefix => comparePath(prefix, path)).length > 0) {
                 const currentlyGhost = isGhostMaterial(mesh.material)
                 const cacheBase = currentlyGhost ? resolveNonGhostMaterial(mesh) : mesh.material
@@ -1201,7 +1442,7 @@ export class ModelView3D extends React.Component<Props> {
         }
         for (let index = 0; index < object.children.length; index++) {
             const child = object.children[index]
-            this.setSelect(child, `${path}-${index}`)
+            this.setSelect(child, `${path}-${index}`, selectedList)
         }
     }
 

@@ -1085,11 +1085,6 @@ main.view.product-version-compare .model-tree-diff.is-tree-only .model-tree-diff
     border-radius: 0;
 }
 
-main.view.product-version-compare .model-tree-diff.is-tree-only .model-tree-diff-row,
-main.view.product-version-compare .model-tree-diff.is-tree-only .model-tree-diff-node-btn {
-    cursor: default;
-}
-
 main.view.product-version-compare ul.model-tree-list.model-tree-diff-list,
 main.view.product-version-merge ul.model-tree-list.model-tree-diff-list {
     display: flex;
@@ -1120,40 +1115,43 @@ main.view.product-version-merge .model-tree-diff-row:hover {
     background: var(--surface-hover);
 }
 
-main.view.product-version-compare .model-tree-diff-row.status-only-a,
-main.view.product-version-merge .model-tree-diff-row.status-only-a {
+main.view.product-version-compare .model-tree-diff-row.status-only-a:not(.is-selected),
+main.view.product-version-merge .model-tree-diff-row.status-only-a:not(.is-selected) {
     background: var(--accent-info-bg);
 }
 
-main.view.product-version-compare .model-tree-diff-row.status-only-a:hover,
-main.view.product-version-merge .model-tree-diff-row.status-only-a:hover {
+main.view.product-version-compare .model-tree-diff-row.status-only-a:not(.is-selected):hover,
+main.view.product-version-merge .model-tree-diff-row.status-only-a:not(.is-selected):hover {
     background: var(--accent-info-bg-hover);
 }
 
-main.view.product-version-compare .model-tree-diff-row.status-only-b,
-main.view.product-version-merge .model-tree-diff-row.status-only-b {
+main.view.product-version-compare .model-tree-diff-row.status-only-b:not(.is-selected),
+main.view.product-version-merge .model-tree-diff-row.status-only-b:not(.is-selected) {
     background: var(--accent-primary-soft);
 }
 
-main.view.product-version-compare .model-tree-diff-row.status-only-b:hover,
-main.view.product-version-merge .model-tree-diff-row.status-only-b:hover {
+main.view.product-version-compare .model-tree-diff-row.status-only-b:not(.is-selected):hover,
+main.view.product-version-merge .model-tree-diff-row.status-only-b:not(.is-selected):hover {
     background: var(--accent-primary-tint-hover);
 }
 
-main.view.product-version-compare .model-tree-diff-row.status-modified.has-own-changes,
-main.view.product-version-merge .model-tree-diff-row.status-modified.has-own-changes {
+main.view.product-version-compare .model-tree-diff-row.status-modified.has-own-changes:not(.is-selected),
+main.view.product-version-merge .model-tree-diff-row.status-modified.has-own-changes:not(.is-selected) {
     background: var(--accent-warning-bg);
 }
 
-main.view.product-version-compare .model-tree-diff-row.status-modified.has-own-changes:hover,
-main.view.product-version-merge .model-tree-diff-row.status-modified.has-own-changes:hover {
+main.view.product-version-compare .model-tree-diff-row.status-modified.has-own-changes:not(.is-selected):hover,
+main.view.product-version-merge .model-tree-diff-row.status-modified.has-own-changes:not(.is-selected):hover {
     background: var(--accent-warning-bg);
 }
 
 main.view.product-version-compare .model-tree-diff-row.is-selected,
-main.view.product-version-merge .model-tree-diff-row.is-selected {
-    background: var(--accent-info-bg);
-    border-color: var(--accent-info-border);
+main.view.product-version-merge .model-tree-diff-row.is-selected,
+main.view.product-version-compare .model-tree-diff-row.is-selected:hover,
+main.view.product-version-merge .model-tree-diff-row.is-selected:hover {
+    background: var(--accent-info-bg-hover);
+    border-color: var(--accent-info-border-strong);
+    box-shadow: inset 0 0 0 1px var(--accent-info-border-strong);
 }
 
 main.view.product-version-compare .model-tree-diff-node-btn,

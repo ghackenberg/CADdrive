@@ -149,6 +149,8 @@ export const ProductVersionCompareView: React.FC = () => {
                 versionB: modelB,
                 splitRatio,
                 variantSelection,
+                selected,
+                compareSelected,
                 isUvrLoading: viewportLoading,
                 onModelsLoaded
             }) => (
@@ -163,6 +165,8 @@ export const ProductVersionCompareView: React.FC = () => {
                         compareVersion={modelB}
                         splitRatio={splitRatio}
                         variantSelection={variantSelection}
+                        selected={selected}
+                        compareSelected={compareSelected}
                         hideGraph={true}
                         mouse={true}
                         onModelsLoaded={onModelsLoaded}

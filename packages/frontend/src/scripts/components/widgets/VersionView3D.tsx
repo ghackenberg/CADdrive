@@ -24,6 +24,7 @@ export const VersionView3D = (props: {
     highlighted?: string[]
     marked?: string[]
     selected?: string[]
+    compareSelected?: string[]
     preserveOriginalOnMarked?: boolean
     partDragMeta?: ModelGraphPartDragMeta
     onPartTreeDragStart?: (object: Object3D, path: string, event: React.DragEvent<HTMLElement>) => void
@@ -60,6 +61,7 @@ export const VersionView3D = (props: {
                 highlighted={props.highlighted}
                 marked={props.marked}
                 selected={props.selected}
+                compareSelected={props.compareSelected}
                 preserveOriginalOnMarked={props.preserveOriginalOnMarked}
                 partDragMeta={props.partDragMeta}
                 onPartTreeDragStart={props.onPartTreeDragStart}

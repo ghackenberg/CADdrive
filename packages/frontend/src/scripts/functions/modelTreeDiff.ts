@@ -169,19 +169,26 @@ function isLeafDatPart(obj: Object3D, isRoot: boolean): boolean {
     return clean.endsWith('.dat')
 }
 
-function collectTreeChildObjects(parent: Object3D, isRoot: boolean): Object3D[] {
+interface CollectedTreeChild {
+    object: Object3D
+    path: string
+}
+
+function collectTreeChildObjects(parent: Object3D, parentPath: string, isRoot: boolean): CollectedTreeChild[] {
     if (isLeafDatPart(parent, isRoot)) {
         return []
     }
-    const collected: Object3D[] = []
-    for (const child of parent.children) {
+    const collected: CollectedTreeChild[] = []
+    for (let index = 0; index < parent.children.length; index++) {
+        const child = parent.children[index]
         if (isIgnoredDiffObject(child)) {
             continue
         }
+        const childPath = `${parentPath}-${index}`
         if (child.name) {
-            collected.push(child)
+            collected.push({ object: child, path: childPath })
         } else if (!(child instanceof Mesh) && !(child instanceof LineSegments)) {
-            collected.push(...collectTreeChildObjects(child, false))
+            collected.push(...collectTreeChildObjects(child, childPath, false))
         }
     }
     return collected
@@ -356,8 +363,8 @@ function readStableId(obj: Object3D): string | undefined {
 }
 
 function extractSubtree(obj: Object3D, path: string, isRoot: boolean): ExtractedTreeNode {
-    const childObjects = collectTreeChildObjects(obj, isRoot)
-    const childSet = new Set<Object3D>(childObjects)
+    const childEntries = collectTreeChildObjects(obj, path, isRoot)
+    const childSet = new Set<Object3D>(childEntries.map(entry => entry.object))
     const ownMetrics = extractOwnGeometryAndColors(obj, childSet)
 
     const q = new Quaternion(obj.quaternion.x, obj.quaternion.y, obj.quaternion.z, obj.quaternion.w)
@@ -403,8 +410,8 @@ function extractSubtree(obj: Object3D, path: string, isRoot: boolean): Extracted
         boundsMax: ownMetrics.boundsMax
     }
 
-    const children = childObjects.map((childObj, idx) =>
-        extractSubtree(childObj, `${path}-${idx}`, false)
+    const children = childEntries.map(entry =>
+        extractSubtree(entry.object, entry.path, false)
     )
 
     return {

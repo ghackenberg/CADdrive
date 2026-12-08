@@ -9,16 +9,25 @@ import {
     BoxHelper,
     GridHelper,
     Group,
+    LineBasicMaterial,
+    LineSegments,
+    Material,
     Mesh,
     MeshBasicMaterial,
     MeshStandardMaterial,
-    Quaternion
+    PerspectiveCamera,
+    Quaternion,
+    Raycaster,
+    Vector3
 } from 'three'
 
 import { VersionRead } from 'productboard-common'
 
 import { ModelTreeDiff } from '../src/scripts/components/widgets/ModelTreeDiff'
+import { ModelView3D } from '../src/scripts/components/widgets/ModelView3D'
 import { UnreachableChange } from '../src/scripts/functions/compareVariants'
+import { getEditorBoxColor } from '../src/scripts/functions/editor'
+import { FEM_OVERLAY_GROUP_NAME } from '../src/scripts/functions/femOverlay'
 import {
     collapseOneSidedSubtrees,
     computeModelTreeDiff,
@@ -26,8 +35,13 @@ import {
     isIgnoredDiffObject,
     ModelTreeDiffNode
 } from '../src/scripts/functions/modelTreeDiff'
-import { FEM_OVERLAY_GROUP_NAME } from '../src/scripts/functions/femOverlay'
-import { VARIANT_COLLAGE_OVERLAY_FLAG, VARIANT_COLLAGE_OVERLAY_NAME } from '../src/scripts/functions/variantCollageLayout'
+import { initializeScene } from '../src/scripts/functions/render'
+import {
+    getVariantCollageOverlayColor,
+    VARIANT_COLLAGE_GROUP_FLAG,
+    VARIANT_COLLAGE_OVERLAY_FLAG,
+    VARIANT_COLLAGE_OVERLAY_NAME
+} from '../src/scripts/functions/variantCollageLayout'
 
 function makeVersion(versionId: string, major: number, minor: number, patch: number): VersionRead {
     return {
@@ -904,7 +918,7 @@ test('ModelTreeDiff: renders Hidden-Changes-Brücke banner, non-identical notice
     })
 })
 
-test('ModelTreeDiff treeOnly: renders edge-to-edge changes-only tree without summary, toolbar, hidden-banner, identical notice, inspector, or node buttons while pruning unchanged branches and preserving expand chevrons', async () => {
+test('ModelTreeDiff treeOnly: renders edge-to-edge changes-only tree without summary, toolbar, hidden-banner, identical notice, or inspector while keeping selectable node buttons, pruning unchanged branches, and preserving expand chevrons', async () => {
     const versionA = makeVersion('ver-2', 0, 2, 0)
     const versionB = makeVersion('ver-1', 0, 1, 0)
 
@@ -986,10 +1000,11 @@ test('ModelTreeDiff treeOnly: renders edge-to-edge changes-only tree without sum
     assert.equal(diffTreeOnlyHtml.includes('2×3 Brick'), false)
     assert.ok(diffTreeOnlyHtml.includes('>Moved<'))
     assert.ok(diffTreeOnlyHtml.includes('>Color<'))
-    assert.ok(diffTreeOnlyHtml.includes('<span class="model-tree-node-btn model-tree-diff-node-btn">'))
-    const treeButtons = diffTreeOnlyHtml.match(/<button\b[^>]*>/g) ?? []
-    assert.equal(treeButtons.length, 1)
-    assert.ok(treeButtons[0]!.includes('model-tree-toggle-btn'))
+    assert.ok(diffTreeOnlyHtml.includes('<button type="button" class="model-tree-node-btn model-tree-diff-node-btn" aria-pressed="false">'))
+    const treeButtons: string[] = diffTreeOnlyHtml.match(/<button\b[^>]*>/g) ?? []
+    assert.equal(treeButtons.length, 3)
+    assert.equal(treeButtons.filter(tag => tag.includes('model-tree-toggle-btn')).length, 1)
+    assert.equal(treeButtons.filter(tag => tag.includes('model-tree-diff-node-btn')).length, 2)
 
     await withMockDiffDom(async root => {
         ReactDOM.render(
@@ -1005,8 +1020,12 @@ test('ModelTreeDiff treeOnly: renders edge-to-edge changes-only tree without sum
         await new Promise(resolve => setTimeout(resolve, 10))
 
         const allButtons = root.querySelectorAll('button')
-        assert.equal(allButtons.length, 1)
-        const toggleBtn = allButtons[0]!
+        assert.equal(allButtons.length, 3)
+        const toggleButtons = root.querySelectorAll('.model-tree-toggle-btn')
+        assert.equal(toggleButtons.length, 1)
+        const nodeButtons = root.querySelectorAll('.model-tree-diff-node-btn')
+        assert.equal(nodeButtons.length, 2)
+        const toggleBtn = toggleButtons[0]!
         assert.ok(toggleBtn.getAttribute('class').includes('model-tree-toggle-btn'))
         assert.equal(toggleBtn.getAttribute('aria-expanded'), 'true')
         assert.equal(root.querySelectorAll('[role="treeitem"]').length, 2)
@@ -1220,4 +1239,514 @@ test('collapseOneSidedSubtrees & ModelTreeDiff: compresses complete only-a/only-
     assert.ok(explicitCollapsedHtml.includes('Removed Wing Assembly'))
     assert.equal(explicitCollapsedHtml.includes('Hidden Wing Flap'), false)
     assert.equal(explicitCollapsedHtml.includes('Hidden Radar Dish'), false)
+})
+
+test('computeModelTreeDiff: preserves real parent.children scene paths across ignored helpers and unnamed wrapper groups', () => {
+    const modelA = new Group()
+    modelA.name = 'Root'
+    const gridHelper = new GridHelper(10, 10)
+    const boxHelper = new BoxHelper(new Mesh(new BoxGeometry(1, 1, 1)))
+    const wrapperA = new Group() // unnamed wrapper at index 2
+    const manipulatorA = new Group()
+    manipulatorA.name = 'manipulator'
+    const wrappedPartA = makeBrickPart({ name: '3001.dat', id: 'wrapped-part', colorCode: 4, colorHex: 0xc91a09 })
+    wrapperA.add(manipulatorA, wrappedPartA) // wrappedPartA at 0-2-1
+    const directPartA = makeBrickPart({ name: '3002.dat', id: 'direct-part', position: [0, 0, 0] })
+    modelA.add(gridHelper, boxHelper, wrapperA, directPartA) // directPartA at 0-3
+
+    const modelB = new Group()
+    modelB.name = 'Root'
+    const directPartB = makeBrickPart({ name: '3002.dat', id: 'direct-part', position: [12, 0, 0] }) // directPartB at 0-0
+    const wrapperB = new Group() // unnamed wrapper at index 1
+    const wrappedPartB = makeBrickPart({ name: '3001.dat', id: 'wrapped-part', colorCode: 14, colorHex: 0xf2cd37 }) // wrappedPartB at 0-1-0
+    wrapperB.add(wrappedPartB)
+    modelB.add(directPartB, wrapperB)
+
+    const diff = computeModelTreeDiff(modelA, modelB)
+    assert.equal(diff.root.snapshotA?.path, '0')
+    assert.equal(diff.root.snapshotB?.path, '0')
+
+    const wrappedNode = diff.root.children.find(c => c.snapshotA?.stableId === 'id:wrapped-part')
+    assert.ok(wrappedNode)
+    assert.equal(wrappedNode.snapshotA?.path, '0-2-1')
+    assert.equal(wrappedNode.snapshotB?.path, '0-1-0')
+
+    const directNode = diff.root.children.find(c => c.snapshotA?.stableId === 'id:direct-part')
+    assert.ok(directNode)
+    assert.equal(directNode.snapshotA?.path, '0-3')
+    assert.equal(directNode.snapshotB?.path, '0-0')
+})
+
+test('ModelTreeDiff treeOnly: supports click selection & toggle-deselect across status types, collapsed subtrees, and controlled re-sync on model updates', async () => {
+    const versionA = makeVersion('ver-2', 0, 2, 0)
+    const versionB = makeVersion('ver-1', 0, 1, 0)
+
+    const makeSubmodel = (name: string, id: string): Group => {
+        const sub = new Group()
+        sub.name = name
+        sub.userData['id'] = id
+        sub.userData['isSubmodel'] = true
+        return sub
+    }
+
+    const modelA = new Group()
+    modelA.name = 'Model'
+    const removedSub = makeSubmodel('Removed Bracket', 'sub-removed')
+    removedSub.add(makeBrickPart({ name: '3004.dat', id: 'rem-leaf' }))
+    const sharedPodA = makeSubmodel('Shared Pod', 'sub-shared')
+    sharedPodA.add(
+        makeBrickPart({ name: '3001.dat', id: 'p-moved', colorCode: 4, colorHex: 0xc91a09, position: [0, 0, 0] }),
+        makeBrickPart({ name: '3002.dat', id: 'p-same', colorCode: 1, colorHex: 0x0055bf, position: [20, 0, 0] })
+    )
+    modelA.add(removedSub, sharedPodA)
+
+    const modelB = new Group()
+    modelB.name = 'Model'
+    const sharedPodB = makeSubmodel('Shared Pod', 'sub-shared')
+    sharedPodB.add(
+        makeBrickPart({ name: '3001.dat', id: 'p-moved', colorCode: 14, colorHex: 0xf2cd37, position: [15, 0, 0] }),
+        makeBrickPart({ name: '3002.dat', id: 'p-same', colorCode: 1, colorHex: 0x0055bf, position: [20, 0, 0] })
+    )
+    const addedSub = makeSubmodel('Added Radar', 'sub-added')
+    addedSub.add(makeBrickPart({ name: '3005.dat', id: 'add-leaf' }))
+    modelB.add(sharedPodB, addedSub)
+
+    await withMockDiffDom(async root => {
+        const uncontrolledSelections: Array<ModelTreeDiffNode | undefined> = []
+        ReactDOM.render(
+            React.createElement(ModelTreeDiff, {
+                modelA,
+                modelB,
+                versionA,
+                versionB,
+                treeOnly: true,
+                onSelectNode: node => uncontrolledSelections.push(node)
+            }),
+            root as unknown as Element
+        )
+        await new Promise(resolve => setTimeout(resolve, 10))
+
+        const findNodeBtn = (text: string) =>
+            root.querySelectorAll('.model-tree-diff-node-btn').find(btn => btn.textContent.includes(text))
+
+        const removedBtn = findNodeBtn('Removed Bracket')
+        const addedBtn = findNodeBtn('Added Radar')
+        const podBtn = findNodeBtn('Shared Pod')
+        const movedBrickBtn = findNodeBtn('2×4 Brick')
+        assert.ok(removedBtn && addedBtn && podBtn && movedBrickBtn)
+
+        // 1) Click only-a compressed subtree node
+        removedBtn.click()
+        await new Promise(resolve => setTimeout(resolve, 10))
+        assert.equal(uncontrolledSelections.at(-1)?.status, 'only-a')
+        assert.equal(uncontrolledSelections.at(-1)?.snapshotA?.path, '0-0')
+        assert.equal(uncontrolledSelections.at(-1)?.snapshotB, undefined)
+        assert.equal(removedBtn.getAttribute('aria-pressed'), 'true')
+        assert.equal(root.querySelectorAll('[aria-selected="true"]').length, 1)
+        assert.equal(root.querySelectorAll('.is-selected').length, 1)
+
+        // 2) Click only-b compressed subtree node
+        addedBtn.click()
+        await new Promise(resolve => setTimeout(resolve, 10))
+        assert.equal(uncontrolledSelections.at(-1)?.status, 'only-b')
+        assert.equal(uncontrolledSelections.at(-1)?.snapshotA, undefined)
+        assert.equal(uncontrolledSelections.at(-1)?.snapshotB?.path, '0-1')
+        assert.equal(removedBtn.getAttribute('aria-pressed'), 'false')
+        assert.equal(addedBtn.getAttribute('aria-pressed'), 'true')
+
+        // 3) Click modified submodel & collapse its subtree -> remains selectable and toggleable
+        podBtn.click()
+        await new Promise(resolve => setTimeout(resolve, 10))
+        assert.equal(uncontrolledSelections.at(-1)?.status, 'modified')
+        assert.equal(uncontrolledSelections.at(-1)?.snapshotA?.path, '0-1')
+        assert.equal(uncontrolledSelections.at(-1)?.snapshotB?.path, '0-0')
+
+        const podToggle = root.querySelectorAll('.model-tree-toggle-btn').find(btn =>
+            (btn.getAttribute('aria-label') || '').includes('Shared Pod')
+        )
+        assert.ok(podToggle)
+        podToggle.click()
+        await new Promise(resolve => setTimeout(resolve, 10))
+        assert.equal(podToggle.getAttribute('aria-expanded'), 'false')
+        assert.equal(findNodeBtn('2×4 Brick'), undefined)
+        assert.equal(findNodeBtn('Shared Pod')?.getAttribute('aria-pressed'), 'true')
+
+        // Toggle-deselect on collapsed submodel row
+        findNodeBtn('Shared Pod')!.click()
+        await new Promise(resolve => setTimeout(resolve, 10))
+        assert.equal(uncontrolledSelections.at(-1), undefined)
+        assert.equal(findNodeBtn('Shared Pod')?.getAttribute('aria-pressed'), 'false')
+
+        // Re-expand Shared Pod and test leaf selection + toggle-deselect
+        podToggle.click()
+        await new Promise(resolve => setTimeout(resolve, 10))
+        const brickBtn = findNodeBtn('2×4 Brick')
+        assert.ok(brickBtn)
+        brickBtn.click()
+        await new Promise(resolve => setTimeout(resolve, 10))
+        assert.equal(uncontrolledSelections.at(-1)?.snapshotA?.path, '0-1-0')
+        assert.equal(uncontrolledSelections.at(-1)?.snapshotB?.path, '0-0-0')
+        assert.equal(brickBtn.getAttribute('aria-pressed'), 'true')
+
+        brickBtn.click()
+        await new Promise(resolve => setTimeout(resolve, 10))
+        assert.equal(uncontrolledSelections.at(-1), undefined)
+        assert.equal(brickBtn.getAttribute('aria-pressed'), 'false')
+
+        // 4) Controlled selection + re-sync on model updates without firing on initial mount
+        let controlledKey: string | null = null
+        const controlledCalls: Array<ModelTreeDiffNode | undefined> = []
+        const renderControlled = (nextModelA: Group, nextModelB: Group) => {
+            ReactDOM.render(
+                React.createElement(ModelTreeDiff, {
+                    modelA: nextModelA,
+                    modelB: nextModelB,
+                    versionA,
+                    versionB,
+                    treeOnly: true,
+                    selectedKey: controlledKey,
+                    onSelectNode: node => {
+                        controlledCalls.push(node)
+                        controlledKey = node?.key ?? null
+                        renderControlled(nextModelA, nextModelB)
+                    }
+                }),
+                root as unknown as Element
+            )
+        }
+
+        renderControlled(modelA, modelB)
+        await new Promise(resolve => setTimeout(resolve, 10))
+        assert.equal(controlledCalls.length, 0, 'Initial mount must not fire onSelectNode')
+
+        findNodeBtn('2×4 Brick')!.click()
+        await new Promise(resolve => setTimeout(resolve, 10))
+        assert.equal(controlledCalls.length, 1)
+        assert.equal(controlledCalls[0]?.snapshotB?.path, '0-0-0')
+
+        // Model B updated: extra part prepended inside Shared Pod shifts p-moved from 0-0-0 to 0-0-1
+        const modelBShifted = new Group()
+        modelBShifted.name = 'Model'
+        const shiftedPodB = makeSubmodel('Shared Pod', 'sub-shared')
+        shiftedPodB.add(
+            makeBrickPart({ name: '3003.dat', id: 'p-extra', colorCode: 2, colorHex: 0x257a3e }),
+            makeBrickPart({ name: '3001.dat', id: 'p-moved', colorCode: 14, colorHex: 0xf2cd37, position: [15, 0, 0] }),
+            makeBrickPart({ name: '3002.dat', id: 'p-same', colorCode: 1, colorHex: 0x0055bf, position: [20, 0, 0] })
+        )
+        const addedSubShifted = makeSubmodel('Added Radar', 'sub-added')
+        addedSubShifted.add(makeBrickPart({ name: '3005.dat', id: 'add-leaf' }))
+        modelBShifted.add(shiftedPodB, addedSubShifted)
+
+        renderControlled(modelA, modelBShifted)
+        await new Promise(resolve => setTimeout(resolve, 10))
+        assert.equal(controlledCalls.length, 2)
+        assert.equal(controlledCalls[1]?.snapshotA?.path, '0-1-0')
+        assert.equal(controlledCalls[1]?.snapshotB?.path, '0-0-1')
+
+        // Select p-extra (only-b), then switch modelB back to original (p-extra removed) -> clears selection via onSelectNode(undefined)
+        const extraBtn = findNodeBtn('2×2 Brick')
+        assert.ok(extraBtn)
+        extraBtn.click()
+        await new Promise(resolve => setTimeout(resolve, 10))
+        assert.equal(controlledCalls.length, 3)
+        assert.equal(controlledCalls[2]?.status, 'only-b')
+
+        renderControlled(modelA, modelB)
+        await new Promise(resolve => setTimeout(resolve, 10))
+        assert.equal(controlledCalls.length, 4)
+        assert.equal(controlledCalls[3], undefined)
+        assert.equal(controlledKey, null)
+    })
+})
+
+test('ModelView3D compare selection: highlights selected & compareSelected subtrees, shows BoxHelpers, styles variant collage overlays, syncs theme, and cleans up on clear & unmount', () => {
+    const g = globalThis as unknown as {
+        document?: unknown
+        window?: unknown
+    }
+    const prevDocument = g.document
+    const prevWindow = g.window
+    const mockHtml = {
+        getAttribute: (name: string) => (name === 'data-theme' ? 'light' : null)
+    }
+    let currentThemeAttr: 'light' | 'dark' = 'light'
+    mockHtml.getAttribute = (name: string) => (name === 'data-theme' ? currentThemeAttr : null)
+    g.document = { documentElement: mockHtml }
+    g.window = {
+        devicePixelRatio: 1,
+        matchMedia: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }),
+        removeEventListener: () => {},
+        setTimeout: globalThis.setTimeout.bind(globalThis),
+        clearTimeout: globalThis.clearTimeout.bind(globalThis)
+    }
+
+    try {
+        const makeMeshPart = (name: string, id: string, colorHex: number, x: number): Group => {
+            const grp = new Group()
+            grp.name = name
+            grp.userData['id'] = id
+            grp.position.set(x, 0, 0)
+            const mat = new MeshStandardMaterial({ color: colorHex })
+            const mesh = new Mesh(new BoxGeometry(4, 2, 4), mat)
+            grp.add(mesh)
+            return grp
+        }
+
+        const model = new Group()
+        model.name = 'ModelA'
+        model.userData[VARIANT_COLLAGE_GROUP_FLAG] = true
+        model.userData['variantLayout'] = [
+            { id: 'var-sport', name: 'Sport', displayName: 'Sport', minX: -5, maxX: 5, minY: -2, maxY: 2, minZ: -5, maxZ: 5, width: 10, height: 4, depth: 10 },
+            { id: 'var-cargo', name: 'Cargo', displayName: 'Cargo', minX: 15, maxX: 25, minY: -2, maxY: 2, minZ: -5, maxZ: 5, width: 10, height: 4, depth: 10 }
+        ]
+        const subA = new Group()
+        subA.name = 'Sport Variant'
+        subA.userData['isSubmodel'] = true
+        subA.userData['variantId'] = 'var-sport'
+        const partA1 = makeMeshPart('3001.dat', 'a1', 0xc91a09, 0)
+        const partA2 = makeMeshPart('3002.dat', 'a2', 0x0055bf, 4)
+        subA.add(partA1, partA2)
+        const siblingA = makeMeshPart('3003.dat', 'a3', 0x257a3e, 20)
+        siblingA.userData['variantId'] = 'var-cargo'
+        model.add(subA, siblingA)
+
+        const compareModel = new Group()
+        compareModel.name = 'ModelB'
+        compareModel.userData[VARIANT_COLLAGE_GROUP_FLAG] = true
+        compareModel.userData['variantLayout'] = [
+            { id: 'var-sport', name: 'Sport', displayName: 'Sport', minX: -5, maxX: 5, minY: -2, maxY: 2, minZ: -5, maxZ: 5, width: 10, height: 4, depth: 10 },
+            { id: 'var-cargo', name: 'Cargo', displayName: 'Cargo', minX: 15, maxX: 25, minY: -2, maxY: 2, minZ: -5, maxZ: 5, width: 10, height: 4, depth: 10 }
+        ]
+        const partB1 = makeMeshPart('3004.dat', 'b1', 0xf2cd37, 0)
+        const subB = new Group()
+        subB.name = 'Cargo Variant'
+        subB.userData['isSubmodel'] = true
+        subB.userData['variantId'] = 'var-cargo'
+        const partB2 = makeMeshPart('3005.dat', 'b2', 0x7c3aed, 20)
+        subB.add(partB2)
+        compareModel.add(partB1, subB)
+
+        const origMatA1 = (partA1.children[0] as Mesh).material as MeshStandardMaterial
+        const origMatA2 = (partA2.children[0] as Mesh).material as MeshStandardMaterial
+        const origMatSiblingA = (siblingA.children[0] as Mesh).material as MeshStandardMaterial
+        const origMatB1 = (partB1.children[0] as Mesh).material as MeshStandardMaterial
+        const origMatB2 = (partB2.children[0] as Mesh).material as MeshStandardMaterial
+
+        const props: {
+            model: Group
+            compareModel: Group
+            selected?: string[]
+            compareSelected?: string[]
+            showBackgroundGrid: boolean
+            update: number
+        } = {
+            model,
+            compareModel,
+            selected: ['0-0'], // subA subtree (a1 + a2, var-sport)
+            compareSelected: ['0-1'], // subB subtree (b2, var-cargo)
+            showBackgroundGrid: false,
+            update: 0
+        }
+
+        const view = new ModelView3D(props) as unknown as {
+            props: typeof props
+            scene: ReturnType<typeof initializeScene>
+            camera: PerspectiveCamera
+            renderer: Record<string, unknown>
+            orbit: { enabled: boolean; target: Vector3; target0: Vector3; position0: Vector3; update: () => void; reset: () => void; removeEventListener: () => void; dispose: () => void }
+            div: { current: { offsetWidth: number; offsetHeight: number; childElementCount: number; removeEventListener: () => void } }
+            currentTheme: 'light' | 'dark'
+            modelAnchor: Group
+            compareAnchor: Group
+            modelVariantOverlay?: Group
+            compareVariantOverlay?: Group
+            modelSelectionBox?: BoxHelper
+            compareSelectionBox?: BoxHelper
+            scratchSelectionMesh?: Mesh
+            select_cache?: Record<string, Material | Material[]>
+            lastCanvasWidth: number
+            lastCanvasHeight: number
+            lastPixelRatio: number
+            update: number
+            reload: () => boolean
+            applyThemeUpdate: (next: 'light' | 'dark') => void
+            componentWillUnmount: () => void
+        }
+
+        let renderCount = 0
+        view.currentTheme = 'light'
+        view.scene = initializeScene('light')
+        view.modelAnchor = new Group()
+        view.compareAnchor = new Group()
+        view.scene.add(view.modelAnchor, view.compareAnchor)
+        view.camera = new PerspectiveCamera(45, 800 / 600, 1, 1000)
+        view.orbit = {
+            enabled: false,
+            target: new Vector3(),
+            target0: new Vector3(),
+            position0: new Vector3(),
+            update: () => {},
+            reset: () => {},
+            removeEventListener: () => {},
+            dispose: () => {}
+        }
+        view.div = {
+            current: {
+                offsetWidth: 800,
+                offsetHeight: 600,
+                childElementCount: 0,
+                removeEventListener: () => {}
+            }
+        }
+        view.lastCanvasWidth = 800
+        view.lastCanvasHeight = 600
+        view.lastPixelRatio = 1
+        view.update = -1
+        view.renderer = {
+            domElement: { width: 800, height: 600 },
+            setPixelRatio: () => {},
+            setSize: () => {},
+            setScissorTest: () => {},
+            setViewport: () => {},
+            setScissor: () => {},
+            setAnimationLoop: () => {},
+            dispose: () => {},
+            forceContextLoss: () => {},
+            render: () => {
+                renderCount += 1
+            }
+        }
+
+        view.reload()
+
+        // 1) Emissive selection applies to subtrees in both model and compareModel, leaving siblings untouched
+        const selMatA1 = (partA1.children[0] as Mesh).material as MeshStandardMaterial
+        const selMatA2 = (partA2.children[0] as Mesh).material as MeshStandardMaterial
+        const selMatB2 = (partB2.children[0] as Mesh).material as MeshStandardMaterial
+        assert.notEqual(selMatA1, origMatA1)
+        assert.notEqual(selMatA2, origMatA2)
+        assert.notEqual(selMatB2, origMatB2)
+        assert.ok(Math.abs(selMatA1.emissive.r - 0.1) < 1e-6)
+        assert.ok(Math.abs(selMatA2.emissive.r - 0.1) < 1e-6)
+        assert.ok(Math.abs(selMatB2.emissive.r - 0.1) < 1e-6)
+        assert.equal((siblingA.children[0] as Mesh).material, origMatSiblingA)
+        assert.equal((partB1.children[0] as Mesh).material, origMatB1)
+
+        // 2) Both BoxHelper selection overlays are created, visible, colored, and non-raycastable
+        assert.ok(view.modelSelectionBox instanceof BoxHelper)
+        assert.ok(view.compareSelectionBox instanceof BoxHelper)
+        assert.equal(view.modelSelectionBox.visible, true)
+        assert.equal(view.compareSelectionBox.visible, true)
+        assert.equal(view.modelSelectionBox.parent, view.modelAnchor)
+        assert.equal(view.compareSelectionBox.parent, view.compareAnchor)
+        assert.equal(view.modelSelectionBox.userData['isSelectionBox'], true)
+        assert.equal(view.compareSelectionBox.userData['isSelectionBox'], true)
+        const lightBoxColor = getEditorBoxColor('light')
+        assert.equal((view.modelSelectionBox.material as LineBasicMaterial).color.getHex(), lightBoxColor)
+        assert.equal((view.compareSelectionBox.material as LineBasicMaterial).color.getHex(), lightBoxColor)
+        const raycaster = new Raycaster()
+        assert.equal(raycaster.intersectObject(view.modelSelectionBox, true).length, 0)
+
+        // 3) Variant collage overlays highlight only selected variant wireframes
+        const checkOverlaySelection = (overlay: Group | undefined, selectedVariantId: string | null, expectedBoxHex: number, defaultHex: number) => {
+            assert.ok(overlay)
+            const sharedMat = overlay.userData['sharedOverlayMaterial'] as LineBasicMaterial
+            const selectedMat = overlay.userData['selectedOverlayMaterial'] as LineBasicMaterial | undefined
+            assert.equal(sharedMat.color.getHex(), defaultHex)
+            if (selectedVariantId) {
+                assert.ok(selectedMat)
+                assert.equal(selectedMat.color.getHex(), expectedBoxHex)
+            }
+            overlay.traverse(node => {
+                if (node instanceof LineSegments) {
+                    const vid = node.userData['variantId']
+                    if (vid === selectedVariantId && selectedMat) {
+                        assert.equal(node.material, selectedMat)
+                    } else {
+                        assert.equal(node.material, sharedMat)
+                    }
+                }
+            })
+        }
+        checkOverlaySelection(view.modelVariantOverlay, 'var-sport', lightBoxColor, getVariantCollageOverlayColor('primary', 'light'))
+        checkOverlaySelection(view.compareVariantOverlay, 'var-cargo', lightBoxColor, getVariantCollageOverlayColor('compare', 'light'))
+
+        // 4) Theme update syncs selection BoxHelpers and selected overlay materials to dark mode
+        currentThemeAttr = 'dark'
+        view.applyThemeUpdate('dark')
+        const darkBoxColor = getEditorBoxColor('dark')
+        assert.equal((view.modelSelectionBox.material as LineBasicMaterial).color.getHex(), darkBoxColor)
+        assert.equal((view.compareSelectionBox.material as LineBasicMaterial).color.getHex(), darkBoxColor)
+        checkOverlaySelection(view.modelVariantOverlay, 'var-sport', darkBoxColor, getVariantCollageOverlayColor('primary', 'dark'))
+        checkOverlaySelection(view.compareVariantOverlay, 'var-cargo', darkBoxColor, getVariantCollageOverlayColor('compare', 'dark'))
+
+        // 5) Clearing selection reverts materials, hides BoxHelpers, resets collage overlay wires, and triggers paint
+        let disposedSelMaterials = 0
+        for (const mat of [selMatA1, selMatA2, selMatB2]) {
+            const origDispose = mat.dispose.bind(mat)
+            mat.dispose = () => {
+                disposedSelMaterials += 1
+                origDispose()
+            }
+        }
+        const rendersBeforeClear = renderCount
+        props.selected = []
+        props.compareSelected = []
+        const didPaintOnClear = view.reload()
+        assert.equal(didPaintOnClear, true)
+        assert.ok(renderCount > rendersBeforeClear)
+        assert.equal(disposedSelMaterials, 3)
+        assert.equal((partA1.children[0] as Mesh).material, origMatA1)
+        assert.equal((partA2.children[0] as Mesh).material, origMatA2)
+        assert.equal((partB2.children[0] as Mesh).material, origMatB2)
+        assert.equal(view.modelSelectionBox?.visible, false)
+        assert.equal(view.compareSelectionBox?.visible, false)
+        checkOverlaySelection(view.modelVariantOverlay, null, darkBoxColor, getVariantCollageOverlayColor('primary', 'dark'))
+        checkOverlaySelection(view.compareVariantOverlay, null, darkBoxColor, getVariantCollageOverlayColor('compare', 'dark'))
+
+        // 6) Re-select then unmount: reverts materials and disposes BoxHelpers, scratch mesh, and overlays
+        props.selected = ['0-0-0'] // a1
+        props.compareSelected = ['0-1'] // subB (b2)
+        view.reload()
+        assert.notEqual((partA1.children[0] as Mesh).material, origMatA1)
+        assert.notEqual((partB2.children[0] as Mesh).material, origMatB2)
+        assert.equal(view.modelSelectionBox?.visible, true)
+        assert.equal(view.compareSelectionBox?.visible, true)
+
+        const modelBox = view.modelSelectionBox!
+        const compareBox = view.compareSelectionBox!
+        const scratchGeo = view.scratchSelectionMesh!.geometry
+        const scratchMat = view.scratchSelectionMesh!.material as Material
+        const primarySelectedOverlayMat = view.modelVariantOverlay!.userData['selectedOverlayMaterial'] as Material
+        let disposedResources = 0
+        for (const obj of [modelBox, compareBox, scratchGeo, scratchMat, primarySelectedOverlayMat]) {
+            const origDispose = obj.dispose.bind(obj)
+            obj.dispose = () => {
+                disposedResources += 1
+                origDispose()
+            }
+        }
+
+        view.componentWillUnmount()
+        assert.equal(disposedResources, 5)
+        assert.equal(modelBox.parent, null)
+        assert.equal(compareBox.parent, null)
+        assert.equal(view.modelSelectionBox, undefined)
+        assert.equal(view.compareSelectionBox, undefined)
+        assert.equal(view.scratchSelectionMesh, undefined)
+        assert.equal(view.select_cache, undefined)
+        assert.equal((partA1.children[0] as Mesh).material, origMatA1)
+        assert.equal((partB2.children[0] as Mesh).material, origMatB2)
+    } finally {
+        if (prevDocument === undefined) {
+            delete g.document
+        } else {
+            g.document = prevDocument
+        }
+        if (prevWindow === undefined) {
+            delete g.window
+        } else {
+            g.window = prevWindow
+        }
+    }
 })

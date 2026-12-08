@@ -33,6 +33,7 @@ import {
     validateCompareSelection,
     VariantSelection
 } from '../../functions/compareVariants'
+import { ModelTreeDiffNode } from '../../functions/modelTreeDiff'
 import { humanizeUvrIdentifier } from '../../functions/plainLabels'
 import { computeColor } from '../../functions/tree'
 import {
@@ -349,6 +350,8 @@ export interface ProductVersionCompareContentProps {
         versionB: VersionRead
         splitRatio: number
         variantSelection?: VariantSelection
+        selected?: string[]
+        compareSelected?: string[]
         isUvrLoading?: boolean
         onModelsLoaded: (models: { model?: Group; compareModel?: Group }) => void
     }) => React.ReactNode
@@ -360,6 +363,8 @@ export interface ProductVersionCompareContentProps {
         versionB: VersionRead
         treeOnly?: boolean
         collapseOneSidedSubtrees?: boolean
+        selectedKey?: string | null
+        onSelectNode?: (node: ModelTreeDiffNode | undefined) => void
         unreachableChanges?: UnreachableChange[]
         onRevealOption?: (featureId: string) => void
     }) => React.ReactNode
@@ -417,6 +422,7 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     const [loadedModels, setLoadedModels] = useState<{ model?: Group; compareModel?: Group }>(
         () => initialModels ?? {}
     )
+    const [selectedDiffNode, setSelectedDiffNode] = useState<ModelTreeDiffNode | null>(null)
     const pairKey = `${versionA?.versionId ?? ''}+${versionB?.versionId ?? ''}`
     const fallbackSelection = useLocalFallbackCompareSelection(
         pairKey,
@@ -448,6 +454,7 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
         if (prevPairKeyRef.current !== pairKey) {
             prevPairKeyRef.current = pairKey
             setLoadedModels({})
+            setSelectedDiffNode(null)
         }
     }, [pairKey])
 
@@ -486,6 +493,20 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
     const handleModelsLoaded = useCallback((models: { model?: Group; compareModel?: Group }) => {
         setLoadedModels(models)
     }, [])
+
+    const handleSelectDiffNode = useCallback((node: ModelTreeDiffNode | undefined) => {
+        setSelectedDiffNode(node ?? null)
+    }, [])
+
+    const selectedPathsA = useMemo(
+        () => (loadedModels.model && selectedDiffNode?.snapshotA?.path ? [selectedDiffNode.snapshotA.path] : []),
+        [loadedModels.model, selectedDiffNode]
+    )
+
+    const selectedPathsB = useMemo(
+        () => (loadedModels.compareModel && selectedDiffNode?.snapshotB?.path ? [selectedDiffNode.snapshotB.path] : []),
+        [loadedModels.compareModel, selectedDiffNode]
+    )
 
     const handleToggleLeft = () => {
         setLeftOpen(prev => {
@@ -719,7 +740,9 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                     versionA,
                     versionB,
                     treeOnly: true,
-                    collapseOneSidedSubtrees: true
+                    collapseOneSidedSubtrees: true,
+                    selectedKey: selectedDiffNode?.key ?? null,
+                    onSelectNode: handleSelectDiffNode
                 })
             ) : (
                 <ModelTreeDiff
@@ -729,6 +752,8 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                     versionB={versionB}
                     treeOnly={true}
                     collapseOneSidedSubtrees={true}
+                    selectedKey={selectedDiffNode?.key ?? null}
+                    onSelectNode={handleSelectDiffNode}
                 />
             )}
         </SignatureSidebar>
@@ -839,6 +864,8 @@ export const ProductVersionCompareContent: React.FC<ProductVersionCompareContent
                         versionB,
                         splitRatio,
                         variantSelection: hasOptions ? effectiveSelection?.variantSelection : undefined,
+                        selected: selectedPathsA,
+                        compareSelected: selectedPathsB,
                         isUvrLoading,
                         onModelsLoaded: handleModelsLoaded
                     })

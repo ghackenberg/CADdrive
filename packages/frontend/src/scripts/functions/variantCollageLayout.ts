@@ -37,13 +37,14 @@ export function updateVariantCollageOverlayColor(
     }
     let updated = false
     const sharedMat = overlay.userData?.['sharedOverlayMaterial']
+    const selectedMat = overlay.userData?.['selectedOverlayMaterial']
     if (sharedMat instanceof LineBasicMaterial) {
         sharedMat.color.setHex(color)
         sharedMat.needsUpdate = true
         updated = true
     }
     overlay.traverse(node => {
-        if (node instanceof LineSegments && node.material instanceof LineBasicMaterial && node.material !== sharedMat) {
+        if (node instanceof LineSegments && node.material instanceof LineBasicMaterial && node.material !== sharedMat && node.material !== selectedMat) {
             node.material.color.setHex(color)
             node.material.needsUpdate = true
             updated = true
@@ -488,6 +489,10 @@ export function disposeVariantCollageOverlay(overlay: Object3D | null | undefine
     const sharedMat = overlay.userData?.['sharedOverlayMaterial']
     if (sharedMat instanceof Material) {
         materials.add(sharedMat)
+    }
+    const selectedMat = overlay.userData?.['selectedOverlayMaterial']
+    if (selectedMat instanceof Material) {
+        materials.add(selectedMat)
     }
     overlay.traverse(node => {
         if (node instanceof LineSegments || node instanceof Mesh) {

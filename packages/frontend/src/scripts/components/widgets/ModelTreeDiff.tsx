@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { Group } from 'three'
 
@@ -18,6 +18,7 @@ import {
     computeModelTreeDiff,
     filterModelTreeDiff,
     ModelTreeDiffNode,
+    ModelTreeDiffResult,
     TreeDiffChangeKind,
     TreeDiffFilterMode,
     TreeDiffNodeSnapshot,
@@ -137,6 +138,7 @@ export interface ModelTreeDiffProps {
     revision?: number
     initialFilter?: TreeDiffFilterMode
     initialSelectedKey?: string
+    selectedKey?: string | null
     treeOnly?: boolean
     collapseOneSidedSubtrees?: boolean
     unreachableChanges?: UnreachableChange[]
@@ -153,6 +155,7 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
     revision,
     initialFilter = 'all',
     initialSelectedKey,
+    selectedKey: selectedKeyProp,
     treeOnly = false,
     collapseOneSidedSubtrees: collapseOneSidedSubtreesProp,
     unreachableChanges,
@@ -164,7 +167,9 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
     const resolvedLabels = { a: resolvedLabelA, b: resolvedLabelB }
     const [filterMode, setFilterMode] = useState<TreeDiffFilterMode>(initialFilter)
     const [collapsedKeys, setCollapsedKeys] = useState<Set<string>>(() => new Set())
-    const [selectedKey, setSelectedKey] = useState<string | undefined>(initialSelectedKey)
+    const [internalSelectedKey, setInternalSelectedKey] = useState<string | undefined>(initialSelectedKey)
+    const isControlledSelection = selectedKeyProp !== undefined
+    const effectiveSelectedKey = isControlledSelection ? (selectedKeyProp ?? undefined) : internalSelectedKey
 
     const diffResult = useMemo(() => {
         void revision
@@ -173,7 +178,7 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
 
     useEffect(() => {
         setCollapsedKeys(new Set())
-        setSelectedKey(initialSelectedKey)
+        setInternalSelectedKey(initialSelectedKey)
     }, [modelA, modelB, initialSelectedKey])
 
     const effectiveFilterMode: TreeDiffFilterMode = treeOnly ? 'diff' : filterMode
@@ -192,9 +197,40 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
     }, [diffResult, effectiveCollapseOneSidedSubtrees, effectiveFilterMode])
 
     const selectedNode = useMemo(
-        () => (diffResult ? findNodeByKey(diffResult.root, selectedKey) : undefined),
-        [diffResult, selectedKey]
+        () => (diffResult ? findNodeByKey(diffResult.root, effectiveSelectedKey) : undefined),
+        [diffResult, effectiveSelectedKey]
     )
+
+    const prevDiffResultRef = useRef<ModelTreeDiffResult | undefined>(undefined)
+    const effectiveSelectedKeyRef = useRef<string | undefined>(effectiveSelectedKey)
+    effectiveSelectedKeyRef.current = effectiveSelectedKey
+    const onSelectNodeRef = useRef(onSelectNode)
+    onSelectNodeRef.current = onSelectNode
+
+    useEffect(() => {
+        if (prevDiffResultRef.current === undefined) {
+            prevDiffResultRef.current = diffResult
+            return
+        }
+        if (prevDiffResultRef.current === diffResult) {
+            return
+        }
+        prevDiffResultRef.current = diffResult
+
+        const prevKey = effectiveSelectedKeyRef.current
+        if (!prevKey) {
+            return
+        }
+
+        const targetKey = isControlledSelection ? prevKey : initialSelectedKey
+        if (!targetKey) {
+            onSelectNodeRef.current?.(undefined)
+            return
+        }
+        const searchRoot = treeOnly ? visibleRoot : (diffResult?.root ?? null)
+        const matched = findNodeByKey(searchRoot, targetKey)
+        onSelectNodeRef.current?.(matched)
+    }, [diffResult, visibleRoot, treeOnly, isControlledSelection, initialSelectedKey])
 
     if (!modelA || !modelB || !diffResult) {
         return (
@@ -229,11 +265,14 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
     }
 
     const handleSelectNode = (node: ModelTreeDiffNode) => {
-        setSelectedKey(node.key)
-        onSelectNode?.(node)
+        const nextNode = selectedNode?.key === node.key ? undefined : node
+        if (!isControlledSelection) {
+            setInternalSelectedKey(nextNode?.key)
+        }
+        onSelectNode?.(nextNode)
     }
 
-    const isSelectable = !treeOnly || Boolean(onSelectNode)
+    const isSelectable = true
 
     const renderTreeNode = (node: ModelTreeDiffNode, isRoot = false): React.ReactNode => {
         const primarySnapshot = node.snapshotA ?? node.snapshotB
@@ -289,23 +328,17 @@ export const ModelTreeDiff: React.FC<ModelTreeDiffProps> = ({
                                 />
                             )}
 
-                            {isSelectable ? (
-                                <button
-                                    type='button'
-                                    className='model-tree-node-btn model-tree-diff-node-btn'
-                                    onClick={event => {
-                                        event.stopPropagation()
-                                        handleSelectNode(node)
-                                    }}
-                                    aria-pressed={isSelected}
-                                >
-                                    {nodeContent}
-                                </button>
-                            ) : (
-                                <span className='model-tree-node-btn model-tree-diff-node-btn'>
-                                    {nodeContent}
-                                </span>
-                            )}
+                            <button
+                                type='button'
+                                className='model-tree-node-btn model-tree-diff-node-btn'
+                                onClick={event => {
+                                    event.stopPropagation()
+                                    handleSelectNode(node)
+                                }}
+                                aria-pressed={isSelected}
+                            >
+                                {nodeContent}
+                            </button>
 
                             {hasBadges && (
                                 <span className='model-tree-diff-badges'>

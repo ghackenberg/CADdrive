@@ -451,16 +451,18 @@ test('ProductVersionCompareContent: helpers & SSR markup for desktop, compact, a
     assert.equal(loadedRightHtml.includes('model-tree-diff-identical'), false)
     assert.equal(loadedRightHtml.includes('model-tree-diff-inspector'), false)
     assert.equal(loadedRightHtml.includes('model-tree-diff-inspector-hint'), false)
-    const loadedRightButtons = loadedRightHtml.match(/<button\b[^>]*>/g) ?? []
+    const loadedRightButtons: string[] = loadedRightHtml.match(/<button\b[^>]*>/g) ?? []
     assert.ok(loadedRightButtons.length > 2)
     for (const btnTag of loadedRightButtons) {
         assert.ok(
             btnTag.includes('sig-sidebar-expand-btn')
             || btnTag.includes('sig-sidebar-close-btn')
-            || btnTag.includes('model-tree-toggle-btn'),
+            || btnTag.includes('model-tree-toggle-btn')
+            || btnTag.includes('model-tree-diff-node-btn'),
             `Unexpected button in Changes sidebar: ${btnTag}`
         )
     }
+    assert.ok(loadedRightButtons.some(btnTag => btnTag.includes('model-tree-diff-node-btn')))
     assert.equal(loadedRightHtml.includes('compare-detail-card'), false)
     assert.equal(loadedRightHtml.includes('Parts / Meshes'), false)
 
@@ -1047,7 +1049,7 @@ test('ProductVersionCompareContent: renders Options sidebar & toggle for UVR (wi
         const rightBorderAside = rootEl.querySelector('.border-layout-right')
         assert.ok(expandBtn && closeBtn && rightBorderAside)
         const changesButtons = changesAside.querySelectorAll('button')
-        assert.equal(changesButtons.length, 3)
+        assert.equal(changesButtons.length, 5)
 
         assert.equal(expandBtn.getAttribute('aria-expanded'), 'false')
         assert.equal(rightBorderAside.classList.contains('is-expanded'), false)
@@ -1767,7 +1769,19 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     assert.ok(compareTsx.includes('isUvrLoading'))
     assert.ok(compareTsx.includes('compare-viewport-loading'))
     assert.ok(compareTsx.includes('variantSelection={variantSelection}'))
+    assert.ok(compareTsx.includes('selected={selected}'))
+    assert.ok(compareTsx.includes('compareSelected={compareSelected}'))
     assert.equal(compareTsx.includes('variantCollage={true}'), false)
+
+    const versionView3dTsx = resolveFrontendSrcFile('scripts', 'components', 'widgets', 'VersionView3D.tsx')
+    const fileView3dTsx = resolveFrontendSrcFile('scripts', 'components', 'widgets', 'FileView3D.tsx')
+    assert.ok(versionView3dTsx.includes('compareSelected?: string[]'))
+    assert.ok(versionView3dTsx.includes('compareSelected={props.compareSelected}'))
+    assert.ok(fileView3dTsx.includes('compareSelected?: string[]'))
+    assert.ok(fileView3dTsx.includes('const isCompareView = Boolean(props.comparePath)'))
+    assert.ok(fileView3dTsx.includes('isCompareView ? undefined : function(object)'))
+    assert.ok(fileView3dTsx.includes('isCompareView ? undefined : function()'))
+    assert.ok(fileView3dTsx.includes('compareSelected={props.compareSelected}'))
 
     assert.ok(compareCss.includes('.compare-viewport-loading'))
     assert.ok(compareCss.includes('.compare-options-panel'))
@@ -1803,6 +1817,11 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     assert.ok(compareCss.includes('main.view.product-version-compare .compare-split-controls > .badge.version-badge'))
     assert.match(compareCss, /main\.view\.product-version-compare\s+\.compare-details-body\s*\{[^}]*gap:\s*0;\s*\n\s*padding:\s*0;/s)
     assert.match(compareCss, /main\.view\.product-version-compare\s+\.model-tree-diff\.is-tree-only\s+\.model-tree-diff-tree-scroll\s*\{[^}]*border:\s*0;\s*\n\s*border-radius:\s*0;/s)
+    assert.equal(compareCss.includes('cursor: default'), false)
+    assert.ok(compareCss.includes('main.view.product-version-compare .model-tree-diff-row.status-only-a:not(.is-selected)'))
+    assert.ok(compareCss.includes('main.view.product-version-compare .model-tree-diff-row.status-only-b:not(.is-selected)'))
+    assert.ok(compareCss.includes('main.view.product-version-compare .model-tree-diff-row.status-modified.has-own-changes:not(.is-selected)'))
+    assert.match(compareCss, /main\.view\.product-version-compare\s+\.model-tree-diff-row\.is-selected,[\s\S]*?background:\s*var\(--accent-info-bg-hover\);\s*\n\s*border-color:\s*var\(--accent-info-border-strong\);\s*\n\s*box-shadow:\s*inset 0 0 0 1px var\(--accent-info-border-strong\);/)
     assert.ok(compareCss.includes('.compare-empty-actions'))
     assert.equal(compareCss.includes('.compare-detail-card'), false)
     assert.equal(compareCss.includes('.compare-detail-stats'), false)
@@ -1987,4 +2006,350 @@ test('ContextualSelectionBar & ColorSwatchPopover: use shared Toolbar primitives
     assert.ok(/\.app-toolbar-btn-label\s*\{[^}]*white-space:\s*nowrap;/s.test(toolbarCss))
     assert.ok(/main\.view\.product-version-editor\s+\.editor-contextual-bar\s*\{[^}]*flex-wrap:\s*nowrap;[^}]*justify-content:\s*center;[^}]*width:\s*max-content;[^}]*max-width:\s*calc\(100% - var\(--space-lg\)\);/s.test(editorCss))
     assert.ok(/main\.view\.product-version-editor\s+\.editor-contextual-bar\s+\.app-toolbar-group\s*\{[^}]*justify-content:\s*center;[^}]*max-width:\s*100%;/s.test(editorCss))
+})
+
+test('ProductVersionCompareContent: clicking Changes tree nodes drives viewport selected/compareSelected, toggles off, and resets on pairKey change', async () => {
+    type Listener = (event: Record<string, unknown>) => void
+    class CompareTreeMockNode {
+        nodeType: number
+        ownerDocument: CompareTreeMockDoc
+        childNodes: CompareTreeMockNode[] = []
+        parentNode: CompareTreeMockNode | null = null
+        nodeValue: string | null = null
+        listeners = new Map<string, Set<Listener>>()
+        constructor(nodeType: number, ownerDocument: CompareTreeMockDoc) {
+            this.nodeType = nodeType
+            this.ownerDocument = ownerDocument
+        }
+        get firstChild(): CompareTreeMockNode | null { return this.childNodes[0] ?? null }
+        get nextSibling(): CompareTreeMockNode | null {
+            if (!this.parentNode) return null
+            const i = this.parentNode.childNodes.indexOf(this)
+            return i >= 0 && i + 1 < this.parentNode.childNodes.length ? (this.parentNode.childNodes[i + 1] ?? null) : null
+        }
+        get textContent(): string {
+            return this.nodeType === 3 ? (this.nodeValue ?? '') : this.childNodes.map(c => c.textContent).join('')
+        }
+        set textContent(v: string) {
+            if (this.nodeType === 3) {
+                this.nodeValue = v
+                return
+            }
+            this.childNodes = []
+            if (v) this.appendChild(this.ownerDocument.createTextNode(v))
+        }
+        appendChild(child: CompareTreeMockNode): CompareTreeMockNode {
+            if (child.parentNode) {
+                const idx = child.parentNode.childNodes.indexOf(child)
+                if (idx >= 0) child.parentNode.childNodes.splice(idx, 1)
+            }
+            child.parentNode = this
+            this.childNodes.push(child)
+            return child
+        }
+        insertBefore(child: CompareTreeMockNode, ref: CompareTreeMockNode | null): CompareTreeMockNode {
+            if (!ref) return this.appendChild(child)
+            if (child.parentNode) {
+                const oldIdx = child.parentNode.childNodes.indexOf(child)
+                if (oldIdx >= 0) child.parentNode.childNodes.splice(oldIdx, 1)
+            }
+            const idx = this.childNodes.indexOf(ref)
+            child.parentNode = this
+            if (idx >= 0) this.childNodes.splice(idx, 0, child)
+            else this.childNodes.push(child)
+            return child
+        }
+        removeChild(child: CompareTreeMockNode): CompareTreeMockNode {
+            const idx = this.childNodes.indexOf(child)
+            if (idx >= 0) {
+                this.childNodes.splice(idx, 1)
+                child.parentNode = null
+            }
+            return child
+        }
+        contains(other: CompareTreeMockNode | null): boolean {
+            let cur = other
+            while (cur) {
+                if (cur === this) return true
+                cur = cur.parentNode
+            }
+            return false
+        }
+        addEventListener(type: string, fn: Listener): void {
+            let set = this.listeners.get(type)
+            if (!set) {
+                set = new Set()
+                this.listeners.set(type, set)
+            }
+            set.add(fn)
+        }
+        removeEventListener(type: string, fn: Listener): void {
+            this.listeners.get(type)?.delete(fn)
+        }
+        dispatchEvent(event: Record<string, unknown>): boolean {
+            if (!('target' in event)) event['target'] = this
+            const bubbles = event['bubbles'] !== false
+            let cur: CompareTreeMockNode | null = this
+            while (cur) {
+                event['currentTarget'] = cur
+                const set = cur.listeners.get(String(event['type']))
+                if (set) {
+                    for (const fn of Array.from(set)) fn(event)
+                }
+                if (!bubbles) break
+                cur = cur.parentNode
+            }
+            return true
+        }
+    }
+    class CompareTreeMockElement extends CompareTreeMockNode {
+        tagName: string
+        nodeName: string
+        namespaceURI = 'http://www.w3.org/1999/xhtml'
+        attributes = new Map<string, string>()
+        style: Record<string, string> = {}
+        dataset: Record<string, string> = {}
+        clientWidth = 0
+        value = ''
+        checked = false
+        disabled = false
+        constructor(tagName: string, ownerDocument: CompareTreeMockDoc) {
+            super(1, ownerDocument)
+            this.tagName = tagName.toUpperCase()
+            this.nodeName = this.tagName
+        }
+        get classList(): {
+            contains: (token: string) => boolean
+            add: (...tokens: string[]) => void
+            remove: (...tokens: string[]) => void
+            toggle: (token: string, force?: boolean) => boolean
+        } {
+            const tokens = () => this.className.split(/\s+/).filter(Boolean)
+            return {
+                contains: (token: string) => tokens().includes(token),
+                add: (...next: string[]) => {
+                    const set = new Set(tokens())
+                    for (const t of next) set.add(t)
+                    this.className = Array.from(set).join(' ')
+                },
+                remove: (...next: string[]) => {
+                    const drop = new Set(next)
+                    this.className = tokens().filter(t => !drop.has(t)).join(' ')
+                },
+                toggle: (token: string, force?: boolean) => {
+                    const set = new Set(tokens())
+                    const shouldAdd = force !== undefined ? force : !set.has(token)
+                    if (shouldAdd) set.add(token)
+                    else set.delete(token)
+                    this.className = Array.from(set).join(' ')
+                    return shouldAdd
+                }
+            }
+        }
+        get children(): CompareTreeMockElement[] {
+            return this.childNodes.filter((n): n is CompareTreeMockElement => n.nodeType === 1)
+        }
+        get className(): string { return this.attributes.get('class') || '' }
+        set className(v: string) {
+            if (v) this.attributes.set('class', v)
+            else this.attributes.delete('class')
+        }
+        setAttribute(k: string, v: string): void {
+            const s = String(v)
+            if (k === 'disabled') this.disabled = true
+            else if (k === 'checked') this.checked = true
+            else if (k === 'value') this.value = s
+            this.attributes.set(k, s)
+        }
+        getAttribute(k: string): string | null { return this.attributes.has(k) ? this.attributes.get(k)! : null }
+        removeAttribute(k: string): void {
+            if (k === 'disabled') this.disabled = false
+            else if (k === 'checked') this.checked = false
+            this.attributes.delete(k)
+        }
+        querySelectorAll(selector: string): CompareTreeMockElement[] {
+            const out: CompareTreeMockElement[] = []
+            const cls = selector.startsWith('.') ? selector.slice(1) : null
+            const attrMatch = selector.match(/^\[([a-z0-9-]+)="([^"]*)"\]$/i)
+            const walk = (el: CompareTreeMockElement) => {
+                for (const child of el.children) {
+                    const matched = cls
+                        ? child.className.split(/\s+/).includes(cls)
+                        : attrMatch
+                            ? child.getAttribute(attrMatch[1]!) === attrMatch[2]
+                            : child.tagName === selector.toUpperCase()
+                    if (matched) out.push(child)
+                    walk(child)
+                }
+            }
+            walk(this)
+            return out
+        }
+        querySelector(selector: string): CompareTreeMockElement | null {
+            return this.querySelectorAll(selector)[0] ?? null
+        }
+        click(): void {
+            this.dispatchEvent({
+                type: 'click',
+                bubbles: true,
+                cancelable: true,
+                preventDefault: () => {},
+                stopPropagation: () => {}
+            })
+        }
+    }
+    class CompareTreeMockDoc {
+        nodeType = 9
+        documentElement: CompareTreeMockElement
+        body: CompareTreeMockElement
+        activeElement: CompareTreeMockElement | null = null
+        constructor() {
+            this.documentElement = new CompareTreeMockElement('html', this)
+            this.body = new CompareTreeMockElement('body', this)
+            this.documentElement.appendChild(this.body)
+            this.activeElement = this.body
+        }
+        createElement(t: string): CompareTreeMockElement { return new CompareTreeMockElement(t, this) }
+        createElementNS(_ns: string, t: string): CompareTreeMockElement { return new CompareTreeMockElement(t, this) }
+        createTextNode(text: string): CompareTreeMockNode {
+            const n = new CompareTreeMockNode(3, this)
+            n.nodeValue = text
+            return n
+        }
+        contains(other: CompareTreeMockNode | null): boolean { return this.documentElement.contains(other) }
+        addEventListener(): void { /* noop */ }
+        removeEventListener(): void { /* noop */ }
+    }
+
+    const g = globalThis as unknown as { document?: unknown; window?: unknown; Node?: unknown; HTMLElement?: unknown }
+    const prevDoc = g.document
+    const prevWin = g.window
+    const prevNode = g.Node
+    const prevEl = g.HTMLElement
+    const mockDoc = new CompareTreeMockDoc()
+    const rootEl = mockDoc.createElement('div')
+    mockDoc.body.appendChild(rootEl)
+    g.document = mockDoc
+    g.window = {
+        document: mockDoc,
+        HTMLIFrameElement: class MockHTMLIFrameElement {},
+        getSelection: (): null => null,
+        getComputedStyle: () => ({ display: 'none' }),
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        setTimeout: globalThis.setTimeout.bind(globalThis),
+        clearTimeout: globalThis.clearTimeout.bind(globalThis),
+        requestAnimationFrame: () => 1,
+        cancelAnimationFrame: () => {}
+    }
+    g.Node = CompareTreeMockNode
+    g.HTMLElement = CompareTreeMockElement
+
+    const makePart = (name: string, id: string, color: number, x: number): Group => {
+        const grp = new Group()
+        grp.name = name
+        grp.userData['id'] = id
+        grp.position.set(x, 0, 0)
+        grp.add(new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ color })))
+        return grp
+    }
+
+    const modelA = new Group()
+    modelA.name = 'Assembly'
+    modelA.add(
+        makePart('3001.dat', 'part-shared', 0x2563eb, 0),   // 0-0
+        makePart('3004.dat', 'part-only-a', 0x111111, 20)   // 0-1
+    )
+
+    const modelB = new Group()
+    modelB.name = 'Assembly'
+    modelB.add(
+        makePart('3005.dat', 'part-only-b', 0x222222, 40),  // 0-0
+        makePart('3001.dat', 'part-shared', 0xf2cd37, 10)   // 0-1
+    )
+
+    try {
+        let lastSelected: string[] | undefined
+        let lastCompareSelected: string[] | undefined
+        const versions = makeVersions()
+
+        const renderPair = (versionIdParam: string, initialModels?: { model?: Group; compareModel?: Group }) => {
+            ReactDOM.render(
+                React.createElement(ProductVersionCompareContent, {
+                    productId: 'prod-1',
+                    versionIdParam,
+                    versions,
+                    isCompact: false,
+                    initialModels,
+                    renderViewport: ({ selected, compareSelected }) => {
+                        lastSelected = selected
+                        lastCompareSelected = compareSelected
+                        return React.createElement('div', { className: 'stub-3d' })
+                    },
+                    onClose: () => {}
+                }),
+                rootEl as unknown as Element
+            )
+        }
+
+        renderPair('ver-3+ver-1', { model: modelA, compareModel: modelB })
+        await new Promise(resolve => setTimeout(resolve, 25))
+
+        assert.deepEqual(lastSelected, [])
+        assert.deepEqual(lastCompareSelected, [])
+
+        const findChangesBtn = (label: string) =>
+            rootEl.querySelectorAll('.model-tree-diff-node-btn').find(btn => btn.textContent.includes(label))
+
+        // 1) Shared modified brick -> both selected & compareSelected populated with side-specific scene paths
+        const sharedBtn = findChangesBtn('2×4 Brick')
+        const onlyABtn = findChangesBtn('1×2 Brick')
+        const onlyBBtn = findChangesBtn('1×1 Brick')
+        assert.ok(sharedBtn && onlyABtn && onlyBBtn)
+
+        sharedBtn.click()
+        await new Promise(resolve => setTimeout(resolve, 25))
+        assert.deepEqual(lastSelected, ['0-0'])
+        assert.deepEqual(lastCompareSelected, ['0-1'])
+        assert.equal(rootEl.querySelectorAll('[aria-selected="true"]').length, 1)
+
+        // 2) Only-A part -> only selected populated
+        onlyABtn.click()
+        await new Promise(resolve => setTimeout(resolve, 25))
+        assert.deepEqual(lastSelected, ['0-1'])
+        assert.deepEqual(lastCompareSelected, [])
+
+        // 3) Only-B part -> only compareSelected populated
+        onlyBBtn.click()
+        await new Promise(resolve => setTimeout(resolve, 25))
+        assert.deepEqual(lastSelected, [])
+        assert.deepEqual(lastCompareSelected, ['0-0'])
+
+        // 4) Toggle-deselect on same node clears both
+        onlyBBtn.click()
+        await new Promise(resolve => setTimeout(resolve, 25))
+        assert.deepEqual(lastSelected, [])
+        assert.deepEqual(lastCompareSelected, [])
+        assert.equal(rootEl.querySelectorAll('.is-selected').length, 0)
+
+        // 5) Switching pairKey resets selectedDiffNode and clears loadedModels
+        sharedBtn.click()
+        await new Promise(resolve => setTimeout(resolve, 25))
+        assert.deepEqual(lastSelected, ['0-0'])
+        assert.deepEqual(lastCompareSelected, ['0-1'])
+
+        renderPair('ver-3+ver-2', { model: modelA, compareModel: modelB })
+        await new Promise(resolve => setTimeout(resolve, 25))
+        assert.deepEqual(lastSelected, [])
+        assert.deepEqual(lastCompareSelected, [])
+    } finally {
+        try {
+            ReactDOM.unmountComponentAtNode(rootEl as unknown as Element)
+        } finally {
+            if (prevDoc === undefined) delete g.document; else g.document = prevDoc
+            if (prevWin === undefined) delete g.window; else g.window = prevWin
+            if (prevNode === undefined) delete g.Node; else g.Node = prevNode
+            if (prevEl === undefined) delete g.HTMLElement; else g.HTMLElement = prevEl
+        }
+    }
 })

@@ -402,6 +402,7 @@ export const FileView3D = (props: {
     highlighted?: string[]
     marked?: string[]
     selected?: string[]
+    compareSelected?: string[]
     preserveOriginalOnMarked?: boolean
     partDragMeta?: ModelGraphPartDragMeta
     onPartTreeDragStart?: (object: Object3D, path: string, event: React.DragEvent<HTMLElement>) => void
@@ -420,12 +421,13 @@ export const FileView3D = (props: {
 
     // CONSTANTS
 
-    const over = props.over || function(object) {
+    const isCompareView = Boolean(props.comparePath)
+    const over = props.over || (isCompareView ? undefined : function(object) {
         setSelected([computePath(object)])
-    }
-    const out = props.out || function() {
+    })
+    const out = props.out || (isCompareView ? undefined : function() {
         setSelected([])
-    }
+    })
 
     // INITIAL STATES
 
@@ -982,6 +984,7 @@ export const FileView3D = (props: {
                             highlighted={props.highlighted}
                             marked={props.marked}
                             selected={selected}
+                            compareSelected={props.compareSelected}
                             preserveOriginalOnMarked={props.preserveOriginalOnMarked}
                             partReferenceDragEnabled={props.partReferenceDragEnabled}
                             partReferenceDragMode={props.partReferenceDragMode}

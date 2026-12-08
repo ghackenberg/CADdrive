@@ -37,6 +37,8 @@ main.view.product-version-merge .compare-toolbar-btn:not(.sig-tab):focus-visible
 
 main.view.product-version-compare .compare-viewport-topbar {
     flex: 0 0 auto;
+    height: calc(2.25rem + var(--space-lg) + 1px);
+    min-height: calc(2.25rem + var(--space-lg) + 1px);
     z-index: 5;
 }
 
@@ -157,7 +159,6 @@ main.view.product-version-merge .version-split-divider.dragging .version-split-h
 
 /* Right Sidebar (Changes / Model Tree Diff) */
 
-main.view.product-version-compare .sig-sidebar-header,
 main.view.product-version-merge .sig-sidebar-header {
     height: auto;
     flex-wrap: wrap;
@@ -1368,6 +1369,12 @@ main.view.product-version-merge .model-tree-diff-inspector-hint {
 main.view.product-version-compare .sig-sidebar-heading > h3 {
     display: flex;
     align-items: center;
+    padding: 0;
+}
+
+main.view.product-version-compare .sig-sidebar-heading .badge.version-badge {
+    max-width: 100%;
+    overflow: hidden;
 }
 
 main.view.product-version-compare .sig-sidebar-heading .badge.version-badge,
@@ -1845,8 +1852,13 @@ main.view.product-version-compare .compare-relocated-icon {
 }
 
 @media screen and (max-width: 1023px), screen and (max-height: 500px) and (orientation: landscape) {
-    main.view.product-version-compare .compare-toolbar-btn,
-    main.view.product-version-merge .compare-toolbar-btn,
+    main.view.product-version-compare .compare-viewport-topbar {
+        height: calc(44px + var(--space-lg) + 1px);
+        min-height: calc(44px + var(--space-lg) + 1px);
+    }
+
+    main.view.product-version-compare .compare-toolbar-btn:not(.sig-tab),
+    main.view.product-version-merge .compare-toolbar-btn:not(.sig-tab),
     main.view.product-version-compare .editor-icon-btn,
     main.view.product-version-compare .model-tree-diff-tool-btn,
     main.view.product-version-merge .model-tree-diff-tool-btn {

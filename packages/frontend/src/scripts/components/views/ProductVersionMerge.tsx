@@ -162,7 +162,7 @@ export const ProductVersionMergeView: React.FC = () => {
             onReferenceNeededChange={session.setReferenceNeeded}
             resultModel={session.mergedModel}
             referenceModel={session.referenceModel}
-            renderViewport={({ peek, displayMode, colorMode }) => {
+            renderViewport={({ peek, displayMode, colorMode, visibilityTick }) => {
                 const viewModel = peek === 'new'
                     ? session.mergedModel
                     : (session.referenceModel ?? session.mergedModel)
@@ -179,7 +179,7 @@ export const ProductVersionMergeView: React.FC = () => {
                         compareColorInNormal={isNewPeek && colorMode === 'origin'}
                         compareKeepChangedColors={isNewPeek && colorMode === 'real'}
                         update={modelLoadVersion}
-                        gridRevision={sceneTick}
+                        gridRevision={sceneTick + (visibilityTick ?? 0)}
                         highlighted={isNewPeek ? session.highlightedPaths : EMPTY_PATHS}
                         selected={isNewPeek ? session.selectedPaths : EMPTY_PATHS}
                     />

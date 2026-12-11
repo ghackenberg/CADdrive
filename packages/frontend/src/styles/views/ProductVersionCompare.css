@@ -1661,31 +1661,54 @@ main.view.product-version-compare .compare-tree-loading {
 }
 
 main.view.product-version-compare div.widget.model_graph .model-graph-row.is-diff-only-here.is-side-a:not(.is-selected),
-main.view.product-version-compare div.widget.model_graph .model-graph-row.is-diff-only-here-descendant.is-side-a:not(.is-selected) {
+main.view.product-version-compare div.widget.model_graph .model-graph-row.is-diff-only-here-descendant.is-side-a:not(.is-selected),
+main.view.product-version-compare div.widget.model_graph .model-graph-row.is-diff-ancestor.is-side-a:not(.is-selected),
+main.view.product-version-merge div.widget.model_graph .model-graph-row.is-diff-only-here.is-side-a:not(.is-selected),
+main.view.product-version-merge div.widget.model_graph .model-graph-row.is-diff-only-here-descendant.is-side-a:not(.is-selected),
+main.view.product-version-merge div.widget.model_graph .model-graph-row.is-diff-ancestor.is-side-a:not(.is-selected) {
     background: var(--accent-info-bg);
 }
 
 main.view.product-version-compare div.widget.model_graph .model-graph-row.is-diff-only-here.is-side-a:not(.is-selected):hover,
-main.view.product-version-compare div.widget.model_graph .model-graph-row.is-diff-only-here-descendant.is-side-a:not(.is-selected):hover {
+main.view.product-version-compare div.widget.model_graph .model-graph-row.is-diff-only-here-descendant.is-side-a:not(.is-selected):hover,
+main.view.product-version-compare div.widget.model_graph .model-graph-row.is-diff-ancestor.is-side-a:not(.is-selected):hover,
+main.view.product-version-merge div.widget.model_graph .model-graph-row.is-diff-only-here.is-side-a:not(.is-selected):hover,
+main.view.product-version-merge div.widget.model_graph .model-graph-row.is-diff-only-here-descendant.is-side-a:not(.is-selected):hover,
+main.view.product-version-merge div.widget.model_graph .model-graph-row.is-diff-ancestor.is-side-a:not(.is-selected):hover {
     background: var(--accent-info-bg-hover);
 }
 
 main.view.product-version-compare div.widget.model_graph .model-graph-row.is-diff-only-here.is-side-b:not(.is-selected),
-main.view.product-version-compare div.widget.model_graph .model-graph-row.is-diff-only-here-descendant.is-side-b:not(.is-selected) {
+main.view.product-version-compare div.widget.model_graph .model-graph-row.is-diff-only-here-descendant.is-side-b:not(.is-selected),
+main.view.product-version-compare div.widget.model_graph .model-graph-row.is-diff-ancestor.is-side-b:not(.is-selected),
+main.view.product-version-merge div.widget.model_graph .model-graph-row.is-diff-only-here.is-side-b:not(.is-selected),
+main.view.product-version-merge div.widget.model_graph .model-graph-row.is-diff-only-here-descendant.is-side-b:not(.is-selected),
+main.view.product-version-merge div.widget.model_graph .model-graph-row.is-diff-ancestor.is-side-b:not(.is-selected) {
     background: var(--accent-primary-soft);
 }
 
 main.view.product-version-compare div.widget.model_graph .model-graph-row.is-diff-only-here.is-side-b:not(.is-selected):hover,
-main.view.product-version-compare div.widget.model_graph .model-graph-row.is-diff-only-here-descendant.is-side-b:not(.is-selected):hover {
+main.view.product-version-compare div.widget.model_graph .model-graph-row.is-diff-only-here-descendant.is-side-b:not(.is-selected):hover,
+main.view.product-version-compare div.widget.model_graph .model-graph-row.is-diff-ancestor.is-side-b:not(.is-selected):hover,
+main.view.product-version-merge div.widget.model_graph .model-graph-row.is-diff-only-here.is-side-b:not(.is-selected):hover,
+main.view.product-version-merge div.widget.model_graph .model-graph-row.is-diff-only-here-descendant.is-side-b:not(.is-selected):hover,
+main.view.product-version-merge div.widget.model_graph .model-graph-row.is-diff-ancestor.is-side-b:not(.is-selected):hover {
     background: var(--accent-primary-tint-hover);
 }
 
 main.view.product-version-compare div.widget.model_graph .model-graph-row.is-diff-changed:not(.is-selected),
-main.view.product-version-compare div.widget.model_graph .model-graph-row.is-diff-changed:not(.is-selected):hover {
+main.view.product-version-compare div.widget.model_graph .model-graph-row.is-diff-changed:not(.is-selected):hover,
+main.view.product-version-compare div.widget.model_graph .model-graph-row.is-diff-ancestor:not(.is-side-a):not(.is-side-b):not(.is-selected),
+main.view.product-version-compare div.widget.model_graph .model-graph-row.is-diff-ancestor:not(.is-side-a):not(.is-side-b):not(.is-selected):hover,
+main.view.product-version-merge div.widget.model_graph .model-graph-row.is-diff-changed:not(.is-selected),
+main.view.product-version-merge div.widget.model_graph .model-graph-row.is-diff-changed:not(.is-selected):hover,
+main.view.product-version-merge div.widget.model_graph .model-graph-row.is-diff-ancestor:not(.is-side-a):not(.is-side-b):not(.is-selected),
+main.view.product-version-merge div.widget.model_graph .model-graph-row.is-diff-ancestor:not(.is-side-a):not(.is-side-b):not(.is-selected):hover {
     background: var(--accent-warning-bg);
 }
 
-main.view.product-version-compare .compare-diff-badge {
+main.view.product-version-compare .compare-diff-badge,
+main.view.product-version-merge .compare-diff-badge {
     display: inline-flex;
     align-items: center;
     padding: 0 var(--space-sm);
@@ -1696,22 +1719,26 @@ main.view.product-version-compare .compare-diff-badge {
     white-space: nowrap;
 }
 
-main.view.product-version-compare .compare-diff-badge.only-here.is-side-a {
+main.view.product-version-compare .compare-diff-badge.only-here.is-side-a,
+main.view.product-version-merge .compare-diff-badge.only-here.is-side-a {
     background: var(--accent-focus);
     color: var(--ink-on-accent);
 }
 
-main.view.product-version-compare .compare-diff-badge.only-here.is-side-b {
+main.view.product-version-compare .compare-diff-badge.only-here.is-side-b,
+main.view.product-version-merge .compare-diff-badge.only-here.is-side-b {
     background: var(--accent-primary-hover);
     color: var(--ink-on-accent);
 }
 
-main.view.product-version-compare .compare-diff-badge.changed {
+main.view.product-version-compare .compare-diff-badge.changed,
+main.view.product-version-merge .compare-diff-badge.changed {
     background: var(--accent-warning-strong);
     color: var(--ink-on-accent);
 }
 
-main.view.product-version-compare .compare-diff-badge.child-diffs {
+main.view.product-version-compare .compare-diff-badge.child-diffs,
+main.view.product-version-merge .compare-diff-badge.child-diffs {
     border: 1px solid var(--accent-warning-border);
     background: var(--accent-warning-bg);
     color: var(--accent-warning-ink);

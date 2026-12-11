@@ -5,6 +5,7 @@ import { Group, Object3D } from 'three'
 import { SimulationVerdictLevel, VersionRead } from 'productboard-common'
 import { AbstractOperation, UvrConstraintViolation } from 'productboard-ldraw'
 
+import { StepRail } from './StepRail'
 import { getInitialResolvedTheme, useOptionalTheme } from '../../contexts/Theme'
 import {
     buildPartNameIndex,
@@ -611,13 +612,11 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                                                                     }
                                                                 }}
                                                             >
-                                                                <div className='history-op-rail' aria-hidden='true'>
-                                                                    <span
-                                                                        className='history-op-dot'
-                                                                        style={!isSelected && !isFuture ? { backgroundColor: resolveVersionIndicatorColor(group.color, resolvedTheme) } : undefined}
-                                                                    />
-                                                                    <span className='history-op-step-num'>#{stepNumber}</span>
-                                                                </div>
+                                                                <StepRail
+                                                                    dotStyle={!isSelected && !isFuture ? { backgroundColor: resolveVersionIndicatorColor(group.color, resolvedTheme) } : undefined}
+                                                                    isSelected={isSelected}
+                                                                    isDisabled={isFuture}
+                                                                />
                                                                 <div className='editor-op-card history-op-card'>
                                                                     <div className='history-op-thumb-box'>
                                                                         {thumbnailUrl ? (

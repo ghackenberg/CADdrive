@@ -568,6 +568,7 @@ export interface ModelGraphProps {
     rowDecorator?: (ctx: ModelGraphRowDecorationContext) => ModelGraphRowDecoration | undefined
     treeAriaLabel?: string
     initialExpandedPaths?: string[]
+    initialCollapseMode?: 'leaf-groups' | 'all-groups'
     visiblePaths?: ReadonlySet<string>
     onToggleNodeCollapse?: (change: ModelGraphNodeCollapseChange) => void
     externalCollapseCommand?: ModelGraphCollapseCommand | null
@@ -680,7 +681,10 @@ function getNodeCollapseKey(object: Object3D, path: string): string {
     return id ? String(id) : path
 }
 
-function analyzeModelTree(root: Group): TreeAnalysis {
+function analyzeModelTree(
+    root: Group,
+    initialCollapseMode: 'leaf-groups' | 'all-groups' = 'leaf-groups'
+): TreeAnalysis {
     const brickByPath = new Map<string, { partId: string; parentSubmodelName: string | null }>()
     const collapseKeysByPath = new Map<string, string[]>()
     const ownCollapseKeyByPath = new Map<string, string>()
@@ -714,7 +718,12 @@ function analyzeModelTree(root: Group): TreeAnalysis {
         const currentKey = getNodeCollapseKey(node, path)
         ownCollapseKeyByPath.set(path, currentKey)
         collapseKeysByPath.set(path, ancestorCollapseKeys)
-        if (isLeafModelGraphGroupNode(node, isRoot)) {
+        const shouldDefaultCollapse = initialCollapseMode === 'all-groups'
+            ? (!isRoot
+                && isGroupNode(node, false)
+                && node.children.some(child => Boolean(child.name) && resolveUvrTierInfo(child, false).tier !== 'configuration'))
+            : isLeafModelGraphGroupNode(node, isRoot)
+        if (shouldDefaultCollapse) {
             defaultCollapsedKeys.add(currentKey)
             defaultCollapsedPaths.add(path)
         }
@@ -2670,7 +2679,11 @@ export const ModelGraphInsertDialog: React.FC<ModelGraphInsertDialogProps> = ({
 }
 
 export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
-    const analysis = React.useMemo(() => analyzeModelTree(props.model), [props.model])
+    const initialCollapseMode = props.initialCollapseMode ?? 'leaf-groups'
+    const analysis = React.useMemo(
+        () => analyzeModelTree(props.model, initialCollapseMode),
+        [props.model, initialCollapseMode]
+    )
     const isDrawerVisible = props.isDrawerVisible !== false
     const focusedCanonicalId = React.useMemo(() => {
         if (!props.focusedPartModuleId) {

@@ -5,18 +5,12 @@ import { MergeStep } from 'productboard-ldraw'
 
 import {
     canMoveMergeStep,
-    formatVersionSemVerLabel,
     MergeSideInfo,
     resolveOperationPlainSummary
 } from '../../functions/mergeHelpers'
 import { MergeSessionActions } from '../../hooks/useMergeSession'
-import {
-    ArrowDownIcon,
-    ArrowUpIcon,
-    CheckIcon,
-    ConflictIcon,
-    EditorOperationIcon
-} from '../icons/EditorIcons'
+import { StepMoveArrows, StepRail } from '../editor/StepRail'
+import { EditorOperationIcon } from '../icons/EditorIcons'
 import { UserPictureWidget } from '../widgets/UserPicture'
 
 export interface LazyObservedBlockProps {
@@ -95,9 +89,9 @@ export interface MergeStepCardProps {
     thumbnail?: string
     partNameIndex: ReadonlyMap<string, string>
     origin?: MergeSideInfo
-    versions: VersionRead[]
+    versions?: VersionRead[]
     actions: Pick<MergeSessionActions, 'inspectOperation' | 'toggleStep' | 'moveStep' | 'requestThumbnail'>
-    onJumpToConflict?: (conflictId: string) => void
+    isDimmedByReplay?: boolean
 }
 
 export const MergeStepCard: React.FC<MergeStepCardProps> = ({
@@ -108,24 +102,51 @@ export const MergeStepCard: React.FC<MergeStepCardProps> = ({
     thumbnail,
     partNameIndex,
     origin,
-    versions,
     actions,
-    onJumpToConflict
+    isDimmedByReplay = false
 }) => {
+    const [isDragOver, setIsDragOver] = React.useState(false)
     const op = step.operation
-    const versionLabel = formatVersionSemVerLabel(op.versionId, versions, step.isBase ? 'Starting point' : 'Model')
     const summary = resolveOperationPlainSummary(op, partNameIndex)
-    const canMoveEarlier = canMoveMergeStep(steps, stepIndex, -1)
-    const canMoveLater = canMoveMergeStep(steps, stepIndex, 1)
+    const canMoveUp = canMoveMergeStep(steps, stepIndex, 1)
+    const canMoveDown = canMoveMergeStep(steps, stepIndex, -1)
     const chipTone = step.isBase ? 'start' : (origin?.tone ?? 'other')
-    const chipText = step.isBase ? 'Start' : (origin?.letter ?? versionLabel)
+    const laneClass = step.isBase ? 'is-lane-base' : `is-lane-${chipTone}`
 
     return (
         <li
-            className={`merge-step-card${step.isBase ? ' is-base' : ''} ${isSelected ? 'selected' : ''} ${step.disabled ? 'disabled' : ''} ${step.isConflict ? 'has-conflict' : ''}`}
+            className={`merge-step-card ${laneClass}${step.isBase ? ' is-base' : ''}${isSelected ? ' selected' : ''}${step.disabled ? ' disabled' : ''}${step.isConflict ? ' has-conflict' : ''}${isDimmedByReplay ? ' is-replay-future' : ''}${isDragOver ? ' is-drag-over' : ''}`}
             role='button'
             tabIndex={0}
             aria-pressed={isSelected}
+            draggable={!step.isBase}
+            onDragStart={!step.isBase ? event => {
+                event.dataTransfer.effectAllowed = 'move'
+                event.dataTransfer.setData('application/x-caddrive-merge-step', String(stepIndex))
+            } : undefined}
+            onDragOver={!step.isBase ? event => {
+                if (event.dataTransfer.types.includes('application/x-caddrive-merge-step')) {
+                    event.preventDefault()
+                    event.dataTransfer.dropEffect = 'move'
+                    if (!isDragOver) {
+                        setIsDragOver(true)
+                    }
+                }
+            } : undefined}
+            onDragLeave={!step.isBase ? () => {
+                if (isDragOver) {
+                    setIsDragOver(false)
+                }
+            } : undefined}
+            onDrop={!step.isBase ? event => {
+                setIsDragOver(false)
+                const rawFrom = event.dataTransfer.getData('application/x-caddrive-merge-step')
+                const fromIndex = Number(rawFrom)
+                if (Number.isInteger(fromIndex) && fromIndex >= 0 && fromIndex !== stepIndex) {
+                    event.preventDefault()
+                    actions.moveStep(fromIndex, stepIndex)
+                }
+            } : undefined}
             onClick={() => actions.inspectOperation(op.operationId)}
             onKeyDown={event => {
                 if (event.key !== 'Enter' && event.key !== ' ') {
@@ -141,77 +162,45 @@ export const MergeStepCard: React.FC<MergeStepCardProps> = ({
                 actions.inspectOperation(op.operationId)
             }}
         >
-            <LazyObservedBlock operationId={op.operationId} onVisible={actions.requestThumbnail} className='merge-step-inner'>
-                <MergeThumb thumb={thumbnail} opType={op.type} alt={summary.headline} small={step.isBase}/>
-                <div className='merge-step-info'>
-                    <div className='merge-step-row'>
-                        <span className={`merge-role-chip is-${chipTone}`} title={versionLabel}>
-                            {chipText}
-                        </span>
-                        <span className='merge-step-type'>
-                            <EditorOperationIcon type={op.type}/>
-                            <span>{summary.headline}</span>
-                        </span>
-                        <UserPictureWidget userId={op.userId} class='icon small round'/>
-                        {step.isConflict && step.conflictId && onJumpToConflict && (
-                            <button
-                                type='button'
-                                className='merge-conflict-jump'
-                                title='Go to this choice'
-                                onKeyDown={event => event.stopPropagation()}
-                                onClick={event => {
-                                    event.stopPropagation()
-                                    onJumpToConflict(step.conflictId as string)
-                                }}
-                            >
-                                <ConflictIcon/>
-                                <span>To choose</span>
-                            </button>
-                        )}
+            {!step.isBase && (
+                <StepRail
+                    dotTone={chipTone}
+                    isSelected={isSelected}
+                    isDisabled={step.disabled}
+                    onToggle={() => actions.toggleStep(step)}
+                    toggleTitle={step.disabled ? 'Include step in merge' : 'Exclude step from merge'}
+                    toggleAriaLabel={step.disabled ? 'Include step in merge' : 'Exclude step from merge'}
+                />
+            )}
+            <div className='merge-step-lane-wrap'>
+                <LazyObservedBlock operationId={op.operationId} onVisible={actions.requestThumbnail} className='merge-step-inner'>
+                    <MergeThumb thumb={thumbnail} opType={op.type} alt={summary.headline} small={step.isBase}/>
+                    <div className='merge-step-info'>
+                        <div className='merge-step-row'>
+                            <span className='merge-step-type'>
+                                <span className='merge-step-type-icon' aria-hidden='true'>
+                                    <EditorOperationIcon type={op.type}/>
+                                </span>
+                                <span className='merge-step-headline' title={summary.headline}>{summary.headline}</span>
+                            </span>
+                        </div>
+                        <div className='merge-step-sub'>
+                            <span className='merge-step-meta-user'>
+                                <UserPictureWidget userId={op.userId} class='icon small round'/>
+                                <span>{step.isBase ? 'Starting point' : summary.detail}</span>
+                            </span>
+                        </div>
                     </div>
-                    <div className='merge-step-sub'>
-                        {step.isBase ? 'Starting point (fixed)' : summary.detail}
-                    </div>
-                </div>
-                {!step.isBase && (
-                    <div
-                        className='merge-step-actions'
-                        onClick={event => event.stopPropagation()}
-                        onKeyDown={event => event.stopPropagation()}
-                    >
-                        <button
-                            type='button'
-                            className='button fill white editor-icon-btn'
-                            title='Move earlier'
-                            aria-label='Move earlier'
-                            disabled={!canMoveEarlier}
-                            onClick={() => actions.moveStep(stepIndex, stepIndex - 1)}
-                        >
-                            <ArrowUpIcon/>
-                        </button>
-                        <button
-                            type='button'
-                            className='button fill white editor-icon-btn'
-                            title='Move later'
-                            aria-label='Move later'
-                            disabled={!canMoveLater}
-                            onClick={() => actions.moveStep(stepIndex, stepIndex + 1)}
-                        >
-                            <ArrowDownIcon/>
-                        </button>
-                        <button
-                            type='button'
-                            className={`merge-step-use-toggle${step.disabled ? '' : ' is-used'}`}
-                            title={step.disabled ? 'Use this change' : 'Leave out this change'}
-                            aria-label={step.disabled ? 'Use this change' : 'Leave out this change'}
-                            aria-pressed={!step.disabled}
-                            onClick={() => actions.toggleStep(step)}
-                        >
-                            {step.disabled ? <span className='merge-step-use-empty' aria-hidden='true'/> : <CheckIcon/>}
-                        </button>
-                    </div>
-                )}
-            </LazyObservedBlock>
+                    {!step.isBase && (
+                        <StepMoveArrows
+                            canMoveEarlier={canMoveUp}
+                            canMoveLater={canMoveDown}
+                            onMoveEarlier={() => actions.moveStep(stepIndex, stepIndex + 1)}
+                            onMoveLater={() => actions.moveStep(stepIndex, stepIndex - 1)}
+                        />
+                    )}
+                </LazyObservedBlock>
+            </div>
         </li>
     )
 }

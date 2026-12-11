@@ -1298,8 +1298,9 @@ test('ProductVersion source contracts: disables Model Tree in ProductVersion, re
     assert.equal(compareContentSrc.includes('Parts / Meshes'), false)
 
     const mergeContentSrc = readScript('components', 'views', 'ProductVersionMergeContent.tsx')
-    assert.ok(mergeContentSrc.includes('ModelTreeDiff'))
-    assert.equal(mergeContentSrc.includes('ModelGraph'), false)
+    assert.ok(mergeContentSrc.includes('CompareModelTreeHeader'))
+    assert.ok(mergeContentSrc.includes('CompareModelTreeBody'))
+    assert.ok(mergeContentSrc.includes('rowDecorator={partsRowDecorator}'))
     assert.equal(mergeContentSrc.includes('merge-inspector-card'), false)
 
     const productView3DSrc = readScript('components', 'widgets', 'ProductView3D.tsx')

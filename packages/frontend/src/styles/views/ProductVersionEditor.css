@@ -1034,7 +1034,8 @@ main.view.product-version-editor .history-version-badge {
     white-space: nowrap;
 }
 
-main.view.product-version-editor .history-version-desc {
+main.view.product-version-editor .history-version-desc,
+main.view.product-version-merge .history-version-desc {
     flex: 1 1 auto;
     min-width: 0;
     color: var(--ink-secondary);
@@ -1085,19 +1086,30 @@ main.view.product-version-editor ul.OperationList li.editor-op-item:focus-visibl
     box-shadow: 0 0 0 3px var(--accent-focus-ring);
 }
 
-main.view.product-version-editor ul.OperationList li.editor-op-item .history-op-rail {
+.step-rail {
     flex: 0 0 auto;
     width: 1.75rem;
+    padding-left: var(--space-sm);
     display: flex;
-    flex-direction: column;
+    flex-direction: row;
     align-items: center;
     justify-content: center;
-    gap: calc(var(--space-sm) - 2px);
+    gap: var(--space-sm);
+    box-sizing: border-box;
 }
 
-main.view.product-version-editor ul.OperationList li.editor-op-item .history-op-dot {
-    width: 0.55rem;
-    height: 0.55rem;
+.step-rail-dot {
+    position: relative;
+    display: inline-block;
+    box-sizing: border-box;
+    width: 0.875rem;
+    height: 0.875rem;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    line-height: 1;
+    appearance: none;
+    -webkit-appearance: none;
     border-radius: var(--radius-pill);
     background: var(--border-control-hover);
     border: 2px solid var(--surface-card);
@@ -1105,24 +1117,81 @@ main.view.product-version-editor ul.OperationList li.editor-op-item .history-op-
     flex: 0 0 auto;
 }
 
-main.view.product-version-editor ul.OperationList li.editor-op-item.is-selected .history-op-dot,
-main.view.product-version-editor ul.OperationList li.editor-op-item.selected .history-op-dot {
+button.step-rail-dot {
+    cursor: pointer;
+    transition: transform 120ms ease, opacity 120ms ease;
+}
+
+button.step-rail-dot::after {
+    content: '';
+    position: absolute;
+    inset: calc(var(--space-sm) * -1);
+}
+
+button.step-rail-dot:hover {
+    transform: scale(1.15);
+}
+
+button.step-rail-dot:focus-visible {
+    outline: 2px solid var(--accent-focus);
+    outline-offset: 2px;
+}
+
+.step-rail-dot.is-a {
+    background: var(--accent-focus);
+}
+
+.step-rail-dot.is-b {
+    background: var(--accent-primary);
+}
+
+.step-rail-dot.is-selected {
     background: var(--accent-focus);
     box-shadow: 0 0 0 2px var(--accent-focus-ring);
 }
 
-main.view.product-version-editor ul.OperationList li.editor-op-item.is-future .history-op-dot {
+.step-rail-dot.is-disabled {
     background: var(--surface-card);
     border: 2px dashed var(--border-control-hover);
     box-shadow: none;
 }
 
-main.view.product-version-editor ul.OperationList li.editor-op-item .history-op-step-num {
-    font-size: var(--font-size-xs);
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
+.step-rail-arrows {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+}
+
+.step-rail-arrow {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.375rem;
+    height: 1.125rem;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
     color: var(--ink-muted);
-    line-height: 1;
+    cursor: pointer;
+}
+
+.step-rail-arrow:hover:not(:disabled) {
+    background: var(--surface-hover);
+    color: var(--ink-strong);
+}
+
+.step-rail-arrow:disabled {
+    opacity: 0.25;
+    cursor: not-allowed;
+}
+
+.step-rail-arrow svg.editor-icon {
+    width: 0.875rem;
+    height: 0.875rem;
 }
 
 main.view.product-version-editor ul.OperationList li.editor-op-item .editor-op-card {

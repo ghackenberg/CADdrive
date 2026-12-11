@@ -1,6 +1,13 @@
-import { Group, Material } from 'three'
+import { Group, LineSegments, Material, Mesh } from 'three'
 
-import { disposeObjectResources, isEditableModelObject, MergeStep } from 'productboard-ldraw'
+import {
+    disposeObjectResources,
+    findEditableObjectById,
+    isEditableModelObject,
+    markSharedLDrawMaterial,
+    MergeStep,
+    toDocumentPartId
+} from 'productboard-ldraw'
 
 import { createScene, disposeReplayGroup } from './editor'
 import { buildMergeReferenceSteps, MergeReferenceKey, MergeReferenceOptions } from './mergeHelpers'
@@ -24,13 +31,50 @@ export function clearSceneEditableChildren(model: Group): void {
 
 export async function replayMergePlanIntoGroup(
     targetModel: Group,
-    steps: readonly MergeStep[]
+    steps: readonly MergeStep[],
+    baseModel?: Group
 ): Promise<void> {
     clearSceneEditableChildren(targetModel)
-    for (const step of steps) {
-        if (!step.disabled) {
-            await step.operation.redo(targetModel, LDRAW_LOADER)
+    if (baseModel) {
+        for (const child of baseModel.children) {
+            if (isEditableModelObject(child)) {
+                child.traverse(node => {
+                    if ((node instanceof Mesh || node instanceof LineSegments) && node.material) {
+                        markSharedLDrawMaterial(node.material)
+                    }
+                })
+                targetModel.add(child.clone(true))
+            }
         }
+    }
+    const insertedFallbackBaseIds = new Set<string>()
+    for (const step of steps) {
+        if (step.disabled) {
+            continue
+        }
+        if (baseModel && step.isBase) {
+            if (step.operation.type === 'insert') {
+                const ids = step.operation.getIds()
+                const anyMissing = ids.some(id => !findEditableObjectById(targetModel, id))
+                if (!anyMissing) {
+                    continue
+                }
+                for (const id of ids) {
+                    const docId = toDocumentPartId(id) || id
+                    if (docId) {
+                        insertedFallbackBaseIds.add(docId)
+                    }
+                }
+            } else {
+                const touchesFallback = step.operation
+                    .getIds()
+                    .some(id => insertedFallbackBaseIds.has(toDocumentPartId(id) || id))
+                if (!touchesFallback) {
+                    continue
+                }
+            }
+        }
+        await step.operation.redo(targetModel, LDRAW_LOADER)
     }
     const manipulator = targetModel.children.find(child => child.name === 'manipulator')
     if (manipulator) {

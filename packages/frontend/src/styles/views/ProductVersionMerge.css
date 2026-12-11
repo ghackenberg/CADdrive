@@ -497,12 +497,17 @@ main.view.product-version-merge .merge-steps-panel {
     display: flex;
     flex-direction: column;
     gap: var(--space-sm);
+    padding: var(--space-sm);
+    box-sizing: border-box;
     min-width: 0;
 }
 
 main.view.product-version-merge .merge-base-section,
 main.view.product-version-merge .merge-group-section {
-    margin-bottom: var(--space-lg);
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--space-sm) - 2px);
+    margin: 0;
     min-width: 0;
 }
 
@@ -512,17 +517,46 @@ main.view.product-version-merge .merge-whole-diff-toggle {
     width: 100%;
     display: flex;
     align-items: center;
-    gap: var(--space-sm);
-    padding: var(--space-sm) var(--space-lg);
-    border: 1px solid var(--border-default);
+    gap: calc(var(--space-sm) - 2px);
+    padding: calc(var(--space-sm) - 2px) var(--space-sm);
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-sm);
     background: var(--surface-muted);
-    color: var(--ink-label);
-    font-size: var(--font-size-md);
+    color: var(--ink-strong);
+    font-family: inherit;
+    font-size: var(--font-size-xs);
     font-weight: 600;
     cursor: pointer;
     text-align: left;
     box-sizing: border-box;
+    transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+main.view.product-version-merge .merge-base-toggle:hover,
+main.view.product-version-merge .merge-tree-unchanged-toggle:hover,
+main.view.product-version-merge .merge-whole-diff-toggle:hover {
+    background: var(--surface-hover);
+    border-color: var(--border-control);
+}
+
+main.view.product-version-merge .merge-base-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    color: var(--ink-secondary);
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+main.view.product-version-merge .merge-base-count {
+    flex: 0 0 auto;
+    margin-left: auto;
+    color: var(--ink-muted);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
 main.view.product-version-merge .merge-base-toggle:focus-visible,
@@ -579,10 +613,6 @@ main.view.product-version-merge .merge-step-card.selected {
 main.view.product-version-merge .merge-step-card.disabled {
     opacity: 0.6;
     background: var(--surface-hover);
-}
-
-main.view.product-version-merge .merge-step-card.has-conflict {
-    border-left: 3px solid var(--role-decide);
 }
 
 main.view.product-version-merge .merge-step-inner {
@@ -1093,4 +1123,423 @@ main.view.product-version-merge .merge-save-reason {
         padding: var(--space-sm);
         gap: var(--space-sm);
     }
+}
+
+/* Overlapping Steps Lanes, Rail, Version Boundaries & Replay Footer */
+
+main.view.product-version-merge .merge-save-banner {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: var(--space-sm);
+    margin-bottom: var(--space-sm);
+    border-radius: var(--radius-md);
+    background: var(--accent-warning-bg);
+    border: 1px solid var(--accent-warning-border);
+    color: var(--ink-strong);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+}
+
+main.view.product-version-merge .merge-steps-used-chip {
+    margin-left: auto;
+    font-size: var(--font-size-xs);
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+main.view.product-version-merge .merge-fork-connector {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 1.25rem;
+    margin: 0 0 var(--space-sm);
+}
+
+main.view.product-version-merge .merge-fork-svg {
+    width: 100%;
+    height: 1.25rem;
+    overflow: visible;
+}
+
+main.view.product-version-merge .merge-fork-path {
+    fill: none;
+    stroke-width: 1.5;
+    stroke-opacity: 0.55;
+}
+
+main.view.product-version-merge .merge-fork-path.is-a {
+    stroke: var(--accent-focus);
+}
+
+main.view.product-version-merge .merge-fork-path.is-b {
+    stroke: var(--accent-primary);
+}
+
+main.view.product-version-merge .merge-version-boundary {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding-top: var(--space-sm);
+    list-style: none;
+}
+
+main.view.product-version-merge .merge-version-boundary.is-a {
+    padding-right: var(--space-lg);
+}
+
+main.view.product-version-merge .merge-version-boundary.is-b {
+    padding-left: var(--space-lg);
+    flex-direction: row-reverse;
+}
+
+main.view.product-version-merge .merge-version-pill {
+    flex: 0 0 auto;
+    padding: 0 var(--space-sm);
+    border-radius: var(--radius-pill);
+    font-size: var(--font-size-xs);
+    font-weight: 700;
+    line-height: 1.5;
+    font-variant-numeric: tabular-nums;
+}
+
+main.view.product-version-merge .merge-version-pill.is-base {
+    background: var(--surface-hover);
+    color: var(--ink-on-accent);
+    text-shadow: 0 1px 1px var(--backdrop-scrim);
+    opacity: 0.65;
+    filter: saturate(0.75);
+}
+
+main.view.product-version-merge .merge-version-pill.is-a {
+    background: var(--accent-focus);
+    color: var(--ink-on-accent);
+}
+
+main.view.product-version-merge .merge-version-pill.is-b {
+    background: var(--accent-primary);
+    color: var(--ink-on-accent);
+}
+
+main.view.product-version-merge .merge-version-pill.is-other {
+    background: var(--surface-hover);
+    color: var(--ink-primary);
+}
+
+main.view.product-version-merge .merge-version-line {
+    flex: 1 1 auto;
+    height: 1px;
+    background: var(--border-subtle);
+}
+
+main.view.product-version-merge ol.merge-steps-list.base-list {
+    margin: 0 0 0 var(--space-sm);
+    padding: 0 0 0 var(--space-sm);
+    border-left: 2px solid var(--border-subtle);
+    gap: calc(var(--space-sm) - 2px);
+}
+
+main.view.product-version-merge .merge-overlapping-lanes {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--space-sm) - 2px);
+    padding: 0;
+    margin: 0;
+    list-style: none;
+}
+
+main.view.product-version-merge .merge-step-card {
+    display: flex;
+    align-items: stretch;
+    gap: var(--space-sm);
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+
+main.view.product-version-merge .merge-step-card.is-replay-future {
+    opacity: 0.45;
+}
+
+main.view.product-version-merge .merge-step-card.is-drag-over .merge-step-lane-wrap .merge-step-inner {
+    border-color: var(--accent-focus);
+    box-shadow: 0 0 0 2px var(--accent-info-bg);
+}
+
+main.view.product-version-merge .merge-step-lane-wrap {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+}
+
+main.view.product-version-merge .merge-step-lane-wrap .merge-step-inner {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding: calc(var(--space-sm) - 2px) var(--space-sm);
+    border-radius: var(--radius-md);
+    background: var(--surface-card);
+    border: 1px solid var(--border-subtle);
+    box-sizing: border-box;
+    transition: background-color 120ms ease, border-color 120ms ease, opacity 120ms ease;
+}
+
+main.view.product-version-merge .merge-step-card:not(.selected):hover .merge-step-lane-wrap .merge-step-inner {
+    background: var(--surface-hover);
+    border-color: var(--border-control);
+}
+
+main.view.product-version-merge .merge-step-lane-wrap .merge-thumb-box {
+    flex: 0 0 3.25rem;
+    width: 3.25rem;
+    height: 3.25rem;
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border-subtle);
+}
+
+main.view.product-version-merge .merge-step-card.selected .merge-step-lane-wrap .merge-step-inner {
+    background: var(--accent-info-bg);
+    border-color: var(--accent-focus);
+    box-shadow: 0 0 0 1px var(--accent-focus);
+}
+
+main.view.product-version-merge .merge-step-card.disabled .merge-step-lane-wrap .merge-step-inner {
+    opacity: 0.62;
+    border-style: dashed;
+    background: var(--surface-muted);
+}
+
+main.view.product-version-merge .merge-step-card.has-conflict:not(.selected) .merge-step-lane-wrap .merge-step-inner {
+    background: var(--accent-warning-bg);
+    border-color: var(--accent-warning-border);
+}
+
+main.view.product-version-merge .merge-step-card.has-conflict:not(.selected):hover .merge-step-lane-wrap .merge-step-inner {
+    background: var(--accent-warning-bg);
+    border-color: var(--accent-warning);
+}
+
+main.view.product-version-merge .merge-step-card.has-conflict.disabled:not(.selected) .merge-step-lane-wrap .merge-step-inner {
+    opacity: 0.62;
+    border-style: dashed;
+    background: var(--accent-warning-bg);
+    border-color: var(--accent-warning-border);
+}
+
+main.view.product-version-merge .merge-step-card.has-conflict.selected .merge-step-lane-wrap .merge-step-inner {
+    background: var(--accent-warning-bg);
+    border-color: var(--accent-warning);
+    box-shadow: 0 0 0 1px var(--accent-warning);
+}
+
+main.view.product-version-merge .merge-step-type-icon {
+    flex: 0 0 auto;
+    width: 1.125rem;
+    height: 1.125rem;
+    border-radius: 50%;
+    background: var(--surface-hover);
+    color: var(--ink-strong);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+main.view.product-version-merge .merge-step-headline {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: var(--font-size-sm);
+    font-weight: 600;
+    color: var(--ink-strong);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+main.view.product-version-merge .merge-step-meta-user {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-sm);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+main.view.product-version-merge .merge-step-conflict-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    padding-top: calc(var(--space-sm) - 2px);
+    margin-top: calc(var(--space-sm) - 2px);
+    border-top: 1px solid var(--border-subtle);
+}
+
+main.view.product-version-merge .merge-step-conflict-btn {
+    padding: 0 var(--space-sm);
+    min-height: 1.5rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-control);
+    background: var(--surface-card);
+    color: var(--ink-primary);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+main.view.product-version-merge .merge-step-conflict-btn:hover {
+    border-color: var(--accent-focus);
+}
+
+main.view.product-version-merge .merge-replay-controls {
+    display: flex;
+    align-items: center;
+    gap: var(--space-sm);
+    flex: 1 1 auto;
+    justify-content: center;
+    max-width: 26rem;
+    min-width: 12rem;
+}
+
+main.view.product-version-merge .merge-replay-edge {
+    font-size: var(--font-size-xs);
+    color: var(--ink-muted);
+    flex: 0 0 auto;
+}
+
+main.view.product-version-merge .merge-replay-slider {
+    flex: 1 1 auto;
+    min-width: 0;
+    accent-color: var(--accent-focus);
+}
+
+main.view.product-version-merge .merge-replay-readout {
+    padding: 0 var(--space-sm);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-subtle);
+    background: var(--surface-subtle);
+    color: var(--ink-primary);
+    font-size: var(--font-size-xs);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    flex: 0 0 auto;
+}
+
+@media screen and (max-width: 1023px), screen and (max-height: 500px) and (orientation: landscape) {
+    main.view.product-version-merge .merge-rail-arrow,
+    main.view.product-version-merge .merge-step-conflict-btn,
+    main.view.product-version-merge .compare-tree-variants-select {
+        min-height: 2.75rem;
+    }
+}
+
+/* Right Parts Sidebar: NamedVariantSelect parity with 3D Model Editor */
+
+main.view.product-version-merge .compare-tree-header {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    min-width: 0;
+}
+
+main.view.product-version-merge .compare-tree-variants-toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-sm);
+    min-width: 0;
+}
+
+main.view.product-version-merge .compare-tree-variants-row {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: var(--space-sm);
+    width: 100%;
+    min-width: 0;
+}
+
+main.view.product-version-merge .compare-tree-variants-select-wrap {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: calc(var(--space-sm) - 2px);
+}
+
+main.view.product-version-merge .compare-tree-variants-icon {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-muted);
+}
+
+main.view.product-version-merge .compare-tree-variants-icon > svg.editor-icon {
+    width: 0.95rem;
+    height: 0.95rem;
+}
+
+main.view.product-version-merge .compare-tree-variants-select {
+    flex: 1 1 0;
+    width: 100%;
+    min-width: 0;
+    height: 2rem;
+    min-height: 2rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--font-size-xs);
+}
+
+main.view.product-version-merge .compare-tree-variants-select.is-custom-mix {
+    border-style: dashed;
+    border-color: var(--accent-focus);
+    background-color: var(--accent-info-bg);
+    color: var(--accent-info-ink);
+}
+
+main.view.product-version-merge .compare-tree-variants-select:focus-visible {
+    outline: 2px solid var(--accent-focus);
+    outline-offset: 2px;
+}
+
+main.view.product-version-merge .compare-tree-sidebar-body {
+    position: relative;
+    flex: 1 1 auto;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+main.view.product-version-merge .compare-tree-scroll {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    background: var(--surface-card);
+}
+
+main.view.product-version-merge .compare-tree-scroll.is-loading {
+    visibility: hidden;
+    pointer-events: none;
+}
+
+main.view.product-version-merge .compare-tree-loading {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-sm);
+    padding: var(--space-lg);
+    background: var(--surface-card);
+    color: var(--ink-secondary);
 }

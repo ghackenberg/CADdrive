@@ -448,7 +448,7 @@ export function mergeUvrMetadataIntoDocument(
         }))
     }
 
-    const existingSubNames = new Set(nextDoc.submodels.map(s => s.name))
+    const existingSubMap = new Map(nextDoc.submodels.map(s => [s.name, s]))
     const existingRootSubRefs = new Set(nextDoc.parts.map(p => p.submodel || p.name))
 
     for (const ref of referenceDocs) {
@@ -456,15 +456,23 @@ export function mergeUvrMetadataIntoDocument(
             continue
         }
         for (const sub of ref.submodels) {
+            const existing = existingSubMap.get(sub.name)
+            if (existing) {
+                if ((!existing.comments || existing.comments.length === 0) && sub.comments && sub.comments.length > 0) {
+                    existing.comments = [...sub.comments]
+                }
+                continue
+            }
             const lower = sub.name.toLowerCase()
             const isMetaSubmodel = lower.startsWith('ct_') || lower.startsWith('ft_cst_')
-            if (isMetaSubmodel && !existingSubNames.has(sub.name)) {
-                nextDoc.submodels.push({
+            if (isMetaSubmodel) {
+                const cloned = {
                     name: sub.name,
                     ...(sub.comments ? { comments: [...sub.comments] } : {}),
                     parts: sub.parts.map(p => ({ ...p, position: { ...p.position }, orientation: [...p.orientation] }))
-                })
-                existingSubNames.add(sub.name)
+                }
+                nextDoc.submodels.push(cloned)
+                existingSubMap.set(sub.name, cloned)
             }
         }
         for (const part of ref.parts) {
@@ -1096,7 +1104,7 @@ export function buildMergeOriginPartIds(
     const roleByPart = new Map<string, 'a' | 'b' | 'decide'>()
 
     for (const entry of entries) {
-        if (entry.state === 'to-choose') {
+        if (entry.state === 'to-choose' || entry.state === 'both' || entry.state === 'mixed') {
             for (const partId of entry.partIds) {
                 roleByPart.set(partId, 'decide')
             }

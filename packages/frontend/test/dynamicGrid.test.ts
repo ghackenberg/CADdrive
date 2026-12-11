@@ -459,7 +459,7 @@ test('Source contracts: ModelView3D, Editor, EditorWithUvr, Merge & FileView3D w
     const mergeSrc = readPkgFile('frontend', 'src', 'scripts', 'components', 'views', 'ProductVersionMerge.tsx')
     assert.equal(mergeSrc.includes('updateGrid('), false)
     assert.ok(mergeSrc.includes('update={modelLoadVersion}'))
-    assert.ok(mergeSrc.includes('gridRevision={sceneTick}'))
+    assert.ok(mergeSrc.includes('gridRevision={sceneTick + (visibilityTick ?? 0)}'))
 
     const fileViewSrc = readPkgFile('frontend', 'src', 'scripts', 'components', 'widgets', 'FileView3D.tsx')
     assert.ok(fileViewSrc.includes('<ModelView3D'))

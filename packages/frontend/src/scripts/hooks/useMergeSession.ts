@@ -15,6 +15,7 @@ import {
     moveMergeStep,
     normalizeCustomLDrawModel,
     parseCustomLDrawDelta,
+    parseCustomLDrawModel,
     renderPreparation,
     resolveMergeConflict,
     toggleMergeStep
@@ -63,6 +64,7 @@ import { buildMergeReferenceGroup, replayMergePlanIntoGroup } from '../functions
 import { CompareDiffPartRole } from '../functions/modelTreeDiff'
 import { render, renderCleanPreviewBlob } from '../functions/render'
 import { computeNextSemVer, SemVer, SemVerBump } from '../functions/semver'
+import { computeColor } from '../functions/tree'
 import { getMaterials, LDRAW_LOADER, loadMaterials } from '../loaders/ldraw'
 
 export interface MergeSessionState {
@@ -90,6 +92,10 @@ export interface MergeSessionState {
     baseVersionLabel: string
     nextSemVer: SemVer
     sceneTick: number
+    replayLimit?: number
+    maxReplayLimit?: number
+    referenceDocs?: CustomLDrawDocument[]
+    versionColors?: { [versionId: string]: number }
 }
 
 export interface MergeSessionActions {
@@ -105,6 +111,7 @@ export interface MergeSessionActions {
     setIsolateIn3D(value: boolean): void
     setThumbnailsEnabled(value: boolean): void
     requestThumbnail(operationId: string): void
+    setReplayLimit?(limit: number): void
     retry(): void
     dismissReplayError(): void
 }
@@ -147,6 +154,69 @@ const EMPTY_PLAN: MergePlan = {
     versionIds: []
 }
 
+function findCommonAncestorVersion(
+    selectedVersions: readonly VersionRead[],
+    allVersions: readonly VersionRead[] | undefined
+): VersionRead | undefined {
+    if (!allVersions || selectedVersions.length < 2) {
+        return undefined
+    }
+    const byId = new Map(allVersions.map(v => [v.versionId, v]))
+    const collectAncestors = (startId: string): Map<string, number> => {
+        const distances = new Map<string, number>()
+        const queue: Array<{ id: string; depth: number }> = [{ id: startId, depth: 0 }]
+        while (queue.length > 0) {
+            const current = queue.shift()
+            if (!current) {
+                continue
+            }
+            const ver = byId.get(current.id)
+            if (!ver) {
+                continue
+            }
+            for (const baseId of ver.baseVersionIds || []) {
+                const nextDepth = current.depth + 1
+                const prevDepth = distances.get(baseId)
+                if (prevDepth === undefined || nextDepth < prevDepth) {
+                    distances.set(baseId, nextDepth)
+                    queue.push({ id: baseId, depth: nextDepth })
+                }
+            }
+        }
+        return distances
+    }
+
+    const ancestorMaps = selectedVersions.map(v => collectAncestors(v.versionId))
+    const firstMap = ancestorMaps[0]
+    if (!firstMap) {
+        return undefined
+    }
+
+    let bestVersion: VersionRead | undefined
+    let bestScore = Number.MAX_SAFE_INTEGER
+    for (const [candidateId, depth] of firstMap.entries()) {
+        let totalDepth = depth
+        let commonToAll = true
+        for (let i = 1; i < ancestorMaps.length; i++) {
+            const otherDepth = ancestorMaps[i]?.get(candidateId)
+            if (otherDepth === undefined) {
+                commonToAll = false
+                break
+            }
+            totalDepth += otherDepth
+        }
+        if (!commonToAll) {
+            continue
+        }
+        const candidate = byId.get(candidateId)
+        if (candidate && isLDrawVersionType(candidate.modelType) && totalDepth < bestScore) {
+            bestScore = totalDepth
+            bestVersion = candidate
+        }
+    }
+    return bestVersion
+}
+
 export function useMergeSession({
     productId,
     versions,
@@ -182,6 +252,7 @@ export function useMergeSession({
     const [isolateIn3D, setIsolateIn3D] = React.useState<boolean>(false)
     const [reviewedConflictIds, setReviewedConflictIds] = React.useState<string[]>([])
     const [decisionHistory, setDecisionHistory] = React.useState<MergeDecisionHistory | null>(null)
+    const [replayLimit, setReplayLimitState] = React.useState<number | null>(null)
 
     const [thumbnailsEnabled, setThumbnailsEnabled] = React.useState<boolean>(true)
     const [thumbnails, setThumbnails] = React.useState<OperationThumbnailMap>({})
@@ -198,6 +269,7 @@ export function useMergeSession({
     const mountedRef = React.useRef<boolean>(true)
     const savedRef = React.useRef<boolean>(false)
     const mergedModelRef = React.useRef<Group | undefined>(undefined)
+    const lcaBaseModelRef = React.useRef<Group | undefined>(undefined)
     const referenceModelRef = React.useRef<Group | undefined>(undefined)
     const availableMaterialsRef = React.useRef<Material[] | undefined>(undefined)
     const mergePlanRef = React.useRef<MergePlan | null>(null)
@@ -206,6 +278,7 @@ export function useMergeSession({
     const selectedVersionsRef = React.useRef<VersionRead[]>(selectedVersions)
     const reviewedRef = React.useRef<string[]>([])
     const historyRef = React.useRef<MergeDecisionHistory | null>(null)
+    const replayLimitRef = React.useRef<number | null>(null)
     const focusedConflictIdRef = React.useRef<string | undefined>(undefined)
     const inspectedOpIdRef = React.useRef<string | undefined>(undefined)
     const thumbnailsRef = React.useRef<OperationThumbnailMap>({})
@@ -223,6 +296,7 @@ export function useMergeSession({
     selectedVersionsRef.current = selectedVersions
     reviewedRef.current = reviewedConflictIds
     historyRef.current = decisionHistory
+    replayLimitRef.current = replayLimit
     focusedConflictIdRef.current = focusedConflictId
     inspectedOpIdRef.current = inspectedOpId
     thumbnailsEnabledRef.current = thumbnailsEnabled
@@ -237,6 +311,10 @@ export function useMergeSession({
             if (mergedModelRef.current) {
                 disposeReplayGroup(mergedModelRef.current, availableMaterialsRef.current || [])
                 mergedModelRef.current = undefined
+            }
+            if (lcaBaseModelRef.current) {
+                disposeReplayGroup(lcaBaseModelRef.current, availableMaterialsRef.current || [])
+                lcaBaseModelRef.current = undefined
             }
             if (referenceModelRef.current) {
                 disposeReplayGroup(referenceModelRef.current, availableMaterialsRef.current || [])
@@ -317,7 +395,8 @@ export function useMergeSession({
         ;(async () => {
             try {
                 await loadMaterials()
-                const [deltaTexts, settledDocs] = await Promise.all([
+                const lcaVersion = findCommonAncestorVersion(currentSelectedVersions, versions)
+                const [deltaTexts, settledDocs, lcaModelGroup] = await Promise.all([
                     Promise.all(
                         currentSelectedVersions.map(async v => {
                             const buf = await FileClient.getFile(`${v.versionId}.${v.deltaType}`, productId)
@@ -328,9 +407,23 @@ export function useMergeSession({
                         currentSelectedVersions
                             .filter(v => isLDrawVersionType(v.modelType))
                             .map(v => loadVersionAsCustomLDrawDocument(v))
-                    )
+                    ),
+                    lcaVersion
+                        ? (async (): Promise<Group | undefined> => {
+                            try {
+                                const buf = await FileClient.getFile(`${lcaVersion.versionId}.${lcaVersion.modelType}`, productId)
+                                const text = new TextDecoder().decode(buf)
+                                return await parseCustomLDrawModel(LDRAW_LOADER, loadMaterials(), text)
+                            } catch {
+                                return undefined
+                            }
+                        })()
+                        : Promise.resolve(undefined)
                 ])
                 if (!exec) {
+                    if (lcaModelGroup) {
+                        disposeReplayGroup(lcaModelGroup, availableMaterialsRef.current || [])
+                    }
                     return
                 }
 
@@ -361,15 +454,22 @@ export function useMergeSession({
 
                 const plan = createMergePlan(parsedDeltas)
                 const sceneModel = createScene().model
-                await replayMergePlanIntoGroup(sceneModel, plan.steps)
+                await replayMergePlanIntoGroup(sceneModel, plan.steps, lcaModelGroup)
                 if (!exec) {
                     disposeReplayGroup(sceneModel, availableMaterialsRef.current || [])
+                    if (lcaModelGroup) {
+                        disposeReplayGroup(lcaModelGroup, availableMaterialsRef.current || [])
+                    }
                     return
                 }
 
                 if (mergedModelRef.current) {
                     disposeReplayGroup(mergedModelRef.current, availableMaterialsRef.current || [])
                 }
+                if (lcaBaseModelRef.current) {
+                    disposeReplayGroup(lcaBaseModelRef.current, availableMaterialsRef.current || [])
+                }
+                lcaBaseModelRef.current = lcaModelGroup
 
                 const firstConflict = plan.conflicts[0]
                 const lastActiveBranch = [...plan.steps].reverse().find(s => !s.disabled)
@@ -390,7 +490,9 @@ export function useMergeSession({
                 setOperationOrigins(opVersionMap)
                 historyRef.current = initialHistory
                 reviewedRef.current = []
+                replayLimitRef.current = null
 
+                setReplayLimitState(null)
                 setReferenceDocs(loadedDocs)
                 setMergedModel(sceneModel)
                 setMergePlan(plan)
@@ -662,12 +764,26 @@ export function useMergeSession({
                 return
             }
             try {
-                await replayMergePlanIntoGroup(targetModel, nextPlan.steps)
+                const limit = replayLimitRef.current
+                const stepsToReplay = limit === null
+                    ? nextPlan.steps
+                    : (() => {
+                        let branchSeen = 0
+                        return nextPlan.steps.filter(s => s.isBase || (++branchSeen <= limit))
+                    })()
+                await replayMergePlanIntoGroup(targetModel, stepsToReplay, lcaBaseModelRef.current)
                 if (mountedRef.current && replayRunRef.current === runId) {
                     setSceneTick(prev => prev + 1)
                 }
             } catch (err) {
-                await replayMergePlanIntoGroup(targetModel, previousPlan.steps).catch(() => undefined)
+                const limit = replayLimitRef.current
+                const prevStepsToReplay = limit === null
+                    ? previousPlan.steps
+                    : (() => {
+                        let branchSeen = 0
+                        return previousPlan.steps.filter(s => s.isBase || (++branchSeen <= limit))
+                    })()
+                await replayMergePlanIntoGroup(targetModel, prevStepsToReplay, lcaBaseModelRef.current).catch(() => undefined)
                 if (mountedRef.current && replayRunRef.current === runId) {
                     setMergePlan(previousPlan)
                     mergePlanRef.current = previousPlan
@@ -780,9 +896,7 @@ export function useMergeSession({
     }, [])
 
     const inspectOperation = React.useCallback((operationId: string, conflictId?: string) => {
-        if (conflictId !== undefined) {
-            setFocusedConflictId(conflictId)
-        }
+        setFocusedConflictId(conflictId)
         setInspectedOpId(operationId)
     }, [])
 
@@ -797,6 +911,40 @@ export function useMergeSession({
 
     const dismissReplayError = React.useCallback(() => {
         setReplayError(undefined)
+    }, [])
+
+    const setReplayLimit = React.useCallback((limit: number) => {
+        const currentPlan = mergePlanRef.current
+        if (!currentPlan) {
+            return
+        }
+        const branchCount = currentPlan.steps.filter(s => !s.isBase).length
+        const clamped = Math.max(0, Math.min(Math.round(limit), branchCount))
+        const nextLimit = clamped >= branchCount ? null : clamped
+        if (nextLimit === replayLimitRef.current) {
+            return
+        }
+        replayLimitRef.current = nextLimit
+        setReplayLimitState(nextLimit)
+
+        const runId = ++replayRunRef.current
+        replayQueueRef.current = replayQueueRef.current.then(async () => {
+            if (!mountedRef.current || replayRunRef.current !== runId) {
+                return
+            }
+            const targetModel = mergedModelRef.current
+            if (!targetModel) {
+                return
+            }
+            let branchSeen = 0
+            const stepsToReplay = nextLimit === null
+                ? currentPlan.steps
+                : currentPlan.steps.filter(s => s.isBase || (++branchSeen <= nextLimit))
+            await replayMergePlanIntoGroup(targetModel, stepsToReplay, lcaBaseModelRef.current).catch(() => undefined)
+            if (mountedRef.current && replayRunRef.current === runId) {
+                setSceneTick(prev => prev + 1)
+            }
+        }, async () => undefined)
     }, [])
 
     const clearSaveError = React.useCallback(() => {
@@ -938,7 +1086,7 @@ export function useMergeSession({
             const targetSemVer = `${major}.${minor}.${patch}`
             const finalizedDelta = finalizeMergedOperations(currentPlan, contextUser.userId, targetSemVer)
 
-            await replayMergePlanIntoGroup(saveModel, currentPlan.steps)
+            await replayMergePlanIntoGroup(saveModel, currentPlan.steps, lcaBaseModelRef.current)
             const ldrawModel = serializeCustomLDrawGroup(saveModel)
 
             const modelBlob = new Blob([JSON.stringify(ldrawModel)], { type: 'application/x-ldraw-model' })
@@ -996,14 +1144,14 @@ export function useMergeSession({
             return []
         }
         return collectObjectPathsByIds(mergedModel, targetPartIds, 'document')
-    }, [isolateIn3D, mergedModel, targetPartIds])
+    }, [isolateIn3D, mergedModel, sceneTick, targetPartIds])
 
     const selectedPaths = React.useMemo(() => {
         if (isolateIn3D || targetPartIds.length === 0) {
             return []
         }
         return collectObjectPathsByIds(mergedModel, targetPartIds, 'document')
-    }, [isolateIn3D, mergedModel, targetPartIds])
+    }, [isolateIn3D, mergedModel, sceneTick, targetPartIds])
 
     const originRoleMap = React.useMemo<Record<string, CompareDiffPartRole>>(() => {
         if (!mergePlan || !mergedModel) {
@@ -1034,6 +1182,11 @@ export function useMergeSession({
     const canUndo = canUndoMerge(decisionHistory)
     const canRedo = canRedoMerge(decisionHistory)
 
+    const versionColors = React.useMemo(
+        () => (versions ? computeColor(versions) : undefined),
+        [versions]
+    )
+
     const state = React.useMemo<MergeSessionState>(() => ({
         plan: mergePlan,
         isLoading,
@@ -1058,7 +1211,11 @@ export function useMergeSession({
         activeBranchCount,
         baseVersionLabel,
         nextSemVer,
-        sceneTick
+        sceneTick,
+        replayLimit: replayLimit === null ? (mergePlan ? mergePlan.steps.filter(s => !s.isBase).length : 0) : replayLimit,
+        maxReplayLimit: mergePlan ? mergePlan.steps.filter(s => !s.isBase).length : 0,
+        referenceDocs,
+        versionColors
     }), [
         mergePlan,
         isLoading,
@@ -1083,7 +1240,10 @@ export function useMergeSession({
         activeBranchCount,
         baseVersionLabel,
         nextSemVer,
-        sceneTick
+        sceneTick,
+        replayLimit,
+        referenceDocs,
+        versionColors
     ])
 
     const actions = React.useMemo<MergeSessionActions>(() => ({
@@ -1099,6 +1259,7 @@ export function useMergeSession({
         setIsolateIn3D,
         setThumbnailsEnabled,
         requestThumbnail,
+        setReplayLimit,
         retry,
         dismissReplayError
     }), [
@@ -1111,6 +1272,7 @@ export function useMergeSession({
         inspectOperation,
         focusIn3D,
         requestThumbnail,
+        setReplayLimit,
         retry,
         dismissReplayError
     ])

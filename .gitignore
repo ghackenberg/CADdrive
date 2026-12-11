@@ -20,6 +20,7 @@ bin
 bin-test
 
 lib
+!website/src/lib/
 
 tmp
 

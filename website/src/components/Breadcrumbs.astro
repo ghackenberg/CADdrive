@@ -1,0 +1,48 @@
+---
+import type { Locale } from '../i18n/config';
+import { getLocalizedPath } from '../i18n/routes';
+import { useTranslations } from '../i18n/ui';
+
+export interface BreadcrumbItem {
+  label: string;
+  href?: string;
+}
+
+interface Props {
+  locale: Locale;
+  items: BreadcrumbItem[];
+}
+
+const { locale, items } = Astro.props;
+const t = useTranslations(locale);
+const homeHref = getLocalizedPath('home', locale);
+---
+
+<nav aria-label={t('a11y.breadcrumb')} class="mb-6">
+  <ol class="flex flex-wrap items-center gap-1.5 text-sm text-ink-secondary">
+    <li class="inline-flex items-center">
+      <a href={homeHref} class="inline-flex min-h-[44px] min-w-[44px] items-center rounded px-1 py-0.5 hover:text-ink-strong hover:underline sm:min-h-0 sm:min-w-0">
+        {t('nav.home')}
+      </a>
+    </li>
+    {
+      items.map((item, idx) => {
+        const isLast = idx === items.length - 1;
+        return (
+          <li class="inline-flex items-center gap-1.5">
+            <span aria-hidden="true" class="text-ink-muted">/</span>
+            {item.href && !isLast ? (
+              <a href={item.href} class="inline-flex min-h-[44px] min-w-[44px] items-center rounded px-1 py-0.5 hover:text-ink-strong hover:underline sm:min-h-0 sm:min-w-0">
+                {item.label}
+              </a>
+            ) : (
+              <span aria-current="page" class="px-1 py-0.5 font-medium text-ink-strong">
+                {item.label}
+              </span>
+            )}
+          </li>
+        );
+      })
+    }
+  </ol>
+</nav>

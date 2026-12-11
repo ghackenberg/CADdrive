@@ -1,0 +1,26 @@
+---
+locale: en
+slug: incremental-loading-of-cad-models
+title: Incremental Loading of 3D CAD Models in the Browser
+seoTitle: Incremental Loading of 3D CAD Models — Three.js & LDraw Caching
+seoDescription: How CADdrive streams hierarchical LDraw assemblies and caches shared parts via CacheAPI and PART_TEXT_CACHE for fast browser-based 3D rendering.
+excerpt: Large assemblies can reference thousands of reusable parts. Here is how CADdrive loads hierarchical LDraw models incrementally and caches shared geometry in the browser.
+---
+
+Opening a complex 3D assembly in a web browser should feel instantaneous—even when the model references hundreds of unique LDraw primitives and sub-models. Waiting for a monolithic bundle download before rendering a single triangle degrades collaboration.
+
+## Why Incremental Loading Matters
+
+In modular CAD formats like **LDraw** (`.ldr`, `.mpd`, `.dat`), a top-level assembly references sub-models, which in turn reference standard parts and geometric primitives (`s/` and `p/`). Many parts appear dozens or hundreds of times across a product line.
+
+## CADdrive's Browser Loading Pipeline
+
+1. **On-Demand Dependency Resolution:** The parser inspects only the active Version's root file first, discovering referenced sub-models and part IDs incrementally.
+2. **Two-Layer Part Caching:**
+   - **`PART_TEXT_CACHE` (In-Memory):** Avoids re-fetching or re-parsing recurring primitives within the active session.
+   - **`CacheAPI` (Browser Cache):** Persists fetched `ldraw-library/**` part definitions locally across page reloads without requiring IndexedDB.
+3. **Instanced & Progressive Three.js Rendering:** As parts resolve, Three.js updates the scene graph progressively so engineers can orbit and inspect the assembly while remaining details stream in.
+
+## Benefits for Version Switching & Compare
+
+Because immutable part definitions are shared across Versions, switching branches or opening **Dual-Tree Compare** only fetches the delta of newly introduced parts—making revision reviews fast even on modest connections.

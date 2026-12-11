@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 320" width="880" height="320" shape-rendering="geometricPrecision" role="img" aria-labelledby="platform-loop-title platform-loop-desc">
+  <title id="platform-loop-title">CADdrive Platform Collaboration Loop</title>
+  <desc id="platform-loop-desc">Five-stage engineering loop in CADdrive: Author 3D models, Version with 3-tier UVR/UVL, Compare dual trees, Merge with operation sequencing, and Simulate with browser HEXA8 FEM.</desc>
+
+  <defs>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#475569" />
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#15803d" />
+    </marker>
+  </defs>
+
+  <!-- Sheet Background -->
+  <rect x="8" y="8" width="864" height="304" rx="14" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5" />
+
+  <!-- Header Strip -->
+  <text x="36" y="42" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700" fill="#0f172a">COLLABORATIVE 3D CAD WORKFLOW</text>
+  <text x="844" y="42" text-anchor="end" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" font-weight="500" fill="#475569">caddrive.com</text>
+  <line x1="36" y1="56" x2="844" y2="56" stroke="#e2e8f0" stroke-width="1.5" />
+
+  <!-- Step 1: Author -->
+  <g transform="translate(36, 78)">
+    <rect width="144" height="136" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5" />
+    <rect x="14" y="14" width="28" height="20" rx="5" fill="#f0fdf4" stroke="#15803d" stroke-width="1" />
+    <text x="28" y="28" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" font-weight="600" fill="#15803d">01</text>
+    <polygon points="116,18 128,24 116,30 104,24" fill="none" stroke="#15803d" stroke-width="1.5" stroke-linejoin="round" />
+    <polyline points="104,24 104,35 116,41 128,35 128,24" fill="none" stroke="#15803d" stroke-width="1.5" stroke-linejoin="round" />
+    <line x1="116" y1="30" x2="116" y2="41" stroke="#15803d" stroke-width="1.5" />
+    <text x="14" y="68" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="700" fill="#0f172a">Author</text>
+    <text x="14" y="90" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">In-browser 3D</text>
+    <text x="14" y="108" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">LDraw &amp; B-Rep</text>
+  </g>
+
+  <!-- Arrow 1 -> 2 -->
+  <line x1="182" y1="146" x2="200" y2="146" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-slate)" />
+
+  <!-- Step 2: Version -->
+  <g transform="translate(202, 78)">
+    <rect width="144" height="136" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5" />
+    <rect x="14" y="14" width="28" height="20" rx="5" fill="#eff6ff" stroke="#2563eb" stroke-width="1" />
+    <text x="28" y="28" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" font-weight="600" fill="#2563eb">02</text>
+    <circle cx="110" cy="22" r="3.5" fill="#2563eb" />
+    <circle cx="124" cy="22" r="3.5" fill="none" stroke="#2563eb" stroke-width="1.5" />
+    <circle cx="110" cy="36" r="3.5" fill="none" stroke="#2563eb" stroke-width="1.5" />
+    <path d="M110,25.5 L110,32.5 M113.5,22 L120.5,22" stroke="#2563eb" stroke-width="1.5" />
+    <text x="14" y="68" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="700" fill="#0f172a">Version</text>
+    <text x="14" y="90" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">3-Tier UVR / UVL</text>
+    <text x="14" y="108" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">Version Tree</text>
+  </g>
+
+  <!-- Arrow 2 -> 3 -->
+  <line x1="348" y1="146" x2="366" y2="146" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-slate)" />
+
+  <!-- Step 3: Compare -->
+  <g transform="translate(368, 78)">
+    <rect width="144" height="136" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5" />
+    <rect x="14" y="14" width="28" height="20" rx="5" fill="#eef2ff" stroke="#4f46e5" stroke-width="1" />
+    <text x="28" y="28" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" font-weight="600" fill="#4f46e5">03</text>
+    <rect x="103" y="18" width="11" height="18" rx="2" fill="none" stroke="#4f46e5" stroke-width="1.5" />
+    <rect x="118" y="18" width="11" height="18" rx="2" fill="none" stroke="#4f46e5" stroke-width="1.5" />
+    <text x="14" y="68" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="700" fill="#0f172a">Compare</text>
+    <text x="14" y="90" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">Dual-Tree Diff</text>
+    <text x="14" y="108" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">&amp; 3D Overlay</text>
+  </g>
+
+  <!-- Arrow 3 -> 4 -->
+  <line x1="514" y1="146" x2="532" y2="146" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-slate)" />
+
+  <!-- Step 4: Merge -->
+  <g transform="translate(534, 78)">
+    <rect width="144" height="136" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5" />
+    <rect x="14" y="14" width="28" height="20" rx="5" fill="#fffbeb" stroke="#d97706" stroke-width="1" />
+    <text x="28" y="28" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" font-weight="600" fill="#d97706">04</text>
+    <path d="M107,18 L107,36 M123,18 L123,26 C123,31 115,31 107,31" fill="none" stroke="#d97706" stroke-width="1.5" stroke-linecap="round" />
+    <text x="14" y="68" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="700" fill="#0f172a">Merge</text>
+    <text x="14" y="90" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">3-Pane Operation</text>
+    <text x="14" y="108" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">Sequencing</text>
+  </g>
+
+  <!-- Arrow 4 -> 5 -->
+  <line x1="680" y1="146" x2="698" y2="146" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-slate)" />
+
+  <!-- Step 5: Simulate -->
+  <g transform="translate(700, 78)">
+    <rect width="144" height="136" rx="10" fill="#ffffff" stroke="#15803d" stroke-width="1.5" />
+    <rect x="14" y="14" width="28" height="20" rx="5" fill="#f0fdf4" stroke="#15803d" stroke-width="1" />
+    <text x="28" y="28" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" font-weight="600" fill="#15803d">05</text>
+    <rect x="104" y="18" width="24" height="18" rx="3" fill="none" stroke="#15803d" stroke-width="1.5" />
+    <line x1="112" y1="18" x2="112" y2="36" stroke="#15803d" stroke-width="1" />
+    <line x1="120" y1="18" x2="120" y2="36" stroke="#15803d" stroke-width="1" />
+    <line x1="104" y1="27" x2="128" y2="27" stroke="#15803d" stroke-width="1" />
+    <text x="14" y="68" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="700" fill="#0f172a">Simulate</text>
+    <text x="14" y="90" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">Browser HEXA8</text>
+    <text x="14" y="108" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">FEM Stress Map</text>
+  </g>
+
+  <!-- Continuous Return Loop -->
+  <path d="M 772 214 L 772 260 Q 772 274 758 274 L 122 274 Q 108 274 108 260 L 108 220" fill="none" stroke="#15803d" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arrow-green)" />
+  <rect x="300" y="258" width="280" height="30" rx="15" fill="#ffffff" stroke="#15803d" stroke-width="1.5" />
+  <text x="440" y="277" text-anchor="middle" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="600" fill="#15803d">Continuous Engineering Iteration</text>
+</svg>

@@ -1,0 +1,31 @@
+---
+name: caddrive-website-ux-a11y
+description: Enforces WCAG 2.2 AA accessibility, scannable cognitive-load-friendly UX, responsive 0px-overflow layouts, and keyboard/screen-reader semantics across website/. Use when building or reviewing navigation, pages, cards, embeds, or mobile drawers.
+---
+
+# CADdrive Website UX & Accessibility (WCAG 2.2 AA)
+
+## 1. Scannability & Cognitive Load
+- **No Walls of Text:** Break technical explanations into concise lead paragraphs (`<= 3` lines), scannable bullet lists, comparison tables, or paired screenshot/diagram cards.
+- **Clear Above-the-Fold Hierarchy:** Hero must state *what CADdrive is*, *who it is for*, and provide a clear primary CTA (`Try CADdrive.com`) + secondary CTA (`Explore Features` / `GitHub`).
+- **Consistent Breadcrumbs:** Every subpage below Home renders a localized breadcrumb (`Home / Section / Page`) linking to the **current locale**, never hardcoding `/en/`.
+
+## 2. Semantic HTML & Landmarks
+- Wrap every page in `<header>`, `<nav aria-label="...">`, `<main id="main-content">`, and `<footer>`.
+- Include a visible-on-focus skip link (`<a href="#main-content" class="sr-only focus:not-sr-only ...">`).
+- Enforce a single `<h1>` per page with sequential `<h2>` -> `<h3>` hierarchy (no skipped levels).
+
+## 3. Contrast, Focus & Touch Targets
+- Text contrast >= `4.5:1` (`3:1` for large text `>= 18pt` / `14pt bold` and UI borders/icons).
+- Never use `outline-none` without a visible `:focus-visible` ring (`2px solid #2563eb`, `outline-offset: 2px`).
+- All buttons, nav links, and mobile drawer controls must have `>= 44x44px` hit targets on touch viewports.
+- Zero horizontal overflow (`scrollWidth <= innerWidth`) at `390x844` (mobile) and `1440x900` (desktop).
+
+## 4. Privacy-First Interactive Media
+- **2-Click YouTube Embeds:** Render a static poster card with a native `<button type="button">` ("Load video from YouTube (privacy-enhanced)") and only inject the `https://www.youtube-nocookie.com/embed/<id>?autoplay=1` iframe after explicit user click.
+- **Mobile Drawer:** Must include primary navigation, primary CTA, and the `LanguageSwitcher` with `aria-expanded`, `Escape` key close, and focus management.
+
+## 5. Compact 7-Language Switcher (Dropdown)
+- Never render 7 inline language buttons in the header bar.
+- Use a compact accessible dropdown trigger (globe icon + current locale short label + chevron, `aria-expanded`, `aria-haspopup="menu"`, `min-h-[44px]` on touch) opening a *Precision Light* popover (`end-0` logical positioning for LTR & RTL) listing all 7 languages in native script (`English`, `Deutsch`, `Español`, `中文`, `Français`, `日本語`, `العربية`), preserving the current route.
+- Support `Escape` key and outside-click dismissal; in the mobile drawer, render a clean 2-column or compact pill grid with `44px` touch targets.

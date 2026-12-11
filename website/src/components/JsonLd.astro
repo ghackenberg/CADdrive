@@ -1,0 +1,11 @@
+---
+import type { JsonLdGraph } from '../lib/seo';
+
+interface Props {
+  graph: JsonLdGraph | Record<string, unknown>;
+}
+
+const { graph } = Astro.props;
+---
+
+<script type="application/ld+json" set:html={JSON.stringify(graph)} />

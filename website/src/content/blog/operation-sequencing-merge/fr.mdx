@@ -1,0 +1,44 @@
+---
+locale: fr
+slug: fusion-par-sequencement-operations-comparaison-double-arbre
+title: Fusion par séquencement d'opérations et comparaison visuelle Dual-Tree
+seoTitle: Fusion par séquencement d'opérations et comparaison Dual-Tree dans CADdrive
+seoDescription: Comment CADdrive compare les révisions CAO 3D avec Dual-Tree Compare synchronisé et résout les modifications concurrentes de manière déterministe via la fusion à 3 volets par séquencement d'opérations.
+excerpt: Les diffs textuels cassent les assemblages 3D. Découvrez comment CADdrive associe Dual-Tree Visual Compare synchronisé et fusion à 3 volets par séquencement d'opérations pour une collaboration CAO sans conflit.
+faq:
+  - question: Pourquoi les fusions textuelles ligne par ligne échouent-elles sur les fichiers CAO 3D ?
+    answer: Réordonner des pièces, transformer des sous-assemblages ou mettre à jour des références partagées modifie simultanément les coordonnées et les numéros de ligne. Une fusion textuelle ligne par ligne peut facilement produire des assemblages géométriquement invalides ou chevauchants.
+  - question: Comment fonctionne la fusion à 3 volets de CADdrive ?
+    answer: CADdrive extrait les opérations d'édition depuis l'ancêtre commun vers les deux branches, détecte les conflits structurels (tels que des transformations concurrentes ou la suppression d'une même pièce) et permet aux ingénieurs de les résoudre dans un espace 3D en direct à 3 volets.
+---
+
+Lorsque deux ingénieurs modifient le même assemblage 3D en parallèle, les comparaisons textuelles classiques ligne par ligne ne suffisent plus. Une simple rotation de sous-modèle ou l'insertion d'une pièce décale les numéros de ligne et les matrices de transformation — aboutissant souvent à une géométrie corrompue en cas de fusion naïve.
+
+CADdrive remplace la fusion textuelle aveugle par deux outils complémentaires : **Dual-Tree Visual Compare** et la **Fusion à 3 volets par séquencement d'opérations**.
+
+## 1. Dual-Tree Visual Compare
+
+Avant de fusionner, les ingénieurs doivent comprendre *ce qui* a changé sur les plans géométrique et structurel :
+
+- **Vues 3D synchronisées :** Les deux Versions sélectionnées s'affichent côte à côte avec orbite, translation et zoom de caméra synchronisés.
+- **Arborescences hiérarchiques codées par couleur :** Les arbres de modèle gauche et droit mettent en évidence les pièces et sous-modèles **ajoutés**, **supprimés** et **modifiés**.
+- **Inspection instantanée :** Un clic sur un nœud dans l'un ou l'autre arbre isole et cadre le composant 3D correspondant dans les deux vues.
+
+## 2. Fusion à 3 volets par séquencement d'opérations
+
+Plutôt que de comparer des lignes de fichier brutes, CADdrive traite chaque branche comme une séquence d'opérations CAO sémantiques par rapport à leur **ancêtre commun (Base)** :
+
+| Type d'opération | Exemple | Détection de conflits |
+| :--- | :--- | :--- |
+| **Ajouter pièce / sous-modèle** | Insérer une poutre ou un ensemble roue | Sans conflit sauf collision d'ID ou d'emplacement identique |
+| **Transformer** | Translater ou faire pivoter un composant | Conflit si les deux branches déplacent la même pièce différemment |
+| **Couleur / Métadonnées** | Modifier le matériau ou la couleur d'une pièce | Conflit si les deux branches éditent le même attribut |
+| **Supprimer** | Supprimer une équerre obsolète | Conflit si l'autre branche a modifié la pièce supprimée |
+
+### Résolution des conflits en trois volets
+
+1. **Volet gauche (Branche courante) :** Affiche les modifications effectuées sur votre branche active.
+2. **Volet droit (Branche entrante) :** Affiche les modifications provenant de la branche cible.
+3. **Volet central (Résultat fusionné) :** Affiche l'aperçu 3D en direct de la séquence d'opérations combinée à mesure que vous acceptez les changements de gauche, de droite ou des deux côtés.
+
+Une fois tous les conflits résolus, CADdrive enregistre une nouvelle **Version de fusion** immuable et propre, en conservant les deux arêtes parentes dans l'arbre de versions à croisements minimisés.

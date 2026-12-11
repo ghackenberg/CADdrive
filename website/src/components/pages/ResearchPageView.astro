@@ -1,0 +1,479 @@
+---
+import type { Locale } from '../../i18n/config';
+import { getLocalizedPath } from '../../i18n/routes';
+import { useTranslations } from '../../i18n/ui';
+import { PUBLICATIONS } from '../../data/publications';
+import { getPageData } from '../../lib/content';
+import { buildJsonLdGraph } from '../../lib/seo';
+import Layout from '../../layouts/Layout.astro';
+import Breadcrumbs from '../Breadcrumbs.astro';
+import JsonLd from '../JsonLd.astro';
+import PublicationCard from '../PublicationCard.astro';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = useTranslations(locale);
+const { entry, Content } = await getPageData('research', locale);
+
+const ogImage = entry.data.ogImage ?? `/og/research-${locale}.png`;
+const pagePath = getLocalizedPath('research', locale);
+
+const copy = {
+  de: {
+      vergHeading: 'Virtual Engineering Research Group (VERG)',
+      vergBody:
+        'Angesiedelt an der Fakultät für Technik und Angewandte Naturwissenschaften der Fachhochschule Oberösterreich (FH OÖ), Campus Wels (Stelzhamerstraße 23, 4600 Wels). VERG erforscht browsernative 3D-Konstruktionsumgebungen, Versionskontrolle für Baugruppen und interaktive Strukturmechanik.',
+      teamHeading: 'Leitung & Kontakt',
+      teamLead: 'Prof. Dr. Georg Hackenberg',
+      teamRole: 'Professur für Industrielle Informatik · FH OÖ Campus Wels',
+      teamEmail: 'georg.hackenberg@fh-wels.at',
+      appsHeading: 'Einsatzgebiete in Lehre, Forschung & Industrie',
+      apps: [
+        {
+          title: 'Lehre & MINT-Workshops',
+          body: 'Null-Installations-Einstieg für Hochschulvorlesungen, Studierendenprojekte und Workshops wie die Kinderuni OÖ.',
+        },
+        {
+          title: 'Angewandte Forschung',
+          body: 'Offene Testumgebung für 3-stufige UVR/UVL-Datenmodelle, kreuzungsminimierte Versionsbäume, Operationssequenz-Merge und Browser-HEXA8-FEM.',
+        },
+        {
+          title: 'Industrie & Prototyping',
+          body: 'Verteilte Entwurfsreviews mit rollenbasierten Rechten (Manager, Engineer, Customer), Issue-Tracking und nachvollziehbaren Releases.',
+        },
+      ],
+      collabHeading: 'Kooperationen & Abschlussarbeiten',
+      collabBody:
+        'Wir sind offen für akademische Forschungspartnerschaften, Bachelor-/Masterarbeiten sowie industrielle Pilotprojekte.',
+      collabCta: 'Kontakt aufnehmen (mail@caddrive.org)',
+      githubCta: 'Quellcode auf GitHub',
+      faqHeading: 'Häufige Fragen zur Forschung',
+      pubHeading: 'Publikationen & Zitierung',
+      pubSubtitle: 'Peer-reviewte Konferenzbeiträge zu CADdrive in den Proceedings of the Design Society.',
+      downloadAllBib: 'Alle herunterladen (.bib)',
+      pubLabels: {
+        doiLabel: 'DOI öffnen',
+        showBibtex: 'BibTeX anzeigen',
+        copyBibtex: 'BibTeX kopieren',
+        copiedBibtex: 'Kopiert!',
+        volumePrefix: 'Bd.',
+        pagesPrefix: 'S.',
+      },
+    },
+  en: {
+      vergHeading: 'Virtual Engineering Research Group (VERG)',
+      vergBody:
+        'Based at the School of Engineering, University of Applied Sciences Upper Austria (FH OÖ), Campus Wels (Stelzhamerstraße 23, 4600 Wels, Austria). VERG investigates browser-native 3D engineering workspaces, assembly version control, and client-side structural simulation.',
+      teamHeading: 'Research Lead & Contact',
+      teamLead: 'Prof. Dr. Georg Hackenberg',
+      teamRole: 'Professor for Industrial Informatics · FH OÖ Campus Wels',
+      teamEmail: 'georg.hackenberg@fh-wels.at',
+      appsHeading: 'Applications Across Education, Research & Business',
+      apps: [
+        {
+          title: 'Education & STEM Outreach',
+          body: 'Zero-install browser workspace for university courses, student design teams, and outreach workshops such as Kinderuni OÖ.',
+        },
+        {
+          title: 'Applied CAD Research',
+          body: 'Open testbed for 3-tier UVR/UVL product lines, crossing-minimized version trees, operation-sequencing merge, and browser HEXA8 FEM.',
+        },
+        {
+          title: 'Business & Prototyping',
+          body: 'Distributed design reviews with role-based permissions (manager, engineer, customer), issue tracking, and reproducible milestones.',
+        },
+      ],
+      collabHeading: 'Research Collaborations & Theses',
+      collabBody:
+        'We welcome academic research partnerships, student theses, and commercial pilot collaborations.',
+      collabCta: 'Get in touch (mail@caddrive.org)',
+      githubCta: 'View Source on GitHub',
+      faqHeading: 'Research FAQ',
+      pubHeading: 'Publications & Citations',
+      pubSubtitle: 'Peer-reviewed CADdrive papers published in Proceedings of the Design Society.',
+      downloadAllBib: 'Download all (.bib)',
+      pubLabels: {
+        doiLabel: 'Open DOI',
+        showBibtex: 'Show BibTeX',
+        copyBibtex: 'Copy BibTeX',
+        copiedBibtex: 'Copied!',
+        volumePrefix: 'Vol.',
+        pagesPrefix: 'pp.',
+      },
+    },
+  es: {
+    vergHeading: 'Virtual Engineering Research Group (VERG)',
+    vergBody:
+      'Con sede en la Facultad de Ingeniería de la Universidad de Ciencias Aplicadas de Alta Austria (FH OÖ), Campus Wels (Stelzhamerstraße 23, 4600 Wels, Austria). VERG investiga entornos de ingeniería 3D nativos del navegador, control de versiones para ensamblajes y simulación estructural en el cliente.',
+    teamHeading: 'Dirección y contacto',
+    teamLead: 'Prof. Dr. Georg Hackenberg',
+    teamRole: 'Cátedra de Informática Industrial · FH OÖ Campus Wels',
+    teamEmail: 'georg.hackenberg@fh-wels.at',
+    appsHeading: 'Aplicaciones en docencia, investigación e industria',
+    apps: [
+      {
+        title: 'Docencia y talleres STEM',
+        body: 'Entorno en el navegador sin instalación para asignaturas universitarias, equipos de diseño estudiantiles y talleres como Kinderuni OÖ.',
+      },
+      {
+        title: 'Investigación aplicada en CAD',
+        body: 'Banco de pruebas abierto para líneas de producto UVR/UVL de 3 niveles, árboles de versiones con cruces minimizados, fusión por secuenciación de operaciones y HEXA8 FEM en el navegador.',
+      },
+      {
+        title: 'Industria y prototipado',
+        body: 'Revisiones de diseño distribuidas con permisos basados en roles (manager, engineer, customer), seguimiento de incidencias e hitos reproducibles.',
+      },
+    ],
+    collabHeading: 'Colaboraciones y trabajos académicos',
+    collabBody:
+      'Estamos abiertos a colaboraciones académicas de investigación, tesis de grado o máster y proyectos piloto con empresas.',
+    collabCta: 'Contactar (mail@caddrive.org)',
+    githubCta: 'Ver código fuente en GitHub',
+    faqHeading: 'Preguntas frecuentes sobre investigación',
+    pubHeading: 'Publicaciones y citas',
+    pubSubtitle: 'Artículos revisados por pares sobre CADdrive publicados en Proceedings of the Design Society.',
+    downloadAllBib: 'Descargar todo (.bib)',
+    pubLabels: {
+      doiLabel: 'Abrir DOI',
+      showBibtex: 'Mostrar BibTeX',
+      copyBibtex: 'Copiar BibTeX',
+      copiedBibtex: '¡Copiado!',
+      volumePrefix: 'Vol.',
+      pagesPrefix: 'pp.',
+    },
+  },
+  zh: {
+    vergHeading: '虚拟工程研究组（VERG）',
+    vergBody:
+      '隶属于上奥地利应用科学大学（FH OÖ）韦尔斯校区工程学院（Stelzhamerstraße 23, 4600 Wels, Austria）。VERG 致力于研究浏览器原生 3D 工程工作区、装配体版本控制与客户端结构力学仿真。',
+    teamHeading: '研究负责人与联系方式',
+    teamLead: 'Prof. Dr. Georg Hackenberg',
+    teamRole: '工业信息学教授 · FH OÖ 韦尔斯校区',
+    teamEmail: 'georg.hackenberg@fh-wels.at',
+    appsHeading: '教学、科研与产业应用',
+    apps: [
+      {
+        title: '教学与 STEM 科普',
+        body: '零安装的浏览器工作区，适用于大学课程、学生设计团队及 Kinderuni OÖ 等科普工作坊。',
+      },
+      {
+        title: '应用型 CAD 研究',
+        body: '面向 3 层级 UVR/UVL 产品线、交叉最小化版本树、操作序列合并及浏览器端 HEXA8 FEM 的开放试验平台。',
+      },
+      {
+        title: '产业与原型设计',
+        body: '支持基于角色的权限控制（Manager、Engineer、Customer）、问题追踪与可复现里程碑的分布式设计评审。',
+      },
+    ],
+    collabHeading: '科研合作与学位论文',
+    collabBody:
+      '我们欢迎高校科研合作、本科/硕士学位论文课题以及企业试点项目合作。',
+    collabCta: '联系我们（mail@caddrive.org）',
+    githubCta: '在 GitHub 上查看源码',
+    faqHeading: '研究常见问题',
+    pubHeading: '学术论文与引用',
+    pubSubtitle: '发表于《Proceedings of the Design Society》的同行评审 CADdrive 论文。',
+    downloadAllBib: '下载全部 (.bib)',
+    pubLabels: {
+      doiLabel: '打开 DOI',
+      showBibtex: '查看 BibTeX',
+      copyBibtex: '复制 BibTeX',
+      copiedBibtex: '已复制！',
+      volumePrefix: '第',
+      pagesPrefix: '页码',
+    },
+  },
+  fr: {
+    vergHeading: 'Virtual Engineering Research Group (VERG)',
+    vergBody:
+      'Basé à la Faculté d’ingénierie de la Haute École spécialisée de Haute-Autriche (FH OÖ), Campus de Wels (Stelzhamerstraße 23, 4600 Wels, Autriche). VERG étudie les environnements d’ingénierie 3D natifs du navigateur, la gestion de versions pour assemblages et la simulation structurelle côté client.',
+    teamHeading: 'Direction de recherche & contact',
+    teamLead: 'Prof. Dr. Georg Hackenberg',
+    teamRole: 'Chaire d’informatique industrielle · FH OÖ Campus de Wels',
+    teamEmail: 'georg.hackenberg@fh-wels.at',
+    appsHeading: 'Applications en enseignement, recherche et industrie',
+    apps: [
+      {
+        title: 'Enseignement & ateliers STEM',
+        body: 'Espace de travail dans le navigateur sans installation pour les cours universitaires, les équipes étudiantes de conception et les ateliers comme la Kinderuni OÖ.',
+      },
+      {
+        title: 'Recherche appliquée en CAO',
+        body: 'Banc d’essai ouvert pour les gammes de produits UVR/UVL à 3 niveaux, les arbres de versions à croisements minimisés, la fusion par séquençage d’opérations et la FEM HEXA8 dans le navigateur.',
+      },
+      {
+        title: 'Industrie & prototypage',
+        body: 'Revues de conception distribuées avec permissions par rôle (Manager, Engineer, Customer), suivi des tickets et jalons reproductibles.',
+      },
+    ],
+    collabHeading: 'Collaborations de recherche & mémoires',
+    collabBody:
+      'Nous sommes ouverts aux partenariats de recherche académique, aux mémoires de licence ou de master ainsi qu’aux projets pilotes avec l’industrie.',
+    collabCta: 'Nous contacter (mail@caddrive.org)',
+    githubCta: 'Voir le code source sur GitHub',
+    faqHeading: 'Questions fréquentes sur la recherche',
+    pubHeading: 'Publications & citations',
+    pubSubtitle: 'Articles évalués par les pairs sur CADdrive publiés dans Proceedings of the Design Society.',
+    downloadAllBib: 'Tout télécharger (.bib)',
+    pubLabels: {
+      doiLabel: 'Ouvrir le DOI',
+      showBibtex: 'Afficher BibTeX',
+      copyBibtex: 'Copier BibTeX',
+      copiedBibtex: 'Copié !',
+      volumePrefix: 'Vol.',
+      pagesPrefix: 'p.',
+    },
+  },
+  ja: {
+    vergHeading: 'Virtual Engineering Research Group (VERG)',
+    vergBody:
+      'オーストリア・オーバーエスターライヒ州立応用科学大学（FH OÖ）ヴェルスキャンパス 工学部（Stelzhamerstraße 23, 4600 Wels, Austria）を拠点としています。VERG は、ブラウザネイティブの 3D 設計環境、アセンブリのバージョン管理、およびクライアントサイド構造シミュレーションを研究しています。',
+    teamHeading: '研究リーダー・連絡先',
+    teamLead: 'Prof. Dr. Georg Hackenberg',
+    teamRole: '産業情報学教授 · FH OÖ ヴェルスキャンパス',
+    teamEmail: 'georg.hackenberg@fh-wels.at',
+    appsHeading: '教育・研究・産業における活用領域',
+    apps: [
+      {
+        title: '教育・STEM アウトリーチ',
+        body: '大学の講義、学生デザインチーム、Kinderuni OÖ などの体験ワークショップ向けのインストール不要のブラウザワークスペースです。',
+      },
+      {
+        title: '応用 CAD 研究',
+        body: '3 層 UVR/UVL 製品ライン、交差最小化バージョンツリー、操作シーケンスマージ、ブラウザ内 HEXA8 FEM のためのオープンな実験基盤です。',
+      },
+      {
+        title: '産業・プロトタイピング',
+        body: 'ロールベースのアクセス制御（Manager、Engineer、Customer）、イシュー管理、再現可能なマイルストーンによる分散型デザインレビューを支援します。',
+      },
+    ],
+    collabHeading: '共同研究・学位論文',
+    collabBody:
+      '学術的な共同研究パートナーシップ、学士・修士論文のテーマ、企業とのパイロットプロジェクトを歓迎しています。',
+    collabCta: 'お問い合わせ (mail@caddrive.org)',
+    githubCta: 'GitHub でソースコードを見る',
+    faqHeading: '研究に関するよくある質問',
+    pubHeading: '論文・引用情報',
+    pubSubtitle: 'Proceedings of the Design Society に掲載された査読付き CADdrive 論文です。',
+    downloadAllBib: 'すべてダウンロード (.bib)',
+    pubLabels: {
+      doiLabel: 'DOI を開く',
+      showBibtex: 'BibTeX を表示',
+      copyBibtex: 'BibTeX をコピー',
+      copiedBibtex: 'コピーしました！',
+      volumePrefix: 'Vol.',
+      pagesPrefix: 'pp.',
+    },
+  },
+  ar: {
+    vergHeading: 'Virtual Engineering Research Group (VERG)',
+    vergBody:
+      'يقع مقرها في كلية الهندسة بجامعة العلوم التطبيقية في النمسا العليا (FH OÖ)، حرم Wels (Stelzhamerstraße 23, 4600 Wels, Austria). تدرس مجموعة VERG بيئات الهندسة ثلاثية الأبعاد الأصيلة في المتصفح، وإدارة إصدارات التجميعات، والمحاكاة الإنشائية من جانب العميل.',
+    teamHeading: 'قيادة البحث والتواصل',
+    teamLead: 'Prof. Dr. Georg Hackenberg',
+    teamRole: 'أستاذية المعلوماتية الصناعية · FH OÖ حرم Wels',
+    teamEmail: 'georg.hackenberg@fh-wels.at',
+    appsHeading: 'التطبيقات في التعليم والبحث والصناعة',
+    apps: [
+      {
+        title: 'التعليم والتوعية في مجالات STEM',
+        body: 'مساحة عمل في المتصفح دون الحاجة إلى تثبيت للمحاضرات الجامعية وفرق التصميم الطلابية وورش العمل مثل Kinderuni OÖ.',
+      },
+      {
+        title: 'أبحاث CAD التطبيقية',
+        body: 'منصة تجارب مفتوحة لخطوط المنتجات ثلاثية المستويات UVR/UVL، وأشجار الإصدارات ذات التقاطعات المُقلَّلة، والدمج عبر تسلسل العمليات، ومحاكاة HEXA8 FEM في المتصفح.',
+      },
+      {
+        title: 'الصناعة والنمذجة الأولية',
+        body: 'مراجعات تصميم موزعة مع صلاحيات قائمة على الأدوار (Manager وEngineer وCustomer)، وتتبع المشكلات، ومعالم قابلة لإعادة الإنتاج.',
+      },
+    ],
+    collabHeading: 'التعاون البحثي وأطروحات التخرج',
+    collabBody:
+      'نرحب بشراكات البحث الأكاديمي، وموضوعات أطروحات البكالوريوس والماجستير، والمشاريع التجريبية مع الشركاء الصناعيين.',
+    collabCta: 'تواصل معنا (mail@caddrive.org)',
+    githubCta: 'استعراض الشيفرة المصدرية على GitHub',
+    faqHeading: 'الأسئلة الشائعة حول البحث',
+    pubHeading: 'الأبحاث المنشورة والاقتباس',
+    pubSubtitle: 'أوراق بحثية محكّمة حول CADdrive منشورة في Proceedings of the Design Society.',
+    downloadAllBib: 'تنزيل الكل (.bib)',
+    pubLabels: {
+      doiLabel: 'فتح DOI',
+      showBibtex: 'عرض BibTeX',
+      copyBibtex: 'نسخ BibTeX',
+      copiedBibtex: 'تم النسخ!',
+      volumePrefix: 'المجلد',
+      pagesPrefix: 'الصفحات',
+    },
+  },
+}[locale];
+
+const jsonLd = buildJsonLdGraph({
+  locale,
+  url: pagePath,
+  title: entry.data.seoTitle,
+  description: entry.data.seoDescription,
+  primaryImage: {
+    url: ogImage,
+    width: 1200,
+    height: 630,
+    caption: entry.data.seoTitle,
+  },
+  breadcrumbs: [
+    { name: t('nav.home'), url: getLocalizedPath('home', locale) },
+    { name: t('nav.research'), url: pagePath },
+  ],
+  faq: entry.data.faq,
+  scholarlyArticles: PUBLICATIONS.map((pub) => ({
+    id: pub.id,
+    title: pub.title,
+    description: pub.summary[locale],
+    authors: pub.authors,
+    year: pub.year,
+    proceedings: pub.proceedings,
+    volume: pub.volume,
+    pages: pub.pages,
+    publisher: pub.publisher,
+    doi: pub.doi,
+    doiUrl: pub.doiUrl,
+  })),
+});
+---
+
+<Layout
+  locale={locale}
+  routeKey="research"
+  title={entry.data.seoTitle}
+  description={entry.data.seoDescription}
+  ogImage={ogImage}
+>
+  <JsonLd slot="head" graph={jsonLd} />
+
+  <section class="border-b border-border-default bg-card py-12 lg:py-16">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <Breadcrumbs locale={locale} items={[{ label: t('nav.research') }]} />
+      <div class="max-w-3xl">
+        <h1 class="text-3xl font-bold tracking-tight text-ink-strong sm:text-4xl">
+          {entry.data.title}
+        </h1>
+        <div class="mt-4 text-base leading-relaxed text-ink-secondary">
+          <Content />
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="mx-auto max-w-6xl space-y-12 px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
+    <!-- VERG & Team -->
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <section class="rounded-xl border border-border-default bg-card p-6 shadow-xs lg:col-span-7 lg:p-8">
+        <h2 class="text-xl font-bold text-ink-strong">{copy.vergHeading}</h2>
+        <p class="mt-3 text-sm leading-relaxed text-ink-secondary">{copy.vergBody}</p>
+      </section>
+
+      <section class="rounded-xl border border-border-default bg-card p-6 shadow-xs lg:col-span-5 lg:p-8">
+        <h2 class="text-xl font-bold text-ink-strong">{copy.teamHeading}</h2>
+        <p class="mt-3 text-base font-semibold text-ink-strong">{copy.teamLead}</p>
+        <p class="mt-1 text-sm text-ink-secondary">{copy.teamRole}</p>
+        <p class="mt-3 text-sm">
+          <a
+            href={`mailto:${copy.teamEmail}`}
+            class="font-medium text-accent-focus hover:underline"
+          >
+            {copy.teamEmail}
+          </a>
+        </p>
+      </section>
+    </div>
+
+    <!-- Education / Research / Business Applications -->
+    <section>
+      <h2 class="text-2xl font-bold tracking-tight text-ink-strong">{copy.appsHeading}</h2>
+      <div class="mt-6 grid grid-cols-1 gap-6 md:grid-cols-3">
+        {
+          copy.apps.map((app) => (
+            <article class="rounded-xl border border-border-default bg-card p-6 shadow-xs">
+              <h3 class="text-lg font-semibold text-ink-strong">{app.title}</h3>
+              <p class="mt-2 text-sm leading-relaxed text-ink-secondary">{app.body}</p>
+            </article>
+          ))
+        }
+      </div>
+    </section>
+
+    <!-- Publications & Citations -->
+    <section id="publications" class="scroll-mt-24">
+      <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h2 class="text-2xl font-bold tracking-tight text-ink-strong">{copy.pubHeading}</h2>
+          <p class="mt-1.5 text-sm leading-relaxed text-ink-secondary">{copy.pubSubtitle}</p>
+        </div>
+        <a
+          href="/caddrive-publications.bib"
+          download="caddrive-publications.bib"
+          class="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-lg border border-border-control bg-card px-4 py-2 text-sm font-semibold text-ink-strong shadow-xs transition-colors hover:bg-hover"
+        >
+          <svg
+            class="h-4 w-4 shrink-0 text-ink-secondary"
+            viewBox="0 0 20 20"
+            fill="currentColor"
+            aria-hidden="true"
+          >
+            <path d="M10.75 2.75a.75.75 0 0 0-1.5 0v8.614L6.295 8.235a.75.75 0 1 0-1.09 1.03l4.25 4.5a.75.75 0 0 0 1.09 0l4.25-4.5a.75.75 0 0 0-1.09-1.03l-2.955 3.129V2.75Z" />
+            <path d="M3.5 12.75a.75.75 0 0 0-1.5 0v2.5A2.75 2.75 0 0 0 4.75 18h10.5A2.75 2.75 0 0 0 18 15.25v-2.5a.75.75 0 0 0-1.5 0v2.5c0 .69-.56 1.25-1.25 1.25H4.75c-.69 0-1.25-.56-1.25-1.25v-2.5Z" />
+          </svg>
+          <span>{copy.downloadAllBib}</span>
+        </a>
+      </div>
+      <div class="mt-6 grid grid-cols-1 gap-6">
+        {
+          PUBLICATIONS.map((pub) => (
+            <PublicationCard publication={pub} locale={locale} labels={copy.pubLabels} />
+          ))
+        }
+      </div>
+    </section>
+
+    <!-- Collaboration Callout -->
+    <section class="rounded-xl border border-border-default bg-subtle p-6 shadow-xs lg:p-8">
+      <h2 class="text-xl font-bold text-ink-strong">{copy.collabHeading}</h2>
+      <p class="mt-2 max-w-2xl text-sm leading-relaxed text-ink-secondary">{copy.collabBody}</p>
+      <div class="mt-5 flex flex-wrap gap-3">
+        <a
+          href="mailto:mail@caddrive.org"
+          class="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-accent-primary px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-accent-primary/90"
+        >
+          {copy.collabCta}
+        </a>
+        <a
+          href="https://github.com/ghackenberg/caddrive"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-border-control bg-card px-5 py-2.5 text-sm font-semibold text-ink-strong shadow-xs transition-colors hover:bg-hover"
+        >
+          {copy.githubCta}
+        </a>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    {
+      entry.data.faq && entry.data.faq.length > 0 && (
+        <section class="rounded-xl border border-border-default bg-card p-6 shadow-xs lg:p-8">
+          <h2 class="text-2xl font-bold tracking-tight text-ink-strong">{copy.faqHeading}</h2>
+          <dl class="mt-6 divide-y divide-border-subtle rounded-lg border border-border-subtle bg-subtle">
+            {entry.data.faq.map((item) => (
+              <div class="p-5">
+                <dt class="text-base font-semibold text-ink-strong">{item.question}</dt>
+                <dd class="mt-2 text-sm leading-relaxed text-ink-secondary">{item.answer}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )
+    }
+  </div>
+</Layout>

@@ -1,0 +1,39 @@
+---
+locale: de
+slug: browser-hexa8-fem-simulation
+title: Browsernative HEXA8-Finite-Elemente-Simulation in CADdrive
+seoTitle: Browsernative HEXA8-FEM-Simulation — Strukturmechanik ohne Installation
+seoDescription: Wie der clientseitige HEXA8-FEM-Solver von CADdrive linear-elastische Strukturanalysen im Browser-Web-Worker berechnet und Spannungen direkt in Three.js visualisiert.
+excerpt: Ein Blick in den clientseitigen HEXA8-FEM-Solver von CADdrive – von der Voxel-Vernetzung mit 8-Knoten-Hexaedern bis zur Von-Mises-Spannungsanzeige in Three.js.
+faq:
+  - question: Sendet CADdrive Modelle an einen externen FEM-Rechenserver?
+    answer: Nein. Der HEXA8-Solver läuft direkt im Browser des Nutzers in einem eigenen Web Worker – ohne Server-Warteschlangen oder externe Rechenkosten.
+  - question: Welcher Elementtyp wird für die Berechnung verwendet?
+    answer: Der Solver nutzt trilineare 8-Knoten-Hexaederelemente (HEXA8), die automatisiert aus der Baugruppengeometrie erzeugt werden.
+---
+
+Frühes strukturmechanisches Feedback sollte keinen Export in externe Desktop-Tools oder lange Wartezeiten auf Rechenclustern erfordern. In CADdrive führen Konstrukteure **linear-elastische HEXA8-Finite-Elemente-Analysen direkt im Browser** durch.
+
+## Von der 3D-Baugruppe zum HEXA8-Netz
+
+Die `productboard-fem`-Pipeline läuft vollständig in TypeScript innerhalb eines **Web Workers**, sodass die Three.js-3D-Ansicht jederzeit flüssig bedienbar bleibt:
+
+1. **HEXA8-Diskretisierung:** Die gewählte Modellversion wird automatisiert in ein strukturiertes Netz aus 8-Knoten-Hexaederelementen (`HEXA8`) überführt.
+2. **Randbedingungen & Lasten:** Feste Einspannungen (`u = 0`) sowie Punkt- oder Gewichtskräfte werden direkt am 3D-Modell definiert.
+3. **Steifigkeitsmatrix & Lösung:** Jedes Element liefert über 2×2×2-Gauß-Integration seine 24×24-Elementsteifigkeitsmatrix, die zum Gesamtsystem `K u = f` assembliert und gelöst wird.
+4. **Von-Mises-Spannungs-Overlay:** Spannungen und Verformungen werden farbkodiert direkt auf dem 3D-Modell im Browser dargestellt.
+
+## Vorteile der clientseitigen Berechnung
+
+- **Keine Warteschlangen:** Ergebnisse liegen innerhalb weniger Sekunden lokal vor – ohne Lizenzserver oder kostenpflichtige Cloud-Rechenzeit.
+- **Versionsgebundene Nachvollziehbarkeit:** Simulationsparameter und Resultate lassen sich exakt mit der jeweiligen Modellversion verknüpfen.
+- **Schnelle Entwurfsiteration:** Kritische Belastungspunkte erkennen, einen neuen Versionszweig anlegen, die Struktur verstärken und im selben Tab erneut prüfen.
+
+## Vergleich: Browser-HEXA8 vs. klassisches Desktop-FEM
+
+| Merkmal | CADdrive Browser-HEXA8 | Klassisches Desktop- / Cluster-FEM |
+| :--- | :--- | :--- |
+| **Installation** | Keine (läuft im Webbrowser) | Lokale Spezialsoftware oder HPC-Zugang |
+| **Vernetzung** | Automatisierte HEXA8-Voxelisierung | Manuelle Tetraeder-/Hexaeder-Vernetzung |
+| **Kollaboration** | Direkt an Versions-ID & Link gekoppelt | Statische PDF-Screenshots oder Großdateien |
+| **Einsatzbereich** | Schnelle Vorabprüfung & Lehre | Abschließende zertifizierte Nachweise |

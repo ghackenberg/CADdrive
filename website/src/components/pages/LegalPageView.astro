@@ -1,0 +1,124 @@
+---
+import type { Locale } from '../../i18n/config';
+import { getLocalizedPath } from '../../i18n/routes';
+import { useTranslations } from '../../i18n/ui';
+import { getPageData } from '../../lib/content';
+import { buildJsonLdGraph } from '../../lib/seo';
+import Layout from '../../layouts/Layout.astro';
+import Breadcrumbs from '../Breadcrumbs.astro';
+import JsonLd from '../JsonLd.astro';
+
+interface Props {
+  locale: Locale;
+  routeId: 'imprint' | 'privacy' | 'terms';
+}
+
+const { locale, routeId } = Astro.props;
+const t = useTranslations(locale);
+const { meta, entry, Content, headings } = await getPageData(routeId, locale);
+
+const ogImage = entry.data.ogImage ?? `/og/legal-${locale}.png`;
+const tocHeadings =
+  routeId === 'privacy' || routeId === 'terms'
+    ? headings.filter((h) => h.depth === 2)
+    : [];
+const pagePath = getLocalizedPath(routeId, locale);
+
+const dateLocale =
+  locale === 'de'
+    ? 'de-AT'
+    : locale === 'es'
+      ? 'es-ES'
+      : locale === 'fr'
+        ? 'fr-FR'
+        : locale === 'zh'
+          ? 'zh-CN'
+          : locale === 'ja'
+            ? 'ja-JP'
+            : locale === 'ar'
+              ? 'ar'
+              : 'en-US';
+const dateFormatter = new Intl.DateTimeFormat(dateLocale, {
+  year: 'numeric',
+  month: 'long',
+  day: 'numeric',
+});
+
+const jsonLd = buildJsonLdGraph({
+  locale,
+  url: pagePath,
+  title: entry.data.seoTitle,
+  description: entry.data.seoDescription,
+  primaryImage: {
+    url: ogImage,
+    width: 1200,
+    height: 630,
+    caption: entry.data.seoTitle,
+  },
+  breadcrumbs: [
+    { name: t('nav.home'), url: getLocalizedPath('home', locale) },
+    { name: entry.data.title, url: pagePath },
+  ],
+});
+---
+
+<Layout
+  locale={locale}
+  routeKey={routeId}
+  title={entry.data.seoTitle}
+  description={entry.data.seoDescription}
+  ogImage={ogImage}
+>
+  <JsonLd slot="head" graph={jsonLd} />
+
+  <div class="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
+    <Breadcrumbs locale={locale} items={[{ label: entry.data.title }]} />
+
+    <article class="rounded-xl border border-border-default bg-card p-6 shadow-xs sm:p-8 lg:p-10">
+      <header class="border-b border-border-subtle pb-5">
+        <h1 class="text-2xl font-bold tracking-tight text-ink-strong sm:text-3xl">
+          {entry.data.title}
+        </h1>
+        {
+          meta.data.updatedDate && (
+            <p class="mt-2 text-xs text-ink-muted">
+              {t('blog.updated')}:{' '}
+              <time datetime={meta.data.updatedDate.toISOString()}>
+                {dateFormatter.format(meta.data.updatedDate)}
+              </time>
+            </p>
+          )
+        }
+      </header>
+
+      {
+        tocHeadings.length > 0 && (
+          <nav
+            aria-label={t('legal.tocHeading')}
+            class="mt-6 rounded-lg border border-border-subtle bg-subtle p-4 sm:p-5"
+          >
+            <p class="text-xs font-semibold uppercase tracking-wider text-ink-label">
+              {t('legal.tocHeading')}
+            </p>
+            <ul class="mt-2.5 space-y-1 sm:space-y-1.5">
+              {tocHeadings.map((heading) => (
+                <li>
+                  <a
+                    href={`#${heading.slug}`}
+                    class="inline-flex min-h-[44px] min-w-[44px] items-center text-sm font-medium text-accent-focus hover:text-ink-strong hover:underline sm:min-h-0 sm:min-w-0"
+                  >
+                    {heading.text}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )
+      }
+
+      <div class="prose-sheet mt-6">
+        <Content />
+      </div>
+    </article>
+  </div>
+</Layout>

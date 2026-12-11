@@ -1,0 +1,51 @@
+import type { TranslationKey } from './en';
+
+export const de: Record<TranslationKey, string> = {
+  'site.name': 'CADdrive',
+  'site.tagline': 'Webbasierte kollaborative 3D-CAD-, Versionskontroll- und Browser-FEM-Plattform.',
+
+  'a11y.skipToContent': 'Zum Hauptinhalt springen',
+  'a11y.primaryNav': 'Hauptnavigation',
+  'a11y.breadcrumb': 'Brotkrümelnavigation',
+  'a11y.openMenu': 'Navigationsmenü öffnen',
+  'a11y.closeMenu': 'Navigationsmenü schließen',
+  'a11y.languageSwitcher': 'Sprache wechseln',
+
+  'nav.home': 'Start',
+  'nav.features': 'Funktionen',
+  'nav.docs': 'Doku',
+  'nav.academy': 'Akademie',
+  'nav.blog': 'Blog',
+  'nav.research': 'Forschung',
+  'nav.cta': 'CADdrive.com öffnen',
+
+  'footer.identityHeading': 'CADdrive',
+  'footer.researchHeading': 'Forschung & VERG',
+  'footer.researchText':
+    'Virtual Engineering Research Group (VERG), Fakultät für Technik und Angewandte Naturwissenschaften, Fachhochschule Oberösterreich (FH OÖ), Campus Wels.',
+  'footer.researchCollab':
+    'Offen für akademische und industrielle Forschungskooperationen.',
+  'footer.linksHeading': 'Bereiche & Rechtliches',
+  'footer.imprint': 'Impressum',
+  'footer.privacy': 'Datenschutz',
+  'footer.terms': 'Bedingungen',
+  'footer.rss': 'RSS-Feed',
+  'footer.llms': 'llms.txt',
+  'footer.copyright': '© 2023–2026 CADdrive — Dr. Georg Hackenberg & VERG (FH OÖ)',
+
+  'blog.published': 'Veröffentlicht',
+  'blog.updated': 'Aktualisiert',
+  'blog.author': 'Autor',
+  'blog.readMore': 'Artikel lesen',
+  'blog.backToBlog': 'Zurück zum Blog',
+  'blog.allPosts': 'Alle Artikel',
+
+  'embed.youtubeNotice': 'Klicken, um Video von youtube-nocookie.com zu laden',
+  'embed.youtubeLoad': 'Video laden',
+
+  'legal.tocHeading': 'Inhaltsverzeichnis',
+
+  'error.notFoundTitle': 'Seite nicht gefunden',
+  'error.notFoundBody':
+    'Die angeforderte Seite wurde nicht gefunden. Wählen Sie eine Sprache oder wechseln Sie direkt zu einem unserer Hauptbereiche.',
+};

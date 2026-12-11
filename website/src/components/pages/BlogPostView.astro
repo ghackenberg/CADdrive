@@ -1,0 +1,331 @@
+---
+import { Image } from 'astro:assets';
+import type { Locale } from '../../i18n/config';
+import { getLocalizedPath } from '../../i18n/routes';
+import { useTranslations } from '../../i18n/ui';
+import { getBlogPost } from '../../lib/content';
+import { buildJsonLdGraph, SITE_URL } from '../../lib/seo';
+import Layout from '../../layouts/Layout.astro';
+import Breadcrumbs from '../Breadcrumbs.astro';
+import JsonLd from '../JsonLd.astro';
+
+import editorUvrImg from '../../assets/screenshots/editor-3tier-uvr.png';
+import versionTreeImg from '../../assets/screenshots/version-tree.png';
+import femOverlayImg from '../../assets/screenshots/fem-hexa8-overlay.png';
+import threePaneMergeImg from '../../assets/screenshots/three-pane-merge.png';
+import threeTierSvg from '../../assets/diagrams/three-tier-uvr.svg';
+import hexa8PipelineSvg from '../../assets/diagrams/hexa8-fem-pipeline.svg';
+import threePaneMergeSvg from '../../assets/diagrams/three-pane-merge.svg';
+
+interface Props {
+  locale: Locale;
+  postId: string;
+}
+
+const { locale, postId } = Astro.props;
+const t = useTranslations(locale);
+const post = await getBlogPost(postId, locale);
+
+const routeKey = `blog:${postId}`;
+const pagePath = getLocalizedPath(routeKey, locale);
+const blogIndexPath = getLocalizedPath('blog', locale);
+const ogImage = `/og/blog-${postId}.png`;
+
+const dateLocale =
+  locale === 'de'
+    ? 'de-AT'
+    : locale === 'es'
+      ? 'es-ES'
+      : locale === 'fr'
+        ? 'fr-FR'
+        : locale === 'zh'
+          ? 'zh-CN'
+          : locale === 'ja'
+            ? 'ja-JP'
+            : locale === 'ar'
+              ? 'ar'
+              : 'en-US';
+const dateFormatter = new Intl.DateTimeFormat(dateLocale, {
+  year: 'numeric',
+  month: 'long',
+  day: 'numeric',
+});
+
+const visualByPost: Record<
+  string,
+  {
+    screenshot?: typeof editorUvrImg;
+    screenshotAlt?: string;
+    diagram?: typeof threeTierSvg;
+    diagramAlt?: string;
+  }
+> = {
+  '3-tier-uvr-uvl': {
+    diagram: threeTierSvg,
+    diagramAlt: {
+      en: '3-tier UVR/UVL hierarchy: Product, Model, Version',
+      de: '3-stufige UVR/UVL-Hierarchie: Produkt, Modell, Version',
+      es: 'Jerarquía UVR/UVL de 3 niveles: Producto, Modelo, Versión',
+      zh: '三层 UVR/UVL 层次结构：产品、模型、版本',
+      fr: 'Hiérarchie UVR/UVL à 3 niveaux : Produit, Modèle, Version',
+      ja: '3層 UVR/UVL 階層構造：Product・Model・Version',
+      ar: 'التسلسل الهرمي UVR/UVL ثلاثي المستويات: المنتج (Product) والنموذج (Model) والإصدار (Version)',
+    }[locale],
+    screenshot: versionTreeImg,
+    screenshotAlt: {
+      en: 'Crossing-minimized version tree in CADdrive',
+      de: 'Kreuzungsminimierter Versionsbaum in CADdrive',
+      es: 'Árbol de versiones con cruces minimizados en CADdrive',
+      zh: 'CADdrive 中的交叉最小化版本树',
+      fr: 'Arbre de versions à croisements minimisés dans CADdrive',
+      ja: 'CADdrive における交差最小化バージョンツリー',
+      ar: 'شجرة الإصدارات ذات التقاطعات المُقلَّلة في CADdrive',
+    }[locale],
+  },
+  'browser-hexa8-fem': {
+    diagram: hexa8PipelineSvg,
+    diagramAlt: {
+      en: 'Browser HEXA8 FEM simulation pipeline',
+      de: 'Browser-HEXA8-FEM-Pipeline',
+      es: 'Flujo de simulación HEXA8 FEM en el navegador',
+      zh: '浏览器端 HEXA8 有限元仿真流程',
+      fr: 'Pipeline de simulation FEM HEXA8 dans le navigateur',
+      ja: 'ブラウザ内 HEXA8 有限要素法（FEM）シミュレーションパイプライン',
+      ar: 'مسار محاكاة HEXA8 FEM داخل المتصفح',
+    }[locale],
+    screenshot: femOverlayImg,
+    screenshotAlt: {
+      en: 'HEXA8 FEM von Mises stress overlay in Three.js',
+      de: 'HEXA8-FEM-Von-Mises-Spannungs-Overlay in Three.js',
+      es: 'Superposición de tensión de von Mises HEXA8 FEM en Three.js',
+      zh: 'Three.js 中的 HEXA8 有限元冯·米塞斯应力叠加图',
+      fr: 'Superposition des contraintes de von Mises HEXA8 FEM dans Three.js',
+      ja: 'Three.js ビューポート上の HEXA8 FEM フォン・ミーゼス応力オーバーレイ',
+      ar: 'تراكب إجهاد فون ميزس لمحاكاة HEXA8 FEM في Three.js',
+    }[locale],
+  },
+  'operation-sequencing-merge': {
+    diagram: threePaneMergeSvg,
+    diagramAlt: {
+      en: 'Operation-sequencing 3-pane merge workflow',
+      de: 'Operationssequenz-3-Pane-Merge-Workflow',
+      es: 'Flujo de fusión en 3 paneles mediante secuenciación de operaciones',
+      zh: '基于操作序列的三窗格合并工作流',
+      fr: 'Flux de fusion à 3 volets par séquençage d’opérations',
+      ja: '操作シーケンスに基づく 3 ペインマージワークフロー',
+      ar: 'سير عمل الدمج ثلاثي الأجزاء عبر تسلسل العمليات',
+    }[locale],
+    screenshot: threePaneMergeImg,
+    screenshotAlt: {
+      en: '3-Pane Operation-Sequencing Merge of two CADdrive branches',
+      de: '3-Pane-Operationssequenz-Merge zweier CADdrive-Branches',
+      es: 'Fusión en 3 paneles mediante secuenciación de operaciones de dos ramas de CADdrive',
+      zh: 'CADdrive 两个分支的三窗格操作序列合并',
+      fr: 'Fusion à 3 volets par séquençage d’opérations de deux branches CADdrive',
+      ja: 'CADdrive の 2 ブランチに対する 3 ペイン操作シーケンスマージ',
+      ar: 'دمج ثلاثي الأجزاء عبر تسلسل العمليات لفرعين في CADdrive',
+    }[locale],
+  },
+  'incremental-cad-loading': {
+    screenshot: editorUvrImg,
+    screenshotAlt: {
+      en: 'Incrementally loaded LDraw assembly in the CADdrive editor',
+      de: 'Inkrementell geladene LDraw-Baugruppe im CADdrive-Editor',
+      es: 'Ensamblaje LDraw cargado de forma incremental en el editor de CADdrive',
+      zh: 'CADdrive 编辑器中增量加载的 LDraw 装配体',
+      fr: 'Assemblage LDraw chargé de manière incrémentielle dans l’éditeur CADdrive',
+      ja: 'CADdrive エディタでインクリメンタル読み込みされた LDraw アセンブリ',
+      ar: 'تجميع LDraw مُحمَّل تدريجيًا في محرر CADdrive',
+    }[locale],
+  },
+};
+
+const visual = visualByPost[postId] ?? {};
+const extraImages = [
+  ...(visual.screenshot
+    ? [
+        {
+          url: `${SITE_URL}${visual.screenshot.src}`,
+          width: visual.screenshot.width,
+          height: visual.screenshot.height,
+          caption: visual.screenshotAlt ?? post.entry.data.title,
+        },
+      ]
+    : []),
+];
+
+const jsonLd = buildJsonLdGraph({
+  locale,
+  url: pagePath,
+  title: post.entry.data.seoTitle,
+  description: post.entry.data.seoDescription,
+  primaryImage: {
+    url: ogImage,
+    width: 1200,
+    height: 630,
+    caption: post.entry.data.title,
+  },
+  images: extraImages,
+  breadcrumbs: [
+    { name: t('nav.home'), url: getLocalizedPath('home', locale) },
+    { name: t('nav.blog'), url: blogIndexPath },
+    { name: post.entry.data.title, url: pagePath },
+  ],
+  blogPosting: {
+    headline: post.entry.data.title,
+    description: post.entry.data.excerpt,
+    datePublished: post.meta.data.pubDate,
+    dateModified: post.meta.data.updatedDate ?? post.meta.data.pubDate,
+    authorName: post.meta.data.author,
+    image: {
+      url: ogImage,
+      width: 1200,
+      height: 630,
+      caption: post.entry.data.title,
+    },
+    url: pagePath,
+    tags: post.meta.data.tags,
+  },
+  faq: post.entry.data.faq,
+});
+
+const faqHeading = {
+  en: 'Frequently Asked Questions',
+  de: 'Häufig gestellte Fragen',
+  es: 'Preguntas frecuentes',
+  zh: '常见问题解答',
+  fr: 'Questions fréquentes',
+  ja: 'よくある質問',
+  ar: 'الأسئلة الشائعة',
+}[locale];
+---
+
+<Layout
+  locale={locale}
+  routeKey={routeKey}
+  title={post.entry.data.seoTitle}
+  description={post.entry.data.seoDescription}
+  ogImage={ogImage}
+  ogType="article"
+>
+  <JsonLd slot="head" graph={jsonLd} />
+
+  <article class="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
+    <Breadcrumbs
+      locale={locale}
+      items={[{ label: t('nav.blog'), href: blogIndexPath }, { label: post.entry.data.title }]}
+    />
+
+    <div class="rounded-xl border border-border-default bg-card p-6 shadow-xs sm:p-8 lg:p-10">
+      <header class="border-b border-border-subtle pb-6">
+        {
+          post.meta.data.tags.length > 0 && (
+            <ul class="mb-3 flex flex-wrap gap-1.5" aria-label="Tags">
+              {post.meta.data.tags.map((tag) => (
+                <li class="rounded-full border border-border-subtle bg-subtle px-2.5 py-0.5 font-mono text-xs text-ink-label">
+                  {tag}
+                </li>
+              ))}
+            </ul>
+          )
+        }
+        <h1 class="text-2xl font-bold tracking-tight text-ink-strong sm:text-3xl lg:text-4xl">
+          {post.entry.data.title}
+        </h1>
+        <p class="mt-3 text-base leading-relaxed text-ink-secondary">
+          {post.entry.data.excerpt}
+        </p>
+        <div class="mt-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted">
+          <span>
+            <strong class="font-medium text-ink-label">{t('blog.author')}:</strong>{' '}
+            {post.meta.data.author}
+          </span>
+          <span>
+            <strong class="font-medium text-ink-label">{t('blog.published')}:</strong>{' '}
+            <time datetime={post.meta.data.pubDate.toISOString()}>
+              {dateFormatter.format(post.meta.data.pubDate)}
+            </time>
+          </span>
+          {
+            post.meta.data.updatedDate && (
+              <span>
+                <strong class="font-medium text-ink-label">{t('blog.updated')}:</strong>{' '}
+                <time datetime={post.meta.data.updatedDate.toISOString()}>
+                  {dateFormatter.format(post.meta.data.updatedDate)}
+                </time>
+              </span>
+            )
+          }
+        </div>
+      </header>
+
+      {
+        (visual.diagram || visual.screenshot) && (
+          <div class="mt-8 space-y-4">
+            {visual.screenshot && (
+              <figure class="overflow-hidden rounded-lg border border-border-subtle bg-subtle p-2">
+                <Image
+                  src={visual.screenshot}
+                  alt={visual.screenshotAlt ?? post.entry.data.title}
+                  loading="eager"
+                  class="h-auto w-full rounded"
+                />
+                {visual.screenshotAlt && (
+                  <figcaption class="px-2 pt-2 text-xs text-ink-muted">
+                    {visual.screenshotAlt}
+                  </figcaption>
+                )}
+              </figure>
+            )}
+            {visual.diagram && (
+              <figure class="overflow-hidden rounded-lg border border-border-subtle bg-subtle p-3">
+                <img
+                  src={visual.diagram.src}
+                  alt={visual.diagramAlt ?? post.entry.data.title}
+                  width={visual.diagram.width}
+                  height={visual.diagram.height}
+                  loading="lazy"
+                  class="h-auto w-full"
+                />
+                {visual.diagramAlt && (
+                  <figcaption class="px-1 pt-2 text-xs text-ink-muted">
+                    {visual.diagramAlt}
+                  </figcaption>
+                )}
+              </figure>
+            )}
+          </div>
+        )
+      }
+
+      <div class="prose-sheet mt-8">
+        <post.Content />
+      </div>
+
+      {
+        post.entry.data.faq && post.entry.data.faq.length > 0 && (
+          <section class="mt-10 border-t border-border-subtle pt-8">
+            <h2 class="text-xl font-bold text-ink-strong">{faqHeading}</h2>
+            <dl class="mt-4 divide-y divide-border-subtle rounded-lg border border-border-subtle bg-subtle">
+              {post.entry.data.faq.map((item) => (
+                <div class="p-4">
+                  <dt class="text-sm font-semibold text-ink-strong">{item.question}</dt>
+                  <dd class="mt-1.5 text-sm leading-relaxed text-ink-secondary">{item.answer}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        )
+      }
+
+      <footer class="mt-10 border-t border-border-subtle pt-6">
+        <a
+          href={blogIndexPath}
+          class="inline-flex min-h-[44px] items-center text-sm font-semibold text-accent-focus hover:underline"
+        >
+          ← {t('blog.backToBlog')}
+        </a>
+      </footer>
+    </div>
+  </article>
+</Layout>

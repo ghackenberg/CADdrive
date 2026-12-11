@@ -1,0 +1,62 @@
+---
+locale: fr
+slug: confidentialite
+title: Politique de confidentialité
+seoTitle: Politique de confidentialité — caddrive.org & caddrive.com (RGPD)
+seoDescription: Politique de confidentialité transparente conforme au RGPD couvrant l'hébergement statique sur caddrive.org (GitHub Pages, Plausible sans cookies) et la plateforme hébergée sur caddrive.com (Firebase europe-west3, OTP par e-mail à 6 chiffres).
+ogImage: /og/legal-fr.png
+---
+
+La présente Politique de confidentialité explique comment les données personnelles et techniques sont traitées sur notre site d'information (`caddrive.org`) ainsi que sur la plateforme de collaboration CAO hébergée (`caddrive.com`), conformément au Règlement général sur la protection des données de l'UE (RGPD).
+
+**Responsable du traitement :** Dr. Georg Hackenberg, Edthof 13a, 4645 Grünau im Almtal, Autriche — [mail@caddrive.org](mailto:mail@caddrive.org).
+
+**Aucune vente de données à des tiers :** CADdrive **ne vend, ne loue ni ne partage** aucune donnée personnelle ou de projet avec des annonceurs tiers, des courtiers en données ou des partenaires commerciaux.
+
+---
+
+## Partie A — `caddrive.org` (Site d'information)
+
+### 1. Hébergement statique (GitHub Pages)
+`caddrive.org` est servi en tant que site web statique via **GitHub Pages**. Lorsque vous consultez des pages, GitHub traite des métadonnées de connexion HTTP standard (adresse IP, horodatage, URL demandée, agent utilisateur) dans les journaux d'accès serveur uniquement pour garantir la sécurité du transport et la disponibilité du service (art. 6, par. 1, point f) du RGPD).
+
+### 2. Mesure d'audience sans cookies (Plausible)
+Nous utilisons une instance auto-hébergée de **Plausible Analytics** (`https://analytics.mentawise.com`, domaine `caddrive.org`) pour mesurer la fréquentation agrégée sans cookies, sans identifiants de stockage local ni suivi intersites. Les chemins localisés (par ex. `/de/funktionen/` ou `/fr/fonctionnalites/`) sont normalisés vers leur chemin canonique anglais avec une propriété `locale` avant transmission afin d'agréger proprement les variantes linguistiques.
+
+### 3. Intégrations YouTube en 2 clics
+Les vidéos tutorielles de l'Académie sont intégrées via un **aperçu à consentement en 2 clics** reposant sur des images de couverture locales. Aucune requête n'est envoyée à YouTube (`youtube-nocookie.com`) et aucun cookie n'est déposé tant que vous ne cliquez pas explicitement sur le bouton de lecture pour charger une vidéo.
+
+### 4. Typographie auto-hébergée
+Toutes les polices web (`Plus Jakarta Sans` et `JetBrains Mono`) sont auto-hébergées directement sur `caddrive.org`. Aucune requête n'est effectuée vers des CDN de polices externes tels que Google Fonts.
+
+---
+
+## Partie B — `caddrive.com` (Plateforme de collaboration CAO hébergée)
+
+### 1. Hébergement cloud et résidence des données
+L'application interactive CADdrive (`caddrive.com`) fonctionne sur **Google Cloud / Firebase** dans la région **`europe-west3` (Francfort, Allemagne, UE)**.
+
+### 2. Authentification sans mot de passe par OTP e-mail à 6 chiffres
+CADdrive utilise des mots de passe à usage unique à 6 chiffres envoyés par e-mail sans mot de passe (`requestEmailOtp` / `verifyEmailOtp`) qui émettent un **Firebase Custom Token**. Nous n'utilisons aucun fournisseur OAuth social tiers.
+- Les enregistrements de vérification sont stockés dans `authOtpTokens/{tokenId}` avec une **durée de vie (TTL) de 10 minutes**, un maximum de **3 tentatives de vérification** et un **`codeHash` SHA-256** (les codes OTP en clair ne sont jamais conservés).
+
+### 3. Envoi d'e-mails transactionnels
+Les codes OTP de connexion et les notifications de projet activées volontairement (`code`, `member`, `version`, `issue`, `comment`) sont envoyés via `nodemailer` et `nodemailer-mjml` sur TLS (`mentawise.com:465`, expéditeur `mail@caddrive.com`).
+
+### 4. Données applicatives stockées
+- **Cloud Firestore :**
+  - `users/{userId}` (données personnelles privées : `email`, `name`, `pictureId`, `consent`, préférences `emailNotification`)
+  - `users_public/{userId}` (projection de profil public sans aucune donnée personnelle identifiable)
+  - `products/{productId}` (modèles CAO, versions, jalons, tickets, commentaires et métadonnées de simulation FEM)
+- **Cloud Storage (`europe-west3`) :** `ldraw-library/**`, `uploads/users/*`, `uploads/products/*`, `attachments/*` et `simulations/*`.
+
+### 5. Stockage dans le navigateur
+Dans l'application web interactive, `localStorage`, `sessionStorage` et une `CacheAPI` / `PART_TEXT_CACHE` en mémoire sont utilisés pour conserver l'état de session, les préférences de l'éditeur et la géométrie des pièces LDraw afin d'assurer un chargement incrémentiel rapide. IndexedDB n'est pas utilisé.
+
+---
+
+## Vos droits au titre du RGPD
+
+En vertu du RGPD, vous disposez d'un droit d'**accès** (art. 15), de **rectification** (art. 16), d'**effacement** (art. 17), de **limitation du traitement** (art. 18), de **portabilité des données** (art. 20) et d'**opposition** (art. 21), ainsi que du droit d'introduire une réclamation auprès de l'Autorité autrichienne de protection des données (*Österreichische Datenschutzbehörde*).
+
+Pour exercer l'un de ces droits, contactez [mail@caddrive.org](mailto:mail@caddrive.org).

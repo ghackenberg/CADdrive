@@ -1,0 +1,39 @@
+---
+locale: fr
+slug: simulation-fem-hexa8-navigateur
+title: Simulation par éléments finis HEXA8 native dans le navigateur avec CADdrive
+seoTitle: Simulation FEM HEXA8 native dans le navigateur — Analyse structurelle sans installation
+seoDescription: Comment le solveur par éléments finis HEXA8 côté client de CADdrive exécute des analyses structurelles élastiques linéaires dans un Web Worker du navigateur et affiche les cartes de contraintes dans Three.js.
+excerpt: Plongée au cœur du solveur par éléments finis HEXA8 côté client de CADdrive — du maillage hexaédrique voxélisé à 8 nœuds jusqu'aux cartes de contraintes de von Mises en temps réel dans Three.js.
+faq:
+  - question: CADdrive envoie-t-il les modèles vers un serveur FEM externe ?
+    answer: Non. Le solveur HEXA8 s'exécute directement dans le navigateur de l'utilisateur au sein d'un Web Worker dédié, préservant la fluidité de l'interface 3D tout en évitant les files d'attente sur serveur.
+  - question: Quel type d'élément le solveur FEM du navigateur utilise-t-il ?
+    answer: Il utilise des éléments hexaédriques trilinéaires à 8 nœuds (HEXA8) générés directement à partir de la géométrie de l'assemblage modulaire, avec des propriétés matériaux et des conditions aux limites configurables.
+---
+
+Obtenir un retour structurel dès les premières phases de conception ne devrait pas imposer d'exporter un assemblage, d'attendre dans la file d'attente d'un cluster distant ni de passer par des post-processeurs bureautiques. Dans CADdrive, les ingénieurs exécutent une **analyse par éléments finis HEXA8 élastique linéaire directement dans le navigateur**.
+
+## De l'assemblage 3D au maillage HEXA8
+
+Le pipeline du solveur `productboard-fem` s'exécute intégralement en TypeScript dans un **Web Worker**, garantissant la fluidité de la boucle de rendu principale de Three.js :
+
+1. **Discrétisation HEXA8 voxélisée :** La version active du modèle est discrétisée en une grille structurée d'éléments hexaédriques à 8 nœuds (`HEXA8`), capturant la connectivité des pièces et les interfaces de contact.
+2. **Conditions aux limites et chargements :** Les ingénieurs définissent des appuis à déplacement bloqué (`u = 0`) et appliquent des forces extérieures ou des charges de gravité directement sur le modèle 3D.
+3. **Assemblage de la raideur globale et résolution :** Chaque élément contribue par une matrice de raideur 24×24 (`K_e`) via une quadrature de Gauss 2×2×2, assemblée dans le système global `K u = f` et résolue pour obtenir les déplacements nodaux.
+4. **Superposition des contraintes de von Mises :** Les contraintes élémentaires et les déplacements nodaux sont projetés sur une échelle colorimétrique Precision Light et rendus directement sur l'assemblage 3D dans Three.js.
+
+## Pourquoi le calcul HEXA8 côté client change la donne
+
+- **Zéro file d'attente serveur :** Les résultats apparaissent en quelques secondes sur le poste de l'utilisateur, sans licence de solveur externe ni facturation au temps de calcul.
+- **Résultats liés à la version :** Les configurations de simulation et les résultats peuvent être enregistrés avec la Version immuable exacte du Modèle dans Firebase (`simulations/*`), rendant les vérifications structurelles reproductibles dans toute l'équipe.
+- **Itération de conception immédiate :** Repérez une liaison fortement sollicitée, créez une branche du modèle, renforcez l'assemblage et relancez la vérification dans le même onglet du navigateur.
+
+## Comparaison : HEXA8 dans le navigateur vs FEM bureautique traditionnel
+
+| Critère | CADdrive HEXA8 navigateur | FEM traditionnel bureautique / cluster |
+| :--- | :--- | :--- |
+| **Installation** | Aucune (navigateurs modernes) | Client bureautique lourd ou file HPC |
+| **Génération de maillage** | Voxélisation HEXA8 automatisée | Maillage tétraédrique / hexaédrique manuel |
+| **Collaboration** | Lié directement à l'ID de Version et à l'URL | Captures PDF statiques ou lourds fichiers binaires |
+| **Cas d'usage idéal** | Pré-dimensionnement rapide et enseignement | Validation finale certifiée non linéaire |

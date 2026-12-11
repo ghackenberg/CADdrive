@@ -1,0 +1,46 @@
+---
+import type { GetStaticPaths } from 'astro';
+import { LEGACY_REDIRECTS } from '../lib/redirects';
+import { SITE_URL } from '../lib/seo';
+
+export const getStaticPaths: GetStaticPaths = () => {
+  return LEGACY_REDIRECTS.map((entry) => ({
+    params: {
+      redirect: entry.from.replace(/^\/+|\/+$/g, ''),
+    },
+    props: {
+      to: entry.to,
+      locale: entry.locale,
+    },
+  }));
+};
+
+interface Props {
+  to: string;
+  locale: 'en' | 'de';
+}
+
+const { to, locale } = Astro.props;
+const canonicalUrl = `${SITE_URL}${to}`;
+const label = locale === 'de' ? 'Weiterleitung zu' : 'Redirecting to';
+---
+
+<!doctype html>
+<html lang={locale}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{label} {to}</title>
+    <meta http-equiv="refresh" content={`0;url=${to}`} />
+    <link rel="canonical" href={canonicalUrl} />
+    <meta name="robots" content="noindex,follow" />
+    <script is:inline define:vars={{ target: to }}>
+      window.location.replace(target);
+    </script>
+  </head>
+  <body>
+    <p>
+      {label} <a href={to}>{to}</a>…
+    </p>
+  </body>
+</html>

@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 390" width="920" height="390" shape-rendering="geometricPrecision" role="img" aria-labelledby="workflow-title workflow-desc">
+  <title id="workflow-title">End-to-End CADdrive User Workflow</title>
+  <desc id="workflow-desc">Eight-stage collaborative engineering workflow in CADdrive: 1. Account and Email OTP, 2. Projects and Milestones, 3. 3D Brick Editor, 4. Version Tree DAG, 5. 3-Tier UVR and UVL, 6. Browser HEXA8 FEM, 7. Dual-Tree Compare, and 8. 3-Pane Merge.</desc>
+
+  <defs>
+    <marker id="arrow-wf" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#475569" />
+    </marker>
+    <marker id="arrow-wf-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#2563eb" />
+    </marker>
+  </defs>
+
+  <!-- Outer Precision Sheet -->
+  <rect x="8" y="8" width="904" height="374" rx="14" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5" />
+
+  <!-- Header -->
+  <text x="36" y="42" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700" fill="#0f172a">END-TO-END CADDRIVE USER WORKFLOW</text>
+  <text x="884" y="42" text-anchor="end" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" font-weight="500" fill="#15803d">caddrive.com · 8 Core Stages</text>
+  <line x1="36" y1="56" x2="884" y2="56" stroke="#e2e8f0" stroke-width="1.5" />
+
+  <!-- ROW 1: Steps 1 -> 2 -> 3 -> 4 -->
+  <!-- Step 1 -->
+  <g transform="translate(36, 78)">
+    <rect width="188" height="118" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5" />
+    <rect x="14" y="14" width="66" height="22" rx="6" fill="#f0fdf4" stroke="#15803d" stroke-width="1" />
+    <text x="47" y="29" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="10" font-weight="600" fill="#15803d">01 AUTH</text>
+    <text x="14" y="58" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="700" fill="#0f172a">Account &amp; OTP</text>
+    <text x="14" y="78" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">6-digit Email OTP &amp;</text>
+    <text x="14" y="96" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">team role permissions</text>
+  </g>
+  <line x1="226" y1="137" x2="250" y2="137" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-wf)" />
+
+  <!-- Step 2 -->
+  <g transform="translate(254, 78)">
+    <rect width="188" height="118" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5" />
+    <rect x="14" y="14" width="68" height="22" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" />
+    <text x="48" y="29" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="10" font-weight="600" fill="#334155">02 PLAN</text>
+    <text x="14" y="58" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="700" fill="#0f172a">Projects &amp; Tasks</text>
+    <text x="14" y="78" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">Milestones, burndown,</text>
+    <text x="14" y="96" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">issues &amp; comments</text>
+  </g>
+  <line x1="444" y1="137" x2="468" y2="137" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-wf)" />
+
+  <!-- Step 3 -->
+  <g transform="translate(472, 78)">
+    <rect width="188" height="118" rx="10" fill="#ffffff" stroke="#2563eb" stroke-width="1.5" />
+    <rect x="14" y="14" width="74" height="22" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="1" />
+    <text x="51" y="29" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="10" font-weight="600" fill="#2563eb">03 BUILD</text>
+    <text x="14" y="58" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="700" fill="#0f172a">3D Brick Editor</text>
+    <text x="14" y="78" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">Dynamic snap grid &amp;</text>
+    <text x="14" y="96" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">LDraw part assembly</text>
+  </g>
+  <line x1="662" y1="137" x2="686" y2="137" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-wf)" />
+
+  <!-- Step 4 -->
+  <g transform="translate(690, 78)">
+    <rect width="194" height="118" rx="10" fill="#ffffff" stroke="#2563eb" stroke-width="1.5" />
+    <rect x="14" y="14" width="84" height="22" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="1" />
+    <text x="56" y="29" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="10" font-weight="600" fill="#2563eb">04 BRANCH</text>
+    <text x="14" y="58" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="700" fill="#0f172a">Version Tree DAG</text>
+    <text x="14" y="78" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">Crossing-minimized</text>
+    <text x="14" y="96" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">Sugiyama lineage</text>
+  </g>
+
+  <!-- Connector from Row 1 (Step 4) to Row 2 (Step 5) -->
+  <path d="M 787 196 L 787 215 L 130 215 L 130 232" fill="none" stroke="#2563eb" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrow-wf-blue)" />
+
+  <!-- ROW 2: Steps 5 -> 6 -> 7 -> 8 -->
+  <!-- Step 5 -->
+  <g transform="translate(36, 238)">
+    <rect width="188" height="118" rx="10" fill="#ffffff" stroke="#4f46e5" stroke-width="1.5" />
+    <rect x="14" y="14" width="86" height="22" rx="6" fill="#eef2ff" stroke="#4f46e5" stroke-width="1" />
+    <text x="57" y="29" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="10" font-weight="600" fill="#4f46e5">05 VARIANT</text>
+    <text x="14" y="58" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="700" fill="#0f172a">3-Tier UVR / UVL</text>
+    <text x="14" y="78" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">ct_ / ft_ / pt_ / cst_</text>
+    <text x="14" y="96" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">150% model &amp; UVL export</text>
+  </g>
+  <line x1="226" y1="297" x2="250" y2="297" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-wf)" />
+
+  <!-- Step 6 -->
+  <g transform="translate(254, 238)">
+    <rect width="188" height="118" rx="10" fill="#ffffff" stroke="#d97706" stroke-width="1.5" />
+    <rect x="14" y="14" width="76" height="22" rx="6" fill="#fffbeb" stroke="#d97706" stroke-width="1" />
+    <text x="52" y="29" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="10" font-weight="600" fill="#d97706">06 SOLVE</text>
+    <text x="14" y="58" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="700" fill="#0f172a">Browser HEXA8 FEM</text>
+    <text x="14" y="78" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">ABS PCG Web Worker</text>
+    <text x="14" y="96" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">traffic-light feedback</text>
+  </g>
+  <line x1="444" y1="297" x2="468" y2="297" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-wf)" />
+
+  <!-- Step 7 -->
+  <g transform="translate(472, 238)">
+    <rect width="188" height="118" rx="10" fill="#ffffff" stroke="#2563eb" stroke-width="1.5" />
+    <rect x="14" y="14" width="88" height="22" rx="6" fill="#eff6ff" stroke="#2563eb" stroke-width="1" />
+    <text x="58" y="29" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="10" font-weight="600" fill="#2563eb">07 COMPARE</text>
+    <text x="14" y="58" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="700" fill="#0f172a">Dual-Tree Compare</text>
+    <text x="14" y="78" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">Coupled 3D cameras &amp;</text>
+    <text x="14" y="96" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">transparency diff modes</text>
+  </g>
+  <line x1="662" y1="297" x2="686" y2="297" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-wf)" />
+
+  <!-- Step 8 -->
+  <g transform="translate(690, 238)">
+    <rect width="194" height="118" rx="10" fill="#ffffff" stroke="#15803d" stroke-width="1.5" />
+    <rect x="14" y="14" width="78" height="22" rx="6" fill="#f0fdf4" stroke="#15803d" stroke-width="1" />
+    <text x="53" y="29" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="10" font-weight="600" fill="#15803d">08 MERGE</text>
+    <text x="14" y="58" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="700" fill="#0f172a">3-Pane Merge</text>
+    <text x="14" y="78" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">Operation sequencing &amp;</text>
+    <text x="14" y="96" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">UVR save-gate check</text>
+  </g>
+</svg>

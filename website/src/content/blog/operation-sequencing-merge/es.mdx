@@ -1,0 +1,44 @@
+---
+locale: es
+slug: fusion-por-secuencia-de-operaciones-y-comparacion-dual
+title: Fusión por secuencia de operaciones y comparación visual Dual-Tree
+seoTitle: Fusión por secuencia de operaciones y comparación Dual-Tree en CADdrive
+seoDescription: Cómo CADdrive compara revisiones CAD 3D con Dual-Tree Compare sincronizado y resuelve ediciones concurrentes de forma determinista mediante fusión en 3 paneles por secuencia de operaciones.
+excerpt: Las diferencias de texto rompen los ensamblajes 3D. Descubre cómo CADdrive combina Dual-Tree Visual Compare sincronizado con fusión en 3 paneles por secuencia de operaciones para una colaboración CAD sin conflictos.
+faq:
+  - question: ¿Por qué fallan las fusiones estándar por líneas de texto en archivos CAD 3D?
+    answer: Reordenar piezas, transformar subensamblajes o actualizar referencias compartidas cambia coordenadas e índices de línea simultáneamente. Una fusión de texto basada en líneas puede producir fácilmente ensamblajes geométricamente inválidos o solapados.
+  - question: ¿Cómo funciona la fusión en 3 paneles de CADdrive?
+    answer: CADdrive extrae las operaciones de edición desde el ancestro común hacia ambas ramas, detecta conflictos estructurales (como transformaciones concurrentes o eliminaciones de la misma pieza) y permite a los ingenieros resolverlos en un espacio de trabajo 3D en vivo de 3 paneles.
+---
+
+Cuando dos ingenieros modifican el mismo ensamblaje 3D en paralelo, las diferencias estándar basadas en líneas de texto resultan insuficientes. Una sola rotación de submodelo o inserción de pieza desplaza números de línea y matrices de transformación, produciendo a menudo geometría rota si se fusiona de forma ingenua.
+
+CADdrive sustituye la fusión ciega de texto por dos herramientas complementarias: **Dual-Tree Visual Compare** y **Fusión en 3 paneles por secuencia de operaciones**.
+
+## 1. Dual-Tree Visual Compare
+
+Antes de fusionar, los ingenieros necesitan comprender *qué* cambió geométrica y estructuralmente:
+
+- **Visores 3D sincronizados:** Ambas Versiones seleccionadas se renderizan lado a lado con órbita, desplazamiento y zoom de cámara sincronizados.
+- **Árboles jerárquicos codificados por color:** Los árboles de modelo izquierdo y derecho resaltan piezas y submodelos **añadidos**, **eliminados** y **modificados**.
+- **Inspección instantánea:** Al hacer clic en un nodo de cualquiera de los árboles se aísla y enfoca el componente 3D correspondiente en ambos visores.
+
+## 2. Fusión en 3 paneles por secuencia de operaciones
+
+En lugar de comparar líneas de archivo sin formato, CADdrive trata cada rama como una secuencia de operaciones CAD semánticas respecto a su **ancestro común (Base)**:
+
+| Tipo de operación | Ejemplo | Detección de conflictos |
+| :--- | :--- | :--- |
+| **Añadir pieza / submodelo** | Insertar viga o ensamblaje de rueda | Sin conflicto salvo colisión idéntica de ID o ranura |
+| **Transformar** | Trasladar o rotar un componente | Conflicto si ambas ramas mueven la misma pieza de forma distinta |
+| **Color / Metadatos** | Cambiar material o color de pieza | Conflicto si ambas ramas editan el mismo atributo |
+| **Eliminar** | Borrar soporte obsoleto | Conflicto si la otra rama modificó la pieza eliminada |
+
+### Resolución de conflictos en tres paneles
+
+1. **Panel izquierdo (Rama actual):** Muestra los cambios realizados en tu rama activa.
+2. **Panel derecho (Rama entrante):** Muestra los cambios procedentes de la rama de destino.
+3. **Panel central (Resultado fusionado):** Renderiza la vista previa 3D en vivo de la secuencia de operaciones combinada a medida que aceptas los cambios de la izquierda, la derecha o ambos.
+
+Una vez resueltos todos los conflictos, CADdrive confirma una nueva **Versión de fusión** inmutable y limpia, preservando ambas aristas padre en el árbol de versiones con cruces minimizados.

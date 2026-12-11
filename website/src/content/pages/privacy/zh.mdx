@@ -1,0 +1,62 @@
+---
+locale: zh
+slug: privacy
+title: 隐私政策
+seoTitle: 隐私政策 — caddrive.org 与 caddrive.com（GDPR）
+seoDescription: 符合 GDPR 的透明隐私政策，涵盖 caddrive.org 静态托管（GitHub Pages、无 Cookie 的 Plausible）及 caddrive.com 托管平台（Firebase europe-west3、6 位 Email OTP）。
+ogImage: /og/legal-zh.png
+---
+
+本隐私政策说明我们如何依据欧盟《通用数据保护条例》（GDPR），在信息网站（`caddrive.org`）与托管的 CAD 协作平台（`caddrive.com`）中处理个人数据与技术数据。
+
+**数据控制者：** Dr. Georg Hackenberg, Edthof 13a, 4645 Grünau im Almtal, Austria — [mail@caddrive.org](mailto:mail@caddrive.org)。
+
+**绝不向第三方出售数据：** CADdrive **不会**向第三方广告商、数据经纪商或商业合作伙伴出售、出租或共享个人数据或项目数据。
+
+---
+
+## 第一部分 — `caddrive.org`（信息网站）
+
+### 1. 静态托管（GitHub Pages）
+`caddrive.org` 通过 **GitHub Pages** 以静态网站形式提供服务。当您访问页面时，GitHub 仅在服务器访问日志中处理标准的 HTTP 连接元数据（IP 地址、时间戳、请求 URL、用户代理），以保障传输安全与服务可用性（GDPR 第 6(1)(f) 条）。
+
+### 2. 无 Cookie 网站分析（Plausible）
+我们使用自托管的 **Plausible Analytics** 实例（`https://analytics.mentawise.com`，域名 `caddrive.org`）统计聚合访问量，不使用 Cookie、本地存储标识符或跨站追踪。本地化路径（例如 `/de/funktionen/` 或 `/zh/features/`）在发送前会规范化为其规范英文路径并附带 `locale` 属性，以便清晰汇总不同语言版本的访问数据。
+
+### 3. 两次点击 YouTube 视频嵌入
+学院教程视频采用带有本地封面图的**两次点击同意预览**嵌入。在您明确点击播放按钮加载视频之前，不会向 YouTube（`youtube-nocookie.com`）发送任何请求，也不会设置任何 Cookie。
+
+### 4. 自托管字体
+所有 Web 字体（`Plus Jakarta Sans` 和 `JetBrains Mono`）均直接自托管于 `caddrive.org`，不会向 Google Fonts 等外部字体 CDN 发送任何请求。
+
+---
+
+## 第二部分 — `caddrive.com`（托管 CAD 协作平台）
+
+### 1. 云端托管与数据驻留
+交互式 CADdrive 应用（`caddrive.com`）运行在 **Google Cloud / Firebase** 的 **`europe-west3`（德国法兰克福，欧盟）** 区域。
+
+### 2. 无密码 6 位 Email OTP 身份认证
+CADdrive 使用无密码 6 位邮箱一次性验证码（`requestEmailOtp` / `verifyEmailOtp`）签发 **Firebase Custom Token**。我们不使用第三方社交 OAuth 登录提供商。
+- 验证记录存储在 `authOtpTokens/{tokenId}` 中，具有 **10 分钟有效期（TTL）**、最多 **3 次验证尝试**以及 **SHA-256 `codeHash`**（绝不持久化明文 OTP 验证码）。
+
+### 3. 事务性邮件发送
+OTP 登录验证码及用户选择接收的项目通知（`code`、`member`、`version`、`issue`、`comment`）通过 `nodemailer` 与 `nodemailer-mjml` 经 TLS 加密发送（`mentawise.com:465`，发件人 `mail@caddrive.com`）。
+
+### 4. 存储的应用数据
+- **Cloud Firestore：**
+  - `users/{userId}`（私有个人身份信息：`email`、`name`、`pictureId`、`consent`、`emailNotification` 偏好设置）
+  - `users_public/{userId}`（不含任何个人身份信息的公开资料投影）
+  - `products/{productId}`（CAD 模型、版本、里程碑、议题、评论及 FEM 仿真元数据）
+- **Cloud Storage（`europe-west3`）：** `ldraw-library/**`、`uploads/users/*`、`uploads/products/*`、`attachments/*` 以及 `simulations/*`。
+
+### 5. 浏览器端存储
+在交互式 Web 应用中，使用 `localStorage`、`sessionStorage` 以及内存中的 `CacheAPI` / `PART_TEXT_CACHE` 保存会话状态、编辑器偏好和 LDraw 零件几何数据，以实现快速增量加载。不使用 IndexedDB。
+
+---
+
+## 您在 GDPR 下的权利
+
+根据 GDPR，您享有**访问权**（第 15 条）、**更正权**（第 16 条）、**删除权**（第 17 条）、**限制处理权**（第 18 条）、**数据可携带权**（第 20 条）和**反对权**（第 21 条），并有权向奥地利数据保护局（*Österreichische Datenschutzbehörde*）提出申诉。
+
+如需行使上述任何权利，请联系 [mail@caddrive.org](mailto:mail@caddrive.org)。

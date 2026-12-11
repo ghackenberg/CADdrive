@@ -1,0 +1,1406 @@
+---
+import type { Locale } from '../../i18n/config';
+import { getLocalizedPath } from '../../i18n/routes';
+import { useTranslations } from '../../i18n/ui';
+import { APP_URL, buildJsonLdGraph } from '../../lib/seo';
+import Layout from '../../layouts/Layout.astro';
+import Breadcrumbs from '../Breadcrumbs.astro';
+import JsonLd from '../JsonLd.astro';
+
+import monorepoArchSvg from '../../assets/diagrams/monorepo-architecture.svg';
+import runtimeArchSvg from '../../assets/diagrams/webworker-firebase-architecture.svg';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = useTranslations(locale);
+
+const ogImage = `/og/docs-developer-${locale}.png`;
+const pagePath = getLocalizedPath('docs:developer', locale);
+const docsHubPath = getLocalizedPath('docs', locale);
+const repoUrl = 'https://github.com/ghackenberg/caddrive';
+
+const copy = {
+  de: {
+      seoTitle: 'Entwicklerdokumentation — CADdrive Architektur & Setup',
+      seoDescription:
+        'Technische Referenz für das CADdrive TypeScript-Monorepo (10 Workspaces), Unified Model-Graph & Operation-Log, WebWorker HEXA8-FEM, Firebase europe-west3, 12-Token-Gesetz und lokale Emulatoren.',
+      breadcrumb: 'Entwicklerdokumentation',
+      eyebrow: 'Entwicklerdokumentation · github.com/ghackenberg/caddrive',
+      title: 'CADdrive Entwicklerhandbuch',
+      lead: 'Verifizierte Architektur-, API- und Build-Referenz für alle zehn Workspaces in packages/* — vom LDraw- und HEXA8-FEM-Kernel über Cloud Functions v2 (europe-west3) bis zur lokalen Emulator-Pipeline.',
+      repoCta: 'GitHub-Repository öffnen',
+      appCta: 'CADdrive.com öffnen',
+      hubCta: 'Zur Dokumentations-Übersicht',
+      tocTitle: 'Inhaltsverzeichnis',
+      tocBadge: '5 Module',
+      calloutLabel: 'Architektur-Hinweis',
+      monorepoDiagramAlt:
+        'Schichtendiagramm des 10-teiligen CADdrive TypeScript-Monorepos über packages/*',
+      monorepoDiagramCaption:
+        'Abb. 1.1: Abhängigkeits- und Datenschichten über alle 10 Workspaces in packages/* (Node ^20, npm ^10, TypeScript ^4.9.3).',
+      runtimeDiagramAlt:
+        'Laufzeitarchitektur zwischen React 17 Browser-Client, HEXA8-FEM-Web-Worker und Firebase europe-west3',
+      runtimeDiagramCaption:
+        'Abb. 3.1: Clientseitige HEXA8-FEM-Berechnung im Web Worker mit Zero-Copy Transferable Buffers und Anbindung an Firebase (europe-west3).',
+      workspaceHeaders: ['Workspace', 'Paketname', 'Modul', 'Tests', 'Kernverantwortung & Abhängigkeiten'],
+      workspaceRows: [
+        ['packages/fem', 'productboard-fem', 'ESM', 'Ja', 'HEXA8-Mesher, Block-Jacobi-PCG-Solver, Postprocessing'],
+        ['packages/codeaster', 'productboard-codeaster', 'ESM', '—', 'Code_Aster FEM-Runner-Integration (nicht in build:firebase)'],
+        ['packages/ldraw', 'productboard-ldraw', 'ESM', 'Ja', 'LDraw-Parser, Operation-Log, UVR/UVL & deterministischer Merge'],
+        ['packages/brep', 'productboard-brep', 'ESM', '—', 'OpenCascade.js (^2.0.0-beta) B-Rep-Geometriehelfer'],
+        ['packages/freecad', 'productboard-freecad', 'ESM', '—', 'FreeCAD (.FCStd) Konverter-Integration'],
+        ['packages/common', 'productboard-common', 'ESM', '—', 'Geteilte DTOs, Schemas & Domänentypen'],
+        ['packages/client', 'productboard-client', 'ESM', 'Ja', 'Firebase SDK, CacheAPI, Emulator-Host-Auflösung (127.0.0.1)'],
+        ['packages/worker', 'productboard-worker', 'ESM', '—', 'Dedizierter Web Worker (fem.ts) auf Basis von productboard-fem'],
+        ['packages/frontend', 'productboard-frontend', 'ESM', 'Ja', 'React 17.0.2 + Webpack 5 + Three.js ^0.151.3 Webanwendung'],
+        ['packages/functions', 'productboard-functions', 'CJS', 'Ja', 'Cloud Functions v2, nodemailer SMTP, Firestore- & Storage-Rules'],
+      ],
+      firestoreHeaders: ['Pfad / Collection', 'Zugriffsmodell', 'Inhalt & Regeln'],
+      firestoreRows: [
+        ['users/{userId}', 'Privat (Owner / Admin)', 'PII-Datensatz (E-Mail, Name, Consent); Anlage nur via Admin SDK.'],
+        ['users_public/{userId}', 'Zero-PII Projektion', 'Öffentliches Profil (name, nameLower, pictureId) ohne E-Mail-Adresse.'],
+        ['authOtpTokens/{tokenId}', 'Nur Admin SDK', 'SHA-256-gehashte 6-stellige OTP-Tokens (10 Min. TTL, max. 3 Versuche).'],
+        ['products/{productId}/**', 'Mitglieder / Öffentlich', 'Versionen, Meilensteine, Issues, Kommentare, Simulationen & Rollen.'],
+      ],
+      storageHeaders: ['Storage-Pfad', 'Leserecht / Limit', 'Zweck'],
+      storageRows: [
+        ['/ldraw-library/**', 'Öffentlich (Read-Only)', 'Unveränderlicher LDraw-Teilekatalog, Thumbnails & ldraw-index.json.'],
+        ['/uploads/users/{uid}/*', 'Avatar (≤ 5 MB)', 'Profilbilder (.jpg, .jpeg, .png); Schreiben nur durch Owner/Admin.'],
+        ['/uploads/products/{id}/versions/*', 'Produkt-Leserecht (≤ 100 MB)', 'Gepackte LDraw-Modelle, Deltas und Vorschaubilder.'],
+        ['/uploads/products/{id}/simulations/*.json', 'Produkt-Leserecht (≤ 50 MB)', 'Persistierte FEM-Simulationsartefakte im JSON-Format.'],
+      ],
+      gatesHeaders: ['Prüfstufe', 'Befehl', 'Abdeckung'],
+      gatesRows: [
+        ['Monorepo-Build', 'npm run build', 'Baut alle 10 Workspaces (build:firebase baut 9 Firebase-Workspaces).'],
+        ['Monorepo-Lint', 'npm run lint', 'ESLint + Design-Token-Linter (lint-design-tokens.cjs) im Frontend.'],
+        ['Workspace-Typecheck', 'npx tsc -p packages/<pkg>/tsconfig.json --noEmit', 'Pflichtprüfung, da Root-package.json kein typecheck-Skript hat.'],
+        ['Unit- & Rules-Tests', 'npm test', 'Führt scripts/dev-scripts.test.mjs sowie Tests in client, fem, ldraw, frontend, functions aus.'],
+        ['Rules & E2E', 'npm run test:rules ; npm run test:e2e', 'Firestore-/Storage-Rules-Emulator sowie Playwright Chromium E2E.'],
+      ],
+      sections: [
+        {
+          id: 'monorepo-architecture',
+          step: '01',
+          title: '10-Workspace-Monorepo & Schichtenarchitektur',
+          summary:
+            'Das Repository (productboard) organisiert zehn npm-Workspaces unter packages/* mit TypeScript ^4.9.3, Node ^20 und npm ^10. Domänen-Kernel bleiben strikt von UI- und Cloud-Laufzeiten entkoppelt.',
+          bullets: [
+            'Schicht 1 (Domänen-Kernel): packages/ldraw, packages/fem, packages/brep, packages/freecad und packages/codeaster kapseln Geometrie, Variabilität und Solver.',
+            'Schicht 2 (Client, Worker & Schemas): packages/client, packages/worker und packages/common verbinden Firebase, Web Worker und gemeinsame Datenverträge.',
+            'Schicht 3 (Anwendung & Cloud): packages/frontend (React 17.0.2 + Webpack 5 + Three.js ^0.151.3) und packages/functions (Cloud Functions v2).',
+            'Selective Firebase Build: npm run build:firebase baut gezielt die 9 für Firebase benötigten Workspaces ohne packages/codeaster.',
+          ],
+          callout:
+            'packages/ldraw wird sowohl im Browser (via packages/client und packages/frontend) als auch serverseitig in packages/functions für die UVR-Validierung importiert.',
+          diagram: 'monorepo',
+          codeTitle: 'Workspace-Abhängigkeiten & Typecheck prüfen',
+          code: `npm run build:firebase\nnpx tsc -p packages/ldraw/tsconfig.json --noEmit\nnpx tsc -p packages/fem/tsconfig.json --noEmit\nnpx tsc -p packages/frontend/tsconfig.json --noEmit`,
+        },
+        {
+          id: 'model-graph-uvr',
+          step: '02',
+          title: 'Unified Model-Graph, Operation-Log & 3-Tier-UVR/UVL',
+          summary:
+            'CADdrive verwaltet LDraw-Baugruppen nicht über fragile Text-Diffs, sondern über einen normalisierten Modellgraphen, typisierte Konstruktionsoperationen und ein 3-stufiges UVR/UVL-Modell in packages/ldraw.',
+          bullets: [
+            'Operation-Log (operation.ts): Jede Änderung wird als InsertOperation, MoveOperation, RotateOperation, DeleteOperation, ColorOperation oder SelectOperation protokolliert.',
+            '3-Tier-UVR/UVL (uvr.ts): parseUvrModel und validateUvrSelection prüfen ct_-, ft_-, pt_- und cst_-Hierarchien inklusive lokaler (REQ/EXCL) und globaler Constraints.',
+            'Deterministischer Merge (merge.ts): createMergePlan, resolveMergeConflict, finalizeMergedOperations und applyOperationsToCustomDocument führen parallele Zweige auf Operationsebene zusammen.',
+            'Client-Caching (packages/client/src/cache.ts): Geladene LDraw-Teiledefinitionen werden über die Browser-CacheAPI zwischengespeichert.',
+          ],
+          callout:
+            'Da Merge-Konflikte direkt über Operationssequenzen gelöst werden, bleiben Teilereferenzen, Orientierungsmatrizen und UVR-Zugehörigkeiten konsistent.',
+          codeTitle: 'Zentrale Operationen & Merge-API (packages/ldraw)',
+          code: `import {\n  createMergePlan,\n  resolveMergeConflict,\n  finalizeMergedOperations,\n  parseUvrModel,\n  validateUvrSelection,\n} from 'productboard-ldraw';`,
+        },
+        {
+          id: 'webworker-fem',
+          step: '03',
+          title: 'WebWorker HEXA8-FEM-Pipeline & Transferable Buffers',
+          summary:
+            'Die strukturelle FEM-Analyse läuft vollständig clientseitig in packages/worker/src/fem.ts auf Basis von packages/fem — ohne Server-Rechenzeit und ohne Blockierung des 60-FPS-Three.js-Threads.',
+          bullets: [
+            '1. Diskretisierung (mesher.ts): buildGlobalFemMesh() erzeugt aus LDraw-Teileingaben (0.4 mm/LDU) ein globales 8-Knoten-Hexaedernetz (HEXA8).',
+            '2. Assemblierung & Solver (solver.ts): assembleBlockCsrSystem() und solveBlockJacobiPcg() lösen das lineare Gleichungssystem mit Block-Jacobi-Vorkonditionierung.',
+            '3. Postprocessing (postprocess.ts): postprocessSimulation() berechnet Knotenverschiebungen, Von-Mises-Vergleichsspannungen und Noppen-Reaktionskräfte.',
+            '4. Zero-Copy-Transfer: getTransferableBuffers(result) überträgt Float32Array-, Float64Array- und Uint32Array-Buffer ohne Kopier-Overhead an den Main-Thread.',
+          ],
+          callout:
+            'Während des Laufs sendet packages/worker/src/fem.ts kontinuierliche progress-Events (runFem -> progress -> result) zurück an das UI.',
+          diagram: 'runtime',
+          codeTitle: 'Worker-Nachrichtenprotokoll (packages/worker/src/fem.ts)',
+          code: `// Request:  { id: number, type: 'runFem', input: FemSimulationInput }\n// Progress: { id: number, type: 'progress', event: FemProgressEvent }\n// Result:   postMessage({ id, type: 'result', result }, collectTransferables(result))`,
+        },
+        {
+          id: 'firebase-backend',
+          step: '04',
+          title: 'Firebase Backend (europe-west3), OTP-Auth & Security Rules',
+          summary:
+            'Das Backend nutzt Firebase Cloud Functions v2 in europe-west3, strikt getrennte Firestore-Collections für PII und öffentliche Profile sowie feingranulare Storage-Regeln.',
+          bullets: [
+            'Passwortloses E-Mail-OTP: requestEmailOtp erzeugt einen 6-stelligen Code (SHA-256-Hash in authOtpTokens, 10 Min. TTL, max. 3 Versuche) und versendet ihn via nodemailer über mentawise.com:465 (TLS).',
+            'Custom-Token-Anmeldung: verifyEmailOtp prüft den Code, gleicht bestehende Konten ab (resolveVerifiedOtpUser) und stellt ein signiertes Firebase Custom Token aus.',
+            '11 Cloud Functions v2: requestEmailOtp, verifyEmailOtp sowie Firestore-Trigger (onUserWrite, onMemberWrite, onVersionWrite, onMilestoneWrite, onIssueWrite, onCommentWrite, onAttachmentWrite, onSimulationWrite, onSimulationCommentWrite).',
+            'DSGVO-saubere Datentrennung: users/{userId} speichert geschützte PII-Daten; users_public/{userId} enthält ausschließlich öffentliche Zero-PII-Projektionen.',
+          ],
+          callout:
+            'authOtpTokens und _system sind in firestore.rules vollständig für Clients gesperrt — ausschließlich das Admin SDK innerhalb von Cloud Functions hat Zugriff.',
+          codeTitle: 'SMTP-Konfiguration & Secrets (packages/functions)',
+          code: `# Secrets: SMTP_USER, SMTP_PASS\n# Params:  SMTP_HOST=mentawise.com, SMTP_PORT=465, SMTP_SECURE=true\nfirebase deploy --only functions,firestore:rules,storage`,
+        },
+        {
+          id: 'local-dev-gates',
+          step: '05',
+          title: '12-Token-Gesetz, Emulatoren (127.0.0.1) & Verifikation',
+          summary:
+            'Für lokale Entwicklung bindet der Emulator-Stack explizit IPv4 127.0.0.1. Vor jedem Merge müssen Build, Design-Token-Linter, TypeScript-Checks und Tests bestehen.',
+          bullets: [
+            'Emulator-Automatik (packages/client/src/firebase.ts): resolveEmulatorHost() nutzt stets 127.0.0.1 (um ::1-Probleme unter Windows zu vermeiden).',
+            'Cloud-Bypass: Mit ?useEmulators=0 in der URL wechselt das lokale Frontend direkt auf die Cloud-Umgebung caddrive-dev.',
+            '12-Token-Gesetz (lint-design-tokens.cjs): Erzwingt im Frontend maximal 12 Design-Tokens (2 Space-, 6 Font-Size- und 4 Radius-Tokens) ohne unkontrollierte Magic Numbers.',
+            'PowerShell 5.1 Hinweis: Verketten Sie Befehle unter Windows mit ; (und optional if ($?) { ... }) statt &&.',
+          ],
+          callout:
+            'Da Root-package.json kein globales typecheck-Skript definiert, führen Sie npx tsc -p packages/<pkg>/tsconfig.json --noEmit für geänderte Workspaces immer explizit aus.',
+          codeTitle: 'Lokalen Stack starten & Verifikations-Gates ausführen',
+          code: `npm run dev:local\nnpm run emulators:seed\nnpm run build ; if ($?) { npm run lint } ; if ($?) { npm test }\nnpm run test:rules`,
+        },
+      ],
+    },
+  en: {
+      seoTitle: 'Developer Documentation — CADdrive Architecture & Setup',
+      seoDescription:
+        'Technical reference for the CADdrive TypeScript monorepo (10 workspaces), Unified Model-Graph & Operation-Log, WebWorker HEXA8 FEM, Firebase europe-west3, 12-token law, and local emulators.',
+      breadcrumb: 'Developer Documentation',
+      eyebrow: 'Developer Documentation · github.com/ghackenberg/caddrive',
+      title: 'CADdrive Developer Guide',
+      lead: 'Verified architecture, API, and build reference across all ten workspaces in packages/* — from the LDraw and HEXA8 FEM kernels to Cloud Functions v2 (europe-west3) and local emulator gates.',
+      repoCta: 'Open GitHub Repository',
+      appCta: 'Open CADdrive.com',
+      hubCta: 'Back to Docs Hub',
+      tocTitle: 'On This Page',
+      tocBadge: '5 Modules',
+      calloutLabel: 'Architecture Note',
+      monorepoDiagramAlt:
+        'Layered dependency diagram of the 10-workspace CADdrive TypeScript monorepo under packages/*',
+      monorepoDiagramCaption:
+        'Fig. 1.1: Dependency and data-flow layers across all 10 workspaces in packages/* (Node ^20, npm ^10, TypeScript ^4.9.3).',
+      runtimeDiagramAlt:
+        'Runtime architecture connecting the React 17 browser client, HEXA8 FEM Web Worker, and Firebase europe-west3',
+      runtimeDiagramCaption:
+        'Fig. 3.1: Client-side HEXA8 FEM execution inside a dedicated Web Worker with zero-copy transferable buffers and Firebase (europe-west3) integration.',
+      workspaceHeaders: ['Workspace', 'Package Name', 'Module', 'Tests', 'Core Responsibility & Key Dependencies'],
+      workspaceRows: [
+        ['packages/fem', 'productboard-fem', 'ESM', 'Yes', 'HEXA8 mesher, Block-Jacobi PCG solver, postprocessing'],
+        ['packages/codeaster', 'productboard-codeaster', 'ESM', '—', 'Code_Aster FEM runner integration (excluded from build:firebase)'],
+        ['packages/ldraw', 'productboard-ldraw', 'ESM', 'Yes', 'LDraw parser, operation log, UVR/UVL & deterministic merge'],
+        ['packages/brep', 'productboard-brep', 'ESM', '—', 'OpenCascade.js (^2.0.0-beta) B-Rep geometry helpers'],
+        ['packages/freecad', 'productboard-freecad', 'ESM', '—', 'FreeCAD (.FCStd) converter integration'],
+        ['packages/common', 'productboard-common', 'ESM', '—', 'Shared DTOs, schemas & domain types'],
+        ['packages/client', 'productboard-client', 'ESM', 'Yes', 'Firebase SDK, CacheAPI, emulator host resolution (127.0.0.1)'],
+        ['packages/worker', 'productboard-worker', 'ESM', '—', 'Dedicated Web Worker (fem.ts) wrapping productboard-fem'],
+        ['packages/frontend', 'productboard-frontend', 'ESM', 'Yes', 'React 17.0.2 + Webpack 5 + Three.js ^0.151.3 web application'],
+        ['packages/functions', 'productboard-functions', 'CJS', 'Yes', 'Cloud Functions v2, nodemailer SMTP, Firestore & Storage rules'],
+      ],
+      firestoreHeaders: ['Collection / Path', 'Access Model', 'Purpose & Rules'],
+      firestoreRows: [
+        ['users/{userId}', 'Private (Owner / Admin)', 'PII record (email, name, consent); created via Admin SDK only.'],
+        ['users_public/{userId}', 'Zero-PII Projection', 'Public profile projection (name, nameLower, pictureId) without email.'],
+        ['authOtpTokens/{tokenId}', 'Admin SDK Only', 'SHA-256 hashed 6-digit OTP tokens (10 min TTL, max 3 attempts).'],
+        ['products/{productId}/**', 'Member / Public Flag', 'Versions, milestones, issues, comments, simulations & role maps.'],
+      ],
+      storageHeaders: ['Storage Path', 'Read Access / Limit', 'Purpose'],
+      storageRows: [
+        ['/ldraw-library/**', 'Public (Read-Only)', 'Immutable LDraw parts catalog, thumbnails & ldraw-index.json.'],
+        ['/uploads/users/{uid}/*', 'Avatar (≤ 5 MB)', 'User profile images (.jpg, .jpeg, .png); owner/admin write only.'],
+        ['/uploads/products/{id}/versions/*', 'Product Read (≤ 100 MB)', 'Packed LDraw models, delta files, and preview PNGs.'],
+        ['/uploads/products/{id}/simulations/*.json', 'Product Read (≤ 50 MB)', 'Persisted FEM simulation artifact JSON payloads.'],
+      ],
+      gatesHeaders: ['Gate', 'Command', 'Coverage'],
+      gatesRows: [
+        ['Monorepo Build', 'npm run build', 'Builds all 10 workspaces (build:firebase builds the 9 Firebase workspaces).'],
+        ['Monorepo Lint', 'npm run lint', 'ESLint across workspaces + design-token linter (lint-design-tokens.cjs).'],
+        ['Workspace Typecheck', 'npx tsc -p packages/<pkg>/tsconfig.json --noEmit', 'Mandatory check because root package.json has no typecheck script.'],
+        ['Unit & Rules Tests', 'npm test', 'Runs scripts/dev-scripts.test.mjs plus tests in client, fem, ldraw, frontend, functions.'],
+        ['Rules & E2E', 'npm run test:rules ; npm run test:e2e', 'Firestore/Storage rules emulator suite and Playwright Chromium E2E.'],
+      ],
+      sections: [
+        {
+          id: 'monorepo-architecture',
+          step: '01',
+          title: '10-Workspace Monorepo & Layered Architecture',
+          summary:
+            'The productboard monorepo organizes ten npm workspaces under packages/* using TypeScript ^4.9.3, Node ^20, and npm ^10. Domain kernels remain strictly decoupled from React UI and Firebase Cloud Functions.',
+          bullets: [
+            'Layer 1 (Domain Kernels): packages/ldraw, packages/fem, packages/brep, packages/freecad, and packages/codeaster encapsulate geometry, variability, and solvers.',
+            'Layer 2 (Client, Worker & Schemas): packages/client, packages/worker, and packages/common bridge Firebase APIs, Web Workers, and shared contracts.',
+            'Layer 3 (Application & Cloud): packages/frontend (React 17.0.2 + Webpack 5 + Three.js ^0.151.3) and packages/functions (Cloud Functions v2).',
+            'Selective Firebase Build: npm run build:firebase builds the 9 Firebase-deployed workspaces while excluding packages/codeaster.',
+          ],
+          callout:
+            'packages/ldraw is shared across both browser bundles (via packages/client and packages/frontend) and server-side Cloud Functions (packages/functions) for UVR validation.',
+          diagram: 'monorepo',
+          codeTitle: 'Verify Workspace Builds & TypeScript Strictness',
+          code: `npm run build:firebase\nnpx tsc -p packages/ldraw/tsconfig.json --noEmit\nnpx tsc -p packages/fem/tsconfig.json --noEmit\nnpx tsc -p packages/frontend/tsconfig.json --noEmit`,
+        },
+        {
+          id: 'model-graph-uvr',
+          step: '02',
+          title: 'Unified Model-Graph, Operation-Log & 3-Tier UVR/UVL',
+          summary:
+            'Rather than diffing raw text or triangle meshes, CADdrive models LDraw assemblies as a normalized graph backed by typed operations and 3-tier UVR/UVL variability in packages/ldraw.',
+          bullets: [
+            'Operation-Log (operation.ts): Edits are recorded as InsertOperation, MoveOperation, RotateOperation, DeleteOperation, ColorOperation, or SelectOperation.',
+            '3-Tier UVR/UVL (uvr.ts): parseUvrModel and validateUvrSelection enforce ct_, ft_, pt_, and cst_ hierarchies with local (REQ/EXCL) and global constraints.',
+            'Deterministic Merge (merge.ts): createMergePlan, resolveMergeConflict, finalizeMergedOperations, and applyOperationsToCustomDocument reconcile branches at the operation level.',
+            'Client Caching (packages/client/src/cache.ts): Fetched LDraw part definitions are cached locally in the browser via CacheAPI.',
+          ],
+          callout:
+            'Resolving conflicts on operation sequences preserves part IDs, transformation matrices, and UVR feature bindings deterministically.',
+          codeTitle: 'Core Operation & Merge API (packages/ldraw)',
+          code: `import {\n  createMergePlan,\n  resolveMergeConflict,\n  finalizeMergedOperations,\n  parseUvrModel,\n  validateUvrSelection,\n} from 'productboard-ldraw';`,
+        },
+        {
+          id: 'webworker-fem',
+          step: '03',
+          title: 'WebWorker HEXA8 FEM Pipeline & Transferable Buffers',
+          summary:
+            'Structural finite-element analysis executes entirely client-side inside packages/worker/src/fem.ts backed by packages/fem — zero server compute queues and zero main-thread frame drops.',
+          bullets: [
+            '1. Voxel Meshing (mesher.ts): buildGlobalFemMesh() converts LDraw part inputs (0.4 mm/LDU) into a global 8-node hexahedral (HEXA8) mesh.',
+            '2. Assembly & Solver (solver.ts): assembleBlockCsrSystem() and solveBlockJacobiPcg() solve the stiffness system via Block-Jacobi Preconditioned Conjugate Gradient.',
+            '3. Postprocessing (postprocess.ts): postprocessSimulation() computes nodal displacements, Von Mises stress fields, and stud reaction forces.',
+            '4. Zero-Copy Transfer: getTransferableBuffers(result) transfers Float32Array, Float64Array, and Uint32Array buffers directly back to the UI thread.',
+          ],
+          callout:
+            'While solving, packages/worker/src/fem.ts streams progress events (runFem -> progress -> result) so the viewport stays responsive.',
+          diagram: 'runtime',
+          codeTitle: 'Worker Message Protocol (packages/worker/src/fem.ts)',
+          code: `// Request:  { id: number, type: 'runFem', input: FemSimulationInput }\n// Progress: { id: number, type: 'progress', event: FemProgressEvent }\n// Result:   postMessage({ id, type: 'result', result }, collectTransferables(result))`,
+        },
+        {
+          id: 'firebase-backend',
+          step: '04',
+          title: 'Firebase Backend (europe-west3), OTP Auth & Security Rules',
+          summary:
+            'The cloud backend runs Firebase Cloud Functions v2 in europe-west3, separates private PII from public user projections in Firestore, and enforces strict Cloud Storage rules.',
+          bullets: [
+            'Passwordless Email OTP: requestEmailOtp generates a 6-digit code (SHA-256 hashed in authOtpTokens, 10 min TTL, 3 max attempts) and sends it via nodemailer through mentawise.com:465 (TLS).',
+            'Custom Token Sign-In: verifyEmailOtp validates the code, resolves or creates the account (resolveVerifiedOtpUser), and mints a Firebase Custom Token.',
+            '11 Cloud Functions v2: requestEmailOtp, verifyEmailOtp, plus Firestore triggers (onUserWrite, onMemberWrite, onVersionWrite, onMilestoneWrite, onIssueWrite, onCommentWrite, onAttachmentWrite, onSimulationWrite, onSimulationCommentWrite).',
+            'PII Isolation: users/{userId} holds private PII fields while users_public/{userId} exposes only zero-PII profile projections.',
+          ],
+          callout:
+            'authOtpTokens and _system deny all client reads and writes in firestore.rules — only the Firebase Admin SDK inside Cloud Functions can access them.',
+          codeTitle: 'SMTP Configuration & Deployment (packages/functions)',
+          code: `# Secrets: SMTP_USER, SMTP_PASS\n# Params:  SMTP_HOST=mentawise.com, SMTP_PORT=465, SMTP_SECURE=true\nfirebase deploy --only functions,firestore:rules,storage`,
+        },
+        {
+          id: 'local-dev-gates',
+          step: '05',
+          title: '12-Token Law, Emulators (127.0.0.1) & Verification Gates',
+          summary:
+            'Local development binds Firebase emulators explicitly to IPv4 127.0.0.1. Every change must pass workspace builds, the 12-token design linter, explicit tsc checks, and test suites.',
+          bullets: [
+            'IPv4 Emulator Binding (packages/client/src/firebase.ts): resolveEmulatorHost() always returns 127.0.0.1 to avoid localhost ::1 resolution mismatches on Windows.',
+            'Cloud Override: Append ?useEmulators=0 to the local app URL to point directly at the caddrive-dev cloud project.',
+            '12-Token Law (lint-design-tokens.cjs): Enforces at most 12 design tokens in frontend CSS/TSX (2 space, 6 font-size, and 4 radius tokens) with zero ad-hoc magic values.',
+            'Windows PowerShell 5.1 Note: Chain commands using ; (and if ($?) { ... }) rather than &&.',
+          ],
+          callout:
+            'Because root package.json does not define a global typecheck script, always run npx tsc -p packages/<pkg>/tsconfig.json --noEmit on modified workspaces.',
+          codeTitle: 'Start Local Stack & Run Verification Gates',
+          code: `npm run dev:local\nnpm run emulators:seed\nnpm run build ; if ($?) { npm run lint } ; if ($?) { npm test }\nnpm run test:rules`,
+        },
+      ],
+    },
+  es: {
+    seoTitle: 'Documentación de desarrollador — Arquitectura y configuración de CADdrive',
+    seoDescription:
+      'Referencia técnica del monorepo TypeScript de CADdrive (10 espacios de trabajo), grafo unificado de modelos y registro de operaciones, WebWorker HEXA8 FEM, Firebase europe-west3, ley de 12 tokens y emuladores locales.',
+    breadcrumb: 'Documentación de desarrollador',
+    eyebrow: 'Documentación de desarrollador · github.com/ghackenberg/caddrive',
+    title: 'Guía de desarrollador de CADdrive',
+    lead: 'Referencia verificada de arquitectura, API y compilación para los diez espacios de trabajo de packages/*: desde los núcleos LDraw y HEXA8 FEM hasta Cloud Functions v2 (europe-west3) y los emuladores locales.',
+    repoCta: 'Abrir repositorio en GitHub',
+    appCta: 'Abrir CADdrive.com',
+    hubCta: 'Volver al centro de documentación',
+    tocTitle: 'En esta página',
+    tocBadge: '5 módulos',
+    calloutLabel: 'Nota de arquitectura',
+    monorepoDiagramAlt:
+      'Diagrama de capas de dependencias del monorepo TypeScript de 10 espacios de trabajo de CADdrive en packages/*',
+    monorepoDiagramCaption:
+      'Fig. 1.1: Capas de dependencias y flujo de datos en los 10 espacios de trabajo de packages/* (Node ^20, npm ^10, TypeScript ^4.9.3).',
+    runtimeDiagramAlt:
+      'Arquitectura en tiempo de ejecución que conecta el cliente React 17 en el navegador, el Web Worker HEXA8 FEM y Firebase europe-west3',
+    runtimeDiagramCaption:
+      'Fig. 3.1: Ejecución de HEXA8 FEM en el cliente dentro de un Web Worker dedicado con buffers transferibles sin copia e integración con Firebase (europe-west3).',
+    workspaceHeaders: ['Espacio de trabajo', 'Paquete', 'Módulo', 'Tests', 'Responsabilidad principal y dependencias'],
+    workspaceRows: [
+      ['packages/fem', 'productboard-fem', 'ESM', 'Sí', 'Mallador HEXA8, solver Block-Jacobi PCG, postprocesado'],
+      ['packages/codeaster', 'productboard-codeaster', 'ESM', '—', 'Integración con el ejecutor FEM Code_Aster (excluido de build:firebase)'],
+      ['packages/ldraw', 'productboard-ldraw', 'ESM', 'Sí', 'Parser LDraw, registro de operaciones, UVR/UVL y fusión determinista'],
+      ['packages/brep', 'productboard-brep', 'ESM', '—', 'Asistentes geométricos B-Rep con OpenCascade.js (^2.0.0-beta)'],
+      ['packages/freecad', 'productboard-freecad', 'ESM', '—', 'Integración de conversión de FreeCAD (.FCStd)'],
+      ['packages/common', 'productboard-common', 'ESM', '—', 'DTOs compartidos, esquemas y tipos de dominio'],
+      ['packages/client', 'productboard-client', 'ESM', 'Sí', 'SDK de Firebase, CacheAPI y resolución de host de emuladores (127.0.0.1)'],
+      ['packages/worker', 'productboard-worker', 'ESM', '—', 'Web Worker dedicado (fem.ts) basado en productboard-fem'],
+      ['packages/frontend', 'productboard-frontend', 'ESM', 'Sí', 'Aplicación web React 17.0.2 + Webpack 5 + Three.js ^0.151.3'],
+      ['packages/functions', 'productboard-functions', 'CJS', 'Sí', 'Cloud Functions v2, nodemailer SMTP, reglas de Firestore y Storage'],
+    ],
+    firestoreHeaders: ['Colección / Ruta', 'Modelo de acceso', 'Propósito y reglas'],
+    firestoreRows: [
+      ['users/{userId}', 'Privado (Propietario / Admin)', 'Registro PII (correo, nombre, consentimiento); creado solo vía Admin SDK.'],
+      ['users_public/{userId}', 'Proyección Zero-PII', 'Proyección pública de perfil (name, nameLower, pictureId) sin correo electrónico.'],
+      ['authOtpTokens/{tokenId}', 'Solo Admin SDK', 'Tokens OTP de 6 dígitos con hash SHA-256 (TTL de 10 min, máx. 3 intentos).'],
+      ['products/{productId}/**', 'Miembro / Indicador público', 'Versiones, hitos, incidencias, comentarios, simulaciones y mapas de roles.'],
+    ],
+    storageHeaders: ['Ruta de Storage', 'Acceso de lectura / Límite', 'Propósito'],
+    storageRows: [
+      ['/ldraw-library/**', 'Público (Solo lectura)', 'Catálogo inmutable de piezas LDraw, miniaturas y ldraw-index.json.'],
+      ['/uploads/users/{uid}/*', 'Avatar (≤ 5 MB)', 'Imágenes de perfil de usuario (.jpg, .jpeg, .png); escritura solo por propietario/admin.'],
+      ['/uploads/products/{id}/versions/*', 'Lectura de producto (≤ 100 MB)', 'Modelos LDraw empaquetados, deltas e imágenes PNG de vista previa.'],
+      ['/uploads/products/{id}/simulations/*.json', 'Lectura de producto (≤ 50 MB)', 'Artefactos de simulación FEM persistidos en formato JSON.'],
+    ],
+    gatesHeaders: ['Puerta', 'Comando', 'Cobertura'],
+    gatesRows: [
+      ['Compilación monorepo', 'npm run build', 'Compila los 10 espacios de trabajo (build:firebase compila los 9 de Firebase).'],
+      ['Lint monorepo', 'npm run lint', 'ESLint en todos los espacios + linter de tokens de diseño (lint-design-tokens.cjs).'],
+      ['Typecheck de paquete', 'npx tsc -p packages/<pkg>/tsconfig.json --noEmit', 'Comprobación obligatoria porque el package.json raíz no tiene script typecheck.'],
+      ['Tests unitarios y reglas', 'npm test', 'Ejecuta scripts/dev-scripts.test.mjs y tests en client, fem, ldraw, frontend y functions.'],
+      ['Reglas y E2E', 'npm run test:rules ; npm run test:e2e', 'Suite de emuladores de reglas Firestore/Storage y E2E con Playwright Chromium.'],
+    ],
+    sections: [
+      {
+        id: 'monorepo-architecture',
+        step: '01',
+        title: 'Monorepo de 10 espacios de trabajo y arquitectura en capas',
+        summary:
+          'El monorepo productboard organiza diez espacios de trabajo npm bajo packages/* con TypeScript ^4.9.3, Node ^20 y npm ^10. Los núcleos de dominio permanecen estrictamente desacoplados de la UI de React y de las Cloud Functions de Firebase.',
+        bullets: [
+          'Capa 1 (Núcleos de dominio): packages/ldraw, packages/fem, packages/brep, packages/freecad y packages/codeaster encapsulan geometría, variabilidad y solvers.',
+          'Capa 2 (Cliente, Worker y esquemas): packages/client, packages/worker y packages/common conectan las APIs de Firebase, Web Workers y contratos compartidos.',
+          'Capa 3 (Aplicación y nube): packages/frontend (React 17.0.2 + Webpack 5 + Three.js ^0.151.3) y packages/functions (Cloud Functions v2).',
+          'Compilación selectiva Firebase: npm run build:firebase compila los 9 espacios desplegados en Firebase excluyendo packages/codeaster.',
+        ],
+        callout:
+          'packages/ldraw se comparte tanto en los paquetes del navegador (vía packages/client y packages/frontend) como en el servidor dentro de Cloud Functions (packages/functions) para la validación UVR.',
+        diagram: 'monorepo',
+        codeTitle: 'Verificar compilaciones y tipado estricto TypeScript',
+        code: `npm run build:firebase\nnpx tsc -p packages/ldraw/tsconfig.json --noEmit\nnpx tsc -p packages/fem/tsconfig.json --noEmit\nnpx tsc -p packages/frontend/tsconfig.json --noEmit`,
+      },
+      {
+        id: 'model-graph-uvr',
+        step: '02',
+        title: 'Grafo unificado de modelos, registro de operaciones y UVR/UVL de 3 niveles',
+        summary:
+          'En lugar de comparar texto plano o mallas de triángulos, CADdrive modela ensamblajes LDraw como un grafo normalizado respaldado por operaciones tipadas y variabilidad UVR/UVL de 3 niveles en packages/ldraw.',
+        bullets: [
+          'Registro de operaciones (operation.ts): Cada edición se registra como InsertOperation, MoveOperation, RotateOperation, DeleteOperation, ColorOperation o SelectOperation.',
+          'UVR/UVL de 3 niveles (uvr.ts): parseUvrModel y validateUvrSelection aplican jerarquías ct_, ft_, pt_ y cst_ con restricciones locales (REQ/EXCL) y globales.',
+          'Fusión determinista (merge.ts): createMergePlan, resolveMergeConflict, finalizeMergedOperations y applyOperationsToCustomDocument reconcilian ramas a nivel de operación.',
+          'Caché en cliente (packages/client/src/cache.ts): Las definiciones de piezas LDraw descargadas se almacenan localmente en el navegador mediante CacheAPI.',
+        ],
+        callout:
+          'Resolver conflictos sobre secuencias de operaciones conserva de forma determinista los identificadores de piezas, matrices de transformación y vínculos de características UVR.',
+        codeTitle: 'API principal de operaciones y fusión (packages/ldraw)',
+        code: `import {\n  createMergePlan,\n  resolveMergeConflict,\n  finalizeMergedOperations,\n  parseUvrModel,\n  validateUvrSelection,\n} from 'productboard-ldraw';`,
+      },
+      {
+        id: 'webworker-fem',
+        step: '03',
+        title: 'Pipeline WebWorker HEXA8 FEM y buffers transferibles',
+        summary:
+          'El análisis estructural por elementos finitos se ejecuta íntegramente en el cliente dentro de packages/worker/src/fem.ts respaldado por packages/fem, sin colas en servidor ni caídas de fotogramas en el hilo principal.',
+        bullets: [
+          '1. Mallado voxel (mesher.ts): buildGlobalFemMesh() convierte entradas de piezas LDraw (0.4 mm/LDU) en una malla global de elementos hexaédricos de 8 nodos (HEXA8).',
+          '2. Ensamblaje y solver (solver.ts): assembleBlockCsrSystem() y solveBlockJacobiPcg() resuelven el sistema de rigidez mediante gradiente conjugado preacondicionado Block-Jacobi.',
+          '3. Postprocesado (postprocess.ts): postprocessSimulation() calcula desplazamientos nodales, campos de tensión de von Mises y fuerzas de reacción en espigas.',
+          '4. Transferencia sin copia: getTransferableBuffers(result) transfiere buffers Float32Array, Float64Array y Uint32Array directamente de vuelta al hilo de UI.',
+        ],
+        callout:
+          'Durante la resolución, packages/worker/src/fem.ts emite eventos de progreso continuos (runFem -> progress -> result) para mantener el visor fluido.',
+        diagram: 'runtime',
+        codeTitle: 'Protocolo de mensajes del Worker (packages/worker/src/fem.ts)',
+        code: `// Request:  { id: number, type: 'runFem', input: FemSimulationInput }\n// Progress: { id: number, type: 'progress', event: FemProgressEvent }\n// Result:   postMessage({ id, type: 'result', result }, collectTransferables(result))`,
+      },
+      {
+        id: 'firebase-backend',
+        step: '04',
+        title: 'Backend de Firebase (europe-west3), OTP Auth y reglas de seguridad',
+        summary:
+          'El backend en la nube ejecuta Firebase Cloud Functions v2 en europe-west3, separa los datos PII privados de las proyecciones públicas de usuario en Firestore y aplica reglas estrictas en Cloud Storage.',
+        bullets: [
+          'OTP por correo sin contraseña: requestEmailOtp genera un código de 6 dígitos (hash SHA-256 en authOtpTokens, TTL de 10 min, máx. 3 intentos) y lo envía mediante nodemailer a través de mentawise.com:465 (TLS).',
+          'Inicio con Custom Token: verifyEmailOtp valida el código, resuelve o crea la cuenta (resolveVerifiedOtpUser) y emite un Firebase Custom Token firmado.',
+          '11 Cloud Functions v2: requestEmailOtp, verifyEmailOtp y disparadores de Firestore (onUserWrite, onMemberWrite, onVersionWrite, onMilestoneWrite, onIssueWrite, onCommentWrite, onAttachmentWrite, onSimulationWrite, onSimulationCommentWrite).',
+          'Aislamiento de PII: users/{userId} almacena campos PII privados mientras users_public/{userId} expone únicamente proyecciones de perfil sin PII.',
+        ],
+        callout:
+          'authOtpTokens y _system deniegan todas las lecturas y escrituras de clientes en firestore.rules: solo el Admin SDK de Firebase dentro de Cloud Functions tiene acceso.',
+        codeTitle: 'Configuración SMTP y despliegue (packages/functions)',
+        code: `# Secrets: SMTP_USER, SMTP_PASS\n# Params:  SMTP_HOST=mentawise.com, SMTP_PORT=465, SMTP_SECURE=true\nfirebase deploy --only functions,firestore:rules,storage`,
+      },
+      {
+        id: 'local-dev-gates',
+        step: '05',
+        title: 'Ley de 12 tokens, emuladores (127.0.0.1) y puertas de verificación',
+        summary:
+          'El desarrollo local enlaza explícitamente los emuladores de Firebase a IPv4 127.0.0.1. Cada cambio debe superar las compilaciones de paquetes, el linter de diseño de 12 tokens, las comprobaciones explícitas de tsc y las suites de pruebas.',
+        bullets: [
+          'Enlace de emulador IPv4 (packages/client/src/firebase.ts): resolveEmulatorHost() devuelve siempre 127.0.0.1 para evitar discrepancias de resolución ::1 en Windows.',
+          'Anulación a nube: Añade ?useEmulators=0 a la URL local de la aplicación para apuntar directamente al proyecto en la nube caddrive-dev.',
+          'Ley de 12 tokens (lint-design-tokens.cjs): Impone un máximo de 12 tokens de diseño en CSS/TSX del frontend (2 de espaciado, 6 de tamaño de fuente y 4 de radio) sin valores mágicos arbitrarios.',
+          'Nota para Windows PowerShell 5.1: Encadena comandos usando ; (y if ($?) { ... }) en lugar de &&.',
+        ],
+        callout:
+          'Dado que el package.json raíz no define un script global typecheck, ejecuta siempre npx tsc -p packages/<pkg>/tsconfig.json --noEmit en los paquetes modificados.',
+        codeTitle: 'Iniciar pila local y ejecutar puertas de verificación',
+        code: `npm run dev:local\nnpm run emulators:seed\nnpm run build ; if ($?) { npm run lint } ; if ($?) { npm test }\nnpm run test:rules`,
+      },
+    ],
+  },
+  zh: {
+    seoTitle: '开发者文档 — CADdrive 架构与本地配置',
+    seoDescription:
+      'CADdrive TypeScript Monorepo（10 个工作区）技术参考：统一模型图与操作日志、WebWorker HEXA8 FEM、Firebase europe-west3、12-Token 设计规范与本地模拟器。',
+    breadcrumb: '开发者文档',
+    eyebrow: '开发者文档 · github.com/ghackenberg/caddrive',
+    title: 'CADdrive 开发者指南',
+    lead: '覆盖 packages/* 全部十个工作区的权威架构、API 与构建参考——从 LDraw 与 HEXA8 FEM 内核到 Cloud Functions v2（europe-west3）及本地模拟器验证门禁。',
+    repoCta: '打开 GitHub 仓库',
+    appCta: '打开 CADdrive.com',
+    hubCta: '返回文档中心',
+    tocTitle: '本页目录',
+    tocBadge: '5 大模块',
+    calloutLabel: '架构说明',
+    monorepoDiagramAlt:
+      'packages/* 下 10 工作区 CADdrive TypeScript Monorepo 的分层依赖图',
+    monorepoDiagramCaption:
+      '图 1.1：packages/* 全部 10 个工作区的依赖与数据流分层（Node ^20，npm ^10，TypeScript ^4.9.3）。',
+    runtimeDiagramAlt:
+      '连接 React 17 浏览器客户端、HEXA8 FEM Web Worker 与 Firebase europe-west3 的运行时架构',
+    runtimeDiagramCaption:
+      '图 3.1：在专用 Web Worker 中以零拷贝 Transferable Buffers 执行客户端 HEXA8 FEM，并与 Firebase（europe-west3）集成。',
+    workspaceHeaders: ['工作区', '包名', '模块', '测试', '核心职责与关键依赖'],
+    workspaceRows: [
+      ['packages/fem', 'productboard-fem', 'ESM', '是', 'HEXA8 网格剖分器、Block-Jacobi PCG 求解器与后处理'],
+      ['packages/codeaster', 'productboard-codeaster', 'ESM', '—', 'Code_Aster FEM 运行器集成（不包含在 build:firebase 中）'],
+      ['packages/ldraw', 'productboard-ldraw', 'ESM', '是', 'LDraw 解析器、操作日志、UVR/UVL 与确定性合并'],
+      ['packages/brep', 'productboard-brep', 'ESM', '—', '基于 OpenCascade.js (^2.0.0-beta) 的 B-Rep 几何辅助库'],
+      ['packages/freecad', 'productboard-freecad', 'ESM', '—', 'FreeCAD (.FCStd) 格式转换集成'],
+      ['packages/common', 'productboard-common', 'ESM', '—', '共享 DTO、Schema 与领域类型定义'],
+      ['packages/client', 'productboard-client', 'ESM', '是', 'Firebase SDK、CacheAPI 与模拟器主机解析（127.0.0.1）'],
+      ['packages/worker', 'productboard-worker', 'ESM', '—', '封装 productboard-fem 的专用 Web Worker（fem.ts）'],
+      ['packages/frontend', 'productboard-frontend', 'ESM', '是', 'React 17.0.2 + Webpack 5 + Three.js ^0.151.3 Web 应用'],
+      ['packages/functions', 'productboard-functions', 'CJS', '是', 'Cloud Functions v2、nodemailer SMTP、Firestore 与 Storage 规则'],
+    ],
+    firestoreHeaders: ['集合 / 路径', '访问模型', '用途与规则'],
+    firestoreRows: [
+      ['users/{userId}', '私有（所有者 / 管理员）', '个人身份信息（邮箱、姓名、授权同意）；仅允许通过 Admin SDK 创建。'],
+      ['users_public/{userId}', '零 PII 投影', '公开个人资料投影（name、nameLower、pictureId），不含邮箱。'],
+      ['authOtpTokens/{tokenId}', '仅限 Admin SDK', '经 SHA-256 哈希的 6 位 OTP 令牌（有效期 10 分钟，最多尝试 3 次）。'],
+      ['products/{productId}/**', '成员 / 公开标志', '版本、里程碑、问题、评论、仿真记录及角色映射。'],
+    ],
+    storageHeaders: ['Storage 路径', '读取权限 / 大小限制', '用途'],
+    storageRows: [
+      ['/ldraw-library/**', '公开（只读）', '不可变的 LDraw 零件库、缩略图与 ldraw-index.json。'],
+      ['/uploads/users/{uid}/*', '头像（≤ 5 MB）', '用户头像图片（.jpg、.jpeg、.png）；仅限所有者/管理员写入。'],
+      ['/uploads/products/{id}/versions/*', '产品可读（≤ 100 MB）', '打包的 LDraw 模型、增量文件与预览 PNG 图片。'],
+      ['/uploads/products/{id}/simulations/*.json', '产品可读（≤ 50 MB）', '持久化的 JSON 格式 FEM 仿真结果产物。'],
+    ],
+    gatesHeaders: ['门禁', '命令', '覆盖范围'],
+    gatesRows: [
+      ['Monorepo 构建', 'npm run build', '构建全部 10 个工作区（build:firebase 构建 9 个 Firebase 工作区）。'],
+      ['Monorepo Lint', 'npm run lint', '全工作区 ESLint 检查 + 前端设计 Token 检查器（lint-design-tokens.cjs）。'],
+      ['工作区类型检查', 'npx tsc -p packages/<pkg>/tsconfig.json --noEmit', '必跑检查，因为根目录 package.json 未定义全局 typecheck 脚本。'],
+      ['单元测试与规则测试', 'npm test', '运行 scripts/dev-scripts.test.mjs 及 client、fem、ldraw、frontend、functions 的测试。'],
+      ['规则与端到端测试', 'npm run test:rules ; npm run test:e2e', 'Firestore/Storage 规则模拟器测试套件与 Playwright Chromium E2E。'],
+    ],
+    sections: [
+      {
+        id: 'monorepo-architecture',
+        step: '01',
+        title: '10 工作区 Monorepo 与分层架构',
+        summary:
+          'productboard Monorepo 在 packages/* 下组织了十个 npm 工作区，采用 TypeScript ^4.9.3、Node ^20 与 npm ^10。领域内核与 React UI 及 Firebase Cloud Functions 保持严格解耦。',
+        bullets: [
+          '第 1 层（领域内核）：packages/ldraw、packages/fem、packages/brep、packages/freecad 与 packages/codeaster 封装几何、可变性与求解器逻辑。',
+          '第 2 层（客户端、Worker 与契约）：packages/client、packages/worker 与 packages/common 桥接 Firebase API、Web Worker 与共享数据契约。',
+          '第 3 层（应用与云端）：packages/frontend（React 17.0.2 + Webpack 5 + Three.js ^0.151.3）与 packages/functions（Cloud Functions v2）。',
+          '选择性 Firebase 构建：npm run build:firebase 仅构建部署到 Firebase 的 9 个工作区，排除 packages/codeaster。',
+        ],
+        callout:
+          'packages/ldraw 同时在浏览器打包产物（通过 packages/client 和 packages/frontend）与服务端 Cloud Functions（packages/functions）中共享，用于执行 UVR 校验。',
+        diagram: 'monorepo',
+        codeTitle: '验证工作区构建与 TypeScript 严格类型检查',
+        code: `npm run build:firebase\nnpx tsc -p packages/ldraw/tsconfig.json --noEmit\nnpx tsc -p packages/fem/tsconfig.json --noEmit\nnpx tsc -p packages/frontend/tsconfig.json --noEmit`,
+      },
+      {
+        id: 'model-graph-uvr',
+        step: '02',
+        title: '统一模型图、操作日志与 3 层级 UVR/UVL',
+        summary:
+          'CADdrive 不对原始文本或三角网格做脆弱的 diff，而是在 packages/ldraw 中将 LDraw 装配体建模为由类型化操作与 3 层级 UVR/UVL 可变性支撑的规范化模型图。',
+        bullets: [
+          '操作日志（operation.ts）：每次编辑均记录为 InsertOperation、MoveOperation、RotateOperation、DeleteOperation、ColorOperation 或 SelectOperation。',
+          '3 层级 UVR/UVL（uvr.ts）：parseUvrModel 与 validateUvrSelection 强制校验 ct_、ft_、pt_ 和 cst_ 层级结构以及局部（REQ/EXCL）和全局约束。',
+          '确定性合并（merge.ts）：createMergePlan、resolveMergeConflict、finalizeMergedOperations 与 applyOperationsToCustomDocument 在操作层面协调分支。',
+          '客户端缓存（packages/client/src/cache.ts）：下载的 LDraw 零件定义通过浏览器 CacheAPI 在本地缓存。',
+        ],
+        callout:
+          '基于操作序列解决冲突能够确定性地保留零件 ID、变换矩阵与 UVR 特性绑定关系。',
+        codeTitle: '核心操作与合并 API（packages/ldraw）',
+        code: `import {\n  createMergePlan,\n  resolveMergeConflict,\n  finalizeMergedOperations,\n  parseUvrModel,\n  validateUvrSelection,\n} from 'productboard-ldraw';`,
+      },
+      {
+        id: 'webworker-fem',
+        step: '03',
+        title: 'WebWorker HEXA8 FEM 流水线与 Transferable Buffers',
+        summary:
+          '结构有限元分析完全在客户端 packages/worker/src/fem.ts（由 packages/fem 驱动）中执行——零服务器计算排队，且主线程 60 FPS 渲染零掉帧。',
+        bullets: [
+          '1. 体素网格剖分（mesher.ts）：buildGlobalFemMesh() 将 LDraw 零件输入（0.4 mm/LDU）转换为全局 8 节点六面体（HEXA8）网格。',
+          '2. 矩阵组装与求解（solver.ts）：assembleBlockCsrSystem() 与 solveBlockJacobiPcg() 通过 Block-Jacobi 预处理共轭梯度法求解刚度方程组。',
+          '3. 后处理（postprocess.ts）：postprocessSimulation() 计算节点位移、von Mises 应力场以及凸点反作用力。',
+          '4. 零拷贝传输：getTransferableBuffers(result) 将 Float32Array、Float64Array 和 Uint32Array 缓冲区直接零拷贝传回 UI 线程。',
+        ],
+        callout:
+          '求解期间，packages/worker/src/fem.ts 会持续流式回传进度事件（runFem -> progress -> result），保持视口流畅响应。',
+        diagram: 'runtime',
+        codeTitle: 'Worker 消息协议（packages/worker/src/fem.ts）',
+        code: `// Request:  { id: number, type: 'runFem', input: FemSimulationInput }\n// Progress: { id: number, type: 'progress', event: FemProgressEvent }\n// Result:   postMessage({ id, type: 'result', result }, collectTransferables(result))`,
+      },
+      {
+        id: 'firebase-backend',
+        step: '04',
+        title: 'Firebase 后端（europe-west3）、OTP 认证与安全规则',
+        summary:
+          '云端后端在 europe-west3 区域运行 Firebase Cloud Functions v2，在 Firestore 中严格隔离私有个人身份信息（PII）与公开用户投影，并执行严密的 Cloud Storage 访问规则。',
+        bullets: [
+          '无密码邮箱 OTP：requestEmailOtp 生成 6 位验证码（在 authOtpTokens 中以 SHA-256 哈希存储，10 分钟有效期，最多 3 次尝试），并通过 nodemailer 经 mentawise.com:465（TLS）发送。',
+          'Custom Token 登录：verifyEmailOtp 校验验证码、匹配或创建账号（resolveVerifiedOtpUser）并签发 Firebase Custom Token。',
+          '11 个 Cloud Functions v2：包含 requestEmailOtp、verifyEmailOtp，以及 Firestore 触发器（onUserWrite、onMemberWrite、onVersionWrite、onMilestoneWrite、onIssueWrite、onCommentWrite、onAttachmentWrite、onSimulationWrite、onSimulationCommentWrite）。',
+          'PII 隔离：users/{userId} 保存私有 PII 字段，而 users_public/{userId} 仅暴露零 PII 的公开资料投影。',
+        ],
+        callout:
+          'firestore.rules 禁止客户端对 authOtpTokens 和 _system 进行任何读写——仅 Cloud Functions 内部的 Firebase Admin SDK 有权访问。',
+        codeTitle: 'SMTP 配置与部署（packages/functions）',
+        code: `# Secrets: SMTP_USER, SMTP_PASS\n# Params:  SMTP_HOST=mentawise.com, SMTP_PORT=465, SMTP_SECURE=true\nfirebase deploy --only functions,firestore:rules,storage`,
+      },
+      {
+        id: 'local-dev-gates',
+        step: '05',
+        title: '12-Token 规范、模拟器（127.0.0.1）与验证门禁',
+        summary:
+          '本地开发将 Firebase 模拟器显式绑定至 IPv4 127.0.0.1。每次代码变更都必须通过工作区构建、12-Token 设计规范检查、显式 tsc 类型检查与测试套件。',
+        bullets: [
+          'IPv4 模拟器绑定（packages/client/src/firebase.ts）：resolveEmulatorHost() 始终返回 127.0.0.1，以避免 Windows 下 localhost 解析为 ::1 导致的不一致问题。',
+          '云端切换覆盖：在本地应用 URL 后附加 ?useEmulators=0，即可直接指向 caddrive-dev 云端项目。',
+          '12-Token 设计规范（lint-design-tokens.cjs）：强制前端 CSS/TSX 最多使用 12 个设计 Token（2 个间距、6 个字号和 4 个圆角 Token），禁止出现零散魔法数值。',
+          'Windows PowerShell 5.1 提示：请使用 ;（以及 if ($?) { ... }）而非 && 来串联命令。',
+        ],
+        callout:
+          '由于根目录 package.json 未定义全局 typecheck 脚本，请务必对修改过的工作区显式运行 npx tsc -p packages/<pkg>/tsconfig.json --noEmit。',
+        codeTitle: '启动本地栈并运行验证门禁',
+        code: `npm run dev:local\nnpm run emulators:seed\nnpm run build ; if ($?) { npm run lint } ; if ($?) { npm test }\nnpm run test:rules`,
+      },
+    ],
+  },
+  fr: {
+    seoTitle: 'Documentation développeur — Architecture & installation CADdrive',
+    seoDescription:
+      'Référence technique pour le monorepo TypeScript CADdrive (10 espaces de travail), Unified Model-Graph & Operation-Log, FEM HEXA8 en WebWorker, Firebase europe-west3, loi des 12 jetons et émulateurs locaux.',
+    breadcrumb: 'Documentation développeur',
+    eyebrow: 'Documentation développeur · github.com/ghackenberg/caddrive',
+    title: 'Guide développeur CADdrive',
+    lead: 'Référence vérifiée d’architecture, d’API et de build couvrant les dix espaces de travail dans packages/* — des noyaux LDraw et FEM HEXA8 aux Cloud Functions v2 (europe-west3) et aux portes d’émulateur local.',
+    repoCta: 'Ouvrir le dépôt GitHub',
+    appCta: 'Ouvrir CADdrive.com',
+    hubCta: 'Retour à l’accueil de la doc',
+    tocTitle: 'Sur cette page',
+    tocBadge: '5 modules',
+    calloutLabel: 'Note d’architecture',
+    monorepoDiagramAlt:
+      'Schéma de dépendances en couches du monorepo TypeScript CADdrive à 10 espaces de travail sous packages/*',
+    monorepoDiagramCaption:
+      'Fig. 1.1 : Couches de dépendances et de flux de données sur les 10 espaces de travail de packages/* (Node ^20, npm ^10, TypeScript ^4.9.3).',
+    runtimeDiagramAlt:
+      'Architecture d’exécution reliant le client navigateur React 17, le Web Worker FEM HEXA8 et Firebase europe-west3',
+    runtimeDiagramCaption:
+      'Fig. 3.1 : Exécution FEM HEXA8 côté client dans un Web Worker dédié avec tampons transférables sans copie et intégration Firebase (europe-west3).',
+    workspaceHeaders: ['Espace de travail', 'Nom du paquet', 'Module', 'Tests', 'Responsabilité principale & dépendances'],
+    workspaceRows: [
+      ['packages/fem', 'productboard-fem', 'ESM', 'Oui', 'Mailleur HEXA8, solveur Block-Jacobi PCG, post-traitement'],
+      ['packages/codeaster', 'productboard-codeaster', 'ESM', '—', 'Intégration du runner FEM Code_Aster (exclu de build:firebase)'],
+      ['packages/ldraw', 'productboard-ldraw', 'ESM', 'Oui', 'Parseur LDraw, journal d’opérations, UVR/UVL & fusion déterministe'],
+      ['packages/brep', 'productboard-brep', 'ESM', '—', 'Utilitaires géométriques B-Rep OpenCascade.js (^2.0.0-beta)'],
+      ['packages/freecad', 'productboard-freecad', 'ESM', '—', 'Intégration du convertisseur FreeCAD (.FCStd)'],
+      ['packages/common', 'productboard-common', 'ESM', '—', 'DTO partagés, schémas & types métier'],
+      ['packages/client', 'productboard-client', 'ESM', 'Oui', 'SDK Firebase, CacheAPI, résolution d’hôte émulateur (127.0.0.1)'],
+      ['packages/worker', 'productboard-worker', 'ESM', '—', 'Web Worker dédié (fem.ts) encapsulant productboard-fem'],
+      ['packages/frontend', 'productboard-frontend', 'ESM', 'Oui', 'Application web React 17.0.2 + Webpack 5 + Three.js ^0.151.3'],
+      ['packages/functions', 'productboard-functions', 'CJS', 'Oui', 'Cloud Functions v2, SMTP nodemailer, règles Firestore & Storage'],
+    ],
+    firestoreHeaders: ['Collection / Chemin', 'Modèle d’accès', 'Rôle & règles'],
+    firestoreRows: [
+      ['users/{userId}', 'Privé (Owner / Admin)', 'Enregistrement PII (e-mail, nom, consentement) ; création via Admin SDK uniquement.'],
+      ['users_public/{userId}', 'Projection zéro PII', 'Projection publique du profil (name, nameLower, pictureId) sans e-mail.'],
+      ['authOtpTokens/{tokenId}', 'Admin SDK uniquement', 'Jetons OTP à 6 chiffres hachés en SHA-256 (TTL 10 min, max. 3 tentatives).'],
+      ['products/{productId}/**', 'Membre / Drapeau public', 'Versions, jalons, tickets, commentaires, simulations & tables de rôles.'],
+    ],
+    storageHeaders: ['Chemin Storage', 'Accès en lecture / Limite', 'Usage'],
+    storageRows: [
+      ['/ldraw-library/**', 'Public (lecture seule)', 'Catalogue immuable de pièces LDraw, miniatures & ldraw-index.json.'],
+      ['/uploads/users/{uid}/*', 'Avatar (≤ 5 Mo)', 'Photos de profil (.jpg, .jpeg, .png) ; écriture Owner/Admin uniquement.'],
+      ['/uploads/products/{id}/versions/*', 'Lecture produit (≤ 100 Mo)', 'Modèles LDraw empaquetés, fichiers delta et aperçus PNG.'],
+      ['/uploads/products/{id}/simulations/*.json', 'Lecture produit (≤ 50 Mo)', 'Artéfacts de simulation FEM persistés au format JSON.'],
+    ],
+    gatesHeaders: ['Porte', 'Commande', 'Couverture'],
+    gatesRows: [
+      ['Build monorepo', 'npm run build', 'Compile les 10 espaces de travail (build:firebase compile les 9 espaces Firebase).'],
+      ['Lint monorepo', 'npm run lint', 'ESLint sur les espaces + linter de jetons de design (lint-design-tokens.cjs).'],
+      ['Typecheck espace', 'npx tsc -p packages/<pkg>/tsconfig.json --noEmit', 'Vérification obligatoire car le package.json racine n’a pas de script typecheck.'],
+      ['Tests unitaires & règles', 'npm test', 'Exécute scripts/dev-scripts.test.mjs ainsi que les tests dans client, fem, ldraw, frontend, functions.'],
+      ['Règles & E2E', 'npm run test:rules ; npm run test:e2e', 'Suite d’émulateur de règles Firestore/Storage et E2E Playwright Chromium.'],
+    ],
+    sections: [
+      {
+        id: 'monorepo-architecture',
+        step: '01',
+        title: 'Monorepo à 10 espaces de travail & architecture en couches',
+        summary:
+          'Le monorepo productboard organise dix espaces de travail npm sous packages/* avec TypeScript ^4.9.3, Node ^20 et npm ^10. Les noyaux métier restent strictement découplés de l’UI React et des Cloud Functions Firebase.',
+        bullets: [
+          'Couche 1 (Noyaux métier) : packages/ldraw, packages/fem, packages/brep, packages/freecad et packages/codeaster encapsulent géométrie, variabilité et solveurs.',
+          'Couche 2 (Client, Worker & Schémas) : packages/client, packages/worker et packages/common relient les API Firebase, les Web Workers et les contrats partagés.',
+          'Couche 3 (Application & Cloud) : packages/frontend (React 17.0.2 + Webpack 5 + Three.js ^0.151.3) et packages/functions (Cloud Functions v2).',
+          'Build Firebase sélectif : npm run build:firebase compile les 9 espaces déployés sur Firebase en excluant packages/codeaster.',
+        ],
+        callout:
+          'packages/ldraw est partagé entre les bundles navigateur (via packages/client et packages/frontend) et les Cloud Functions côté serveur (packages/functions) pour la validation UVR.',
+        diagram: 'monorepo',
+        codeTitle: 'Vérifier les builds d’espaces et la rigueur TypeScript',
+        code: `npm run build:firebase\nnpx tsc -p packages/ldraw/tsconfig.json --noEmit\nnpx tsc -p packages/fem/tsconfig.json --noEmit\nnpx tsc -p packages/frontend/tsconfig.json --noEmit`,
+      },
+      {
+        id: 'model-graph-uvr',
+        step: '02',
+        title: 'Graphe de modèle unifié, journal d’opérations & UVR/UVL à 3 niveaux',
+        summary:
+          'CADdrive gère les assemblages LDraw non pas via des diffs texte fragiles, mais via un graphe de modèle normalisé, des opérations typées et un modèle UVR/UVL à 3 niveaux dans packages/ldraw.',
+        bullets: [
+          'Journal d’opérations (operation.ts) : chaque édition est enregistrée sous forme d’InsertOperation, MoveOperation, RotateOperation, DeleteOperation, ColorOperation ou SelectOperation.',
+          'UVR/UVL à 3 niveaux (uvr.ts) : parseUvrModel et validateUvrSelection valident les hiérarchies ct_, ft_, pt_ et cst_, y compris les contraintes locales (REQ/EXCL) et globales.',
+          'Fusion déterministe (merge.ts) : createMergePlan, resolveMergeConflict, finalizeMergedOperations et applyOperationsToCustomDocument fusionnent les branches au niveau des opérations.',
+          'Cache client (packages/client/src/cache.ts) : les définitions de pièces LDraw chargées sont mises en cache via la CacheAPI du navigateur.',
+        ],
+        callout:
+          'Comme les conflits de fusion sont résolus directement sur les séquences d’opérations, les références de pièces, matrices d’orientation et appartenances UVR restent cohérentes.',
+        codeTitle: 'Opérations principales & API de fusion (packages/ldraw)',
+        code: `import {\n  createMergePlan,\n  resolveMergeConflict,\n  finalizeMergedOperations,\n  parseUvrModel,\n  validateUvrSelection,\n} from 'productboard-ldraw';`,
+      },
+      {
+        id: 'webworker-fem',
+        step: '03',
+        title: 'Pipeline FEM HEXA8 en WebWorker & tampons transférables',
+        summary:
+          'L’analyse structurelle FEM s’exécute entièrement côté client dans packages/worker/src/fem.ts sur la base de packages/fem — sans temps de calcul serveur ni blocage du thread Three.js à 60 FPS.',
+        bullets: [
+          '1. Discrétisation (mesher.ts) : buildGlobalFemMesh() génère un maillage hexaédrique global à 8 nœuds (HEXA8) à partir des entrées LDraw (0.4 mm/LDU).',
+          '2. Assemblage & solveur (solver.ts) : assembleBlockCsrSystem() et solveBlockJacobiPcg() résolvent le système linéaire par préconditionnement Block-Jacobi.',
+          '3. Post-traitement (postprocess.ts) : postprocessSimulation() calcule les déplacements nodaux, les contraintes de von Mises et les réactions aux tenons.',
+          '4. Transfert zéro copie : getTransferableBuffers(result) transfère les tampons Float32Array, Float64Array et Uint32Array vers le thread principal sans surcharge de copie.',
+        ],
+        callout:
+          'Pendant l’exécution, packages/worker/src/fem.ts renvoie en continu des événements progress (runFem -> progress -> result) à l’interface utilisateur.',
+        diagram: 'runtime',
+        codeTitle: 'Protocole de messages du Worker (packages/worker/src/fem.ts)',
+        code: `// Request:  { id: number, type: 'runFem', input: FemSimulationInput }\n// Progress: { id: number, type: 'progress', event: FemProgressEvent }\n// Result:   postMessage({ id, type: 'result', result }, collectTransferables(result))`,
+      },
+      {
+        id: 'firebase-backend',
+        step: '04',
+        title: 'Backend Firebase (europe-west3), auth OTP & règles de sécurité',
+        summary:
+          'Le backend s’appuie sur Firebase Cloud Functions v2 en europe-west3, des collections Firestore strictement séparées pour les PII et les profils publics, ainsi que des règles Storage granulaires.',
+        bullets: [
+          'OTP e-mail sans mot de passe : requestEmailOtp génère un code à 6 chiffres (haché SHA-256 dans authOtpTokens, TTL 10 min, max. 3 tentatives) envoyé via nodemailer sur mentawise.com:465 (TLS).',
+          'Connexion par Custom Token : verifyEmailOtp vérifie le code, réconcilie les comptes existants (resolveVerifiedOtpUser) et délivre un Firebase Custom Token signé.',
+          '11 Cloud Functions v2 : requestEmailOtp, verifyEmailOtp et déclencheurs Firestore (onUserWrite, onMemberWrite, onVersionWrite, onMilestoneWrite, onIssueWrite, onCommentWrite, onAttachmentWrite, onSimulationWrite, onSimulationCommentWrite).',
+          'Séparation conforme RGPD : users/{userId} stocke les données PII privées ; users_public/{userId} ne contient que des projections publiques sans PII.',
+        ],
+        callout:
+          'authOtpTokens et _system sont totalement interdits aux clients dans firestore.rules — seul l’Admin SDK au sein des Cloud Functions y accède.',
+        codeTitle: 'Configuration SMTP & secrets (packages/functions)',
+        code: `# Secrets: SMTP_USER, SMTP_PASS\n# Params:  SMTP_HOST=mentawise.com, SMTP_PORT=465, SMTP_SECURE=true\nfirebase deploy --only functions,firestore:rules,storage`,
+      },
+      {
+        id: 'local-dev-gates',
+        step: '05',
+        title: 'Loi des 12 jetons, émulateurs (127.0.0.1) & portes de vérification',
+        summary:
+          'Pour le développement local, la pile d’émulateurs écoute explicitement sur IPv4 127.0.0.1. Avant toute fusion, le build, le linter de jetons de design, TypeScript et les tests doivent passer.',
+        bullets: [
+          'Auto-détection émulateur (packages/client/src/firebase.ts) : resolveEmulatorHost() utilise toujours 127.0.0.1 (évitant les problèmes ::1 sous Windows).',
+          'Contournement Cloud : ajouter ?useEmulators=0 à l’URL bascule directement le frontend local vers l’environnement Cloud caddrive-dev.',
+          'Loi des 12 jetons (lint-design-tokens.cjs) : impose au maximum 12 jetons de design dans le frontend (2 d’espacement, 6 de taille de police, 4 de rayon) sans nombres magiques.',
+          'Note PowerShell 5.1 : sous Windows, enchaînez les commandes avec ; (et éventuellement if ($?) { ... }) plutôt qu’avec &&.',
+        ],
+        callout:
+          'Comme le package.json racine ne définit pas de script typecheck global, exécutez toujours explicitement npx tsc -p packages/<pkg>/tsconfig.json --noEmit sur les espaces modifiés.',
+        codeTitle: 'Démarrer la pile locale & exécuter les portes de vérification',
+        code: `npm run dev:local\nnpm run emulators:seed\nnpm run build ; if ($?) { npm run lint } ; if ($?) { npm test }\nnpm run test:rules`,
+      },
+    ],
+  },
+  ja: {
+    seoTitle: '開発者ドキュメント — CADdrive アーキテクチャ & セットアップ',
+    seoDescription:
+      'CADdrive TypeScript モノレポ（10 ワークスペース）、Unified Model-Graph & Operation-Log、WebWorker HEXA8 FEM、Firebase europe-west3、12 トークン原則、ローカルエミュレータの技術リファレンス。',
+    breadcrumb: '開発者ドキュメント',
+    eyebrow: '開発者ドキュメント · github.com/ghackenberg/caddrive',
+    title: 'CADdrive 開発者ガイド',
+    lead: 'packages/* 配下の全 10 ワークスペースにおける検証済みのアーキテクチャ、API、ビルドのリファレンスです。LDraw / HEXA8 FEM カーネルから Cloud Functions v2 (europe-west3)、ローカルエミュレータゲートまでを解説します。',
+    repoCta: 'GitHub リポジトリを開く',
+    appCta: 'CADdrive.com を開く',
+    hubCta: 'ドキュメントハブへ戻る',
+    tocTitle: '目次',
+    tocBadge: '5 モジュール',
+    calloutLabel: 'アーキテクチャノート',
+    monorepoDiagramAlt:
+      'packages/* 配下の 10 ワークスペースで構成される CADdrive TypeScript モノレポの階層依存関係図',
+    monorepoDiagramCaption:
+      '図 1.1：packages/* 全 10 ワークスペースの依存関係とデータフロー層（Node ^20、npm ^10、TypeScript ^4.9.3）。',
+    runtimeDiagramAlt:
+      'React 17 ブラウザクライアント、HEXA8 FEM Web Worker、Firebase europe-west3 を結ぶランタイムアーキテクチャ',
+    runtimeDiagramCaption:
+      '図 3.1：ゼロコピー Transferable Buffers と Firebase (europe-west3) 連携を用いた専用 Web Worker 内でのクライアントサイド HEXA8 FEM 実行。',
+    workspaceHeaders: ['ワークスペース', 'パッケージ名', 'モジュール', 'テスト', '主な責務と依存関係'],
+    workspaceRows: [
+      ['packages/fem', 'productboard-fem', 'ESM', 'あり', 'HEXA8 メッシャー、Block-Jacobi PCG ソルバー、後処理'],
+      ['packages/codeaster', 'productboard-codeaster', 'ESM', '—', 'Code_Aster FEM ランナー連携（build:firebase からは除外）'],
+      ['packages/ldraw', 'productboard-ldraw', 'ESM', 'あり', 'LDraw パーサー、操作ログ、UVR/UVL、決定論的マージ'],
+      ['packages/brep', 'productboard-brep', 'ESM', '—', 'OpenCascade.js (^2.0.0-beta) B-Rep ジオメトリヘルパー'],
+      ['packages/freecad', 'productboard-freecad', 'ESM', '—', 'FreeCAD (.FCStd) コンバータ連携'],
+      ['packages/common', 'productboard-common', 'ESM', '—', '共有 DTO、スキーマ、ドメイン型定義'],
+      ['packages/client', 'productboard-client', 'ESM', 'あり', 'Firebase SDK、CacheAPI、エミュレータホスト解決 (127.0.0.1)'],
+      ['packages/worker', 'productboard-worker', 'ESM', '—', 'productboard-fem をラップする専用 Web Worker (fem.ts)'],
+      ['packages/frontend', 'productboard-frontend', 'ESM', 'あり', 'React 17.0.2 + Webpack 5 + Three.js ^0.151.3 Web アプリケーション'],
+      ['packages/functions', 'productboard-functions', 'CJS', 'あり', 'Cloud Functions v2、nodemailer SMTP、Firestore & Storage ルール'],
+    ],
+    firestoreHeaders: ['コレクション / パス', 'アクセスモデル', '用途とルール'],
+    firestoreRows: [
+      ['users/{userId}', 'プライベート (Owner / Admin)', 'PII レコード（メール、氏名、同意状態）。Admin SDK 経由でのみ作成。'],
+      ['users_public/{userId}', 'Zero-PII プロジェクション', 'メールアドレスを含まない公開プロフィール（name、nameLower、pictureId）。'],
+      ['authOtpTokens/{tokenId}', 'Admin SDK 専用', 'SHA-256 ハッシュ化された 6 桁 OTP トークン（TTL 10 分、最大 3 回試行）。'],
+      ['products/{productId}/**', 'メンバー / 公開フラグ', 'バージョン、マイルストーン、イシュー、コメント、シミュレーション、ロールマップ。'],
+    ],
+    storageHeaders: ['Storage パス', '読み取り権限 / 上限', '用途'],
+    storageRows: [
+      ['/ldraw-library/**', '公開（読み取り専用）', '不変の LDraw パーツカタログ、サムネイル、ldraw-index.json。'],
+      ['/uploads/users/{uid}/*', 'アバター (≤ 5 MB)', 'ユーザープロフィール画像（.jpg、.jpeg、.png）。Owner/Admin のみ書き込み可。'],
+      ['/uploads/products/{id}/versions/*', 'プロダクト読み取り (≤ 100 MB)', 'パックされた LDraw モデル、差分ファイル、プレビュー PNG。'],
+      ['/uploads/products/{id}/simulations/*.json', 'プロダクト読み取り (≤ 50 MB)', '永続化された JSON 形式の FEM シミュレーション成果物。'],
+    ],
+    gatesHeaders: ['検証ゲート', 'コマンド', '対象範囲'],
+    gatesRows: [
+      ['モノレポビルド', 'npm run build', '全 10 ワークスペースをビルド（build:firebase は Firebase 対象 9 つをビルド）。'],
+      ['モノレポリント', 'npm run lint', '全ワークスペースの ESLint ＋ フロントエンドのデザイントークンリンター (lint-design-tokens.cjs)。'],
+      ['ワークスペース型チェック', 'npx tsc -p packages/<pkg>/tsconfig.json --noEmit', 'ルート package.json に typecheck スクリプトがないため必須のチェック。'],
+      ['単体 & ルールテスト', 'npm test', 'scripts/dev-scripts.test.mjs および client、fem、ldraw、frontend、functions のテストを実行。'],
+      ['ルール & E2E', 'npm run test:rules ; npm run test:e2e', 'Firestore/Storage ルールエミュレータテストおよび Playwright Chromium E2E。'],
+    ],
+    sections: [
+      {
+        id: 'monorepo-architecture',
+        step: '01',
+        title: '10 ワークスペース・モノレポと階層アーキテクチャ',
+        summary:
+          'productboard モノレポは TypeScript ^4.9.3、Node ^20、npm ^10 を用い、packages/* 配下に 10 個の npm ワークスペースを配置しています。ドメインカーネルは React UI や Firebase Cloud Functions から厳密に分離されています。',
+        bullets: [
+          '第 1 層（ドメインカーネル）：packages/ldraw、packages/fem、packages/brep、packages/freecad、packages/codeaster がジオメトリ、バリアビリティ、ソルバーをカプセル化します。',
+          '第 2 層（クライアント、ワーカー、スキーマ）：packages/client、packages/worker、packages/common が Firebase API、Web Worker、共有コントラクトを橋渡しします。',
+          '第 3 層（アプリケーション & クラウド）：packages/frontend（React 17.0.2 + Webpack 5 + Three.js ^0.151.3）と packages/functions（Cloud Functions v2）。',
+          '選択的 Firebase ビルド：npm run build:firebase は packages/codeaster を除外し、Firebase にデプロイする 9 つのワークスペースのみをビルドします。',
+        ],
+        callout:
+          'packages/ldraw はブラウザバンドル（packages/client および packages/frontend 経由）と、サーバー側の Cloud Functions（packages/functions）での UVR 検証の双方で共有されています。',
+        diagram: 'monorepo',
+        codeTitle: 'ワークスペースのビルドと TypeScript 厳格チェックの実行',
+        code: `npm run build:firebase\nnpx tsc -p packages/ldraw/tsconfig.json --noEmit\nnpx tsc -p packages/fem/tsconfig.json --noEmit\nnpx tsc -p packages/frontend/tsconfig.json --noEmit`,
+      },
+      {
+        id: 'model-graph-uvr',
+        step: '02',
+        title: 'Unified Model-Graph、Operation-Log & 3 層 UVR/UVL',
+        summary:
+          'CADdrive は生のテキストや三角形メッシュの差分ではなく、packages/ldraw 内の正規化されたモデルグラフ、型付き設計操作、および 3 層 UVR/UVL モデルによって LDraw アセンブリを管理します。',
+        bullets: [
+          'Operation-Log (operation.ts)：すべての編集は InsertOperation、MoveOperation、RotateOperation、DeleteOperation、ColorOperation、SelectOperation として記録されます。',
+          '3 層 UVR/UVL (uvr.ts)：parseUvrModel と validateUvrSelection が、ローカル制約（REQ/EXCL）とグローバル制約を含む ct_・ft_・pt_・cst_ 階層を検証します。',
+          '決定論的マージ (merge.ts)：createMergePlan、resolveMergeConflict、finalizeMergedOperations、applyOperationsToCustomDocument が操作レベルでブランチを統合します。',
+          'クライアントキャッシュ (packages/client/src/cache.ts)：取得済みの LDraw パーツ定義をブラウザの CacheAPI 経由でローカルキャッシュします。',
+        ],
+        callout:
+          '操作シーケンス単位で競合を解決するため、パーツ ID、変換行列、UVR フィーチャー紐付けの整合性が決定論的に保たれます。',
+        codeTitle: '主要操作 & マージ API (packages/ldraw)',
+        code: `import {\n  createMergePlan,\n  resolveMergeConflict,\n  finalizeMergedOperations,\n  parseUvrModel,\n  validateUvrSelection,\n} from 'productboard-ldraw';`,
+      },
+      {
+        id: 'webworker-fem',
+        step: '03',
+        title: 'WebWorker HEXA8 FEM パイプライン & Transferable Buffers',
+        summary:
+          '構造有限要素解析は packages/fem を基盤とする packages/worker/src/fem.ts 内で完全にクライアントサイド実行され、サーバー計算待ちやメインスレッドの 60 FPS 描画低下を防ぎます。',
+        bullets: [
+          '1. ボクセルメッシング (mesher.ts)：buildGlobalFemMesh() が LDraw パーツ入力（0.4 mm/LDU）をグローバルな 8 節点六面体（HEXA8）メッシュへ変換します。',
+          '2. 剛性行列構築 & ソルバー (solver.ts)：assembleBlockCsrSystem() と solveBlockJacobiPcg() が Block-Jacobi 前処理付き共役勾配法で連立一次方程式を解きます。',
+          '3. 後処理 (postprocess.ts)：postprocessSimulation() が節点変位、フォン・ミーゼス応力場、ポッチ反力を算出します。',
+          '4. ゼロコピー転送：getTransferableBuffers(result) が Float32Array、Float64Array、Uint32Array バッファをコピーオーバーヘッドなしで UI スレッドへ返却します。',
+        ],
+        callout:
+          '計算中、packages/worker/src/fem.ts は進捗イベント（runFem -> progress -> result）を継続的に送信し、ビューポートの応答性を維持します。',
+        diagram: 'runtime',
+        codeTitle: 'Worker メッセージプロトコル (packages/worker/src/fem.ts)',
+        code: `// Request:  { id: number, type: 'runFem', input: FemSimulationInput }\n// Progress: { id: number, type: 'progress', event: FemProgressEvent }\n// Result:   postMessage({ id, type: 'result', result }, collectTransferables(result))`,
+      },
+      {
+        id: 'firebase-backend',
+        step: '04',
+        title: 'Firebase バックエンド (europe-west3)、OTP 認証 & セキュリティルール',
+        summary:
+          'クラウドバックエンドは europe-west3 の Firebase Cloud Functions v2 で稼働し、Firestore 上で PII と公開プロフィールを厳密に分離するとともに、きめ細かな Cloud Storage ルールを適用しています。',
+        bullets: [
+          'パスワードレスメール OTP：requestEmailOtp が 6 桁コードを生成（authOtpTokens に SHA-256 ハッシュ保存、TTL 10 分、最大 3 回試行）し、nodemailer 経由で mentawise.com:465 (TLS) から送信します。',
+          'Custom Token サインイン：verifyEmailOtp がコードを検証し、既存アカウントの照合または作成（resolveVerifiedOtpUser）を行って署名済み Firebase Custom Token を発行します。',
+          '11 個の Cloud Functions v2：requestEmailOtp、verifyEmailOtp に加え、Firestore トリガー（onUserWrite、onMemberWrite、onVersionWrite、onMilestoneWrite、onIssueWrite、onCommentWrite、onAttachmentWrite、onSimulationWrite、onSimulationCommentWrite）。',
+          'PII 分離：users/{userId} が秘匿 PII フィールドを保持し、users_public/{userId} には Zero-PII の公開プロフィールのみを公開します。',
+        ],
+        callout:
+          'authOtpTokens と _system は firestore.rules でクライアントからの読み書きをすべて拒否しており、Cloud Functions 内の Firebase Admin SDK のみがアクセスできます。',
+        codeTitle: 'SMTP 設定 & デプロイ (packages/functions)',
+        code: `# Secrets: SMTP_USER, SMTP_PASS\n# Params:  SMTP_HOST=mentawise.com, SMTP_PORT=465, SMTP_SECURE=true\nfirebase deploy --only functions,firestore:rules,storage`,
+      },
+      {
+        id: 'local-dev-gates',
+        step: '05',
+        title: '12 トークン原則、エミュレータ (127.0.0.1) & 検証ゲート',
+        summary:
+          'ローカル開発ではエミュレータスタックが IPv4 127.0.0.1 に明示的にバインドされます。すべてのマージ前に、ビルド、デザイントークンリンター、TypeScript チェック、テストの通過が必須です。',
+        bullets: [
+          'エミュレータ自動解決 (packages/client/src/firebase.ts)：resolveEmulatorHost() は Windows での ::1 問題を避けるため常に 127.0.0.1 を使用します。',
+          'クラウドバイパス：URL に ?useEmulators=0 を付与すると、ローカルのフロントエンドをクラウド環境 caddrive-dev へ直接接続できます。',
+          '12 トークン原則 (lint-design-tokens.cjs)：フロントエンドのデザイントークンを最大 12 個（余白 2、フォントサイズ 6、角丸 4）に制限し、マジックナンバーを排除します。',
+          'PowerShell 5.1 注意点：Windows 環境では && ではなく ;（および必要に応じて if ($?) { ... }）でコマンドを連結してください。',
+        ],
+        callout:
+          'ルート package.json にはグローバルな typecheck スクリプトが存在しないため、変更したワークスペースに対して常に npx tsc -p packages/<pkg>/tsconfig.json --noEmit を明示的に実行してください。',
+        codeTitle: 'ローカルスタックの起動 & 検証ゲートの実行',
+        code: `npm run dev:local\nnpm run emulators:seed\nnpm run build ; if ($?) { npm run lint } ; if ($?) { npm test }\nnpm run test:rules`,
+      },
+    ],
+  },
+  ar: {
+    seoTitle: 'توثيق المطورين — معمارية وإعداد CADdrive',
+    seoDescription:
+      'المرجع التقني لمستودع TypeScript الأحادي في CADdrive (10 مساحات عمل)، ومخطط النموذج الموحد وسجل العمليات، وWebWorker HEXA8 FEM، وخلفية Firebase europe-west3، وقانون 12 رمز تصميم، والمحاكيات المحلية.',
+    breadcrumb: 'توثيق المطورين',
+    eyebrow: 'توثيق المطورين · github.com/ghackenberg/caddrive',
+    title: 'دليل مطور CADdrive',
+    lead: 'مرجع موثق للمعمارية وواجهات البرمجة والبناء عبر جميع مساحات العمل العشر في packages/* — بدءًا من نوى LDraw وHEXA8 FEM مرورًا بـ Cloud Functions v2 (europe-west3) وصولاً إلى بوابات المحاكيات المحلية.',
+    repoCta: 'فتح مستودع GitHub',
+    appCta: 'فتح CADdrive.com',
+    hubCta: 'العودة إلى مركز التوثيق',
+    tocTitle: 'محتويات الصفحة',
+    tocBadge: '5 وحدات',
+    calloutLabel: 'ملاحظة معمارية',
+    monorepoDiagramAlt:
+      'مخطط طبقات الاعتمادية لمستودع TypeScript الأحادي المكون من 10 مساحات عمل في CADdrive ضمن packages/*',
+    monorepoDiagramCaption:
+      'الشكل 1.1: طبقات الاعتمادية وتدفق البيانات عبر مساحات العمل العشر في packages/* (Node ^20، npm ^10، TypeScript ^4.9.3).',
+    runtimeDiagramAlt:
+      'معمارية وقت التشغيل التي تربط عميل المتصفح React 17 بعامل الويب HEXA8 FEM وخدمة Firebase europe-west3',
+    runtimeDiagramCaption:
+      'الشكل 3.1: تنفيذ HEXA8 FEM على جانب العميل داخل Web Worker مخصص مع مخازن قابلة للنقل دون نسخ وتكامل Firebase (europe-west3).',
+    workspaceHeaders: ['مساحة العمل', 'اسم الحزمة', 'الوحدة', 'الاختبارات', 'المسؤولية الأساسية والاعتماديات الرئيسية'],
+    workspaceRows: [
+      ['packages/fem', 'productboard-fem', 'ESM', 'نعم', 'منشئ شبكات HEXA8، ومُحلّل Block-Jacobi PCG، والمعالجة اللاحقة'],
+      ['packages/codeaster', 'productboard-codeaster', 'ESM', '—', 'تكامل مشغل Code_Aster FEM (مستثنى من build:firebase)'],
+      ['packages/ldraw', 'productboard-ldraw', 'ESM', 'نعم', 'محلل LDraw، وسجل العمليات، وUVR/UVL، والدمج الحتمي'],
+      ['packages/brep', 'productboard-brep', 'ESM', '—', 'أدوات مساعدة لهندسة B-Rep عبر OpenCascade.js (^2.0.0-beta)'],
+      ['packages/freecad', 'productboard-freecad', 'ESM', '—', 'تكامل محول ملفات FreeCAD (.FCStd)'],
+      ['packages/common', 'productboard-common', 'ESM', '—', 'كائنات نقل البيانات DTOs المشتركة والمخططات وأنواع النطاق'],
+      ['packages/client', 'productboard-client', 'ESM', 'نعم', 'Firebase SDK وCacheAPI وحل مضيف المحاكي (127.0.0.1)'],
+      ['packages/worker', 'productboard-worker', 'ESM', '—', 'Web Worker مخصص (fem.ts) يغلف productboard-fem'],
+      ['packages/frontend', 'productboard-frontend', 'ESM', 'نعم', 'تطبيق ويب React 17.0.2 + Webpack 5 + Three.js ^0.151.3'],
+      ['packages/functions', 'productboard-functions', 'CJS', 'نعم', 'Cloud Functions v2، وnodemailer SMTP، وقواعد Firestore وStorage'],
+    ],
+    firestoreHeaders: ['المجموعة / المسار', 'نموذج الوصول', 'الغرض والقواعد'],
+    firestoreRows: [
+      ['users/{userId}', 'خاص (المالك / المشرف)', 'سجل البيانات الشخصية PII (البريد، الاسم، الموافقة)؛ يُنشأ عبر Admin SDK فقط.'],
+      ['users_public/{userId}', 'إسقاط Zero-PII', 'ملف تعريفي عام (name، nameLower، pictureId) دون البريد الإلكتروني.'],
+      ['authOtpTokens/{tokenId}', 'Admin SDK فقط', 'رموز OTP من 6 أرقام مجزأة بـ SHA-256 (صلاحية 10 دقائق، بحد أقصى 3 محاولات).'],
+      ['products/{productId}/**', 'الأعضاء / علامة عامة', 'الإصدارات والمراحل والمشكلات والتعليقات والمحاكاة وخرائط الأدوار.'],
+    ],
+    storageHeaders: ['مسار التخزين', 'صلاحية القراءة / الحد', 'الغرض'],
+    storageRows: [
+      ['/ldraw-library/**', 'عام (للقراءة فقط)', 'فهرس قطع LDraw غير القابل للتغيير والصور المصغرة وldraw-index.json.'],
+      ['/uploads/users/{uid}/*', 'الصورة الرمزية (≤ 5 MB)', 'صور ملفات المستخدمين (.jpg، .jpeg، .png)؛ الكتابة للمالك/المشرف فقط.'],
+      ['/uploads/products/{id}/versions/*', 'قراءة المنتج (≤ 100 MB)', 'نماذج LDraw المحزومة وملفات الفروقات وصور المعاينة PNG.'],
+      ['/uploads/products/{id}/simulations/*.json', 'قراءة المنتج (≤ 50 MB)', 'مخرجات محاكاة FEM المحفوظة بصيغة JSON.'],
+    ],
+    gatesHeaders: ['البوابة', 'الأمر', 'التغطية'],
+    gatesRows: [
+      ['بناء المستودع الأحادي', 'npm run build', 'يبني جميع مساحات العمل العشر (build:firebase يبني مساحات Firebase التسع).'],
+      ['فحص المستودع الأحادي', 'npm run lint', 'ESLint عبر مساحات العمل + مدقق رموز التصميم (lint-design-tokens.cjs).'],
+      ['فحص الأنواع للحزمة', 'npx tsc -p packages/<pkg>/tsconfig.json --noEmit', 'فحص إلزامي لأن package.json الجذري لا يحتوي على سكربت typecheck.'],
+      ['اختبارات الوحدة والقواعد', 'npm test', 'يشغّل scripts/dev-scripts.test.mjs واختبارات client وfem وldraw وfrontend وfunctions.'],
+      ['القواعد وE2E', 'npm run test:rules ; npm run test:e2e', 'حزمة محاكاة قواعد Firestore/Storage واختبارات Playwright Chromium E2E.'],
+    ],
+    sections: [
+      {
+        id: 'monorepo-architecture',
+        step: '01',
+        title: 'المستودع الأحادي ذو 10 مساحات عمل والمعمارية الطبقية',
+        summary:
+          'ينظم مستودع productboard عشر مساحات عمل npm تحت packages/* باستخدام TypeScript ^4.9.3 وNode ^20 وnpm ^10. تبقى نوى النطاق معزولة تمامًا عن واجهة React ووظائف Firebase Cloud Functions.',
+        bullets: [
+          'الطبقة 1 (نوى النطاق): packages/ldraw وpackages/fem وpackages/brep وpackages/freecad وpackages/codeaster تغلف الهندسة والتباين والمُحلّلات.',
+          'الطبقة 2 (العميل والعامل والمخططات): packages/client وpackages/worker وpackages/common تربط واجهات Firebase وWeb Workers والعقود المشتركة.',
+          'الطبقة 3 (التطبيق والسحابة): packages/frontend (React 17.0.2 + Webpack 5 + Three.js ^0.151.3) وpackages/functions (Cloud Functions v2).',
+          'البناء الانتقائي لـ Firebase: يبني الأمر npm run build:firebase مساحات العمل التسع المنشورة على Firebase مع استبعاد packages/codeaster.',
+        ],
+        callout:
+          'تُشارك حزمة packages/ldraw في حزم المتصفح (عبر packages/client وpackages/frontend) وعلى الخادم داخل Cloud Functions (packages/functions) للتحقق من UVR.',
+        diagram: 'monorepo',
+        codeTitle: 'التحقق من بناء مساحات العمل وصرامة TypeScript',
+        code: `npm run build:firebase\nnpx tsc -p packages/ldraw/tsconfig.json --noEmit\nnpx tsc -p packages/fem/tsconfig.json --noEmit\nnpx tsc -p packages/frontend/tsconfig.json --noEmit`,
+      },
+      {
+        id: 'model-graph-uvr',
+        step: '02',
+        title: 'مخطط النموذج الموحد وسجل العمليات ونمذجة UVR/UVL ثلاثية المستويات',
+        summary:
+          'بدلاً من مقارنة النصوص الخام أو شبكات المثلثات، تمثّل CADdrive تجميعات LDraw كمخطط موحد مدعوم بعمليات مصنفة ونمذجة تباين UVR/UVL ثلاثية المستويات في packages/ldraw.',
+        bullets: [
+          'سجل العمليات (operation.ts): تُسجل التعديلات كعمليات InsertOperation أو MoveOperation أو RotateOperation أو DeleteOperation أو ColorOperation أو SelectOperation.',
+          'UVR/UVL ثلاثي المستويات (uvr.ts): تفرض الدالتان parseUvrModel وvalidateUvrSelection تسلسلات ct_ وft_ وpt_ وcst_ مع القيود المحلية (REQ/EXCL) والعالمية.',
+          'الدمج الحتمي (merge.ts): تتولى createMergePlan وresolveMergeConflict وfinalizeMergedOperations وapplyOperationsToCustomDocument التوفيق بين الفروع على مستوى العمليات.',
+          'التخزين المؤقت للعميل (packages/client/src/cache.ts): تُخزن تعريفات قطع LDraw المجلوبة محليًا في المتصفح عبر CacheAPI.',
+        ],
+        callout:
+          'يحافظ حل التعارضات على تسلسلات العمليات على معرفات القطع ومصفوفات التحويل وروابط ميزات UVR بشكل حتمي.',
+        codeTitle: 'واجهة العمليات والدمج الأساسية (packages/ldraw)',
+        code: `import {\n  createMergePlan,\n  resolveMergeConflict,\n  finalizeMergedOperations,\n  parseUvrModel,\n  validateUvrSelection,\n} from 'productboard-ldraw';`,
+      },
+      {
+        id: 'webworker-fem',
+        step: '03',
+        title: 'خط أنابيب WebWorker HEXA8 FEM والمخازن القابلة للنقل',
+        summary:
+          'ينفذ التحليل الإنشائي بالعناصر المنتهية بالكامل على جانب العميل داخل packages/worker/src/fem.ts بالاعتماد على packages/fem — دون طوابير حساب على الخادم ودون إبطاء خيط الواجهة الرئيسي.',
+        bullets: [
+          '1. التقطيع الفوكسلي (mesher.ts): تحوّل buildGlobalFemMesh() مدخلات قطع LDraw (0.4 mm/LDU) إلى شبكة عالمية سداسية الأوجه بثماني عقد (HEXA8).',
+          '2. التجميع والمُحلّل (solver.ts): تحل assembleBlockCsrSystem() وsolveBlockJacobiPcg() نظام الصلابة عبر التدرج المترافق المسبق التهيئة Block-Jacobi.',
+          '3. المعالجة اللاحقة (postprocess.ts): تحسب postprocessSimulation() إزاحات العقد وحقول إجهاد فون ميزس وقوى رد فعل النتوءات.',
+          '4. النقل دون نسخ (Zero-Copy): تنقل getTransferableBuffers(result) مخازن Float32Array وFloat64Array وUint32Array مباشرة إلى خيط الواجهة.',
+        ],
+        callout:
+          'أثناء الحل، يبث packages/worker/src/fem.ts أحداث التقدم (runFem -> progress -> result) ليظل منفذ العرض ثلاثي الأبعاد مستجيبًا.',
+        diagram: 'runtime',
+        codeTitle: 'بروتوكول رسائل العامل (packages/worker/src/fem.ts)',
+        code: `// Request:  { id: number, type: 'runFem', input: FemSimulationInput }\n// Progress: { id: number, type: 'progress', event: FemProgressEvent }\n// Result:   postMessage({ id, type: 'result', result }, collectTransferables(result))`,
+      },
+      {
+        id: 'firebase-backend',
+        step: '04',
+        title: 'خلفية Firebase (europe-west3) ومصادقة OTP وقواعد الأمان',
+        summary:
+          'تشغّل الخلفية السحابية Firebase Cloud Functions v2 في منطقة europe-west3، وتفصل البيانات الشخصية الخاصة عن الإسقاطات العامة في Firestore، وتفرض قواعد صارمة على Cloud Storage.',
+        bullets: [
+          'رمز OTP دون كلمة مرور: يولّد requestEmailOtp رمزًا من 6 أرقام (مجزأ بـ SHA-256 في authOtpTokens، صلاحية 10 دقائق، 3 محاولات كحد أقصى) ويرسله عبر nodemailer من خلال mentawise.com:465 (TLS).',
+          'تسجيل الدخول برمز مخصص: تتحقق verifyEmailOtp من الرمز، وتطابق أو تنشئ الحساب (resolveVerifiedOtpUser)، وتصدر Firebase Custom Token.',
+          '11 دالة Cloud Functions v2: الدالتان requestEmailOtp وverifyEmailOtp، بالإضافة إلى مشغلات Firestore (onUserWrite وonMemberWrite وonVersionWrite وonMilestoneWrite وonIssueWrite وonCommentWrite وonAttachmentWrite وonSimulationWrite وonSimulationCommentWrite).',
+          'عزل البيانات الشخصية (PII): يحفظ users/{userId} الحقول الشخصية الخاصة بينما يعرض users_public/{userId} إسقاطات خالية تمامًا من البيانات الشخصية.',
+        ],
+        callout:
+          'تمنع firestore.rules جميع عمليات القراءة والكتابة من العملاء على authOtpTokens و_system — ولا يملك حق الوصول إليهما سوى Firebase Admin SDK داخل Cloud Functions.',
+        codeTitle: 'إعدادات SMTP والنشر (packages/functions)',
+        code: `# Secrets: SMTP_USER, SMTP_PASS\n# Params:  SMTP_HOST=mentawise.com, SMTP_PORT=465, SMTP_SECURE=true\nfirebase deploy --only functions,firestore:rules,storage`,
+      },
+      {
+        id: 'local-dev-gates',
+        step: '05',
+        title: 'قانون 12 رمز تصميم والمحاكيات (127.0.0.1) وبوابات التحقق',
+        summary:
+          'يربط التطوير المحلي محاكيات Firebase صراحةً بعنوان IPv4 127.0.0.1. يجب أن يجتاز كل تعديل بناء مساحات العمل ومدقق التصميم ذي 12 رمزًا وفحوصات tsc الصريحة وحزم الاختبارات.',
+        bullets: [
+          'ربط المحاكي بـ IPv4 (packages/client/src/firebase.ts): تُرجع resolveEmulatorHost() دائمًا 127.0.0.1 لتجنب تعارضات دقة ::1 على نظام Windows.',
+          'التجاوز السحابي: أضف ?useEmulators=0 إلى رابط التطبيق المحلي للاتصال مباشرة بمشروع السحابة caddrive-dev.',
+          'قانون 12 رمز تصميم (lint-design-tokens.cjs): يفرض حدًا أقصى قدره 12 رمز تصميم في CSS/TSX بالواجهة الأمامية (رمزان للمسافات، و6 لأحجام الخطوط، و4 لنصف القطر) دون قيم عشوائية.',
+          'ملاحظة Windows PowerShell 5.1: اربط الأوامر باستخدام ; (وif ($?) { ... } عند الحاجة) بدلاً من &&.',
+        ],
+        callout:
+          'نظرًا لأن package.json الجذري لا يعرّف سكربت typecheck عامًا، شغّل دائمًا npx tsc -p packages/<pkg>/tsconfig.json --noEmit على مساحات العمل المعدّلة.',
+        codeTitle: 'تشغيل الحزمة المحلية وتنفيذ بوابات التحقق',
+        code: `npm run dev:local\nnpm run emulators:seed\nnpm run build ; if ($?) { npm run lint } ; if ($?) { npm test }\nnpm run test:rules`,
+      },
+    ],
+  },
+}[locale];
+
+const jsonLd = buildJsonLdGraph({
+  locale,
+  url: pagePath,
+  title: copy.seoTitle,
+  description: copy.seoDescription,
+  primaryImage: {
+    url: ogImage,
+    width: 1200,
+    height: 630,
+    caption: copy.seoTitle,
+  },
+  images: [
+    {
+      url: monorepoArchSvg.src,
+      width: monorepoArchSvg.width,
+      height: monorepoArchSvg.height,
+      caption: copy.monorepoDiagramCaption,
+    },
+    {
+      url: runtimeArchSvg.src,
+      width: runtimeArchSvg.width,
+      height: runtimeArchSvg.height,
+      caption: copy.runtimeDiagramCaption,
+    },
+  ],
+  breadcrumbs: [
+    { name: t('nav.home'), url: getLocalizedPath('home', locale) },
+    { name: t('nav.docs'), url: docsHubPath },
+    { name: copy.breadcrumb, url: pagePath },
+  ],
+  techArticle: {
+    headline: copy.title,
+    description: copy.seoDescription,
+    proficiencyLevel: 'Intermediate to Advanced',
+    dependencies: 'Node.js ^20, npm ^10, TypeScript ^4.9.3, React 17.0.2, Three.js ^0.151.3, Firebase',
+    image: {
+      url: ogImage,
+      width: 1200,
+      height: 630,
+      caption: copy.seoTitle,
+    },
+  },
+});
+---
+
+<Layout
+  locale={locale}
+  routeKey="docs:developer"
+  title={copy.seoTitle}
+  description={copy.seoDescription}
+  ogImage={ogImage}
+>
+  <JsonLd slot="head" graph={jsonLd} />
+
+  <!-- Hero Header -->
+  <section class="border-b border-border-default bg-card py-12 lg:py-16">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <Breadcrumbs
+        locale={locale}
+        items={[
+          { label: t('nav.docs'), href: docsHubPath },
+          { label: copy.breadcrumb },
+        ]}
+      />
+      <div class="max-w-3xl">
+        <p class="text-xs font-semibold tracking-wider text-accent-focus uppercase">
+          {copy.eyebrow}
+        </p>
+        <h1 class="mt-2 text-3xl font-bold tracking-tight text-ink-strong sm:text-4xl">
+          {copy.title}
+        </h1>
+        <p class="mt-4 text-base leading-relaxed text-ink-secondary">
+          {copy.lead}
+        </p>
+        <div class="mt-6 flex flex-wrap gap-3">
+          <a
+            href={repoUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-accent-primary px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-accent-primary/90"
+          >
+            {copy.repoCta}
+          </a>
+          <a
+            href={APP_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-border-control bg-card px-5 py-2.5 text-sm font-semibold text-ink-strong shadow-xs transition-colors hover:border-border-control-hover hover:bg-hover"
+          >
+            {copy.appCta}
+          </a>
+          <a
+            href={docsHubPath}
+            class="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-border-control bg-card px-5 py-2.5 text-sm font-semibold text-ink-strong shadow-xs transition-colors hover:border-border-control-hover hover:bg-hover"
+          >
+            ← {copy.hubCta}
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Documentation Grid: Sticky TOC + Content -->
+  <div class="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
+    <div class="grid grid-cols-1 gap-8 lg:grid-cols-[260px_1fr] lg:items-start">
+      <!-- Sticky Sidebar TOC (Desktop) + Collapsible TOC (Mobile) -->
+      <aside class="lg:sticky lg:top-24">
+        <!-- Mobile Collapsible TOC -->
+        <details class="rounded-xl border border-border-default bg-card p-4 shadow-xs lg:hidden">
+          <summary class="flex min-h-[44px] cursor-pointer items-center justify-between text-sm font-bold text-ink-strong">
+            <span>{copy.tocTitle}</span>
+            <span class="font-mono text-xs text-ink-secondary">{copy.tocBadge}</span>
+          </summary>
+          <nav aria-label={copy.tocTitle} class="mt-3 border-t border-border-subtle pt-3">
+            <ol class="space-y-1">
+              {
+                copy.sections.map((section) => (
+                  <li>
+                    <a
+                      href={`#${section.id}`}
+                      class="flex min-h-[44px] items-center gap-2 rounded-md px-2 py-1.5 text-sm text-ink-secondary transition-colors hover:bg-hover hover:text-ink-strong"
+                    >
+                      <span class="font-mono text-xs font-semibold text-accent-focus">
+                        {section.step}
+                      </span>
+                      <span>{section.title}</span>
+                    </a>
+                  </li>
+                ))
+              }
+            </ol>
+          </nav>
+        </details>
+
+        <!-- Desktop Sticky TOC -->
+        <nav
+          aria-label={copy.tocTitle}
+          class="hidden rounded-xl border border-border-default bg-card p-5 shadow-xs lg:block"
+        >
+          <p class="text-xs font-bold tracking-wider text-ink-label uppercase">
+            {copy.tocTitle}
+          </p>
+          <ol class="mt-3 space-y-1">
+            {
+              copy.sections.map((section) => (
+                <li>
+                  <a
+                    href={`#${section.id}`}
+                    class="flex items-start gap-2.5 rounded-md px-2.5 py-2 text-sm text-ink-secondary transition-colors hover:bg-hover hover:text-ink-strong"
+                  >
+                    <span class="mt-0.5 font-mono text-xs font-semibold text-accent-focus">
+                      {section.step}
+                    </span>
+                    <span class="leading-snug">{section.title}</span>
+                  </a>
+                </li>
+              ))
+            }
+          </ol>
+        </nav>
+      </aside>
+
+      <!-- Main Content Column -->
+      <div class="min-w-0 space-y-10">
+        {
+          copy.sections.map((section) => (
+            <section
+              id={section.id}
+              class="scroll-mt-24 rounded-xl border border-border-default bg-card p-5 shadow-xs sm:p-6 lg:p-8"
+            >
+              <div class="flex flex-wrap items-center gap-2.5">
+                <span class="inline-flex rounded-full border border-border-default bg-subtle px-2.5 py-0.5 font-mono text-xs font-semibold text-accent-focus">
+                  MODULE {section.step}
+                </span>
+              </div>
+
+              <h2 class="mt-3 text-xl font-bold tracking-tight text-ink-strong sm:text-2xl">
+                {section.title}
+              </h2>
+
+              <p class="mt-3 max-w-3xl text-sm leading-relaxed text-ink-secondary sm:text-base">
+                {section.summary}
+              </p>
+
+              <ul class="mt-4 list-disc space-y-2 ps-5 text-sm leading-relaxed text-ink-primary">
+                {section.bullets.map((bullet) => (
+                  <li>{bullet}</li>
+                ))}
+              </ul>
+
+              {/* Section 01: 10-Workspace Table + Monorepo Diagram */}
+              {section.id === 'monorepo-architecture' && (
+                <>
+                  <div class="mt-6 overflow-x-auto rounded-lg border border-border-subtle">
+                    <table class="w-full min-w-[620px] border-collapse text-start text-sm">
+                      <thead class="border-b border-border-default bg-subtle text-xs font-semibold text-ink-label uppercase">
+                        <tr>
+                          {copy.workspaceHeaders.map((header) => (
+                            <th class="px-4 py-2.5">{header}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y divide-border-subtle bg-card text-ink-primary">
+                        {copy.workspaceRows.map((row) => (
+                          <tr>
+                            <td class="px-4 py-2.5 font-mono text-xs font-semibold text-accent-primary">
+                              {row[0]}
+                            </td>
+                            <td class="px-4 py-2.5 font-mono text-xs text-ink-strong">{row[1]}</td>
+                            <td class="px-4 py-2.5 font-mono text-xs text-ink-secondary">{row[2]}</td>
+                            <td class="px-4 py-2.5 text-xs font-medium text-ink-strong">{row[3]}</td>
+                            <td class="px-4 py-2.5 text-xs text-ink-secondary">{row[4]}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <figure class="mt-6">
+                    <div class="overflow-hidden rounded-lg border border-border-subtle bg-subtle p-2 sm:p-3">
+                      <img
+                        src={monorepoArchSvg.src}
+                        alt={copy.monorepoDiagramAlt}
+                        width={monorepoArchSvg.width}
+                        height={monorepoArchSvg.height}
+                        class="h-auto w-full"
+                      />
+                    </div>
+                    <figcaption class="mt-2 text-xs leading-relaxed text-ink-secondary">
+                      {copy.monorepoDiagramCaption}
+                    </figcaption>
+                  </figure>
+                </>
+              )}
+
+              {/* Section 03: Runtime WebWorker + Firebase Diagram */}
+              {section.id === 'webworker-fem' && (
+                <figure class="mt-6">
+                  <div class="overflow-hidden rounded-lg border border-border-subtle bg-subtle p-2 sm:p-3">
+                    <img
+                      src={runtimeArchSvg.src}
+                      alt={copy.runtimeDiagramAlt}
+                      width={runtimeArchSvg.width}
+                      height={runtimeArchSvg.height}
+                      loading="lazy"
+                      class="h-auto w-full"
+                    />
+                  </div>
+                  <figcaption class="mt-2 text-xs leading-relaxed text-ink-secondary">
+                    {copy.runtimeDiagramCaption}
+                  </figcaption>
+                </figure>
+              )}
+
+              {/* Section 04: Firestore & Storage Rules Tables */}
+              {section.id === 'firebase-backend' && (
+                <div class="mt-6 space-y-5">
+                  <div class="overflow-x-auto rounded-lg border border-border-subtle">
+                    <table class="w-full min-w-[540px] border-collapse text-start text-sm">
+                      <thead class="border-b border-border-default bg-subtle text-xs font-semibold text-ink-label uppercase">
+                        <tr>
+                          {copy.firestoreHeaders.map((header) => (
+                            <th class="px-4 py-2.5">{header}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y divide-border-subtle bg-card text-ink-primary">
+                        {copy.firestoreRows.map((row) => (
+                          <tr>
+                            <td class="px-4 py-2.5 font-mono text-xs font-semibold text-accent-focus">
+                              {row[0]}
+                            </td>
+                            <td class="px-4 py-2.5 text-xs font-medium text-ink-strong">{row[1]}</td>
+                            <td class="px-4 py-2.5 text-xs text-ink-secondary">{row[2]}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div class="overflow-x-auto rounded-lg border border-border-subtle">
+                    <table class="w-full min-w-[540px] border-collapse text-start text-sm">
+                      <thead class="border-b border-border-default bg-subtle text-xs font-semibold text-ink-label uppercase">
+                        <tr>
+                          {copy.storageHeaders.map((header) => (
+                            <th class="px-4 py-2.5">{header}</th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y divide-border-subtle bg-card text-ink-primary">
+                        {copy.storageRows.map((row) => (
+                          <tr>
+                            <td class="px-4 py-2.5 font-mono text-xs font-semibold text-accent-indigo">
+                              {row[0]}
+                            </td>
+                            <td class="px-4 py-2.5 text-xs font-medium text-ink-strong">{row[1]}</td>
+                            <td class="px-4 py-2.5 text-xs text-ink-secondary">{row[2]}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* Section 05: Verification Gates Table */}
+              {section.id === 'local-dev-gates' && (
+                <div class="mt-6 overflow-x-auto rounded-lg border border-border-subtle">
+                  <table class="w-full min-w-[540px] border-collapse text-left text-sm">
+                    <thead class="border-b border-border-default bg-subtle text-xs font-semibold text-ink-label uppercase">
+                      <tr>
+                        {copy.gatesHeaders.map((header) => (
+                          <th class="px-4 py-2.5">{header}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-border-subtle bg-card text-ink-primary">
+                      {copy.gatesRows.map((row) => (
+                        <tr>
+                          <td class="px-4 py-2.5 text-xs font-semibold text-ink-strong">{row[0]}</td>
+                          <td class="px-4 py-2.5 font-mono text-xs text-accent-primary">{row[1]}</td>
+                          <td class="px-4 py-2.5 text-xs text-ink-secondary">{row[2]}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {/* Code / Command Snippet */}
+              {section.code && (
+                <div class="mt-6 overflow-hidden rounded-lg border border-border-default bg-subtle">
+                  <div class="border-b border-border-subtle px-4 py-2 font-mono text-xs font-semibold text-ink-label">
+                    {section.codeTitle}
+                  </div>
+                  <pre class="overflow-x-auto p-4 font-mono text-xs leading-relaxed text-ink-strong"><code>{section.code}</code></pre>
+                </div>
+              )}
+
+              {/* Callout */}
+              <div class="mt-6 rounded-lg border border-border-default bg-subtle px-4 py-3 text-sm text-ink-primary">
+                <span class="font-semibold text-accent-focus">{copy.calloutLabel}: </span>
+                <span class="text-ink-secondary">{section.callout}</span>
+              </div>
+            </section>
+          ))
+        }
+      </div>
+    </div>
+  </div>
+</Layout>

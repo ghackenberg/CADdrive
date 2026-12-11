@@ -1,0 +1,26 @@
+---
+locale: de
+slug: inkrementelles-laden-von-cad-modellen
+title: Inkrementelles Laden von 3D-CAD-Modellen im Browser
+seoTitle: Inkrementelles Laden von 3D-CAD-Modellen — Three.js & LDraw-Caching
+seoDescription: Wie CADdrive hierarchische LDraw-Baugruppen schrittweise lädt und gemeinsame Teile über CacheAPI und PART_TEXT_CACHE für flüssiges 3D-Rendering zwischenspeichert.
+excerpt: Große Baugruppen referenzieren tausende wiederverwendbare Teile. So lädt CADdrive hierarchische LDraw-Modelle inkrementell und nutzt Browser-Caching für schnelle 3D-Ansichten.
+---
+
+Das Öffnen einer komplexen 3D-Baugruppe im Webbrowser muss sich unmittelbar anfühlen – auch dann, wenn hunderte LDraw-Normteile und Untermodelle referenziert werden. Ein monolithischer Download aller Daten vor dem ersten Frame würde die Zusammenarbeit ausbremsen.
+
+## Warum inkrementelles Laden entscheidend ist
+
+In modularen CAD-Formaten wie **LDraw** (`.ldr`, `.mpd`, `.dat`) verweist die Hauptbaugruppe auf Untermodelle, die wiederum Standardteile und Geometrie-Primitive (`s/` und `p/`) einbinden. Viele Teile kommen innerhalb eines Produkts dutzendfach vor.
+
+## Die Lade-Pipeline in CADdrive
+
+1. **Bedarfsgesteuerte Abhängigkeitsauflösung:** Der Parser analysiert zuerst die Einstiegsdatei der gewählten Version und lädt referenzierte Untermodelle sowie Teile-IDs schrittweise nach.
+2. **Zweistufiges Teile-Caching:**
+   - **`PART_TEXT_CACHE` (In-Memory):** Verhindert doppeltes Laden und Parsen wiederkehrender Teile innerhalb einer Sitzung.
+   - **`CacheAPI` (Browser-Cache):** Speichert geladene `ldraw-library/**`-Definitionen lokal über Seitenaufrufe hinweg – ganz ohne IndexedDB.
+3. **Progressives Three.js-Rendering:** Sobald Teile vorliegen, aktualisiert Three.js den Szenengraphen fortlaufend, sodass die Kamera schon während des Nachladens flüssig bewegt werden kann.
+
+## Vorteil bei Versionswechsel & Vergleich
+
+Da unveränderliche Teiledefinitionen über Versionen hinweg geteilt werden, lädt der Wechsel zwischen Zweigen oder der **Dual-Tree-Vergleich** nur noch neu hinzugekommene Teile nach.

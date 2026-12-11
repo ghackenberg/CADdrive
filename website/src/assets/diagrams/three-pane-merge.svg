@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 360" width="880" height="360" shape-rendering="geometricPrecision" role="img" aria-labelledby="merge-title merge-desc">
+  <title id="merge-title">3-Pane Operation-Sequencing Merge</title>
+  <desc id="merge-desc">Three-pane CAD merge comparing Base, Left, and Right branches, resolving operation conflicts, and producing a deterministic Merged Version.</desc>
+
+  <defs>
+    <marker id="arrow-merge" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#475569" />
+    </marker>
+  </defs>
+
+  <rect x="8" y="8" width="864" height="344" rx="14" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5" />
+
+  <!-- Pane 1: Base -->
+  <g transform="translate(28, 24)">
+    <rect width="256" height="156" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5" />
+    <text x="16" y="28" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700" fill="#0f172a">Base Version (v1)</text>
+    <line x1="16" y1="40" x2="240" y2="40" stroke="#e2e8f0" stroke-width="1.5" />
+    <rect x="16" y="54" width="224" height="24" rx="5" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" />
+    <text x="26" y="70" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" fill="#334155">op1: Add Frame 32278</text>
+    <rect x="16" y="86" width="224" height="24" rx="5" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" />
+    <text x="26" y="102" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" fill="#334155">op2: Place Axle (0, 0, 0)</text>
+    <rect x="16" y="118" width="224" height="24" rx="5" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" />
+    <text x="26" y="134" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" fill="#334155">op3: Mount Wheel 56145</text>
+  </g>
+
+  <!-- Pane 2: Left -->
+  <g transform="translate(312, 24)">
+    <rect width="256" height="156" rx="10" fill="#ffffff" stroke="#2563eb" stroke-width="1.5" />
+    <text x="16" y="28" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700" fill="#2563eb">Left Branch (v2a)</text>
+    <line x1="16" y1="40" x2="240" y2="40" stroke="#e2e8f0" stroke-width="1.5" />
+    <rect x="16" y="54" width="224" height="24" rx="5" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" />
+    <text x="26" y="70" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" fill="#334155">op1: Add Frame 32278</text>
+    <rect x="16" y="86" width="224" height="24" rx="5" fill="#eff6ff" stroke="#2563eb" stroke-width="1.2" />
+    <text x="26" y="102" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" fill="#1d4ed8">op2': Move Axle (+20, 0, 0)</text>
+    <rect x="16" y="118" width="224" height="24" rx="5" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" />
+    <text x="26" y="134" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" fill="#334155">op3: Mount Wheel 56145</text>
+  </g>
+
+  <!-- Pane 3: Right -->
+  <g transform="translate(596, 24)">
+    <rect width="256" height="156" rx="10" fill="#ffffff" stroke="#4f46e5" stroke-width="1.5" />
+    <text x="16" y="28" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700" fill="#4f46e5">Right Branch (v2b)</text>
+    <line x1="16" y1="40" x2="240" y2="40" stroke="#e2e8f0" stroke-width="1.5" />
+    <rect x="16" y="54" width="224" height="24" rx="5" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" />
+    <text x="26" y="70" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" fill="#334155">op1: Add Frame 32278</text>
+    <rect x="16" y="86" width="224" height="24" rx="5" fill="#fef2f2" stroke="#dc2626" stroke-width="1.2" />
+    <text x="26" y="102" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" fill="#dc2626">op2'': Move Axle (0, +10, 0)</text>
+    <rect x="16" y="118" width="224" height="24" rx="5" fill="#eef2ff" stroke="#4f46e5" stroke-width="1.2" />
+    <text x="26" y="134" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" fill="#4f46e5">op4: Add Gear 3648</text>
+  </g>
+
+  <!-- Connectors down to Conflict Resolution -->
+  <line x1="156" y1="180" x2="156" y2="206" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-merge)" />
+  <line x1="440" y1="180" x2="440" y2="206" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-merge)" />
+  <line x1="724" y1="180" x2="724" y2="206" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-merge)" />
+
+  <!-- Conflict Resolution Bar -->
+  <rect x="116" y="210" width="648" height="52" rx="10" fill="#ffffff" stroke="#d97706" stroke-width="1.5" />
+  <rect x="132" y="224" width="136" height="24" rx="6" fill="#fffbeb" stroke="#d97706" stroke-width="1" />
+  <text x="200" y="240" text-anchor="middle" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="700" fill="#b45309">CONFLICT ON op2</text>
+  <text x="286" y="241" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="600" fill="#0f172a">Operation-Sequencing Resolution: Keep Left (op2') + Append Right (op4)</text>
+
+  <!-- Connector down to Merged Version -->
+  <line x1="440" y1="262" x2="440" y2="284" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-merge)" />
+
+  <!-- Merged Version -->
+  <rect x="116" y="288" width="648" height="48" rx="10" fill="#ffffff" stroke="#15803d" stroke-width="1.5" />
+  <rect x="132" y="300" width="136" height="24" rx="6" fill="#f0fdf4" stroke="#15803d" stroke-width="1" />
+  <text x="200" y="316" text-anchor="middle" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="700" fill="#15803d">MERGED (v3)</text>
+  <text x="286" y="317" font-family="JetBrains Mono, ui-monospace, monospace" font-size="12" font-weight="500" fill="#0f172a">[op1: Frame] → [op2': Axle (+20,0,0)] → [op3: Wheel] → [op4: Gear]</text>
+</svg>

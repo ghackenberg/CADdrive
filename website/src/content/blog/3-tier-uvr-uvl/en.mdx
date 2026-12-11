@@ -1,0 +1,43 @@
+---
+locale: en
+slug: 3-tier-uvr-uvl-product-lines
+title: 3-Tier UVR/UVL Product Lines in Browser-Native CAD
+seoTitle: 3-Tier UVR/UVL Product Lines in CADdrive — Architecture Deep Dive
+seoDescription: How CADdrive separates Products, Models, and immutable Versions in a 3-tier UVR/UVL architecture with crossing-minimized version trees for collaborative 3D CAD.
+excerpt: Why flat file folders break down in collaborative CAD—and how CADdrive's 3-tier Product, Model, and Version hierarchy keeps branching, sub-models, and releases clean.
+faq:
+  - question: What do UVR and UVL stand for in CADdrive?
+    answer: UVR (Universal Versioned Repository) and UVL (Universal Versioned Library) describe CADdrive's 3-tier separation between Product containers, reusable Model assemblies, and immutable Version snapshots.
+  - question: Why does CADdrive use a crossing-minimized version tree?
+    answer: As teams branch for variants and design experiments, naive commit graphs quickly become unreadable. Crossing minimization orders parallel branches so engineers can trace parent-child lineage at a glance.
+---
+
+Traditional desktop CAD workflows rely on either monolithic binary files or brittle shared network folders. When multiple engineers iterate on sub-assemblies, file locks and ad-hoc naming conventions (`final_v2_fixed.ldr`) quickly obscure which variant belongs to which release.
+
+CADdrive solves this with a **3-tier UVR/UVL (Universal Versioned Repository / Library)** data model built directly on Cloud Firestore and Cloud Storage.
+
+## The Three Tiers Explained
+
+| Tier | Responsibility | Collaboration Scope |
+| :--- | :--- | :--- |
+| **1. Product** | Top-level workspace, team roles (`manager`, `engineer`, `customer`), milestones, and issues | Project & access boundary |
+| **2. Model** | Named 3D assembly or reusable sub-model inside a product | Modular engineering unit |
+| **3. Version** | Immutable snapshot with parent lineage, operation history, and 3D geometry state | Branching, diffing & FEM target |
+
+### Why Separate Models from Versions?
+
+- **Clean Sub-Model Reuse:** A chassis, gearbox, or sensor mount lives as its own Model and can be referenced across multiple top-level assemblies without duplicating geometry.
+- **Immutable Snapshots:** Every saved Version is immutable. Structural HEXA8 FEM results, comments, and issue links point to an exact Version ID rather than a moving target.
+- **Role-Safe Collaboration:** Managers control product-level permissions and milestones, engineers branch and merge Versions, and customers inspect released snapshots in the browser.
+
+## Crossing-Minimized Version Trees
+
+When multiple engineers create feature branches or design variants concurrently, visualising history becomes critical. CADdrive renders each Model's history as a **crossing-minimized version tree**:
+
+1. **Topological Ordering:** Parent-child edges are laid out to minimize edge crossings between parallel branches.
+2. **Inline Milestones & Issues:** Release tags and open engineering issues attach directly to the relevant tree nodes.
+3. **One-Click Dual-Tree Diff:** Selecting any two nodes launches CADdrive's synchronized Dual-Tree Compare view.
+
+## Summary
+
+By separating **Products**, **Models**, and **Versions**, CADdrive brings Git-grade traceability to browser-native 3D assemblies—without forcing mechanical engineers to manage raw text diffs or external file locks.

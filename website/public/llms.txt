@@ -1,0 +1,55 @@
+# CADdrive
+
+> Open-source, browser-based collaborative 3D CAD and structural simulation platform developed by Dr. Georg Hackenberg and the Virtual Engineering Research Group (VERG) at the University of Applied Sciences Upper Austria (FH OÖ), Campus Wels.
+
+- Informational Website: https://caddrive.org/
+- Hosted Application: https://caddrive.com/
+- Source Repository: https://github.com/ghackenberg/caddrive
+- Contact: mail@caddrive.org
+
+## Core Verified Capabilities
+
+- **3-Tier UVR/UVL Product-Line Architecture:** Universal Variability Representation and Universal Variability Language for managing configurable CAD product families, variants, and feature constraints in the browser.
+- **Browser HEXA8 FEM Simulation:** Client-side hexahedral (HEXA8) finite-element structural analysis executed in a dedicated Web Worker with interactive Three.js displacement and stress overlays.
+- **Dual-Tree Compare:** Synchronized dual-viewport 3D comparison paired with hierarchical model-tree diffing across versions and branches.
+- **Operation-Sequencing Merge:** Conflict-aware 3D CAD merging based on operation sequencing rather than raw mesh diffing.
+- **Crossing-Minimized Version Tree:** Directed acyclic graph (DAG) version history layout with crossing minimization for readable branching and merging.
+- **Three.js + LDraw + GLTF + OpenCascade B-Rep:** Hardware-accelerated WebGL rendering with incremental LDraw part loading, GLTF export, and OpenCascade B-Rep geometry support.
+- **Collaborative Engineering Workflows:** Passwordless 6-digit Email OTP authentication, role-based permissions (`manager`, `engineer`, `customer`), issues, threaded comments, and milestones hosted on Firebase (`europe-west3`).
+
+## CADdrive Academy (10-Video Tutorial Series)
+
+- Playlist: https://www.youtube.com/playlist?list=PLDRMggayX5QfZoRfnbvmBvyPAAdVZNIvF
+- English Hub: https://caddrive.org/en/academy/
+- German Hub: https://caddrive.org/de/akademie/
+- Spanish Hub: https://caddrive.org/es/academia/
+- Simplified Chinese Hub: https://caddrive.org/zh/academy/
+- French Hub: https://caddrive.org/fr/academie/
+- Japanese Hub: https://caddrive.org/ja/academy/
+- Arabic Hub: https://caddrive.org/ar/academy/
+
+Topics: #0 Welcome, #1 Platform Overview, #2 Users & Products, #3 LDraw Models, #4 LDraw Sub-models, #5 Versions & Branching, #6 Issues & Tasks, #7 Comments & Annotations, #8 Milestones & Releases, #9 Members & Permissions.
+
+## Primary Pages (English, German, Spanish, Simplified Chinese, French, Japanese & Arabic)
+
+- Home: https://caddrive.org/en/ | https://caddrive.org/de/ | https://caddrive.org/es/ | https://caddrive.org/zh/ | https://caddrive.org/fr/ | https://caddrive.org/ja/ | https://caddrive.org/ar/
+- Features / Funktionen / Funciones / 功能特性 / Fonctionnalités / 機能 / الميزات: https://caddrive.org/en/features/ | https://caddrive.org/de/funktionen/ | https://caddrive.org/es/funciones/ | https://caddrive.org/zh/features/ | https://caddrive.org/fr/fonctionnalites/ | https://caddrive.org/ja/features/ | https://caddrive.org/ar/features/
+- Docs / Doku / Documentación / 文档中心 / Documentation / ドキュメント / التوثيق: https://caddrive.org/en/docs/ | https://caddrive.org/de/doku/ | https://caddrive.org/es/documentacion/ | https://caddrive.org/zh/docs/ | https://caddrive.org/fr/documentation/ | https://caddrive.org/ja/docs/ | https://caddrive.org/ar/docs/
+- User Documentation / Benutzerdokumentation / Documentación de usuario / 用户文档 / Documentation utilisateur / ユーザーガイド / دليل المستخدم: https://caddrive.org/en/docs/user/ | https://caddrive.org/de/doku/benutzer/ | https://caddrive.org/es/documentacion/usuario/ | https://caddrive.org/zh/docs/user/ | https://caddrive.org/fr/documentation/utilisateur/ | https://caddrive.org/ja/docs/user/ | https://caddrive.org/ar/docs/user/
+- Developer Documentation / Entwicklerdokumentation / Documentación para desarrolladores / 开发者文档 / Documentation développeur / 開発者ガイド / دليل المطور: https://caddrive.org/en/docs/developer/ | https://caddrive.org/de/doku/entwickler/ | https://caddrive.org/es/documentacion/desarrollador/ | https://caddrive.org/zh/docs/developer/ | https://caddrive.org/fr/documentation/developpeur/ | https://caddrive.org/ja/docs/developer/ | https://caddrive.org/ar/docs/developer/
+- Academy / Akademie / Academia / 学院课程 / Académie / アカデミー / الأكاديمية: https://caddrive.org/en/academy/ | https://caddrive.org/de/akademie/ | https://caddrive.org/es/academia/ | https://caddrive.org/zh/academy/ | https://caddrive.org/fr/academie/ | https://caddrive.org/ja/academy/ | https://caddrive.org/ar/academy/
+- Blog / 技术博客 / ブログ / المدونة: https://caddrive.org/en/blog/ | https://caddrive.org/de/blog/ | https://caddrive.org/es/blog/ | https://caddrive.org/zh/blog/ | https://caddrive.org/fr/blog/ | https://caddrive.org/ja/blog/ | https://caddrive.org/ar/blog/
+- Research / Forschung / Investigación / 学术研究 / Recherche / 研究 / الأبحاث: https://caddrive.org/en/research/ | https://caddrive.org/de/forschung/ | https://caddrive.org/es/investigacion/ | https://caddrive.org/zh/research/ | https://caddrive.org/fr/recherche/ | https://caddrive.org/ja/research/ | https://caddrive.org/ar/research/
+- RSS Feed: https://caddrive.org/rss.xml
+
+## Peer-Reviewed Publications
+
+- Hackenberg, G., & Zehetner, C. (2025). *First experiences from using CADdrive with digital LEGO for product design and systems engineering education*. Proceedings of the Design Society, Vol. 5 (ICED25), pp. 1823–1832. DOI: https://doi.org/10.1017/pds.2025.10196
+- Hackenberg, G., Zehetner, C., & Frühwirth, D. (2023). *GitHub for product development – How could that look like?* Proceedings of the Design Society, Vol. 3 (ICED23), pp. 2055–2064. DOI: https://doi.org/10.1017/pds.2023.206
+- Combined BibTeX: https://caddrive.org/caddrive-publications.bib
+
+## Legal & Governance
+
+- Imprint / Impressum / Aviso legal / 版权信息 / Mentions légales / 運営者情報 / بيانات النشر: https://caddrive.org/en/imprint/ | https://caddrive.org/de/impressum/ | https://caddrive.org/es/aviso-legal/ | https://caddrive.org/zh/imprint/ | https://caddrive.org/fr/mentions-legales/ | https://caddrive.org/ja/imprint/ | https://caddrive.org/ar/imprint/
+- Privacy / Datenschutz / Privacidad / 隐私政策 / Confidentialité / プライバシーポリシー / الخصوصية: https://caddrive.org/en/privacy/ | https://caddrive.org/de/datenschutz/ | https://caddrive.org/es/privacidad/ | https://caddrive.org/zh/privacy/ | https://caddrive.org/fr/confidentialite/ | https://caddrive.org/ja/privacy/ | https://caddrive.org/ar/privacy/
+- Terms / Bedingungen / Términos / 使用条款 / Conditions / 利用規約 / الشروط: https://caddrive.org/en/terms/ | https://caddrive.org/de/bedingungen/ | https://caddrive.org/es/terminos/ | https://caddrive.org/zh/terms/ | https://caddrive.org/fr/conditions/ | https://caddrive.org/ja/terms/ | https://caddrive.org/ar/terms/

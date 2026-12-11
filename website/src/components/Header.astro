@@ -1,0 +1,251 @@
+---
+import type { Locale } from '../i18n/config';
+import { getLocalizedPath } from '../i18n/routes';
+import { useTranslations } from '../i18n/ui';
+import LanguageSwitcher from './LanguageSwitcher.astro';
+
+interface Props {
+  locale: Locale;
+  routeKey: string;
+  currentPath?: string;
+}
+
+const { locale, routeKey, currentPath } = Astro.props;
+const t = useTranslations(locale);
+
+const navItems = [
+  { key: 'features', label: t('nav.features'), href: getLocalizedPath('features', locale) },
+  { key: 'docs', label: t('nav.docs'), href: getLocalizedPath('docs', locale) },
+  { key: 'academy', label: t('nav.academy'), href: getLocalizedPath('academy', locale) },
+  { key: 'blog', label: t('nav.blog'), href: getLocalizedPath('blog', locale) },
+  { key: 'research', label: t('nav.research'), href: getLocalizedPath('research', locale) },
+] as const;
+
+function isNavActive(itemKey: string): boolean {
+  if (itemKey === 'blog' && routeKey.startsWith('blog:')) return true;
+  if (itemKey === 'docs' && routeKey.startsWith('docs:')) return true;
+  return routeKey === itemKey;
+}
+---
+
+<header class="sticky top-0 z-40 border-b border-header-border bg-header-bg/95 backdrop-blur-sm">
+  <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-2.5 sm:px-6">
+    <!-- Brand -->
+    <a
+      href={getLocalizedPath('home', locale)}
+      class="inline-flex min-h-[44px] items-center gap-2.5 rounded-lg px-1.5 text-ink-strong transition-colors hover:text-accent-primary"
+    >
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 32 32"
+        width="28"
+        height="28"
+        shape-rendering="geometricPrecision"
+        aria-hidden="true"
+        class="shrink-0"
+      >
+        <rect x="1" y="1" width="30" height="30" rx="7" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5" />
+        <polygon points="16,6 25,11 16,16 7,11" fill="#15803d" />
+        <polygon points="7,11 16,16 16,26 7,21" fill="#0f172a" />
+        <polygon points="25,11 16,16 16,26 25,21" fill="#334155" />
+        <polyline
+          points="16,6 25,11 25,21 16,26 7,21 7,11 16,6"
+          fill="none"
+          stroke="#ffffff"
+          stroke-width="1"
+          stroke-linejoin="round"
+          opacity="0.45"
+        />
+      </svg>
+      <span class="text-lg font-bold tracking-tight text-ink-strong">CADdrive</span>
+    </a>
+
+    <!-- Desktop Navigation -->
+    <nav aria-label={t('a11y.primaryNav')} class="hidden items-center gap-1 md:flex">
+      {
+        navItems.map((item) => {
+          const active = isNavActive(item.key);
+          return (
+            <a
+              href={item.href}
+              aria-current={active ? 'page' : undefined}
+              class:list={[
+                'relative inline-flex min-h-[40px] items-center rounded-lg px-3 text-md font-medium transition-colors',
+                active
+                  ? 'font-semibold text-ink-strong'
+                  : 'text-ink-secondary hover:bg-hover hover:text-ink-strong',
+              ]}
+            >
+              {item.label}
+              {active && (
+                <span
+                  aria-hidden="true"
+                  class="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-header-underline"
+                />
+              )}
+            </a>
+          );
+        })
+      }
+    </nav>
+
+    <!-- Desktop Actions -->
+    <div class="hidden items-center gap-2.5 md:flex">
+      <LanguageSwitcher locale={locale} routeKey={routeKey} currentPath={currentPath} variant="header" />
+      <a
+        href="https://caddrive.com/"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-accent-primary px-3.5 text-md font-semibold text-white shadow-xs transition-colors hover:bg-emerald-800"
+      >
+        <span>{t('nav.cta')}</span>
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 20 20"
+          fill="currentColor"
+          class="h-4 w-4"
+          aria-hidden="true"
+        >
+          <path
+            fill-rule="evenodd"
+            d="M5.22 14.78a.75.75 0 001.06 0l7.22-7.22v5.69a.75.75 0 001.5 0v-7.5a.75.75 0 00-.75-.75h-7.5a.75.75 0 000 1.5h5.69l-7.22 7.22a.75.75 0 000 1.06z"
+            clip-rule="evenodd"
+          />
+        </svg>
+      </a>
+    </div>
+
+    <!-- Mobile Menu Trigger -->
+    <button
+      id="mobile-menu-open"
+      type="button"
+      aria-expanded="false"
+      aria-controls="mobile-nav-drawer"
+      aria-label={t('a11y.openMenu')}
+      class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-border-control bg-card text-ink-strong transition-colors hover:bg-hover md:hidden"
+    >
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        class="h-5 w-5"
+        aria-hidden="true"
+      >
+        <line x1="4" y1="6" x2="20" y2="6" />
+        <line x1="4" y1="12" x2="20" y2="12" />
+        <line x1="4" y1="18" x2="20" y2="18" />
+      </svg>
+    </button>
+  </div>
+</header>
+
+<!-- Mobile Drawer -->
+<div
+  id="mobile-nav-drawer"
+  role="dialog"
+  aria-modal="true"
+  aria-label={t('a11y.primaryNav')}
+  class="fixed inset-0 z-50 hidden md:hidden"
+>
+  <div id="mobile-drawer-backdrop" class="fixed inset-0 bg-ink-strong/35 backdrop-blur-[1px]"></div>
+  <div class="fixed inset-y-0 end-0 flex w-full max-w-xs flex-col justify-between border-s border-border-default bg-card p-5 shadow-xl">
+    <div>
+      <div class="flex items-center justify-between border-b border-border-subtle pb-3">
+        <span class="text-lg font-bold text-ink-strong">CADdrive</span>
+        <button
+          id="mobile-menu-close"
+          type="button"
+          aria-label={t('a11y.closeMenu')}
+          class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-border-control bg-subtle text-ink-strong hover:bg-hover"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="h-5 w-5"
+            aria-hidden="true"
+          >
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <nav aria-label={t('a11y.primaryNav')} class="mt-4 flex flex-col gap-1">
+        {
+          navItems.map((item) => {
+            const active = isNavActive(item.key);
+            return (
+              <a
+                href={item.href}
+                aria-current={active ? 'page' : undefined}
+                class:list={[
+                  'inline-flex min-h-[44px] items-center justify-between rounded-lg px-3.5 text-md font-medium transition-colors',
+                  active
+                    ? 'border border-border-default bg-subtle font-semibold text-ink-strong'
+                    : 'text-ink-secondary hover:bg-hover hover:text-ink-strong',
+                ]}
+              >
+                <span>{item.label}</span>
+                {active && <span aria-hidden="true" class="h-2 w-2 rounded-full bg-header-underline" />}
+              </a>
+            );
+          })
+        }
+      </nav>
+    </div>
+
+    <div class="flex flex-col gap-3 border-t border-border-subtle pt-4">
+      <LanguageSwitcher locale={locale} routeKey={routeKey} currentPath={currentPath} variant="drawer" />
+      <a
+        href="https://caddrive.com/"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-accent-primary px-4 text-md font-semibold text-white transition-colors hover:bg-emerald-800"
+      >
+        <span>{t('nav.cta')}</span>
+      </a>
+    </div>
+  </div>
+</div>
+
+<script>
+  const openBtn = document.getElementById('mobile-menu-open');
+  const closeBtn = document.getElementById('mobile-menu-close');
+  const drawer = document.getElementById('mobile-nav-drawer');
+  const backdrop = document.getElementById('mobile-drawer-backdrop');
+
+  function openDrawer() {
+    if (!drawer || !openBtn) return;
+    drawer.classList.remove('hidden');
+    openBtn.setAttribute('aria-expanded', 'true');
+    document.body.style.overflow = 'hidden';
+    closeBtn?.focus();
+  }
+
+  function closeDrawer() {
+    if (!drawer || !openBtn) return;
+    drawer.classList.add('hidden');
+    openBtn.setAttribute('aria-expanded', 'false');
+    document.body.style.overflow = '';
+    openBtn.focus();
+  }
+
+  openBtn?.addEventListener('click', openDrawer);
+  closeBtn?.addEventListener('click', closeDrawer);
+  backdrop?.addEventListener('click', closeDrawer);
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && drawer && !drawer.classList.contains('hidden')) {
+      closeDrawer();
+    }
+  });
+</script>

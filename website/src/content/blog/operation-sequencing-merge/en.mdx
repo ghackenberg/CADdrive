@@ -1,0 +1,44 @@
+---
+locale: en
+slug: operation-sequencing-merge-and-dual-tree-compare
+title: Operation-Sequencing Merge & Dual-Tree Visual Compare
+seoTitle: Operation-Sequencing Merge & Dual-Tree Compare in CADdrive
+seoDescription: How CADdrive compares 3D CAD revisions with synchronized Dual-Tree Compare and resolves concurrent edits deterministically via operation-sequencing 3-pane merge.
+excerpt: Text diffs break 3D assemblies. Learn how CADdrive combines synchronized Dual-Tree Visual Compare with operation-sequencing 3-pane merge for conflict-free CAD collaboration.
+faq:
+  - question: Why do standard text-line merges fail on 3D CAD files?
+    answer: Reordering parts, transforming sub-assemblies, or updating shared references changes coordinates and line indices simultaneously. A line-based text merge can easily produce geometrically invalid or overlapping assemblies.
+  - question: How does CADdrive's 3-pane merge work?
+    answer: CADdrive extracts the editing operations from the common ancestor to both branches, detects structural conflicts (such as concurrent transforms or deletions of the same part), and lets engineers resolve them in a live 3D 3-pane workspace.
+---
+
+When two engineers modify the same 3D assembly in parallel, standard line-based text diffs fall short. A single sub-model rotation or part insertion shifts line numbers and transformation matrices—often resulting in broken geometry if merged naively.
+
+CADdrive replaces blind text merging with two complementary tools: **Dual-Tree Visual Compare** and **Operation-Sequencing 3-Pane Merge**.
+
+## 1. Dual-Tree Visual Compare
+
+Before merging, engineers need to understand *what* changed geometrically and structurally:
+
+- **Synchronized 3D Viewports:** Both selected Versions render side-by-side with synchronized camera orbit, pan, and zoom.
+- **Color-Coded Hierarchy Trees:** The left and right model trees highlight **added**, **removed**, and **modified** parts and sub-models.
+- **Instant Inspection:** Clicking a node in either tree isolates and focuses the corresponding 3D component in both viewports.
+
+## 2. Operation-Sequencing 3-Pane Merge
+
+Instead of diffing raw file lines, CADdrive treats each branch as a sequence of semantic CAD operations relative to their **common ancestor (Base)**:
+
+| Operation Type | Example | Conflict Detection |
+| :--- | :--- | :--- |
+| **Add Part / Sub-model** | Insert beam or wheel assembly | Non-conflicting unless identical ID/slot collision |
+| **Transform** | Translate or rotate a component | Conflict if both branches move the same part differently |
+| **Color / Metadata** | Change material or part color | Conflict if both branches edit the same attribute |
+| **Remove** | Delete obsolete bracket | Conflict if the other branch modified the removed part |
+
+### Resolving Conflicts in Three Panes
+
+1. **Left Pane (Current Branch):** Shows changes made on your active branch.
+2. **Right Pane (Incoming Branch):** Shows changes from the target branch.
+3. **Center Pane (Merged Result):** Renders the live 3D preview of the combined operation sequence as you accept left, right, or both changes.
+
+Once all conflicts are resolved, CADdrive commits a clean new immutable **Merge Version** with both parent edges preserved in the crossing-minimized version tree.

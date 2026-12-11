@@ -147,7 +147,7 @@ function renderStageToolbar(overrides: Partial<ProductVersionStageToolbarProps> 
 
 function assertNoLegalFooter(html: string): void {
     assert.equal(html.includes('class="footer"'), false)
-    assert.equal(html.includes('© 2023 FHOOE'), false)
+    assert.equal(html.includes('© 2023–2026 FHOOE'), false)
     assert.equal(html.includes('caddrive.org'), false)
     assert.equal(/\b(About|Terms|Privacy|Imprint)\b/.test(html), false)
 }

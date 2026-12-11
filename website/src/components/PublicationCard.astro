@@ -1,0 +1,167 @@
+---
+import type { Locale } from '../i18n/config';
+import type { Publication } from '../data/publications';
+
+export interface PublicationCardLabels {
+  doiLabel: string;
+  showBibtex: string;
+  copyBibtex: string;
+  copiedBibtex: string;
+  volumePrefix: string;
+  pagesPrefix: string;
+}
+
+interface Props {
+  publication: Publication;
+  locale: Locale;
+  labels: PublicationCardLabels;
+}
+
+const { publication, locale, labels } = Astro.props;
+const authorsText = publication.authors.join(', ');
+const citationMeta = `${publication.proceedings}, ${labels.volumePrefix} ${publication.volume} (${publication.venueBadge}), ${labels.pagesPrefix} ${publication.pages} · ${publication.publisher}`;
+---
+
+<article
+  id={publication.id}
+  class="rounded-xl border border-border-default bg-card p-6 shadow-xs lg:p-8"
+>
+  <div class="flex flex-wrap items-center gap-2">
+    <span class="inline-flex items-center rounded-full border border-border-default bg-subtle px-2.5 py-0.5 font-mono text-xs font-medium text-ink-strong">
+      {publication.venueBadge} · {publication.year}
+    </span>
+    <span class="font-mono text-xs text-ink-muted" dir="ltr">
+      DOI: {publication.doi}
+    </span>
+  </div>
+
+  <h3 class="mt-3 text-lg font-bold leading-snug text-ink-strong" dir="ltr">
+    {publication.title}
+  </h3>
+
+  <p class="mt-2 text-sm font-medium text-ink-label" dir="ltr">
+    {authorsText}
+  </p>
+
+  <p class="mt-1 text-xs text-ink-muted">
+    {citationMeta}
+  </p>
+
+  <p class="mt-3 text-sm leading-relaxed text-ink-secondary">
+    {publication.summary[locale]}
+  </p>
+
+  <div class="mt-5 flex flex-wrap items-center gap-3">
+    <a
+      href={publication.doiUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      class="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-accent-primary px-4 py-2 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-accent-primary/90"
+    >
+      <span>{labels.doiLabel}</span>
+      <svg
+        class="h-4 w-4 shrink-0"
+        viewBox="0 0 20 20"
+        fill="currentColor"
+        aria-hidden="true"
+      >
+        <path
+          fill-rule="evenodd"
+          d="M4.25 5.5a.75.75 0 0 0-.75.75v8.5c0 .414.336.75.75.75h8.5a.75.75 0 0 0 .75-.75v-4a.75.75 0 0 1 1.5 0v4A2.25 2.25 0 0 1 12.75 17h-8.5A2.25 2.25 0 0 1 2 14.75v-8.5A2.25 2.25 0 0 1 4.25 4h5a.75.75 0 0 1 0 1.5h-5Zm7.25-.75a.75.75 0 0 1 .75-.75h3.5a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0V6.31l-5.47 5.47a.75.75 0 1 1-1.06-1.06l5.47-5.47H12.25a.75.75 0 0 1-.75-.75Z"
+          clip-rule="evenodd"
+        />
+      </svg>
+    </a>
+
+    <button
+      type="button"
+      data-copy-bibtex
+      data-bibtex={publication.bibtex}
+      data-label-default={labels.copyBibtex}
+      data-label-copied={labels.copiedBibtex}
+      aria-label={`${labels.copyBibtex}: ${publication.id}`}
+      class="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border-control bg-card px-4 py-2 text-sm font-semibold text-ink-strong shadow-xs transition-colors hover:bg-hover"
+    >
+      <svg
+        class="h-4 w-4 shrink-0 text-ink-secondary"
+        viewBox="0 0 20 20"
+        fill="currentColor"
+        aria-hidden="true"
+      >
+        <path d="M7 3.5A1.5 1.5 0 0 1 8.5 2h3.879a1.5 1.5 0 0 1 1.06.44l3.122 3.12A1.5 1.5 0 0 1 17 6.622V12.5a1.5 1.5 0 0 1-1.5 1.5h-1v-3.379a3 3 0 0 0-.879-2.121L10.5 5.379A3 3 0 0 0 8.379 4.5H7v-1Z" />
+        <path d="M4.5 6A1.5 1.5 0 0 0 3 7.5v9A1.5 1.5 0 0 0 4.5 18h7a1.5 1.5 0 0 0 1.5-1.5v-5.879a1.5 1.5 0 0 0-.44-1.06L9.44 6.439A1.5 1.5 0 0 0 8.378 6H4.5Z" />
+      </svg>
+      <span data-copy-label>{labels.copyBibtex}</span>
+    </button>
+  </div>
+
+  <details class="group mt-4 rounded-lg border border-border-subtle bg-subtle">
+    <summary class="flex min-h-[44px] cursor-pointer list-none items-center justify-between px-4 py-2.5 text-sm font-semibold text-ink-strong select-none hover:bg-hover/60">
+      <span>{labels.showBibtex}</span>
+      <svg
+        class="h-4 w-4 shrink-0 text-ink-secondary transition-transform duration-150 group-open:rotate-180"
+        viewBox="0 0 20 20"
+        fill="currentColor"
+        aria-hidden="true"
+      >
+        <path
+          fill-rule="evenodd"
+          d="M5.22 8.22a.75.75 0 0 1 1.06 0L10 11.94l3.72-3.72a.75.75 0 1 1 1.06 1.06l-4.25 4.25a.75.75 0 0 1-1.06 0L5.22 9.28a.75.75 0 0 1 0-1.06Z"
+          clip-rule="evenodd"
+        />
+      </svg>
+    </summary>
+    <div class="border-t border-border-subtle p-4">
+      <pre
+        dir="ltr"
+        class="overflow-x-auto text-left font-mono text-xs leading-relaxed text-ink-primary"
+      ><code>{publication.bibtex}</code></pre>
+    </div>
+  </details>
+</article>
+
+<script>
+  function initBibtexCopyButtons() {
+    const buttons = document.querySelectorAll<HTMLButtonElement>('[data-copy-bibtex]');
+    for (const button of buttons) {
+      if (button.dataset.bound === 'true') continue;
+      button.dataset.bound = 'true';
+
+      button.addEventListener('click', async () => {
+        const bibtex = button.dataset.bibtex ?? '';
+        const defaultLabel = button.dataset.labelDefault ?? 'Copy BibTeX';
+        const copiedLabel = button.dataset.labelCopied ?? 'Copied!';
+        const labelEl = button.querySelector<HTMLElement>('[data-copy-label]');
+
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(bibtex);
+          } else {
+            const textarea = document.createElement('textarea');
+            textarea.value = bibtex;
+            textarea.setAttribute('readonly', '');
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            document.execCommand('copy');
+            document.body.removeChild(textarea);
+          }
+
+          if (labelEl) {
+            labelEl.textContent = copiedLabel;
+          }
+          window.setTimeout(() => {
+            if (labelEl) {
+              labelEl.textContent = defaultLabel;
+            }
+          }, 2000);
+        } catch {
+          // Ignore clipboard permission errors in restricted contexts
+        }
+      });
+    }
+  }
+
+  initBibtexCopyButtons();
+</script>

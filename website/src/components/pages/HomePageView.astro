@@ -1,0 +1,661 @@
+---
+import { Image } from 'astro:assets';
+import type { Locale } from '../../i18n/config';
+import { getLocalizedPath } from '../../i18n/routes';
+import { getPageData } from '../../lib/content';
+import { APP_URL, buildJsonLdGraph, SITE_URL } from '../../lib/seo';
+import Layout from '../../layouts/Layout.astro';
+import JsonLd from '../JsonLd.astro';
+import platformLoopSvg from '../../assets/diagrams/platform-loop.svg';
+import editorUvrImg from '../../assets/screenshots/editor-3tier-uvr.png';
+import femOverlayImg from '../../assets/screenshots/fem-hexa8-overlay.png';
+import versionTreeImg from '../../assets/screenshots/version-tree.png';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const { entry, Content } = await getPageData('home', locale);
+
+const ogImage = entry.data.ogImage ?? `/og/home-${locale}.png`;
+const pagePath = getLocalizedPath('home', locale);
+const featuresPath = getLocalizedPath('features', locale);
+const academyPath = getLocalizedPath('academy', locale);
+const blogPath = getLocalizedPath('blog', locale);
+
+const copy = {
+  de: {
+      badge: 'Open-Source · Browser-Nativ · FH OÖ VERG',
+      primaryCta: 'CADdrive.com testen',
+      secondaryCta: 'Funktionen entdecken',
+      loopHeading: 'Der kollaborative Engineering-Kreislauf',
+      loopSub:
+        'Von der modularen 3D-Konstruktion über den Versionsbaum und den visuellen Vergleich bis zur browserbasierten HEXA8-FEM-Prüfung.',
+      loopAlt: 'CADdrive-Plattformkreislauf: Konstruktion, Versionierung, Vergleich, Merge und Browser-FEM',
+      capHeading: 'Drei Kernfähigkeiten für moderne Produktteams',
+      capSub:
+        'Entwickelt für Lehre, angewandte Forschung und verteilte Konstruktionsteams – ohne Desktop-Installation.',
+      caps: [
+        {
+          title: '3-stufige UVR/UVL-Produktlinien',
+          body: 'Saubere Trennung in Produkte, modulare Untermodelle und unveränderliche Versionen mit kreuzungsminimiertem Versionsbaum.',
+          href: `${featuresPath}#uvr-uvl`,
+          linkLabel: 'Architektur ansehen',
+        },
+        {
+          title: 'Browser-HEXA8-FEM-Simulation',
+          body: 'Linear-elastische Strukturberechnung direkt im Browser-Web-Worker mit Von-Mises-Spannungs-Overlay in Three.js.',
+          href: `${featuresPath}#hexa8-fem`,
+          linkLabel: 'Solver-Pipeline ansehen',
+        },
+        {
+          title: 'Dual-Tree-Vergleich & 3-Pane-Merge',
+          body: 'Synchronisierte 3D-Ansichten und deterministische Zusammenführung über Operationssequenzen statt fehleranfälliger Text-Diffs.',
+          href: `${featuresPath}#merge-compare`,
+          linkLabel: 'Merge-Workflow ansehen',
+        },
+      ],
+      showcaseHeading: 'Präzisions-Workspace direkt im Webbrowser',
+      showcaseSub:
+        'Ein einheitliches Precision-Light-Interface für 3D-Inspektion, Versionshistorie und Strukturmechanik.',
+      showcaseCards: [
+        {
+          img: editorUvrImg,
+          title: '3D-Editor & 3-Tier-UVR/UVL-Struktur',
+          alt: 'CADdrive 3D-Editor mit 3-stufiger UVR/UVL-Modellhierarchie',
+        },
+        {
+          img: femOverlayImg,
+          title: 'Browser-HEXA8-FEM-Spannungs-Overlay',
+          alt: 'CADdrive Three.js-Viewport mit HEXA8-FEM-Von-Mises-Spannungsverteilung',
+        },
+        {
+          img: versionTreeImg,
+          title: 'Kreuzungsminimierter Versionsbaum',
+          alt: 'CADdrive kreuzungsminimierter Versionsbaum für parallele Modellzweige',
+        },
+      ],
+      faqHeading: 'Häufig gestellte Fragen',
+      bottomHeading: 'Bereit für kollaboratives 3D-CAD im Browser?',
+      bottomBody:
+        'Starten Sie direkt auf CADdrive.com oder lernen Sie alle Workflows Schritt für Schritt in der 10-teiligen Akademie.',
+      bottomAcademy: 'Zur Akademie',
+      bottomBlog: 'Zum Engineering-Blog',
+    },
+  en: {
+      badge: 'Open-Source · Browser-Native · FH OÖ VERG',
+      primaryCta: 'Try CADdrive.com',
+      secondaryCta: 'Explore Features',
+      loopHeading: 'The Collaborative Engineering Loop',
+      loopSub:
+        'From modular 3D modeling and crossing-minimized branching to visual assembly diffs and client-side HEXA8 FEM checks.',
+      loopAlt: 'CADdrive platform collaboration loop: design, version tree, compare, merge, and browser FEM',
+      capHeading: 'Three Core Pillars for Modern Engineering Teams',
+      capSub:
+        'Built for education, applied research, and distributed product teams—with zero desktop installation.',
+      caps: [
+        {
+          title: '3-Tier UVR/UVL Product Lines',
+          body: 'Cleanly separate Products, reusable modular Models, and immutable Versions with a crossing-minimized version tree.',
+          href: `${featuresPath}#uvr-uvl`,
+          linkLabel: 'Explore architecture',
+        },
+        {
+          title: 'Browser HEXA8 FEM Simulation',
+          body: 'Run linear-elastic structural analysis inside a browser Web Worker and inspect von Mises stress overlays in Three.js.',
+          href: `${featuresPath}#hexa8-fem`,
+          linkLabel: 'Explore solver pipeline',
+        },
+        {
+          title: 'Dual-Tree Compare & 3-Pane Merge',
+          body: 'Compare revisions in synchronized 3D viewports and resolve conflicts via deterministic operation-sequencing merge.',
+          href: `${featuresPath}#merge-compare`,
+          linkLabel: 'Explore merge workflow',
+        },
+      ],
+      showcaseHeading: 'Precision Engineering Workspace in Your Browser',
+      showcaseSub:
+        'A unified Precision Light interface for 3D inspection, version lineage, and structural simulation.',
+      showcaseCards: [
+        {
+          img: editorUvrImg,
+          title: '3D Editor & 3-Tier UVR/UVL Tree',
+          alt: 'CADdrive 3D editor workspace showing 3-tier UVR/UVL model hierarchy',
+        },
+        {
+          img: femOverlayImg,
+          title: 'Browser HEXA8 FEM Stress Overlay',
+          alt: 'CADdrive Three.js viewport displaying HEXA8 FEM von Mises stress overlay',
+        },
+        {
+          img: versionTreeImg,
+          title: 'Crossing-Minimized Version Tree',
+          alt: 'CADdrive crossing-minimized version tree visualizing concurrent design branches',
+        },
+      ],
+      faqHeading: 'Frequently Asked Questions',
+      bottomHeading: 'Ready to collaborate on 3D CAD in the browser?',
+      bottomBody:
+        'Launch CADdrive.com right away or follow our 10-part Academy video series to master every workflow.',
+      bottomAcademy: 'Explore Academy',
+      bottomBlog: 'Read Engineering Blog',
+    },
+  es: {
+    badge: 'Código abierto · Nativo del navegador · FH OÖ VERG',
+    primaryCta: 'Probar CADdrive.com',
+    secondaryCta: 'Explorar funciones',
+    loopHeading: 'El ciclo colaborativo de ingeniería',
+    loopSub:
+      'Desde el modelado 3D modular y las ramificaciones con cruces minimizados hasta la comparación visual de ensamblajes y el análisis HEXA8 FEM en el navegador.',
+    loopAlt:
+      'Ciclo de colaboración de la plataforma CADdrive: diseño, árbol de versiones, comparación, fusión y FEM en el navegador',
+    capHeading: 'Tres pilares fundamentales para equipos modernos de ingeniería',
+    capSub:
+      'Diseñado para docencia, investigación aplicada y equipos de producto distribuidos, sin instalación de escritorio.',
+    caps: [
+      {
+        title: 'Líneas de producto UVR/UVL de 3 niveles',
+        body: 'Separa de forma clara Productos, Modelos modulares reutilizables y Versiones inmutables con un árbol de versiones de cruces minimizados.',
+        href: `${featuresPath}#uvr-uvl`,
+        linkLabel: 'Explorar arquitectura',
+      },
+      {
+        title: 'Simulación HEXA8 FEM en el navegador',
+        body: 'Ejecuta análisis estructural elástico lineal en un Web Worker del navegador e inspecciona las tensiones de von Mises en Three.js.',
+        href: `${featuresPath}#hexa8-fem`,
+        linkLabel: 'Explorar pipeline del solver',
+      },
+      {
+        title: 'Comparación en doble árbol y fusión en 3 paneles',
+        body: 'Compara revisiones en visores 3D sincronizados y resuelve conflictos mediante fusión determinista por secuenciación de operaciones.',
+        href: `${featuresPath}#merge-compare`,
+        linkLabel: 'Explorar flujo de fusión',
+      },
+    ],
+    showcaseHeading: 'Entorno de ingeniería de precisión en tu navegador',
+    showcaseSub:
+      'Una interfaz unificada Precision Light para inspección 3D, linaje de versiones y simulación estructural.',
+    showcaseCards: [
+      {
+        img: editorUvrImg,
+        title: 'Editor 3D y árbol UVR/UVL de 3 niveles',
+        alt: 'Espacio de trabajo del editor 3D de CADdrive con la jerarquía de modelos UVR/UVL de 3 niveles',
+      },
+      {
+        img: femOverlayImg,
+        title: 'Superposición de tensiones HEXA8 FEM en el navegador',
+        alt: 'Visor Three.js de CADdrive mostrando la distribución de tensiones de von Mises HEXA8 FEM',
+      },
+      {
+        img: versionTreeImg,
+        title: 'Árbol de versiones con cruces minimizados',
+        alt: 'Árbol de versiones de CADdrive con cruces minimizados para ramas de diseño concurrentes',
+      },
+    ],
+    faqHeading: 'Preguntas frecuentes',
+    bottomHeading: '¿Listo para colaborar en CAD 3D desde el navegador?',
+    bottomBody:
+      'Abre CADdrive.com al instante o sigue nuestra serie de 10 vídeos en la Academia para dominar cada flujo de trabajo.',
+    bottomAcademy: 'Explorar la Academia',
+    bottomBlog: 'Leer el blog de ingeniería',
+  },
+  zh: {
+    badge: '开源 · 浏览器原生 · FH OÖ VERG',
+    primaryCta: '试用 CADdrive.com',
+    secondaryCta: '探索功能',
+    loopHeading: '协同工程闭环',
+    loopSub:
+      '从模块化 3D 建模和交叉最小化分支，到可视化装配对比与浏览器端 HEXA8 有限元校核。',
+    loopAlt: 'CADdrive 平台协同闭环：设计、版本树、对比、合并与浏览器有限元仿真',
+    capHeading: '面向现代工程团队的三大核心能力',
+    capSub: '专为教学、应用研究及分布式产品团队打造——无需安装桌面端软件。',
+    caps: [
+      {
+        title: '三层 UVR/UVL 产品线',
+        body: '将产品、可复用模块化模型与不可变版本清晰分离，并配备交叉最小化的版本树。',
+        href: `${featuresPath}#uvr-uvl`,
+        linkLabel: '了解架构',
+      },
+      {
+        title: '浏览器端 HEXA8 有限元仿真',
+        body: '在浏览器 Web Worker 中直接运行线弹性结构分析，并在 Three.js 中查看冯·米塞斯应力云图。',
+        href: `${featuresPath}#hexa8-fem`,
+        linkLabel: '了解求解器流程',
+      },
+      {
+        title: '双树对比与三窗格合并',
+        body: '在同步 3D 视口中对比版本差异，并通过确定性的操作序列合并解决分支冲突。',
+        href: `${featuresPath}#merge-compare`,
+        linkLabel: '了解合并工作流',
+      },
+    ],
+    showcaseHeading: '浏览器中的精密工程工作区',
+    showcaseSub: '统一的 Precision Light 界面，集 3D 检查、版本谱系与结构仿真于一体。',
+    showcaseCards: [
+      {
+        img: editorUvrImg,
+        title: '3D 编辑器与三层 UVR/UVL 树',
+        alt: '展示三层 UVR/UVL 模型层次结构的 CADdrive 3D 编辑器工作区',
+      },
+      {
+        img: femOverlayImg,
+        title: '浏览器端 HEXA8 有限元应力叠加',
+        alt: '展示 HEXA8 有限元冯·米塞斯应力叠加图的 CADdrive Three.js 视口',
+      },
+      {
+        img: versionTreeImg,
+        title: '交叉最小化版本树',
+        alt: '展示并行设计分支的 CADdrive 交叉最小化版本树',
+      },
+    ],
+    faqHeading: '常见问题解答',
+    bottomHeading: '准备好在浏览器中开展 3D CAD 协同设计了吗？',
+    bottomBody: '立即打开 CADdrive.com 开始体验，或跟随我们的 10 集学院视频系列掌握完整工作流。',
+    bottomAcademy: '进入学院',
+    bottomBlog: '阅读工程博客',
+  },
+  fr: {
+    badge: 'Open Source · Natif navigateur · FH OÖ VERG',
+    primaryCta: 'Essayer CADdrive.com',
+    secondaryCta: 'Découvrir les fonctions',
+    loopHeading: 'La boucle d’ingénierie collaborative',
+    loopSub:
+      'De la modélisation 3D modulaire et des branches à croisements minimisés jusqu’à la comparaison visuelle d’assemblages et la vérification FEM HEXA8 côté client.',
+    loopAlt:
+      'Boucle de collaboration de la plateforme CADdrive : conception, arbre de versions, comparaison, fusion et FEM dans le navigateur',
+    capHeading: 'Trois piliers pour les équipes d’ingénierie modernes',
+    capSub:
+      'Conçu pour l’enseignement, la recherche appliquée et les équipes produit distribuées — sans aucune installation locale.',
+    caps: [
+      {
+        title: 'Gammes de produits UVR/UVL à 3 niveaux',
+        body: 'Séparez clairement Produits, Modèles modulaires réutilisables et Versions immuables grâce à un arbre de versions à croisements minimisés.',
+        href: `${featuresPath}#uvr-uvl`,
+        linkLabel: 'Explorer l’architecture',
+      },
+      {
+        title: 'Simulation FEM HEXA8 dans le navigateur',
+        body: 'Exécutez une analyse structurelle linéaire élastique dans un Web Worker du navigateur et inspectez les contraintes de von Mises dans Three.js.',
+        href: `${featuresPath}#hexa8-fem`,
+        linkLabel: 'Explorer le pipeline du solveur',
+      },
+      {
+        title: 'Comparaison Dual-Tree & fusion à 3 volets',
+        body: 'Comparez les révisions dans des vues 3D synchronisées et résolvez les conflits par fusion déterministe par séquençage d’opérations.',
+        href: `${featuresPath}#merge-compare`,
+        linkLabel: 'Explorer le flux de fusion',
+      },
+    ],
+    showcaseHeading: 'Espace d’ingénierie de précision dans votre navigateur',
+    showcaseSub:
+      'Une interface Precision Light unifiée pour l’inspection 3D, la généalogie des versions et la simulation structurelle.',
+    showcaseCards: [
+      {
+        img: editorUvrImg,
+        title: 'Éditeur 3D & arbre UVR/UVL à 3 niveaux',
+        alt: 'Espace de travail de l’éditeur 3D CADdrive affichant la hiérarchie de modèles UVR/UVL à 3 niveaux',
+      },
+      {
+        img: femOverlayImg,
+        title: 'Superposition des contraintes FEM HEXA8',
+        alt: 'Fenêtre Three.js de CADdrive affichant la superposition des contraintes de von Mises FEM HEXA8',
+      },
+      {
+        img: versionTreeImg,
+        title: 'Arbre de versions à croisements minimisés',
+        alt: 'Arbre de versions CADdrive à croisements minimisés visualisant les branches de conception parallèles',
+      },
+    ],
+    faqHeading: 'Questions fréquentes',
+    bottomHeading: 'Prêt à collaborer en CAO 3D dans le navigateur ?',
+    bottomBody:
+      'Lancez CADdrive.com dès maintenant ou suivez notre série de 10 vidéos de l’Académie pour maîtriser chaque flux de travail.',
+    bottomAcademy: 'Découvrir l’Académie',
+    bottomBlog: 'Lire le blog d’ingénierie',
+  },
+  ja: {
+    badge: 'オープンソース · ブラウザネイティブ · FH OÖ VERG',
+    primaryCta: 'CADdrive.com を試す',
+    secondaryCta: '機能を見る',
+    loopHeading: '協調エンジニアリングのループ',
+    loopSub:
+      'モジュール式 3D モデリングと交差最小化ブランチングから、視覚的なアセンブリ差分比較、ブラウザ内 HEXA8 有限要素法（FEM）検証までを一貫して支援します。',
+    loopAlt: 'CADdrive プラットフォームの協調ループ：設計、バージョンツリー、比較、マージ、ブラウザ内 FEM',
+    capHeading: '現代のエンジニアリングチームを支える 3 つの柱',
+    capSub:
+      '教育、応用研究、分散プロダクトチームのために設計。デスクトップへのインストールは一切不要です。',
+    caps: [
+      {
+        title: '3 層 UVR/UVL プロダクトライン',
+        body: 'Product、再利用可能なモジュール式 Model、不変の Version を明確に分離し、交差最小化バージョンツリーで管理します。',
+        href: `${featuresPath}#uvr-uvl`,
+        linkLabel: 'アーキテクチャを見る',
+      },
+      {
+        title: 'ブラウザ内 HEXA8 FEM シミュレーション',
+        body: 'ブラウザの Web Worker 内で線形弾性構造解析を実行し、Three.js 上でフォン・ミーゼス応力オーバーレイを確認できます。',
+        href: `${featuresPath}#hexa8-fem`,
+        linkLabel: 'ソルバーパイプラインを見る',
+      },
+      {
+        title: 'Dual-Tree 比較 & 3 ペインマージ',
+        body: '同期された 3D ビューポートでリビジョンを比較し、決定論的な操作シーケンスマージによって競合を解決します。',
+        href: `${featuresPath}#merge-compare`,
+        linkLabel: 'マージワークフローを見る',
+      },
+    ],
+    showcaseHeading: 'ブラウザ上の精密エンジニアリングワークスペース',
+    showcaseSub:
+      '3D インスペクション、バージョン系統、構造シミュレーションを統合した Precision Light インターフェース。',
+    showcaseCards: [
+      {
+        img: editorUvrImg,
+        title: '3D エディタ & 3 層 UVR/UVL ツリー',
+        alt: '3 層 UVR/UVL モデル階層を表示する CADdrive 3D エディタワークスペース',
+      },
+      {
+        img: femOverlayImg,
+        title: 'ブラウザ HEXA8 FEM 応力オーバーレイ',
+        alt: 'HEXA8 FEM フォン・ミーゼス応力オーバーレイを表示する CADdrive Three.js ビューポート',
+      },
+      {
+        img: versionTreeImg,
+        title: '交差最小化バージョンツリー',
+        alt: '並行設計ブランチを可視化する CADdrive 交差最小化バージョンツリー',
+      },
+    ],
+    faqHeading: 'よくある質問',
+    bottomHeading: 'ブラウザで 3D CAD の共同設計を始めませんか？',
+    bottomBody:
+      '今すぐ CADdrive.com を起動するか、全 10 回のアカデミー動画シリーズで各ワークフローをステップバイステップで学べます。',
+    bottomAcademy: 'アカデミーを見る',
+    bottomBlog: 'エンジニアリングブログを読む',
+  },
+  ar: {
+    badge: 'مفتوح المصدر · أصيل في المتصفح · FH OÖ VERG',
+    primaryCta: 'جرّب CADdrive.com',
+    secondaryCta: 'استكشف الميزات',
+    loopHeading: 'حلقة الهندسة التعاونية',
+    loopSub:
+      'من النمذجة المعيارية ثلاثية الأبعاد والتفريع ذي التقاطعات المُقلَّلة، وصولًا إلى مقارنة التجميعات المرئية والتحقق عبر محاكاة HEXA8 FEM من جانب العميل.',
+    loopAlt: 'حلقة التعاون في منصة CADdrive: التصميم، شجرة الإصدارات، المقارنة، الدمج، ومحاكاة FEM في المتصفح',
+    capHeading: 'ثلاث ركائز لفرق الهندسة الحديثة',
+    capSub:
+      'مُصمَّم للتعليم والأبحاث التطبيقية وفرق المنتجات الموزعة — دون أي تثبيت محلي على سطح المكتب.',
+    caps: [
+      {
+        title: 'خطوط منتجات UVR/UVL ثلاثية المستويات',
+        body: 'افصل بوضوح بين المنتجات (Product) والنماذج المعيارية القابلة لإعادة الاستخدام (Model) والإصدارات غير القابلة للتغيير (Version) عبر شجرة إصدارات ذات تقاطعات مُقلَّلة.',
+        href: `${featuresPath}#uvr-uvl`,
+        linkLabel: 'استكشاف المعمارية',
+      },
+      {
+        title: 'محاكاة HEXA8 FEM في المتصفح',
+        body: 'شغّل التحليل الإنشائي المرن الخطي داخل Web Worker في المتصفح وعاين تراكبات إجهاد فون ميزس مباشرة في Three.js.',
+        href: `${featuresPath}#hexa8-fem`,
+        linkLabel: 'استكشاف مسار المحلّل',
+      },
+      {
+        title: 'مقارنة Dual-Tree ودمج ثلاثي الأجزاء',
+        body: 'قارن المراجعات عبر نوافذ عرض ثلاثية الأبعاد متزامنة، وحلّ التعارضات عبر دمج حتمي قائم على تسلسل العمليات.',
+        href: `${featuresPath}#merge-compare`,
+        linkLabel: 'استكشاف سير عمل الدمج',
+      },
+    ],
+    showcaseHeading: 'مساحة عمل هندسية دقيقة في متصفحك',
+    showcaseSub:
+      'واجهة Precision Light موحدة للفحص ثلاثي الأبعاد، وتتبع نسب الإصدارات، والمحاكاة الإنشائية.',
+    showcaseCards: [
+      {
+        img: editorUvrImg,
+        title: 'محرر ثلاثي الأبعاد وشجرة UVR/UVL ثلاثية المستويات',
+        alt: 'مساحة عمل محرر CADdrive ثلاثي الأبعاد تعرض التسلسل الهرمي للنماذج UVR/UVL ثلاثي المستويات',
+      },
+      {
+        img: femOverlayImg,
+        title: 'تراكب إجهاد HEXA8 FEM في المتصفح',
+        alt: 'نافذة عرض Three.js في CADdrive تعرض تراكب إجهاد فون ميزس لمحاكاة HEXA8 FEM',
+      },
+      {
+        img: versionTreeImg,
+        title: 'شجرة إصدارات ذات تقاطعات مُقلَّلة',
+        alt: 'شجرة إصدارات CADdrive ذات التقاطعات المُقلَّلة لعرض فروع التصميم المتوازية',
+      },
+    ],
+    faqHeading: 'الأسئلة الشائعة',
+    bottomHeading: 'هل أنت مستعد للتعاون في التصميم ثلاثي الأبعاد CAD داخل المتصفح؟',
+    bottomBody:
+      'ابدأ استخدام CADdrive.com الآن، أو اتبع سلسلة أكاديميتنا المكوّنة من 10 فيديوهات لإتقان كل مسار عمل خطوة بخطوة.',
+    bottomAcademy: 'استكشف الأكاديمية',
+    bottomBlog: 'اقرأ المدونة الهندسية',
+  },
+}[locale];
+
+const jsonLd = buildJsonLdGraph({
+  locale,
+  url: pagePath,
+  title: entry.data.seoTitle,
+  description: entry.data.seoDescription,
+  primaryImage: {
+    url: ogImage,
+    width: 1200,
+    height: 630,
+    caption: entry.data.seoTitle,
+  },
+  images: [
+    {
+      url: `${SITE_URL}${editorUvrImg.src}`,
+      width: editorUvrImg.width,
+      height: editorUvrImg.height,
+      caption: copy.showcaseCards[0].alt,
+    },
+    {
+      url: `${SITE_URL}${femOverlayImg.src}`,
+      width: femOverlayImg.width,
+      height: femOverlayImg.height,
+      caption: copy.showcaseCards[1].alt,
+    },
+  ],
+  includeSoftwareApplication: true,
+  faq: entry.data.faq,
+});
+---
+
+<Layout
+  locale={locale}
+  routeKey="home"
+  title={entry.data.seoTitle}
+  description={entry.data.seoDescription}
+  ogImage={ogImage}
+>
+  <JsonLd slot="head" graph={jsonLd} />
+
+  <!-- Hero Section -->
+  <section class="border-b border-border-default bg-card py-14 lg:py-20">
+    <div class="mx-auto grid max-w-6xl grid-cols-1 items-center gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:px-8">
+      <div class="lg:col-span-6">
+        <span class="inline-flex items-center rounded-full border border-border-default bg-subtle px-3 py-1 font-mono text-xs font-medium text-ink-label">
+          {copy.badge}
+        </span>
+        <h1 class="mt-4 text-3xl font-bold tracking-tight text-ink-strong sm:text-4xl lg:text-[2.5rem] lg:leading-[1.15]">
+          {entry.data.title}
+        </h1>
+        <div class="mt-4 max-w-xl text-base leading-relaxed text-ink-secondary">
+          <Content />
+        </div>
+        <div class="mt-8 flex flex-wrap items-center gap-3">
+          <a
+            href={APP_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-accent-primary px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-accent-primary/90"
+          >
+            {copy.primaryCta}
+          </a>
+          <a
+            href={featuresPath}
+            class="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-border-control bg-card px-5 py-2.5 text-sm font-semibold text-ink-strong shadow-xs transition-colors hover:border-border-control-hover hover:bg-hover"
+          >
+            {copy.secondaryCta}
+          </a>
+        </div>
+      </div>
+
+      <div class="lg:col-span-6">
+        <div class="overflow-hidden rounded-xl border border-border-default bg-subtle p-3 shadow-xs">
+          <Image
+            src={editorUvrImg}
+            alt={copy.showcaseCards[0].alt}
+            loading="eager"
+            class="h-auto w-full rounded-lg border border-border-subtle"
+          />
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Platform Loop Diagram -->
+  <section class="py-16 lg:py-20">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <div class="mx-auto max-w-2xl text-center">
+        <h2 class="text-2xl font-bold tracking-tight text-ink-strong sm:text-3xl">
+          {copy.loopHeading}
+        </h2>
+        <p class="mt-3 text-base text-ink-secondary">
+          {copy.loopSub}
+        </p>
+      </div>
+      <div class="mt-8 overflow-hidden rounded-xl border border-border-default bg-card p-4 shadow-xs sm:p-6">
+        <img
+          src={platformLoopSvg.src}
+          alt={copy.loopAlt}
+          width={platformLoopSvg.width}
+          height={platformLoopSvg.height}
+          loading="lazy"
+          class="mx-auto h-auto w-full max-w-4xl"
+        />
+      </div>
+    </div>
+  </section>
+
+  <!-- 3 Core Capabilities -->
+  <section class="border-y border-border-default bg-subtle py-16 lg:py-20">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <div class="max-w-2xl">
+        <h2 class="text-2xl font-bold tracking-tight text-ink-strong sm:text-3xl">
+          {copy.capHeading}
+        </h2>
+        <p class="mt-3 text-base text-ink-secondary">
+          {copy.capSub}
+        </p>
+      </div>
+
+      <div class="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+        {
+          copy.caps.map((cap) => (
+            <article class="flex flex-col justify-between rounded-xl border border-border-default bg-card p-6 shadow-xs">
+              <div>
+                <h3 class="text-lg font-semibold text-ink-strong">{cap.title}</h3>
+                <p class="mt-2.5 text-sm leading-relaxed text-ink-secondary">{cap.body}</p>
+              </div>
+              <div class="mt-6">
+                <a
+                  href={cap.href}
+                  class="inline-flex min-h-[44px] items-center text-sm font-semibold text-accent-focus hover:underline"
+                >
+                  {cap.linkLabel} →
+                </a>
+              </div>
+            </article>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+
+  <!-- Live App Showcase -->
+  <section class="py-16 lg:py-20">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <div class="max-w-2xl">
+        <h2 class="text-2xl font-bold tracking-tight text-ink-strong sm:text-3xl">
+          {copy.showcaseHeading}
+        </h2>
+        <p class="mt-3 text-base text-ink-secondary">
+          {copy.showcaseSub}
+        </p>
+      </div>
+
+      <div class="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+        {
+          copy.showcaseCards.map((card) => (
+            <figure class="flex flex-col overflow-hidden rounded-xl border border-border-default bg-card shadow-xs">
+              <div class="border-b border-border-subtle bg-subtle p-2">
+                <Image
+                  src={card.img}
+                  alt={card.alt}
+                  loading="lazy"
+                  class="aspect-video h-auto w-full rounded-lg object-cover"
+                />
+              </div>
+              <figcaption class="p-4 text-sm font-semibold text-ink-strong">
+                {card.title}
+              </figcaption>
+            </figure>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ Section -->
+  {
+    entry.data.faq && entry.data.faq.length > 0 && (
+      <section class="border-t border-border-default bg-card py-16 lg:py-20">
+        <div class="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
+          <h2 class="text-2xl font-bold tracking-tight text-ink-strong sm:text-3xl">
+            {copy.faqHeading}
+          </h2>
+          <dl class="mt-8 divide-y divide-border-subtle rounded-xl border border-border-default bg-subtle">
+            {entry.data.faq.map((item) => (
+              <div class="p-6">
+                <dt class="text-base font-semibold text-ink-strong">{item.question}</dt>
+                <dd class="mt-2 text-sm leading-relaxed text-ink-secondary">{item.answer}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </section>
+    )
+  }
+
+  <!-- Bottom CTA Band -->
+  <section class="border-t border-border-default bg-canvas py-14">
+    <div class="mx-auto max-w-4xl px-4 text-center sm:px-6 lg:px-8">
+      <h2 class="text-2xl font-bold tracking-tight text-ink-strong">{copy.bottomHeading}</h2>
+      <p class="mt-3 text-base text-ink-secondary">{copy.bottomBody}</p>
+      <div class="mt-6 flex flex-wrap justify-center gap-3">
+        <a
+          href={APP_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-accent-primary px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-accent-primary/90"
+        >
+          {copy.primaryCta}
+        </a>
+        <a
+          href={academyPath}
+          class="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-border-control bg-card px-5 py-2.5 text-sm font-semibold text-ink-strong shadow-xs transition-colors hover:bg-hover"
+        >
+          {copy.bottomAcademy}
+        </a>
+        <a
+          href={blogPath}
+          class="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-border-control bg-card px-5 py-2.5 text-sm font-semibold text-ink-strong shadow-xs transition-colors hover:bg-hover"
+        >
+          {copy.bottomBlog}
+        </a>
+      </div>
+    </div>
+  </section>
+</Layout>

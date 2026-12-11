@@ -1,0 +1,166 @@
+---
+import { LOCALES, LOCALE_META, type Locale } from '../i18n/config';
+import { getLocalizedPath } from '../i18n/routes';
+import { useTranslations } from '../i18n/ui';
+
+interface Props {
+  locale: Locale;
+  routeKey?: string;
+  currentPath?: string;
+  variant?: 'header' | 'drawer' | 'footer';
+}
+
+const { locale, routeKey, currentPath, variant = 'header' } = Astro.props;
+const t = useTranslations(locale);
+const lookupKey = routeKey ?? currentPath ?? 'home';
+const currentMeta = LOCALE_META[locale];
+---
+
+{
+  variant === 'drawer' ? (
+    <div
+      class="grid grid-cols-2 gap-1.5 rounded-xl border border-border-control bg-subtle p-1.5 text-sm"
+      role="group"
+      aria-label={t('a11y.languageSwitcher')}
+    >
+      {LOCALES.map((loc) => {
+        const isCurrent = loc === locale;
+        const href = getLocalizedPath(lookupKey, loc);
+        const meta = LOCALE_META[loc];
+
+        return isCurrent ? (
+          <span
+            aria-current="true"
+            lang={meta.htmlLang}
+            class="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-border-default bg-surface px-3 font-semibold text-ink-strong shadow-xs"
+          >
+            {meta.label}
+          </span>
+        ) : (
+          <a
+            href={href}
+            hreflang={meta.htmlLang}
+            lang={meta.htmlLang}
+            class="inline-flex min-h-[44px] items-center justify-center rounded-lg px-3 font-medium text-ink-secondary transition-colors hover:bg-hover hover:text-ink-strong"
+          >
+            {meta.label}
+          </a>
+        );
+      })}
+    </div>
+  ) : (
+    <div class="relative inline-block text-start" data-lang-switcher>
+      <button
+        type="button"
+        data-lang-trigger
+        aria-expanded="false"
+        aria-haspopup="menu"
+        aria-label={`${t('a11y.languageSwitcher')}: ${currentMeta.label}`}
+        class="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-border-control bg-surface px-2.5 text-sm font-medium text-ink-strong shadow-xs transition-colors hover:border-border-control-hover hover:bg-hover md:min-h-[40px]"
+      >
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.75"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="h-4 w-4 shrink-0 text-ink-secondary"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="10" />
+          <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />
+          <path d="M2 12h20" />
+        </svg>
+        <span lang={currentMeta.htmlLang} class="font-semibold tracking-wide">
+          {currentMeta.short}
+        </span>
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 20 20"
+          fill="currentColor"
+          data-lang-chevron
+          class="h-4 w-4 shrink-0 text-ink-secondary transition-transform duration-150"
+          aria-hidden="true"
+        >
+          <path
+            fill-rule="evenodd"
+            d="M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z"
+            clip-rule="evenodd"
+          />
+        </svg>
+      </button>
+
+      <div
+        data-lang-menu
+        role="menu"
+        aria-label={t('a11y.languageSwitcher')}
+        class="absolute end-0 z-50 mt-1.5 hidden min-w-[11.5rem] rounded-xl border border-border-default bg-surface p-1.5 shadow-md"
+      >
+        {LOCALES.map((loc) => {
+          const isCurrent = loc === locale;
+          const href = getLocalizedPath(lookupKey, loc);
+          const meta = LOCALE_META[loc];
+
+          return (
+            <a
+              href={href}
+              hreflang={meta.htmlLang}
+              lang={meta.htmlLang}
+              role="menuitem"
+              aria-current={isCurrent ? 'true' : undefined}
+              class:list={[
+                'flex min-h-[40px] items-center justify-between gap-3 rounded-lg px-3 py-1.5 text-sm transition-colors',
+                isCurrent
+                  ? 'bg-subtle font-semibold text-ink-strong'
+                  : 'font-medium text-ink-secondary hover:bg-hover hover:text-ink-strong',
+              ]}
+            >
+              <span>{meta.label}</span>
+              <span class="font-mono text-xs text-ink-muted">{meta.short}</span>
+            </a>
+          );
+        })}
+      </div>
+    </div>
+  )
+}
+
+<script>
+  const switchers = document.querySelectorAll<HTMLElement>('[data-lang-switcher]');
+
+  switchers.forEach((root) => {
+    const trigger = root.querySelector<HTMLButtonElement>('[data-lang-trigger]');
+    const menu = root.querySelector<HTMLElement>('[data-lang-menu]');
+    const chevron = root.querySelector<SVGElement>('[data-lang-chevron]');
+    if (!trigger || !menu) return;
+
+    const setOpen = (open: boolean, restoreFocus = false) => {
+      menu.classList.toggle('hidden', !open);
+      trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+      chevron?.classList.toggle('rotate-180', open);
+      if (!open && restoreFocus) {
+        trigger.focus();
+      }
+    };
+
+    trigger.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const isOpen = trigger.getAttribute('aria-expanded') === 'true';
+      setOpen(!isOpen);
+    });
+
+    document.addEventListener('click', (event) => {
+      if (trigger.getAttribute('aria-expanded') === 'true' && !root.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && trigger.getAttribute('aria-expanded') === 'true') {
+        setOpen(false, true);
+      }
+    });
+  });
+</script>

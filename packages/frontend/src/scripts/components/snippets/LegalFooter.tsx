@@ -5,7 +5,7 @@ export interface LegalLinkItem {
     href: string
 }
 
-export const LEGAL_COPYRIGHT = '© 2023 FHOOE'
+export const LEGAL_COPYRIGHT = '© 2023–2026 FHOOE'
 
 export const LEGAL_LINKS: readonly LegalLinkItem[] = [
     { label: 'About', href: 'https://caddrive.org/' },

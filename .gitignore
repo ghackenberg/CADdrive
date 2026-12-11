@@ -10,7 +10,9 @@ node_modules
 
 package-lock.json
 
-public
+/public
+website/.astro/
+website/dist/
 
 bin
 

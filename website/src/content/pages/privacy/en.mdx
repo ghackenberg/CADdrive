@@ -1,0 +1,62 @@
+---
+locale: en
+slug: privacy
+title: Privacy Policy
+seoTitle: Privacy Policy — caddrive.org & caddrive.com (GDPR)
+seoDescription: Transparent GDPR privacy policy covering static hosting on caddrive.org (GitHub Pages, cookieless Plausible) and the hosted CADdrive platform at caddrive.com (Firebase europe-west3, 6-digit Email OTP).
+ogImage: /og/legal-en.png
+---
+
+This Privacy Policy explains how personal and technical data is processed across both our informational website (`caddrive.org`) and the hosted CAD collaboration platform (`caddrive.com`) in accordance with the EU General Data Protection Regulation (GDPR).
+
+**Controller:** Dr. Georg Hackenberg, Edthof 13a, 4645 Grünau im Almtal, Austria — [mail@caddrive.org](mailto:mail@caddrive.org).
+
+**No Third-Party Data Selling:** CADdrive does **not** sell, rent, or share personal or project data with third-party advertisers, data brokers, or commercial partners.
+
+---
+
+## Part A — `caddrive.org` (Informational Website)
+
+### 1. Static Hosting (GitHub Pages)
+`caddrive.org` is served as a static website via **GitHub Pages**. When you access pages, GitHub processes standard HTTP connection metadata (IP address, timestamp, requested URL, user agent) in server access logs solely to ensure transport security and availability (Art. 6(1)(f) GDPR).
+
+### 2. Cookieless Web Analytics (Plausible)
+We use a self-hosted **Plausible Analytics** instance (`https://analytics.mentawise.com`, domain `caddrive.org`) to measure aggregate readership without cookies, local storage identifiers, or cross-site tracking. Localized paths (e.g. `/de/funktionen/`) are normalized to their canonical English path with a `locale` property before transmission so language variants are aggregated cleanly.
+
+### 3. 2-Click YouTube Embeds
+Academy tutorial videos are embedded using a **2-click consent preview** with local poster images. No requests are sent to YouTube (`youtube-nocookie.com`) and no cookies are set unless you explicitly click the play button to load a video.
+
+### 4. Self-Hosted Typography
+All web fonts (`Plus Jakarta Sans` and `JetBrains Mono`) are self-hosted directly on `caddrive.org`. Zero requests are made to external font CDNs such as Google Fonts.
+
+---
+
+## Part B — `caddrive.com` (Hosted CAD Collaboration Platform)
+
+### 1. Cloud Hosting & Data Residency
+The interactive CADdrive application (`caddrive.com`) runs on **Google Cloud / Firebase** in region **`europe-west3` (Frankfurt, Germany, EU)**.
+
+### 2. Passwordless 6-Digit Email OTP Authentication
+CADdrive uses passwordless 6-digit email one-time passwords (`requestEmailOtp` / `verifyEmailOtp`) that issue a **Firebase Custom Token**. We do not use third-party social OAuth providers.
+- Verification records are stored in `authOtpTokens/{tokenId}` with a **10-minute TTL**, a maximum of **3 verification attempts**, and a **SHA-256 `codeHash`** (plaintext OTP codes are never persisted).
+
+### 3. Transactional Email Delivery
+OTP login codes and opted-in project notifications (`code`, `member`, `version`, `issue`, `comment`) are sent via `nodemailer` and `nodemailer-mjml` over TLS (`mentawise.com:465`, sender `mail@caddrive.com`).
+
+### 4. Stored Application Data
+- **Cloud Firestore:**
+  - `users/{userId}` (private PII: `email`, `name`, `pictureId`, `consent`, `emailNotification` preferences)
+  - `users_public/{userId}` (zero-PII public profile projection)
+  - `products/{productId}` (CAD models, versions, milestones, issues, comments, and FEM simulation metadata)
+- **Cloud Storage (`europe-west3`):** `ldraw-library/**`, `uploads/users/*`, `uploads/products/*`, `attachments/*`, and `simulations/*`.
+
+### 5. Browser Storage
+In the interactive web application, `localStorage`, `sessionStorage`, and an in-memory `CacheAPI` / `PART_TEXT_CACHE` are used to preserve session state, editor preferences, and LDraw part geometry for fast incremental loading. IndexedDB is not used.
+
+---
+
+## Your GDPR Rights
+
+Under the GDPR, you have the right to **access** (Art. 15), **rectification** (Art. 16), **erasure** (Art. 17), **restriction of processing** (Art. 18), **data portability** (Art. 20), and **objection** (Art. 21), as well as the right to lodge a complaint with the Austrian Data Protection Authority (*Österreichische Datenschutzbehörde*).
+
+To exercise any of these rights, contact [mail@caddrive.org](mailto:mail@caddrive.org).

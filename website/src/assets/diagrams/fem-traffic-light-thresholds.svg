@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 390" width="880" height="390" shape-rendering="geometricPrecision" role="img" aria-labelledby="fem-thresh-title fem-thresh-desc">
+  <title id="fem-thresh-title">Browser HEXA8 FEM Traffic-Light Feedback Thresholds</title>
+  <desc id="fem-thresh-desc">Structural FEM evaluation thresholds in CADdrive using ABS defaults (E = 2300.0 MPa, Poisson ratio 0.3, Block-Jacobi PCG solver, 5.0 N nub force): Green Safe below 0.1 mm and 40.0 MPa, Amber Caution approaching thresholds, and Red Overload at or above 0.1 mm displacement or 40.0 MPa von Mises stress.</desc>
+
+  <!-- Outer Sheet -->
+  <rect x="8" y="8" width="864" height="374" rx="14" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5" />
+
+  <!-- Header -->
+  <text x="36" y="42" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700" fill="#0f172a">HEXA8 FEM TRAFFIC-LIGHT FEEDBACK THRESHOLDS</text>
+  <text x="844" y="42" text-anchor="end" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" font-weight="500" fill="#4f46e5">Block-Jacobi PCG · Web Worker</text>
+  <line x1="36" y1="56" x2="844" y2="56" stroke="#e2e8f0" stroke-width="1.5" />
+
+  <!-- Material & Boundary Condition Defaults Bar -->
+  <rect x="36" y="72" width="808" height="44" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5" />
+  <text x="54" y="99" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" font-weight="600" fill="#334155">ABS DEFAULTS:</text>
+  <text x="162" y="99" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" fill="#0f172a">E = 2300.0 MPa</text>
+  <line x1="286" y1="84" x2="286" y2="104" stroke="#e2e8f0" stroke-width="1.5" />
+  <text x="304" y="99" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" fill="#0f172a">Poisson ν = 0.3</text>
+  <line x1="428" y1="84" x2="428" y2="104" stroke="#e2e8f0" stroke-width="1.5" />
+  <text x="446" y="99" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" fill="#0f172a">Nub Force = 5.0 N</text>
+  <line x1="590" y1="84" x2="590" y2="104" stroke="#e2e8f0" stroke-width="1.5" />
+  <text x="608" y="99" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" fill="#4f46e5">Limits: 0.1 mm · 40.0 MPa</text>
+
+  <!-- Three Threshold Cards -->
+  <!-- Card 1: Green / Safe -->
+  <g transform="translate(36, 134)">
+    <rect width="256" height="154" rx="10" fill="#ffffff" stroke="#15803d" stroke-width="1.5" />
+    <rect x="16" y="16" width="132" height="28" rx="8" fill="#f0fdf4" stroke="#15803d" stroke-width="1" />
+    <circle cx="32" cy="30" r="6" fill="#15803d" />
+    <text x="46" y="34" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700" fill="#15803d">GREEN · SAFE</text>
+
+    <text x="16" y="68" font-family="JetBrains Mono, ui-monospace, monospace" font-size="12" font-weight="600" fill="#0f172a">σ_vM &lt; 20.0 MPa</text>
+    <text x="16" y="88" font-family="JetBrains Mono, ui-monospace, monospace" font-size="12" font-weight="600" fill="#0f172a">u_max &lt; 0.05 mm</text>
+    <line x1="16" y1="104" x2="240" y2="104" stroke="#e2e8f0" stroke-width="1" />
+    <text x="16" y="124" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">Comfortable structural margin</text>
+    <text x="16" y="140" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">under 5.0 N nub loading.</text>
+  </g>
+
+  <!-- Card 2: Amber / Caution -->
+  <g transform="translate(312, 134)">
+    <rect width="256" height="154" rx="10" fill="#ffffff" stroke="#d97706" stroke-width="1.5" />
+    <rect x="16" y="16" width="154" height="28" rx="8" fill="#fffbeb" stroke="#d97706" stroke-width="1" />
+    <circle cx="32" cy="30" r="6" fill="#d97706" />
+    <text x="46" y="34" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700" fill="#b45309">AMBER · CAUTION</text>
+
+    <text x="16" y="68" font-family="JetBrains Mono, ui-monospace, monospace" font-size="12" font-weight="600" fill="#0f172a">20.0–40.0 MPa σ_vM</text>
+    <text x="16" y="88" font-family="JetBrains Mono, ui-monospace, monospace" font-size="12" font-weight="600" fill="#0f172a">0.05–0.10 mm u_max</text>
+    <line x1="16" y1="104" x2="240" y2="104" stroke="#e2e8f0" stroke-width="1" />
+    <text x="16" y="124" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">Approaching ABS limit; inspect</text>
+    <text x="16" y="140" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">cantilevers &amp; joint stiffness.</text>
+  </g>
+
+  <!-- Card 3: Red / Overload -->
+  <g transform="translate(588, 134)">
+    <rect width="256" height="154" rx="10" fill="#ffffff" stroke="#dc2626" stroke-width="1.5" />
+    <rect x="16" y="16" width="160" height="28" rx="8" fill="#fef2f2" stroke="#dc2626" stroke-width="1" />
+    <circle cx="32" cy="30" r="6" fill="#dc2626" />
+    <text x="46" y="34" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700" fill="#dc2626">RED · OVERLOAD</text>
+
+    <text x="16" y="68" font-family="JetBrains Mono, ui-monospace, monospace" font-size="12" font-weight="600" fill="#0f172a">σ_vM ≥ 40.0 MPa</text>
+    <text x="16" y="88" font-family="JetBrains Mono, ui-monospace, monospace" font-size="12" font-weight="600" fill="#0f172a">u_max ≥ 0.1 mm</text>
+    <line x1="16" y1="104" x2="240" y2="104" stroke="#e2e8f0" stroke-width="1" />
+    <text x="16" y="124" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">Exceeds ABS threshold; reinforce</text>
+    <text x="16" y="140" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">brick overlap or add supports.</text>
+  </g>
+
+  <!-- Bottom Scale Ruler -->
+  <rect x="36" y="304" width="808" height="60" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5" />
+  <text x="54" y="328" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700" fill="#0f172a">Evaluation Scale</text>
+  <text x="54" y="346" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="11" fill="#475569">Worst-of stress / displacement</text>
+
+  <!-- Segmented Color Bar -->
+  <rect x="260" y="318" width="180" height="12" rx="4" fill="#15803d" />
+  <rect x="444" y="318" width="180" height="12" rx="4" fill="#d97706" />
+  <rect x="628" y="318" width="196" height="12" rx="4" fill="#dc2626" />
+
+  <text x="260" y="348" font-family="JetBrains Mono, ui-monospace, monospace" font-size="10" fill="#475569">0 MPa / 0 mm</text>
+  <text x="442" y="348" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="10" fill="#475569">20 MPa / 0.05 mm</text>
+  <text x="626" y="348" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="10" font-weight="600" fill="#dc2626">40.0 MPa / 0.1 mm</text>
+  <text x="824" y="348" text-anchor="end" font-family="JetBrains Mono, ui-monospace, monospace" font-size="10" fill="#dc2626">Peak</text>
+</svg>

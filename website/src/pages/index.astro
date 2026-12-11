@@ -1,0 +1,60 @@
+---
+// Root `/` static HTML language-negotiation redirect
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CADdrive — Redirecting</title>
+    <meta http-equiv="refresh" content="0;url=/en/" />
+    <link rel="canonical" href="https://caddrive.org/en/" />
+    <meta name="robots" content="noindex,follow" />
+    <script is:inline>
+      (function () {
+        var langs = Array.isArray(navigator.languages) && navigator.languages.length > 0
+          ? navigator.languages
+          : [navigator.language || 'en'];
+        var target = '/en/';
+        for (var i = 0; i < langs.length; i++) {
+          var lang = typeof langs[i] === 'string' ? langs[i].toLowerCase() : '';
+          if (lang.indexOf('de') === 0) {
+            target = '/de/';
+            break;
+          }
+          if (lang.indexOf('es') === 0) {
+            target = '/es/';
+            break;
+          }
+          if (lang.indexOf('zh') === 0) {
+            target = '/zh/';
+            break;
+          }
+          if (lang.indexOf('fr') === 0) {
+            target = '/fr/';
+            break;
+          }
+          if (lang.indexOf('ja') === 0) {
+            target = '/ja/';
+            break;
+          }
+          if (lang.indexOf('ar') === 0) {
+            target = '/ar/';
+            break;
+          }
+          if (lang.indexOf('en') === 0) {
+            target = '/en/';
+            break;
+          }
+        }
+        window.location.replace(target);
+      })();
+    </script>
+  </head>
+  <body>
+    <p>
+      Redirecting to <a href="/en/">English (/en/)</a>, <a href="/de/">Deutsch (/de/)</a>, <a href="/es/">Español (/es/)</a>, <a href="/zh/">简体中文 (/zh/)</a>, <a href="/fr/">Français (/fr/)</a>, <a href="/ja/">日本語 (/ja/)</a>, or <a href="/ar/">العربية (/ar/)</a>…
+    </p>
+  </body>
+</html>

@@ -1,0 +1,75 @@
+---
+import type { Locale } from '../i18n/config';
+import { useTranslations } from '../i18n/ui';
+
+interface Props {
+  videoId: string;
+  title: string;
+  posterSrc: string;
+  posterAlt: string;
+  locale: Locale;
+}
+
+const { videoId, title, posterSrc, posterAlt, locale } = Astro.props;
+const t = useTranslations(locale);
+---
+
+<div
+  class="relative aspect-video w-full overflow-hidden rounded-lg border border-border-default bg-card shadow-xs"
+  data-youtube-consent
+  data-video-id={videoId}
+  data-video-title={title}
+>
+  <img
+    src={posterSrc}
+    alt={posterAlt}
+    loading="lazy"
+    width="1024"
+    height="576"
+    class="h-full w-full object-cover"
+  />
+  <button
+    type="button"
+    aria-label={`${t('embed.youtubeLoad')}: ${title}`}
+    class="group absolute inset-0 flex min-h-[44px] min-w-[44px] flex-col items-center justify-center gap-3 bg-ink-strong/45 p-4 text-center text-white transition-colors hover:bg-ink-strong/55"
+  >
+    <span class="inline-flex h-14 w-14 items-center justify-center rounded-full bg-accent-primary text-white shadow-md transition-transform group-hover:scale-105">
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        class="ml-0.5 h-7 w-7"
+        aria-hidden="true"
+      >
+        <path d="M8 5.14v14l11-7-11-7z" />
+      </svg>
+    </span>
+    <span class="w-auto max-w-[90%] sm:max-w-[22rem] rounded-lg border border-white/25 bg-ink-strong/80 px-3.5 py-2 text-xs font-medium text-white backdrop-blur-xs">
+      {t('embed.youtubeNotice')}
+    </span>
+  </button>
+</div>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-youtube-consent]').forEach((container) => {
+    const button = container.querySelector('button');
+    if (!button) return;
+
+    button.addEventListener('click', () => {
+      const videoId = container.dataset.videoId;
+      const videoTitle = container.dataset.videoTitle || 'YouTube Video';
+      if (!videoId) return;
+
+      const iframe = document.createElement('iframe');
+      iframe.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?autoplay=1&rel=0`;
+      iframe.title = videoTitle;
+      iframe.allow =
+        'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';
+      iframe.allowFullscreen = true;
+      iframe.loading = 'lazy';
+      iframe.className = 'h-full w-full border-0';
+
+      container.replaceChildren(iframe);
+    });
+  });
+</script>

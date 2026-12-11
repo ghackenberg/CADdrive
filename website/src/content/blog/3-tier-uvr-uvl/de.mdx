@@ -1,0 +1,43 @@
+---
+locale: de
+slug: 3-stufige-uvr-uvl-produktlinien
+title: 3-stufige UVR/UVL-Produktlinien im browsernativen CAD
+seoTitle: 3-stufige UVR/UVL-Produktlinien in CADdrive — Architektur-Einblick
+seoDescription: Wie CADdrive Produkte, Modelle und unveränderliche Versionen in einer 3-stufigen UVR/UVL-Architektur mit kreuzungsminimiertem Versionsbaum trennt.
+excerpt: Warum flache Dateiordner im kollaborativen CAD scheitern – und wie CADdrives 3-stufige Hierarchie aus Produkt, Modell und Version Varianten und Releases sauber trennt.
+faq:
+  - question: Wofür stehen UVR und UVL in CADdrive?
+    answer: UVR (Universal Versioned Repository) und UVL (Universal Versioned Library) bezeichnen die 3-stufige Trennung zwischen Produkt-Containern, wiederverwendbaren Modell-Baugruppen und unveränderlichen Versions-Snapshots.
+  - question: Warum nutzt CADdrive einen kreuzungsminimierten Versionsbaum?
+    answer: Bei parallelen Varianten werden Commit-Graphen schnell unübersichtlich. Die Kreuzungsminimierung ordnet Zweige so an, dass Abstammung und Zusammenführungen sofort erkennbar bleiben.
+---
+
+Klassische Desktop-CAD-Workflows stützen sich oft auf monolithische Binärdateien oder unübersichtliche Netzlaufwerke. Sobald mehrere Konstrukteure gleichzeitig an Baugruppen arbeiten, führen Dateisperren und Ad-hoc-Dateinamen (`final_v2_neu.ldr`) rasch zu Verwirrung.
+
+CADdrive löst dieses Problem mit einem **3-stufigen UVR/UVL-Datenmodell** (*Universal Versioned Repository / Library*) direkt auf Basis von Cloud Firestore und Cloud Storage.
+
+## Die drei Ebenen im Überblick
+
+| Ebene | Aufgabe | Kollaborations-Umfang |
+| :--- | :--- | :--- |
+| **1. Produkt** | Übergeordneter Arbeitsbereich, Rollen (`manager`, `engineer`, `customer`), Meilensteine & Issues | Projekt- & Zugriffsgrenze |
+| **2. Modell** | Benannte 3D-Baugruppe oder wiederverwendbares Untermodell innerhalb eines Produkts | Modulare Konstruktionseinheit |
+| **3. Version** | Unveränderlicher Snapshot mit Eltern-Verknüpfung, Operationshistorie & 3D-Zustand | Basis für Branches, Diffs & FEM |
+
+### Vorteile der Trennung von Modell und Version
+
+- **Saubere Untermodell-Wiederverwendung:** Ein Fahrgestell oder Getriebe existiert als eigenes Modell und kann in mehreren Baugruppen referenziert werden, ohne Geometrie zu duplizieren.
+- **Unveränderliche Snapshots:** Jede gespeicherte Version ist unveränderlich. Browser-FEM-Ergebnisse, Kommentare und Aufgaben verweisen exakt auf eine Versions-ID.
+- **Rollenbasierte Zusammenarbeit:** Manager steuern Rechte und Meilensteine, Engineers verzweigen und führen Versionen zusammen, und Customer prüfen freigegebene Stände direkt im Browser.
+
+## Kreuzungsminimierte Versionsbäume
+
+Wenn mehrere Teammitglieder gleichzeitig Varianten entwickeln, ist Übersichtlichkeit entscheidend. CADdrive stellt die Historie jedes Modells als **kreuzungsminimierten Versionsbaum** dar:
+
+1. **Topologische Anordnung:** Kanten zwischen Eltern- und Kind-Versionen werden so platziert, dass möglichst wenige Überschneidungen entstehen.
+2. **Integrierte Meilensteine & Issues:** Freigabe-Markierungen und offene Aufgaben hängen direkt an den jeweiligen Knoten.
+3. **Direkter Dual-Tree-Vergleich:** Mit zwei Klicks lassen sich beliebige Knoten in der synchronisierten 3D-Vergleichsansicht gegenüberstellen.
+
+## Fazit
+
+Durch die klare Trennung in **Produkt**, **Modell** und **Version** überträgt CADdrive präzise Versionskontrolle auf browsernative 3D-Baugruppen – ganz ohne manuelle Dateisperren.

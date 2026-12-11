@@ -1,0 +1,179 @@
+---
+import type { Locale } from '../../i18n/config';
+import { getLocalizedPath } from '../../i18n/routes';
+import { useTranslations } from '../../i18n/ui';
+import { getPageData } from '../../lib/content';
+import { ACADEMY_PLAYLIST_URL, buildJsonLdGraph, getAcademyVideos } from '../../lib/seo';
+import Layout from '../../layouts/Layout.astro';
+import Breadcrumbs from '../Breadcrumbs.astro';
+import JsonLd from '../JsonLd.astro';
+import YouTubeConsentEmbed from '../YouTubeConsentEmbed.astro';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = useTranslations(locale);
+const { entry, Content } = await getPageData('academy', locale);
+
+const ogImage = entry.data.ogImage ?? `/og/academy-${locale}.png`;
+const pagePath = getLocalizedPath('academy', locale);
+const videos = getAcademyVideos(locale).map((video, index) => ({
+  ...video,
+  posterSrc: `/posters/academy-${index}.png`,
+  thumbnailUrl: `/posters/academy-${index}.png`,
+}));
+
+const copy = {
+  de: {
+    playlistCta: 'Gesamte YouTube-Playlist öffnen',
+    privacyBadge: '2-Klick-Datenschutz (youtube-nocookie.com)',
+    faqHeading: 'Häufige Fragen zur Akademie',
+    educationalLevel: 'Anfänger bis Fortgeschrittene',
+    learningResourceType: 'Video-Tutorial-Reihe',
+  },
+  en: {
+    playlistCta: 'Open full YouTube playlist',
+    privacyBadge: '2-Click Privacy Embed (youtube-nocookie.com)',
+    faqHeading: 'Academy FAQ',
+    educationalLevel: 'Beginner to Advanced',
+    learningResourceType: 'Video Tutorial Series',
+  },
+  es: {
+    playlistCta: 'Abrir la lista completa en YouTube',
+    privacyBadge: 'Privacidad en 2 clics (youtube-nocookie.com)',
+    faqHeading: 'Preguntas frecuentes de la Academia',
+    educationalLevel: 'De principiante a avanzado',
+    learningResourceType: 'Serie de videotutoriales',
+  },
+  zh: {
+    playlistCta: '打开完整 YouTube 播放列表',
+    privacyBadge: '2 次点击隐私嵌入 (youtube-nocookie.com)',
+    faqHeading: '学院常见问题解答',
+    educationalLevel: '初级到高级',
+    learningResourceType: '视频教程系列',
+  },
+  fr: {
+    playlistCta: 'Ouvrir la playlist YouTube complète',
+    privacyBadge: 'Intégration confidentielle en 2 clics (youtube-nocookie.com)',
+    faqHeading: 'Questions fréquentes sur l’Académie',
+    educationalLevel: 'Débutant à avancé',
+    learningResourceType: 'Série de tutoriels vidéo',
+  },
+  ja: {
+    playlistCta: 'YouTube 再生リスト全体を開く',
+    privacyBadge: '2 クリックプライバシー埋め込み (youtube-nocookie.com)',
+    faqHeading: 'アカデミーに関するよくある質問',
+    educationalLevel: '初級〜上級',
+    learningResourceType: 'ビデオチュートリアルシリーズ',
+  },
+  ar: {
+    playlistCta: 'فتح قائمة تشغيل YouTube الكاملة',
+    privacyBadge: 'تضمين بخصوصية بنقرتين (youtube-nocookie.com)',
+    faqHeading: 'الأسئلة الشائعة حول الأكاديمية',
+    educationalLevel: 'من المبتدئ إلى المتقدم',
+    learningResourceType: 'سلسلة دروس فيديو تعليمية',
+  },
+}[locale];
+
+const jsonLd = buildJsonLdGraph({
+  locale,
+  url: pagePath,
+  title: entry.data.seoTitle,
+  description: entry.data.seoDescription,
+  primaryImage: {
+    url: ogImage,
+    width: 1200,
+    height: 630,
+    caption: entry.data.seoTitle,
+  },
+  breadcrumbs: [
+    { name: t('nav.home'), url: getLocalizedPath('home', locale) },
+    { name: t('nav.academy'), url: pagePath },
+  ],
+  learningResource: {
+    name: entry.data.title,
+    description: entry.data.seoDescription,
+    educationalLevel: copy.educationalLevel,
+    learningResourceType: copy.learningResourceType,
+    videos,
+  },
+  faq: entry.data.faq,
+});
+---
+
+<Layout
+  locale={locale}
+  routeKey="academy"
+  title={entry.data.seoTitle}
+  description={entry.data.seoDescription}
+  ogImage={ogImage}
+>
+  <JsonLd slot="head" graph={jsonLd} />
+
+  <section class="border-b border-border-default bg-card py-12 lg:py-16">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <Breadcrumbs locale={locale} items={[{ label: t('nav.academy') }]} />
+      <div class="max-w-3xl">
+        <span class="inline-flex items-center rounded-full border border-border-default bg-subtle px-3 py-1 font-mono text-xs font-medium text-ink-label">
+          {copy.privacyBadge}
+        </span>
+        <h1 class="mt-3 text-3xl font-bold tracking-tight text-ink-strong sm:text-4xl">
+          {entry.data.title}
+        </h1>
+        <div class="mt-4 text-base leading-relaxed text-ink-secondary">
+          <Content />
+        </div>
+        <div class="mt-6">
+          <a
+            href={ACADEMY_PLAYLIST_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-border-control bg-card px-5 py-2.5 text-sm font-semibold text-ink-strong shadow-xs transition-colors hover:border-border-control-hover hover:bg-hover"
+          >
+            {copy.playlistCta} →
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
+    <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
+      {
+        videos.map((video) => (
+          <article class="flex flex-col justify-between rounded-xl border border-border-default bg-card p-5 shadow-xs">
+            <div>
+              <YouTubeConsentEmbed
+                videoId={video.videoId}
+                title={video.name}
+                posterSrc={video.posterSrc}
+                posterAlt={video.name}
+                locale={locale}
+              />
+              <h2 class="mt-4 text-lg font-semibold text-ink-strong">{video.name}</h2>
+              <p class="mt-1.5 text-sm leading-relaxed text-ink-secondary">{video.description}</p>
+            </div>
+          </article>
+        ))
+      }
+    </div>
+
+    {
+      entry.data.faq && entry.data.faq.length > 0 && (
+        <section class="mt-12 rounded-xl border border-border-default bg-card p-6 shadow-xs lg:p-8">
+          <h2 class="text-2xl font-bold tracking-tight text-ink-strong">{copy.faqHeading}</h2>
+          <dl class="mt-6 divide-y divide-border-subtle rounded-lg border border-border-subtle bg-subtle">
+            {entry.data.faq.map((item) => (
+              <div class="p-5">
+                <dt class="text-base font-semibold text-ink-strong">{item.question}</dt>
+                <dd class="mt-2 text-sm leading-relaxed text-ink-secondary">{item.answer}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )
+    }
+  </section>
+</Layout>

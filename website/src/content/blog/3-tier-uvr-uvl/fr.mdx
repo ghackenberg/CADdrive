@@ -1,0 +1,43 @@
+---
+locale: fr
+slug: lignes-de-produits-uvr-uvl-3-niveaux
+title: Lignes de produits UVR/UVL à 3 niveaux en CAO native dans le navigateur
+seoTitle: Lignes de produits UVR/UVL à 3 niveaux dans CADdrive — Analyse d'architecture
+seoDescription: Comment CADdrive sépare Produits, Modèles et Versions immuables dans une architecture UVR/UVL à 3 niveaux avec des arbres de versions à croisements minimisés pour la CAO 3D collaborative.
+excerpt: Pourquoi les dossiers de fichiers plats montrent leurs limites en CAO collaborative — et comment la hiérarchie à 3 niveaux Produit, Modèle et Version de CADdrive préserve la propreté des branches, des sous-modèles et des livraisons.
+faq:
+  - question: Que signifient UVR et UVL dans CADdrive ?
+    answer: UVR (Universal Versioned Repository) et UVL (Universal Versioned Library) désignent la séparation à 3 niveaux de CADdrive entre les conteneurs Produit, les assemblages Modèle réutilisables et les instantanés de Version immuables.
+  - question: Pourquoi CADdrive utilise-t-il un arbre de versions à croisements minimisés ?
+    answer: Lorsque les équipes créent des branches pour des variantes et des expérimentations de conception, les graphes de commits naïfs deviennent vite illisibles. La minimisation des croisements ordonne les branches parallèles afin que les ingénieurs puissent suivre la lignée parent-enfant d'un seul coup d'œil.
+---
+
+Les flux de travail traditionnels de CAO bureautique reposent soit sur des fichiers binaires monolithiques, soit sur des dossiers réseau partagés fragiles. Lorsque plusieurs ingénieurs itèrent sur des sous-assemblages, les verrous de fichiers et les conventions de nommage improvisées (`final_v2_fixed.ldr`) masquent rapidement quelle variante correspond à quelle livraison.
+
+CADdrive résout ce problème grâce à un modèle de données **UVR/UVL (Universal Versioned Repository / Library) à 3 niveaux** bâti directement sur Cloud Firestore et Cloud Storage.
+
+## Les trois niveaux expliqués
+
+| Niveau | Responsabilité | Périmètre de collaboration |
+| :--- | :--- | :--- |
+| **1. Produit** | Espace de travail principal, rôles d'équipe (`manager`, `engineer`, `customer`), jalons et tickets | Frontière du projet et des accès |
+| **2. Modèle** | Assemblage 3D nommé ou sous-modèle réutilisable au sein d'un produit | Unité d'ingénierie modulaire |
+| **3. Version** | Instantané immuable avec lignée parentale, historique d'opérations et état géométrique 3D | Gestion de branches, diff et cible FEM |
+
+### Pourquoi séparer les Modèles des Versions ?
+
+- **Réutilisation propre des sous-modèles :** Un châssis, une boîte de vitesses ou un support de capteur existe en tant que Modèle à part entière et peut être référencé dans plusieurs assemblages de niveau supérieur sans dupliquer la géométrie.
+- **Instantanés immuables :** Chaque Version enregistrée est immuable. Les résultats FEM HEXA8 structurels, les commentaires et les liens vers les tickets pointent vers un identifiant de Version exact plutôt que vers une cible mouvante.
+- **Collaboration sécurisée par rôle :** Les responsables (`manager`) contrôlent les permissions au niveau du produit et les jalons, les ingénieurs (`engineer`) créent des branches et fusionnent les Versions, et les clients (`customer`) inspectent les instantanés publiés dans le navigateur.
+
+## Arbres de versions à croisements minimisés
+
+Lorsque plusieurs ingénieurs créent simultanément des branches fonctionnelles ou des variantes de conception, la visualisation de l'historique devient critique. CADdrive restitue l'historique de chaque Modèle sous la forme d'un **arbre de versions à croisements minimisés** :
+
+1. **Ordonnancement topologique :** Les arêtes parent-enfant sont disposées de manière à minimiser les croisements entre branches parallèles.
+2. **Jalons et tickets intégrés :** Les étiquettes de livraison et les tickets d'ingénierie ouverts se rattachent directement aux nœuds concernés de l'arbre.
+3. **Comparaison Dual-Tree en un clic :** La sélection de deux nœuds quelconques lance la vue synchronisée Dual-Tree Compare de CADdrive.
+
+## En résumé
+
+En séparant **Produits**, **Modèles** et **Versions**, CADdrive apporte une traçabilité de niveau Git aux assemblages 3D natifs dans le navigateur — sans contraindre les ingénieurs mécaniciens à gérer des diffs de texte brut ni des verrous de fichiers externes.

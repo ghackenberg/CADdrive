@@ -1,0 +1,43 @@
+---
+locale: es
+slug: lineas-de-productos-uvr-uvl-3-niveles
+title: Líneas de productos UVR/UVL de 3 niveles en CAD nativo en el navegador
+seoTitle: Líneas de productos UVR/UVL de 3 niveles en CADdrive — Análisis de arquitectura
+seoDescription: Cómo CADdrive separa Productos, Modelos y Versiones inmutables en una arquitectura UVR/UVL de 3 niveles con árboles de versiones con cruces minimizados para CAD 3D colaborativo.
+excerpt: Por qué las carpetas de archivos planas fallan en el CAD colaborativo y cómo la jerarquía de 3 niveles de Producto, Modelo y Versión de CADdrive mantiene limpias las ramas, los submodelos y las entregas.
+faq:
+  - question: ¿Qué significan UVR y UVL en CADdrive?
+    answer: UVR (Universal Versioned Repository) y UVL (Universal Versioned Library) describen la separación de 3 niveles de CADdrive entre contenedores de Producto, ensamblajes de Modelo reutilizables e instantáneas de Versión inmutables.
+  - question: ¿Por qué CADdrive utiliza un árbol de versiones con cruces minimizados?
+    answer: A medida que los equipos crean ramas para variantes y experimentos de diseño, los grafos de commits ingenuos se vuelven rápidamente ilegibles. La minimización de cruces ordena las ramas paralelas para que los ingenieros puedan seguir el linaje padre-hijo de un vistazo.
+---
+
+Los flujos de trabajo tradicionales de CAD de escritorio dependen de archivos binarios monolíticos o de carpetas compartidas frágiles en red. Cuando varios ingenieros iteran sobre subensamblajes, los bloqueos de archivos y las convenciones de nombres improvisadas (`final_v2_fixed.ldr`) ocultan rápidamente qué variante corresponde a cada entrega.
+
+CADdrive resuelve este problema con un modelo de datos **UVR/UVL (Universal Versioned Repository / Library) de 3 niveles** construido directamente sobre Cloud Firestore y Cloud Storage.
+
+## Explicación de los tres niveles
+
+| Nivel | Responsabilidad | Alcance de colaboración |
+| :--- | :--- | :--- |
+| **1. Producto** | Espacio de trabajo principal, roles de equipo (`manager`, `engineer`, `customer`), hitos e incidencias | Límite de proyecto y acceso |
+| **2. Modelo** | Ensamblaje 3D con nombre o submodelo reutilizable dentro de un producto | Unidad de ingeniería modular |
+| **3. Versión** | Instantánea inmutable con linaje padre, historial de operaciones y estado geométrico 3D | Ramificación, comparación y objetivo FEM |
+
+### ¿Por qué separar los Modelos de las Versiones?
+
+- **Reutilización limpia de submodelos:** Un chasis, una caja de cambios o un soporte de sensor vive como su propio Modelo y puede referenciarse en múltiples ensamblajes superiores sin duplicar geometría.
+- **Instantáneas inmutables:** Cada Versión guardada es inmutable. Los resultados de FEM HEXA8 estructural, los comentarios y los enlaces a incidencias apuntan a un ID de Versión exacto en lugar de a un objetivo cambiante.
+- **Colaboración segura por roles:** Los gestores controlan los permisos a nivel de producto y los hitos, los ingenieros ramifican y fusionan Versiones, y los clientes inspeccionan las instantáneas publicadas en el navegador.
+
+## Árboles de versiones con cruces minimizados
+
+Cuando varios ingenieros crean ramas de características o variantes de diseño de forma concurrente, visualizar el historial resulta fundamental. CADdrive renderiza el historial de cada Modelo como un **árbol de versiones con cruces minimizados**:
+
+1. **Ordenación topológica:** Las aristas padre-hijo se disponen para minimizar los cruces entre ramas paralelas.
+2. **Hitos e incidencias integrados:** Las etiquetas de entrega y las incidencias de ingeniería abiertas se vinculan directamente a los nodos del árbol correspondientes.
+3. **Comparación Dual-Tree en un clic:** Al seleccionar dos nodos cualesquiera se abre la vista sincronizada Dual-Tree Compare de CADdrive.
+
+## Resumen
+
+Al separar **Productos**, **Modelos** y **Versiones**, CADdrive aporta trazabilidad de nivel Git a los ensamblajes 3D nativos en el navegador, sin obligar a los ingenieros mecánicos a gestionar diferencias de texto sin formato ni bloqueos externos de archivos.

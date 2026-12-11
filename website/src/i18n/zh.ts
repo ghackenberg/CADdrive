@@ -1,0 +1,50 @@
+import type { TranslationKey } from './en';
+
+export const zh: Record<TranslationKey, string> = {
+  'site.name': 'CADdrive',
+  'site.tagline': '面向协作式 3D CAD、版本控制与浏览器端有限元分析的 Web 平台。',
+
+  'a11y.skipToContent': '跳至主要内容',
+  'a11y.primaryNav': '主导航',
+  'a11y.breadcrumb': '面包屑导航',
+  'a11y.openMenu': '打开导航菜单',
+  'a11y.closeMenu': '关闭导航菜单',
+  'a11y.languageSwitcher': '切换语言',
+
+  'nav.home': '首页',
+  'nav.features': '功能特性',
+  'nav.docs': '文档中心',
+  'nav.academy': '学院课程',
+  'nav.blog': '技术博客',
+  'nav.research': '学术研究',
+  'nav.cta': '体验 CADdrive.com',
+
+  'footer.identityHeading': 'CADdrive',
+  'footer.researchHeading': '研究团队与 VERG',
+  'footer.researchText':
+    '虚拟工程研究组（VERG），工程学院，上奥地利应用科学大学（FH OÖ），韦尔斯校区。',
+  'footer.researchCollab': '欢迎学术界与工业界开展研究合作。',
+  'footer.linksHeading': '浏览与法律声明',
+  'footer.imprint': '版权信息',
+  'footer.privacy': '隐私政策',
+  'footer.terms': '使用条款',
+  'footer.rss': 'RSS 订阅',
+  'footer.llms': 'llms.txt',
+  'footer.copyright': '© 2023–2026 CADdrive — Dr. Georg Hackenberg & VERG (FH OÖ)',
+
+  'blog.published': '发布于',
+  'blog.updated': '更新于',
+  'blog.author': '作者',
+  'blog.readMore': '阅读全文',
+  'blog.backToBlog': '返回博客列表',
+  'blog.allPosts': '全部文章',
+
+  'embed.youtubeNotice': '点击以从 youtube-nocookie.com 加载视频',
+  'embed.youtubeLoad': '加载视频',
+
+  'legal.tocHeading': '本页目录',
+
+  'error.notFoundTitle': '页面未找到',
+  'error.notFoundBody':
+    '您请求的页面不存在或已移动。请选择语言，或直接前往下方的核心栏目。',
+};

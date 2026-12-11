@@ -1,0 +1,26 @@
+---
+locale: fr
+slug: chargement-incrementiel-modeles-cao
+title: Chargement incrémentiel des modèles CAO 3D dans le navigateur
+seoTitle: Chargement incrémentiel des modèles CAO 3D — Cache Three.js et LDraw
+seoDescription: Comment CADdrive diffuse les assemblages hiérarchiques LDraw et met en cache les pièces partagées via CacheAPI et PART_TEXT_CACHE pour un rendu 3D rapide dans le navigateur.
+excerpt: Les grands assemblages peuvent référencer des milliers de pièces réutilisables. Voici comment CADdrive charge les modèles LDraw hiérarchiques de manière incrémentielle et met en cache la géométrie partagée dans le navigateur.
+---
+
+L'ouverture d'un assemblage 3D complexe dans un navigateur web doit sembler instantanée — même lorsque le modèle référence des centaines de primitives LDraw et de sous-modèles uniques. Attendre le téléchargement d'un bloc monolithique avant d'afficher le moindre triangle dégrade la collaboration.
+
+## Pourquoi le chargement incrémentiel est essentiel
+
+Dans des formats CAO modulaires comme **LDraw** (`.ldr`, `.mpd`, `.dat`), un assemblage de niveau supérieur référence des sous-modèles, qui à leur tour référencent des pièces standard et des primitives géométriques (`s/` et `p/`). De nombreuses pièces apparaissent des dizaines ou des centaines de fois à travers une ligne de produits.
+
+## Le pipeline de chargement navigateur de CADdrive
+
+1. **Résolution de dépendances à la demande :** L'analyseur inspecte d'abord uniquement le fichier racine de la Version active, découvrant progressivement les sous-modèles et identifiants de pièces référencés.
+2. **Mise en cache des pièces à deux niveaux :**
+   - **`PART_TEXT_CACHE` (en mémoire) :** Évite de retélécharger ou de réanalyser les primitives récurrentes au cours de la session active.
+   - **`CacheAPI` (cache du navigateur) :** Conserve localement les définitions de pièces récupérées depuis `ldraw-library/**` entre les rechargements de page, sans recourir à IndexedDB.
+3. **Rendu Three.js instancié et progressif :** À mesure que les pièces sont résolues, Three.js met à jour le graphe de scène progressivement afin que les ingénieurs puissent orbiter et inspecter l'assemblage pendant que les derniers détails arrivent.
+
+## Bénéfices pour le changement de version et la comparaison
+
+Les définitions de pièces immuables étant partagées entre les Versions, basculer d'une branche à l'autre ou ouvrir **Dual-Tree Compare** ne télécharge que le delta des pièces nouvellement introduites — rendant les revues de révision rapides même sur des connexions modestes.

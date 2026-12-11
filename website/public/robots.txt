@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://caddrive.org/sitemap-index.xml

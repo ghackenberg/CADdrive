@@ -1,0 +1,577 @@
+---
+import type { Locale } from '../../i18n/config';
+import { getLocalizedPath } from '../../i18n/routes';
+import { useTranslations } from '../../i18n/ui';
+import { APP_URL, buildJsonLdGraph } from '../../lib/seo';
+import Layout from '../../layouts/Layout.astro';
+import Breadcrumbs from '../Breadcrumbs.astro';
+import JsonLd from '../JsonLd.astro';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = useTranslations(locale);
+
+const ogImage = `/og/docs-${locale}.png`;
+const pagePath = getLocalizedPath('docs', locale);
+const userDocsPath = getLocalizedPath('docs:user', locale);
+const devDocsPath = getLocalizedPath('docs:developer', locale);
+
+const copy = {
+  de: {
+      seoTitle: 'Dokumentation — CADdrive Benutzer- & Entwicklerhandbuch',
+      seoDescription:
+        'Zentrale Anlaufstelle für die CADdrive-Dokumentation: Live-Benutzerhandbuch für 3D-CAD, 3-stufiges UVR/UVL, Browser-HEXA8-FEM und 3-Pane-Merge sowie Entwicklerreferenz.',
+      eyebrow: 'Dokumentation',
+      title: 'CADdrive Dokumentation',
+      lead: 'Strukturierte Anleitungen für Konstruktionsteams im Browser und technische Referenzen für Mitwirkende an der Open-Source-Plattform.',
+      appCta: 'CADdrive.com öffnen',
+      tracksHeading: 'Dokumentationsbereiche',
+      userTrack: {
+        title: 'Benutzerdokumentation',
+        badge: 'Verfügbar · 8 Workflows',
+        summary:
+          'Vollständige Praxisanleitung für den Arbeitsbereich auf caddrive.com — von E-Mail-OTP-Konten und Meilensteinen über den 3D-Editor, Version-Tree-DAG und 3-Tier-UVR/UVL bis zu Browser-HEXA8-FEM, Dual-Tree-Compare und 3-Pane-Merge.',
+        topics: [
+          'Konto-Anmeldung per 6-stelligem E-Mail-OTP und Rollenrechte (Manager, Engineer, Customer)',
+          'Projekte, Produkte, Meilensteine, Burndown, Roadmap, Issues & Kommentare',
+          '3D-Brick-Editor, dynamisches Fangraster, Version-Tree-DAG (Sugiyama) & 3-stufiges UVR/UVL',
+          'Browser-HEXA8-FEM (ABS 2300,0 MPa / ν = 0,3, Ampel-Schwellenwerte), Dual-Tree-Compare & 3-Pane-Merge',
+        ],
+        cta: 'Benutzerdokumentation öffnen',
+      },
+      devTrack: {
+        title: 'Entwicklerdokumentation',
+        badge: 'Verfügbar · 5 Module',
+        summary:
+          'Technische Architektur- und Setup-Referenz für das TypeScript-Monorepo, den 3D-Kernel und das Firebase-Backend.',
+        topics: [
+          'Monorepo-Struktur über alle 10 Workspaces in packages/* (React 17, Three.js, LDraw, FEM)',
+          'Unified Model-Graph, Operation-Log, 3-Tier-UVR/UVL und WebWorker HEXA8-FEM',
+          'Firebase Cloud Functions v2 (europe-west3), E-Mail-OTP, Firestore-/Storage-Regeln',
+          '12-Token-Gesetz, lokaler Emulator-Workflow (127.0.0.1) & Verifikations-Gates',
+        ],
+        cta: 'Entwicklerdokumentation öffnen',
+      },
+      quickLinksHeading: 'Weiterführende Ressourcen',
+      quickLinksBody:
+        'Ergänzend zur Benutzerdokumentation finden Sie hier den Funktionsüberblick, Video-Tutorials und technische Hintergrundartikel:',
+      quickLinks: [
+        {
+          label: 'CADdrive Academy ansehen',
+          desc: '10 kompakte Video-Tutorials (#0 bis #9) zu allen Kernfunktionen der Plattform.',
+          href: getLocalizedPath('academy', locale),
+        },
+        {
+          label: 'Funktionen entdecken',
+          desc: 'Überblick über 3-Tier UVR/UVL, Browser HEXA8 FEM, Dual-Tree Compare und Merge.',
+          href: getLocalizedPath('features', locale),
+        },
+        {
+          label: 'Engineering-Blog lesen',
+          desc: 'Fachartikel zu UVR/UVL, HEXA8-FEM, Operationssequenz-Merge und LDraw-Caching.',
+          href: getLocalizedPath('blog', locale),
+        },
+      ],
+    },
+  en: {
+      seoTitle: 'Documentation — CADdrive User & Developer Docs',
+      seoDescription:
+        'Central hub for CADdrive documentation: live User Documentation for browser 3D CAD, 3-tier UVR/UVL, browser HEXA8 FEM, and 3-pane merge, plus Developer Documentation.',
+      eyebrow: 'Documentation',
+      title: 'CADdrive Documentation',
+      lead: 'Structured guides for browser-based 3D engineering teams and technical references for contributors building on the open-source platform.',
+      appCta: 'Open CADdrive.com',
+      tracksHeading: 'Documentation Suites',
+      userTrack: {
+        title: 'User Documentation',
+        badge: 'Live · 8 Core Workflows',
+        summary:
+          'Complete task-focused guide for caddrive.com — from 6-digit email OTP sign-in and milestones through the 3D Brick Editor, Version Tree DAG, and 3-tier UVR/UVL to Browser HEXA8 FEM, Dual-Tree Compare, and 3-Pane Merge.',
+        topics: [
+          'Passwordless 6-digit email OTP sign-in and team roles (Manager, Engineer, Customer)',
+          'Projects, Products, Milestones, Burndown, Roadmap, Issues & threaded Comments',
+          '3D Brick Editor, dynamic snap grid, Sugiyama Version Tree DAG & 3-tier UVR/UVL',
+          'Browser HEXA8 FEM (ABS 2300.0 MPa / ν = 0.3, traffic-light thresholds), Dual-Tree Compare & 3-Pane Merge',
+        ],
+        cta: 'Open User Documentation',
+      },
+      devTrack: {
+        title: 'Developer Documentation',
+        badge: 'Live · 5 Modules',
+        summary:
+          'Architecture and local development reference for the TypeScript monorepo, 3D geometry pipelines, and Firebase backend.',
+        topics: [
+          'Workspace architecture across all 10 packages/* (React 17, Three.js, LDraw, Browser FEM, B-Rep)',
+          'Unified Model-Graph, Operation-Log, 3-tier UVR/UVL, and dedicated Web Worker HEXA8 FEM',
+          'Firebase Cloud Functions v2 (europe-west3), Email OTP, Firestore/Storage security rules',
+          '12-token design law, local emulator stack (127.0.0.1), and verification gates',
+        ],
+        cta: 'Open Developer Documentation',
+      },
+      quickLinksHeading: 'Explore Related Resources',
+      quickLinksBody:
+        'Alongside the User Documentation, explore platform capabilities, 10-part video walkthroughs, and engineering deep dives:',
+      quickLinks: [
+        {
+          label: 'Browse CADdrive Academy',
+          desc: '10 concise video tutorials (#0 through #9) covering every core workflow.',
+          href: getLocalizedPath('academy', locale),
+        },
+        {
+          label: 'Explore Features',
+          desc: 'Deep dive into 3-tier UVR/UVL, browser HEXA8 FEM, Dual-Tree Compare, and merge.',
+          href: getLocalizedPath('features', locale),
+        },
+        {
+          label: 'Read Engineering Blog',
+          desc: 'Technical articles on UVR/UVL, HEXA8 FEM, operation-sequencing merge, and LDraw caching.',
+          href: getLocalizedPath('blog', locale),
+        },
+      ],
+    },
+  es: {
+    seoTitle: 'Documentación — Guía de usuario y desarrollador de CADdrive',
+    seoDescription:
+      'Centro de documentación de CADdrive: guía práctica para usuarios sobre CAD 3D en el navegador, UVR/UVL de 3 niveles, HEXA8 FEM en el navegador y fusión en 3 paneles, además de documentación para desarrolladores.',
+    eyebrow: 'Documentación',
+    title: 'Documentación de CADdrive',
+    lead: 'Guías estructuradas para equipos de ingeniería 3D en el navegador y referencias técnicas para colaboradores de la plataforma de código abierto.',
+    appCta: 'Abrir CADdrive.com',
+    tracksHeading: 'Áreas de documentación',
+    userTrack: {
+      title: 'Documentación de usuario',
+      badge: 'Disponible · 8 flujos',
+      summary:
+        'Guía práctica completa para caddrive.com: desde el acceso por OTP de correo electrónico y los hitos hasta el editor 3D de ladrillos, el DAG del árbol de versiones, UVR/UVL de 3 niveles, HEXA8 FEM en el navegador, comparación en doble árbol y fusión en 3 paneles.',
+      topics: [
+        'Inicio de sesión sin contraseña mediante OTP de 6 dígitos y roles de equipo (Manager, Engineer, Customer)',
+        'Proyectos, productos, hitos, burndown, hoja de ruta, incidencias y comentarios',
+        'Editor 3D de ladrillos, cuadrícula de ajuste dinámica, DAG del árbol de versiones (Sugiyama) y UVR/UVL de 3 niveles',
+        'HEXA8 FEM en el navegador (ABS 2300,0 MPa / ν = 0,3, umbrales tipo semáforo), comparación en doble árbol y fusión en 3 paneles',
+      ],
+      cta: 'Abrir documentación de usuario',
+    },
+    devTrack: {
+      title: 'Documentación de desarrollador',
+      badge: 'Disponible · 5 módulos',
+      summary:
+        'Referencia de arquitectura y desarrollo local para el monorepo TypeScript, el núcleo geométrico 3D y el backend de Firebase.',
+      topics: [
+        'Arquitectura del monorepo en los 10 espacios de trabajo de packages/* (React 17, Three.js, LDraw, FEM en el navegador, B-Rep)',
+        'Grafo unificado de modelos, registro de operaciones, UVR/UVL de 3 niveles y HEXA8 FEM en Web Worker',
+        'Firebase Cloud Functions v2 (europe-west3), OTP por correo electrónico y reglas de seguridad de Firestore/Storage',
+        'Ley de diseño de 12 tokens, pila de emuladores locales (127.0.0.1) y puertas de verificación',
+      ],
+      cta: 'Abrir documentación de desarrollador',
+    },
+    quickLinksHeading: 'Recursos relacionados',
+    quickLinksBody:
+      'Junto con la documentación de usuario, explora las capacidades de la plataforma, los videotutoriales y los artículos técnicos:',
+    quickLinks: [
+      {
+        label: 'Explorar CADdrive Academy',
+        desc: '10 videotutoriales concisos (#0 a #9) sobre cada flujo de trabajo principal.',
+        href: getLocalizedPath('academy', locale),
+      },
+      {
+        label: 'Explorar funciones',
+        desc: 'Resumen de UVR/UVL de 3 niveles, HEXA8 FEM en el navegador, comparación en doble árbol y fusión.',
+        href: getLocalizedPath('features', locale),
+      },
+      {
+        label: 'Leer el blog de ingeniería',
+        desc: 'Artículos técnicos sobre UVR/UVL, HEXA8 FEM, fusión por secuenciación de operaciones y caché LDraw.',
+        href: getLocalizedPath('blog', locale),
+      },
+    ],
+  },
+  zh: {
+    seoTitle: '文档中心 — CADdrive 用户与开发者指南',
+    seoDescription:
+      'CADdrive 文档中心：涵盖浏览器端 3D CAD、3 层级 UVR/UVL、浏览器 HEXA8 FEM 与三窗格合并的实时用户文档，以及开发者技术参考。',
+    eyebrow: '文档中心',
+    title: 'CADdrive 文档',
+    lead: '面向浏览器端 3D 工程团队的结构化操作指南，以及面向开源平台贡献者的技术架构参考。',
+    appCta: '打开 CADdrive.com',
+    tracksHeading: '文档板块',
+    userTrack: {
+      title: '用户文档',
+      badge: '已上线 · 8 大工作流',
+      summary:
+        'caddrive.com 工作区的完整实战指南——涵盖 6 位邮箱 OTP 免密登录、里程碑管理、3D 积木编辑器、版本树 DAG、3 层级 UVR/UVL，以及浏览器 HEXA8 FEM、双树对比和三窗格合并。',
+      topics: [
+        '6 位邮箱 OTP 免密登录与团队角色权限（Manager、Engineer、Customer）',
+        '项目、产品、里程碑、燃尽图、路线图、问题追踪与嵌套评论',
+        '3D 积木编辑器、动态吸附网格、Sugiyama 版本树 DAG 与 3 层级 UVR/UVL',
+        '浏览器 HEXA8 FEM（ABS 2300.0 MPa / ν = 0.3，红黄绿交通灯阈值）、双树对比与三窗格合并',
+      ],
+      cta: '打开用户文档',
+    },
+    devTrack: {
+      title: '开发者文档',
+      badge: '已上线 · 5 大模块',
+      summary:
+        'TypeScript Monorepo、3D 几何流水线与 Firebase 后端的技术架构与本地开发参考。',
+      topics: [
+        '覆盖 packages/* 全部 10 个工作区的 Monorepo 架构（React 17、Three.js、LDraw、浏览器 FEM、B-Rep）',
+        '统一模型图（Unified Model-Graph）、操作日志、3 层级 UVR/UVL 与专用 Web Worker HEXA8 FEM',
+        'Firebase Cloud Functions v2（europe-west3）、邮箱 OTP 认证与 Firestore/Storage 安全规则',
+        '12-Token 设计规范、本地模拟器栈（127.0.0.1）与验证门禁',
+      ],
+      cta: '打开开发者文档',
+    },
+    quickLinksHeading: '探索相关资源',
+    quickLinksBody:
+      '在阅读用户文档的同时，您还可以了解平台核心功能、10 节视频教程与工程技术博客：',
+    quickLinks: [
+      {
+        label: '浏览 CADdrive Academy',
+        desc: '10 节精炼视频教程（#0 至 #9），全面覆盖所有核心工作流。',
+        href: getLocalizedPath('academy', locale),
+      },
+      {
+        label: '探索平台功能',
+        desc: '深入了解 3 层级 UVR/UVL、浏览器 HEXA8 FEM、双树对比与合并功能。',
+        href: getLocalizedPath('features', locale),
+      },
+      {
+        label: '阅读工程博客',
+        desc: '聚焦 UVR/UVL、HEXA8 FEM、操作序列合并与 LDraw 缓存机制的深度技术文章。',
+        href: getLocalizedPath('blog', locale),
+      },
+    ],
+  },
+  fr: {
+    seoTitle: 'Documentation — Guides utilisateur & développeur CADdrive',
+    seoDescription:
+      'Portail central de la documentation CADdrive : guide utilisateur pour la CAO 3D dans le navigateur, UVR/UVL à 3 niveaux, FEM HEXA8 dans le navigateur et fusion à 3 volets, ainsi que la documentation développeur.',
+    eyebrow: 'Documentation',
+    title: 'Documentation CADdrive',
+    lead: 'Guides structurés pour les équipes d’ingénierie 3D dans le navigateur et références techniques pour les contributeurs de la plateforme open source.',
+    appCta: 'Ouvrir CADdrive.com',
+    tracksHeading: 'Espaces documentaires',
+    userTrack: {
+      title: 'Documentation utilisateur',
+      badge: 'Disponible · 8 flux de travail',
+      summary:
+        'Guide pratique complet pour caddrive.com — de la connexion par OTP e-mail et des jalons jusqu’à l’éditeur 3D de briques, le DAG d’arbre de versions, l’UVR/UVL à 3 niveaux, la FEM HEXA8 dans le navigateur, la comparaison Dual-Tree et la fusion à 3 volets.',
+      topics: [
+        'Connexion sans mot de passe par OTP e-mail à 6 chiffres et rôles d’équipe (Manager, Engineer, Customer)',
+        'Projets, Produits, Jalons, Burndown, Feuille de route, Tickets et Commentaires',
+        'Éditeur 3D de briques, grille d’accrochage dynamique, DAG d’arbre de versions (Sugiyama) et UVR/UVL à 3 niveaux',
+        'FEM HEXA8 dans le navigateur (ABS 2300,0 MPa / ν = 0,3, seuils tricolores), comparaison Dual-Tree et fusion à 3 volets',
+      ],
+      cta: 'Ouvrir la documentation utilisateur',
+    },
+    devTrack: {
+      title: 'Documentation développeur',
+      badge: 'Disponible · 5 modules',
+      summary:
+        'Référence d’architecture et de développement local pour le monorepo TypeScript, le noyau géométrique 3D et le backend Firebase.',
+      topics: [
+        'Architecture du monorepo sur les 10 espaces de travail de packages/* (React 17, Three.js, LDraw, FEM navigateur, B-Rep)',
+        'Graphe de modèle unifié, journal d’opérations, UVR/UVL à 3 niveaux et FEM HEXA8 en Web Worker dédié',
+        'Firebase Cloud Functions v2 (europe-west3), OTP par e-mail et règles de sécurité Firestore/Storage',
+        'Loi des 12 jetons de design, pile d’émulateurs locaux (127.0.0.1) et portes de vérification',
+      ],
+      cta: 'Ouvrir la documentation développeur',
+    },
+    quickLinksHeading: 'Ressources associées',
+    quickLinksBody:
+      'En complément de la documentation utilisateur, explorez les capacités de la plateforme, les tutoriels vidéo et les articles d’ingénierie :',
+    quickLinks: [
+      {
+        label: 'Parcourir CADdrive Academy',
+        desc: '10 tutoriels vidéo concis (#0 à #9) couvrant chaque flux de travail essentiel.',
+        href: getLocalizedPath('academy', locale),
+      },
+      {
+        label: 'Découvrir les fonctionnalités',
+        desc: 'Vue d’ensemble de l’UVR/UVL à 3 niveaux, de la FEM HEXA8 dans le navigateur, de la comparaison Dual-Tree et de la fusion.',
+        href: getLocalizedPath('features', locale),
+      },
+      {
+        label: 'Lire le blog d’ingénierie',
+        desc: 'Articles techniques sur UVR/UVL, FEM HEXA8, la fusion par séquençage d’opérations et le cache LDraw.',
+        href: getLocalizedPath('blog', locale),
+      },
+    ],
+  },
+  ja: {
+    seoTitle: 'ドキュメント — CADdrive ユーザー & 開発者ガイド',
+    seoDescription:
+      'CADdrive ドキュメントの総合ハブ：ブラウザ 3D CAD、3 層 UVR/UVL、ブラウザ HEXA8 FEM、3 ペインマージのユーザーガイドと開発者向けリファレンス。',
+    eyebrow: 'ドキュメント',
+    title: 'CADdrive ドキュメント',
+    lead: 'ブラウザベースの 3D エンジニアリングチーム向けの実践ガイドと、オープンソースプラットフォームの開発・コントリビューション向け技術リファレンスです。',
+    appCta: 'CADdrive.com を開く',
+    tracksHeading: 'ドキュメント一覧',
+    userTrack: {
+      title: 'ユーザードキュメント',
+      badge: '公開中 · 8 ワークフロー',
+      summary:
+        'caddrive.com の実践的ワークフローガイド。6 桁メール OTP サインインやマイルストーン管理から、3D ブロックエディタ、バージョンツリー DAG、3 層 UVR/UVL、ブラウザ HEXA8 FEM、Dual-Tree 比較、3 ペインマージまでを網羅します。',
+      topics: [
+        'パスワードレス 6 桁メール OTP サインインとチームロール（Manager、Engineer、Customer）',
+        'プロジェクト、プロダクト、マイルストーン、バーンダウン、ロードマップ、イシュー、スレッドコメント',
+        '3D ブロックエディタ、動的スナップグリッド、Sugiyama バージョンツリー DAG、3 層 UVR/UVL',
+        'ブラウザ HEXA8 FEM（ABS 2300.0 MPa / ν = 0.3、信号機しきい値）、Dual-Tree 比較、3 ペインマージ',
+      ],
+      cta: 'ユーザードキュメントを開く',
+    },
+    devTrack: {
+      title: '開発者ドキュメント',
+      badge: '公開中 · 5 モジュール',
+      summary:
+        'TypeScript モノレポ、3D ジオメトリパイプライン、Firebase バックエンドのアーキテクチャおよびローカル開発リファレンスです。',
+      topics: [
+        'packages/* 全 10 ワークスペース構成（React 17、Three.js、LDraw、ブラウザ FEM、B-Rep）',
+        'Unified Model-Graph、Operation-Log、3 層 UVR/UVL、専用 Web Worker HEXA8 FEM',
+        'Firebase Cloud Functions v2 (europe-west3)、メール OTP 認証、Firestore/Storage セキュリティルール',
+        '12 トークン設計原則、ローカルエミュレータスタック (127.0.0.1)、各種検証ゲート',
+      ],
+      cta: '開発者ドキュメントを開く',
+    },
+    quickLinksHeading: '関連リソース',
+    quickLinksBody:
+      'ユーザードキュメントとあわせて、プラットフォームの機能概要、全 10 回の動画チュートリアル、技術ブログもご覧ください。',
+    quickLinks: [
+      {
+        label: 'CADdrive アカデミーを見る',
+        desc: '主要ワークフローを網羅した全 10 回（#0〜#9）の簡潔な動画チュートリアル。',
+        href: getLocalizedPath('academy', locale),
+      },
+      {
+        label: '機能一覧を見る',
+        desc: '3 層 UVR/UVL、ブラウザ HEXA8 FEM、Dual-Tree 比較、マージ機能の詳細解説。',
+        href: getLocalizedPath('features', locale),
+      },
+      {
+        label: 'エンジニアリングブログを読む',
+        desc: 'UVR/UVL、HEXA8 FEM、操作シーケンスマージ、LDraw キャッシュに関する技術記事。',
+        href: getLocalizedPath('blog', locale),
+      },
+    ],
+  },
+  ar: {
+    seoTitle: 'التوثيق — أدلة المستخدم والمطور لمنصة CADdrive',
+    seoDescription:
+      'بوابة التوثيق المركزية لمنصة CADdrive: دليل المستخدم للتصميم ثلاثي الأبعاد CAD في المتصفح وUVR/UVL ثلاثي المستويات ومحاكاة HEXA8 FEM في المتصفح والدمج ثلاثي الأجزاء، إلى جانب توثيق المطورين.',
+    eyebrow: 'التوثيق',
+    title: 'توثيق CADdrive',
+    lead: 'أدلة منظمة لفرق الهندسة ثلاثية الأبعاد في المتصفح ومراجع تقنية للمساهمين في المنصة مفتوحة المصدر.',
+    appCta: 'فتح CADdrive.com',
+    tracksHeading: 'مسارات التوثيق',
+    userTrack: {
+      title: 'توثيق المستخدم',
+      badge: 'متاح · 8 مسارات عمل',
+      summary:
+        'دليل عملي شامل لمنصة caddrive.com — من تسجيل الدخول برمز OTP عبر البريد الإلكتروني والمعالم، وصولًا إلى محرر المكعبات ثلاثي الأبعاد ومخطط شجرة الإصدارات DAG وUVR/UVL ثلاثي المستويات ومحاكاة HEXA8 FEM في المتصفح ومقارنة Dual-Tree والدمج ثلاثي الأجزاء.',
+      topics: [
+        'تسجيل دخول بدون كلمة مرور عبر رمز OTP من 6 أرقام بالبريد الإلكتروني وأدوار الفريق (Manager وEngineer وCustomer)',
+        'المشاريع والمنتجات والمعالم ومخطط Burndown وخارطة الطريق والمشكلات والتعليقات المتسلسلة',
+        'محرر المكعبات ثلاثي الأبعاد، وشبكة الالتقاط الديناميكية، ومخطط شجرة الإصدارات DAG (Sugiyama)، وUVR/UVL ثلاثي المستويات',
+        'محاكاة HEXA8 FEM في المتصفح (ABS 2300.0 MPa / ν = 0.3، عتبات ثلاثية الألوان)، ومقارنة Dual-Tree، والدمج ثلاثي الأجزاء',
+      ],
+      cta: 'فتح توثيق المستخدم',
+    },
+    devTrack: {
+      title: 'توثيق المطورين',
+      badge: 'متاح · 5 وحدات',
+      summary:
+        'مرجع المعمارية والتطوير المحلي لمستودع TypeScript الأحادي (Monorepo) ومسار الهندسة ثلاثية الأبعاد وخلفية Firebase.',
+      topics: [
+        'معمارية المستودع الأحادي عبر 10 مساحات عمل في packages/* (React 17 وThree.js وLDraw وFEM في المتصفح وB-Rep)',
+        'رسم النموذج الموحد وسجل العمليات وUVR/UVL ثلاثي المستويات ومحاكاة HEXA8 FEM داخل Web Worker مخصص',
+        'Firebase Cloud Functions v2 (europe-west3) والمصادقة برمز OTP بالبريد الإلكتروني وقواعد أمان Firestore/Storage',
+        'قانون 12 رمزًا للتصميم، وحزمة المحاكيات المحلية (127.0.0.1)، وبوابات التحقق',
+      ],
+      cta: 'فتح توثيق المطورين',
+    },
+    quickLinksHeading: 'موارد ذات صلة',
+    quickLinksBody:
+      'إلى جانب توثيق المستخدم، استكشف قدرات المنصة وسلسلة الدروس المرئية والمقالات الهندسية:',
+    quickLinks: [
+      {
+        label: 'تصفح أكاديمية CADdrive',
+        desc: '10 دروس فيديو مركزة (#0 إلى #9) تغطي جميع مسارات العمل الأساسية.',
+        href: getLocalizedPath('academy', locale),
+      },
+      {
+        label: 'استكشاف الميزات',
+        desc: 'نظرة متعمقة على UVR/UVL ثلاثي المستويات، ومحاكاة HEXA8 FEM في المتصفح، ومقارنة Dual-Tree، والدمج.',
+        href: getLocalizedPath('features', locale),
+      },
+      {
+        label: 'قراءة المدونة الهندسية',
+        desc: 'مقالات تقنية متعمقة حول UVR/UVL وHEXA8 FEM والدمج عبر تسلسل العمليات والتخزين المؤقت لملفات LDraw.',
+        href: getLocalizedPath('blog', locale),
+      },
+    ],
+  },
+}[locale];
+
+const jsonLd = buildJsonLdGraph({
+  locale,
+  url: pagePath,
+  title: copy.seoTitle,
+  description: copy.seoDescription,
+  primaryImage: {
+    url: ogImage,
+    width: 1200,
+    height: 630,
+    caption: copy.seoTitle,
+  },
+  breadcrumbs: [
+    { name: t('nav.home'), url: getLocalizedPath('home', locale) },
+    { name: t('nav.docs'), url: pagePath },
+  ],
+});
+---
+
+<Layout
+  locale={locale}
+  routeKey="docs"
+  title={copy.seoTitle}
+  description={copy.seoDescription}
+  ogImage={ogImage}
+>
+  <JsonLd slot="head" graph={jsonLd} />
+
+  <section class="border-b border-border-default bg-card py-12 lg:py-16">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <Breadcrumbs locale={locale} items={[{ label: t('nav.docs') }]} />
+      <div class="max-w-3xl">
+        <p class="text-xs font-semibold tracking-wider text-accent-primary uppercase">
+          {copy.eyebrow}
+        </p>
+        <h1 class="mt-2 text-3xl font-bold tracking-tight text-ink-strong sm:text-4xl">
+          {copy.title}
+        </h1>
+        <p class="mt-4 text-base leading-relaxed text-ink-secondary">
+          {copy.lead}
+        </p>
+        <div class="mt-6 flex flex-wrap gap-3">
+          <a
+            href={userDocsPath}
+            class="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-accent-primary px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-accent-primary/90"
+          >
+            {copy.userTrack.cta} →
+          </a>
+          <a
+            href={APP_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-border-control bg-card px-5 py-2.5 text-sm font-semibold text-ink-strong shadow-xs transition-colors hover:border-border-control-hover hover:bg-hover"
+          >
+            {copy.appCta}
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="py-12 lg:py-16">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <h2 class="text-xl font-bold tracking-tight text-ink-strong sm:text-2xl">
+        {copy.tracksHeading}
+      </h2>
+
+      <div class="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
+        <!-- Live User Documentation Card -->
+        <article class="flex flex-col justify-between rounded-xl border border-accent-primary/40 bg-card p-6 shadow-xs lg:p-8">
+          <div>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-lg font-bold text-ink-strong">{copy.userTrack.title}</h3>
+              <span class="inline-flex items-center rounded-md border border-accent-primary/30 bg-emerald-50 px-2.5 py-1 font-mono text-xs font-semibold text-accent-primary">
+                {copy.userTrack.badge}
+              </span>
+            </div>
+            <p class="mt-3 text-sm leading-relaxed text-ink-secondary">{copy.userTrack.summary}</p>
+            <ul class="mt-4 space-y-2 border-t border-border-subtle pt-4 text-sm text-ink-primary">
+              {
+                copy.userTrack.topics.map((topic) => (
+                  <li class="flex items-start gap-2">
+                    <span
+                      aria-hidden="true"
+                      class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent-primary"
+                    />
+                    <span>{topic}</span>
+                  </li>
+                ))
+              }
+            </ul>
+          </div>
+          <div class="mt-6 border-t border-border-subtle pt-5">
+            <a
+              href={userDocsPath}
+              class="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg bg-accent-primary px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-accent-primary/90 sm:w-auto"
+            >
+              {copy.userTrack.cta} →
+            </a>
+          </div>
+        </article>
+
+        <!-- Live Developer Documentation Card -->
+        <article class="flex flex-col justify-between rounded-xl border border-accent-focus/40 bg-card p-6 shadow-xs lg:p-8">
+          <div>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-lg font-bold text-ink-strong">{copy.devTrack.title}</h3>
+              <span class="inline-flex items-center rounded-md border border-accent-focus/30 bg-blue-50 px-2.5 py-1 font-mono text-xs font-semibold text-accent-focus">
+                {copy.devTrack.badge}
+              </span>
+            </div>
+            <p class="mt-3 text-sm leading-relaxed text-ink-secondary">{copy.devTrack.summary}</p>
+            <ul class="mt-4 space-y-2 border-t border-border-subtle pt-4 text-sm text-ink-primary">
+              {
+                copy.devTrack.topics.map((topic) => (
+                  <li class="flex items-start gap-2">
+                    <span
+                      aria-hidden="true"
+                      class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent-focus"
+                    />
+                    <span>{topic}</span>
+                  </li>
+                ))
+              }
+            </ul>
+          </div>
+          <div class="mt-6 border-t border-border-subtle pt-5">
+            <a
+              href={devDocsPath}
+              class="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg bg-accent-focus px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-accent-focus/90 sm:w-auto"
+            >
+              {copy.devTrack.cta} →
+            </a>
+          </div>
+        </article>
+      </div>
+
+      <!-- Quick Links: Academy, Features, Blog -->
+      <div class="mt-12 rounded-xl border border-border-default bg-card p-6 shadow-xs lg:p-8">
+        <h2 class="text-lg font-bold text-ink-strong">{copy.quickLinksHeading}</h2>
+        <p class="mt-2 max-w-3xl text-sm leading-relaxed text-ink-secondary">
+          {copy.quickLinksBody}
+        </p>
+        <div class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+          {
+            copy.quickLinks.map((link) => (
+              <a
+                href={link.href}
+                class="group flex min-h-[44px] flex-col justify-between rounded-lg border border-border-default bg-subtle p-4 transition-colors hover:border-border-control-hover hover:bg-hover"
+              >
+                <span class="text-md font-semibold text-ink-strong group-hover:text-accent-primary">
+                  {link.label} →
+                </span>
+                <span class="mt-1 text-sm text-ink-secondary">{link.desc}</span>
+              </a>
+            ))
+          }
+        </div>
+      </div>
+    </div>
+  </section>
+</Layout>

@@ -1,0 +1,130 @@
+---
+import '../styles/global.css';
+import { LOCALES, LOCALE_META, type Locale } from '../i18n/config';
+import { getCanonicalEnglishPath, getLocalizedPath } from '../i18n/routes';
+import { useTranslations } from '../i18n/ui';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+
+interface Props {
+  locale: Locale;
+  routeKey: string;
+  title: string;
+  description: string;
+  ogImage?: string;
+  ogType?: 'website' | 'article';
+  noindex?: boolean;
+  jsonLd?: Record<string, unknown>;
+}
+
+const {
+  locale,
+  routeKey,
+  title,
+  description,
+  ogImage = '/og/home-en.png',
+  ogType = 'website',
+  noindex = false,
+  jsonLd,
+} = Astro.props;
+
+const t = useTranslations(locale);
+const meta = LOCALE_META[locale];
+
+const siteOrigin = 'https://caddrive.org';
+const currentPath = Astro.url.pathname;
+const localizedEnPath = getLocalizedPath(routeKey, 'en');
+const canonicalPagePath = getLocalizedPath(routeKey, locale);
+
+const canonicalPageUrl = `${siteOrigin}${canonicalPagePath}`;
+const enUrl = `${siteOrigin}${localizedEnPath}`;
+const ogImageUrl = ogImage.startsWith('http') ? ogImage : `${siteOrigin}${ogImage}`;
+
+const canonicalEnglishPath = getCanonicalEnglishPath(routeKey);
+const canonicalPlausibleUrl = `${siteOrigin}${canonicalEnglishPath}`;
+---
+
+<!doctype html>
+<html lang={meta.htmlLang} dir={meta.dir}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {noindex && <meta name="robots" content="noindex,follow" />}
+
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="canonical" href={canonicalPageUrl} />
+    {
+      LOCALES.map((loc) => (
+        <link
+          rel="alternate"
+          hreflang={LOCALE_META[loc].htmlLang}
+          href={`${siteOrigin}${getLocalizedPath(routeKey, loc)}`}
+        />
+      ))
+    }
+    <link rel="alternate" hreflang="x-default" href={enUrl} />
+    <link rel="alternate" type="application/rss+xml" title="CADdrive Blog" href="/rss.xml" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content={ogType} />
+    <meta property="og:site_name" content="CADdrive" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalPageUrl} />
+    <meta property="og:locale" content={meta.ogLocale} />
+    {
+      LOCALES.filter((loc) => loc !== locale).map((loc) => (
+        <meta property="og:locale:alternate" content={LOCALE_META[loc].ogLocale} />
+      ))
+    }
+    <meta property="og:image" content={ogImageUrl} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImageUrl} />
+
+    <!-- Plausible Analytics (Canonical English Route Normalization) -->
+    <link rel="dns-prefetch" href="https://analytics.mentawise.com" />
+    <script
+      defer
+      data-domain="caddrive.org"
+      src="https://analytics.mentawise.com/js/script.manual.js"
+    ></script>
+    <script is:inline define:vars={{ canonicalPlausibleUrl, pageLocale: locale }}>
+      window.plausible =
+        window.plausible ||
+        function () {
+          (window.plausible.q = window.plausible.q || []).push(arguments);
+        };
+      window.plausible('pageview', {
+        u: canonicalPlausibleUrl,
+        props: { locale: pageLocale },
+      });
+    </script>
+
+    {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}
+    <slot name="head" />
+  </head>
+  <body class="flex min-h-dvh flex-col bg-canvas text-ink-primary">
+    <a
+      href="#main-content"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:start-3 focus:z-50 focus:rounded-lg focus:bg-card focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-ink-strong focus:shadow-lg focus:ring-2 focus:ring-accent-focus"
+    >
+      {t('a11y.skipToContent')}
+    </a>
+
+    <Header locale={locale} routeKey={routeKey} currentPath={currentPath} />
+
+    <main id="main-content" class="flex-1">
+      <slot />
+    </main>
+
+    <Footer locale={locale} routeKey={routeKey} currentPath={currentPath} />
+  </body>
+</html>

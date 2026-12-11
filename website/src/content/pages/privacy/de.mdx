@@ -1,0 +1,62 @@
+---
+locale: de
+slug: datenschutz
+title: Datenschutzerklärung
+seoTitle: Datenschutzerklärung — caddrive.org & caddrive.com (DSGVO)
+seoDescription: Transparente DSGVO-Datenschutzerklärung für die statische Website caddrive.org (GitHub Pages, cookieloses Plausible) sowie die Plattform caddrive.com (Firebase europe-west3, 6-stelliger E-Mail-OTP).
+ogImage: /og/legal-de.png
+---
+
+Diese Datenschutzerklärung informiert Sie gemäß der Datenschutz-Grundverordnung (DSGVO) über die Verarbeitung personenbezogener und technischer Daten auf unserer Informationswebsite (`caddrive.org`) sowie auf der kollaborativen CAD-Plattform (`caddrive.com`).
+
+**Verantwortlicher:** Dr. Georg Hackenberg, Edthof 13a, 4645 Grünau im Almtal, Österreich — [mail@caddrive.org](mailto:mail@caddrive.org).
+
+**Kein Verkauf oder Teilen an Dritte:** CADdrive **verkauft, vermietet oder teilt keine** personenbezogenen Daten oder Projektdaten an bzw. mit Werbetreibenden, Datenhändlern oder kommerziellen Drittpartnern.
+
+---
+
+## Teil A — `caddrive.org` (Informationswebsite)
+
+### 1. Statisches Hosting (GitHub Pages)
+`caddrive.org` wird als statische Website über **GitHub Pages** bereitgestellt. Beim Aufruf verarbeitet GitHub technische Verbindungsdaten (IP-Adresse, Zeitstempel, angeforderte URL, User-Agent) in Server-Zugriffsprotokollen zur Sicherstellung von Transportsicherheit und Betrieb (Art. 6 Abs. 1 lit. f DSGVO).
+
+### 2. Cookielose Reichweitenmessung (Plausible)
+Wir verwenden eine selbst betriebene **Plausible-Analytics**-Instanz (`https://analytics.mentawise.com`, Domain `caddrive.org`) ohne Cookies, ohne lokale Speicher-IDs und ohne seitenübergreifendes Tracking. Lokalisierte Pfade (z. B. `/de/funktionen/`) werden vor der Übermittlung auf den kanonischen englischen Pfad samt `locale`-Attribut normalisiert.
+
+### 3. 2-Klick-YouTube-Einbettungen
+Videos der CADdrive-Akademie nutzen eine **2-Klick-Datenschutzlösung** mit lokalen Vorschaubildern. Erst nach Ihrem aktiven Klick auf die Wiedergabe-Schaltfläche wird das Video von `youtube-nocookie.com` geladen.
+
+### 4. Lokal gehostete Schriftarten
+Alle Webfonts (`Plus Jakarta Sans` und `JetBrains Mono`) werden direkt von `caddrive.org` ausgeliefert. Es erfolgen keine Anfragen an externe Font-CDNs wie Google Fonts.
+
+---
+
+## Teil B — `caddrive.com` (Kollaborative CAD-Plattform)
+
+### 1. Cloud-Hosting & Datenstandort
+Die interaktive Anwendung `caddrive.com` wird auf **Google Cloud / Firebase** in der Region **`europe-west3` (Frankfurt am Main, EU)** betrieben.
+
+### 2. Passwortlose Anmeldung per 6-stelligem E-Mail-OTP
+Die Anmeldung erfolgt passwortlos über einen 6-stelligen E-Mail-Einmalcode (`requestEmailOtp` / `verifyEmailOtp`), der ein **Firebase Custom Token** ausstellt. Externe Social-OAuth-Anbieter werden nicht eingesetzt.
+- Verifikationsdatensätze liegen in `authOtpTokens/{tokenId}` mit einer **Gültigkeit von 10 Minuten**, maximal **3 Versuchen** und einem **SHA-256-`codeHash`** (Klartext-Codes werden nicht gespeichert).
+
+### 3. Transaktionaler E-Mail-Versand
+OTP-Anmeldecodes sowie aktivierte Projektbenachrichtigungen (`code`, `member`, `version`, `issue`, `comment`) werden via `nodemailer` und `nodemailer-mjml` TLS-verschlüsselt über `mentawise.com:465` (Absender `mail@caddrive.com`) versendet.
+
+### 4. Gespeicherte Anwendungsdaten
+- **Cloud Firestore:**
+  - `users/{userId}` (private Profildaten: `email`, `name`, `pictureId`, `consent`, `emailNotification`)
+  - `users_public/{userId}` (öffentliches Profil ohne personenbezogene Kontaktdaten)
+  - `products/{productId}` (CAD-Modelle, Versionen, Meilensteine, Issues, Kommentare und FEM-Simulationsmetadaten)
+- **Cloud Storage (`europe-west3`):** `ldraw-library/**`, `uploads/users/*`, `uploads/products/*`, `attachments/*` sowie `simulations/*`.
+
+### 5. Lokaler Browserspeicher
+In der Web-App werden `localStorage`, `sessionStorage` sowie ein In-Memory-`CacheAPI`/`PART_TEXT_CACHE` für Sitzungszustand, Editor-Einstellungen und das inkrementelle Laden von LDraw-Teilen genutzt. IndexedDB wird nicht verwendet.
+
+---
+
+## Ihre Rechte nach der DSGVO
+
+Sie haben das Recht auf **Auskunft** (Art. 15), **Berichtigung** (Art. 16), **Löschung** (Art. 17), **Einschränkung der Verarbeitung** (Art. 18), **Datenübertragbarkeit** (Art. 20) und **Widerspruch** (Art. 21) sowie ein Beschwerderecht bei der Österreichischen Datenschutzbehörde.
+
+Bitte richten Sie entsprechende Anfragen an [mail@caddrive.org](mailto:mail@caddrive.org).

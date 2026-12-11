@@ -1,0 +1,20 @@
+---
+import BlogPostView from '../../../components/pages/BlogPostView.astro';
+import { getBlogList } from '../../../lib/content';
+
+export async function getStaticPaths() {
+  const posts = await getBlogList('ar');
+  return posts.map((post) => ({
+    params: { slug: post.entry.data.slug },
+    props: { postId: post.postId },
+  }));
+}
+
+interface Props {
+  postId: string;
+}
+
+const { postId } = Astro.props;
+---
+
+<BlogPostView locale="ar" postId={postId} />

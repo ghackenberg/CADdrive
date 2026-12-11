@@ -628,7 +628,7 @@ test('ProductView replaces legacy Public/Private NavLink buttons with ToggleSwit
     assert.equal(publicAnonHtml.includes('product-intro'), false)
     assert.equal(publicAnonHtml.includes('Easy brick-based'), false)
     assert.equal(publicAnonHtml.includes('class="footer"'), false)
-    assert.equal(publicAnonHtml.includes('© 2023 FHOOE'), false)
+    assert.equal(publicAnonHtml.includes('© 2023–2026 FHOOE'), false)
     assert.equal(publicAnonHtml.includes('caddrive.org'), false)
     assert.equal(/\b(About|Terms|Privacy|Imprint)\b/.test(publicAnonHtml), false)
     assert.equal(publicAnonHtml.includes('</div></div><main class="view loading">'), true)
@@ -643,7 +643,7 @@ test('ProductView replaces legacy Public/Private NavLink buttons with ToggleSwit
     assert.equal(privateAuthedHtml.includes('product-intro'), false)
     assert.equal(privateAuthedHtml.includes('Easy brick-based'), false)
     assert.equal(privateAuthedHtml.includes('class="footer"'), false)
-    assert.equal(privateAuthedHtml.includes('© 2023 FHOOE'), false)
+    assert.equal(privateAuthedHtml.includes('© 2023–2026 FHOOE'), false)
     assert.equal(privateAuthedHtml.includes('caddrive.org'), false)
 
     const productTsx = resolveFrontendSrcFile('scripts', 'components', 'views', 'Product.tsx')

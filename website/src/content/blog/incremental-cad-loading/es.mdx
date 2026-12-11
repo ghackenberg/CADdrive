@@ -1,0 +1,26 @@
+---
+locale: es
+slug: carga-incremental-de-modelos-cad
+title: Carga incremental de modelos CAD 3D en el navegador
+seoTitle: Carga incremental de modelos CAD 3D — Caché en Three.js y LDraw
+seoDescription: Cómo CADdrive transmite ensamblajes jerárquicos LDraw y almacena en caché piezas compartidas mediante CacheAPI y PART_TEXT_CACHE para un renderizado 3D rápido en el navegador.
+excerpt: Los ensamblajes grandes pueden referenciar miles de piezas reutilizables. Así es como CADdrive carga modelos LDraw jerárquicos de forma incremental y almacena en caché la geometría compartida en el navegador.
+---
+
+Abrir un ensamblaje 3D complejo en un navegador web debería sentirse instantáneo, incluso cuando el modelo referencia cientos de primitivas LDraw y submodelos únicos. Esperar a la descarga de un paquete monolítico antes de renderizar un solo triángulo degrada la colaboración.
+
+## Por qué importa la carga incremental
+
+En formatos CAD modulares como **LDraw** (`.ldr`, `.mpd`, `.dat`), un ensamblaje de nivel superior referencia submodelos, que a su vez referencian piezas estándar y primitivas geométricas (`s/` y `p/`). Muchas piezas aparecen decenas o cientos de veces a lo largo de una línea de productos.
+
+## Canalización de carga en navegador de CADdrive
+
+1. **Resolución de dependencias bajo demanda:** El analizador inspecciona primero únicamente el archivo raíz de la Versión activa, descubriendo de forma incremental los submodelos y los ID de piezas referenciados.
+2. **Caché de piezas en dos capas:**
+   - **`PART_TEXT_CACHE` (en memoria):** Evita volver a descargar o reanalizar primitivas recurrentes dentro de la sesión activa.
+   - **`CacheAPI` (caché del navegador):** Persiste localmente las definiciones de piezas descargadas de `ldraw-library/**` entre recargas de página sin necesidad de IndexedDB.
+3. **Renderizado progresivo e instanciado en Three.js:** A medida que se resuelven las piezas, Three.js actualiza el grafo de escena de forma progresiva para que los ingenieros puedan orbitar e inspeccionar el ensamblaje mientras siguen llegando los detalles restantes.
+
+## Ventajas para el cambio de versión y la comparación
+
+Dado que las definiciones inmutables de piezas se comparten entre Versiones, cambiar de rama o abrir **Dual-Tree Compare** solo descarga el delta de las piezas recién introducidas, agilizando las revisiones incluso en conexiones modestas.

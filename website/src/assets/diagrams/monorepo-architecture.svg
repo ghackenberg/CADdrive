@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" shape-rendering="geometricPrecision" role="img" aria-labelledby="monorepo-arch-title">
+  <title id="monorepo-arch-title">CADdrive 10-Package TypeScript Monorepo Architecture</title>
+  <desc>Layered dependency and data-flow diagram of the 10 npm workspaces in packages/*: Domain &amp; Geometry Kernels, Shared Client &amp; Worker Layer, and Application &amp; Cloud Layer.</desc>
+
+  <defs>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569" />
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#15803d" />
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb" />
+    </marker>
+  </defs>
+
+  <!-- Outer Canvas -->
+  <rect x="0" y="0" width="960" height="540" rx="14" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5" />
+
+  <!-- Header Band -->
+  <rect x="16" y="16" width="928" height="44" rx="8" fill="#f6f8fa" stroke="#e2e8f0" stroke-width="1" />
+  <text x="32" y="43" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="14" font-weight="700" fill="#0f172a">CADdrive Monorepo (packages/* · 10 Workspaces · npm ^10 · TypeScript ^4.9.3)</text>
+  <rect x="744" y="25" width="184" height="26" rx="13" fill="#f0fdf4" stroke="#86efac" stroke-width="1" />
+  <text x="836" y="42" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="600" fill="#15803d">Node ^20 · ESM / CJS</text>
+
+  <!-- Layer 3: Application & Cloud Layer (Top) -->
+  <rect x="16" y="76" width="928" height="118" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
+  <text x="32" y="98" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="600" fill="#475569">LAYER 3 · APPLICATION &amp; CLOUD RUNTIME</text>
+
+  <!-- packages/frontend -->
+  <rect x="32" y="110" width="430" height="70" rx="8" fill="#ffffff" stroke="#15803d" stroke-width="1.5" />
+  <text x="48" y="134" font-family="'JetBrains Mono', monospace" font-size="12.5" font-weight="700" fill="#15803d">packages/frontend</text>
+  <text x="192" y="134" font-family="'JetBrains Mono', monospace" font-size="11" fill="#656d76">productboard-frontend</text>
+  <text x="48" y="156" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="11.5" fill="#475569">React 17.0.2 · Webpack 5 · Three.js · 12-Token UI</text>
+  <rect x="378" y="117" width="70" height="22" rx="11" fill="#f0fdf4" stroke="#86efac" stroke-width="1" />
+  <text x="413" y="132" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="10.5" font-weight="600" fill="#15803d">tests</text>
+
+  <!-- packages/functions -->
+  <rect x="498" y="110" width="430" height="70" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="1.5" />
+  <text x="514" y="134" font-family="'JetBrains Mono', monospace" font-size="12.5" font-weight="700" fill="#2563eb">packages/functions</text>
+  <text x="665" y="134" font-family="'JetBrains Mono', monospace" font-size="11" fill="#656d76">productboard-functions</text>
+  <text x="514" y="156" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="11.5" fill="#475569">Cloud Functions v2 (europe-west3) · OTP · Rules</text>
+  <rect x="844" y="117" width="70" height="22" rx="11" fill="#eff6ff" stroke="#93c5fd" stroke-width="1" />
+  <text x="879" y="132" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="10.5" font-weight="600" fill="#2563eb">tests</text>
+
+  <!-- Layer 2: Client, Worker & Shared Schema Layer (Middle) -->
+  <rect x="16" y="230" width="928" height="114" rx="10" fill="#f6f8fa" stroke="#cbd5e1" stroke-width="1.5" />
+  <text x="32" y="252" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="600" fill="#475569">LAYER 2 · CLIENT SDK, BACKGROUND WORKER &amp; SHARED SCHEMAS</text>
+
+  <!-- packages/client -->
+  <rect x="32" y="266" width="286" height="64" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="1.5" />
+  <text x="48" y="289" font-family="'JetBrains Mono', monospace" font-size="12.5" font-weight="700" fill="#0f172a">packages/client</text>
+  <text x="48" y="310" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="11.5" fill="#475569">Firebase SDK, CacheAPI, Emulators</text>
+  <rect x="236" y="273" width="68" height="22" rx="11" fill="#eff6ff" stroke="#93c5fd" stroke-width="1" />
+  <text x="270" y="288" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="10" font-weight="600" fill="#2563eb">tests</text>
+
+  <!-- packages/worker -->
+  <rect x="337" y="266" width="286" height="64" rx="8" fill="#ffffff" stroke="#4f46e5" stroke-width="1.5" />
+  <text x="353" y="289" font-family="'JetBrains Mono', monospace" font-size="12.5" font-weight="700" fill="#4f46e5">packages/worker</text>
+  <text x="353" y="310" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="11.5" fill="#475569">Web Worker · Transferable Buffers</text>
+
+  <!-- packages/common -->
+  <rect x="642" y="266" width="286" height="64" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5" />
+  <text x="658" y="289" font-family="'JetBrains Mono', monospace" font-size="12.5" font-weight="700" fill="#0f172a">packages/common</text>
+  <text x="658" y="310" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="11.5" fill="#475569">Shared DTOs, Domain Types &amp; Schemas</text>
+
+  <!-- Layer 1: Geometry, LDraw & Simulation Kernels (Bottom) -->
+  <rect x="16" y="380" width="928" height="144" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
+  <text x="32" y="402" font-family="'JetBrains Mono', monospace" font-size="11" font-weight="600" fill="#475569">LAYER 1 · DOMAIN KERNELS (LDRAW, FEM, B-REP, CONVERTERS)</text>
+
+  <!-- packages/ldraw -->
+  <rect x="32" y="416" width="170" height="92" rx="8" fill="#ffffff" stroke="#15803d" stroke-width="1.5" />
+  <text x="46" y="438" font-family="'JetBrains Mono', monospace" font-size="12.5" font-weight="700" fill="#15803d">packages/ldraw</text>
+  <text x="46" y="457" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="11" fill="#475569">Parser, UVR/UVL,</text>
+  <text x="46" y="472" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="11" fill="#475569">Op-Log &amp; Merge</text>
+  <rect x="122" y="482" width="68" height="20" rx="10" fill="#f0fdf4" stroke="#86efac" stroke-width="1" />
+  <text x="156" y="495" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" fill="#15803d">tests</text>
+
+  <!-- packages/fem -->
+  <rect x="214" y="416" width="170" height="92" rx="8" fill="#ffffff" stroke="#4f46e5" stroke-width="1.5" />
+  <text x="228" y="438" font-family="'JetBrains Mono', monospace" font-size="12.5" font-weight="700" fill="#4f46e5">packages/fem</text>
+  <text x="228" y="457" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="11" fill="#475569">HEXA8 Mesher,</text>
+  <text x="228" y="472" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="11" fill="#475569">Block-Jacobi PCG</text>
+  <rect x="304" y="482" width="68" height="20" rx="10" fill="#eef2ff" stroke="#a5b4fc" stroke-width="1" />
+  <text x="338" y="495" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="600" fill="#4f46e5">tests</text>
+
+  <!-- packages/brep -->
+  <rect x="396" y="416" width="170" height="92" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5" />
+  <text x="410" y="438" font-family="'JetBrains Mono', monospace" font-size="12.5" font-weight="700" fill="#0f172a">packages/brep</text>
+  <text x="410" y="457" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="11" fill="#475569">OpenCascade.js</text>
+  <text x="410" y="472" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="11" fill="#475569">B-Rep Geometry</text>
+
+  <!-- packages/freecad -->
+  <rect x="578" y="416" width="170" height="92" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5" />
+  <text x="592" y="438" font-family="'JetBrains Mono', monospace" font-size="12.5" font-weight="700" fill="#0f172a">packages/freecad</text>
+  <text x="592" y="457" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="11" fill="#475569">FreeCAD (.FCStd)</text>
+  <text x="592" y="472" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="11" fill="#475569">Converter Helpers</text>
+
+  <!-- packages/codeaster -->
+  <rect x="760" y="416" width="168" height="92" rx="8" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5" stroke-dasharray="4 3" />
+  <text x="774" y="438" font-family="'JetBrains Mono', monospace" font-size="12.5" font-weight="700" fill="#334155">packages/codeaster</text>
+  <text x="774" y="457" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="11" fill="#475569">Code_Aster Runner</text>
+  <text x="774" y="472" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="11" fill="#656d76">(Non-Firebase Pkg)</text>
+
+  <!-- Cleanly Routed Dependency Arrows (using gaps between layers and boxes) -->
+  <!-- frontend -> client -->
+  <path d="M 175 180 L 175 262" fill="none" stroke="#15803d" stroke-width="1.5" marker-end="url(#arrow-green)" />
+  <!-- frontend -> worker -->
+  <path d="M 355 180 L 355 212 L 480 212 L 480 262" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-slate)" />
+  <!-- frontend -> common -->
+  <path d="M 420 180 L 420 202 L 785 202 L 785 262" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-slate)" />
+
+  <!-- functions -> ldraw (routed cleanly via gap between Layer 3 & Layer 2, then down left gutter into packages/ldraw left edge) -->
+  <path d="M 713 180 L 713 220 L 24 220 L 24 462 L 28 462" fill="none" stroke="#2563eb" stroke-width="1.5" stroke-dasharray="5 3" marker-end="url(#arrow-blue)" />
+
+  <!-- client -> ldraw -->
+  <path d="M 150 330 L 150 412" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-slate)" />
+  <!-- client -> common (routed via gap below Layer 2 boxes) -->
+  <path d="M 270 330 L 270 356 L 740 356 L 740 334" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-slate)" />
+
+  <!-- worker -> fem -->
+  <path d="M 480 330 L 480 366 L 299 366 L 299 412" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-slate)" />
+</svg>

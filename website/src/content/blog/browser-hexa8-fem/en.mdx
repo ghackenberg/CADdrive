@@ -1,0 +1,39 @@
+---
+locale: en
+slug: browser-hexa8-fem-simulation
+title: Browser-Native HEXA8 Finite Element Simulation in CADdrive
+seoTitle: Browser-Native HEXA8 FEM Simulation — Zero-Install Structural Analysis
+seoDescription: How CADdrive's client-side HEXA8 finite element solver runs linear-elastic structural analysis inside a browser Web Worker and renders stress overlays in Three.js.
+excerpt: Inside CADdrive's client-side HEXA8 finite element solver—from voxelized 8-node hexahedral meshing to real-time von Mises stress overlays in Three.js.
+faq:
+  - question: Does CADdrive send models to an external FEM server?
+    answer: No. The HEXA8 solver runs directly in the user's browser inside a dedicated Web Worker, keeping the 3D UI responsive while avoiding server-side solver queues.
+  - question: What element type does the browser FEM solver use?
+    answer: It uses 8-node trilinear hexahedral (HEXA8) elements generated directly from the modular assembly geometry, with configurable material properties and boundary conditions.
+---
+
+Early-stage structural feedback should not require exporting an assembly, queuing on a remote cluster, and waiting for desktop post-processors. In CADdrive, engineers run **linear-elastic HEXA8 finite element analysis directly in the browser**.
+
+## From 3D Assembly to HEXA8 Mesh
+
+The `productboard-fem` solver pipeline executes entirely in TypeScript inside a **Web Worker**, keeping the main Three.js render loop smooth:
+
+1. **Voxelized HEXA8 Discretization:** The active model version is discretized into a structured grid of 8-node hexahedral (`HEXA8`) elements, capturing part connectivity and contact interfaces.
+2. **Boundary Conditions & Loads:** Engineers assign fixed displacement supports (`u = 0`) and apply external forces or gravity loads directly on the 3D model.
+3. **Global Stiffness Assembly & Solve:** Each element contributes a 24×24 stiffness matrix (`K_e`) using 2×2×2 Gauss quadrature, assembled into the global system `K u = f` and solved for nodal displacements.
+4. **Von Mises Stress Overlay:** Element stresses and nodal displacements are mapped to a Precision Light color scale and rendered directly over the 3D assembly in Three.js.
+
+## Why Client-Side HEXA8 Matters
+
+- **Zero Server Queue:** Results appear in seconds on the user's machine with no external solver licensing or compute billing.
+- **Version-Linked Results:** Simulation configurations and results can be saved alongside the exact immutable Model Version in Firebase (`simulations/*`), making structural checks reproducible across the team.
+- **Immediate Design Iteration:** Spot a high-stress joint, branch the model, reinforce the connection, and re-run the check in the same browser tab.
+
+## Comparison: Browser HEXA8 vs. Traditional Desktop FEM
+
+| Aspect | CADdrive Browser HEXA8 | Traditional Desktop / Cluster FEM |
+| :--- | :--- | :--- |
+| **Installation** | None (runs in modern browsers) | Heavy desktop client or HPC queue |
+| **Mesh Generation** | Automated HEXA8 voxelization | Manual tetrahedral / hex meshing |
+| **Collaboration** | Linked directly to Version ID & URL | Static PDF screenshots or large binary files |
+| **Best Fit** | Rapid structural screening & education | Final certified non-linear sign-off |

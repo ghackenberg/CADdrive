@@ -1,0 +1,44 @@
+---
+locale: de
+slug: operationssequenz-merge-und-dual-tree-vergleich
+title: Operationssequenz-Merge & visueller Dual-Tree-Vergleich
+seoTitle: Operationssequenz-Merge & Dual-Tree-Vergleich in CADdrive
+seoDescription: Wie CADdrive 3D-CAD-Versionen im synchronisierten Dual-Tree-Vergleich gegenüberstellt und parallele Änderungen per Operationssequenz-3-Pane-Merge auflöst.
+excerpt: Text-Diffs scheitern an 3D-Baugruppen. Erfahren Sie, wie CADdrive den synchronisierten Dual-Tree-Vergleich mit einem 3-Pane-Merge auf Basis von Operationssequenzen verbindet.
+faq:
+  - question: Warum versagen klassische Text-Merges bei 3D-CAD-Dateien?
+    answer: Schon das Verschieben von Teilen oder Drehen von Untermodellen verändert Zeilennummern und Transformationsmatrizen. Ein zeilenbasierter Merge führt rasch zu ungültigen oder kollidierenden Geometrien.
+  - question: Wie funktioniert der 3-Pane-Merge in CADdrive?
+    answer: CADdrive ermittelt die semantischen Bearbeitungsschritte vom gemeinsamen Vorgänger zu beiden Zweigen, erkennt strukturelle Konflikte und ermöglicht deren Auflösung direkt in einer dreigeteilten 3D-Ansicht.
+---
+
+Wenn zwei Konstrukteure parallel an derselben 3D-Baugruppe arbeiten, stoßen klassische Text-Diffs schnell an ihre Grenzen. Bereits das Verschieben eines Untermodells verändert Zeilenindizes und Matrizen, wodurch ein naiver Text-Merge leicht zu fehlerhafter Geometrie führt.
+
+CADdrive setzt deshalb auf zwei aufeinander abgestimmte Werkzeuge: den **visuellen Dual-Tree-Vergleich** und den **Operationssequenz-3-Pane-Merge**.
+
+## 1. Visueller Dual-Tree-Vergleich
+
+Vor jeder Zusammenführung muss klar sein, was sich geometrisch und strukturell geändert hat:
+
+- **Synchronisierte 3D-Ansichten:** Beide Versionen werden nebeneinander mit gekoppelter Kamera (Drehen, Verschieben, Zoomen) dargestellt.
+- **Farbkodierte Strukturbäume:** Linker und rechter Modellbaum markieren **hinzugefügte**, **entfernte** und **geänderte** Teile sowie Untermodelle.
+- **Direkte Fokus-Navigation:** Ein Klick auf einen Baumknoten hebt die entsprechende Komponente in beiden 3D-Ansichten hervor.
+
+## 2. Operationssequenz-3-Pane-Merge
+
+Statt roher Textzeilen betrachtet CADdrive jeden Zweig als Folge semantischer CAD-Operationen ausgehend vom **gemeinsamen Vorgänger (Base)**:
+
+| Operationstyp | Beispiel | Konflikterkennung |
+| :--- | :--- | :--- |
+| **Teil / Untermodell hinzufügen** | Bauteil oder Baugruppe einfügen | Konfliktfrei, außer bei identischer ID-Kollision |
+| **Transformation** | Bauteil verschieben oder rotieren | Konflikt, wenn beide Zweige dasselbe Teil unterschiedlich bewegen |
+| **Farbe / Metadaten** | Material oder Farbe anpassen | Konflikt bei paralleler Änderung desselben Attributs |
+| **Entfernen** | Veraltete Halterung löschen | Konflikt, wenn der andere Zweig das gelöschte Teil bearbeitet hat |
+
+### Konfliktlösung in drei Bereichen
+
+1. **Linker Bereich (Aktueller Zweig):** Zeigt die Änderungen des eigenen Zweigs.
+2. **Rechter Bereich (Eingehender Zweig):** Zeigt die Änderungen des Zielzweigs.
+3. **Mittlerer Bereich (Ergebnis-Vorschau):** Rendert das kombinierte 3D-Ergebnis in Echtzeit, während Sie Konflikte gezielt auflösen.
+
+Nach dem Abschluss erzeugt CADdrive eine neue unveränderliche **Merge-Version**, die beide Eltern-Kanten sauber im Versionsbaum abbildet.

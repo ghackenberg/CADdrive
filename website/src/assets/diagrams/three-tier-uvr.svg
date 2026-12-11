@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 360" width="880" height="360" shape-rendering="geometricPrecision" role="img" aria-labelledby="uvr-title uvr-desc">
+  <title id="uvr-title">3-Tier UVR/UVL Product Line Hierarchy</title>
+  <desc id="uvr-desc">Three-tier architecture separating Model Root, Subassemblies, and Parts/Primitives using Universal Version References (UVR) and Universal Version Links (UVL).</desc>
+
+  <defs>
+    <marker id="arrow-uvr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#475569" />
+    </marker>
+  </defs>
+
+  <!-- Outer Sheet -->
+  <rect x="8" y="8" width="864" height="344" rx="14" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5" />
+
+  <!-- Tier 1 Band -->
+  <rect x="24" y="24" width="832" height="92" rx="10" fill="#f6f8fa" stroke="#e2e8f0" stroke-width="1.5" />
+  <text x="42" y="52" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700" fill="#15803d">TIER 1</text>
+  <text x="42" y="72" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="700" fill="#0f172a">Model Root</text>
+  <text x="42" y="92" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">Top-level product variant</text>
+
+  <!-- Tier 1 Node -->
+  <rect x="300" y="38" width="280" height="64" rx="8" fill="#ffffff" stroke="#15803d" stroke-width="1.5" />
+  <text x="320" y="64" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="700" fill="#0f172a">Rover Assembly (Root)</text>
+  <text x="320" y="86" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" fill="#15803d">uvr://rover-root @ v4.2</text>
+
+  <!-- Tier 2 Band -->
+  <rect x="24" y="134" width="832" height="92" rx="10" fill="#f6f8fa" stroke="#e2e8f0" stroke-width="1.5" />
+  <text x="42" y="162" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700" fill="#2563eb">TIER 2</text>
+  <text x="42" y="182" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="700" fill="#0f172a">Subassemblies</text>
+  <text x="42" y="202" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">Reusable modules via UVL</text>
+
+  <!-- Tier 2 Nodes -->
+  <rect x="250" y="148" width="250" height="64" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="1.5" />
+  <text x="270" y="174" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="700" fill="#0f172a">Chassis Subassembly</text>
+  <text x="270" y="196" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" fill="#2563eb">uvl://chassis @ v2.1</text>
+
+  <rect x="540" y="148" width="250" height="64" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="1.5" />
+  <text x="560" y="174" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="700" fill="#0f172a">Drivetrain Subassembly</text>
+  <text x="560" y="196" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" fill="#2563eb">uvl://drivetrain @ v3.0</text>
+
+  <!-- Tier 3 Band -->
+  <rect x="24" y="244" width="832" height="92" rx="10" fill="#f6f8fa" stroke="#e2e8f0" stroke-width="1.5" />
+  <text x="42" y="272" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="700" fill="#4f46e5">TIER 3</text>
+  <text x="42" y="292" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="700" fill="#0f172a">Parts &amp; Primitives</text>
+  <text x="42" y="312" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">Atomic LDraw / B-Rep files</text>
+
+  <!-- Tier 3 Nodes -->
+  <rect x="250" y="258" width="180" height="64" rx="8" fill="#ffffff" stroke="#4f46e5" stroke-width="1.5" />
+  <text x="266" y="284" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700" fill="#0f172a">Technic Beam 15M</text>
+  <text x="266" y="306" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" fill="#4f46e5">32278.dat</text>
+
+  <rect x="448" y="258" width="180" height="64" rx="8" fill="#ffffff" stroke="#4f46e5" stroke-width="1.5" />
+  <text x="464" y="284" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700" fill="#0f172a">Axle 4L &amp; Gear</text>
+  <text x="464" y="306" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" fill="#4f46e5">3705.dat / 3648.dat</text>
+
+  <rect x="646" y="258" width="186" height="64" rx="8" fill="#ffffff" stroke="#d97706" stroke-width="1.5" />
+  <text x="662" y="284" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700" fill="#0f172a">Shared Primitive</text>
+  <text x="662" y="306" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" fill="#d97706">stud.dat / B-Rep</text>
+
+  <!-- Connectors Tier 1 -> Tier 2 -->
+  <path d="M 400 102 L 400 124 L 375 124 L 375 144" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-uvr)" />
+  <path d="M 480 102 L 480 124 L 665 124 L 665 144" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-uvr)" />
+
+  <!-- Connectors Tier 2 -> Tier 3 -->
+  <path d="M 340 212 L 340 254" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-uvr)" />
+  <path d="M 615 212 L 615 234 L 538 234 L 538 254" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-uvr)" />
+  <path d="M 705 212 L 705 234 L 739 234 L 739 254" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-uvr)" />
+</svg>

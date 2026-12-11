@@ -1,0 +1,1696 @@
+---
+import { Image } from 'astro:assets';
+import type { Locale } from '../../i18n/config';
+import { getLocalizedPath } from '../../i18n/routes';
+import { useTranslations } from '../../i18n/ui';
+import { APP_URL, buildJsonLdGraph, SITE_URL } from '../../lib/seo';
+import Layout from '../../layouts/Layout.astro';
+import Breadcrumbs from '../Breadcrumbs.astro';
+import JsonLd from '../JsonLd.astro';
+
+import userWorkflowMapSvg from '../../assets/diagrams/user-workflow-map.svg';
+import femTrafficLightSvg from '../../assets/diagrams/fem-traffic-light-thresholds.svg';
+
+import editorUvrImg from '../../assets/screenshots/editor-3tier-uvr.png';
+import versionTreeImg from '../../assets/screenshots/version-tree.png';
+import femOverlayImg from '../../assets/screenshots/fem-hexa8-overlay.png';
+import dualTreeImg from '../../assets/screenshots/dual-tree-compare.png';
+import threePaneMergeImg from '../../assets/screenshots/three-pane-merge.png';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = useTranslations(locale);
+
+const ogImage = `/og/docs-user-${locale}.png`;
+const pagePath = getLocalizedPath('docs:user', locale);
+const docsHubPath = getLocalizedPath('docs', locale);
+
+const copy = {
+  de: {
+      seoTitle: 'Benutzerdokumentation — CADdrive Praxishandbuch',
+      seoDescription:
+        'Vollständige Benutzerdokumentation für CADdrive: E-Mail-OTP-Anmeldung, Rollenrechte, 3D-Brick-Editor, Sugiyama-Versionsbaum, 3-Tier-UVR/UVL, Browser-HEXA8-FEM, Dual-Tree-Compare und 3-Pane-Merge.',
+      breadcrumb: 'Benutzerdokumentation',
+      eyebrow: 'Benutzerdokumentation · caddrive.com',
+      title: 'CADdrive Benutzerhandbuch',
+      lead: 'Schritt-für-Schritt-Referenz für alle acht Kern-Workflows im browserbasierten 3D-CAD-Arbeitsbereich — von der passwortlosen Anmeldung bis zur strukturellen FEM-Prüfung und dem 3-Pane-Merge.',
+      appCta: 'CADdrive.com öffnen',
+      hubCta: 'Zur Dokumentations-Übersicht',
+      tocTitle: 'Inhaltsverzeichnis',
+      tocToggle: 'Inhaltsverzeichnis ein-/ausblenden',
+      workflowMapTitle: 'End-to-End-Workflow-Übersicht',
+      workflowMapAlt:
+        'Diagramm des achtstufigen CADdrive-Benutzer-Workflows von Konto und OTP bis zum 3-Pane-Merge',
+      workflowMapCaption:
+        'Alle acht Arbeitsbereiche greifen nahtlos ineinander: von der projektbezogenen Planung über 3D-Konstruktion und 150%-Variabilität bis zur FEM-Absicherung und Zusammenführung.',
+      calloutLabel: 'Praxis-Hinweis',
+      roleTableHeaders: ['Rolle', 'Lesen & 3D-Ansicht', 'Kommentare & Issues', '3D-Editor, FEM & Merge', 'Mitglieder & Meilensteine'],
+      roleRows: [
+        ['Manager', 'Ja', 'Ja', 'Ja', 'Ja (Vollzugriff)'],
+        ['Engineer', 'Ja', 'Ja', 'Ja', 'Nein'],
+        ['Customer', 'Ja', 'Ja', 'Nein (Nur Review)', 'Nein'],
+      ],
+      uvrTableHeaders: ['Präfix', 'Tier / Bedeutung', 'Aufgabe im 150%-Modell'],
+      uvrRows: [
+        ['ct_', 'Constraint / Kategorie', 'Definiert übergeordnete Baugruppen- oder Regelgruppen im Strukturbaum.'],
+        ['ft_', 'Feature', 'Repräsentiert auswählbare Produktmerkmale und Konfigurationsoptionen.'],
+        ['pt_', 'Product / Part', 'Verknüpft physische LDraw-Bausteine oder Untermodelle mit Features.'],
+        ['cst_', 'Configuration / Variant', 'Speichert konkrete Varianten-Instanzen und abgeleitete 100%-Stücklisten.'],
+      ],
+      femDefaultsHeaders: ['Parameter', 'Standardwert (ABS)', 'Bedeutung'],
+      femDefaultsRows: [
+        ['Elastizitätsmodul E', '2300.0 MPa', 'Lineare Steifigkeit des Standard-ABS-Kunststoffs'],
+        ['Poissonzahl ν', '0.3', 'Querkontraktionszahl für isotrope HEXA8-Elemente'],
+        ['Solver', 'Block-Jacobi PCG', 'Vorkonditionierter CG-Solver im dedizierten Web Worker'],
+        ['Noppen-Prüflast', '5.0 N', 'Standard-Punktlast pro belasteter Noppe / Kontaktfläche'],
+        ['Verschiebungsgrenze', '0.1 mm', 'Schwellenwert für maximale Verformung (Ampel: Rot ab ≥ 0.1 mm)'],
+        ['Spannungsgrenze', '40.0 MPa', 'Von-Mises-Vergleichsspannung (Ampel: Rot ab ≥ 40.0 MPa)'],
+      ],
+      compareTableHeaders: ['Modus', 'Ebene', 'Verhalten im Dual-Tree-Vergleich'],
+      compareRows: [
+        ['changes-first', 'Baum-Filter', 'Sortiert hinzugefügte, entfernte und geänderte Teile an den Anfang des Strukturbaums.'],
+        ['all', 'Baum-Filter', 'Zeigt den vollständigen Modellbaum inklusive unveränderter Baugruppen.'],
+        ['collage', 'Baum-Filter', 'Blendet beide Versionsstände überlagert für schnelle visuelle Differenzprüfung ein.'],
+        ['normal', '3D-Transparenz', 'Rendert alle Bauteile deckend in ihren Originalfarben.'],
+        ['transparent', '3D-Transparenz', 'Setzt unveränderte Umgebungsteile halbtransparent, um Änderungen hervorzuheben.'],
+        ['outline', '3D-Transparenz', 'Reduziert Kontextgeometrie auf Kantenlinien für maximalen Fokus auf Konflikte.'],
+      ],
+      sections: [
+        {
+          id: 'account-teams',
+          step: '01',
+          title: 'Konto & Teams (Passwortloses E-Mail-OTP)',
+          summary:
+            'CADdrive verzichtet vollständig auf statische Passwörter. Der Zugang erfolgt über einen zeitlich begrenzten 6-stelligen Einmalcode (OTP) per E-Mail und feingranulare Projektrollen.',
+          bullets: [
+            'Geben Sie auf caddrive.com Ihre E-Mail-Adresse ein und bestätigen Sie den 6-stelligen OTP-Code aus Ihrem Postfach.',
+            'Projektadministratoren weisen jedem Teammitglied eine der drei Rollen Manager, Engineer oder Customer zu.',
+            'Alle Änderungen an Modellen, Issues und Kommentaren werden eindeutig Ihrem Konto zugeordnet.',
+          ],
+          callout:
+            'Externe Stakeholder oder Auftraggeber erhalten die Rolle Customer: Sie können 3D-Stände drehen, FEM-Ergebnisse prüfen und Kommentare verfassen, jedoch keine Geometrie überschreiben.',
+        },
+        {
+          id: 'projects-products',
+          step: '02',
+          title: 'Projekte, Produkte, Meilensteine & Issues',
+          summary:
+            'Jedes Projekt bündelt Produkte, Entwicklungsmeilensteine und technische Aufgaben an einem Ort, sodass Konstruktion und Projektsteuerung synchron bleiben.',
+          bullets: [
+            'Meilensteine & Burndown: Definieren Sie Zieltermine, verknüpfen Sie offene Issues und verfolgen Sie den Abarbeitungsfortschritt im Burndown-Diagramm.',
+            'Roadmap: Visualisieren Sie geplante Releases und Abhängigkeiten über mehrere Produktlinien hinweg.',
+            'Issues & Kommentare: Verknüpfen Sie Aufgaben direkt mit Produktversionen oder FEM-Läufen und diskutieren Sie im Kontext.',
+          ],
+          callout:
+            'Verknüpfte Issues erscheinen direkt an den jeweiligen Knoten im Versionsbaum — Reviews finden immer am exakten Modellstand statt.',
+        },
+        {
+          id: 'brick-editor',
+          step: '03',
+          title: '3D-Brick-Editor & Dynamisches Fangraster',
+          summary:
+            'Der Three.js-basierte 3D-Editor ermöglicht präzises Bauen und Ändern modularer LDraw-Baugruppen direkt im Browser.',
+          bullets: [
+            'Dynamisches Fangraster: Automatische Ausrichtung an Noppen- und Plattenrastern (LDU) für kollisionsfreie Platzierung.',
+            'Inkrementelles Laden: Teile und Untermodelle (.ldr, .mpd, .dat) werden bei Bedarf nachgeladen und lokal via CacheAPI vorgehalten.',
+            'Inspektion & Export: Hierarchische Baugruppennavigation, Sichtbarkeitssteuerung und direkter GLTF-Export.',
+          ],
+          callout:
+            'Nutzen Sie hierarchische Untermodelle für wiederkehrende Baugruppen — Änderungen am Untermodell lassen sich gezielt in Varianten übernehmen.',
+        },
+        {
+          id: 'version-tree',
+          step: '04',
+          title: 'Version Tree DAG & Verzweigungen (Sugiyama-Layout)',
+          summary:
+            'Statt linearer Dateikopien verwaltet CADdrive jede Konstruktionshistorie als gerichteten azyklischen Graphen (DAG) mit kreuzungsminimiertem Sugiyama-Layout.',
+          bullets: [
+            'Jeder Speichervorgang erzeugt einen unveränderlichen Versionsknoten mit Autor, Zeitstempel und Änderungsnachricht.',
+            'Erstellen Sie jederzeit parallele Entwicklungszweige (Branches) für Variantenstudien oder konstruktive Alternativen.',
+            'Die topologische Sugiyama-Anordnung minimiert Kantenkreuzungen auch bei tief verzweigten Team-Historien.',
+          ],
+          callout:
+            'Unveränderliche Versionsknoten garantieren reproduzierbare Links für Design-Reviews, Meilenstein-Freigaben und FEM-Nachweise.',
+          screenshot: versionTreeImg,
+          screenshotAlt: 'Kreuzungsminimierter Versionsbaum (DAG) mit Zweigen und Meilensteinen in CADdrive',
+          screenshotCaption: 'Abb. 4.1: Kreuzungsminimiertes Sugiyama-DAG-Layout zur Übersicht über parallele Zweige und Meilensteine.',
+        },
+        {
+          id: 'three-tier-uvr',
+          step: '05',
+          title: '3-stufige 150%-Variabilitätsmodellierung (UVR & UVL)',
+          summary:
+            'CADdrive trennt Produktlinien sauber in drei Ebenen und unterstützt 150%-Modelle mit standardisierten Präfixen sowie direktem UVL-Export.',
+          bullets: [
+            '150%-Modellierung: Alle möglichen Variantenbauteile koexistieren im selben Modell und werden über Präfixe (ct_, ft_, pt_, cst_) strukturiert.',
+            'Feature- & Constraint-Verknüpfung: Definieren Sie Ausschlüsse, Abhängigkeiten und Pflichtmerkmale direkt am Strukturbaum.',
+            'UVL-Export: Exportieren Sie das hinterlegte Variabilitätsmodell als Universal Variability Language (.uvl) für externe Feature-Model-Werkzeuge.',
+          ],
+          callout:
+            'Das 3-Tier-Schema (Product → Model → Version) stellt sicher, dass jede Konfiguration eindeutig einer unveränderlichen Version zugeordnet bleibt.',
+          screenshot: editorUvrImg,
+          screenshotAlt: 'CADdrive 3D-Editor mit 3-stufigem UVR/UVL-Strukturbaum',
+          screenshotCaption: 'Abb. 5.1: 3D-Editor mit 3-stufiger UVR/UVL-Hierarchie und präfixbasierter 150%-Struktur.',
+        },
+        {
+          id: 'browser-fem',
+          step: '06',
+          title: 'Browser-HEXA8-FEM & Ampel-Feedback',
+          summary:
+            'Prüfen Sie die Strukturmechanik Ihrer Baugruppen clientseitig in einem Web Worker — mit Voxel-HEXA8-Netz, Block-Jacobi-PCG-Solver und klaren Ampel-Schwellenwerten.',
+          bullets: [
+            'Automatische Diskretisierung der LDraw-Geometrie in 8-Knoten-Hexaederelemente (HEXA8).',
+            'Vorkonfigurierte ABS-Standardwerte (E = 2300.0 MPa, Poissonzahl ν = 0.3) und typische Noppen-Prüflasten (5.0 N).',
+            'Ampel-Auswertung in Echtzeit: Grün (Sicher), Gelb (Vorsicht) und Rot (Überlast ab ≥ 0.1 mm Verschiebung oder ≥ 40.0 MPa Von-Mises-Spannung).',
+            'Simulations-Kommentare: Heften Sie Diskussionen direkt an einen FEM-Lauf, um Lastfälle und Verstärkungen im Team abzustimmen.',
+          ],
+          callout:
+            'Da der Block-Jacobi-PCG-Solver vollständig lokal im Browser-Web-Worker läuft, entstehen keine Server-Warteschlangen.',
+          diagram: femTrafficLightSvg,
+          diagramAlt: 'Diagramm der HEXA8-FEM-Ampel-Schwellenwerte: Grün, Gelb und Rot bei 5.0 N, 0.1 mm und 40.0 MPa',
+          diagramCaption: 'Abb. 6.1: Schwellenwerte für das Ampel-Feedback bei ABS-Standardparametern (2300.0 MPa, ν = 0.3, 5.0 N).',
+          screenshot: femOverlayImg,
+          screenshotAlt: 'HEXA8-FEM-Spannungs-Overlay im CADdrive Three.js-Viewport',
+          screenshotCaption: 'Abb. 6.2: Interaktives Von-Mises-Spannungs- und Verformungs-Overlay direkt im 3D-Viewport.',
+        },
+        {
+          id: 'dual-tree-compare',
+          step: '07',
+          title: 'Dual-Tree-Vergleich & 3D-Transparenzmodi',
+          summary:
+            'Vergleichen Sie zwei beliebige Versionen oder Zweige synchron nebeneinander — inklusive gekoppelter 3D-Kameras, Baumfilter und Transparenzmodi.',
+          bullets: [
+            'Gekoppelte 3D-Navigation: Drehen, Zoomen und Schwenken in einem Viewport bewegt das Vergleichsmodell exakt mit.',
+            'Baumfilter-Modi: Wechseln Sie zwischen changes-first (Änderungen zuerst), all (Gesamtbaum) und collage (Überlagerung).',
+            '3D-Transparenzmodi: Wählen Sie normal, transparent oder outline, um geänderte Bauteile vor ruhigem Kontext hervorzuheben.',
+          ],
+          callout:
+            'Nutzen Sie changes-first zusammen mit dem Transparenzmodus transparent, um bei großen Baugruppen geänderte Noppenverbindungen sofort zu erkennen.',
+          screenshot: dualTreeImg,
+          screenshotAlt: 'Dual-Tree-Vergleich zweier Modellversionen mit gekoppelten 3D-Viewports in CADdrive',
+          screenshotCaption: 'Abb. 7.1: Synchronisierter Dual-Tree-Vergleich mit hervorgehobenen Strukturunterschieden.',
+        },
+        {
+          id: 'three-pane-merge',
+          step: '08',
+          title: 'Operationssequenz-3-Pane-Merge & UVR-Save-Gate',
+          summary:
+            'Führen Sie parallele Konstruktionszweige deterministisch über semantische Operationssequenzen zusammen — abgesichert durch das integrierte UVR-Save-Gate.',
+          bullets: [
+            '3-Pane-Ansicht: Links und rechts sehen Sie die Quellzweige relativ zur gemeinsamen Basis, in der Mitte entsteht live das Merge-Ergebnis.',
+            'Operationssequenz-Merge: Konflikte werden auf Ebene von Konstruktionsoperationen (Hinzufügen, Verschieben, Löschen) statt bloßer Dreiecksnetze gelöst.',
+            'UVR-Save-Gate: Vor dem Speichern prüft CADdrive die 150%-Variabilitätskonsistenz (ct_/ft_/pt_/cst_), sodass keine ungültigen Feature-Zustände eingecheckt werden.',
+          ],
+          callout:
+            'Das UVR-Save-Gate verhindert inkonsistente Varianten bereits vor dem Commit — der resultierende Versionsknoten bleibt sofort für FEM und Export nutzbar.',
+          screenshot: threePaneMergeImg,
+          screenshotAlt: '3-Pane-Merge-Arbeitsbereich in CADdrive mit Basis-, Zweig- und Ergebnisvorschau',
+          screenshotCaption: 'Abb. 8.1: 3-Pane-Merge mit Live-3D-Vorschau und Konfliktauflösung vor dem UVR-Save-Gate.',
+        },
+      ],
+    },
+  en: {
+      seoTitle: 'User Documentation — CADdrive Practical Guide',
+      seoDescription:
+        'Complete CADdrive User Documentation: 6-digit email OTP auth, team roles, 3D Brick Editor, Sugiyama Version Tree DAG, 3-tier UVR/UVL, Browser HEXA8 FEM, Dual-Tree Compare, and 3-Pane Merge.',
+      breadcrumb: 'User Documentation',
+      eyebrow: 'User Documentation · caddrive.com',
+      title: 'CADdrive User Guide',
+      lead: 'Step-by-step reference for all eight core workflows in the browser-based 3D CAD workspace — from passwordless sign-in to structural FEM verification and 3-pane merging.',
+      appCta: 'Open CADdrive.com',
+      hubCta: 'Back to Docs Hub',
+      tocTitle: 'On This Page',
+      tocToggle: 'Toggle Table of Contents',
+      workflowMapTitle: 'End-to-End Workflow Map',
+      workflowMapAlt:
+        'Diagram of the 8-stage CADdrive user workflow from Account and OTP to 3-Pane Merge',
+      workflowMapCaption:
+        'All eight stages connect seamlessly: from project planning through 3D authoring and 150% variability to FEM validation and merging.',
+      calloutLabel: 'Workflow Tip',
+      roleTableHeaders: ['Role', 'View & 3D Inspect', 'Issues & Comments', '3D Editor, FEM & Merge', 'Members & Milestones'],
+      roleRows: [
+        ['Manager', 'Yes', 'Yes', 'Yes', 'Yes (Full Control)'],
+        ['Engineer', 'Yes', 'Yes', 'Yes', 'No'],
+        ['Customer', 'Yes', 'Yes', 'No (Review Only)', 'No'],
+      ],
+      uvrTableHeaders: ['Prefix', 'Tier / Meaning', 'Role in the 150% Model'],
+      uvrRows: [
+        ['ct_', 'Constraint / Category', 'Groups top-level assembly categories or structural rule containers.'],
+        ['ft_', 'Feature', 'Represents selectable product features and configuration options.'],
+        ['pt_', 'Product / Part', 'Links physical LDraw bricks or sub-models to feature selections.'],
+        ['cst_', 'Configuration / Variant', 'Stores concrete variant instances and derived 100% bills of materials.'],
+      ],
+      femDefaultsHeaders: ['Parameter', 'Default Value (ABS)', 'Engineering Meaning'],
+      femDefaultsRows: [
+        ['Young’s Modulus E', '2300.0 MPa', 'Linear-elastic stiffness of standard ABS polymer'],
+        ['Poisson’s Ratio ν', '0.3', 'Lateral contraction ratio for isotropic HEXA8 elements'],
+        ['Solver', 'Block-Jacobi PCG', 'Preconditioned conjugate gradient solver in a dedicated Web Worker'],
+        ['Nub Check Load', '5.0 N', 'Default point load applied per loaded stud / contact face'],
+        ['Displacement Limit', '0.1 mm', 'Maximum deflection threshold (Red overload at ≥ 0.1 mm)'],
+        ['Stress Limit', '40.0 MPa', 'Von Mises equivalent stress threshold (Red overload at ≥ 40.0 MPa)'],
+      ],
+      compareTableHeaders: ['Mode', 'Layer', 'Behavior in Dual-Tree Compare'],
+      compareRows: [
+        ['changes-first', 'Tree Filter', 'Pins added, removed, and modified parts to the top of the model tree.'],
+        ['all', 'Tree Filter', 'Displays the full hierarchical tree including unchanged assemblies.'],
+        ['collage', 'Tree Filter', 'Overlays both version states together for rapid visual diff inspection.'],
+        ['normal', '3D Transparency', 'Renders every component opaque in its native LDraw color.'],
+        ['transparent', '3D Transparency', 'Fades unchanged context geometry so modified parts stand out clearly.'],
+        ['outline', '3D Transparency', 'Reduces unchanged context to crisp edge outlines for maximum conflict focus.'],
+      ],
+      sections: [
+        {
+          id: 'account-teams',
+          step: '01',
+          title: 'Account & Teams (Passwordless Email OTP)',
+          summary:
+            'CADdrive eliminates static passwords. Sign in with a time-limited 6-digit Email OTP code and collaborate under explicit project-level roles.',
+          bullets: [
+            'Enter your email address on caddrive.com and confirm the 6-digit one-time passcode delivered to your inbox.',
+            'Project managers assign each collaborator one of three roles: Manager, Engineer, or Customer.',
+            'Every model commit, issue update, and threaded comment is attributed cleanly to your verified account.',
+          ],
+          callout:
+            'Assign external stakeholders the Customer role: they can orbit 3D assemblies, inspect FEM overlays, and post review comments without risking accidental geometry edits.',
+        },
+        {
+          id: 'projects-products',
+          step: '02',
+          title: 'Projects, Products, Milestones & Issues',
+          summary:
+            'Each project unifies products, release milestones, and engineering tasks so design execution and delivery tracking stay synchronized.',
+          bullets: [
+            'Milestones & Burndown: Set target dates, attach open issues, and monitor remaining work via the milestone burndown chart.',
+            'Roadmap: Track planned product releases and cross-team dependencies across a shared timeline.',
+            'Issues & Comments: Link tasks directly to specific product versions or FEM runs and resolve feedback in context.',
+          ],
+          callout:
+            'Linked issues appear directly on their corresponding nodes in the Version Tree—keeping every review anchored to an exact immutable snapshot.',
+        },
+        {
+          id: 'brick-editor',
+          step: '03',
+          title: '3D Brick Editor & Dynamic Snap Grid',
+          summary:
+            'The Three.js-powered 3D Brick Editor enables accurate assembly and editing of modular LDraw components directly in the browser.',
+          bullets: [
+            'Dynamic Snap Grid: Automatic alignment to stud and plate increments (LDU) for collision-free placement.',
+            'Incremental Loading: Parts and sub-models (.ldr, .mpd, .dat) stream on demand and cache locally via CacheAPI.',
+            'Inspection & Export: Hierarchical sub-model navigation, visibility toggles, and direct GLTF export.',
+          ],
+          callout:
+            'Use hierarchical sub-models for repeating assemblies—updates to a sub-model propagate cleanly across product variants.',
+        },
+        {
+          id: 'version-tree',
+          step: '04',
+          title: 'Version Tree DAG & Branches (Sugiyama Layout)',
+          summary:
+            'Instead of brittle file copies, CADdrive stores design lineage as a directed acyclic graph (DAG) rendered with a crossing-minimized Sugiyama layout.',
+          bullets: [
+            'Every save creates an immutable version node capturing author, timestamp, and commit message.',
+            'Spin up parallel branches anytime for design-space exploration or concurrent team work.',
+            'Topological Sugiyama ordering minimizes edge crossings even in deeply branched product histories.',
+          ],
+          callout:
+            'Immutable version nodes guarantee reproducible URLs for design reviews, milestone sign-offs, and FEM verification records.',
+          screenshot: versionTreeImg,
+          screenshotAlt: 'Crossing-minimized Version Tree DAG with branches and milestones in CADdrive',
+          screenshotCaption: 'Fig 4.1: Crossing-minimized Sugiyama DAG layout keeping parallel branches and milestones readable.',
+        },
+        {
+          id: 'three-tier-uvr',
+          step: '05',
+          title: '3-Tier 150% Variability Modeling (UVR & UVL)',
+          summary:
+            'CADdrive separates product lines into three clean tiers and supports 150% variability models using structured prefixes and native UVL export.',
+          bullets: [
+            '150% Modeling: All variant parts coexist in a unified assembly, organized by ct_, ft_, pt_, and cst_ prefixes.',
+            'Feature & Constraint Binding: Define exclusions, dependencies, and mandatory features directly in the model tree.',
+            'UVL Export: Export your variability specification as Universal Variability Language (.uvl) for external feature-model tooling.',
+          ],
+          callout:
+            'The 3-tier schema (Product → Model → Version) ensures every product configuration resolves deterministically against an immutable version.',
+          screenshot: editorUvrImg,
+          screenshotAlt: 'CADdrive 3D editor displaying the 3-tier UVR/UVL hierarchy',
+          screenshotCaption: 'Fig 5.1: 3D editor showing the 3-tier UVR/UVL hierarchy and prefix-structured 150% model.',
+        },
+        {
+          id: 'browser-fem',
+          step: '06',
+          title: 'In-Browser HEXA8 FEM & Traffic-Light Feedback',
+          summary:
+            'Validate structural mechanics client-side inside a Web Worker—combining HEXA8 voxel meshing, a Block-Jacobi PCG solver, and instant traffic-light thresholds.',
+          bullets: [
+            'Automated voxelization converts LDraw assemblies into 8-node hexahedral (HEXA8) finite elements.',
+            'Preconfigured ABS defaults (E = 2300.0 MPa, Poisson ratio ν = 0.3) and standard 5.0 N nub check loads.',
+            'Real-time traffic-light feedback: Green (Safe), Amber (Caution), and Red (Overload at ≥ 0.1 mm displacement or ≥ 40.0 MPa von Mises stress).',
+            'Simulation Comments: Attach threaded comments directly to FEM runs to discuss load cases and reinforcements.',
+          ],
+          callout:
+            'Because the Block-Jacobi PCG solver runs locally in a browser Web Worker, engineers get instant structural feedback without external solver queues.',
+          diagram: femTrafficLightSvg,
+          diagramAlt: 'Diagram of HEXA8 FEM traffic-light thresholds: Green Safe, Amber Caution, Red Overload at 5.0 N, 0.1 mm, and 40.0 MPa',
+          diagramCaption: 'Fig 6.1: Traffic-light evaluation thresholds under ABS defaults (2300.0 MPa, ν = 0.3, 5.0 N nub force).',
+          screenshot: femOverlayImg,
+          screenshotAlt: 'HEXA8 FEM von Mises stress overlay inside the CADdrive Three.js viewport',
+          screenshotCaption: 'Fig 6.2: Interactive von Mises stress and displacement overlay rendered directly in Three.js.',
+        },
+        {
+          id: 'dual-tree-compare',
+          step: '07',
+          title: 'Dual-Tree Comparison & 3D Transparency Modes',
+          summary:
+            'Inspect any two versions or branches side-by-side with coupled 3D cameras, tree-filtering modes, and context-fading transparency.',
+          bullets: [
+            'Coupled 3D Navigation: Orbiting, panning, or zooming in one viewport synchronizes the second viewport in real time.',
+            'Tree Filter Modes: Switch between changes-first, all, and collage to isolate structural diffs.',
+            '3D Transparency Modes: Toggle normal, transparent, or outline rendering to highlight changed parts against surrounding geometry.',
+          ],
+          callout:
+            'Pair changes-first with transparent mode to spot subtle stud shifts or sub-model replacements in large assemblies within seconds.',
+          screenshot: dualTreeImg,
+          screenshotAlt: 'Synchronized Dual-Tree Compare of two model versions in CADdrive',
+          screenshotCaption: 'Fig 7.1: Synchronized Dual-Tree Compare highlighting structural additions, removals, and transforms.',
+        },
+        {
+          id: 'three-pane-merge',
+          step: '08',
+          title: 'Operation-Sequencing 3-Pane Merge & UVR Save Gate',
+          summary:
+            'Merge concurrent branches deterministically using semantic operation sequences—protected by an integrated UVR Save Gate.',
+          bullets: [
+            '3-Pane Workspace: Inspect left and right branches against their common base while previewing the merged 3D assembly live.',
+            'Operation-Sequencing Merge: Resolves conflicts at the level of CAD operations (add, transform, delete) rather than raw triangle meshes.',
+            'UVR Save Gate: Validates 150% variability consistency (ct_/ft_/pt_/cst_) before committing, blocking invalid feature states from being saved.',
+          ],
+          callout:
+            'The UVR Save Gate guarantees that every merged version remains structurally and variability-consistent for downstream FEM and export.',
+          screenshot: threePaneMergeImg,
+          screenshotAlt: '3-Pane Merge workspace in CADdrive showing base, left/right branches, and live merged preview',
+          screenshotCaption: 'Fig 8.1: 3-Pane Merge workspace with live 3D result preview and pre-save UVR validation.',
+        },
+      ],
+    },
+  es: {
+    seoTitle: 'Documentación de usuario — Guía práctica de CADdrive',
+    seoDescription:
+      'Documentación de usuario completa de CADdrive: acceso por OTP de correo, roles de equipo, editor 3D de ladrillos, DAG del árbol de versiones (Sugiyama), UVR/UVL de 3 niveles, HEXA8 FEM en el navegador, comparación en doble árbol y fusión en 3 paneles.',
+    breadcrumb: 'Documentación de usuario',
+    eyebrow: 'Documentación de usuario · caddrive.com',
+    title: 'Guía de usuario de CADdrive',
+    lead: 'Referencia paso a paso para los ocho flujos de trabajo principales del espacio CAD 3D en el navegador: desde el inicio de sesión sin contraseña hasta la verificación estructural FEM y la fusión en 3 paneles.',
+    appCta: 'Abrir CADdrive.com',
+    hubCta: 'Volver al centro de documentación',
+    tocTitle: 'En esta página',
+    tocToggle: 'Mostrar u ocultar índice',
+    workflowMapTitle: 'Mapa del flujo de trabajo completo',
+    workflowMapAlt:
+      'Diagrama del flujo de trabajo de usuario en 8 etapas de CADdrive, desde Cuenta y OTP hasta la fusión en 3 paneles',
+    workflowMapCaption:
+      'Las ocho etapas se conectan sin fisuras: desde la planificación del proyecto y el diseño 3D con variabilidad del 150 % hasta la validación FEM y la fusión.',
+    calloutLabel: 'Consejo práctico',
+    roleTableHeaders: ['Rol', 'Ver e inspeccionar 3D', 'Incidencias y comentarios', 'Editor 3D, FEM y fusión', 'Miembros e hitos'],
+    roleRows: [
+      ['Manager', 'Sí', 'Sí', 'Sí', 'Sí (Control total)'],
+      ['Engineer', 'Sí', 'Sí', 'Sí', 'No'],
+      ['Customer', 'Sí', 'Sí', 'No (Solo revisión)', 'No'],
+    ],
+    uvrTableHeaders: ['Prefijo', 'Nivel / Significado', 'Función en el modelo del 150 %'],
+    uvrRows: [
+      ['ct_', 'Constraint / Categoría', 'Agrupa categorías de ensamblaje de nivel superior o contenedores de reglas estructurales.'],
+      ['ft_', 'Feature', 'Representa características seleccionables del producto y opciones de configuración.'],
+      ['pt_', 'Product / Part', 'Vincula ladrillos físicos LDraw o submodelos con las selecciones de características.'],
+      ['cst_', 'Configuration / Variant', 'Almacena instancias concretas de variantes y listas de materiales del 100 % derivadas.'],
+    ],
+    femDefaultsHeaders: ['Parámetro', 'Valor predeterminado (ABS)', 'Significado de ingeniería'],
+    femDefaultsRows: [
+      ['Módulo de Young E', '2300.0 MPa', 'Rigidez elástica lineal del polímero ABS estándar'],
+      ['Coeficiente de Poisson ν', '0.3', 'Relación de contracción lateral para elementos HEXA8 isotrópicos'],
+      ['Solver', 'Block-Jacobi PCG', 'Solver de gradiente conjugado preacondicionado en un Web Worker dedicado'],
+      ['Carga de prueba en espiga', '5.0 N', 'Carga puntual predeterminada aplicada por espiga / cara de contacto cargada'],
+      ['Límite de desplazamiento', '0.1 mm', 'Umbral de deflexión máxima (Sobrecarga en rojo a partir de ≥ 0.1 mm)'],
+      ['Límite de tensión', '40.0 MPa', 'Umbral de tensión equivalente de von Mises (Sobrecarga en rojo a partir de ≥ 40.0 MPa)'],
+    ],
+    compareTableHeaders: ['Modo', 'Capa', 'Comportamiento en comparación en doble árbol'],
+    compareRows: [
+      ['changes-first', 'Filtro de árbol', 'Fija las piezas añadidas, eliminadas y modificadas al principio del árbol del modelo.'],
+      ['all', 'Filtro de árbol', 'Muestra el árbol jerárquico completo, incluidos los ensamblajes sin cambios.'],
+      ['collage', 'Filtro de árbol', 'Superpone ambos estados de versión para una inspección visual rápida de diferencias.'],
+      ['normal', 'Transparencia 3D', 'Renderiza cada componente opaco en su color LDraw original.'],
+      ['transparent', 'Transparencia 3D', 'Atenúa la geometría de contexto sin cambios para que destaquen las piezas modificadas.'],
+      ['outline', 'Transparencia 3D', 'Reduce el contexto sin cambios a contornos nítidos para centrarse al máximo en los conflictos.'],
+    ],
+    sections: [
+      {
+        id: 'account-teams',
+        step: '01',
+        title: 'Cuenta y equipos (OTP por correo sin contraseña)',
+        summary:
+          'CADdrive elimina las contraseñas estáticas. Inicia sesión con un código OTP de 6 dígitos de duración limitada enviado por correo y colabora con roles explícitos por proyecto.',
+        bullets: [
+          'Introduce tu correo electrónico en caddrive.com y confirma el código de un solo uso de 6 dígitos recibido en tu bandeja.',
+          'Los gestores del proyecto asignan a cada colaborador uno de tres roles: Manager, Engineer o Customer.',
+          'Cada guardado de modelo, actualización de incidencia y comentario queda atribuido con precisión a tu cuenta verificada.',
+        ],
+        callout:
+          'Asigna el rol Customer a colaboradores externos o clientes: podrán rotar ensamblajes 3D, revisar resultados FEM y publicar comentarios sin riesgo de modificar la geometría.',
+      },
+      {
+        id: 'projects-products',
+        step: '02',
+        title: 'Proyectos, productos, hitos e incidencias',
+        summary:
+          'Cada proyecto reúne productos, hitos de lanzamiento y tareas de ingeniería para mantener sincronizados el diseño y el seguimiento de entregas.',
+        bullets: [
+          'Hitos y Burndown: Define fechas objetivo, vincula incidencias abiertas y supervisa el trabajo pendiente en el gráfico burndown.',
+          'Hoja de ruta: Haz seguimiento de los lanzamientos planificados y las dependencias entre equipos en una línea temporal compartida.',
+          'Incidencias y comentarios: Vincula tareas directamente a versiones concretas del producto o ejecuciones FEM y resuelve los comentarios en contexto.',
+        ],
+        callout:
+          'Las incidencias vinculadas aparecen directamente sobre sus nodos correspondientes en el árbol de versiones, manteniendo cada revisión anclada a una instantánea inmutable.',
+      },
+      {
+        id: 'brick-editor',
+        step: '03',
+        title: 'Editor 3D de ladrillos y cuadrícula de ajuste dinámica',
+        summary:
+          'El editor 3D basado en Three.js permite ensamblar y editar con precisión componentes modulares LDraw directamente en el navegador.',
+        bullets: [
+          'Cuadrícula de ajuste dinámica: Alineación automática a incrementos de espiga y placa (LDU) para una colocación sin colisiones.',
+          'Carga incremental: Las piezas y submodelos (.ldr, .mpd, .dat) se descargan bajo demanda y se almacenan localmente en caché mediante CacheAPI.',
+          'Inspección y exportación: Navegación jerárquica de submodelos, controles de visibilidad y exportación directa a GLTF.',
+        ],
+        callout:
+          'Usa submodelos jerárquicos para ensamblajes repetitivos: las actualizaciones de un submodelo se propagan de forma limpia entre variantes del producto.',
+      },
+      {
+        id: 'version-tree',
+        step: '04',
+        title: 'DAG del árbol de versiones y ramas (disposición Sugiyama)',
+        summary:
+          'En lugar de copias frágiles de archivos, CADdrive almacena el linaje de diseño como un grafo acíclico dirigido (DAG) con disposición Sugiyama de cruces minimizados.',
+        bullets: [
+          'Cada guardado crea un nodo de versión inmutable con autor, marca temporal y mensaje de cambio.',
+          'Crea ramas paralelas en cualquier momento para explorar variantes o trabajar de forma concurrente en equipo.',
+          'La ordenación topológica Sugiyama minimiza los cruces de aristas incluso en historiales de producto muy ramificados.',
+        ],
+        callout:
+          'Los nodos de versión inmutables garantizan URLs reproducibles para revisiones de diseño, aprobaciones de hitos y registros de verificación FEM.',
+        screenshot: versionTreeImg,
+        screenshotAlt: 'DAG del árbol de versiones con cruces minimizados, ramas e hitos en CADdrive',
+        screenshotCaption: 'Fig 4.1: Disposición Sugiyama DAG con cruces minimizados que mantiene legibles las ramas paralelas y los hitos.',
+      },
+      {
+        id: 'three-tier-uvr',
+        step: '05',
+        title: 'Modelado de variabilidad del 150 % en 3 niveles (UVR y UVL)',
+        summary:
+          'CADdrive separa las líneas de producto en tres niveles claros y admite modelos de variabilidad del 150 % con prefijos estructurados y exportación nativa a UVL.',
+        bullets: [
+          'Modelado del 150 %: Todas las piezas variantes coexisten en un ensamblaje unificado, organizadas mediante prefijos ct_, ft_, pt_ y cst_.',
+          'Vinculación de características y restricciones: Define exclusiones, dependencias y características obligatorias directamente en el árbol del modelo.',
+          'Exportación UVL: Exporta tu especificación de variabilidad como Universal Variability Language (.uvl) para herramientas externas de modelos de características.',
+        ],
+        callout:
+          'El esquema de 3 niveles (Producto → Modelo → Versión) garantiza que cada configuración del producto se resuelva de forma determinista frente a una versión inmutable.',
+        screenshot: editorUvrImg,
+        screenshotAlt: 'Editor 3D de CADdrive mostrando la jerarquía UVR/UVL de 3 niveles',
+        screenshotCaption: 'Fig 5.1: Editor 3D mostrando la jerarquía UVR/UVL de 3 niveles y el modelo del 150 % estructurado por prefijos.',
+      },
+      {
+        id: 'browser-fem',
+        step: '06',
+        title: 'HEXA8 FEM en el navegador y semáforo de resultados',
+        summary:
+          'Valida la mecánica estructural en el lado del cliente dentro de un Web Worker, combinando mallado voxel HEXA8, un solver Block-Jacobi PCG y umbrales tipo semáforo.',
+        bullets: [
+          'La voxelización automatizada convierte ensamblajes LDraw en elementos finitos hexaédricos de 8 nodos (HEXA8).',
+          'Valores predeterminados para ABS (E = 2300.0 MPa, coeficiente de Poisson ν = 0.3) y cargas de prueba estándar de 5.0 N por espiga.',
+          'Semáforo en tiempo real: Verde (Seguro), Ámbar (Precaución) y Rojo (Sobrecarga a partir de ≥ 0.1 mm de desplazamiento o ≥ 40.0 MPa de tensión de von Mises).',
+          'Comentarios de simulación: Adjunta hilos de comentarios directamente a ejecuciones FEM para debatir casos de carga y refuerzos.',
+        ],
+        callout:
+          'Como el solver Block-Jacobi PCG se ejecuta localmente en un Web Worker del navegador, los ingenieros obtienen respuesta estructural al instante sin colas externas.',
+        diagram: femTrafficLightSvg,
+        diagramAlt: 'Diagrama de los umbrales tipo semáforo HEXA8 FEM: Verde Seguro, Ámbar Precaución, Rojo Sobrecarga en 5.0 N, 0.1 mm y 40.0 MPa',
+        diagramCaption: 'Fig 6.1: Umbrales de evaluación tipo semáforo bajo parámetros ABS predeterminados (2300.0 MPa, ν = 0.3, fuerza de espiga 5.0 N).',
+        screenshot: femOverlayImg,
+        screenshotAlt: 'Superposición de tensión de von Mises HEXA8 FEM dentro del visor Three.js de CADdrive',
+        screenshotCaption: 'Fig 6.2: Superposición interactiva de tensiones de von Mises y desplazamientos renderizada directamente en Three.js.',
+      },
+      {
+        id: 'dual-tree-compare',
+        step: '07',
+        title: 'Comparación en doble árbol y modos de transparencia 3D',
+        summary:
+          'Inspecciona dos versiones o ramas cualesquiera lado a lado con cámaras 3D acopladas, modos de filtrado de árbol y transparencia de contexto.',
+        bullets: [
+          'Navegación 3D acoplada: Orbitar, desplazar o hacer zoom en un visor sincroniza el segundo visor en tiempo real.',
+          'Modos de filtro de árbol: Alterna entre changes-first, all y collage para aislar diferencias estructurales.',
+          'Modos de transparencia 3D: Cambia entre normal, transparent u outline para destacar las piezas modificadas frente a la geometría circundante.',
+        ],
+        callout:
+          'Combina changes-first con el modo transparent para detectar desplazamientos sutiles de espigas o sustituciones de submodelos en ensamblajes grandes en segundos.',
+        screenshot: dualTreeImg,
+        screenshotAlt: 'Comparación sincronizada en doble árbol de dos versiones de modelo en CADdrive',
+        screenshotCaption: 'Fig 7.1: Comparación sincronizada en doble árbol destacando adiciones, eliminaciones y transformaciones estructurales.',
+      },
+      {
+        id: 'three-pane-merge',
+        step: '08',
+        title: 'Fusión en 3 paneles por secuenciación de operaciones y UVR Save Gate',
+        summary:
+          'Fusiona ramas concurrentes de forma determinista mediante secuencias semánticas de operaciones, protegidas por un UVR Save Gate integrado.',
+        bullets: [
+          'Espacio de trabajo en 3 paneles: Inspecciona las ramas izquierda y derecha frente a su base común mientras previsualizas en vivo el ensamblaje 3D fusionado.',
+          'Fusión por secuenciación de operaciones: Resuelve conflictos a nivel de operaciones CAD (añadir, transformar, eliminar) en lugar de mallas de triángulos en bruto.',
+          'UVR Save Gate: Valida la consistencia de variabilidad del 150 % (ct_/ft_/pt_/cst_) antes de guardar, bloqueando estados de características inválidos.',
+        ],
+        callout:
+          'El UVR Save Gate garantiza que cada versión fusionada mantenga consistencia estructural y de variabilidad para posteriores análisis FEM y exportación.',
+        screenshot: threePaneMergeImg,
+        screenshotAlt: 'Espacio de trabajo de fusión en 3 paneles en CADdrive con base, ramas izquierda/derecha y vista previa fusionada en vivo',
+        screenshotCaption: 'Fig 8.1: Espacio de trabajo de fusión en 3 paneles con vista previa 3D en vivo y validación UVR previa al guardado.',
+      },
+    ],
+  },
+  zh: {
+    seoTitle: '用户文档 — CADdrive 实战指南',
+    seoDescription:
+      'CADdrive 完整用户文档：6 位邮箱 OTP 登录、团队角色、3D 积木编辑器、Sugiyama 版本树 DAG、3 层级 UVR/UVL、浏览器 HEXA8 FEM、双树对比与三窗格合并。',
+    breadcrumb: '用户文档',
+    eyebrow: '用户文档 · caddrive.com',
+    title: 'CADdrive 用户指南',
+    lead: '浏览器端 3D CAD 工作区八大核心工作流的分步参考——从无密码登录到结构力学 FEM 验证与三窗格合并。',
+    appCta: '打开 CADdrive.com',
+    hubCta: '返回文档中心',
+    tocTitle: '本页目录',
+    tocToggle: '展开或收起目录',
+    workflowMapTitle: '端到端工作流总览',
+    workflowMapAlt:
+      'CADdrive 八阶段用户工作流示意图：从账号与 OTP 登录到三窗格合并',
+    workflowMapCaption:
+      '八大阶段无缝衔接：从项目规划、3D 建模与 150% 可变性建模，到 FEM 仿真验证与分支合并。',
+    calloutLabel: '实战提示',
+    roleTableHeaders: ['角色', '查看与 3D 检查', '问题与评论', '3D 编辑器、FEM 与合并', '成员与里程碑'],
+    roleRows: [
+      ['Manager', '是', '是', '是', '是（完全控制）'],
+      ['Engineer', '是', '是', '是', '否'],
+      ['Customer', '是', '是', '否（仅限评审）', '否'],
+    ],
+    uvrTableHeaders: ['前缀', '层级 / 含义', '在 150% 模型中的作用'],
+    uvrRows: [
+      ['ct_', 'Constraint / 类别', '对顶层装配类别或结构规则容器进行分组。'],
+      ['ft_', 'Feature（特性）', '表示可选的产品特性与配置选项。'],
+      ['pt_', 'Product / Part（部件）', '将物理 LDraw 积木或子模型关联至特性选择。'],
+      ['cst_', 'Configuration / Variant（配置）', '存储具体变体实例及派生的 100% 物料清单（BOM）。'],
+    ],
+    femDefaultsHeaders: ['参数', '默认值（ABS）', '工程含义'],
+    femDefaultsRows: [
+      ['杨氏模量 E', '2300.0 MPa', '标准 ABS 工程塑料的线弹性刚度'],
+      ['泊松比 ν', '0.3', '各向同性 HEXA8 单元的横向收缩系数'],
+      ['求解器', 'Block-Jacobi PCG', '运行于独立 Web Worker 中的预处理共轭梯度求解器'],
+      ['凸点测试载荷', '5.0 N', '每个受载凸点 / 接触面施加的默认点载荷'],
+      ['位移限值', '0.1 mm', '最大挠度阈值（≥ 0.1 mm 时亮红灯过载告警）'],
+      ['应力限值', '40.0 MPa', 'von Mises 等效应力阈值（≥ 40.0 MPa 时亮红灯过载告警）'],
+    ],
+    compareTableHeaders: ['模式', '层级', '双树对比中的行为'],
+    compareRows: [
+      ['changes-first', '树形过滤', '将新增、移除和修改的部件置顶显示在模型树中。'],
+      ['all', '树形过滤', '显示包含未变更装配体在内的完整层级树。'],
+      ['collage', '树形过滤', '叠加显示两个版本状态，便于快速进行视觉差异检查。'],
+      ['normal', '3D 透明度', '以原始 LDraw 颜色不透明渲染所有组件。'],
+      ['transparent', '3D 透明度', '淡化未变更的背景几何体，使修改部件清晰突出。'],
+      ['outline', '3D 透明度', '将未变更的背景简化为清晰轮廓线，最大程度聚焦冲突。'],
+    ],
+    sections: [
+      {
+        id: 'account-teams',
+        step: '01',
+        title: '账号与团队（无密码邮箱 OTP）',
+        summary:
+          'CADdrive 彻底弃用静态密码。通过有时效限制的 6 位邮箱一次性验证码（OTP）登录，并在明确的项目级角色权限下开展协作。',
+        bullets: [
+          '在 caddrive.com 输入您的电子邮箱，并确认收件箱中收到的 6 位一次性验证码。',
+          '项目管理员为每位协作者分配以下三种角色之一：Manager、Engineer 或 Customer。',
+          '每一次模型提交、问题更新和嵌套评论都将清晰归属到您的已验证账号。',
+        ],
+        callout:
+          '为外部利益相关方或客户分配 Customer 角色：他们可以旋转 3D 装配体、查看 FEM 应力云图并发表评审评论，同时完全杜绝意外修改几何体的风险。',
+      },
+      {
+        id: 'projects-products',
+        step: '02',
+        title: '项目、产品、里程碑与问题追踪',
+        summary:
+          '每个项目都将产品、发布里程碑和工程任务统一在一处，确保设计执行与交付进度保持同步。',
+        bullets: [
+          '里程碑与燃尽图：设定目标日期、关联未解决的问题，并通过里程碑燃尽图实时监控剩余工作量。',
+          '路线图：在共享时间线上追踪计划中的产品发布及跨团队依赖关系。',
+          '问题与评论：将任务直接关联至特定产品版本或 FEM 仿真运行，在上下文中高效解决反馈。',
+        ],
+        callout:
+          '关联的问题会直接显示在版本树对应的节点上——让每一次设计评审都锚定在精确且不可变的快照上。',
+      },
+      {
+        id: 'brick-editor',
+        step: '03',
+        title: '3D 积木编辑器与动态吸附网格',
+        summary:
+          '基于 Three.js 驱动的 3D 积木编辑器，支持在浏览器中直接精准装配和编辑模块化 LDraw 组件。',
+        bullets: [
+          '动态吸附网格：自动对齐凸点与板厚增量（LDU），实现无碰撞的精准放置。',
+          '增量加载：部件和子模型（.ldr、.mpd、.dat）按需流式加载，并通过 CacheAPI 在本地缓存。',
+          '检查与导出：支持层级子模型导航、可见性切换以及直接导出 GLTF。',
+        ],
+        callout:
+          '对重复出现的装配体使用层级子模型——子模型的更新可以清晰地传播到各个产品变体中。',
+      },
+      {
+        id: 'version-tree',
+        step: '04',
+        title: '版本树 DAG 与分支（Sugiyama 布局）',
+        summary:
+          'CADdrive 摒弃脆弱的文件副本，将设计演进历史存储为有向无环图（DAG），并采用交叉最小化的 Sugiyama 布局进行渲染。',
+        bullets: [
+          '每次保存都会生成一个不可变的版本节点，记录作者、时间戳和提交说明。',
+          '随时创建并行分支，用于设计空间探索或团队成员的并发协作。',
+          '即使在深度分叉的产品历史中，拓扑 Sugiyama 排序也能最大限度减少连线交叉。',
+        ],
+        callout:
+          '不可变的版本节点为设计评审、里程碑签核以及 FEM 验证记录提供了可复现的永久链接。',
+        screenshot: versionTreeImg,
+        screenshotAlt: 'CADdrive 中包含分支与里程碑的交叉最小化版本树 DAG',
+        screenshotCaption: '图 4.1：交叉最小化的 Sugiyama DAG 布局，确保并行分支与里程碑清晰可读。',
+      },
+      {
+        id: 'three-tier-uvr',
+        step: '05',
+        title: '3 层级 150% 可变性建模（UVR 与 UVL）',
+        summary:
+          'CADdrive 将产品线清晰划分为三个层级，支持基于结构化前缀的 150% 可变性模型及原生 UVL 导出。',
+        bullets: [
+          '150% 建模：所有变体部件共存于同一统一装配体中，通过 ct_、ft_、pt_ 和 cst_ 前缀进行组织。',
+          '特性与约束绑定：直接在模型树中定义互斥、依赖和必选特性。',
+          'UVL 导出：将可变性规范导出为通用可变性语言（.uvl），以便与外部特性模型工具集成。',
+        ],
+        callout:
+          '3 层级架构（Product → Model → Version）确保每一个产品配置都能针对不可变版本实现确定性解析。',
+        screenshot: editorUvrImg,
+        screenshotAlt: '显示 3 层级 UVR/UVL 层次结构的 CADdrive 3D 编辑器',
+        screenshotCaption: '图 5.1：展示 3 层级 UVR/UVL 层次结构及按前缀组织的 150% 模型的 3D 编辑器。',
+      },
+      {
+        id: 'browser-fem',
+        step: '06',
+        title: '浏览器端 HEXA8 FEM 与红黄绿交通灯反馈',
+        summary:
+          '在 Web Worker 中于客户端完成结构力学验证——结合 HEXA8 体素网格划分、Block-Jacobi PCG 求解器与即时交通灯阈值评估。',
+        bullets: [
+          '自动体素化：将 LDraw 装配体自动转换为 8 节点六面体（HEXA8）有限元网格。',
+          '预配置 ABS 默认参数（E = 2300.0 MPa，泊松比 ν = 0.3）及标准 5.0 N 凸点测试载荷。',
+          '实时交通灯反馈：绿灯（安全）、黄灯（警告）与红灯（当位移 ≥ 0.1 mm 或 von Mises 应力 ≥ 40.0 MPa 时判定为过载）。',
+          '仿真评论：将嵌套评论直接附加到 FEM 运行记录上，围绕载荷工况与结构加强方案展开讨论。',
+        ],
+        callout:
+          '由于 Block-Jacobi PCG 求解器完全在浏览器 Web Worker 中本地运行，工程师无需等待外部服务器队列即可获得即时结构反馈。',
+        diagram: femTrafficLightSvg,
+        diagramAlt: 'HEXA8 FEM 交通灯阈值示意图：在 5.0 N、0.1 mm 与 40.0 MPa 下的绿灯安全、黄灯警告与红灯过载',
+        diagramCaption: '图 6.1：ABS 默认参数（2300.0 MPa，ν = 0.3，5.0 N 凸点载荷）下的交通灯评估阈值。',
+        screenshot: femOverlayImg,
+        screenshotAlt: 'CADdrive Three.js 视口中的 HEXA8 FEM von Mises 应力叠加层',
+        screenshotCaption: '图 6.2：直接在 Three.js 中渲染的交互式 von Mises 应力与位移云图叠加层。',
+      },
+      {
+        id: 'dual-tree-compare',
+        step: '07',
+        title: '双树对比与 3D 透明度模式',
+        summary:
+          '通过联动 3D 相机、树形过滤模式和背景淡化透明度，并排检查任意两个版本或分支的差异。',
+        bullets: [
+          '联动 3D 导航：在一个视口中旋转、平移或缩放时，第二个视口会实时同步联动。',
+          '树形过滤模式：在 changes-first、all 和 collage 之间切换，快速隔离结构差异。',
+          '3D 透明度模式：切换 normal、transparent 或 outline 渲染模式，在周围几何背景中突出显示变更部件。',
+        ],
+        callout:
+          '将 changes-first 与 transparent 模式搭配使用，可在数秒内从大型装配体中识别细微的凸点位移或子模型替换。',
+        screenshot: dualTreeImg,
+        screenshotAlt: 'CADdrive 中两个模型版本的同步双树对比',
+        screenshotCaption: '图 7.1：同步双树对比视图，清晰高亮结构新增、移除与变换差异。',
+      },
+      {
+        id: 'three-pane-merge',
+        step: '08',
+        title: '操作序列三窗格合并与 UVR 保存门禁',
+        summary:
+          '利用语义化操作序列确定性地合并并行分支——并由内置的 UVR 保存门禁（Save Gate）保驾护航。',
+        bullets: [
+          '三窗格工作区：对照共同基础版本检查左右分支，同时实时预览合并后的 3D 装配体。',
+          '操作序列合并：在 CAD 操作层面（新增、变换、删除）而非原始三角网格层面解决冲突。',
+          'UVR 保存门禁：在提交前校验 150% 可变性一致性（ct_/ft_/pt_/cst_），阻止无效的特性状态被保存。',
+        ],
+        callout:
+          'UVR 保存门禁确保每一个合并后的版本在结构和可变性上都保持一致，可直接用于后续 FEM 仿真与导出。',
+        screenshot: threePaneMergeImg,
+        screenshotAlt: 'CADdrive 中的三窗格合并工作区，展示基础版本、左右分支及实时合并预览',
+        screenshotCaption: '图 8.1：带有实时 3D 结果预览及保存前 UVR 校验的三窗格合并工作区。',
+      },
+    ],
+  },
+  fr: {
+    seoTitle: 'Documentation utilisateur — Guide pratique CADdrive',
+    seoDescription:
+      'Documentation utilisateur complète de CADdrive : connexion par OTP e-mail à 6 chiffres, rôles d’équipe, éditeur 3D de briques, DAG d’arbre de versions Sugiyama, UVR/UVL à 3 niveaux, FEM HEXA8 dans le navigateur, comparaison Dual-Tree et fusion à 3 volets.',
+    breadcrumb: 'Documentation utilisateur',
+    eyebrow: 'Documentation utilisateur · caddrive.com',
+    title: 'Guide utilisateur CADdrive',
+    lead: 'Référence étape par étape pour les huit flux de travail principaux de l’espace CAO 3D dans le navigateur — de la connexion sans mot de passe à la vérification FEM structurelle et à la fusion à 3 volets.',
+    appCta: 'Ouvrir CADdrive.com',
+    hubCta: 'Retour à l’accueil de la doc',
+    tocTitle: 'Sur cette page',
+    tocToggle: 'Afficher/masquer le sommaire',
+    workflowMapTitle: 'Vue d’ensemble du flux de bout en bout',
+    workflowMapAlt:
+      'Schéma du flux utilisateur CADdrive en 8 étapes, du compte et OTP jusqu’à la fusion à 3 volets',
+    workflowMapCaption:
+      'Les huit étapes s’enchaînent de manière fluide : de la planification du projet à la modélisation 3D et à la variabilité 150 %, jusqu’à la validation FEM et la fusion.',
+    calloutLabel: 'Conseil pratique',
+    roleTableHeaders: ['Rôle', 'Lecture & vue 3D', 'Tickets & commentaires', 'Éditeur 3D, FEM & fusion', 'Membres & jalons'],
+    roleRows: [
+      ['Manager', 'Oui', 'Oui', 'Oui', 'Oui (accès complet)'],
+      ['Engineer', 'Oui', 'Oui', 'Oui', 'Non'],
+      ['Customer', 'Oui', 'Oui', 'Non (lecture seule)', 'Non'],
+    ],
+    uvrTableHeaders: ['Préfixe', 'Niveau / Signification', 'Rôle dans le modèle 150 %'],
+    uvrRows: [
+      ['ct_', 'Constraint / Catégorie', 'Regroupe les catégories d’assemblage de haut niveau ou les conteneurs de règles structurelles.'],
+      ['ft_', 'Feature', 'Représente les caractéristiques produit sélectionnables et les options de configuration.'],
+      ['pt_', 'Product / Part', 'Relie les briques LDraw physiques ou sous-modèles aux sélections de caractéristiques.'],
+      ['cst_', 'Configuration / Variante', 'Stocke les instances de variantes concrètes et les nomenclatures 100 % dérivées.'],
+    ],
+    femDefaultsHeaders: ['Paramètre', 'Valeur par défaut (ABS)', 'Signification technique'],
+    femDefaultsRows: [
+      ['Module d’Young E', '2300.0 MPa', 'Rigidité linéaire élastique du polymère ABS standard'],
+      ['Coefficient de Poisson ν', '0.3', 'Coefficient de contraction latérale pour les éléments HEXA8 isotropes'],
+      ['Solveur', 'Block-Jacobi PCG', 'Solveur du gradient conjugué préconditionné dans un Web Worker dédié'],
+      ['Charge d’essai par tenon', '5.0 N', 'Charge ponctuelle par défaut appliquée par tenon / zone de contact'],
+      ['Seuil de déplacement', '0.1 mm', 'Limite de déformation maximale (feu tricolore : Rouge à partir de ≥ 0.1 mm)'],
+      ['Seuil de contrainte', '40.0 MPa', 'Contrainte équivalente de von Mises (feu tricolore : Rouge à partir de ≥ 40.0 MPa)'],
+    ],
+    compareTableHeaders: ['Mode', 'Couche', 'Comportement dans la comparaison Dual-Tree'],
+    compareRows: [
+      ['changes-first', 'Filtre d’arbre', 'Place les pièces ajoutées, supprimées et modifiées en tête de l’arborescence.'],
+      ['all', 'Filtre d’arbre', 'Affiche l’arbre complet du modèle, y compris les sous-ensembles inchangés.'],
+      ['collage', 'Filtre d’arbre', 'Superpose les deux révisions pour une inspection visuelle rapide des différences.'],
+      ['normal', 'Transparence 3D', 'Affiche tous les composants de manière opaque dans leurs couleurs d’origine.'],
+      ['transparent', 'Transparence 3D', 'Rend les pièces environnantes inchangées semi-transparentes pour mettre en valeur les écarts.'],
+      ['outline', 'Transparence 3D', 'Réduit la géométrie de contexte aux arêtes pour concentrer l’attention sur les conflits.'],
+    ],
+    sections: [
+      {
+        id: 'account-teams',
+        step: '01',
+        title: 'Compte & équipes (OTP e-mail sans mot de passe)',
+        summary:
+          'CADdrive n’utilise aucun mot de passe statique. L’accès repose sur un code à usage unique (OTP) à 6 chiffres envoyé par e-mail et sur des rôles projet granulaires.',
+        bullets: [
+          'Saisissez votre adresse e-mail sur caddrive.com et validez le code OTP à 6 chiffres reçu dans votre boîte de réception.',
+          'Les administrateurs du projet attribuent à chaque membre l’un des trois rôles : Manager, Engineer ou Customer.',
+          'Chaque modification sur les modèles, tickets et commentaires est associée de façon univoque à votre compte.',
+        ],
+        callout:
+          'Les parties prenantes externes ou clients reçoivent le rôle Customer : ils peuvent manipuler la vue 3D, consulter les résultats FEM et commenter, sans pouvoir écraser la géométrie.',
+      },
+      {
+        id: 'projects-products',
+        step: '02',
+        title: 'Projets, produits, jalons & tickets',
+        summary:
+          'Chaque projet regroupe produits, jalons de développement et tâches techniques au même endroit afin que la conception et le pilotage restent synchronisés.',
+        bullets: [
+          'Jalons & Burndown : définissez des échéances, associez des tickets ouverts et suivez l’avancement dans le graphique Burndown.',
+          'Feuille de route : visualisez les versions planifiées et les dépendances entre plusieurs gammes de produits.',
+          'Tickets & commentaires : reliez les tâches directement aux versions de produit ou aux calculs FEM et échangez en contexte.',
+        ],
+        callout:
+          'Les tickets liés apparaissent directement sur les nœuds correspondants de l’arbre de versions — les revues ont toujours lieu sur l’état exact du modèle.',
+      },
+      {
+        id: 'brick-editor',
+        step: '03',
+        title: 'Éditeur 3D de briques & grille d’accrochage dynamique',
+        summary:
+          'L’éditeur 3D basé sur Three.js permet de construire et de modifier avec précision des assemblages LDraw modulaires directement dans le navigateur.',
+        bullets: [
+          'Grille d’accrochage dynamique : alignement automatique sur les pas de tenons et de plaques (LDU) pour un placement sans collision.',
+          'Chargement incrémentiel : les pièces et sous-modèles (.ldr, .mpd, .dat) sont chargés à la demande et mis en cache localement via CacheAPI.',
+          'Inspection & export : navigation hiérarchique d’assemblage, contrôle de visibilité et export GLTF direct.',
+        ],
+        callout:
+          'Utilisez des sous-modèles hiérarchiques pour les sous-ensembles récurrents — les modifications apportées à un sous-modèle peuvent être propagées de manière ciblée aux variantes.',
+      },
+      {
+        id: 'version-tree',
+        step: '04',
+        title: 'DAG d’arbre de versions & branches (disposition Sugiyama)',
+        summary:
+          'Au lieu de copies linéaires de fichiers, CADdrive gère chaque historique de conception comme un graphe orienté acyclique (DAG) avec disposition Sugiyama à croisements minimisés.',
+        bullets: [
+          'Chaque enregistrement crée un nœud de version immuable avec auteur, horodatage et message de modification.',
+          'Créez à tout moment des branches de développement parallèles pour des études de variantes ou des alternatives de conception.',
+          'La disposition topologique Sugiyama minimise les croisements d’arêtes même dans les historiques d’équipe fortement ramifiés.',
+        ],
+        callout:
+          'Les nœuds de version immuables garantissent des liens reproductibles pour les revues de conception, les jalons et les justificatifs FEM.',
+        screenshot: versionTreeImg,
+        screenshotAlt: 'Arbre de versions (DAG) à croisements minimisés avec branches et jalons dans CADdrive',
+        screenshotCaption: 'Fig. 4.1 : Disposition DAG Sugiyama à croisements minimisés pour visualiser branches parallèles et jalons.',
+      },
+      {
+        id: 'three-tier-uvr',
+        step: '05',
+        title: 'Modélisation de variabilité 150 % à 3 niveaux (UVR & UVL)',
+        summary:
+          'CADdrive sépare proprement les gammes de produits en trois niveaux et prend en charge les modèles 150 % avec préfixes normalisés et export UVL direct.',
+        bullets: [
+          'Modélisation 150 % : tous les composants de variantes possibles coexistent dans un même modèle et sont structurés par préfixes (ct_, ft_, pt_, cst_).',
+          'Liaison Features & Contraintes : définissez exclusions, dépendances et caractéristiques obligatoires directement dans l’arborescence.',
+          'Export UVL : exportez le modèle de variabilité au format Universal Variability Language (.uvl) pour les outils externes de gestion de caractéristiques.',
+        ],
+        callout:
+          'Le schéma à 3 niveaux (Product → Model → Version) garantit que chaque configuration reste rattachée sans ambiguïté à une version immuable.',
+        screenshot: editorUvrImg,
+        screenshotAlt: 'Éditeur 3D CADdrive avec arborescence UVR/UVL à 3 niveaux',
+        screenshotCaption: 'Fig. 5.1 : Éditeur 3D avec hiérarchie UVR/UVL à 3 niveaux et structure 150 % par préfixes.',
+      },
+      {
+        id: 'browser-fem',
+        step: '06',
+        title: 'FEM HEXA8 dans le navigateur & retour tricolore',
+        summary:
+          'Vérifiez la mécanique structurelle de vos assemblages côté client dans un Web Worker — avec maillage voxel HEXA8, solveur Block-Jacobi PCG et seuils tricolores clairs.',
+        bullets: [
+          'Discrétisation automatique de la géométrie LDraw en éléments hexaédriques à 8 nœuds (HEXA8).',
+          'Valeurs ABS par défaut préconfigurées (E = 2300.0 MPa, coefficient de Poisson ν = 0.3) et charges d’essai par tenon typiques (5.0 N).',
+          'Évaluation tricolore en temps réel : Vert (Sûr), Jaune (Vigilance) et Rouge (Surcharge à partir de ≥ 0.1 mm de déplacement ou ≥ 40.0 MPa de contrainte de von Mises).',
+          'Commentaires de simulation : épinglez des discussions directement sur un calcul FEM pour coordonner cas de charge et renforts en équipe.',
+        ],
+        callout:
+          'Comme le solveur Block-Jacobi PCG s’exécute entièrement en local dans un Web Worker du navigateur, aucune file d’attente serveur n’est nécessaire.',
+        diagram: femTrafficLightSvg,
+        diagramAlt: 'Schéma des seuils tricolores FEM HEXA8 : Vert, Jaune et Rouge à 5.0 N, 0.1 mm et 40.0 MPa',
+        diagramCaption: 'Fig. 6.1 : Seuils du retour tricolore avec les paramètres ABS par défaut (2300.0 MPa, ν = 0.3, 5.0 N).',
+        screenshot: femOverlayImg,
+        screenshotAlt: 'Superposition des contraintes FEM HEXA8 dans la vue Three.js de CADdrive',
+        screenshotCaption: 'Fig. 6.2 : Superposition interactive des contraintes de von Mises et des déplacements dans la vue 3D.',
+      },
+      {
+        id: 'dual-tree-compare',
+        step: '07',
+        title: 'Comparaison Dual-Tree & modes de transparence 3D',
+        summary:
+          'Comparez deux versions ou branches quelconques côte à côte de manière synchronisée — avec caméras 3D couplées, filtres d’arbre et modes de transparence.',
+        bullets: [
+          'Navigation 3D couplée : pivoter, zoomer ou déplacer dans une vue entraîne exactement le modèle comparé.',
+          'Modes de filtre d’arbre : basculez entre changes-first (modifications en premier), all (arbre complet) et collage (superposition).',
+          'Modes de transparence 3D : choisissez normal, transparent ou outline pour faire ressortir les pièces modifiées sur un contexte apaisé.',
+        ],
+        callout:
+          'Combinez changes-first avec le mode transparent pour repérer immédiatement les liaisons de tenons modifiées dans les grands assemblages.',
+        screenshot: dualTreeImg,
+        screenshotAlt: 'Comparaison Dual-Tree de deux versions de modèle avec vues 3D couplées dans CADdrive',
+        screenshotCaption: 'Fig. 7.1 : Comparaison Dual-Tree synchronisée mettant en évidence les différences structurelles.',
+      },
+      {
+        id: 'three-pane-merge',
+        step: '08',
+        title: 'Fusion à 3 volets par séquençage d’opérations & contrôle UVR',
+        summary:
+          'Fusionnez des branches de conception parallèles de manière déterministe via des séquences sémantiques d’opérations — sécurisée par le contrôle UVR avant enregistrement.',
+        bullets: [
+          'Vue à 3 volets : à gauche et à droite apparaissent les branches sources par rapport à la base commune ; au centre se construit en direct le résultat fusionné.',
+          'Fusion par séquençage d’opérations : les conflits sont résolus au niveau des opérations de conception (ajout, déplacement, suppression) plutôt que sur de simples maillages.',
+          'Contrôle UVR (UVR-Save-Gate) : avant l’enregistrement, CADdrive vérifie la cohérence de variabilité 150 % (ct_/ft_/pt_/cst_) afin qu’aucun état de feature invalide ne soit validé.',
+        ],
+        callout:
+          'Le contrôle UVR empêche toute variante incohérente avant même la validation — le nœud de version résultant reste immédiatement exploitable pour la FEM et l’export.',
+        screenshot: threePaneMergeImg,
+        screenshotAlt: 'Espace de fusion à 3 volets dans CADdrive avec aperçu base, branches et résultat',
+        screenshotCaption: 'Fig. 8.1 : Fusion à 3 volets avec aperçu 3D en direct et validation UVR avant enregistrement.',
+      },
+    ],
+  },
+  ja: {
+    seoTitle: 'ユーザードキュメント — CADdrive 実践ガイド',
+    seoDescription:
+      'CADdrive ユーザードキュメント完全版：6 桁メール OTP 認証、チームロール、3D ブロックエディタ、Sugiyama バージョンツリー DAG、3 層 UVR/UVL、ブラウザ HEXA8 FEM、Dual-Tree 比較、3 ペインマージ。',
+    breadcrumb: 'ユーザードキュメント',
+    eyebrow: 'ユーザードキュメント · caddrive.com',
+    title: 'CADdrive ユーザーガイド',
+    lead: 'ブラウザベースの 3D CAD ワークスペースにおける 8 つの主要ワークフローのステップバイステップガイドです。パスワードレスログインから構造 FEM 検証、3 ペインマージまでを解説します。',
+    appCta: 'CADdrive.com を開く',
+    hubCta: 'ドキュメントハブへ戻る',
+    tocTitle: '目次',
+    tocToggle: '目次を開閉',
+    workflowMapTitle: 'エンドツーエンド・ワークフロー全体像',
+    workflowMapAlt:
+      'アカウントと OTP 認証から 3 ペインマージまでの CADdrive 8 段階ユーザーワークフロー図',
+    workflowMapCaption:
+      'プロジェクト計画から 3D モデリング、150% バリアント設計、FEM 検証、マージまで、8 つのステージがシームレスに連携します。',
+    calloutLabel: 'ワークフローのヒント',
+    roleTableHeaders: ['ロール', '閲覧・3D インスペクション', 'イシュー・コメント', '3D エディタ・FEM・マージ', 'メンバー・マイルストーン'],
+    roleRows: [
+      ['Manager', '可', '可', '可', '可（フル権限）'],
+      ['Engineer', '可', '可', '可', '不可'],
+      ['Customer', '可', '可', '不可（レビュー専用）', '不可'],
+    ],
+    uvrTableHeaders: ['プレフィックス', '層 / 意味', '150% モデルにおける役割'],
+    uvrRows: [
+      ['ct_', 'Constraint / カテゴリ', '構造ツリー内の最上位アセンブリカテゴリや制約ルールグループを定義します。'],
+      ['ft_', 'Feature', '選択可能な製品機能および構成オプションを表現します。'],
+      ['pt_', 'Product / Part', '物理的な LDraw ブロックやサブモデルを機能選択に紐付けます。'],
+      ['cst_', 'Configuration / バリアント', '具体的なバリアントインスタンスと導出された 100% 部品表（BOM）を保持します。'],
+    ],
+    femDefaultsHeaders: ['パラメータ', '既定値 (ABS)', '工学的意味'],
+    femDefaultsRows: [
+      ['ヤング率 E', '2300.0 MPa', '標準 ABS 樹脂の線形弾性剛性'],
+      ['ポアソン比 ν', '0.3', '等方性 HEXA8 要素の横ひずみ係数'],
+      ['ソルバー', 'Block-Jacobi PCG', '専用 Web Worker 内の前処理付き共役勾配法ソルバー'],
+      ['ポッチ試験荷重', '5.0 N', '荷重が加わるポッチ / 接触面あたりの標準点荷重'],
+      ['変位許容限界', '0.1 mm', '最大たわみしきい値（0.1 mm 以上で赤・過負荷）'],
+      ['応力許容限界', '40.0 MPa', 'フォン・ミーゼス相当応力しきい値（40.0 MPa 以上で赤・過負荷）'],
+    ],
+    compareTableHeaders: ['モード', 'レイヤー', 'Dual-Tree 比較での動作'],
+    compareRows: [
+      ['changes-first', 'ツリーフィルタ', '追加・削除・変更されたパーツをモデルツリーの先頭に固定表示します。'],
+      ['all', 'ツリーフィルタ', '変更されていないアセンブリを含む完全な階層ツリーを表示します。'],
+      ['collage', 'ツリーフィルタ', '両方のバージョン状態を重ね合わせて表示し、視覚的な差分を素早く確認できます。'],
+      ['normal', '3D 透過モード', 'すべてのコンポーネントを元の LDraw カラーで不透明表示します。'],
+      ['transparent', '3D 透過モード', '変更されていない周辺ジオメトリを半透明にし、変更箇所を際立たせます。'],
+      ['outline', '3D 透過モード', '周辺コンテキストを輪郭線のみに簡略化し、競合箇所への視認性を最大化します。'],
+    ],
+    sections: [
+      {
+        id: 'account-teams',
+        step: '01',
+        title: 'アカウントとチーム（パスワードレスメール OTP）',
+        summary:
+          'CADdrive は固定パスワードを廃止し、有効期限付きの 6 桁メール OTP（ワンタイムパスコード）によるサインインと、プロジェクト単位の明確なロール管理を採用しています。',
+        bullets: [
+          'caddrive.com でメールアドレスを入力し、受信トレイに届いた 6 桁のワンタイムコードを確認してサインインします。',
+          'プロジェクト管理者は各メンバーに Manager、Engineer、Customer の 3 つのロールのいずれかを割り当てます。',
+          'モデルのコミット、イシューの更新、スレッドコメントはすべて認証済みアカウントに正確に紐付けられます。',
+        ],
+        callout:
+          '外部の関係者や発注者には Customer ロールを割り当ててください。誤ってジオメトリを変更するリスクなく、3D モデルの回転、FEM 結果の確認、レビューコメントの投稿が可能です。',
+      },
+      {
+        id: 'projects-products',
+        step: '02',
+        title: 'プロジェクト、プロダクト、マイルストーン、イシュー',
+        summary:
+          '各プロジェクトはプロダクト、リリースマイルストーン、設計タスクを一元管理し、設計作業と進捗管理を常に同期させます。',
+        bullets: [
+          'マイルストーン & バーンダウン：目標期日を設定し、未解決イシューを紐付け、バーンダウンチャートで残作業を追跡します。',
+          'ロードマップ：複数の製品ラインにわたるリリース計画とチーム間の依存関係をタイムラインで可視化します。',
+          'イシュー & コメント：タスクを特定のプロダクトバージョンや FEM 解析結果に直接紐付け、コンテキスト上で議論を完結させます。',
+        ],
+        callout:
+          '紐付けられたイシューはバージョンツリーの該当ノード上に直接表示されるため、すべてのレビューが常に正確な不変スナップショットに結び付きます。',
+      },
+      {
+        id: 'brick-editor',
+        step: '03',
+        title: '3D ブロックエディタ & 動的スナップグリッド',
+        summary:
+          'Three.js ベースの 3D ブロックエディタにより、ブラウザ上でモジュール式 LDraw コンポーネントを精密に組み立て・編集できます。',
+        bullets: [
+          '動的スナップグリッド：ポッチとプレートの単位（LDU）へ自動整列し、干渉のない正確な配置を実現します。',
+          'インクリメンタル読み込み：パーツやサブモデル（.ldr、.mpd、.dat）をオンデマンドで読み込み、CacheAPI でローカルにキャッシュします。',
+          '検査 & エクスポート：階層アセンブリのナビゲーション、表示切替、クリーンな GLTF エクスポートに対応しています。',
+        ],
+        callout:
+          '繰り返し使うアセンブリは階層サブモデルとして定義しましょう。サブモデルへの変更を各バリアントへ統制して反映できます。',
+      },
+      {
+        id: 'version-tree',
+        step: '04',
+        title: 'バージョンツリー DAG & ブランチ（Sugiyama レイアウト）',
+        summary:
+          'CADdrive はファイルの線形コピーではなく、交差最小化 Sugiyama レイアウトを備えた有向非巡回グラフ（DAG）として設計履歴を管理します。',
+        bullets: [
+          '保存のたびに、作成者・タイムスタンプ・変更メッセージを持つ不変のバージョンノードが生成されます。',
+          'バリアント検討や代替設計案のために、いつでも並行開発ブランチを作成できます。',
+          'トポロジカルな Sugiyama 配置により、多人数で深く分岐した履歴でもエッジの交差を最小限に抑えます。',
+        ],
+        callout:
+          '不変のバージョンノードにより、デザインレビュー、マイルストーン承認、FEM 検証のリンクが常に再現可能になります。',
+        screenshot: versionTreeImg,
+        screenshotAlt: 'CADdrive におけるブランチとマイルストーンを含む交差最小化バージョンツリー（DAG）',
+        screenshotCaption: '図 4.1：並行ブランチとマイルストーンを俯瞰できる交差最小化 Sugiyama DAG レイアウト。',
+      },
+      {
+        id: 'three-tier-uvr',
+        step: '05',
+        title: '3 層 150% バリアビリティモデリング（UVR & UVL）',
+        summary:
+          'CADdrive は製品ラインを 3 層に分離し、標準化されたプレフィックスと直接の UVL エクスポートを備えた 150% モデルをサポートします。',
+        bullets: [
+          '150% モデリング：すべてのバリアント用パーツが同一モデル内に共存し、プレフィックス（ct_、ft_、pt_、cst_）で構造化されます。',
+          'Feature & Constraint 連携：構造ツリー上で排他・依存・必須条件を直接定義できます。',
+          'UVL エクスポート：定義したバリアビリティモデルを Universal Variability Language（.uvl）として出力し、外部のフィーチャーモデルツールと連携できます。',
+        ],
+        callout:
+          '3 層スキーマ（Product → Model → Version）により、すべての構成が特定の不変バージョンへ一意に紐付けられます。',
+        screenshot: editorUvrImg,
+        screenshotAlt: '3 層 UVR/UVL 構造ツリーを表示する CADdrive 3D エディタ',
+        screenshotCaption: '図 5.1：3 層 UVR/UVL 階層とプレフィックスに基づく 150% 構造を備えた 3D エディタ。',
+      },
+      {
+        id: 'browser-fem',
+        step: '06',
+        title: 'ブラウザ内 HEXA8 FEM & 信号機フィードバック',
+        summary:
+          'ボクセル HEXA8 メッシュ、Block-Jacobi PCG ソルバー、直感的な信号機しきい値を用い、クライアント側の Web Worker 内でアセンブリの構造力学を検証します。',
+        bullets: [
+          'LDraw ジオメトリを 8 節点六面体要素（HEXA8）へ自動的にメッシュ分割します。',
+          'ABS 標準物性値（E = 2300.0 MPa、ポアソン比 ν = 0.3）と標準ポッチ試験荷重（5.0 N）が事前設定されています。',
+          'リアルタイム信号機評価：緑（安全）、黄（注意）、赤（変位 ≥ 0.1 mm またはフォン・ミーゼス応力 ≥ 40.0 MPa で過負荷）。',
+          'シミュレーションコメント：FEM 解析結果に直接議論をピン留めし、荷重条件や補強案をチームで調整できます。',
+        ],
+        callout:
+          'Block-Jacobi PCG ソルバーはブラウザの Web Worker 内で完全にローカル実行されるため、サーバーの計算キュー待ちは発生しません。',
+        diagram: femTrafficLightSvg,
+        diagramAlt: 'HEXA8 FEM 信号機しきい値の図：5.0 N、0.1 mm、40.0 MPa における緑・黄・赤の判定基準',
+        diagramCaption: '図 6.1：ABS 標準パラメータ（2300.0 MPa、ν = 0.3、5.0 N）における信号機フィードバックのしきい値。',
+        screenshot: femOverlayImg,
+        screenshotAlt: 'CADdrive Three.js ビューポート内の HEXA8 FEM 応力オーバーレイ',
+        screenshotCaption: '図 6.2：3D ビューポート上に直接表示されるインタラクティブなフォン・ミーゼス応力および変位オーバーレイ。',
+      },
+      {
+        id: 'dual-tree-compare',
+        step: '07',
+        title: 'Dual-Tree 比較 & 3D 透過モード',
+        summary:
+          '任意の 2 つのバージョンやブランチを並べて同期比較できます。連動 3D カメラ、ツリーフィルタ、透過モードを備えています。',
+        bullets: [
+          '連動 3D ナビゲーション：片方のビューポートで回転・ズーム・パンを行うと、比較対象モデルも完全に同期して動きます。',
+          'ツリーフィルタモード：changes-first（変更優先）、all（全ツリー）、collage（重ね合わせ）を切り替えられます。',
+          '3D 透過モード：normal、transparent、outline から選択し、変更されたパーツを背景から明確に浮かび上がらせます。',
+        ],
+        callout:
+          '大規模アセンブリでは changes-first と transparent モードを組み合わせることで、変更されたポッチ結合箇所を即座に特定できます。',
+        screenshot: dualTreeImg,
+        screenshotAlt: 'CADdrive で連動 3D ビューポートを用いて 2 つのモデルバージョンを比較する Dual-Tree 比較',
+        screenshotCaption: '図 7.1：構造差分を強調表示した同期 Dual-Tree 比較。',
+      },
+      {
+        id: 'three-pane-merge',
+        step: '08',
+        title: '操作シーケンス 3 ペインマージ & UVR 保存ゲート',
+        summary:
+          '意味的な操作シーケンスを用いて並行設計ブランチを決定論的に統合します。保存前には統合された UVR 保存ゲートによる整合性検証が行われます。',
+        bullets: [
+          '3 ペイン表示：左右に共通ベースに対する各ソースブランチを表示し、中央にマージ結果をリアルタイムで構築します。',
+          '操作シーケンスマージ：三角形メッシュではなく設計操作（追加、移動、削除）のレベルで競合を解決します。',
+          'UVR 保存ゲート（UVR-Save-Gate）：保存前に 150% バリアビリティの整合性（ct_/ft_/pt_/cst_）を検証し、不正なフィーチャー状態のコミットを防止します。',
+        ],
+        callout:
+          'UVR 保存ゲートによりコミット前に不整合なバリアントを排除できるため、生成されたバージョンノードは即座に FEM 解析やエクスポートに利用できます。',
+        screenshot: threePaneMergeImg,
+        screenshotAlt: 'ベース、ブランチ、結果プレビューを備えた CADdrive の 3 ペインマージワークスペース',
+        screenshotCaption: '図 8.1：リアルタイム 3D プレビューと UVR 保存ゲートによる検証を備えた 3 ペインマージ。',
+      },
+    ],
+  },
+  ar: {
+    seoTitle: 'دليل المستخدم — الدليل العملي لمنصة CADdrive',
+    seoDescription:
+      'التوثيق الكامل لمستخدمي CADdrive: تسجيل الدخول برمز OTP عبر البريد الإلكتروني، أدوار الفريق، محرر المكعبات ثلاثي الأبعاد، شجرة الإصدارات Sugiyama DAG، النمذجة ثلاثية المستويات UVR/UVL، محاكاة HEXA8 FEM في المتصفح، المقارنة المزدوجة Dual-Tree، والدمج ثلاثي الأجزاء 3-Pane Merge.',
+    breadcrumb: 'دليل المستخدم',
+    eyebrow: 'دليل المستخدم · caddrive.com',
+    title: 'دليل مستخدم CADdrive',
+    lead: 'مرجع عملي خطوة بخطوة لجميع مسارات العمل الثمانية الأساسية في مساحة عمل التصميم الهندسي ثلاثي الأبعاد عبر المتصفح — من تسجيل الدخول دون كلمة مرور إلى التحقق الإنشائي بطريقة العناصر المنتهية FEM والدمج ثلاثي الأجزاء.',
+    appCta: 'فتح CADdrive.com',
+    hubCta: 'العودة إلى مركز التوثيق',
+    tocTitle: 'محتويات الصفحة',
+    tocToggle: 'إظهار/إخفاء جدول المحتويات',
+    workflowMapTitle: 'خريطة مسار العمل الشاملة',
+    workflowMapAlt:
+      'مخطط مسار عمل مستخدم CADdrive المكون من 8 مراحل بدءًا من الحساب ورمز OTP وصولاً إلى الدمج ثلاثي الأجزاء',
+    workflowMapCaption:
+      'تترابط المراحل الثماني بسلاسة: من تخطيط المشروع والتصميم ثلاثي الأبعاد ونمذجة التباين بنسبة 150% إلى التحقق عبر FEM ودمج الفروع.',
+    calloutLabel: 'نصيحة عملية',
+    roleTableHeaders: ['الدور', 'العرض والفحص ثلاثي الأبعاد', 'المشكلات والتعليقات', 'المحرر ثلاثي الأبعاد وFEM والدمج', 'الأعضاء والمراحل الرئيسية'],
+    roleRows: [
+      ['Manager', 'نعم', 'نعم', 'نعم', 'نعم (تحكم كامل)'],
+      ['Engineer', 'نعم', 'نعم', 'نعم', 'لا'],
+      ['Customer', 'نعم', 'نعم', 'لا (مراجعة فقط)', 'لا'],
+    ],
+    uvrTableHeaders: ['البادئة', 'المستوى / المعنى', 'الدور في نموذج 150%'],
+    uvrRows: [
+      ['ct_', 'Constraint / فئة', 'تجميع فئات التجميعات العليا أو حاويات القواعد البنيوية.'],
+      ['ft_', 'Feature / ميزة', 'يمثل خصائص المنتج القابلة للاختيار وخيارات التهيئة.'],
+      ['pt_', 'Product / Part', 'يربط مكعبات LDraw الفعلية أو النماذج الفرعية باختيارات الميزات.'],
+      ['cst_', 'Configuration / متغير', 'يحفظ نسخ المتغيرات الفعلية وقوائم المواد المشتقة بنسبة 100% (BOM).'],
+    ],
+    femDefaultsHeaders: ['المعامل', 'القيمة الافتراضية (ABS)', 'الدلالة الهندسية'],
+    femDefaultsRows: [
+      ['معامل المرونة E', '2300.0 MPa', 'الصلابة المرنة الخطية لبوليمر ABS القياسي'],
+      ['نسبة بواسون ν', '0.3', 'نسبة الانكماش الجانبي لعناصر HEXA8 متناحية الخواص'],
+      ['المُحلّل (Solver)', 'Block-Jacobi PCG', 'مُحلّل التدرج المترافق المسبق التهيئة داخل Web Worker مخصص'],
+      ['حمل اختبار النتوء', '5.0 N', 'الحمل النقطي الافتراضي المطبق على كل نتوء أو سطح تلامس محمّل'],
+      ['حد الإزاحة', '0.1 mm', 'عتبة التشوه القصوى (تجاوز أحمر عند ≥ 0.1 mm)'],
+      ['حد الإجهاد', '40.0 MPa', 'عتبة إجهاد فون ميزس المكافئ (تجاوز أحمر عند ≥ 40.0 MPa)'],
+    ],
+    compareTableHeaders: ['الوضع', 'الطبقة', 'السلوك في المقارنة المزدوجة Dual-Tree'],
+    compareRows: [
+      ['changes-first', 'مرشّح الشجرة', 'يثبت الأجزاء المضافة والمحذوفة والمعدّلة في أعلى شجرة النموذج.'],
+      ['all', 'مرشّح الشجرة', 'يعرض الشجرة الهرمية الكاملة متضمنةً التجميعات غير المتغيرة.'],
+      ['collage', 'مرشّح الشجرة', 'يركب حالتي الإصدارين معًا للفحص البصري السريع للفروقات.'],
+      ['normal', 'الشفافية ثلاثية الأبعاد', 'يعرض جميع المكونات معتمة بألوان LDraw الأصلية.'],
+      ['transparent', 'الشفافية ثلاثية الأبعاد', 'يجعل الهندسة المحيطة غير المتغيرة شبه شفافة لإبراز الأجزاء المعدّلة.'],
+      ['outline', 'الشفافية ثلاثية الأبعاد', 'يختزل السياق غير المتغير إلى خطوط حواف واضحة للتركيز الأقصى على التعارضات.'],
+    ],
+    sections: [
+      {
+        id: 'account-teams',
+        step: '01',
+        title: 'الحسابات والفرق (تسجيل دخول دون كلمة مرور عبر Email OTP)',
+        summary:
+          'تستغني منصة CADdrive عن كلمات المرور الثابتة بالكامل. يتم تسجيل الدخول عبر رمز تحقق لمرة واحدة (OTP) مكون من 6 أرقام ومؤقت الصلاحية عبر البريد الإلكتروني مع أدوار دقيقة على مستوى المشروع.',
+        bullets: [
+          'أدخل بريدك الإلكتروني على caddrive.com وأكد رمز التحقق المكون من 6 أرقام المرسل إلى صندوق الوارد.',
+          'يعيّن مديرو المشروع لكل عضو أحد الأدوار الثلاثة: Manager أو Engineer أو Customer.',
+          'تُنسب جميع تعديلات النماذج وتحديثات المشكلات والتعليقات المتسلسلة بدقة إلى حسابك الموثق.',
+        ],
+        callout:
+          'امنح أصحاب المصلحة الخارجيين دور Customer: يمكنهم تدوير التجميعات ثلاثية الأبعاد وفحص طبقات FEM وكتابة تعليقات المراجعة دون أي خطر لتعديل الهندسة عن طريق الخطأ.',
+      },
+      {
+        id: 'projects-products',
+        step: '02',
+        title: 'المشاريع والمنتجات والمراحل الرئيسية والمشكلات',
+        summary:
+          'يوحّد كل مشروع المنتجات ومراحل الإصدار والمهام الهندسية في مكان واحد، مما يبقي تنفيذ التصميم وتتبع التسليم متزامنين.',
+        bullets: [
+          'المراحل الرئيسية ومخطط الإنجاز (Milestones & Burndown): حدد المواعيد المستهدفة، واربط المشكلات المفتوحة، وتابع العمل المتبقي عبر مخطط Burndown.',
+          'خارطة الطريق (Roadmap): تتبع الإصدارات المخطط لها والاعتماديات بين خطوط المنتجات على خط زمني مشترك.',
+          'المشكلات والتعليقات: اربط المهام مباشرة بإصدارات محددة للمنتج أو بتشغيلات FEM وناقش الملاحظات ضمن سياقها.',
+        ],
+        callout:
+          'تظهر المشكلات المرتبطة مباشرة على العقد المقابلة لها في شجرة الإصدارات — مما يضمن بقاء كل مراجعة مرتبطة بلقطة إصدار غير قابلة للتغيير.',
+      },
+      {
+        id: 'brick-editor',
+        step: '03',
+        title: 'محرر المكعبات ثلاثي الأبعاد وشبكة الالتقاط الديناميكية',
+        summary:
+          'يتيح المحرر ثلاثي الأبعاد المبني على Three.js تجميع مكونات LDraw المعيارية وتعديلها بدقة مباشرة داخل المتصفح.',
+        bullets: [
+          'شبكة الالتقاط الديناميكية (Dynamic Snap Grid): محاذاة تلقائية مع خطوات النتوءات والألواح بوحدة LDU لوضع القطع دون تصادم.',
+          'التحميل التدريجي: يتم جلب القطع والنماذج الفرعية (.ldr و.mpd و.dat) عند الحاجة وتخزينها محليًا عبر CacheAPI.',
+          'الفحص والتصدير: التنقل الهرمي بين النماذج الفرعية، والتحكم في الرؤية، والتصدير المباشر بصيغة GLTF.',
+        ],
+        callout:
+          'استخدم النماذج الفرعية الهرمية للتجميعات المتكررة — إذ تنتقل التحديثات على النموذج الفرعي بسلاسة إلى جميع متغيرات المنتج.',
+      },
+      {
+        id: 'version-tree',
+        step: '04',
+        title: 'شجرة الإصدارات DAG والفروع (تخطيط Sugiyama)',
+        summary:
+          'بدلاً من نسخ الملفات الهشة، تحفظ CADdrive سجل التصميم كرسم بياني موجه غير دوري (DAG) يُعرض بتخطيط Sugiyama لتقليل تقاطع الحواف.',
+        bullets: [
+          'ينشئ كل حفظ عقدة إصدار غير قابلة للتغيير تسجل المؤلف والطابع الزمني ورسالة التعديل.',
+          'أنشئ فروعًا متوازية في أي وقت لاستكشاف بدائل التصميم أو العمل المتزامن للفريق.',
+          'يقلل الترتيب الطوبولوجي بتخطيط Sugiyama تقاطع المسارات حتى في تواريخ المنتجات كثيرة التفرع.',
+        ],
+        callout:
+          'تضمن عقد الإصدارات غير القابلة للتغيير روابط قابلة لإعادة الإنتاج لمراجعات التصميم واعتماد المراحل وسجلات التحقق عبر FEM.',
+        screenshot: versionTreeImg,
+        screenshotAlt: 'شجرة إصدارات (DAG) بتخطيط مقلل للتقاطعات مع الفروع والمراحل الرئيسية في CADdrive',
+        screenshotCaption: 'الشكل 4.1: تخطيط Sugiyama DAG مقلل التقاطعات للحفاظ على وضوح الفروع المتوازية والمراحل الرئيسية.',
+      },
+      {
+        id: 'three-tier-uvr',
+        step: '05',
+        title: 'نمذجة التباين ثلاثية المستويات بنسبة 150% (UVR وUVL)',
+        summary:
+          'تفصل CADdrive خطوط المنتجات إلى ثلاثة مستويات واضحة وتدعم نماذج التباين بنسبة 150% باستخدام بادئات مهيكلة وتصدير مباشر بصيغة UVL.',
+        bullets: [
+          'نمذجة 150%: تتعايش جميع أجزاء المتغيرات في تجميعة موحدة، منظمة عبر البادئات ct_ وft_ وpt_ وcst_.',
+          'ربط الميزات والقيود: حدد الاستثناءات والاعتماديات والميزات الإلزامية مباشرة ضمن شجرة النموذج.',
+          'تصدير UVL: صدّر مواصفات التباين بصيغة Universal Variability Language (.uvl) لأدوات نمذجة الميزات الخارجية.',
+        ],
+        callout:
+          'يضمن المخطط ثلاثي المستويات (Product → Model → Version) حسم كل تهيئة منتج بشكل حتمي مقابل إصدار غير قابل للتغيير.',
+        screenshot: editorUvrImg,
+        screenshotAlt: 'محرر CADdrive ثلاثي الأبعاد يعرض التسلسل الهرمي ثلاثي المستويات UVR/UVL',
+        screenshotCaption: 'الشكل 5.1: المحرر ثلاثي الأبعاد مع التسلسل الهرمي UVR/UVL وبنية 150% المعتمدة على البادئات.',
+      },
+      {
+        id: 'browser-fem',
+        step: '06',
+        title: 'محاكاة HEXA8 FEM في المتصفح ومؤشر إشارة المرور',
+        summary:
+          'تحقق من الميكانيكا الإنشائية على جانب العميل داخل Web Worker — بالجمع بين شبكات HEXA8 الفوكسلية ومُحلّل Block-Jacobi PCG وعتبات إشارة المرور الفورية.',
+        bullets: [
+          'التقطيع الحجمي التلقائي: تحويل تجميعات LDraw إلى عناصر منتهية سداسية الأوجه بثماني عقد (HEXA8).',
+          'قيم ABS افتراضية مهيأة مسبقًا (E = 2300.0 MPa، نسبة بواسون ν = 0.3) وأحمال اختبار نتوء قياسية بقيمة 5.0 N.',
+          'تقييم فوري بإشارة المرور: الأخضر (آمن)، الأصفر (تحذير)، والأحمر (تجاوز الحمل عند إزاحة ≥ 0.1 mm أو إجهاد فون ميزس ≥ 40.0 MPa).',
+          'تعليقات المحاكاة: أرفق تعليقات متسلسلة مباشرة بتشغيلات FEM لمناقشة حالات التحميل والتدعيمات مع الفريق.',
+        ],
+        callout:
+          'بما أن مُحلّل Block-Jacobi PCG يعمل محليًا بالكامل داخل Web Worker في المتصفح، يحصل المهندسون على نتائج إنشائية فورية دون طوابير خوادم.',
+        diagram: femTrafficLightSvg,
+        diagramAlt: 'مخطط عتبات إشارة المرور لمحاكاة HEXA8 FEM: الأخضر والأصفر والأحمر عند 5.0 N و0.1 mm و40.0 MPa',
+        diagramCaption: 'الشكل 6.1: عتبات التقييم وفق إشارة المرور مع معاملات ABS الافتراضية (2300.0 MPa، ν = 0.3، قوة نتوء 5.0 N).',
+        screenshot: femOverlayImg,
+        screenshotAlt: 'طبقة إجهاد فون ميزس لمحاكاة HEXA8 FEM داخل منفذ عرض Three.js في CADdrive',
+        screenshotCaption: 'الشكل 6.2: طبقة تفاعلية لإجهاد فون ميزس والتشوه معروضة مباشرة في Three.js.',
+      },
+      {
+        id: 'dual-tree-compare',
+        step: '07',
+        title: 'المقارنة المزدوجة Dual-Tree وأوضاع الشفافية ثلاثية الأبعاد',
+        summary:
+          'افحص أي إصدارين أو فرعين جنبًا إلى جنب بتزامن كامل — مع كاميرات ثلاثية الأبعاد مقترنة وأوضاع تصفية الشجرة والشفافية السياقية.',
+        bullets: [
+          'تنقل ثلاثي الأبعاد مقترن: يؤدي التدوير أو التكبير أو التحريك في أحد منفذي العرض إلى تحريك النموذج المقابل في الوقت الفعلي.',
+          'أوضاع تصفية الشجرة: بدّل بين changes-first وall وcollage لعزل الفروقات البنيوية.',
+          'أوضاع الشفافية ثلاثية الأبعاد: اختر normal أو transparent أو outline لإبراز الأجزاء المعدّلة أمام السياق المحيط.',
+        ],
+        callout:
+          'ادمج وضع changes-first مع وضع الشفافية transparent لاكتشاف تغييرات مواقع النتوءات أو استبدال النماذج الفرعية في التجميعات الكبيرة خلال ثوانٍ.',
+        screenshot: dualTreeImg,
+        screenshotAlt: 'مقارنة Dual-Tree متزامنة لإصدارين من النموذج في CADdrive',
+        screenshotCaption: 'الشكل 7.1: مقارنة Dual-Tree متزامنة تبرز الإضافات والحذوفات والتحويلات البنيوية.',
+      },
+      {
+        id: 'three-pane-merge',
+        step: '08',
+        title: 'الدمج ثلاثي الأجزاء بتسلسل العمليات وبوابة حفظ UVR',
+        summary:
+          'ادمج الفروع المتوازية بشكل حتمي عبر تسلسلات العمليات الدلالية — محميًا ببوابة حفظ UVR المدمجة (UVR Save Gate).',
+        bullets: [
+          'مساحة عمل ثلاثية الأجزاء: استعرض الفرعين الأيسر والأيمن مقابل القاعدة المشتركة مع معاينة فورية للتجميعة المدمجة ثلاثية الأبعاد.',
+          'الدمج بتسلسل العمليات: يحل التعارضات على مستوى عمليات التصميم (إضافة، نقل، حذف) بدلاً من شبكات المثلثات الخام.',
+          'بوابة حفظ UVR (UVR Save Gate): تتحقق قبل الحفظ من اتساق التباين بنسبة 150% (ct_/ft_/pt_/cst_)، مانعةً اعتماد أي حالات ميزات غير صالحة.',
+        ],
+        callout:
+          'تضمن بوابة حفظ UVR بقاء كل إصدار مدمج متسقًا بنيويًا ومن ناحية التباين ليكون جاهزًا فورًا لمحاكاة FEM والتصدير.',
+        screenshot: threePaneMergeImg,
+        screenshotAlt: 'مساحة عمل الدمج ثلاثي الأجزاء في CADdrive مع القاعدة والفروع ومعاينة النتيجة الفورية',
+        screenshotCaption: 'الشكل 8.1: مساحة عمل الدمج ثلاثي الأجزاء مع معاينة ثلاثية الأبعاد مباشرة والتحقق عبر UVR قبل الحفظ.',
+      },
+    ],
+  },
+}[locale];
+
+const jsonLd = buildJsonLdGraph({
+  locale,
+  url: pagePath,
+  title: copy.seoTitle,
+  description: copy.seoDescription,
+  primaryImage: {
+    url: ogImage,
+    width: 1200,
+    height: 630,
+    caption: copy.seoTitle,
+  },
+  images: [
+    {
+      url: `${SITE_URL}${versionTreeImg.src}`,
+      width: versionTreeImg.width,
+      height: versionTreeImg.height,
+      caption: copy.sections[3].screenshotAlt,
+    },
+    {
+      url: `${SITE_URL}${editorUvrImg.src}`,
+      width: editorUvrImg.width,
+      height: editorUvrImg.height,
+      caption: copy.sections[4].screenshotAlt,
+    },
+    {
+      url: `${SITE_URL}${femOverlayImg.src}`,
+      width: femOverlayImg.width,
+      height: femOverlayImg.height,
+      caption: copy.sections[5].screenshotAlt,
+    },
+    {
+      url: `${SITE_URL}${dualTreeImg.src}`,
+      width: dualTreeImg.width,
+      height: dualTreeImg.height,
+      caption: copy.sections[6].screenshotAlt,
+    },
+    {
+      url: `${SITE_URL}${threePaneMergeImg.src}`,
+      width: threePaneMergeImg.width,
+      height: threePaneMergeImg.height,
+      caption: copy.sections[7].screenshotAlt,
+    },
+  ],
+  breadcrumbs: [
+    { name: t('nav.home'), url: getLocalizedPath('home', locale) },
+    { name: t('nav.docs'), url: docsHubPath },
+    { name: copy.breadcrumb, url: pagePath },
+  ],
+  techArticle: {
+    headline: copy.seoTitle,
+    description: copy.seoDescription,
+    proficiencyLevel: 'Beginner to Expert',
+    dependencies: 'Modern WebGL2 browser (Desktop or Tablet)',
+    image: {
+      url: ogImage,
+      width: 1200,
+      height: 630,
+      caption: copy.seoTitle,
+    },
+  },
+  howTo: {
+    name: copy.title,
+    description: copy.lead,
+    steps: copy.sections.map((s) => ({
+      name: `${s.step}. ${s.title}`,
+      text: s.summary,
+      url: `${pagePath}#${s.id}`,
+    })),
+  },
+});
+---
+
+<Layout
+  locale={locale}
+  routeKey="docs:user"
+  title={copy.seoTitle}
+  description={copy.seoDescription}
+  ogImage={ogImage}
+>
+  <JsonLd slot="head" graph={jsonLd} />
+
+  <!-- Hero Header -->
+  <section class="border-b border-border-default bg-card py-12 lg:py-16">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+      <Breadcrumbs
+        locale={locale}
+        items={[
+          { label: t('nav.docs'), href: docsHubPath },
+          { label: copy.breadcrumb },
+        ]}
+      />
+      <div class="max-w-3xl">
+        <p class="text-xs font-semibold tracking-wider text-accent-primary uppercase">
+          {copy.eyebrow}
+        </p>
+        <h1 class="mt-2 text-3xl font-bold tracking-tight text-ink-strong sm:text-4xl">
+          {copy.title}
+        </h1>
+        <p class="mt-4 text-base leading-relaxed text-ink-secondary">
+          {copy.lead}
+        </p>
+        <div class="mt-6 flex flex-wrap gap-3">
+          <a
+            href={APP_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-accent-primary px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-accent-primary/90"
+          >
+            {copy.appCta}
+          </a>
+          <a
+            href={docsHubPath}
+            class="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-border-control bg-card px-5 py-2.5 text-sm font-semibold text-ink-strong shadow-xs transition-colors hover:border-border-control-hover hover:bg-hover"
+          >
+            ← {copy.hubCta}
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Documentation Grid: Sticky TOC + Content -->
+  <div class="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
+    <div class="grid grid-cols-1 gap-8 lg:grid-cols-[260px_1fr] lg:items-start">
+      <!-- Sticky Sidebar TOC (Desktop) + Collapsible TOC (Mobile) -->
+      <aside class="lg:sticky lg:top-24">
+        <!-- Mobile Collapsible TOC -->
+        <details class="rounded-xl border border-border-default bg-card p-4 shadow-xs lg:hidden">
+          <summary class="flex min-h-[44px] cursor-pointer items-center justify-between text-sm font-bold text-ink-strong">
+            <span>{copy.tocTitle}</span>
+            <span class="font-mono text-xs text-ink-secondary">8 Workflows</span>
+          </summary>
+          <nav aria-label={copy.tocTitle} class="mt-3 border-t border-border-subtle pt-3">
+            <ol class="space-y-1">
+              {
+                copy.sections.map((section) => (
+                  <li>
+                    <a
+                      href={`#${section.id}`}
+                      class="flex min-h-[44px] items-center gap-2 rounded-md px-2 py-1.5 text-sm text-ink-secondary transition-colors hover:bg-hover hover:text-ink-strong"
+                    >
+                      <span class="font-mono text-xs font-semibold text-accent-primary">
+                        {section.step}
+                      </span>
+                      <span>{section.title}</span>
+                    </a>
+                  </li>
+                ))
+              }
+            </ol>
+          </nav>
+        </details>
+
+        <!-- Desktop Sticky TOC -->
+        <nav
+          aria-label={copy.tocTitle}
+          class="hidden rounded-xl border border-border-default bg-card p-5 shadow-xs lg:block"
+        >
+          <p class="text-xs font-bold tracking-wider text-ink-label uppercase">
+            {copy.tocTitle}
+          </p>
+          <ol class="mt-3 space-y-1">
+            {
+              copy.sections.map((section) => (
+                <li>
+                  <a
+                    href={`#${section.id}`}
+                    class="flex items-start gap-2.5 rounded-md px-2.5 py-2 text-sm text-ink-secondary transition-colors hover:bg-hover hover:text-ink-strong"
+                  >
+                    <span class="mt-0.5 font-mono text-xs font-semibold text-accent-primary">
+                      {section.step}
+                    </span>
+                    <span class="leading-snug">{section.title}</span>
+                  </a>
+                </li>
+              ))
+            }
+          </ol>
+        </nav>
+      </aside>
+
+      <!-- Main Content Column (min-w-0 prevents grid blowout on 390px) -->
+      <div class="min-w-0 space-y-10">
+        <!-- Workflow Map Overview -->
+        <section class="rounded-xl border border-border-default bg-card p-5 shadow-xs sm:p-6 lg:p-8">
+          <h2 class="text-xl font-bold tracking-tight text-ink-strong">
+            {copy.workflowMapTitle}
+          </h2>
+          <figure class="mt-4">
+            <div class="overflow-hidden rounded-lg border border-border-subtle bg-subtle p-2 sm:p-3">
+              <img
+                src={userWorkflowMapSvg.src}
+                alt={copy.workflowMapAlt}
+                width={userWorkflowMapSvg.width}
+                height={userWorkflowMapSvg.height}
+                class="h-auto w-full"
+              />
+            </div>
+            <figcaption class="mt-2.5 text-xs leading-relaxed text-ink-secondary">
+              {copy.workflowMapCaption}
+            </figcaption>
+          </figure>
+        </section>
+
+        <!-- 8 Workflow Sections -->
+        {
+          copy.sections.map((section) => (
+            <section
+              id={section.id}
+              class="scroll-mt-24 rounded-xl border border-border-default bg-card p-5 shadow-xs sm:p-6 lg:p-8"
+            >
+              <div class="flex flex-wrap items-center gap-2.5">
+                <span class="inline-flex rounded-full border border-border-default bg-subtle px-2.5 py-0.5 font-mono text-xs font-semibold text-accent-primary">
+                  STEP {section.step}
+                </span>
+              </div>
+
+              <h2 class="mt-3 text-xl font-bold tracking-tight text-ink-strong sm:text-2xl">
+                {section.title}
+              </h2>
+
+              <p class="mt-3 max-w-3xl text-sm leading-relaxed text-ink-secondary sm:text-base">
+                {section.summary}
+              </p>
+
+              <ul class="mt-4 list-disc space-y-2 ps-5 text-sm leading-relaxed text-ink-primary">
+                {section.bullets.map((bullet) => (
+                  <li>{bullet}</li>
+                ))}
+              </ul>
+
+              {/* Section-Specific Reference Tables */}
+              {section.id === 'account-teams' && (
+                <div class="mt-6 overflow-x-auto rounded-lg border border-border-subtle">
+                  <table class="w-full min-w-[520px] border-collapse text-start text-sm">
+                    <thead class="border-b border-border-default bg-subtle text-xs font-semibold text-ink-label uppercase">
+                      <tr>
+                        {copy.roleTableHeaders.map((header) => (
+                          <th class="px-4 py-2.5">{header}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-border-subtle bg-card text-ink-primary">
+                      {copy.roleRows.map((row) => (
+                        <tr>
+                          <td class="px-4 py-2.5 font-mono font-semibold text-ink-strong">
+                            {row[0]}
+                          </td>
+                          <td class="px-4 py-2.5">{row[1]}</td>
+                          <td class="px-4 py-2.5">{row[2]}</td>
+                          <td class="px-4 py-2.5">{row[3]}</td>
+                          <td class="px-4 py-2.5">{row[4]}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {section.id === 'three-tier-uvr' && (
+                <div class="mt-6 overflow-x-auto rounded-lg border border-border-subtle">
+                  <table class="w-full min-w-[480px] border-collapse text-start text-sm">
+                    <thead class="border-b border-border-default bg-subtle text-xs font-semibold text-ink-label uppercase">
+                      <tr>
+                        {copy.uvrTableHeaders.map((header) => (
+                          <th class="px-4 py-2.5">{header}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-border-subtle bg-card text-ink-primary">
+                      {copy.uvrRows.map((row) => (
+                        <tr>
+                          <td class="px-4 py-2.5 font-mono font-semibold text-accent-indigo">
+                            {row[0]}
+                          </td>
+                          <td class="px-4 py-2.5 font-medium text-ink-strong">{row[1]}</td>
+                          <td class="px-4 py-2.5 text-ink-secondary">{row[2]}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {section.id === 'browser-fem' && (
+                <div class="mt-6 overflow-x-auto rounded-lg border border-border-subtle">
+                  <table class="w-full min-w-[480px] border-collapse text-start text-sm">
+                    <thead class="border-b border-border-default bg-subtle text-xs font-semibold text-ink-label uppercase">
+                      <tr>
+                        {copy.femDefaultsHeaders.map((header) => (
+                          <th class="px-4 py-2.5">{header}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-border-subtle bg-card text-ink-primary">
+                      {copy.femDefaultsRows.map((row) => (
+                        <tr>
+                          <td class="px-4 py-2.5 font-medium text-ink-strong">{row[0]}</td>
+                          <td class="px-4 py-2.5 font-mono font-semibold text-accent-indigo">
+                            {row[1]}
+                          </td>
+                          <td class="px-4 py-2.5 text-ink-secondary">{row[2]}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {section.id === 'dual-tree-compare' && (
+                <div class="mt-6 overflow-x-auto rounded-lg border border-border-subtle">
+                  <table class="w-full min-w-[480px] border-collapse text-start text-sm">
+                    <thead class="border-b border-border-default bg-subtle text-xs font-semibold text-ink-label uppercase">
+                      <tr>
+                        {copy.compareTableHeaders.map((header) => (
+                          <th class="px-4 py-2.5">{header}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-border-subtle bg-card text-ink-primary">
+                      {copy.compareRows.map((row) => (
+                        <tr>
+                          <td class="px-4 py-2.5 font-mono font-semibold text-accent-focus">
+                            {row[0]}
+                          </td>
+                          <td class="px-4 py-2.5 font-medium text-ink-strong">{row[1]}</td>
+                          <td class="px-4 py-2.5 text-ink-secondary">{row[2]}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {/* Optional SVG Diagram */}
+              {section.diagram && (
+                <figure class="mt-6">
+                  <div class="overflow-hidden rounded-lg border border-border-subtle bg-subtle p-2 sm:p-3">
+                    <img
+                      src={section.diagram.src}
+                      alt={section.diagramAlt}
+                      width={section.diagram.width}
+                      height={section.diagram.height}
+                      loading="lazy"
+                      class="h-auto w-full"
+                    />
+                  </div>
+                  <figcaption class="mt-2 text-xs leading-relaxed text-ink-secondary">
+                    {section.diagramCaption}
+                  </figcaption>
+                </figure>
+              )}
+
+              {/* Optional Screenshot */}
+              {section.screenshot && (
+                <figure class="mt-6">
+                  <div class="overflow-hidden rounded-lg border border-border-subtle bg-subtle p-2">
+                    <Image
+                      src={section.screenshot}
+                      alt={section.screenshotAlt}
+                      loading="lazy"
+                      class="h-auto w-full rounded"
+                    />
+                  </div>
+                  <figcaption class="mt-2 text-xs leading-relaxed text-ink-secondary">
+                    {section.screenshotCaption}
+                  </figcaption>
+                </figure>
+              )}
+
+              {/* Callout */}
+              <div class="mt-6 rounded-lg border border-border-default bg-subtle px-4 py-3 text-sm text-ink-primary">
+                <span class="font-semibold text-accent-primary">{copy.calloutLabel}: </span>
+                <span class="text-ink-secondary">{section.callout}</span>
+              </div>
+            </section>
+          ))
+        }
+      </div>
+    </div>
+  </div>
+</Layout>

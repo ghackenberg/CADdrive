@@ -1,0 +1,179 @@
+---
+import type { Locale } from '../i18n/config';
+import { getLocalizedPath } from '../i18n/routes';
+import { useTranslations } from '../i18n/ui';
+import LanguageSwitcher from './LanguageSwitcher.astro';
+
+interface Props {
+  locale: Locale;
+  routeKey: string;
+  currentPath?: string;
+}
+
+const { locale, routeKey, currentPath } = Astro.props;
+const t = useTranslations(locale);
+---
+
+<footer class="border-t border-border-default bg-card">
+  <div class="mx-auto max-w-6xl px-4 py-12 sm:px-6 lg:py-16">
+    <div class="grid grid-cols-1 gap-10 md:grid-cols-3">
+      <!-- Column 1: Identity & Contact -->
+      <div class="space-y-3 text-sm text-ink-secondary">
+        <div class="flex items-center gap-2.5">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 32 32"
+            width="24"
+            height="24"
+            shape-rendering="geometricPrecision"
+            aria-hidden="true"
+            class="shrink-0"
+          >
+            <rect x="1" y="1" width="30" height="30" rx="7" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5" />
+            <polygon points="16,6 25,11 16,16 7,11" fill="#15803d" />
+            <polygon points="7,11 16,16 16,26 7,21" fill="#0f172a" />
+            <polygon points="25,11 16,16 16,26 25,21" fill="#334155" />
+          </svg>
+          <h2 class="text-md font-bold text-ink-strong">{t('footer.identityHeading')}</h2>
+        </div>
+        <p class="leading-relaxed">{t('site.tagline')}</p>
+        <address class="not-italic leading-relaxed text-ink-secondary">
+          Dr. Georg Hackenberg<br />
+          Edthof 13a, 4645 Grünau im Almtal, Austria<br />
+          <a
+            href="mailto:mail@caddrive.org"
+            class="inline-flex min-h-[44px] min-w-[44px] items-center font-medium text-accent-focus hover:underline sm:min-h-0 sm:min-w-0"
+          >
+            mail@caddrive.org
+          </a>
+        </address>
+        <ul class="flex flex-wrap gap-3 pt-1">
+          <li>
+            <a
+              href="https://caddrive.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex min-h-[44px] items-center font-medium text-ink-label hover:text-accent-primary hover:underline sm:min-h-0"
+            >
+              caddrive.com
+            </a>
+          </li>
+          <li>
+            <a
+              href="https://github.com/ghackenberg/caddrive"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex min-h-[44px] items-center font-medium text-ink-label hover:text-accent-primary hover:underline sm:min-h-0"
+            >
+              GitHub
+            </a>
+          </li>
+          <li>
+            <a
+              href="https://www.linkedin.com/company/caddrive/"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex min-h-[44px] items-center font-medium text-ink-label hover:text-accent-primary hover:underline sm:min-h-0"
+            >
+              LinkedIn
+            </a>
+          </li>
+          <li>
+            <a
+              href="https://www.youtube.com/playlist?list=PLDRMggayX5QfZoRfnbvmBvyPAAdVZNIvF"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex min-h-[44px] items-center font-medium text-ink-label hover:text-accent-primary hover:underline sm:min-h-0"
+            >
+              YouTube
+            </a>
+          </li>
+        </ul>
+      </div>
+
+      <!-- Column 2: Research & VERG -->
+      <div class="space-y-3 text-sm text-ink-secondary">
+        <h2 class="text-md font-bold text-ink-strong">{t('footer.researchHeading')}</h2>
+        <p class="leading-relaxed">{t('footer.researchText')}</p>
+        <p class="text-ink-muted">Stelzhamerstraße 23, 4600 Wels, Austria</p>
+        <p class="leading-relaxed text-ink-label">{t('footer.researchCollab')}</p>
+      </div>
+
+      <!-- Column 3: Navigation & Legal -->
+      <div class="space-y-3 text-sm">
+        <h2 class="text-md font-bold text-ink-strong">{t('footer.linksHeading')}</h2>
+        <ul class="grid grid-cols-2 gap-x-4 gap-y-2 text-ink-secondary">
+          <li>
+            <a href={getLocalizedPath('features', locale)} class="inline-flex min-h-[44px] min-w-[44px] items-center hover:text-ink-strong hover:underline sm:min-h-0 sm:min-w-0">
+              {t('nav.features')}
+            </a>
+          </li>
+          <li>
+            <a href={getLocalizedPath('docs', locale)} class="inline-flex min-h-[44px] min-w-[44px] items-center hover:text-ink-strong hover:underline sm:min-h-0 sm:min-w-0">
+              {t('nav.docs')}
+            </a>
+          </li>
+          <li>
+            <a href={getLocalizedPath('academy', locale)} class="inline-flex min-h-[44px] min-w-[44px] items-center hover:text-ink-strong hover:underline sm:min-h-0 sm:min-w-0">
+              {t('nav.academy')}
+            </a>
+          </li>
+          <li>
+            <a href={getLocalizedPath('blog', locale)} class="inline-flex min-h-[44px] min-w-[44px] items-center hover:text-ink-strong hover:underline sm:min-h-0 sm:min-w-0">
+              {t('nav.blog')}
+            </a>
+          </li>
+          <li>
+            <a href={getLocalizedPath('research', locale)} class="inline-flex min-h-[44px] min-w-[44px] items-center hover:text-ink-strong hover:underline sm:min-h-0 sm:min-w-0">
+              {t('nav.research')}
+            </a>
+          </li>
+          <li>
+            <a href={getLocalizedPath('imprint', locale)} class="inline-flex min-h-[44px] min-w-[44px] items-center hover:text-ink-strong hover:underline sm:min-h-0 sm:min-w-0">
+              {t('footer.imprint')}
+            </a>
+          </li>
+          <li>
+            <a href={getLocalizedPath('privacy', locale)} class="inline-flex min-h-[44px] min-w-[44px] items-center hover:text-ink-strong hover:underline sm:min-h-0 sm:min-w-0">
+              {t('footer.privacy')}
+            </a>
+          </li>
+          <li>
+            <a href={getLocalizedPath('terms', locale)} class="inline-flex min-h-[44px] min-w-[44px] items-center hover:text-ink-strong hover:underline sm:min-h-0 sm:min-w-0">
+              {t('footer.terms')}
+            </a>
+          </li>
+          <li>
+            <a href="/rss.xml" class="inline-flex min-h-[44px] min-w-[44px] items-center hover:text-ink-strong hover:underline sm:min-h-0 sm:min-w-0">
+              {t('footer.rss')}
+            </a>
+          </li>
+          <li>
+            <a href="/llms.txt" class="inline-flex min-h-[44px] min-w-[44px] items-center hover:text-ink-strong hover:underline sm:min-h-0 sm:min-w-0">
+              {t('footer.llms')}
+            </a>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- Bottom Bar -->
+    <div class="mt-10 flex flex-col items-start justify-between gap-4 border-t border-border-subtle pt-6 text-xs text-ink-muted sm:flex-row sm:items-center">
+      <p>{t('footer.copyright')}</p>
+      <div class="flex flex-wrap items-center gap-4">
+        <LanguageSwitcher locale={locale} routeKey={routeKey} currentPath={currentPath} variant="footer" />
+        <div class="flex items-center gap-4">
+          <a href={getLocalizedPath('imprint', locale)} class="inline-flex min-h-[44px] min-w-[44px] items-center hover:text-ink-strong hover:underline sm:min-h-0 sm:min-w-0">
+            {t('footer.imprint')}
+          </a>
+          <a href={getLocalizedPath('privacy', locale)} class="inline-flex min-h-[44px] min-w-[44px] items-center hover:text-ink-strong hover:underline sm:min-h-0 sm:min-w-0">
+            {t('footer.privacy')}
+          </a>
+          <a href={getLocalizedPath('terms', locale)} class="inline-flex min-h-[44px] min-w-[44px] items-center hover:text-ink-strong hover:underline sm:min-h-0 sm:min-w-0">
+            {t('footer.terms')}
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+</footer>

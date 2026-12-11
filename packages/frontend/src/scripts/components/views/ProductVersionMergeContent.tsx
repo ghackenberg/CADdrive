@@ -858,7 +858,6 @@ export const ProductVersionMergeContent: React.FC<ProductVersionMergeContentProp
     const saveReasonText = saveGate.openConflicts > 0
         ? (saveGate.openConflicts === 1 ? 'Resolve 1 choice to save' : `Resolve ${saveGate.openConflicts} items to save`)
         : (session?.friendlySaveStatus || '')
-    const showSaveReason = Boolean(plan && session && !session.isLoading && !saveGate.allowed && saveReasonText)
 
     const headerToolbar = (
         <Toolbar
@@ -907,7 +906,7 @@ export const ProductVersionMergeContent: React.FC<ProductVersionMergeContentProp
             side='left'
             mode='docked'
             size='wide'
-            tone={saveGate.openConflicts > 0 ? 'warning' : 'neutral'}
+            tone='neutral'
             open={leftOpen}
             keepMounted
             ariaLabel='Build steps'
@@ -936,13 +935,6 @@ export const ProductVersionMergeContent: React.FC<ProductVersionMergeContentProp
                     </button>
                 </div>
             )}
-            {showSaveReason && (
-                <div id='merge-save-reason' className='merge-save-banner' role='status'>
-                    <LockIcon/>
-                    <span>{saveReasonText}</span>
-                </div>
-            )}
-
             {session?.isLoading ? (
                 <div className='merge-empty-state'>
                     <p>Preparing build steps...</p>

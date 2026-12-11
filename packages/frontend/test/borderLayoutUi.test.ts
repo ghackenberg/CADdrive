@@ -1739,7 +1739,7 @@ test('ProductVersionMergeContent: SSR markup for guard, desktop result/split, co
     assert.ok(leftHtml.includes('merge-branch-group'))
     assert.ok(leftHtml.includes('merge-version-pill'))
     assert.ok(leftHtml.includes('step-rail'))
-    assert.ok(leftHtml.includes('Resolve 1 choice to save'))
+    assert.equal(leftHtml.includes('merge-save-reason'), false)
 
     const rightHtml = desktopHtml.slice(partsStart, bottomStart)
     assert.ok(rightHtml.includes('<h3>Parts</h3>'))
@@ -3099,8 +3099,8 @@ test('Merge Blueprint: save gate shows LockIcon + open count reason in Steps and
             onLeave: () => {}
         })
     )
-    assert.ok(lockedOneHtml.includes(lockSvg))
-    assert.ok(lockedOneHtml.includes('Resolve 1 choice to save'))
+    assert.equal(lockedOneHtml.includes('merge-save-reason'), false)
+    assert.equal(lockedOneHtml.includes('Resolve 1 choice to save'), false)
 
     const lockedTwoHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(ProductVersionMergeContent, {
@@ -3117,7 +3117,9 @@ test('Merge Blueprint: save gate shows LockIcon + open count reason in Steps and
             onLeave: () => {}
         })
     )
-    assert.ok(lockedTwoHtml.includes('Resolve 2 items to save'))
+    assert.equal(lockedTwoHtml.includes('merge-save-reason'), false)
+    assert.equal(lockedTwoHtml.includes('Resolve 2 items to save'), false)
+    assert.equal(Boolean(lockSvg), true)
 
     const unlockedHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(ProductVersionMergeContent, {

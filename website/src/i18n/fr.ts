@@ -45,6 +45,17 @@ export const fr: Record<TranslationKey, string> = {
 
   'legal.tocHeading': 'Sur cette page',
 
+  'privacy.optOut.heading': 'Désactivation de la mesure d’audience (Plausible)',
+  'privacy.optOut.description':
+    'Vous pouvez désactiver à tout moment la mesure d’audience sans cookies Plausible Analytics sur caddrive.org. En cas de désactivation, aucun script n’est chargé et aucune requête n’est envoyée à analytics.mentawise.com.',
+  'privacy.optOut.statusLabel': 'Statut actuel',
+  'privacy.optOut.statusActive': 'Actif — pages vues anonymes activées',
+  'privacy.optOut.statusOptedOut': 'Désactivé — aucune requête d’analyse',
+  'privacy.optOut.actionOptOut': 'Désactiver l’analyse',
+  'privacy.optOut.actionOptIn': 'Réactiver l’analyse',
+  'privacy.optOut.storageNote':
+    'Seul l’indicateur local plausible_ignore est enregistré dans le localStorage de votre navigateur.',
+
   'error.notFoundTitle': 'Page introuvable',
   'error.notFoundBody':
     'La page demandée est introuvable. Choisissez une langue ou accédez directement à l’une de nos sections principales.',

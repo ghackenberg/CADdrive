@@ -44,6 +44,17 @@ export const ja: Record<TranslationKey, string> = {
 
   'legal.tocHeading': 'このページの内容',
 
+  'privacy.optOut.heading': 'アクセス解析のオプトアウト（Plausible）',
+  'privacy.optOut.description':
+    'caddrive.org の Cookie レスな Plausible Analytics による計測はいつでも停止できます。オプトアウトすると解析スクリプトは読み込まれず、analytics.mentawise.com へのリクエストは一切送信されません。',
+  'privacy.optOut.statusLabel': '現在のステータス',
+  'privacy.optOut.statusActive': '有効 — 匿名のページビュー計測中',
+  'privacy.optOut.statusOptedOut': 'オプトアウト中 — 解析リクエストなし',
+  'privacy.optOut.actionOptOut': 'アクセス解析を停止する',
+  'privacy.optOut.actionOptIn': 'アクセス解析を再開する',
+  'privacy.optOut.storageNote':
+    'ブラウザの localStorage にはローカルのオプトアウトフラグ plausible_ignore のみが保存されます。',
+
   'error.notFoundTitle': 'ページが見つかりません',
   'error.notFoundBody':
     'お探しのページは存在しないか、移動しました。言語を選択するか、下記の主要セクションへお進みください。',

@@ -7,6 +7,7 @@ import { buildJsonLdGraph } from '../../lib/seo';
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../Breadcrumbs.astro';
 import JsonLd from '../JsonLd.astro';
+import PlausibleOptOut from '../PlausibleOptOut.astro';
 
 interface Props {
   locale: Locale;
@@ -119,6 +120,8 @@ const jsonLd = buildJsonLdGraph({
       <div class="prose-sheet mt-6">
         <Content />
       </div>
+
+      {routeId === 'privacy' && <PlausibleOptOut locale={locale} />}
     </article>
   </div>
 </Layout>

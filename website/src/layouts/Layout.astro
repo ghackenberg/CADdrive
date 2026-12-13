@@ -89,23 +89,30 @@ const canonicalPlausibleUrl = `${siteOrigin}${canonicalEnglishPath}`;
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogImageUrl} />
 
-    <!-- Plausible Analytics (Canonical English Route Normalization) -->
-    <link rel="dns-prefetch" href="https://analytics.mentawise.com" />
-    <script
-      defer
-      data-domain="caddrive.org"
-      src="https://analytics.mentawise.com/js/script.manual.js"
-    ></script>
+    <!-- Plausible Analytics (Canonical English Route Normalization, Opt-Out Aware) -->
     <script is:inline define:vars={{ canonicalPlausibleUrl, pageLocale: locale }}>
-      window.plausible =
-        window.plausible ||
-        function () {
-          (window.plausible.q = window.plausible.q || []).push(arguments);
-        };
-      window.plausible('pageview', {
-        u: canonicalPlausibleUrl,
-        props: { locale: pageLocale },
-      });
+      (function () {
+        try {
+          if (window.localStorage.getItem('plausible_ignore') === 'true') return;
+        } catch {}
+
+        window.plausible =
+          window.plausible ||
+          function () {
+            (window.plausible.q = window.plausible.q || []).push(arguments);
+          };
+
+        var script = document.createElement('script');
+        script.defer = true;
+        script.setAttribute('data-domain', 'caddrive.org');
+        script.src = 'https://analytics.mentawise.com/js/script.manual.js';
+        document.head.appendChild(script);
+
+        window.plausible('pageview', {
+          u: canonicalPlausibleUrl,
+          props: { locale: pageLocale },
+        });
+      })();
     </script>
 
     {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}

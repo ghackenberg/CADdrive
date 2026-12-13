@@ -44,6 +44,17 @@ export const ar: Record<TranslationKey, string> = {
 
   'legal.tocHeading': 'في هذه الصفحة',
 
+  'privacy.optOut.heading': 'إيقاف تحليلات الويب (Plausible)',
+  'privacy.optOut.description':
+    'يمكنك إيقاف تحليلات Plausible الخالية من ملفات تعريف الارتباط على caddrive.org في أي وقت. عند الإيقاف، لا يتم تحميل أي نص برمجي للتحليلات ولا تُرسل أي طلبات إلى analytics.mentawise.com.',
+  'privacy.optOut.statusLabel': 'الحالة الحالية',
+  'privacy.optOut.statusActive': 'مفعّل — قياس المشاهدات المجهول قيد التشغيل',
+  'privacy.optOut.statusOptedOut': 'تم الإيقاف — لا توجد أي طلبات تحليل',
+  'privacy.optOut.actionOptOut': 'إيقاف التحليلات',
+  'privacy.optOut.actionOptIn': 'إعادة تفعيل التحليلات',
+  'privacy.optOut.storageNote':
+    'يتم حفظ علامة الإيقاف المحلية plausible_ignore فقط في localStorage الخاص بمتصفحك.',
+
   'error.notFoundTitle': 'الصفحة غير موجودة',
   'error.notFoundBody':
     'تعذر العثور على الصفحة المطلوبة. اختر لغتك أو انتقل مباشرةً إلى أحد الأقسام الرئيسية أدناه.',

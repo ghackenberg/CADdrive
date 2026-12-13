@@ -45,6 +45,17 @@ export const de: Record<TranslationKey, string> = {
 
   'legal.tocHeading': 'Inhaltsverzeichnis',
 
+  'privacy.optOut.heading': 'Widerspruch gegen Webanalyse (Plausible)',
+  'privacy.optOut.description':
+    'Sie können der cookielosen Reichweitenmessung mit Plausible Analytics auf caddrive.org jederzeit widersprechen. Bei aktivem Widerspruch wird kein Analyse-Skript geladen und es erfolgen null Anfragen an analytics.mentawise.com.',
+  'privacy.optOut.statusLabel': 'Aktueller Status',
+  'privacy.optOut.statusActive': 'Aktiv — anonyme Seitenaufrufe aktiviert',
+  'privacy.optOut.statusOptedOut': 'Deaktiviert — keine Analyse-Anfragen',
+  'privacy.optOut.actionOptOut': 'Webanalyse deaktivieren',
+  'privacy.optOut.actionOptIn': 'Webanalyse wieder aktivieren',
+  'privacy.optOut.storageNote':
+    'Es wird ausschließlich der lokale Opt-Out-Schalter plausible_ignore im localStorage Ihres Browsers gespeichert.',
+
   'error.notFoundTitle': 'Seite nicht gefunden',
   'error.notFoundBody':
     'Die angeforderte Seite wurde nicht gefunden. Wählen Sie eine Sprache oder wechseln Sie direkt zu einem unserer Hauptbereiche.',

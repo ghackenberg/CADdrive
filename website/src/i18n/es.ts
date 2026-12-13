@@ -45,6 +45,17 @@ export const es: Record<TranslationKey, string> = {
 
   'legal.tocHeading': 'En esta página',
 
+  'privacy.optOut.heading': 'Exclusión de analítica web (Plausible)',
+  'privacy.optOut.description':
+    'Puedes desactivar la analítica sin cookies de Plausible en caddrive.org en cualquier momento. Al excluirte, no se carga ningún script de análisis y no se envían solicitudes a analytics.mentawise.com.',
+  'privacy.optOut.statusLabel': 'Estado actual',
+  'privacy.optOut.statusActive': 'Activo — vistas de página anónimas habilitadas',
+  'privacy.optOut.statusOptedOut': 'Excluido — sin solicitudes de analítica',
+  'privacy.optOut.actionOptOut': 'Desactivar analítica',
+  'privacy.optOut.actionOptIn': 'Reactivar analítica',
+  'privacy.optOut.storageNote':
+    'Solo se guarda el indicador local plausible_ignore en el localStorage de tu navegador.',
+
   'error.notFoundTitle': 'Página no encontrada',
   'error.notFoundBody':
     'No se pudo encontrar la página solicitada. Elige un idioma o ve directamente a una de nuestras secciones principales.',

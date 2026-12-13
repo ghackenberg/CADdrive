@@ -44,6 +44,17 @@ export const zh: Record<TranslationKey, string> = {
 
   'legal.tocHeading': '本页目录',
 
+  'privacy.optOut.heading': '退出网站统计（Plausible）',
+  'privacy.optOut.description':
+    '您可以随时选择退出 caddrive.org 上无 Cookie 的 Plausible Analytics 统计。退出后，页面不会加载任何统计脚本，也不会向 analytics.mentawise.com 发送任何请求。',
+  'privacy.optOut.statusLabel': '当前状态',
+  'privacy.optOut.statusActive': '已启用 — 匿名页面浏览统计运行中',
+  'privacy.optOut.statusOptedOut': '已退出 — 零统计请求',
+  'privacy.optOut.actionOptOut': '退出统计',
+  'privacy.optOut.actionOptIn': '重新启用统计',
+  'privacy.optOut.storageNote':
+    '仅在浏览器的 localStorage 中保存本地退出标志 plausible_ignore。',
+
   'error.notFoundTitle': '页面未找到',
   'error.notFoundBody':
     '您请求的页面不存在或已移动。请选择语言，或直接前往下方的核心栏目。',

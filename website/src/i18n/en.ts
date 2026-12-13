@@ -43,6 +43,17 @@ export const en = {
 
   'legal.tocHeading': 'On This Page',
 
+  'privacy.optOut.heading': 'Analytics Opt-Out (Plausible)',
+  'privacy.optOut.description':
+    'You can opt out of cookieless Plausible Analytics on caddrive.org at any time. When opted out, no analytics script is loaded and zero requests are sent to analytics.mentawise.com.',
+  'privacy.optOut.statusLabel': 'Current status',
+  'privacy.optOut.statusActive': 'Active — anonymous pageviews enabled',
+  'privacy.optOut.statusOptedOut': 'Opted out — zero analytics requests',
+  'privacy.optOut.actionOptOut': 'Opt out of analytics',
+  'privacy.optOut.actionOptIn': 'Re-enable analytics',
+  'privacy.optOut.storageNote':
+    'Only the local opt-out flag plausible_ignore is stored in your browser’s localStorage.',
+
   'error.notFoundTitle': 'Page not found',
   'error.notFoundBody':
     'The requested page could not be found. Choose a language or jump directly to one of our main sections.',

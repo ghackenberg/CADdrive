@@ -415,7 +415,7 @@ test('CLI resolvers prefer direct node scripts and fall back cleanly when missin
     const fbDirect = resolveFirebaseCli({
         rootDir: 'C:\\repo',
         env: { APPDATA: 'C:\\Users\\test\\AppData\\Roaming', PATH: '' },
-        existsSyncFn: p => p.endsWith('firebase-tools\\lib\\bin\\firebase.js'),
+        existsSyncFn: p => p.replace(/\\/g, '/').endsWith('firebase-tools/lib/bin/firebase.js'),
         execPath: 'C:\\node.exe',
         platform: 'win32'
     })

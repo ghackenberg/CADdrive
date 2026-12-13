@@ -51,6 +51,9 @@ jobs:
       - name: Lint workspaces
         run: npm run lint
 
+      - name: Install Firebase CLI for emulator tests
+        run: npm install -g firebase-tools
+
       - name: Run tests (including Firestore/Storage rules)
         run: npm test
 

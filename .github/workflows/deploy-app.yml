@@ -1,0 +1,139 @@
+name: Deploy Firebase App
+
+on:
+  push:
+    branches: [ master ]
+    paths:
+      - packages/**
+      - firebase.json
+      - firestore.rules
+      - firestore.indexes.json
+      - storage.rules
+      - .firebaserc
+      - .github/workflows/deploy-app.yml
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Target Firebase environment'
+        required: true
+        default: 'dev'
+        type: choice
+        options:
+          - dev
+          - prod
+          - both
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firebase-app-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build Firebase workspaces
+        run: npm run build:firebase
+
+      - name: Lint workspaces
+        run: npm run lint
+
+      - name: Run tests (including Firestore/Storage rules)
+        run: npm test
+
+  deploy_dev:
+    needs: verify
+    if: github.event_name == 'push' || inputs.target == 'dev' || inputs.target == 'both'
+    runs-on: ubuntu-latest
+    environment: dev
+    env:
+      FIREBASE_SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_DEV }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build Firebase workspaces
+        run: npm run build:firebase
+
+      - name: Verify service account secret
+        run: |
+          if [ -z "$FIREBASE_SA_JSON" ]; then
+            echo "::error::Missing secret FIREBASE_SERVICE_ACCOUNT_DEV. Add the Firebase service-account JSON for caddrive-dev in GitHub repository/environment secrets."
+            exit 1
+          fi
+
+      - name: Deploy to Firebase dev (caddrive-dev)
+        run: |
+          KEY_FILE="${{ runner.temp }}/firebase-dev-sa.json"
+          printf '%s' "$FIREBASE_SA_JSON" > "$KEY_FILE"
+          export GOOGLE_APPLICATION_CREDENTIALS="$KEY_FILE"
+          npx -y firebase-tools@latest deploy --project dev --non-interactive
+
+      - name: Cleanup credentials
+        if: always()
+        run: rm -f "${{ runner.temp }}/firebase-dev-sa.json"
+
+  deploy_prod:
+    needs: [verify, deploy_dev]
+    if: |
+      always() &&
+      needs.verify.result == 'success' &&
+      (needs.deploy_dev.result == 'success' || needs.deploy_dev.result == 'skipped') &&
+      (github.event_name == 'push' || inputs.target == 'prod' || inputs.target == 'both')
+    runs-on: ubuntu-latest
+    environment: prod
+    env:
+      FIREBASE_SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_PROD }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build Firebase workspaces
+        run: npm run build:firebase
+
+      - name: Verify service account secret
+        run: |
+          if [ -z "$FIREBASE_SA_JSON" ]; then
+            echo "::error::Missing secret FIREBASE_SERVICE_ACCOUNT_PROD. Add the Firebase service-account JSON for caddrive-prod in GitHub repository/environment secrets."
+            exit 1
+          fi
+
+      - name: Deploy to Firebase prod (caddrive-prod)
+        run: |
+          KEY_FILE="${{ runner.temp }}/firebase-prod-sa.json"
+          printf '%s' "$FIREBASE_SA_JSON" > "$KEY_FILE"
+          export GOOGLE_APPLICATION_CREDENTIALS="$KEY_FILE"
+          npx -y firebase-tools@latest deploy --project prod --non-interactive
+
+      - name: Cleanup credentials
+        if: always()
+        run: rm -f "${{ runner.temp }}/firebase-prod-sa.json"

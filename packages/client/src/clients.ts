@@ -12,6 +12,7 @@ import {
     where,
     writeBatch
 } from 'firebase/firestore'
+import { httpsCallable } from 'firebase/functions'
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage'
 import shortid from 'shortid'
 
@@ -24,6 +25,7 @@ import {
     CommentREST,
     CommentRead,
     CommentUpdate,
+    DeleteAccountResult,
     FileREST,
     IssueCreate,
     IssueREST,
@@ -441,6 +443,18 @@ export const UserClient: UserREST<UserUpdate, File> = {
         batch.update(doc(runtime.db, 'users_public', userId), { deleted, updated: deleted })
         await batch.commit()
         return CacheAPI.putUser({ ...existing, deleted, updated: deleted })
+    },
+
+    async deleteAccount(): Promise<DeleteAccountResult> {
+        const runtime = await ensureFirebase()
+        if (!runtime.auth.currentUser) {
+            throw new Error('Authentication required')
+        }
+        const callable = httpsCallable<undefined, DeleteAccountResult>(runtime.functions, 'deleteAccount')
+        const response = await callable()
+        await signOut(runtime.auth).catch(() => undefined)
+        CacheAPI.clear()
+        return response.data
     }
 }
 

@@ -14,6 +14,7 @@ export interface ConfirmDialogProps {
     cancelLabel?: string
     tone?: 'danger' | 'primary'
     busy?: boolean
+    confirmDisabled?: boolean
     dismissOnBackdrop?: boolean
     errorMessage?: string
     onClearError?: () => void
@@ -32,6 +33,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
     cancelLabel = 'Cancel',
     tone = 'danger',
     busy = false,
+    confirmDisabled = false,
     dismissOnBackdrop = true,
     errorMessage,
     onClearError,
@@ -85,9 +87,9 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
                     <button
                         type='button'
                         className={`button fill ${confirmColor} editor-icon-btn`}
-                        disabled={busy}
+                        disabled={busy || confirmDisabled}
                         onClick={() => {
-                            if (!busy) {
+                            if (!busy && !confirmDisabled) {
                                 void onConfirm()
                             }
                         }}

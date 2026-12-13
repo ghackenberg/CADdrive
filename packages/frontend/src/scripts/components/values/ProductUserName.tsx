@@ -16,7 +16,7 @@ export const ProductUserName = (props: { productId: string, userId: string, clas
             {members && user ? (
                 user.deleted ? (
                     <del style={{opacity: 0.5}}>
-                        {user.name}
+                        {user.name || 'Deleted user'}
                     </del>
                 ) : (
                     members.map(member => member.userId).includes(user.userId) ? (

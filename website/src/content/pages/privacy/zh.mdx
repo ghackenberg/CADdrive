@@ -57,6 +57,8 @@ OTP 登录验证码及用户选择接收的项目通知（`code`、`member`、`v
 
 ### 6. 存储期限与删除
 - 账户数据（`users`）与项目数据（`products`、Cloud Storage 文件）将持续保存，直至您删除账户或项目，或向 [mail@caddrive.org](mailto:mail@caddrive.org) 提交删除请求。
+- **自助账户删除：** 您可以**直接在 `caddrive.com` 的个人资料设置中删除您的账户**。自动化删除流程将永久清除 `users/{uid}`、您的 Firebase Auth 凭据、`authOtpTokens`、已上传的用户头像（`uploads/users/{uid}/*`）以及您作为唯一成员的个人产品。
+- **团队共享产品：** 若您是共享产品的唯一剩余管理员，账户删除将被阻止，直至您移交管理权限或删除该产品。对于其余共享产品，您的成员资格将被移除，且 `users_public/{uid}` 将被不可逆地匿名化（`name: null`、`pictureId: null`），从而在不保留个人数据的前提下保持协作版本历史的完整性。
 - 临时服务器日志仅在保障运行安全所需的较短时间内保留。
 - `authOtpTokens` 中的验证记录会在 **10 分钟** 后自动过期。
 
@@ -66,4 +68,4 @@ OTP 登录验证码及用户选择接收的项目通知（`code`、`member`、`v
 
 根据 GDPR，您享有**访问权**（第 15 条）、**更正权**（第 16 条）、**删除权**（第 17 条）、**限制处理权**（第 18 条）、**数据可携带权**（第 20 条）和**反对权**（第 21 条），并有权向奥地利数据保护局（*Österreichische Datenschutzbehörde*）提出申诉。
 
-如需行使上述任何权利，请联系 [mail@caddrive.org](mailto:mail@caddrive.org)。
+如需直接行使删除权，请在 `caddrive.com` 的个人资料设置中使用自助账户删除功能；如需行使上述任何权利，请联系 [mail@caddrive.org](mailto:mail@caddrive.org)。

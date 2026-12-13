@@ -57,6 +57,8 @@ Dans l'application web interactive, `localStorage`, `sessionStorage` et une `Cac
 
 ### 6. Durée de conservation et suppression
 - Les données de compte (`users`) et de projet (`products`, fichiers Cloud Storage) restent conservées jusqu'à la suppression du compte ou du projet, ou jusqu'à réception d'une demande d'effacement à [mail@caddrive.org](mailto:mail@caddrive.org).
+- **Suppression de compte en libre-service :** Vous pouvez **supprimer votre compte directement dans les paramètres de votre profil sur `caddrive.com`**. La suppression automatisée efface définitivement `users/{uid}`, vos identifiants Firebase Auth, `authOtpTokens`, les avatars utilisateur téléversés (`uploads/users/{uid}/*`) ainsi que les produits individuels dont vous êtes l'unique membre.
+- **Produits partagés en équipe :** Si vous êtes le seul gestionnaire restant d'un produit partagé, la suppression du compte est bloquée jusqu'à ce que vous transfériez la gestion ou supprimiez ce produit. Pour les autres produits partagés, votre adhésion est retirée et `users_public/{uid}` est anonymisé de manière irréversible (`name: null`, `pictureId: null`) afin de préserver les historiques de versions collaboratifs sans données personnelles.
 - Les journaux serveur temporaires ne sont conservés que brièvement pour la sécurité opérationnelle.
 - Les enregistrements de vérification dans `authOtpTokens` expirent automatiquement au bout de **10 minutes**.
 
@@ -66,4 +68,4 @@ Dans l'application web interactive, `localStorage`, `sessionStorage` et une `Cac
 
 En vertu du RGPD, vous disposez d'un droit d'**accès** (art. 15), de **rectification** (art. 16), d'**effacement** (art. 17), de **limitation du traitement** (art. 18), de **portabilité des données** (art. 20) et d'**opposition** (art. 21), ainsi que du droit d'introduire une réclamation auprès de l'Autorité autrichienne de protection des données (*Österreichische Datenschutzbehörde*).
 
-Pour exercer l'un de ces droits, contactez [mail@caddrive.org](mailto:mail@caddrive.org).
+Pour exercer directement votre droit à l'effacement, utilisez la suppression de compte en libre-service dans les paramètres de votre profil sur `caddrive.com`, ou contactez [mail@caddrive.org](mailto:mail@caddrive.org) pour exercer l'un de ces droits.

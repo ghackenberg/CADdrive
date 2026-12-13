@@ -14,6 +14,7 @@ import { createImagePreviewUrl, revokeImagePreviewUrl } from '../src/scripts/com
 import { MembersLink } from '../src/scripts/components/links/MembersLink'
 import { UserLink } from '../src/scripts/components/links/UserLink'
 import { UsersLink } from '../src/scripts/components/links/UsersLink'
+import { ProductUserName } from '../src/scripts/components/values/ProductUserName'
 import { ProductUserPicture } from '../src/scripts/components/values/ProductUserPicture'
 import { buildAvatarClassName, pickFreshestUser, UserPictureWidget } from '../src/scripts/components/widgets/UserPicture'
 import { UserContext } from '../src/scripts/contexts/User'
@@ -206,6 +207,34 @@ test('ProductUserPicture renders unassigned, loading, active member, non-member 
         assert.ok(deletedMemberHtml.includes('is-deleted'))
         assert.ok(deletedMemberHtml.includes('aria-label="Eve (deleted)"'))
         assert.ok(deletedMemberHtml.includes('user-avatar-overlay is-deleted'))
+
+        const tombstoneUser = makeUser({
+            userId: 'user-4',
+            name: null as unknown as string,
+            email: null as unknown as string,
+            pictureId: null as unknown as string,
+            deleted: 123
+        })
+        usersById['user-4'] = tombstoneUser
+
+        const tombstoneNameHtml = ReactDOMServer.renderToStaticMarkup(
+            React.createElement(ProductUserName, { userId: 'user-4', productId: 'prod-1' })
+        )
+        assert.ok(tombstoneNameHtml.includes('<del'))
+        assert.ok(tombstoneNameHtml.includes('Deleted user</del>'))
+
+        const tombstonePictureHtml = ReactDOMServer.renderToStaticMarkup(
+            React.createElement(ProductUserPicture, { userId: 'user-4', productId: 'prod-1', class: 'icon small round' })
+        )
+        assert.ok(tombstonePictureHtml.includes('is-deleted'))
+        assert.equal(tombstonePictureHtml.includes('user-avatar-spinner'), false)
+        assert.equal(tombstonePictureHtml.includes('<img'), false)
+
+        const tombstoneWidgetHtml = ReactDOMServer.renderToStaticMarkup(
+            React.createElement(UserPictureWidget, { userId: 'user-4', user: tombstoneUser, class: 'icon small round' })
+        )
+        assert.ok(tombstoneWidgetHtml.includes('is-deleted'))
+        assert.equal(tombstoneWidgetHtml.includes('<img'), false)
     } finally {
         CacheAPI.getUser = origGetUser
         CacheAPI.getMembers = origGetMembers

@@ -15,7 +15,7 @@ import {
     SimulationRead
 } from './data/simulation'
 import { TokenActivateRequest, TokenActivateResponse, TokenCreateRequest, TokenCreateResponse, TokenRefreshResponse } from './data/token'
-import { UserRead } from './data/user'
+import { DeleteAccountResult, UserRead } from './data/user'
 import { VersionRead } from './data/version'
 
 export interface KeyREST {
@@ -33,6 +33,7 @@ export interface UserREST<D, F> {
     getUser(userId: string): Promise<UserRead>
     updateUser(userId: string, data: D, file?: F): Promise<UserRead>
     deleteUser(userId: string): Promise<UserRead>
+    deleteAccount(): Promise<DeleteAccountResult>
 }
 
 export interface ProductREST {

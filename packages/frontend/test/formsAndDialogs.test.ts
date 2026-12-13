@@ -19,7 +19,7 @@ import { IssueForm } from '../src/scripts/components/forms/IssueForm'
 import { MemberForm } from '../src/scripts/components/forms/MemberForm'
 import { formatDatetimeLocalValue, MilestoneForm, parseDatetimeLocalValue } from '../src/scripts/components/forms/MilestoneForm'
 import { ProductForm } from '../src/scripts/components/forms/ProductForm'
-import { UserForm } from '../src/scripts/components/forms/UserForm'
+import { formatDeleteAccountError, UserForm } from '../src/scripts/components/forms/UserForm'
 import { VersionUploadForm } from '../src/scripts/components/forms/VersionUploadForm'
 import { FormModalFooter, FormModalReadOnlyNotice } from '../src/scripts/components/modal/FormModalFooter'
 import { AuthCodeView } from '../src/scripts/components/views/AuthCode'
@@ -609,7 +609,8 @@ test('UserForm & UserSettingsModalContent render profile fields, API token, sign
             token: 'jwt-secret',
             isSelf: true,
             canSave: true,
-            onSignOut: () => {}
+            onSignOut: () => {},
+            onRequestDelete: () => {}
         })
     )
     assert.ok(formHtml.includes('class="app-modal-avatar-editor"'))
@@ -618,6 +619,7 @@ test('UserForm & UserSettingsModalContent render profile fields, API token, sign
     assert.ok(formHtml.includes('API token'))
     assert.ok(formHtml.includes('jwt-secret'))
     assert.ok(formHtml.includes('Sign out'))
+    assert.ok(formHtml.includes('Delete account'))
 
     const loadingHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(UserSettingsModalContent, {
@@ -649,6 +651,7 @@ test('UserForm & UserSettingsModalContent render profile fields, API token, sign
     assert.ok(selfModalHtml.includes('user-avatar user-avatar-placeholder icon large round'))
     assert.ok(selfModalHtml.includes('>Save<'))
     assert.ok(selfModalHtml.includes('Sign out'))
+    assert.ok(selfModalHtml.includes('Delete account'))
     assert.equal(selfModalHtml.includes('/src/images/user.png'), false)
 
     const userFormSrc = fs.readFileSync(
@@ -678,6 +681,30 @@ test('UserForm & UserSettingsModalContent render profile fields, API token, sign
         })
     )
     assert.ok(otherModalHtml.includes('Read-only (requires permission).'))
+    assert.equal(otherModalHtml.includes('Delete account'), false)
+
+    const soleManagerMsg = formatDeleteAccountError({
+        details: {
+            code: 'SOLE_MANAGER_OF_SHARED_PRODUCTS',
+            products: [
+                { productId: 'prod-1', name: 'Quadcopter' },
+                { productId: 'prod-2', name: 'Hexacopter' }
+            ]
+        }
+    })
+    assert.ok(soleManagerMsg.includes('Quadcopter, Hexacopter'))
+    assert.ok(soleManagerMsg.includes('transfer the manager role'))
+
+    const soleManagerEmptyMsg = formatDeleteAccountError({
+        details: {
+            code: 'SOLE_MANAGER_OF_SHARED_PRODUCTS',
+            products: []
+        }
+    })
+    assert.ok(soleManagerEmptyMsg.includes('sole manager of shared products'))
+
+    assert.equal(formatDeleteAccountError(new Error('Network error')), 'Network error')
+    assert.equal(formatDeleteAccountError('unknown'), 'Could not delete account.')
 })
 
 test('VersionUploadForm & VersionUploadModalContent render upload, dependent warning, loading, and role guards', () => {

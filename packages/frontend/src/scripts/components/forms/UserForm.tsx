@@ -3,7 +3,7 @@ import * as React from 'react'
 import { AuthSession, TokenClient, UserClient } from 'productboard-client'
 import { UserRead } from 'productboard-common'
 
-import { ConflictIcon, SignOutIcon } from '../icons/EditorIcons'
+import { ConflictIcon, DeleteIcon, SignOutIcon } from '../icons/EditorIcons'
 import { UserPictureWidget } from '../widgets/UserPicture'
 
 export interface UseUserFormOptions {
@@ -13,6 +13,38 @@ export interface UseUserFormOptions {
     setContextUser: (user: UserRead | null | undefined) => void
     onSaved: (updatedUser: UserRead) => void
     onSignedOut: () => void
+    onAccountDeleted?: () => void
+}
+
+interface SoleManagerProductLike {
+    productId?: unknown
+    name?: unknown
+}
+
+export function formatDeleteAccountError(err: unknown): string {
+    if (err && typeof err === 'object') {
+        const record = err as Record<string, unknown>
+        const details = record['details']
+        if (details && typeof details === 'object') {
+            const detailsRecord = details as Record<string, unknown>
+            if (detailsRecord['code'] === 'SOLE_MANAGER_OF_SHARED_PRODUCTS') {
+                const rawProducts = Array.isArray(detailsRecord['products'])
+                    ? (detailsRecord['products'] as SoleManagerProductLike[])
+                    : []
+                const productNames = rawProducts
+                    .map(item => (item && typeof item.name === 'string' ? item.name.trim() : ''))
+                    .filter(Boolean)
+                const productList = productNames.length > 0
+                    ? `: ${productNames.join(', ')}.`
+                    : '.'
+                return `You are the sole manager of shared products${productList} Please transfer the manager role to another member or delete those products first.`
+            }
+        }
+    }
+    if (err instanceof Error && err.message) {
+        return err.message
+    }
+    return 'Could not delete account.'
 }
 
 export function createImagePreviewUrl(file?: File): string | undefined {
@@ -34,7 +66,8 @@ export function useUserForm({
     contextUser,
     setContextUser,
     onSaved,
-    onSignedOut
+    onSignedOut,
+    onAccountDeleted
 }: UseUserFormOptions) {
     const [email, setEmail] = React.useState(user?.email || '')
     const [name, setName] = React.useState(user?.name || '')
@@ -44,7 +77,11 @@ export function useUserForm({
     const [token, setToken] = React.useState('')
     const [isSaving, setIsSaving] = React.useState(false)
     const [isSigningOut, setIsSigningOut] = React.useState(false)
+    const [isDeleting, setIsDeleting] = React.useState(false)
+    const [confirmingDelete, setConfirmingDelete] = React.useState(false)
+    const [deleteConfirmationText, setDeleteConfirmationText] = React.useState('')
     const [errorMessage, setErrorMessage] = React.useState<string>()
+    const [deleteErrorMessage, setDeleteErrorMessage] = React.useState<string>()
 
     const mountedRef = React.useRef(true)
     React.useEffect(() => () => {
@@ -93,7 +130,27 @@ export function useUserForm({
     const saveDisabledReason = !contextUser
         ? 'requires login'
         : (!canSave ? 'requires permission' : undefined)
-    const busy = isSaving || isSigningOut
+    const busy = isSaving || isSigningOut || isDeleting
+    const isDeleteConfirmed = deleteConfirmationText.trim() === 'DELETE'
+
+    const clearDeleteError = React.useCallback(() => {
+        setDeleteErrorMessage(undefined)
+    }, [])
+
+    const openDeleteConfirm = React.useCallback(() => {
+        setDeleteConfirmationText('')
+        setDeleteErrorMessage(undefined)
+        setConfirmingDelete(true)
+    }, [])
+
+    const closeDeleteConfirm = React.useCallback(() => {
+        if (isDeleting) {
+            return
+        }
+        setConfirmingDelete(false)
+        setDeleteConfirmationText('')
+        setDeleteErrorMessage(undefined)
+    }, [isDeleting])
 
     const handleSubmit = React.useCallback(async (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault()
@@ -147,6 +204,30 @@ export function useUserForm({
         }
     }, [isSelf, busy, setContextUser, onSignedOut])
 
+    const handleConfirmDelete = React.useCallback(async () => {
+        if (!isSelf || busy || !isDeleteConfirmed) {
+            return
+        }
+        setIsDeleting(true)
+        setDeleteErrorMessage(undefined)
+        try {
+            await UserClient.deleteAccount()
+            setContextUser(null)
+            if (mountedRef.current) {
+                setConfirmingDelete(false)
+                setDeleteConfirmationText('')
+                setIsDeleting(false)
+            }
+            const afterDelete = onAccountDeleted ?? onSignedOut
+            afterDelete()
+        } catch (err) {
+            if (mountedRef.current) {
+                setDeleteErrorMessage(formatDeleteAccountError(err))
+                setIsDeleting(false)
+            }
+        }
+    }, [isSelf, busy, isDeleteConfirmed, setContextUser, onAccountDeleted, onSignedOut])
+
     return {
         email,
         name,
@@ -162,10 +243,20 @@ export function useUserForm({
         saveDisabledReason,
         isSaving,
         isSigningOut,
+        isDeleting,
+        confirmingDelete,
+        openDeleteConfirm,
+        closeDeleteConfirm,
+        deleteConfirmationText,
+        setDeleteConfirmationText,
+        isDeleteConfirmed,
+        deleteErrorMessage,
+        clearDeleteError,
         busy,
         errorMessage,
         handleSubmit,
-        handleSignOut
+        handleSignOut,
+        handleConfirmDelete
     }
 }
 
@@ -187,6 +278,7 @@ export interface UserFormProps {
     errorMessage?: string
     nameInputRef?: React.RefObject<HTMLInputElement>
     onSignOut?: () => void
+    onRequestDelete?: () => void
 }
 
 export const UserForm: React.FC<UserFormProps> = ({
@@ -206,7 +298,8 @@ export const UserForm: React.FC<UserFormProps> = ({
     busy = false,
     errorMessage,
     nameInputRef,
-    onSignOut
+    onSignOut,
+    onRequestDelete
 }) => {
     const disabled = !canSave || busy
     const fileInputRef = React.useRef<HTMLInputElement>(null)
@@ -338,17 +431,30 @@ export const UserForm: React.FC<UserFormProps> = ({
                 </div>
             )}
 
-            {isSelf && onSignOut && (
+            {isSelf && (onSignOut || onRequestDelete) && (
                 <div className='app-modal-danger'>
-                    <button
-                        type='button'
-                        className='button stroke red editor-icon-btn'
-                        disabled={busy}
-                        onClick={onSignOut}
-                    >
-                        <SignOutIcon/>
-                        <span>Sign out</span>
-                    </button>
+                    {onSignOut && (
+                        <button
+                            type='button'
+                            className='button stroke red editor-icon-btn'
+                            disabled={busy}
+                            onClick={onSignOut}
+                        >
+                            <SignOutIcon/>
+                            <span>Sign out</span>
+                        </button>
+                    )}
+                    {onRequestDelete && (
+                        <button
+                            type='button'
+                            className='button stroke red editor-icon-btn'
+                            disabled={busy}
+                            onClick={onRequestDelete}
+                        >
+                            <DeleteIcon/>
+                            <span>Delete account</span>
+                        </button>
+                    )}
                 </div>
             )}
         </div>

@@ -4,12 +4,12 @@ import { join } from 'path'
 
 import { App, getApps, initializeApp } from 'firebase-admin/app'
 import { Auth, getAuth } from 'firebase-admin/auth'
-import { Firestore, getFirestore } from 'firebase-admin/firestore'
+import { FieldValue, Firestore, getFirestore } from 'firebase-admin/firestore'
 import { getStorage } from 'firebase-admin/storage'
 import { defineBoolean, defineInt, defineSecret, defineString } from 'firebase-functions/params'
 import { setGlobalOptions } from 'firebase-functions/v2'
 import { onDocumentWritten } from 'firebase-functions/v2/firestore'
-import { onRequest } from 'firebase-functions/v2/https'
+import { HttpsError, onCall, onRequest } from 'firebase-functions/v2/https'
 import nodemailer, { Transporter } from 'nodemailer'
 import nodemailerMjml from 'nodemailer-mjml'
 import shortid from 'shortid'
@@ -20,6 +20,13 @@ import {
     validateUvrSelection
 } from 'productboard-ldraw'
 
+import {
+    AccountDeletionStore,
+    AccountProductInfo,
+    ActiveProductMember,
+    SoleManagerError,
+    executeAccountDeletion
+} from './account-deletion'
 import {
     OtpAuthProvider,
     OtpAuthStore,
@@ -761,4 +768,190 @@ export const onSimulationCommentWrite = onDocumentWritten('products/{productId}/
         updated: now
     }).catch(() => undefined)
     await db.collection('products').doc(productId).update({ updated: now }).catch(() => undefined)
+})
+
+const MAX_BATCH_WRITES = 450
+
+async function commitBatchedOperations(
+    db: Firestore,
+    operations: Array<(batch: FirebaseFirestore.WriteBatch) => void>
+): Promise<void> {
+    for (let i = 0; i < operations.length; i += MAX_BATCH_WRITES) {
+        const batch = db.batch()
+        const chunk = operations.slice(i, i + MAX_BATCH_WRITES)
+        for (const op of chunk) {
+            op(batch)
+        }
+        await batch.commit()
+    }
+}
+
+export const deleteAccount = onCall({ region: 'europe-west3' }, async request => {
+    const uid = request.auth?.uid
+    if (!uid) {
+        throw new HttpsError('unauthenticated', 'Authentication is required to delete your account.')
+    }
+
+    const db = getDb()
+    const bucket = getStorage(getAdminApp()).bucket()
+    const auth = getAdminAuth()
+
+    const store: AccountDeletionStore = {
+        async getUserEmail(targetUid) {
+            const userSnap = await db.collection('users').doc(targetUid).get()
+            const email = userSnap.data()?.['email']
+            return typeof email === 'string' && email.trim() ? email.trim().toLowerCase() : null
+        },
+        async findActiveProductsForMember(targetUid) {
+            const productsSnap = await db.collection('products')
+                .where('memberIds', 'array-contains', targetUid)
+                .where('deleted', '==', null)
+                .get()
+            const results: AccountProductInfo[] = []
+            for (const productDoc of productsSnap.docs) {
+                const productData = productDoc.data() || {}
+                const membersSnap = await productDoc.ref.collection('members')
+                    .where('deleted', '==', null)
+                    .get()
+                let activeMembers: ActiveProductMember[] = membersSnap.docs
+                    .map(memberDoc => {
+                        const mData = memberDoc.data() || {}
+                        return {
+                            memberId: memberDoc.id,
+                            userId: String(mData['userId'] || ''),
+                            role: String(mData['role'] || 'customer')
+                        }
+                    })
+                    .filter(member => member.userId.length > 0)
+                if (activeMembers.length === 0 && productData['memberRoles'] && typeof productData['memberRoles'] === 'object') {
+                    activeMembers = Object.entries(productData['memberRoles'] as Record<string, unknown>)
+                        .map(([memberUid, role]) => ({
+                            memberId: memberUid,
+                            userId: memberUid,
+                            role: String(role || 'customer')
+                        }))
+                }
+                results.push({
+                    productId: productDoc.id,
+                    name: String(productData['name'] || productDoc.id),
+                    activeMembers
+                })
+            }
+            return results
+        },
+        async leaveSharedProduct(productId, targetUid, now) {
+            const productRef = db.collection('products').doc(productId)
+            const [activeMembersSnap, assignedIssuesSnap] = await Promise.all([
+                productRef.collection('members').where('deleted', '==', null).get(),
+                productRef.collection('issues')
+                    .where('deleted', '==', null)
+                    .where('assignedUserIds', 'array-contains', targetUid)
+                    .get()
+            ])
+
+            const operations: Array<(batch: FirebaseFirestore.WriteBatch) => void> = []
+            const remainingMemberIds: string[] = []
+            const remainingMemberRoles: { [memberUid: string]: string } = {}
+            let remainingMemberCount = 0
+
+            for (const memberDoc of activeMembersSnap.docs) {
+                const mData = memberDoc.data() || {}
+                const memberUid = String(mData['userId'] || '')
+                if (memberUid === targetUid) {
+                    operations.push(batch => {
+                        batch.update(memberDoc.ref, {
+                            deleted: now,
+                            updated: now
+                        })
+                    })
+                } else if (memberUid) {
+                    remainingMemberCount++
+                    if (!remainingMemberIds.includes(memberUid)) {
+                        remainingMemberIds.push(memberUid)
+                    }
+                    remainingMemberRoles[memberUid] = String(mData['role'] || 'customer')
+                }
+            }
+
+            operations.push(batch => {
+                batch.update(productRef, {
+                    memberIds: remainingMemberIds,
+                    memberRoles: remainingMemberRoles,
+                    'stats.memberCount': remainingMemberCount,
+                    updated: now
+                })
+            })
+
+            for (const issueDoc of assignedIssuesSnap.docs) {
+                operations.push(batch => {
+                    batch.update(issueDoc.ref, {
+                        assignedUserIds: FieldValue.arrayRemove(targetUid),
+                        updated: now
+                    })
+                })
+            }
+
+            await commitBatchedOperations(db, operations)
+        },
+        async hardDeleteSoloProduct(productId) {
+            await db.recursiveDelete(db.collection('products').doc(productId))
+            await bucket.deleteFiles({ prefix: `uploads/products/${productId}/` })
+        },
+        async deleteUserStorage(targetUid) {
+            await bucket.deleteFiles({ prefix: `uploads/users/${targetUid}/` })
+        },
+        async deleteOtpTokensByEmail(email) {
+            const tokensSnap = await db.collection('authOtpTokens')
+                .where('email', '==', email)
+                .get()
+            const operations = tokensSnap.docs.map(tokenDoc => (batch: FirebaseFirestore.WriteBatch) => {
+                batch.delete(tokenDoc.ref)
+            })
+            await commitBatchedOperations(db, operations)
+        },
+        async anonymizePublicUserAndDeleteUser(targetUid, now) {
+            const publicRef = db.collection('users_public').doc(targetUid)
+            const userRef = db.collection('users').doc(targetUid)
+            const [publicSnap, userSnap] = await Promise.all([publicRef.get(), userRef.get()])
+            const existingCreated = Number(publicSnap.data()?.['created'] ?? userSnap.data()?.['created'] ?? now)
+            const existingSchemaVersion = Number(
+                publicSnap.data()?.['schemaVersion'] ?? userSnap.data()?.['schemaVersion'] ?? SCHEMA_VERSION
+            )
+            const batch = db.batch()
+            batch.set(publicRef, {
+                userId: targetUid,
+                name: null,
+                nameLower: null,
+                pictureId: null,
+                created: existingCreated,
+                updated: now,
+                deleted: now,
+                schemaVersion: existingSchemaVersion
+            }, { merge: true })
+            batch.delete(userRef)
+            await batch.commit()
+        }
+    }
+
+    try {
+        return await executeAccountDeletion({
+            uid,
+            store,
+            auth: {
+                deleteUser: targetUid => auth.deleteUser(targetUid)
+            }
+        })
+    } catch (err) {
+        if (err instanceof SoleManagerError) {
+            throw new HttpsError(
+                'failed-precondition',
+                'Cannot delete account while you are the sole manager of shared products.',
+                {
+                    code: 'SOLE_MANAGER_OF_SHARED_PRODUCTS',
+                    products: err.blockingProducts
+                }
+            )
+        }
+        throw err
+    }
 })

@@ -57,6 +57,8 @@ En la aplicación web interactiva, se utilizan `localStorage`, `sessionStorage` 
 
 ### 6. Plazo de conservación y supresión
 - Los datos de cuenta (`users`) y de proyecto (`products`, archivos en Cloud Storage) permanecen almacenados hasta la eliminación de la cuenta o del proyecto, o hasta que se envíe una solicitud de supresión a [mail@caddrive.org](mailto:mail@caddrive.org).
+- **Eliminación de cuenta en autoservicio:** Puedes **eliminar tu cuenta directamente desde los ajustes de tu perfil en `caddrive.com`**. La eliminación automatizada borra de forma permanente `users/{uid}`, tus credenciales de Firebase Auth, `authOtpTokens`, los avatares de usuario subidos (`uploads/users/{uid}/*`) y los productos individuales en los que seas el único miembro.
+- **Productos compartidos en equipo:** Si eres el único gestor restante de un producto compartido, la eliminación de la cuenta queda bloqueada hasta que transfieras la gestión o elimines dicho producto. En los demás productos compartidos, se elimina tu membresía y `users_public/{uid}` se anonimiza de forma irreversible (`name: null`, `pictureId: null`) para que los historiales de versiones colaborativos sigan intactos sin datos personales.
 - Los registros temporales del servidor se conservan únicamente de forma breve para garantizar la seguridad operativa.
 - Los registros de verificación en `authOtpTokens` caducan automáticamente transcurridos **10 minutos**.
 
@@ -66,4 +68,4 @@ En la aplicación web interactiva, se utilizan `localStorage`, `sessionStorage` 
 
 En virtud del RGPD, tienes derecho de **acceso** (Art. 15), **rectificación** (Art. 16), **supresión** (Art. 17), **limitación del tratamiento** (Art. 18), **portabilidad de los datos** (Art. 20) y **oposición** (Art. 21), así como el derecho a presentar una reclamación ante la Autoridad Austriaca de Protección de Datos (*Österreichische Datenschutzbehörde*).
 
-Para ejercer cualquiera de estos derechos, escribe a [mail@caddrive.org](mailto:mail@caddrive.org).
+Para ejercer directamente tu derecho de supresión, utiliza la eliminación de cuenta en autoservicio desde los ajustes de tu perfil en `caddrive.com`, o escribe a [mail@caddrive.org](mailto:mail@caddrive.org) para ejercer cualquiera de estos derechos.

@@ -57,6 +57,8 @@ OTP ログインコードおよびオプトインされたプロジェクト通�
 
 ### 6. 保存期間と削除
 - アカウントデータ（`users`）およびプロジェクトデータ（`products`、Cloud Storage ファイル）は、アカウントまたはプロジェクトが削除されるか、[mail@caddrive.org](mailto:mail@caddrive.org) 宛に削除要請が提出されるまで保存されます。
+- <strong>セルフサービスによるアカウント削除：</strong> お客様は、<strong>`caddrive.com` のプロフィール設定から直接アカウントを削除</strong>できます。自動削除処理により、`users/{uid}`、Firebase Auth 認証情報、`authOtpTokens`、アップロードされたユーザーアバター（`uploads/users/{uid}/*`）、およびお客様が唯一のメンバーである単独プロダクトが永久に消去されます。
+- <strong>共有チームプロダクト：</strong> お客様が共有プロダクトの唯一の残存管理者である場合、管理権限を移譲するか当該プロダクトを削除するまでアカウント削除はブロックされます。残存する共有プロダクトについては、お客様のメンバーシップが削除され、`users_public/{uid}` が不可逆的に匿名化（`name: null`、`pictureId: null`）されるため、個人データを残さずに共同作業のバージョン履歴が維持されます。
 - 一時的なサーバーログは、運用上のセキュリティ確保のため短期間のみ保持されます。
 - `authOtpTokens` の検証レコードは <strong>10 分間</strong> で自動的に失効します。
 
@@ -66,4 +68,4 @@ OTP ログインコードおよびオプトインされたプロジェクト通�
 
 GDPR に基づき、お客様には <strong>アクセス権</strong>（第 15 条）、<strong>訂正権</strong>（第 16 条）、<strong>消去権</strong>（第 17 条）、<strong>処理の制限権</strong>（第 18 条）、<strong>データポータビリティ権</strong>（第 20 条）、および <strong>異議申立権</strong>（第 21 条）があり、さらにオーストリアデータ保護機関（*Österreichische Datenschutzbehörde*）へ不服を申し立てる権利を有します。
 
-これらの権利を行使される場合は、[mail@caddrive.org](mailto:mail@caddrive.org) までご連絡ください。
+消去権を直接行使される場合は、`caddrive.com` のプロフィール設定からセルフサービスによるアカウント削除をご利用ください。これらの権利を行使される場合は、[mail@caddrive.org](mailto:mail@caddrive.org) までご連絡ください。

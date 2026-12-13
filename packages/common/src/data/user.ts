@@ -19,3 +19,14 @@ export class UserRead extends UserCreate {
     email: string
     admin?: boolean
 }
+
+export interface SoleManagerBlockingProduct {
+    productId: string
+    name: string
+}
+
+export interface DeleteAccountResult {
+    deleted: true
+    deletedSoloProducts: number
+    leftSharedProducts: number
+}

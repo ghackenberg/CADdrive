@@ -9,6 +9,7 @@ import { useUser } from '../../hooks/entity'
 import { useModalRoute } from '../../hooks/useModalRoute'
 import { UserForm, useUserForm } from '../forms/UserForm'
 import { THEME_MODE_ITEMS, ThemePreferenceIcon } from '../layout/ThemeMenu'
+import { ConfirmDialog } from '../modal/ConfirmDialog'
 import { FormModalFooter, FormModalReadOnlyNotice } from '../modal/FormModalFooter'
 import { Modal } from '../modal/Modal'
 
@@ -23,6 +24,7 @@ export interface UserSettingsModalContentProps {
     onClose: () => void
     onSaved: (updatedUser: UserRead) => void
     onSignedOut: () => void
+    onAccountDeleted?: () => void
 }
 
 const NOOP_SET_CONTEXT_USER = (): void => undefined
@@ -37,7 +39,8 @@ export const UserSettingsModalContent: React.FC<UserSettingsModalContentProps> =
     isLoading = false,
     onClose,
     onSaved,
-    onSignedOut
+    onSignedOut,
+    onAccountDeleted
 }) => {
     const nameInputRef = React.useRef<HTMLInputElement>(null)
     const themeContext = useOptionalTheme()
@@ -49,11 +52,13 @@ export const UserSettingsModalContent: React.FC<UserSettingsModalContentProps> =
         contextUser,
         setContextUser,
         onSaved,
-        onSignedOut
+        onSignedOut,
+        onAccountDeleted
     })
 
     return (
-        <Modal
+        <>
+            <Modal
             open={open}
             onClose={onClose}
             as='form'
@@ -126,10 +131,45 @@ export const UserSettingsModalContent: React.FC<UserSettingsModalContentProps> =
                         errorMessage={form.errorMessage}
                         nameInputRef={nameInputRef}
                         onSignOut={form.isSelf ? form.handleSignOut : undefined}
+                        onRequestDelete={form.isSelf ? form.openDeleteConfirm : undefined}
                     />
                 </div>
             )}
-        </Modal>
+            </Modal>
+
+            <ConfirmDialog
+                open={open && form.confirmingDelete}
+                portal={portal}
+                onClose={form.closeDeleteConfirm}
+                onClearError={form.clearDeleteError}
+                onConfirm={form.handleConfirmDelete}
+                title='Delete account permanently?'
+                subtitle={user ? (user.name || user.email) : undefined}
+                tone='danger'
+                busy={form.isDeleting}
+                confirmDisabled={!form.isDeleteConfirmed}
+                confirmLabel={form.isDeleting ? 'Deleting...' : 'Delete account'}
+                cancelLabel='Cancel'
+                errorMessage={form.deleteErrorMessage}
+                message='Deleting your account permanently erases your profile, login credentials, and any solo products where you are the only member. Shared team products will retain anonymized contribution history. This action cannot be undone.'
+            >
+                <div className='app-modal-field'>
+                    <label htmlFor='modal-user-delete-confirm'>
+                        Type <strong>DELETE</strong> to confirm
+                    </label>
+                    <input
+                        id='modal-user-delete-confirm'
+                        type='text'
+                        className='app-modal-input'
+                        placeholder='DELETE'
+                        autoComplete='off'
+                        disabled={form.isDeleting}
+                        value={form.deleteConfirmationText}
+                        onChange={event => form.setDeleteConfirmationText(event.currentTarget.value)}
+                    />
+                </div>
+            </ConfirmDialog>
+        </>
     )
 }
 
@@ -172,6 +212,9 @@ export const UserSettingsModal: React.FC = () => {
                 closeModal()
             }}
             onSignedOut={() => {
+                history.replace('/products')
+            }}
+            onAccountDeleted={() => {
                 history.replace('/products')
             }}
         />

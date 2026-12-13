@@ -57,6 +57,8 @@ In the interactive web application, `localStorage`, `sessionStorage`, and an in-
 
 ### 6. Storage Duration & Deletion
 - Account data (`users`) and project data (`products`, Cloud Storage files) remain stored until you delete your account or project, or submit a deletion request to [mail@caddrive.org](mailto:mail@caddrive.org).
+- **Self-service account deletion:** You can **delete your account directly in your profile settings on `caddrive.com`**. Automated deletion permanently erases `users/{uid}`, your Firebase Auth credentials, `authOtpTokens`, uploaded user avatars (`uploads/users/{uid}/*`), and solo products where you are the sole member.
+- **Shared team products:** Account deletion is blocked if you are the sole remaining manager of a shared product until you transfer management or delete that product. For remaining shared products, your membership is removed and `users_public/{uid}` is irreversibly anonymized (`name: null`, `pictureId: null`) so collaborative version histories remain intact without personal data.
 - Temporary server logs are retained only briefly for operational security and troubleshooting.
 - Verification records in `authOtpTokens` expire automatically after **10 minutes**.
 
@@ -66,4 +68,4 @@ In the interactive web application, `localStorage`, `sessionStorage`, and an in-
 
 Under the GDPR, you have the right to **access** (Art. 15), **rectification** (Art. 16), **erasure** (Art. 17), **restriction of processing** (Art. 18), **data portability** (Art. 20), and **objection** (Art. 21), as well as the right to lodge a complaint with the Austrian Data Protection Authority (*Österreichische Datenschutzbehörde*).
 
-To exercise any of these rights, contact [mail@caddrive.org](mailto:mail@caddrive.org).
+To exercise your right to erasure directly, use the self-service account deletion in your profile settings on `caddrive.com`, or contact [mail@caddrive.org](mailto:mail@caddrive.org) for any of these rights.

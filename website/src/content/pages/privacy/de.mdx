@@ -57,6 +57,8 @@ In der Web-App werden `localStorage`, `sessionStorage` sowie ein In-Memory-`Cach
 
 ### 6. Speicherdauer & Löschung
 - Kontodaten (`users`) und Projektdaten (`products`, Cloud-Storage-Dateien) bleiben gespeichert, bis Konto oder Projekt gelöscht werden oder eine Löschanfrage an [mail@caddrive.org](mailto:mail@caddrive.org) gestellt wird.
+- **Self-Service-Kontolöschung:** Sie können **Ihr Konto direkt in den Profileinstellungen auf `caddrive.com` löschen**. Die automatisierte Löschung entfernt dauerhaft `users/{uid}`, Ihre Firebase-Auth-Zugangsdaten, `authOtpTokens`, hochgeladene Benutzer-Avatare (`uploads/users/{uid}/*`) sowie Einzelprodukte, bei denen Sie das einzige Mitglied sind.
+- **Geteilte Teamprodukte:** Sind Sie der einzige verbleibende Manager eines geteilten Produkts, ist die Kontolöschung blockiert, bis Sie die Verwaltung übertragen oder das Produkt löschen. Bei verbleibenden geteilten Produkten wird Ihre Mitgliedschaft entfernt und `users_public/{uid}` unwiderruflich anonymisiert (`name: null`, `pictureId: null`), sodass gemeinsame Versionshistorien ohne personenbezogene Daten erhalten bleiben.
 - Temporäre Server-Logs werden nur kurzzeitig für Betriebssicherheit und Fehleranalyse aufbewahrt.
 - Verifikationsdatensätze in `authOtpTokens` verfallen automatisch nach **10 Minuten**.
 
@@ -66,4 +68,4 @@ In der Web-App werden `localStorage`, `sessionStorage` sowie ein In-Memory-`Cach
 
 Sie haben das Recht auf **Auskunft** (Art. 15), **Berichtigung** (Art. 16), **Löschung** (Art. 17), **Einschränkung der Verarbeitung** (Art. 18), **Datenübertragbarkeit** (Art. 20) und **Widerspruch** (Art. 21) sowie ein Beschwerderecht bei der Österreichischen Datenschutzbehörde.
 
-Bitte richten Sie entsprechende Anfragen an [mail@caddrive.org](mailto:mail@caddrive.org).
+Zur direkten Ausübung Ihres Rechts auf Löschung nutzen Sie die Self-Service-Kontolöschung in Ihren Profileinstellungen auf `caddrive.com`, oder richten Sie Anfragen zu diesen Rechten an [mail@caddrive.org](mailto:mail@caddrive.org).

@@ -18,10 +18,10 @@ Diese Datenschutzerklärung informiert Sie gemäß der Datenschutz-Grundverordnu
 ## Teil A — `caddrive.org` (Informationswebsite)
 
 ### 1. Statisches Hosting (GitHub Pages)
-`caddrive.org` wird als statische Website über **GitHub Pages** bereitgestellt. Beim Aufruf verarbeitet GitHub technische Verbindungsdaten (IP-Adresse, Zeitstempel, angeforderte URL, User-Agent) in Server-Zugriffsprotokollen zur Sicherstellung von Transportsicherheit und Betrieb (Art. 6 Abs. 1 lit. f DSGVO).
+`caddrive.org` wird als statische Website über **GitHub Pages** bereitgestellt. Beim Aufruf verarbeitet GitHub technische Verbindungsdaten (IP-Adresse, Zeitstempel, angeforderte URL, User-Agent) in Server-Zugriffsprotokollen zur Sicherstellung von Transportsicherheit und Betrieb (Art. 6 Abs. 1 lit. f DSGVO). GitHub, Inc. handelt auf Grundlage eines Auftragsverarbeitungsvertrags (DPA) sowie des EU-US Data Privacy Framework (DPF) bzw. von Standardvertragsklauseln (SCC) für etwaige Drittlandübermittlungen.
 
 ### 2. Cookielose Reichweitenmessung (Plausible)
-Wir verwenden eine selbst betriebene **Plausible-Analytics**-Instanz (`https://analytics.mentawise.com`, Domain `caddrive.org`) ohne Cookies, ohne lokale Speicher-IDs und ohne seitenübergreifendes Tracking. Lokalisierte Pfade (z. B. `/de/funktionen/`) werden vor der Übermittlung auf den kanonischen englischen Pfad samt `locale`-Attribut normalisiert.
+Wir verwenden eine selbst betriebene **Plausible-Analytics**-Instanz (`https://analytics.mentawise.com`, Domain `caddrive.org`) ohne Cookies, ohne lokale Speicher-IDs und ohne seitenübergreifendes Tracking. Lokalisierte Pfade (z. B. `/de/funktionen/`) werden vor der Übermittlung auf den kanonischen englischen Pfad samt `locale`-Attribut normalisiert. Sie können der Reichweitenmessung jederzeit über den interaktiven Schalter am Ende dieser Datenschutzerklärung widersprechen (`localStorage.plausible_ignore`).
 
 ### 3. 2-Klick-YouTube-Einbettungen
 Videos der CADdrive-Akademie nutzen eine **2-Klick-Datenschutzlösung** mit lokalen Vorschaubildern. Erst nach Ihrem aktiven Klick auf die Wiedergabe-Schaltfläche wird das Video von `youtube-nocookie.com` geladen.
@@ -33,8 +33,10 @@ Alle Webfonts (`Plus Jakarta Sans` und `JetBrains Mono`) werden direkt von `cadd
 
 ## Teil B — `caddrive.com` (Kollaborative CAD-Plattform)
 
-### 1. Cloud-Hosting & Datenstandort
-Die interaktive Anwendung `caddrive.com` wird auf **Google Cloud / Firebase** in der Region **`europe-west3` (Frankfurt am Main, EU)** betrieben.
+### 1. Cloud-Hosting, Datenstandort & Rechtsgrundlagen
+Die interaktive Anwendung `caddrive.com` wird über **Firebase Hosting** ausgeliefert und auf **Google Cloud / Firebase** in der Region **`europe-west3` (Frankfurt am Main, EU)** betrieben.
+- **Rechtsgrundlagen:** Die Verarbeitung erfolgt auf Grundlage von **Art. 6 Abs. 1 lit. b DSGVO** (Bereitstellung von Plattform und Benutzerkonto), **Art. 6 Abs. 1 lit. a DSGVO** (Einwilligung bei der Anmeldung sowie optionale E-Mail-Benachrichtigungen) und **Art. 6 Abs. 1 lit. f DSGVO** (IT-Sicherheit und Schutz vor OTP-Missbrauch).
+- **Drittlandübermittlungen:** **Google Ireland Limited / Google LLC** handelt als Auftragsverarbeiter unter einem Auftragsverarbeitungsvertrag (DPA) sowie auf Basis des EU-US Data Privacy Framework (DPF) und von Standardvertragsklauseln (SCC), da trotz Datenstandort `europe-west3` globale Edge- oder Authentifizierungs-Endpunkte beteiligt sein können.
 
 ### 2. Passwortlose Anmeldung per 6-stelligem E-Mail-OTP
 Die Anmeldung erfolgt passwortlos über einen 6-stelligen E-Mail-Einmalcode (`requestEmailOtp` / `verifyEmailOtp`), der ein **Firebase Custom Token** ausstellt. Externe Social-OAuth-Anbieter werden nicht eingesetzt.
@@ -52,6 +54,11 @@ OTP-Anmeldecodes sowie aktivierte Projektbenachrichtigungen (`code`, `member`, `
 
 ### 5. Lokaler Browserspeicher
 In der Web-App werden `localStorage`, `sessionStorage` sowie ein In-Memory-`CacheAPI`/`PART_TEXT_CACHE` für Sitzungszustand, Editor-Einstellungen und das inkrementelle Laden von LDraw-Teilen genutzt. IndexedDB wird nicht verwendet.
+
+### 6. Speicherdauer & Löschung
+- Kontodaten (`users`) und Projektdaten (`products`, Cloud-Storage-Dateien) bleiben gespeichert, bis Konto oder Projekt gelöscht werden oder eine Löschanfrage an [mail@caddrive.org](mailto:mail@caddrive.org) gestellt wird.
+- Temporäre Server-Logs werden nur kurzzeitig für Betriebssicherheit und Fehleranalyse aufbewahrt.
+- Verifikationsdatensätze in `authOtpTokens` verfallen automatisch nach **10 Minuten**.
 
 ---
 

@@ -18,10 +18,10 @@ ogImage: /og/legal-ja.png
 ## パート A — `caddrive.org`（情報提供ウェブサイト）
 
 ### 1. 静的ホスティング（GitHub Pages）
-`caddrive.org` は **GitHub Pages** を通じて静的ウェブサイトとして配信されています。ページにアクセスする際、GitHub は通信の安全性と可用性を確保する目的に限り、サーバーアクセスログ内の標準的な HTTP 接続メタデータ（IP アドレス、タイムスタンプ、リクエスト URL、ユーザーエージェント）を処理します（GDPR 第 6 条(1)(f)）。
+`caddrive.org` は **GitHub Pages** を通じて静的ウェブサイトとして配信されています。ページにアクセスする際、GitHub は通信の安全性と可用性を確保する目的に限り、サーバーアクセスログ内の標準的な HTTP 接続メタデータ（IP アドレス、タイムスタンプ、リクエスト URL、ユーザーエージェント）を処理します（GDPR 第 6 条(1)(f)）。GitHub, Inc. はデータ処理契約（DPA）に基づき行動し、第三国へのデータ移転については EU–米国データプライバシーフレームワーク（DPF）および標準契約条項（SCC）に依拠しています。
 
 ### 2. Cookie レスのウェブ解析（Plausible）
-当社は、Cookie、ローカルストレージ識別子、クロスサイトトラッキングを使用せずに全体の閲覧状況を計測するため、セルフホスト型の **Plausible Analytics** インスタンス（`https://analytics.mentawise.com`、ドメイン `caddrive.org`）を使用しています。多言語パス（例：`/de/funktionen/` や `/ja/features/`）は、言語バリエーションを適切に集計するため、送信前に `locale` プロパティを付与した正規の英語パスへと正規化されます。
+当社は、Cookie、ローカルストレージ識別子、クロスサイトトラッキングを使用せずに全体の閲覧状況を計測するため、セルフホスト型の **Plausible Analytics** インスタンス（`https://analytics.mentawise.com`、ドメイン `caddrive.org`）を使用しています。多言語パス（例：`/de/funktionen/` や `/ja/features/`）は、言語バリエーションを適切に集計するため、送信前に `locale` プロパティを付与した正規の英語パスへと正規化されます。本プライバシーポリシーページ下部のインタラクティブなトグルスイッチを使用して、いつでも解析をオプトアウトできます（`localStorage.plausible_ignore` が保存されます）。
 
 ### 3. 2 クリック YouTube 埋め込み
 アカデミーのチュートリアル動画は、ローカルのポスター画像を用いた <strong>2 クリック同意プレビュー</strong> により埋め込まれています。再生ボタンを明示的にクリックして動画を読み込むまで、YouTube（`youtube-nocookie.com`）へのリクエスト送信や Cookie の設定は行われません。
@@ -33,8 +33,10 @@ ogImage: /og/legal-ja.png
 
 ## パート B — `caddrive.com`（ホスト型 CAD コラボレーションプラットフォーム）
 
-### 1. クラウドホスティングとデータレジデンシ
-インタラクティブな CADdrive アプリケーション（`caddrive.com`）は、<strong>Google Cloud / Firebase</strong> の <strong>`europe-west3`（ドイツ・フランクフルト、EU）</strong> リージョン上で稼働しています。
+### 1. クラウドホスティング、データレジデンシ、および法的根拠
+インタラクティブな CADdrive アプリケーション（`caddrive.com`）は <strong>Firebase Hosting</strong> を通じて配信され、<strong>Google Cloud / Firebase</strong> の <strong>`europe-west3`（ドイツ・フランクフルト、EU）</strong> リージョン上で稼働しています。
+- <strong>法的根拠：</strong> 処理は <strong>GDPR 第 6 条(1)(b)</strong>（プラットフォームおよびアカウントサービスの提供）、<strong>GDPR 第 6 条(1)(a)</strong>（ログイン時の明示的同意および任意のメール通知）、ならびに <strong>GDPR 第 6 条(1)(f)</strong>（IT セキュリティおよび OTP 不正利用防止）に基づきます。
+- <strong>第三国へのデータ移転：</strong> <strong>Google Ireland Limited / Google LLC</strong> はデータ処理契約（DPA）に基づく処理者として行動し、EU–米国データプライバシーフレームワーク（DPF）および標準契約条項（SCC）に依拠しています（`europe-west3` でのデータレジデンシにかかわらず、グローバルなエッジや認証エンドポイントが関与する場合があるためです）。
 
 ### 2. パスワードレス 6 桁メール OTP 認証
 CADdrive は、パスワード不要の 6 桁メールワンタイムパスワード（`requestEmailOtp` / `verifyEmailOtp`）を使用して <strong>Firebase Custom Token</strong> を発行します。サードパーティのソーシャル OAuth プロバイダーは使用しません。
@@ -52,6 +54,11 @@ OTP ログインコードおよびオプトインされたプロジェクト通�
 
 ### 5. ブラウザストレージ
 インタラクティブ Web アプリケーションでは、セッション状態、エディタ設定、および高速なインクリメンタル読み込みのための LDraw パーツジオメトリを保持するために、`localStorage`、`sessionStorage`、およびメモリ内の `CacheAPI` / `PART_TEXT_CACHE` を使用します。IndexedDB は使用しません。
+
+### 6. 保存期間と削除
+- アカウントデータ（`users`）およびプロジェクトデータ（`products`、Cloud Storage ファイル）は、アカウントまたはプロジェクトが削除されるか、[mail@caddrive.org](mailto:mail@caddrive.org) 宛に削除要請が提出されるまで保存されます。
+- 一時的なサーバーログは、運用上のセキュリティ確保のため短期間のみ保持されます。
+- `authOtpTokens` の検証レコードは <strong>10 分間</strong> で自動的に失効します。
 
 ---
 

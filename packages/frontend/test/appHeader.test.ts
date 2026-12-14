@@ -9,6 +9,7 @@ import { StaticRouter } from 'react-router-dom'
 
 import { ProductRead, UserRead } from 'productboard-common'
 
+import { PrivacySettingsModal } from '../src/scripts/components/dialogs/PrivacySettingsModal'
 import { AppHeaderBoot } from '../src/scripts/components/layout/AppHeaderBoot'
 import { AppHeaderContent } from '../src/scripts/components/layout/AppHeaderContent'
 import { AppHeaderLegal } from '../src/scripts/components/layout/AppHeaderLegal'
@@ -17,6 +18,7 @@ import { ProductNavTabsContent } from '../src/scripts/components/layout/ProductN
 import { ProfileMenu } from '../src/scripts/components/layout/ProfileMenu'
 import { UserPictureWidget } from '../src/scripts/components/widgets/UserPicture'
 import { buildBreadcrumbs } from '../src/scripts/functions/breadcrumbs'
+import { isPlausibleOptedOut } from '../src/scripts/plausible'
 
 function makeUser(admin = false): UserRead {
     return {
@@ -643,4 +645,36 @@ test('AppHeaderContent center slot, leave-guard wiring, and 3-column/mobile/land
     assert.match(css, /@media screen and \(max-width:\s*767px\)[\s\S]*header\.app-header\.has-center-slot \.app-header-center \.app-toolbar-btn\s*\{[^}]*min-width:\s*44px;[^}]*min-height:\s*44px;/s)
     assert.match(css, /@media screen and \(max-height:\s*500px\) and \(orientation:\s*landscape\)[\s\S]*header\.app-header\.has-center-slot \.app-header-row\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto\s+minmax\(0,\s*1fr\);[^}]*grid-template-areas:\s*none;/s)
     assert.match(css, /@media screen and \(max-width:\s*639px\) and \(max-height:\s*500px\) and \(orientation:\s*landscape\)[\s\S]*header\.app-header \.editor-save-btn \.app-toolbar-btn-label\s*\{\s*display:\s*none;\s*\}/s)
+})
+
+test('PrivacySettingsModal and plausible opt-out helper are SSR-safe and wired into Legal navigation', () => {
+    assert.equal(isPlausibleOptedOut(), false)
+
+    const modalHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(PrivacySettingsModal, {
+            open: true,
+            portal: false,
+            onClose: () => {}
+        })
+    )
+    assert.ok(modalHtml.includes('Privacy &amp; Analytics'))
+    assert.ok(modalHtml.includes('Web analytics (Plausible)'))
+    assert.ok(modalHtml.includes('localStorage.plausible_ignore'))
+    assert.ok(modalHtml.includes('https://caddrive.org/en/privacy/'))
+
+    const legalSrc = resolveFrontendSrcFile('scripts', 'components', 'layout', 'AppHeaderLegal.tsx')
+    assert.ok(legalSrc.includes('Privacy settings'))
+    assert.ok(legalSrc.includes('<PrivacySettingsModal'))
+
+    const drawerHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(StaticRouter, { location: '/products' },
+            React.createElement(AppNavDrawer, {
+                open: true,
+                onClose: () => {},
+                crumbs: buildBreadcrumbs('/products'),
+                user: null
+            })
+        )
+    )
+    assert.ok(drawerHtml.includes('Privacy settings'))
 })

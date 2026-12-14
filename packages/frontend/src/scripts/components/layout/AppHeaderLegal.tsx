@@ -1,6 +1,7 @@
 import * as React from 'react'
 
 import { MOBILE_MEDIA_QUERY, useMediaQuery } from '../../hooks/useMediaQuery'
+import { PrivacySettingsModal } from '../dialogs/PrivacySettingsModal'
 import { ChevronDownIcon, InfoIcon } from '../icons/EditorIcons'
 import { Modal } from '../modal/Modal'
 import { LEGAL_COPYRIGHT, LEGAL_LINKS } from '../snippets/LegalFooter'
@@ -8,6 +9,7 @@ import { LEGAL_COPYRIGHT, LEGAL_LINKS } from '../snippets/LegalFooter'
 export const AppHeaderLegal: React.FC = () => {
     const isMobile = useMediaQuery(MOBILE_MEDIA_QUERY)
     const [open, setOpen] = React.useState(false)
+    const [privacyOpen, setPrivacyOpen] = React.useState(false)
     const containerRef = React.useRef<HTMLDivElement>(null)
     const triggerRef = React.useRef<HTMLButtonElement>(null)
 
@@ -62,6 +64,18 @@ export const AppHeaderLegal: React.FC = () => {
                     <span>{link.label}</span>
                 </a>
             ))}
+            <div className='app-profile-menu-divider' role='separator'/>
+            <button
+                type='button'
+                role='menuitem'
+                className='app-profile-menu-item'
+                onClick={() => {
+                    setOpen(false)
+                    setPrivacyOpen(true)
+                }}
+            >
+                <span>Privacy settings</span>
+            </button>
         </div>
     )
 
@@ -101,6 +115,10 @@ export const AppHeaderLegal: React.FC = () => {
                     </div>
                 </Modal>
             )}
+            <PrivacySettingsModal
+                open={privacyOpen}
+                onClose={() => setPrivacyOpen(false)}
+            />
         </div>
     )
 }

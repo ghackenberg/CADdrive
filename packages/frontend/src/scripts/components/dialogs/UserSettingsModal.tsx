@@ -3,10 +3,12 @@ import { Redirect, useHistory, useParams } from 'react-router'
 
 import { UserRead } from 'productboard-common'
 
+import { usePlausibleOptOut } from './PrivacySettingsModal'
 import { getInitialResolvedTheme, getResolvedThemeLabel, ThemePreference, useOptionalTheme } from '../../contexts/Theme'
 import { UserContext } from '../../contexts/User'
 import { useUser } from '../../hooks/entity'
 import { useModalRoute } from '../../hooks/useModalRoute'
+import { ToggleSwitch } from '../controls/ToggleSwitch'
 import { UserForm, useUserForm } from '../forms/UserForm'
 import { THEME_MODE_ITEMS, ThemePreferenceIcon } from '../layout/ThemeMenu'
 import { ConfirmDialog } from '../modal/ConfirmDialog'
@@ -46,6 +48,7 @@ export const UserSettingsModalContent: React.FC<UserSettingsModalContentProps> =
     const themeContext = useOptionalTheme()
     const themePreference: ThemePreference = themeContext?.theme ?? 'system'
     const resolvedTheme = themeContext?.resolvedTheme ?? getInitialResolvedTheme()
+    const [analyticsOptedOut, setAnalyticsOptedOut] = usePlausibleOptOut()
     const form = useUserForm({
         userId,
         user,
@@ -112,6 +115,22 @@ export const UserSettingsModalContent: React.FC<UserSettingsModalContentProps> =
                                 Follows system preference (currently {getResolvedThemeLabel(resolvedTheme)}).
                             </p>
                         )}
+                    </div>
+                    <div className='app-modal-field'>
+                        <label>Privacy &amp; Analytics</label>
+                        <ToggleSwitch
+                            checked={!analyticsOptedOut}
+                            onChange={enabled => setAnalyticsOptedOut(!enabled)}
+                            label='Web analytics (Plausible)'
+                            description={
+                                analyticsOptedOut
+                                    ? 'Opted out — no pageviews are recorded in this browser.'
+                                    : 'Active — cookieless aggregate pageviews are recorded.'
+                            }
+                            tone='primary'
+                            surface='pill'
+                            ariaLabel='Web analytics (Plausible)'
+                        />
                     </div>
                     <UserForm
                         userId={userId}

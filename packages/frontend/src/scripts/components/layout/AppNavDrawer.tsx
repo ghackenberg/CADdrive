@@ -6,6 +6,7 @@ import { ProductRead, UserRead } from 'productboard-common'
 import { useDisplayLocation } from '../../contexts/DisplayLocation'
 import { Crumb } from '../../functions/breadcrumbs'
 import { useModalRoute } from '../../hooks/useModalRoute'
+import { PrivacySettingsModal } from '../dialogs/PrivacySettingsModal'
 import {
     IssueIcon,
     MembersIcon,
@@ -39,6 +40,7 @@ export const AppNavDrawer: React.FC<AppNavDrawerProps> = ({
 }) => {
     const { pathname } = useDisplayLocation()
     const { modalLink } = useModalRoute()
+    const [privacyOpen, setPrivacyOpen] = React.useState(false)
     const [signingOut, setSigningOut] = React.useState(false)
     const prevPathnameRef = React.useRef(pathname)
 
@@ -68,6 +70,7 @@ export const AppNavDrawer: React.FC<AppNavDrawerProps> = ({
     }
 
     return (
+        <>
         <Modal
             open={open}
             onClose={onClose}
@@ -271,9 +274,26 @@ export const AppNavDrawer: React.FC<AppNavDrawerProps> = ({
                                 </a>
                             </li>
                         ))}
+                        <li>
+                            <button
+                                type='button'
+                                className='app-nav-drawer-item'
+                                onClick={() => {
+                                    onClose()
+                                    setPrivacyOpen(true)
+                                }}
+                            >
+                                <span>Privacy settings</span>
+                            </button>
+                        </li>
                     </ul>
                 </section>
             </nav>
         </Modal>
+        <PrivacySettingsModal
+            open={privacyOpen}
+            onClose={() => setPrivacyOpen(false)}
+        />
+        </>
     )
 }

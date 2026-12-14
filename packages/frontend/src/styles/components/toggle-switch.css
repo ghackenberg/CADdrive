@@ -29,8 +29,7 @@
 }
 
 .app-toggle-switch--pill.app-toggle-switch--dual {
-    padding-right: calc(var(--space-sm) - 2px);
-    padding-left: calc(var(--space-sm) - 2px);
+    padding: calc(var(--space-sm) - 2px - 2px);
 }
 
 .app-toolbar .app-toggle-switch--pill {
@@ -40,6 +39,10 @@
     padding-bottom: 0;
     flex-wrap: nowrap;
     flex: 0 0 auto;
+}
+
+.app-toolbar .app-toggle-switch--pill.app-toggle-switch--dual {
+    padding: calc(var(--space-sm) - 2px - 2px);
 }
 
 .app-toolbar .app-toggle-switch--pill .app-toggle-switch-control,
@@ -251,7 +254,6 @@
     background-color: var(--accent-info-bg);
     border-color: var(--accent-info-border);
     color: var(--accent-info-ink);
-    box-shadow: none;
 }
 
 .app-toggle-switch--dual .app-toggle-switch-option-on.is-active {

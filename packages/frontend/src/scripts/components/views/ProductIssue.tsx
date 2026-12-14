@@ -42,7 +42,6 @@ import {
 import { BorderLayout, useCompactLayout } from '../layout/BorderLayout'
 import { SignatureSidebar } from '../layout/SignatureSidebar'
 import { ConfirmDialog } from '../modal/ConfirmDialog'
-import { LegalFooter } from '../snippets/LegalFooter'
 import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
 import { Toolbar, ToolbarButton, ToolbarSpacer } from '../toolbar/Toolbar'
 import { ProductUserPicture } from '../values/ProductUserPicture'
@@ -641,7 +640,7 @@ export const ProductIssueView = () => {
                                     <ToolbarButton
                                         variant='success'
                                         icon={<PlusIcon size={16}/>}
-                                        to='/auth/email'
+                                        to={modalLink('/auth/email')}
                                         title='Sign in to create an issue'
                                         label={<><strong>New</strong> issue</>}
                                     >
@@ -739,7 +738,6 @@ export const ProductIssueView = () => {
                                     />
                                 </div>
                             )}
-                            <LegalFooter/>
                         </div>
                     </BorderLayout>
                     <ProductFooter items={footerItems}/>

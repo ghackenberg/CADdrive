@@ -63,6 +63,7 @@ import {
 } from '../../functions/partClone'
 import { getPlainPartLabel } from '../../functions/plainLabels'
 import { renderCleanPreviewBlob } from '../../functions/render'
+import { buildModalLinkState } from '../../functions/routes'
 import { computeColor } from '../../functions/tree'
 import { FormulaFeatureOption } from '../../functions/uvrFormulaBuilder'
 import { DropInsertTargetResult, resolveDropInsertTarget } from '../../functions/uvrStudioHelpers'
@@ -3440,9 +3441,8 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                                     Read-only preview — Sign in to edit parts, colors, and save changes.
                                 </span>
                                 <NavLink
-                                    to='/auth/email'
+                                    to={{ pathname: '/auth/email', state: buildModalLinkState(location) }}
                                     className='button fill green editor-auth-cta'
-                                    onClick={() => sessionStorage.setItem('authReturnTo', `${location.pathname}${location.search}`)}
                                 >
                                     Sign in to edit
                                 </NavLink>

@@ -28,7 +28,6 @@ import {
 import { useAsyncHistory } from '../hooks/history'
 import { buildRootInitHistoryPlan } from '../hooks/navigation'
 
-const AuthRouter = React.lazy(() => import('./routers/Auth'))
 const ProductsRouter = React.lazy(() => import('./routers/Products'))
 const UsersRouter = React.lazy(() => import('./routers/Users'))
 
@@ -152,7 +151,6 @@ const Root = () => {
                                                 {initialized ? (
                                                     <React.Suspense fallback={<LoadingView/>}>
                                                         <Switch location={displayLocation}>
-                                                            <Route path="/auth" component={AuthRouter}/>
                                                             <Route path="/users" component={UsersRouter}/>
                                                             <Route path="/products" component={ProductsRouter}/>
                                                             <Redirect

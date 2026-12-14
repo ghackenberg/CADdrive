@@ -23,7 +23,10 @@ test('isModalRoute recognizes all settings modal paths and ignores regular pages
         '/products/p1/issues/i1/settings',
         '/products/p1/versions/new/settings',
         '/products/p1/versions/v1/settings',
-        '/users/u1/settings'
+        '/users/u1/settings',
+        '/auth',
+        '/auth/email',
+        '/auth/code'
     ]
 
     for (const route of modalPaths) {
@@ -44,7 +47,6 @@ test('isModalRoute recognizes all settings modal paths and ignores regular pages
         '/products/p1/versions/v1+v2/merge',
         '/products/p1/versions/v1/variants',
         '/users',
-        '/auth/email',
         '/legal/privacy'
     ]
 
@@ -55,6 +57,8 @@ test('isModalRoute recognizes all settings modal paths and ignores regular pages
 
 test('getModalBackgroundPath resolves canonical parent background routes', () => {
     assert.equal(getModalBackgroundPath('/products/new/settings'), '/products')
+    assert.equal(getModalBackgroundPath('/auth'), '/products')
+    assert.equal(getModalBackgroundPath('/auth/email'), '/products')
     assert.equal(getModalBackgroundPath('/products/p1/settings'), '/products/p1/versions')
     assert.equal(getModalBackgroundPath('/products/p1/members/new/settings'), '/products/p1/members')
     assert.equal(getModalBackgroundPath('/products/p1/members/m1/settings'), '/products/p1/members')

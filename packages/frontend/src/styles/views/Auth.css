@@ -81,3 +81,27 @@ main.view.auth input:focus-visible {
 .auth-hidden-file {
     display: none;
 }
+
+.auth-gdpr-notice {
+    margin: 0;
+    font-size: var(--font-size-xs);
+    color: var(--ink-muted);
+    line-height: 1.4;
+}
+
+.app-auth-modal main.view.auth > div {
+    background-color: transparent;
+}
+
+.app-auth-modal main.view.auth > div > div:first-child {
+    padding-bottom: 0;
+}
+
+.app-auth-modal main.view.auth > div > div:first-child > div {
+    border: 0;
+    border-top: 0;
+    box-shadow: none;
+    padding: 0;
+    max-width: none;
+    border-radius: 0;
+}

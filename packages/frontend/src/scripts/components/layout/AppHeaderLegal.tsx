@@ -1,7 +1,7 @@
 import * as React from 'react'
 
 import { MOBILE_MEDIA_QUERY, useMediaQuery } from '../../hooks/useMediaQuery'
-import { InfoIcon } from '../icons/EditorIcons'
+import { ChevronDownIcon, InfoIcon } from '../icons/EditorIcons'
 import { Modal } from '../modal/Modal'
 import { LEGAL_COPYRIGHT, LEGAL_LINKS } from '../snippets/LegalFooter'
 
@@ -67,24 +67,6 @@ export const AppHeaderLegal: React.FC = () => {
 
     return (
         <div className='app-header-legal' ref={containerRef}>
-            <nav aria-label='Legal and copyright' className='app-header-legal-inline'>
-                <span className='app-header-legal-copy'>{LEGAL_COPYRIGHT}</span>
-                <span className='app-header-legal-sep' aria-hidden='true'>&middot;</span>
-                <div className='app-header-legal-links'>
-                    {LEGAL_LINKS.map(link => (
-                        <a
-                            key={link.href}
-                            href={link.href}
-                            target='_blank'
-                            rel='noopener noreferrer'
-                            className='app-header-legal-link'
-                        >
-                            {link.label}
-                        </a>
-                    ))}
-                </div>
-            </nav>
-
             <button
                 ref={triggerRef}
                 type='button'
@@ -95,7 +77,9 @@ export const AppHeaderLegal: React.FC = () => {
                 title={`Legal (${LEGAL_COPYRIGHT})`}
                 onClick={() => setOpen(prev => !prev)}
             >
-                <InfoIcon size={18}/>
+                <InfoIcon size={16}/>
+                <span className='app-header-legal-label'>Legal</span>
+                <ChevronDownIcon size={13} className='app-header-legal-chevron'/>
             </button>
 
             {open && !isMobile && (

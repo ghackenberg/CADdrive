@@ -117,7 +117,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
     uvrSummaries
 }) => {
     const { push, replace } = useAsyncHistory()
-    const { openModal } = useModalRoute()
+    const { modalLink, openModal } = useModalRoute()
     const { contextUser } = useContext(UserContext)
     const { contextVersion, setContextVersion } = useContext(VersionContext)
     const { pathname, search, hash } = useDisplayLocation()
@@ -508,7 +508,7 @@ export const ProductVersionView: React.FC<ProductVersionProps> = ({
             label: 'New model',
             icon: <PlusIcon/>,
             title: 'Create new model',
-            to: canAuthor ? `/products/${productId}/versions/new/editor` : '/auth/email',
+            to: canAuthor ? `/products/${productId}/versions/new/editor` : modalLink('/auth/email'),
             exact: true,
             active: false
         }

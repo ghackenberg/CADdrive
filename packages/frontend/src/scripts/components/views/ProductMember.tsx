@@ -17,7 +17,6 @@ import { DeleteIcon, MembersIcon, PlusIcon } from '../icons/EditorIcons'
 import { BorderLayout, useCompactLayout } from '../layout/BorderLayout'
 import { SignatureSidebar } from '../layout/SignatureSidebar'
 import { ConfirmDialog } from '../modal/ConfirmDialog'
-import { LegalFooter } from '../snippets/LegalFooter'
 import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
 import { Toolbar, ToolbarButton, ToolbarSpacer } from '../toolbar/Toolbar'
 import { ProductUserName } from '../values/ProductUserName'
@@ -286,7 +285,7 @@ export const ProductMemberView = () => {
                                     <ToolbarButton
                                         variant='success'
                                         icon={<PlusIcon size={16}/>}
-                                        to='/auth/email'
+                                        to={modalLink('/auth/email')}
                                         title='Sign in to add a member'
                                         label={<><strong>New</strong> member</>}
                                     >
@@ -323,7 +322,6 @@ export const ProductMemberView = () => {
                                     />
                                 </div>
                             ) }
-                            <LegalFooter/>
                         </div>
                     </BorderLayout>
                     <ProductFooter items={items}/>

@@ -3,14 +3,14 @@ import * as React from 'react'
 import { TokenClient } from 'productboard-client'
 
 import { AuthContext } from '../../contexts/Auth'
-import { useAsyncHistory } from '../../hooks/history'
+import { useModalRoute } from '../../hooks/useModalRoute'
 import { LegalFooter } from '../snippets/LegalFooter'
 
 import AuthIcon from '/src/images/auth.png'
 
 export const AuthEmailView = () => {
 
-    const { push } = useAsyncHistory()
+    const { openModal } = useModalRoute()
 
     // REFS
 
@@ -46,7 +46,7 @@ export const AuthEmailView = () => {
             const token = await TokenClient.createToken({ email })
             setAuthContextToken(token.tokenId)
             setLoad(false)
-            await push(`/auth/code`)
+            openModal('/auth/code')
         } catch (e) {
             setError('Action failed.')
             setLoad(false)
@@ -71,6 +71,9 @@ export const AuthEmailView = () => {
                                 {load ? 'Loading ...' : 'Next'}
                             </button>
                         </form>
+                        <p className='auth-gdpr-notice'>
+                            We process your email solely for login and account security (<a href='https://caddrive.org/en/privacy/' target='_blank' rel='noopener noreferrer'>Privacy Policy</a>, <a href='https://caddrive.org/en/terms/' target='_blank' rel='noopener noreferrer'>Terms</a>).
+                        </p>
                         {error && <p className='auth-error' role='alert'>{error}</p>}
                     </div>
                 </div>

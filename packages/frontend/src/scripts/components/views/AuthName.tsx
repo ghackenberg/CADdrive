@@ -4,14 +4,14 @@ import { Redirect } from 'react-router'
 import { UserClient } from 'productboard-client'
 
 import { AuthContext } from '../../contexts/Auth'
-import { useAsyncHistory } from '../../hooks/history'
+import { useModalRoute } from '../../hooks/useModalRoute'
 import { LegalFooter } from '../snippets/LegalFooter'
 
 import AuthIcon from '/src/images/auth.png'
 
 export const AuthNameView = () => {
 
-    const { push } = useAsyncHistory()
+    const { modalLink, openModal } = useModalRoute()
 
     // REFS
 
@@ -49,7 +49,7 @@ export const AuthNameView = () => {
             const user = await UserClient.updateUser(authContextUser.userId, { consent: authContextUser.consent, name, emailNotification: true })
             setAuthContextUser(user)
             setLoad(false)
-            await push('/auth/picture')
+            openModal('/auth/picture')
         } catch (e) {
             setError('Action failed.')
             setLoad(false)
@@ -82,7 +82,7 @@ export const AuthNameView = () => {
                 </div>
             </main>
         ) : (
-            <Redirect to="/auth"/>
+            <Redirect to={modalLink('/auth/email')}/>
         )
     )
 }

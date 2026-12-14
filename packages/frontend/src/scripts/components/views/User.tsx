@@ -9,7 +9,6 @@ import { useUsers } from '../../hooks/list'
 import { useUsersMap } from '../../hooks/map'
 import { useModalRoute } from '../../hooks/useModalRoute'
 import { UserIcon } from '../icons/EditorIcons'
-import { LegalFooter } from '../snippets/LegalFooter'
 import { Column, Table } from '../widgets/Table'
 import { pickFreshestUser, UserPictureWidget } from '../widgets/UserPicture'
 
@@ -88,7 +87,6 @@ export const UserView = () => {
                             />
                         </div>
                     ) }
-                    <LegalFooter/>
                 </div>
             </main>
         ) : (

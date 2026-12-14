@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { Route, Switch } from 'react-router'
 
+import { AuthModal } from '../dialogs/AuthModal'
 import { IssueEditModal } from '../dialogs/IssueEditModal'
 import { MemberSettingsModal } from '../dialogs/MemberSettingsModal'
 import { MilestoneEditModal } from '../dialogs/MilestoneEditModal'
@@ -18,6 +19,7 @@ export const ModalRouter: React.FC = () => (
         <Route path='/products/:productId/issues/:issueId/settings' exact component={IssueEditModal}/>
         <Route path='/products/:productId/versions/:versionId/settings' exact component={VersionUploadModal}/>
         <Route path='/users/:userId/settings' exact component={UserSettingsModal}/>
+        <Route path='/auth' component={AuthModal}/>
     </Switch>
 )
 

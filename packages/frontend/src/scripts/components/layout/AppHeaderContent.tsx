@@ -126,7 +126,7 @@ export const AppHeaderContent: React.FC<AppHeaderContentProps> = ({
 
                     {!authOrLegal && (
                         <div className='app-header-right'>
-                            {home && <AppHeaderLegal/>}
+                            <AppHeaderLegal/>
                             <ThemeMenu/>
                             <ProfileMenu
                                 user={user}

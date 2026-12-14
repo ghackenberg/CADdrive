@@ -67,6 +67,7 @@ export interface IssueThreadWorkspaceProps {
     initialComposerExpanded?: boolean
     initialComposerBody?: string
     initialReplyTo?: CommentCitationRef
+    authTo?: string | { pathname: string; search?: string; hash?: string; state?: unknown }
 }
 
 type PendingComposerAction =
@@ -168,7 +169,8 @@ export const IssueThreadWorkspace = React.forwardRef<IssueThreadWorkspaceHandle,
             now,
             initialComposerExpanded = false,
             initialComposerBody = '',
-            initialReplyTo
+            initialReplyTo,
+            authTo = '/auth/email'
         } = props
 
         const userContext = React.useContext(UserContext)
@@ -816,7 +818,7 @@ export const IssueThreadWorkspace = React.forwardRef<IssueThreadWorkspaceHandle,
                                                 {!contextUser ? (
                                                     <>
                                                         <span>Sign in to write a comment or attach 3D parts.</span>
-                                                        <Link to='/auth/email' className='composer-auth-link'>Sign in</Link>
+                                                        <Link to={authTo} className='composer-auth-link'>Sign in</Link>
                                                     </>
                                                 ) : (
                                                     <span>Project member role required to comment.</span>

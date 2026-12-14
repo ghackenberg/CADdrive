@@ -94,7 +94,7 @@ export const ProductView = () => {
                         <ToolbarButton
                             variant='success'
                             icon={<PlusIcon size={16}/>}
-                            to='/auth/email'
+                            to={modalLink('/auth/email')}
                             title='Sign in to create a product'
                             label={<><strong>New</strong> product</>}
                         >

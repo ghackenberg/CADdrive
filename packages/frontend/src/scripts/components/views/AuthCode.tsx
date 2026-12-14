@@ -5,14 +5,16 @@ import { TokenClient } from 'productboard-client'
 
 import { AuthContext } from '../../contexts/Auth'
 import { UserContext } from '../../contexts/User'
-import { useAsyncHistory } from '../../hooks/history'
+import { useModalRoute } from '../../hooks/useModalRoute'
+import { useCloseAuthModal } from '../dialogs/AuthModal'
 import { LegalFooter } from '../snippets/LegalFooter'
 
 import AuthIcon from '/src/images/auth.png'
 
 export const AuthCodeView = () => {
     
-    const { replace } = useAsyncHistory()
+    const { modalLink, replaceModal } = useModalRoute()
+    const closeAuthModal = useCloseAuthModal()
 
     // REFS
 
@@ -55,13 +57,11 @@ export const AuthCodeView = () => {
             if (!user.consent || !user.name) {
                 setAuthContextUser(user)
                 setLoad(false)
-                await replace('/auth/consent')
+                replaceModal('/auth/consent')
             } else {
                 setContextUser(user)
                 setLoad(false)
-                const returnTo = sessionStorage.getItem('authReturnTo')
-                sessionStorage.removeItem('authReturnTo')
-                await replace(returnTo && !returnTo.startsWith('/auth') ? returnTo : '/products')
+                closeAuthModal()
             }
         } catch (e) {
             setError('Action failed.')
@@ -96,7 +96,7 @@ export const AuthCodeView = () => {
                 </div>
             </main>
         ) : (
-            <Redirect to="/auth/email"/>
+            <Redirect to={modalLink('/auth/email')}/>
         )
     )
 }

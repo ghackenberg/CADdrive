@@ -4,14 +4,16 @@ import { Redirect } from 'react-router'
 import { UserClient } from 'productboard-client'
 
 import { AuthContext } from '../../contexts/Auth'
-import { useAsyncHistory } from '../../hooks/history'
+import { useModalRoute } from '../../hooks/useModalRoute'
+import { useCloseAuthModal } from '../dialogs/AuthModal'
 import { LegalFooter } from '../snippets/LegalFooter'
 
 import AuthIcon from '/src/images/auth.png'
 
 export const AuthConsentView = () => {
 
-    const { push } = useAsyncHistory()
+    const { modalLink, openModal } = useModalRoute()
+    const closeAuthModal = useCloseAuthModal()
 
     // CONTEXTS
 
@@ -36,19 +38,19 @@ export const AuthConsentView = () => {
             const user = await UserClient.updateUser(authContextUser.userId, { consent: true, name: authContextUser.name, emailNotification: true })
             setAuthContextUser(user)
             setLoad(false)
-            await push('/auth/name')
+            openModal('/auth/name')
         } catch (e) {
             setError('Action failed.')
             setLoad(false)
         }
     }
     
-    async function handleCancel(event: React.UIEvent) {
+    function handleCancel(event: React.UIEvent) {
         event.preventDefault()
         if (load) {
             return
         }
-        await push('/')
+        closeAuthModal()
     }
 
     return (
@@ -79,7 +81,7 @@ export const AuthConsentView = () => {
                 </div>
             </main>
         ) : (
-            <Redirect to="/auth"/>
+            <Redirect to={modalLink('/auth/email')}/>
         )
     )
 }

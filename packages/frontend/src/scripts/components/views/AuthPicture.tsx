@@ -4,7 +4,7 @@ import { Redirect } from 'react-router'
 import { UserClient } from 'productboard-client'
 
 import { AuthContext } from '../../contexts/Auth'
-import { useAsyncHistory } from '../../hooks/history'
+import { useModalRoute } from '../../hooks/useModalRoute'
 import { DESKTOP } from '../../platform'
 import { LegalFooter } from '../snippets/LegalFooter'
 
@@ -12,7 +12,7 @@ import AuthIcon from '/src/images/auth.png'
 
 export const AuthPictureView = () => {
 
-    const { push } = useAsyncHistory()
+    const { modalLink, openModal } = useModalRoute()
 
     // REFS
 
@@ -42,7 +42,7 @@ export const AuthPictureView = () => {
                 const picture = fileInput.current.files[0]
                 const user = await UserClient.updateUser(authContextUser.userId, { consent: authContextUser.consent, name: authContextUser.name, emailNotification: true }, picture)
                 setAuthContextUser(user)
-                await push(DESKTOP ? '/auth/download' : '/auth/welcome')
+                openModal(DESKTOP ? '/auth/download' : '/auth/welcome')
             } catch (e) {
                 setError('Action failed.')
                 setLoad(false)
@@ -58,12 +58,12 @@ export const AuthPictureView = () => {
         fileInput.current?.click()
     }
 
-    async function handleSkip(event: React.UIEvent) {
+    function handleSkip(event: React.UIEvent) {
         event.preventDefault()
         if (load) {
             return
         }
-        await push(DESKTOP ? '/auth/download' : '/auth/welcome')
+        openModal(DESKTOP ? '/auth/download' : '/auth/welcome')
     }
 
     return (
@@ -93,7 +93,7 @@ export const AuthPictureView = () => {
                 </div>
             </main>
         ) : (
-            <Redirect to="/auth"/>
+            <Redirect to={modalLink('/auth/email')}/>
         )
     )
 }

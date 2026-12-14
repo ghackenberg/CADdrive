@@ -267,60 +267,26 @@ span.app-header-logo-slot:hover {
     align-items: center;
     flex: 0 0 auto;
     position: relative;
-    padding-right: var(--space-sm);
-    border-right: 1px solid var(--header-border);
 }
 
-.app-header-legal-inline {
+.app-header-legal-trigger {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-sm);
+    gap: calc(var(--space-sm) - 2px);
+    width: auto;
+    height: 2.25rem;
+    padding: 0 var(--space-sm);
+    border-radius: var(--radius-pill);
     font-size: var(--font-size-xs);
-    line-height: 1.4;
+    font-weight: 600;
     color: var(--header-ink-muted);
     white-space: nowrap;
 }
 
-.app-header-legal-copy {
-    font-weight: 500;
-    user-select: none;
-}
-
-.app-header-legal-sep {
-    color: var(--header-border);
-    user-select: none;
-}
-
-.app-header-legal-links {
-    display: inline-flex;
-    align-items: center;
-    gap: 0;
-}
-
-.app-header-legal-link {
-    display: inline-flex;
-    align-items: center;
-    min-height: 1.75rem;
-    padding: 0 var(--space-sm);
-    border-radius: var(--radius-sm);
-    color: var(--header-ink-muted);
-    font-weight: 500;
-    text-decoration: none;
-    box-sizing: border-box;
-    transition: color 120ms ease, background-color 120ms ease;
-}
-
-.app-header-legal-link:hover,
-.app-header-legal-link:focus-visible {
-    color: var(--header-ink);
-    background-color: var(--header-hover-bg);
-}
-
-.app-header-legal-trigger {
-    display: none;
-}
-
+.app-header-legal-trigger:hover,
+.app-header-legal-trigger:focus-visible,
 .app-header-legal-trigger[aria-expanded='true'] {
+    color: var(--header-ink);
     background-color: var(--header-hover-bg);
 }
 
@@ -687,21 +653,19 @@ nav.product-nav-tabs .product-nav-tab.is-active .product-nav-tab-count {
         height: 44px;
     }
 
-    .app-header-legal {
-        padding-right: 0;
-        border-right: 0;
-    }
-
-    .app-header-legal-inline {
-        display: none;
-    }
-
     .app-header-legal-trigger {
         display: inline-flex;
         min-width: 44px;
         min-height: 44px;
         width: 44px;
         height: 44px;
+        padding: 0;
+        border-radius: var(--radius-md);
+    }
+
+    .app-header-legal-label,
+    .app-header-legal-chevron {
+        display: none;
     }
 
     .product-nav-tabs-inner {
@@ -744,6 +708,20 @@ nav.product-nav-tabs .product-nav-tab.is-active .product-nav-tab-count {
 /* Landscape Workbench Isolation */
 
 @media screen and (max-height: 500px) and (orientation: landscape) {
+    .app-header-legal-trigger {
+        min-width: 44px;
+        min-height: 44px;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        border-radius: var(--radius-md);
+    }
+
+    .app-header-legal-label,
+    .app-header-legal-chevron {
+        display: none;
+    }
+
     body:has(main.view.persistent-split) header.app-header,
     body:has(main.view.persistent-split) nav.product-nav-tabs {
         display: none;

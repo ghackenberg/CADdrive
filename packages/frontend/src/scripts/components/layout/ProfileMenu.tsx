@@ -77,7 +77,7 @@ export const ProfileMenu: React.FC<ProfileMenuProps> = ({
 
     if (user === null) {
         return (
-            <NavLink to='/auth/email' className='app-header-signin-btn'>
+            <NavLink to={modalLink('/auth/email')} className='app-header-signin-btn'>
                 Sign in
             </NavLink>
         )

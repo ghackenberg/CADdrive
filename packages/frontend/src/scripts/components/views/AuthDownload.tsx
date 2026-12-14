@@ -2,7 +2,7 @@ import * as React from 'react'
 import { Redirect } from 'react-router'
 
 import { AuthContext } from '../../contexts/Auth'
-import { useAsyncHistory } from '../../hooks/history'
+import { useModalRoute } from '../../hooks/useModalRoute'
 import { DESKTOP, LINUX, MAC, WINDOWS } from '../../platform'
 import { NoticeDialog } from '../modal/NoticeDialog'
 import { LegalFooter } from '../snippets/LegalFooter'
@@ -11,7 +11,7 @@ import AuthIcon from '/src/images/auth.png'
 
 export const AuthDownloadView = () => {
 
-    const { push } = useAsyncHistory()
+    const { modalLink, openModal } = useModalRoute()
 
     // CONTEXTS
 
@@ -35,12 +35,12 @@ export const AuthDownloadView = () => {
             setUnsupportedOpen(true)
             return
         }
-        await push('/auth/welcome')
+        openModal('/auth/welcome')
     }
 
-    async function handleSkip(event: React.UIEvent) {
+    function handleSkip(event: React.UIEvent) {
         event.preventDefault()
-        await push('/auth/welcome')
+        openModal('/auth/welcome')
     }
 
     return (
@@ -68,7 +68,7 @@ export const AuthDownloadView = () => {
                     open={unsupportedOpen}
                     onClose={() => {
                         setUnsupportedOpen(false)
-                        void push('/auth/welcome')
+                        openModal('/auth/welcome')
                     }}
                     tone='info'
                     title='Platform not supported yet'
@@ -77,7 +77,7 @@ export const AuthDownloadView = () => {
                 />
             </main>
         ) : (
-            <Redirect to="/auth"/>
+            <Redirect to={modalLink('/auth/email')}/>
         )
     )
 }

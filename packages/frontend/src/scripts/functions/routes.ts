@@ -14,7 +14,9 @@ export const MODAL_ROUTES = [
     '/products/:productId/milestones/:milestoneId/settings',
     '/products/:productId/issues/:issueId/settings',
     '/products/:productId/versions/:versionId/settings',
-    '/users/:userId/settings'
+    '/users/:userId/settings',
+    '/auth',
+    '/auth/:step'
 ]
 
 export interface ModalBackgroundLocation {
@@ -179,6 +181,10 @@ export function getModalBackgroundPath(pathname: string | undefined | null): str
         exact: true
     })
     if (userSettings) {
+        return '/products'
+    }
+
+    if (matchPath(normalized, { path: '/auth', exact: false })) {
         return '/products'
     }
 

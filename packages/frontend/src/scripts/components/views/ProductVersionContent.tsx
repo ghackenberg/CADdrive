@@ -306,7 +306,7 @@ export const ProductVersionPane: React.FC<ProductVersionPaneProps> = ({
                     <ToolbarButton
                         variant='success'
                         icon={<PlusIcon size={16}/>}
-                        to='/auth/email'
+                        to={modalLink('/auth/email')}
                         title='Sign in to create a model'
                         label={<><strong>New</strong> model</>}
                     >

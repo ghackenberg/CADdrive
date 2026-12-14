@@ -239,7 +239,7 @@ export const AppNavDrawer: React.FC<AppNavDrawerProps> = ({
                         ) : user === null ? (
                             <li>
                                 <NavLink
-                                    to='/auth/email'
+                                    to={modalLink('/auth/email')}
                                     className='app-nav-drawer-item'
                                     onClick={handleLinkClick}
                                 >

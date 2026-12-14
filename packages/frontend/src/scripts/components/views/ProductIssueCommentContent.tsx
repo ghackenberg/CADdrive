@@ -10,6 +10,7 @@ export interface IssueDetailToolbarProps {
     hasUser: boolean
     canEdit: boolean
     editTo: ToolbarRouteTarget
+    authTo?: ToolbarRouteTarget
     busy?: boolean
     onRequestToggle?: (action: 'close' | 'reopen') => void
     onRequestDelete?: () => void
@@ -20,6 +21,7 @@ export const IssueDetailToolbar: React.FC<IssueDetailToolbarProps> = ({
     hasUser,
     canEdit,
     editTo,
+    authTo = '/auth/email',
     busy = false,
     onRequestToggle,
     onRequestDelete
@@ -85,7 +87,7 @@ export const IssueDetailToolbar: React.FC<IssueDetailToolbarProps> = ({
                 <ToolbarButton
                     variant='subtle'
                     icon={<EditIcon size={16}/>}
-                    to='/auth/email'
+                    to={authTo}
                     title='Sign in to edit this issue'
                     label={<><strong>Edit</strong> issue</>}
                 >
@@ -103,6 +105,7 @@ export interface BuildIssueStageContextActionsOptions {
     canEdit: boolean
     busy?: boolean
     backMilestoneScope?: string
+    authTo?: ToolbarRouteTarget
     onEditIssue: () => void
     onRequestToggle?: (action: 'close' | 'reopen') => void
     onRequestDelete?: () => void
@@ -115,6 +118,7 @@ export function buildIssueStageContextActions({
     canEdit,
     busy = false,
     backMilestoneScope,
+    authTo = '/auth/email',
     onEditIssue,
     onRequestToggle,
     onRequestDelete
@@ -165,7 +169,7 @@ export function buildIssueStageContextActions({
             key: 'edit-issue',
             label: 'Edit issue (requires login)',
             icon: <EditIcon size={16}/>,
-            to: '/auth/email'
+            to: authTo
         }
     ]
 

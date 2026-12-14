@@ -3,14 +3,16 @@ import { Redirect } from 'react-router-dom'
 
 import { AuthContext } from '../../contexts/Auth'
 import { UserContext } from '../../contexts/User'
-import { useAsyncHistory } from '../../hooks/history'
+import { useModalRoute } from '../../hooks/useModalRoute'
+import { useCloseAuthModal } from '../dialogs/AuthModal'
 import { LegalFooter } from '../snippets/LegalFooter'
 
 import AuthIcon from '/src/images/auth.png'
 
 export const AuthWelcomeView = () => {
     
-    const { replace } = useAsyncHistory()
+    const { modalLink } = useModalRoute()
+    const closeAuthModal = useCloseAuthModal()
 
     // CONTEXTS
 
@@ -19,12 +21,10 @@ export const AuthWelcomeView = () => {
 
     // FUNCTIONS
 
-    async function handleSubmit(event: React.UIEvent) {
+    function handleSubmit(event: React.UIEvent) {
         event.preventDefault()
         setContextUser(authContextUser)
-        const returnTo = sessionStorage.getItem('authReturnTo')
-        sessionStorage.removeItem('authReturnTo')
-        await replace(returnTo && !returnTo.startsWith('/auth') ? returnTo : '/products')
+        closeAuthModal()
     }
 
     return (
@@ -52,7 +52,7 @@ export const AuthWelcomeView = () => {
                 </div>
             </main>
         ) : (
-            <Redirect to="/auth"/>
+            <Redirect to={modalLink('/auth/email')}/>
         )
     )
 }

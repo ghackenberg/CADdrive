@@ -28,7 +28,6 @@ import { useAsyncHistory } from '../../hooks/history'
 import { useComments, useMembers, useVersions } from '../../hooks/list'
 import { useModalRoute } from '../../hooks/useModalRoute'
 import { ConfirmDialog } from '../modal/ConfirmDialog'
-import { LegalFooter } from '../snippets/LegalFooter'
 import { ProductFooter, ProductFooterItem } from '../snippets/ProductFooter'
 import { MilestoneName } from '../values/MilestoneName'
 import { ProductUserName } from '../values/ProductUserName'
@@ -256,6 +255,7 @@ export const ProductIssueCommentView = () => {
         canEdit,
         busy: issueBusy,
         backMilestoneScope,
+        authTo: modalLink('/auth/email'),
         onEditIssue: () => openModal(editIssueModalPath),
         onRequestToggle: action => {
             setToggleError(undefined)
@@ -282,6 +282,7 @@ export const ProductIssueCommentView = () => {
                                 hasUser={Boolean(contextUser)}
                                 canEdit={canEdit}
                                 editTo={modalLink(editIssueModalPath)}
+                                authTo={modalLink('/auth/email')}
                                 busy={issueBusy}
                                 onRequestToggle={action => {
                                     setToggleError(undefined)
@@ -332,6 +333,7 @@ export const ProductIssueCommentView = () => {
                                     members={members}
                                     activeVersionId={activeVersion?.versionId}
                                     activeVersionLabel={activeVersion ? `${activeVersion.major}.${activeVersion.minor}.${activeVersion.patch}` : undefined}
+                                    authTo={modalLink('/auth/email')}
                                     availableParts={availableParts}
                                     partReferenceDragMode={partReferenceDragMode}
                                     onTogglePartReferenceDragMode={canEdit ? handleTogglePartReferenceDragMode : undefined}
@@ -342,7 +344,6 @@ export const ProductIssueCommentView = () => {
                                     onMarkedPartsChange={setMarked}
                                 />
                             </div>
-                            <LegalFooter/>
                         </div>
                         <div ref={sidebarRef}>
                             <ProductView3D

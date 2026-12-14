@@ -12,6 +12,7 @@ package-lock.json
 !website/package-lock.json
 
 /public
+packages/*/public/
 website/.astro/
 website/dist/
 

@@ -11,19 +11,21 @@ Unified operation-centric 3D CAD version control, embedded 150% variability, bro
 - **Email:** `georg.hackenberg@fh-ooe.at`
 - *(Add co-authors in ConfTool prior to final submission if applicable.)*
 
-## ConfTool Abstract (884 characters — strict limit <= 900 characters)
-Collaborative 3D CAD remains fragmented across parametric tools, product data vaults, external 150% variability suites, and standalone structural solvers, causing synchronization lag and high cognitive load. BrickCAD unifies operation-centric version control, embedded three-tier 150% variability with Universal Variability Language (UVL) support, and non-blocking in-browser finite element analysis within one model graph and version tree. For edit comprehension and non-destructive merging, BrickCAD adds synchronized dual-tree comparison with 3D transparency and a three-pane merge workspace with common-ancestor replay, ancestor difference badges, and a variability save gate. Verification shows 446/446 passing tests, <10⁻⁶ solver error (9.53–405.36 ms), 4.648 ms variability derivation (N=512), 100% UVL parity, 9/9 desktop/laptop checks, and 6.60 s (-63.9%) variant derivation.
+## ConfTool Abstract (841 characters — strict limit <= 900 characters)
+Collaborative 3D CAD remains fragmented across parametric tools, PDM/PLM vaults, external 150% variability suites, and standalone solvers, hindering holistic process understanding in engineering practice and education. Following DRM and DSR, we present BrickCAD, a browser-native workbench unifying operation-centric version control, embedded 150% variability with Universal Variability Language (UVL) parity, and variant-aware simulation whose results reside directly in one model graph. For dependency inspection and non-destructive merging, BrickCAD combines dual-tree/3D transparency comparison with a three-pane merge workspace featuring common-ancestor replay and a variability save gate. Evaluation on a discrete-brick testbed confirms sub-5 ms derivation (N=512), 100% UVL parity across two 150% families, and analytical KLM workflow efficiency.
 
-## Keywords (5 total: 3 ICED27-aligned + 2 domain-specific)
-1. Collaborative Design *(predefined ICED topic/keyword)*
-2. Design Tools *(predefined ICED topic/keyword)*
-3. Product Architecture *(predefined ICED topic/keyword)*
+## Keywords (5 total: 3 ConfTool predefined + 2 custom)
+1. Collaborative design *(predefined ConfTool list)*
+2. Computer Aided Design (CAD) *(predefined ConfTool list)*
+3. Product architecture *(predefined ConfTool list)*
 4. Operation-Based Version Control *(custom)*
 5. 150% Variability Modeling (UVR/UVL) *(custom)*
 
-## Primary & Secondary ICED27 Topics
-- **Primary:** Topic 8 — Advanced Collaborative Design
-- **Secondary:** Topic 10 — Design Theory, Methods and Tools; Topic 1 — Systems Engineering and Product Architecture
+- **ConfTool String:** `Collaborative design, Computer Aided Design (CAD), Product architecture, Operation-Based Version Control, 150% Variability Modeling (UVR/UVL)`
+
+## Main Topic (ConfTool Radio Selection)
+- **Primary (Main Topic):** `Digital Engineering` *(Section: `DESIGN IN THE DIGITAL WORLD`, Value `224`)*
+- **Alternative Main Topics:** `Product and system modelling` *(Section: `SYSTEMS DESIGN ON MULTIPLE SCALES`, Value `206`)*; `Platform design, modularization, product family design` *(Section: `SYSTEMS DESIGN ON MULTIPLE SCALES`, Value `208`)*
 
 ## ICED27 AI Policy Declaration (ConfTool Form & Paper Acknowledgement)
 - **Tools & Models Used:** Google Gemini multi-tier models across `Flash`, `Flash-Lite`, and `Pro` classes utilized during **November–December 2026** under continuous human-on-the-loop steering.

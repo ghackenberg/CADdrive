@@ -14,16 +14,18 @@ Human-steered and contract-governed AI UI/UX engineering for modular 3D CAD work
 ## ConfTool Abstract (843 characters — strict limit <= 900 characters)
 Generative AI in engineering design focuses mainly on text-to-geometry synthesis and feature configuration, while software engineering adopts machine-readable design systems and automated guardrails. However, modular 3D CAD workbenches impose coupled spatial, state-synchronization, and assembly-hierarchy constraints where autonomous AI interface drafts often fail. In a two-phase case study on BrickCAD—combining a three-stage UX audit with 204 post-baseline development iterations—we measure a 39.7% human-steering overhead (81/204) and derive a three-part defect taxonomy: visual clutter, cross-view inconsistency, and domain-hierarchy gaps. Distilling steering into 12 frozen design tokens, compact workflow rules, and automated contract checks enforces deterministic style-and-contract compliance across subsequent AI iterations.
 
-## Keywords (5 total: 3 ICED27-aligned + 2 domain-specific)
-1. Artificial Intelligence in Design *(predefined ICED topic/keyword)*
-2. Design Methods *(predefined ICED topic/keyword)*
-3. Design Tools *(predefined ICED topic/keyword)*
+## Keywords (5 total: 3 ConfTool predefined + 2 custom)
+1. Artificial intelligence *(predefined ConfTool list)*
+2. Design methods *(predefined ConfTool list)*
+3. Design for interfaces *(predefined ConfTool list)*
 4. AI UI/UX Governance *(custom)*
 5. Design System Guardrails *(custom)*
 
-## Primary & Secondary ICED27 Topics
-- **Primary:** Topic 6 — AI and Agentic Design / Machine Learning and Data-Driven Design / Human-Centred Design
-- **Secondary:** Topic 10 — Design Theory, Methods and Tools; Topic 8 — Advanced Collaborative Design
+- **ConfTool String:** `Artificial intelligence, Design methods, Design for interfaces, AI UI/UX Governance, Design System Guardrails`
+
+## Main Topic (ConfTool Radio Selection)
+- **Primary (Main Topic):** `AI and Agentic Design` *(Section: `DESIGN IN THE DIGITAL WORLD`, Value `260`)*
+- **Alternative Main Topics:** `Design for Interfaces, Human-Machine Interfaces` *(Section: `DESIGN IN THE DIGITAL WORLD`, Value `268`)*; `Human-Centred Design` *(Section: `HUMAN IN BEHAVIOUR IN DESIGN`, Value `261`)*
 
 ## ICED27 AI Policy Declaration (ConfTool Form & Paper Acknowledgement)
 - **Tools & Models Used:** Google Gemini multi-tier models across `Flash`, `Flash-Lite`, and `Pro` classes utilized during **November–December 2026** under continuous human-on-the-loop steering.

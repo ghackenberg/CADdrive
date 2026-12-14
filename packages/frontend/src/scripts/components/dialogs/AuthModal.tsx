@@ -40,7 +40,7 @@ export const AuthModal: React.FC = () => {
             open={true}
             onClose={closeAuthModal}
             title='Sign in to CADdrive'
-            size='sm'
+            size='md'
             variant={isMobile ? 'sheet' : 'dialog'}
             className='app-auth-modal'
             dismissOnBackdrop={true}

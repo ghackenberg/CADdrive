@@ -5,7 +5,6 @@ import { AuthContext } from '../../contexts/Auth'
 import { useModalRoute } from '../../hooks/useModalRoute'
 import { DESKTOP, LINUX, MAC, WINDOWS } from '../../platform'
 import { NoticeDialog } from '../modal/NoticeDialog'
-import { LegalFooter } from '../snippets/LegalFooter'
 
 import AuthIcon from '/src/images/auth.png'
 
@@ -62,7 +61,6 @@ export const AuthDownloadView = () => {
                             </div>
                         </div>
                     </div>
-                    <LegalFooter/>
                 </div>
                 <NoticeDialog
                     open={unsupportedOpen}

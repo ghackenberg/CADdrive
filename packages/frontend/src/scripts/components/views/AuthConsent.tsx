@@ -6,7 +6,6 @@ import { UserClient } from 'productboard-client'
 import { AuthContext } from '../../contexts/Auth'
 import { useModalRoute } from '../../hooks/useModalRoute'
 import { useCloseAuthModal } from '../dialogs/AuthModal'
-import { LegalFooter } from '../snippets/LegalFooter'
 
 import AuthIcon from '/src/images/auth.png'
 
@@ -77,7 +76,6 @@ export const AuthConsentView = () => {
                             {error && <p className='auth-error' role='alert'>{error}</p>}
                         </div>
                     </div>
-                    <LegalFooter/>
                 </div>
             </main>
         ) : (

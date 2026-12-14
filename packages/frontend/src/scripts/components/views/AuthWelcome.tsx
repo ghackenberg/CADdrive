@@ -5,7 +5,6 @@ import { AuthContext } from '../../contexts/Auth'
 import { UserContext } from '../../contexts/User'
 import { useModalRoute } from '../../hooks/useModalRoute'
 import { useCloseAuthModal } from '../dialogs/AuthModal'
-import { LegalFooter } from '../snippets/LegalFooter'
 
 import AuthIcon from '/src/images/auth.png'
 
@@ -48,7 +47,6 @@ export const AuthWelcomeView = () => {
                             </div>
                         </div>
                     </div>
-                    <LegalFooter/>
                 </div>
             </main>
         ) : (

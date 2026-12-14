@@ -40,15 +40,7 @@ export const PrivacySettingsModal: React.FC<PrivacySettingsModalProps> = ({
             size='sm'
             portal={portal}
             title='Privacy & Analytics'
-            subtitle='caddrive.com'
             closeLabel='Close privacy settings'
-            footer={
-                <div className='app-modal-btn-row'>
-                    <button type='button' className='app-modal-btn app-modal-btn-primary' onClick={onClose}>
-                        Done
-                    </button>
-                </div>
-            }
         >
             <div className='app-modal-fields'>
                 <p className='app-modal-hint'>

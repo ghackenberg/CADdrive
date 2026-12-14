@@ -7,7 +7,6 @@ import { AuthContext } from '../../contexts/Auth'
 import { UserContext } from '../../contexts/User'
 import { useModalRoute } from '../../hooks/useModalRoute'
 import { useCloseAuthModal } from '../dialogs/AuthModal'
-import { LegalFooter } from '../snippets/LegalFooter'
 
 import AuthIcon from '/src/images/auth.png'
 
@@ -92,7 +91,6 @@ export const AuthCodeView = () => {
                             {error && <p className='auth-error' role='alert'>{error}</p>}
                         </div>
                     </div>
-                    <LegalFooter/>
                 </div>
             </main>
         ) : (

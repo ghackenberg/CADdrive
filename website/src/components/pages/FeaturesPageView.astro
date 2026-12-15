@@ -1,4 +1,5 @@
 ---
+import type { ImageMetadata } from 'astro';
 import { Image } from 'astro:assets';
 import type { Locale } from '../../i18n/config';
 import { getLocalizedPath } from '../../i18n/routes';
@@ -30,6 +31,31 @@ interface Props {
   locale: Locale;
 }
 
+interface FeatureBulletItem {
+  title: string;
+  body: string;
+}
+
+interface FeatureSection {
+  id: string;
+  badge: string;
+  title: string;
+  summary: string;
+  items: FeatureBulletItem[];
+  diagram: ImageMetadata;
+  diagramAlt: string;
+  screenshot: ImageMetadata;
+  screenshotAlt: string;
+}
+
+interface LocaleFeaturesCopy {
+  cta: string;
+  tabDiagram: string;
+  tabScreenshot: string;
+  features: FeatureSection[];
+  faqHeading: string;
+}
+
 const { locale } = Astro.props;
 const t = useTranslations(locale);
 const { entry, Content } = await getPageData('features', locale);
@@ -37,266 +63,422 @@ const { entry, Content } = await getPageData('features', locale);
 const ogImage = entry.data.ogImage ?? `/og/features-${locale}.png`;
 const pagePath = getLocalizedPath('features', locale);
 
-const copy = {
+const copyByLocale: Record<Locale, LocaleFeaturesCopy> = {
   de: {
-      cta: 'CADdrive.com öffnen',
-      tabDiagram: 'SVG-Diagramm',
-      tabScreenshot: 'App-Screenshot',
-      sections: [
-        {
-          id: 'uvr-uvl',
-          badge: '01 · Architektur',
-          title: '3-stufige UVR/UVL-Produktlinien',
-          summary:
-            'CADdrive trennt Konstruktionsdaten sauber in Produkte, modulare Modelle (mit Untermodellen) und unveränderliche Versionen.',
-          bullets: [
-            'Produkt-Ebene: Zugriffsrechte (Manager, Engineer, Customer), Meilensteine & Issues',
-            'Modell-Ebene: Wiederverwendbare Baugruppen und hierarchische Untermodelle',
-            'Versions-Ebene: Unveränderliche Snapshots für stabile Links, Reviews und FEM-Läufe',
-          ],
-          diagram: threeTierSvg,
-          diagramAlt: 'Diagramm der 3-stufigen UVR/UVL-Hierarchie: Produkt, Modell, Version',
-          screenshot: editorUvrImg,
-          screenshotAlt: 'CADdrive 3D-Editor mit 3-stufigem UVR/UVL-Baum',
-        },
-        {
-          id: 'hexa8-fem',
-          badge: '02 · Strukturmechanik',
-          title: 'Browsernative HEXA8-FEM-Simulation',
-          summary:
-            'Linear-elastische Finite-Elemente-Analysen laufen direkt im Browser-Web-Worker – ohne externe Server-Warteschlangen.',
-          bullets: [
-            'Automatisierte Voxel-Diskretisierung in 8-Knoten-Hexaederelemente (HEXA8)',
-            'Einspannungen, Punktlasten und Gewichtskräfte direkt am 3D-Modell konfigurierbar',
-            'Echtzeit-Darstellung von Von-Mises-Spannungen und Verformungen in Three.js',
-          ],
-          diagram: hexa8PipelineSvg,
-          diagramAlt: 'HEXA8-FEM-Pipeline im Browser: Voxelisierung, Steifigkeitsmatrix, Web-Worker-Solver, Three.js-Overlay',
-          screenshot: femOverlayImg,
-          screenshotAlt: 'HEXA8-FEM-Von-Mises-Spannungs-Overlay im CADdrive-Viewport',
-        },
-        {
-          id: 'merge-compare',
-          badge: '03 · Diff & Merge',
-          title: 'Dual-Tree-Vergleich & Operationssequenz-Merge',
-          summary:
-            'Parallele Konstruktionszweige werden visuell im 3D-Raum verglichen und über semantische Operationssequenzen zusammengeführt.',
-          bullets: [
-            'Synchronisierte Dual-Tree-3D-Ansichten mit gekoppelter Kamera',
-            'Farbliche Hervorhebung hinzugefügter, entfernter und transformierter Teile',
-            '3-Pane-Merge mit Live-Ergebnisvorschau und deterministischer Konfliktlösung',
-          ],
-          diagram: threePaneMergeSvg,
-          diagramAlt: 'Schema des Operationssequenz-3-Pane-Merge mit Basis, linkem/rechtem Zweig und Ergebnis',
-          screenshot: dualTreeImg,
-          screenshotAlt: 'Synchronisierter Dual-Tree-Vergleich zweier Modellversionen in CADdrive',
-        },
-      ],
-      treeSection: {
-        id: 'version-tree',
-        badge: '04 · Versionshistorie',
-        title: 'Kreuzungsminimierter Versionsbaum',
+    cta: 'CADdrive.com öffnen',
+    tabDiagram: 'SVG-Diagramm',
+    tabScreenshot: 'App-Screenshot',
+    features: [
+      {
+        id: 'ldraw-editing',
+        badge: '01 · 3D-Editor',
+        title: '3D-Editing & LDraw-Baugruppen-Design',
         summary:
-          'Auch bei vielen parallelen Varianten bleibt die Abstammung übersichtlich: topologische Sortierung minimiert Kantenkreuzungen und verknüpft Meilensteine direkt mit Versionsknoten.',
+          'Konstruieren Sie modulare 3D-Baugruppen direkt im Browser: Teilekatalog, Bauschritte und UVL-Regeln greifen im Three.js-Editor zusammen.',
+        items: [
+          {
+            title: 'Teilekatalog & Platzieren',
+            body: 'LDraw-Teile im Katalog suchen, mit der Farbpalette einfärben und rastergenau im Three.js-Viewport platzieren.',
+          },
+          {
+            title: 'Bauschritte & Teilmodelle',
+            body: 'Baugruppen in hierarchische Untermodelle gliedern, Bauschritte anlegen und sicher mit Undo/Redo bearbeiten.',
+          },
+          {
+            title: 'Varianten & Regelprüfung',
+            body: 'Untermodelle mit UVL-Features und Requires-/Excludes-Regeln verknüpfen und live im 3D-Editor direkt prüfen.',
+          },
+        ],
+        diagram: ldrawEditorSvg,
+        diagramAlt: 'Workflow des LDraw-3D-Editors: Teilekatalog, Bauschritte, Untermodelle und UVL-Constraints',
+        screenshot: ldrawEditorImg,
+        screenshotAlt: 'CADdrive 3D-Editor mit LDraw-Teilekatalog und Baugruppen-Viewport',
+      },
+      {
+        id: 'uvr-uvl',
+        badge: '02 · Architektur',
+        title: '3-stufige UVR/UVL-Produktarchitektur',
+        summary:
+          'CADdrive trennt alle Konstruktionsdaten sauber in Produkte, modulare Modelle samt Untermodellen sowie unveränderliche Versionen für Teams.',
+        items: [
+          {
+            title: 'UVR-Produkt-Ebene (Roles)',
+            body: 'Rollenbasierte Zugriffsrechte (Manager, Engineer, Customer), Meilensteine und Issues zentral am Produkt.',
+          },
+          {
+            title: 'UVR-Modell-Ebene & Aufbau',
+            body: 'Wiederverwendbare Baugruppen und hierarchische Untermodelle für eine modulare Konstruktion strukturieren.',
+          },
+          {
+            title: 'UVR-Versions-Ebene (Hash)',
+            body: 'Unveränderliche Snapshots für stabile Links, nachvollziehbare Reviews und reproduzierbare FEM-Analysen.',
+          },
+        ],
+        diagram: threeTierSvg,
+        diagramAlt: 'Diagramm der 3-stufigen UVR/UVL-Hierarchie: Produkt, Modell, Version',
+        screenshot: editorUvrImg,
+        screenshotAlt: 'CADdrive 3D-Editor mit 3-stufigem UVR/UVL-Baum',
+      },
+      {
+        id: 'version-tree',
+        badge: '03 · Versionshistorie',
+        title: 'Kreuzungsminimierter 3D-Versionsbaum',
+        summary:
+          'Auch bei vielen parallelen Varianten bleibt die Abstammung übersichtlich: topologische Sortierung minimiert Kantenkreuzungen am Versionsbaum.',
+        items: [
+          {
+            title: 'Kreuzungsarmes Baumlayout',
+            body: 'Topologische Sortierung ordnet Verzweigungen und Merges so, dass Kantenkreuzungen im Baum minimal bleiben.',
+          },
+          {
+            title: 'Meilenstein- & Issue-Link',
+            body: 'Meilensteine und offene Issues werden unmittelbar an unveränderlichen Versionsknoten angezeigt und verfolgt.',
+          },
+          {
+            title: 'Direkt-Zugriff & Abgleich',
+            body: 'Jeder Knoten lässt sich per Klick im 3D-Editor öffnen oder direkt für Dual-Tree-Vergleiche und Merges wählen.',
+          },
+        ],
+        diagram: versionTreeSvg,
+        diagramAlt: 'Diagramm des kreuzungsminimierten Versionsbaums mit Verzweigungen, Merges und Meilensteinen',
         screenshot: versionTreeImg,
         screenshotAlt: 'Kreuzungsminimierter Versionsbaum in CADdrive',
       },
-      formatsSection: {
-        id: 'geometry-formats',
-        badge: '05 · Geometrie-Pipeline',
-        title: 'OpenCascade B-Rep, LDraw & GLTF',
-        items: [
-          {
-            title: 'LDraw & Inkrementelles Caching',
-            body: 'Modulare .ldr-, .mpd- und .dat-Modelle werden bedarfsgerecht geladen und über PART_TEXT_CACHE sowie CacheAPI zwischengespeichert.',
-          },
-          {
-            title: 'OpenCascade B-Rep & FreeCAD',
-            body: 'Präzise B-Rep-Geometrieoperationen und Konverter-Pipelines (packages/brep, packages/freecad) erweitern die modulare Konstruktion.',
-          },
-          {
-            title: 'Three.js & GLTF-Export',
-            body: 'Hardwarebeschleunigtes WebGL-Rendering mit Three.js sowie direkter Export für Weiterverarbeitung und Visualisierung.',
-          },
-        ],
-      },
-      ldrawSection: {
-        id: 'ldraw-editing',
-        badge: '06 · 3D-Editor',
-        title: '3D-Editing & LDraw-Modellierung',
-        items: [
-          {
-            title: 'Teilekatalog & Platzierung',
-            body: 'LDraw-Teile direkt aus dem integrierten Katalog suchen, mit einstellbarer Farbpalette einfärben und rastergenau im Three.js-Viewport platzieren.',
-          },
-          {
-            title: 'Bauschritte & Untermodelle',
-            body: 'Baugruppen in hierarchische Untermodelle gliedern, Bauschritte (Steps) strukturieren und Änderungen mit Undo/Redo verlustfrei bearbeiten.',
-          },
-          {
-            title: 'Varianten & Constraints',
-            body: 'Untermodelle mit UVL-Features und Requires-/Excludes-Constraints verknüpfen, um gültige Produktkonfigurationen direkt im 3D-Editor zu prüfen.',
-          },
-        ],
-      },
-      collabSection: {
-        id: 'collaboration-management',
-        badge: '07 · Kollaboration & Projektsteuerung',
-        title: 'Issue Tracking, Milestones & Member Management',
-        items: [
-          {
-            title: 'Issue Tracking',
-            body: 'Konstruktionsaufgaben, Review-Feedback und offene Punkte direkt am Produkt erfassen, priorisieren und mit konkreten Versionen verknüpfen.',
-          },
-          {
-            title: 'Milestone Planning & Tracking',
-            body: 'Meilensteine planen, Fortschritte verfolgen und Lieferstände direkt an unveränderliche Versionsknoten im Versionsbaum binden.',
-          },
-          {
-            title: 'Member Management',
-            body: 'Rollenbasierte Zugriffssteuerung auf Produkt-Ebene (Manager, Engineer, Customer) für klare Verantwortlichkeiten in Lehre und Teamarbeit.',
-          },
-        ],
-      },
-      faqHeading: 'Technische Fragen & Antworten',
-    },
-  en: {
-      cta: 'Open CADdrive.com',
-      tabDiagram: 'SVG Diagram',
-      tabScreenshot: 'App Screenshot',
-      sections: [
-        {
-          id: 'uvr-uvl',
-          badge: '01 · Architecture',
-          title: '3-Tier UVR/UVL Product Lines',
-          summary:
-            'CADdrive cleanly separates engineering data into Products, modular Models (with sub-models), and immutable Versions.',
-          bullets: [
-            'Product Tier: Role-based permissions (manager, engineer, customer), milestones & issues',
-            'Model Tier: Reusable assemblies and hierarchical sub-model references',
-            'Version Tier: Immutable snapshots for reproducible links, reviews, and FEM runs',
-          ],
-          diagram: threeTierSvg,
-          diagramAlt: 'Diagram of the 3-tier UVR/UVL hierarchy: Product, Model, and Version',
-          screenshot: editorUvrImg,
-          screenshotAlt: 'CADdrive 3D editor showing the 3-tier UVR/UVL hierarchy',
-        },
-        {
-          id: 'hexa8-fem',
-          badge: '02 · Structural Analysis',
-          title: 'Browser-Native HEXA8 FEM Simulation',
-          summary:
-            'Linear-elastic finite element analysis runs inside a browser Web Worker—eliminating external solver queues.',
-          bullets: [
-            'Automated voxelization into 8-node hexahedral (HEXA8) elements',
-            'Configure fixed supports, point loads, and gravity directly on the 3D assembly',
-            'Real-time von Mises stress and displacement overlays in Three.js',
-          ],
-          diagram: hexa8PipelineSvg,
-          diagramAlt: 'Browser HEXA8 FEM pipeline: voxelization, stiffness assembly, Web Worker solve, Three.js overlay',
-          screenshot: femOverlayImg,
-          screenshotAlt: 'HEXA8 FEM von Mises stress overlay inside the CADdrive Three.js viewport',
-        },
-        {
-          id: 'merge-compare',
-          badge: '03 · Diff & Merge',
-          title: 'Dual-Tree Compare & Operation-Sequencing Merge',
-          summary:
-            'Compare concurrent branches side-by-side in 3D and merge edits deterministically via semantic operation sequences.',
-          bullets: [
-            'Synchronized Dual-Tree 3D viewports with coupled camera navigation',
-            'Color-coded diff trees for added, removed, and transformed components',
-            '3-Pane Merge workspace with live 3D preview and deterministic conflict resolution',
-          ],
-          diagram: threePaneMergeSvg,
-          diagramAlt: 'Diagram of operation-sequencing 3-pane merge from common base to merged result',
-          screenshot: dualTreeImg,
-          screenshotAlt: 'Synchronized Dual-Tree Compare of two model versions in CADdrive',
-        },
-      ],
-      treeSection: {
-        id: 'version-tree',
-        badge: '04 · Version Lineage',
-        title: 'Crossing-Minimized Version Tree',
+      {
+        id: 'merge-compare',
+        badge: '04 · Diff & Merge',
+        title: 'Dual-Tree-Vergleich & Sequenz-Merge',
         summary:
-          'Even with many concurrent design branches, lineage stays readable: topological layout minimizes edge crossings while attaching milestones and issues directly to version nodes.',
-        screenshot: versionTreeImg,
-        screenshotAlt: 'Crossing-minimized version tree in CADdrive',
-      },
-      formatsSection: {
-        id: 'geometry-formats',
-        badge: '05 · Geometry Pipeline',
-        title: 'OpenCascade B-Rep, LDraw & GLTF',
+          'Parallele Konstruktionszweige werden visuell im 3D-Raum verglichen und über semantische Operationssequenzen deterministisch zusammengeführt.',
         items: [
           {
-            title: 'LDraw & Incremental Caching',
-            body: 'Modular .ldr, .mpd, and .dat assemblies stream on demand and cache locally via PART_TEXT_CACHE and CacheAPI.',
+            title: 'Gekoppelte Dual-Tree-Sicht',
+            body: 'Zwei Modellversionen nebeneinander im 3D-Viewport mit synchronisierter Kameraführung direkt inspizieren.',
           },
           {
-            title: 'OpenCascade B-Rep & FreeCAD',
-            body: 'Precision B-Rep geometry helpers and converter pipelines (packages/brep, packages/freecad) extend modular assembly workflows.',
+            title: 'Farbige Diff-Markierungen',
+            body: 'Hinzugefügte, entfernte und transformierte Teile werden im Strukturbaum und im 3D-Raum farblich markiert.',
           },
           {
-            title: 'Three.js & GLTF Export',
-            body: 'Hardware-accelerated WebGL rendering in Three.js with clean GLTF export for downstream visualization.',
+            title: '3-Pane-Merge mit Vorschau',
+            body: 'Basis, linker und rechter Zweig fließen mit deterministischer Konfliktlösung ins 3D-Ergebnis zusammen.',
           },
         ],
+        diagram: threePaneMergeSvg,
+        diagramAlt: 'Schema des Operationssequenz-3-Pane-Merge mit Basis, linkem/rechtem Zweig und Ergebnis',
+        screenshot: dualTreeImg,
+        screenshotAlt: 'Synchronisierter Dual-Tree-Vergleich zweier Modellversionen in CADdrive',
       },
-      ldrawSection: {
+      {
+        id: 'hexa8-fem',
+        badge: '05 · Strukturmechanik',
+        title: 'Browsernative HEXA8-FEM-Berechnung',
+        summary:
+          'Linear-elastische Finite-Elemente-Analysen laufen direkt im Browser-Web-Worker – komplett ohne externe Server-Warteschlangen oder Wartezeit.',
+        items: [
+          {
+            title: 'Automatische Voxel-Netze',
+            body: 'Baugruppen werden vollautomatisch in gleichmäßige 8-Knoten-Hexaederelemente (HEXA8) sauber diskretisiert.',
+          },
+          {
+            title: '3D-Randbedingungen direkt',
+            body: 'Einspannungen, Punktlasten und Schwerkraft lassen sich interaktiv direkt am 3D-Modell präzise definieren.',
+          },
+          {
+            title: 'Echtzeit-Spannungs-Overlay',
+            body: 'Von-Mises-Vergleichsspannungen und Verformungen werden unmittelbar direkt im Three.js-Viewport dargestellt.',
+          },
+        ],
+        diagram: hexa8PipelineSvg,
+        diagramAlt: 'HEXA8-FEM-Pipeline im Browser: Voxelisierung, Steifigkeitsmatrix, Web-Worker-Solver, Three.js-Overlay',
+        screenshot: femOverlayImg,
+        screenshotAlt: 'HEXA8-FEM-Von-Mises-Spannungs-Overlay im CADdrive-Viewport',
+      },
+      {
+        id: 'collaboration-governance',
+        badge: '06 · Kollaboration & Projektsteuerung',
+        title: 'Issues, Milestones & Member-Rollen',
+        summary:
+          'Verbinden Sie Konstruktion und Projektsteuerung an einem Ort: Aufgaben, Meilensteine und Rollenrechte bleiben fest an Versionen gekoppelt.',
+        items: [
+          {
+            title: 'Issue-Tracking am Produkt',
+            body: 'Konstruktionsaufgaben, Review-Feedback und offene Punkte direkt am Produkt erfassen und exakt verknüpfen.',
+          },
+          {
+            title: 'Milestone Planning & Sync',
+            body: 'Meilensteine planen, Fortschritte verfolgen und Lieferstände fest an unveränderliche Versionsknoten binden.',
+          },
+          {
+            title: 'Member Management & Recht',
+            body: 'Rollenbasierte Zugriffssteuerung am Produkt (Manager, Engineer, Customer) für klare Rollen im gesamten Team.',
+          },
+        ],
+        diagram: collabGovSvg,
+        diagramAlt: 'Diagramm der Kollaboration und Governance: Rollenrechte, Issues und Meilensteine am Produkt',
+        screenshot: collabIssuesImg,
+        screenshotAlt: 'Issue Tracking, Meilensteine und Mitgliederverwaltung in CADdrive',
+      },
+      {
+        id: 'geometry-formats',
+        badge: '07 · Geometrie-Pipeline',
+        title: 'OpenCascade B-Rep, LDraw & GLTF-IO',
+        summary:
+          'Von modularen LDraw-Dateien bis zu präzisen B-Rep-Operationen und WebGL-Exporten verbindet die Geometrie-Pipeline offene Formate durchgängig.',
+        items: [
+          {
+            title: 'LDraw & Inkrement-Caching',
+            body: 'Modulare .ldr-, .mpd- und .dat-Modelle werden bedarfsgerecht geladen und über CacheAPI lokal gepuffert.',
+          },
+          {
+            title: 'OpenCascade B-Rep & Tools',
+            body: 'Präzise B-Rep-Geometrieoperationen und Konverter-Pipelines (brep, freecad) erweitern die 3D-Konstruktion.',
+          },
+          {
+            title: 'Three.js & GLTF-3D-Export',
+            body: 'Hardwarebeschleunigtes WebGL-Rendering mit Three.js sowie direkter GLTF-Export für die Weiterverarbeitung.',
+          },
+        ],
+        diagram: geometryPipelineSvg,
+        diagramAlt: 'Geometrie-Export-Pipeline: LDraw, OpenCascade B-Rep, FreeCAD und GLTF/Three.js',
+        screenshot: geometryExportImg,
+        screenshotAlt: 'Geometrie-Pipeline und GLTF-Export in CADdrive',
+      },
+    ],
+    faqHeading: 'Technische Fragen & Antworten',
+  },
+  en: {
+    cta: 'Open CADdrive.com',
+    tabDiagram: 'SVG Diagram',
+    tabScreenshot: 'App Screenshot',
+    features: [
+      {
         id: 'ldraw-editing',
-        badge: '06 · 3D Editor',
-        title: '3D Editing & LDraw Modeling',
+        badge: '01 · 3D Editor',
+        title: '3D Editing & LDraw Assembly Modeling',
+        summary:
+          'Author modular 3D assemblies directly in the browser: the parts catalog, building steps, and UVL variant rules work inside one Three.js editor.',
         items: [
           {
             title: 'Parts Catalog & Placement',
-            body: 'Search LDraw parts in the built-in catalog, apply colors from the palette, and snap-place or transform components directly in Three.js.',
+            body: 'Search LDraw parts in the built-in catalog, apply palette colors, and snap-place components in Three.js.',
           },
           {
-            title: 'Building Steps & Sub-Models',
-            body: 'Organize assemblies into hierarchical sub-models, sequence building steps, and iterate safely with full undo/redo history.',
+            title: 'Steps & Sub-Model Editing',
+            body: 'Organize assemblies into hierarchical sub-models, sequence building steps, and edit safely via undo/redo.',
           },
           {
-            title: 'Variants & Constraints',
-            body: 'Bind sub-models to UVL features and requires/excludes constraints so valid product configurations can be validated live in the 3D editor.',
+            title: 'UVL Variants & Rule Check',
+            body: 'Bind sub-models to UVL features and requires/excludes rules so valid configurations validate live in 3D.',
           },
         ],
+        diagram: ldrawEditorSvg,
+        diagramAlt: 'LDraw 3D editor workflow: parts catalog, building steps, sub-models, and UVL constraints',
+        screenshot: ldrawEditorImg,
+        screenshotAlt: 'CADdrive 3D editor with LDraw parts catalog and assembly viewport',
       },
-      collabSection: {
-        id: 'collaboration-management',
-        badge: '07 · Collaboration & Project Control',
-        title: 'Issue Tracking, Milestones & Member Management',
+      {
+        id: 'uvr-uvl',
+        badge: '02 · Architecture',
+        title: '3-Tier UVR/UVL Product Architecture',
+        summary:
+          'CADdrive cleanly separates engineering data into Products, modular Models with sub-models, and immutable Versions for reproducible teams.',
         items: [
           {
-            title: 'Issue Tracking',
-            body: 'Capture, prioritize, and track engineering tasks and review feedback directly on each product, linked to specific versions.',
+            title: 'UVR Product Tier & Access',
+            body: 'Role-based permissions (manager, engineer, customer), milestones, and issues scoped cleanly to each product.',
           },
           {
-            title: 'Milestone Planning & Tracking',
-            body: 'Plan project milestones, monitor progress, and anchor deliverables directly to immutable version nodes in the version tree.',
+            title: 'UVR Model Tier & Subtrees',
+            body: 'Reusable assemblies and hierarchical sub-model references structured cleanly for modular 3D engineering.',
           },
           {
-            title: 'Member Management',
-            body: 'Role-based product permissions (Manager, Engineer, Customer) for clear governance across distributed teams and classrooms.',
+            title: 'UVR Version Tier & Hashes',
+            body: 'Immutable version snapshots for reproducible share links, design reviews, and consistent FEM simulations.',
           },
         ],
+        diagram: threeTierSvg,
+        diagramAlt: 'Diagram of the 3-tier UVR/UVL hierarchy: Product, Model, and Version',
+        screenshot: editorUvrImg,
+        screenshotAlt: 'CADdrive 3D editor showing the 3-tier UVR/UVL hierarchy',
       },
-      faqHeading: 'Technical FAQ',
-    },
+      {
+        id: 'version-tree',
+        badge: '03 · Version History',
+        title: 'Crossing-Minimized Version Tree Map',
+        summary:
+          'Even with many concurrent design branches, lineage stays readable: topological layout minimizes edge crossings and anchors issues to versions.',
+        items: [
+          {
+            title: 'Crossing-Minimized Layout',
+            body: 'Topological ordering arranges branches and merges to keep edge crossings minimal across complex lineages.',
+          },
+          {
+            title: 'Milestone & Issue Anchors',
+            body: 'Milestones and open engineering issues attach directly to immutable version nodes for full traceability.',
+          },
+          {
+            title: 'Instant Open & Tree Diff',
+            body: 'Click any version node to open it in the 3D editor or launch a Dual-Tree comparison and merge workflow.',
+          },
+        ],
+        diagram: versionTreeSvg,
+        diagramAlt: 'Diagram of the crossing-minimized version tree with branches, merges, and milestones',
+        screenshot: versionTreeImg,
+        screenshotAlt: 'Crossing-minimized version tree in CADdrive',
+      },
+      {
+        id: 'merge-compare',
+        badge: '04 · Diff & Merge',
+        title: 'Dual-Tree Compare & Operation Merge',
+        summary:
+          'Compare concurrent design branches side-by-side in 3D and merge edits deterministically via semantic operation sequences without guesswork.',
+        items: [
+          {
+            title: 'Synced Dual-Tree Viewport',
+            body: 'Inspect two model versions side-by-side in 3D space with synchronized, coupled camera navigation controls.',
+          },
+          {
+            title: 'Color-Coded Diff Subtrees',
+            body: 'Highlight added, removed, and transformed components clearly across both the structure tree and viewport.',
+          },
+          {
+            title: '3-Pane Merge With Preview',
+            body: 'Combine base, left, and right branches with live 3D preview and deterministic operation conflict resolution.',
+          },
+        ],
+        diagram: threePaneMergeSvg,
+        diagramAlt: 'Diagram of operation-sequencing 3-pane merge from common base to merged result',
+        screenshot: dualTreeImg,
+        screenshotAlt: 'Synchronized Dual-Tree Compare of two model versions in CADdrive',
+      },
+      {
+        id: 'hexa8-fem',
+        badge: '05 · Structural Mechanics',
+        title: 'Browser-Native HEXA8 FEM Simulation',
+        summary:
+          'Linear-elastic finite element analysis runs inside a browser Web Worker—eliminating external solver queues and giving instant feedback.',
+        items: [
+          {
+            title: 'Automated Voxel Mesh Prep',
+            body: 'Discretize 3D assemblies into uniform 8-node hexahedral (HEXA8) finite elements automatically in browser.',
+          },
+          {
+            title: '3D Boundary & Load Setup',
+            body: 'Interactively configure fixed supports, point loads, and gravity vectors directly on the 3D assembly.',
+          },
+          {
+            title: 'Real-Time Stress Overlays',
+            body: 'Visualize von Mises stress and displacement fields immediately inside the interactive Three.js viewport.',
+          },
+        ],
+        diagram: hexa8PipelineSvg,
+        diagramAlt: 'Browser HEXA8 FEM pipeline: voxelization, stiffness assembly, Web Worker solve, Three.js overlay',
+        screenshot: femOverlayImg,
+        screenshotAlt: 'HEXA8 FEM von Mises stress overlay inside the CADdrive Three.js viewport',
+      },
+      {
+        id: 'collaboration-governance',
+        badge: '06 · Collaboration',
+        title: 'Issue Tracking, Milestones & Access',
+        summary:
+          'Keep engineering execution and project governance together: tasks, milestones, and role permissions stay anchored to immutable versions.',
+        items: [
+          {
+            title: 'Product Issue Management',
+            body: 'Capture, prioritize, and track engineering tasks and review feedback on each product, linked to versions.',
+          },
+          {
+            title: 'Milestone Plan & Tracking',
+            body: 'Plan project milestones, monitor team progress, and anchor deliverables directly to immutable version nodes.',
+          },
+          {
+            title: 'Member Role & Permissions',
+            body: 'Role-based product permissions (Manager, Engineer, Customer) for clear governance across teams and classes.',
+          },
+        ],
+        diagram: collabGovSvg,
+        diagramAlt: 'Collaboration and governance diagram: role permissions, issue tracking, and versioned milestones',
+        screenshot: collabIssuesImg,
+        screenshotAlt: 'Issue tracking, milestones, and member management in CADdrive',
+      },
+      {
+        id: 'geometry-formats',
+        badge: '07 · Geometry Pipeline',
+        title: 'OpenCascade B-Rep, LDraw & GLTF API',
+        summary:
+          'From modular LDraw assemblies to precision B-Rep geometry operations and WebGL exports, the geometry pipeline connects open standards cleanly.',
+        items: [
+          {
+            title: 'LDraw & Incremental Cache',
+            body: 'Modular .ldr, .mpd, and .dat assemblies stream on demand and cache locally via PART_TEXT_CACHE and CacheAPI.',
+          },
+          {
+            title: 'OpenCascade B-Rep & Tools',
+            body: 'Precision B-Rep geometry helpers and converter pipelines (packages/brep, freecad) extend modular workflows.',
+          },
+          {
+            title: 'Three.js & GLTF 3D Export',
+            body: 'Hardware-accelerated WebGL rendering in Three.js with clean GLTF export for downstream 3D visualization.',
+          },
+        ],
+        diagram: geometryPipelineSvg,
+        diagramAlt: 'Geometry export pipeline: LDraw, OpenCascade B-Rep, FreeCAD, and GLTF/Three.js',
+        screenshot: geometryExportImg,
+        screenshotAlt: 'Geometry pipeline and GLTF export in CADdrive',
+      },
+    ],
+    faqHeading: 'Technical FAQ',
+  },
   es: {
     cta: 'Abrir CADdrive.com',
     tabDiagram: 'Diagrama SVG',
     tabScreenshot: 'Captura de la app',
-    sections: [
+    features: [
+      {
+        id: 'ldraw-editing',
+        badge: '01 · Editor 3D',
+        title: 'Edición 3D y modelado modular LDraw',
+        summary:
+          'Diseña ensamblajes 3D modulares en el navegador: catálogo de piezas, pasos de montaje y reglas UVL conviven en un mismo editor Three.js.',
+        items: [
+          {
+            title: 'Catálogo de piezas y uso',
+            body: 'Busca piezas LDraw en el catálogo integrado, aplica colores y coloca o transforma componentes en Three.js.',
+          },
+          {
+            title: 'Pasos de montaje y árbol',
+            body: 'Organiza ensamblajes en submodelos jerárquicos, ordena pasos de montaje y edita bien con deshacer/rehacer.',
+          },
+          {
+            title: 'Variantes y validación UVL',
+            body: 'Vincula submodelos con atributos UVL y reglas requires/excludes para validar configuraciones en vivo en 3D.',
+          },
+        ],
+        diagram: ldrawEditorSvg,
+        diagramAlt: 'Flujo del editor 3D LDraw: catálogo de piezas, pasos de montaje, submodelos y restricciones UVL',
+        screenshot: ldrawEditorImg,
+        screenshotAlt: 'Editor 3D de CADdrive con catálogo LDraw y visor de ensamblajes',
+      },
       {
         id: 'uvr-uvl',
-        badge: '01 · Arquitectura',
-        title: 'Líneas de producto UVR/UVL de 3 niveles',
+        badge: '02 · Arquitectura',
+        title: 'Líneas UVR/UVL en tres niveles fijos',
         summary:
-          'CADdrive separa de forma clara los datos de ingeniería en Productos, Modelos modulares (con submodelos) y Versiones inmutables.',
-        bullets: [
-          'Nivel de Producto: permisos por roles (manager, engineer, customer), hitos e incidencias',
-          'Nivel de Modelo: ensamblajes reutilizables y referencias jerárquicas a submodelos',
-          'Nivel de Versión: instantáneas inmutables para enlaces reproducibles, revisiones y ejecuciones FEM',
+          'CADdrive separa de forma clara los datos de ingeniería en Productos, Modelos modulares con submodelos y Versiones inmutables en la nube.',
+        items: [
+          {
+            title: 'Nivel de Producto y roles',
+            body: 'Permisos por roles (manager, engineer, customer), hitos e incidencias gestionados directamente por producto.',
+          },
+          {
+            title: 'Nivel de Modelo y piezas',
+            body: 'Ensamblajes reutilizables y referencias jerárquicas a submodelos pensadas para ingeniería modular ágil.',
+          },
+          {
+            title: 'Nivel de Versión estable',
+            body: 'Instantáneas inmutables para enlaces reproducibles, revisiones de diseño y ejecuciones precisas de FEM.',
+          },
         ],
         diagram: threeTierSvg,
         diagramAlt: 'Diagrama de la jerarquía UVR/UVL de 3 niveles: Producto, Modelo y Versión',
@@ -304,122 +486,181 @@ const copy = {
         screenshotAlt: 'Editor 3D de CADdrive mostrando la jerarquía UVR/UVL de 3 niveles',
       },
       {
-        id: 'hexa8-fem',
-        badge: '02 · Análisis estructural',
-        title: 'Simulación HEXA8 FEM nativa en el navegador',
+        id: 'version-tree',
+        badge: '03 · Linaje de versiones',
+        title: 'Árbol de versiones sin cruces extra',
         summary:
-          'El análisis de elementos finitos elástico lineal se ejecuta dentro de un Web Worker del navegador, eliminando colas en servidores externos.',
-        bullets: [
-          'Voxelización automatizada en elementos hexaédricos de 8 nodos (HEXA8)',
-          'Configuración de apoyos fijos, cargas puntuales y gravedad directamente sobre el ensamblaje 3D',
-          'Superposiciones en tiempo real de tensión de von Mises y desplazamientos en Three.js',
+          'Incluso con muchas ramas de diseño paralelas, el linaje sigue legible: la disposición topológica minimiza cruces y vincula hitos a versiones.',
+        items: [
+          {
+            title: 'Trazado sin cruces extras',
+            body: 'El ordenamiento topológico organiza ramas y fusiones para reducir al mínimo los cruces de aristas en red.',
+          },
+          {
+            title: 'Hitos e incidencias fijos',
+            body: 'Asocia hitos e incidencias directamente a nodos de versión inmutables para lograr una trazabilidad total.',
+          },
+          {
+            title: 'Apertura y contraste ágil',
+            body: 'Abre cualquier nodo en el editor 3D o inicia comparaciones Dual-Tree y fusiones precisas con un solo clic.',
+          },
+        ],
+        diagram: versionTreeSvg,
+        diagramAlt: 'Diagrama del árbol de versiones con cruces minimizados, ramas, fusiones e hitos',
+        screenshot: versionTreeImg,
+        screenshotAlt: 'Árbol de versiones con cruces minimizados en CADdrive',
+      },
+      {
+        id: 'merge-compare',
+        badge: '04 · Comparación y fusión',
+        title: 'Doble árbol y fusión por secuencia',
+        summary:
+          'Compara ramas concurrentes lado a lado en 3D y fusiona ediciones de forma determinista mediante secuencias semánticas de operaciones.',
+        items: [
+          {
+            title: 'Visores Dual-Tree en sync',
+            body: 'Inspecciona dos versiones del modelo lado a lado en 3D con navegación de cámara acoplada y sincronizada.',
+          },
+          {
+            title: 'Árbol de cambios en color',
+            body: 'Identifica componentes añadidos, eliminados y transformados con claridad tanto en árbol como en visor 3D.',
+          },
+          {
+            title: 'Fusión en 3 paneles viva',
+            body: 'Combina la base y ambas ramas con vista previa 3D en vivo y resolución determinista de cada conflicto.',
+          },
+        ],
+        diagram: threePaneMergeSvg,
+        diagramAlt: 'Diagrama de la fusión en 3 paneles por secuenciación de operaciones desde la base común hasta el resultado fusionado',
+        screenshot: dualTreeImg,
+        screenshotAlt: 'Comparación sincronizada en doble árbol de dos versiones de modelo en CADdrive',
+      },
+      {
+        id: 'hexa8-fem',
+        badge: '05 · Análisis estructural',
+        title: 'Simulación HEXA8 FEM en el navegador',
+        summary:
+          'El análisis de elementos finitos elástico lineal se ejecuta dentro de un Web Worker del navegador, sin colas ni esperas en servidores externos.',
+        items: [
+          {
+            title: 'Voxelización automatizada',
+            body: 'Discretiza automáticamente los ensamblajes 3D en elementos hexaédricos uniformes de 8 nodos (HEXA8).',
+          },
+          {
+            title: 'Contornos y cargas en 3D',
+            body: 'Configura apoyos fijos, cargas puntuales y gravedad de forma interactiva directamente en el modelo 3D.',
+          },
+          {
+            title: 'Mapa de tensiones en vivo',
+            body: 'Visualiza tensiones de von Mises y desplazamientos de forma inmediata dentro del visor 3D de Three.js.',
+          },
         ],
         diagram: hexa8PipelineSvg,
-        diagramAlt:
-          'Flujo HEXA8 FEM en el navegador: voxelización, matriz de rigidez, solver en Web Worker y superposición en Three.js',
+        diagramAlt: 'Flujo HEXA8 FEM en el navegador: voxelización, matriz de rigidez, solver en Web Worker y superposición en Three.js',
         screenshot: femOverlayImg,
         screenshotAlt: 'Superposición de tensión de von Mises HEXA8 FEM en el visor Three.js de CADdrive',
       },
       {
-        id: 'merge-compare',
-        badge: '03 · Comparación y fusión',
-        title: 'Comparación en doble árbol y fusión por secuenciación de operaciones',
+        id: 'collaboration-governance',
+        badge: '06 · Colaboración y gestión',
+        title: 'Incidencias, hitos y rol de equipo',
         summary:
-          'Compara ramas concurrentes lado a lado en 3D y fusiona ediciones de forma determinista mediante secuencias semánticas de operaciones.',
-        bullets: [
-          'Visores 3D sincronizados en doble árbol con navegación de cámara acoplada',
-          'Árboles de diferencias codificados por color para componentes añadidos, eliminados y transformados',
-          'Espacio de trabajo de fusión en 3 paneles con vista previa 3D en vivo y resolución determinista de conflictos',
+          'Unifica la ingeniería y la gestión del proyecto: tareas, hitos y permisos por rol permanecen vinculados directamente a productos y versiones.',
+        items: [
+          {
+            title: 'Gestión de issues por rol',
+            body: 'Registra, prioriza y sigue tareas de diseño y revisiones directamente en cada producto y su versión.',
+          },
+          {
+            title: 'Planificación de hitos 3D',
+            body: 'Planifica hitos del proyecto, supervisa el avance y vincula entregables a nodos inmutables de versión.',
+          },
+          {
+            title: 'Gestión de miembros y rol',
+            body: 'Permisos por roles a nivel de producto (Manager, Engineer, Customer) para gobernanza clara en equipos.',
+          },
         ],
-        diagram: threePaneMergeSvg,
-        diagramAlt:
-          'Diagrama de la fusión en 3 paneles por secuenciación de operaciones desde la base común hasta el resultado fusionado',
-        screenshot: dualTreeImg,
-        screenshotAlt: 'Comparación sincronizada en doble árbol de dos versiones de modelo en CADdrive',
+        diagram: collabGovSvg,
+        diagramAlt: 'Diagrama de colaboración y gobernanza: permisos por rol, incidencias e hitos',
+        screenshot: collabIssuesImg,
+        screenshotAlt: 'Seguimiento de incidencias, hitos y miembros en CADdrive',
+      },
+      {
+        id: 'geometry-formats',
+        badge: '07 · Pipeline geométrico',
+        title: 'OpenCascade B-Rep, LDraw y GLTF 3D',
+        summary:
+          'Desde ensamblajes modulares LDraw hasta operaciones B-Rep de precisión y exportación GLTF, el pipeline geométrico conecta estándares abiertos.',
+        items: [
+          {
+            title: 'LDraw y caché incremental',
+            body: 'Los ensamblajes .ldr, .mpd y .dat se cargan bajo demanda y se guardan en caché con CacheAPI en local.',
+          },
+          {
+            title: 'OpenCascade B-Rep y flujo',
+            body: 'Los asistentes geométricos B-Rep de precisión y flujos de conversión amplían los diseños modulares 3D.',
+          },
+          {
+            title: 'Three.js y salida en GLTF',
+            body: 'Renderizado WebGL acelerado por hardware en Three.js con exportación limpia a GLTF para uso posterior.',
+          },
+        ],
+        diagram: geometryPipelineSvg,
+        diagramAlt: 'Pipeline de exportación geométrica: LDraw, OpenCascade B-Rep, FreeCAD y GLTF/Three.js',
+        screenshot: geometryExportImg,
+        screenshotAlt: 'Pipeline geométrico y exportación GLTF en CADdrive',
       },
     ],
-    treeSection: {
-      id: 'version-tree',
-      badge: '04 · Linaje de versiones',
-      title: 'Árbol de versiones con cruces minimizados',
-      summary:
-        'Incluso con muchas ramas de diseño concurrentes, el linaje sigue siendo legible: la disposición topológica minimiza los cruces de aristas y vincula hitos e incidencias directamente a los nodos de versión.',
-      screenshot: versionTreeImg,
-      screenshotAlt: 'Árbol de versiones con cruces minimizados en CADdrive',
-    },
-    formatsSection: {
-      id: 'geometry-formats',
-      badge: '05 · Pipeline geométrico',
-      title: 'OpenCascade B-Rep, LDraw y GLTF',
-      items: [
-        {
-          title: 'LDraw y caché incremental',
-          body: 'Los ensamblajes modulares .ldr, .mpd y .dat se cargan bajo demanda y se almacenan localmente mediante PART_TEXT_CACHE y CacheAPI.',
-        },
-        {
-          title: 'OpenCascade B-Rep y FreeCAD',
-          body: 'Los asistentes geométricos B-Rep de precisión y las canalizaciones de conversión (packages/brep, packages/freecad) amplían los flujos modulares.',
-        },
-        {
-          title: 'Three.js y exportación GLTF',
-          body: 'Renderizado WebGL acelerado por hardware en Three.js con exportación limpia a GLTF para visualización posterior.',
-        },
-      ],
-    },
-    ldrawSection: {
-      id: 'ldraw-editing',
-      badge: '06 · Editor 3D',
-      title: 'Edición 3D y modelado LDraw',
-      items: [
-        {
-          title: 'Catálogo de piezas y posicionamiento',
-          body: 'Busca piezas LDraw en el catálogo integrado, aplica colores y coloca o transforma componentes con ajuste preciso en Three.js.',
-        },
-        {
-          title: 'Pasos de montaje y submodelos',
-          body: 'Organiza ensamblajes en submodelos jerárquicos, secuencia pasos de construcción y edita con historial completo de deshacer/rehacer.',
-        },
-        {
-          title: 'Variantes y restricciones',
-          body: 'Vincula submodelos con características UVL y restricciones requires/excludes para validar configuraciones en vivo en el editor 3D.',
-        },
-      ],
-    },
-    collabSection: {
-      id: 'collaboration-management',
-      badge: '07 · Colaboración y gestión',
-      title: 'Seguimiento de incidencias, hitos y miembros',
-      items: [
-        {
-          title: 'Issue Tracking',
-          body: 'Registra, prioriza y haz seguimiento de tareas de diseño y comentarios directamente sobre cada producto y sus versiones.',
-        },
-        {
-          title: 'Milestone Planning y seguimiento',
-          body: 'Planifica hitos del proyecto, supervisa el avance y vincula entregables directamente a nodos inmutables del árbol de versiones.',
-        },
-        {
-          title: 'Member Management',
-          body: 'Permisos por roles a nivel de producto (Manager, Engineer, Customer) para una gobernanza clara en equipos y docencia.',
-        },
-      ],
-    },
     faqHeading: 'Preguntas técnicas frecuentes',
   },
   zh: {
     cta: '打开 CADdrive.com',
     tabDiagram: 'SVG 架构图',
     tabScreenshot: '应用截图',
-    sections: [
+    features: [
+      {
+        id: 'ldraw-editing',
+        badge: '01 · 3D 编辑器',
+        title: '浏览器 3D 编辑与 LDraw 建模',
+        summary:
+          '直接在浏览器构建模块化 3D 装配体：零件库、建造步骤与 UVL 约束在 Three.js 中协同。',
+        items: [
+          {
+            title: 'LDraw 零件库与放置',
+            body: '在内置零件库检索 LDraw 零件着色，并在 Three.js 中精确吸附放置。',
+          },
+          {
+            title: '构建步骤与层级子模型管理',
+            body: '将装配体组织为层级子模型，编排建造步骤，并借助完整的撤销与重做历史记录安全迭代。',
+          },
+          {
+            title: 'UVL 变体约束实时校验',
+            body: '将子模型与 UVL 特征及互斥依赖约束关联，在 3D 编辑器中实时校验配置。',
+          },
+        ],
+        diagram: ldrawEditorSvg,
+        diagramAlt: 'LDraw 3D 编辑器工作流：零件库、装配步骤、子模型与 UVL 约束',
+        screenshot: ldrawEditorImg,
+        screenshotAlt: '带有 LDraw 零件库与装配视口的 CADdrive 3D 编辑器',
+      },
       {
         id: 'uvr-uvl',
-        badge: '01 · 架构',
-        title: '三层 UVR/UVL 产品线',
-        summary: 'CADdrive 将工程数据清晰划分为产品、模块化模型（含子模型）以及不可变版本。',
-        bullets: [
-          '产品层：基于角色的权限管理（管理员、工程师、客户）、里程碑与问题追踪',
-          '模型层：可复用的装配体及层次化子模型引用',
-          '版本层：不可变快照，确保链接可复现、评审可追溯及有限元分析结果一致',
+        badge: '02 · 架构',
+        title: '三层 UVR/UVL 模块化产品线架构',
+        summary: 'CADdrive 将工程设计数据清晰划分为产品、模块化模型（含子模型）以及不可变版本，确保协同可追溯。',
+        items: [
+          {
+            title: 'UVR 产品层级权限管理',
+            body: '基于角色的权限控制（管理员、工程师、客户）、里程碑与问题追踪统一归属产品管理。',
+          },
+          {
+            title: 'UVR 模型层级与子模型',
+            body: '提供可复用的装配体以及层次化子模型引用关系，全面支撑模块化三维工程产品的设计。',
+          },
+          {
+            title: 'UVR 版本层级不可变锁',
+            body: '生成不可变版本快照，确保分享链接可复现、设计评审可追溯及有限元仿真结果始终一致。',
+          },
         ],
         diagram: threeTierSvg,
         diagramAlt: '三层 UVR/UVL 层次结构图：产品、模型与版本',
@@ -427,14 +668,72 @@ const copy = {
         screenshotAlt: '展示三层 UVR/UVL 层次结构的 CADdrive 3D 编辑器',
       },
       {
+        id: 'version-tree',
+        badge: '03 · 版本谱系',
+        title: '交叉最小化拓扑布局的 3D 版本谱系树',
+        summary:
+          '即使存在大量并行设计分支，版本谱系依然清晰可读：拓扑布局可最大限度减少连线交叉，并将里程碑锚定至版本。',
+        items: [
+          {
+            title: '交叉最小化拓扑自动布局',
+            body: '拓扑排序算法自动排布分支与合并连线，在复杂产品线中最大限度减少边线的交叉现象。',
+          },
+          {
+            title: '里程碑、问题与版本锚定',
+            body: '将里程碑与待办问题直接绑定到不可变版本节点，实现产品研发全流程的清晰可追溯。',
+          },
+          {
+            title: '版本节点一键打开或合并',
+            body: '点击任意版本节点即可在 3D 编辑器中打开，或直接发起双树对比与合并工作流程。',
+          },
+        ],
+        diagram: versionTreeSvg,
+        diagramAlt: '交叉最小化版本树示意图：分支、合并与里程碑节点',
+        screenshot: versionTreeImg,
+        screenshotAlt: 'CADdrive 中的交叉最小化版本树',
+      },
+      {
+        id: 'merge-compare',
+        badge: '04 · 对比与合并',
+        title: '三维双树实时对比与基于操作序列的合并',
+        summary: '在 3D 空间中并排对比并行设计分支，并通过语义化的操作序列实现确定性合并，确保多分支修改安全合流。',
+        items: [
+          {
+            title: '视角实时联动双树三维视口',
+            body: '在同步的三维视口中并排审视两个模型版本，相机旋转、平移与缩放操作可实时联动。',
+          },
+          {
+            title: '着色差异对比三维结构树',
+            body: '以颜色清晰区分新增、移除及变换的组件，快速在结构树与三维视口中定位结构变化。',
+          },
+          {
+            title: '三窗格 3D 合并工作区',
+            body: '配备实时三维预览与确定性冲突解决机制，将共同基线以及左右分支安全地合并输出。',
+          },
+        ],
+        diagram: threePaneMergeSvg,
+        diagramAlt: '基于操作序列的三窗格合并示意图：从共同基线到合并结果',
+        screenshot: dualTreeImg,
+        screenshotAlt: 'CADdrive 中两个模型版本的同步双树对比',
+      },
+      {
         id: 'hexa8-fem',
-        badge: '02 · 结构分析',
-        title: '浏览器原生 HEXA8 有限元仿真',
-        summary: '线弹性有限元分析直接在浏览器 Web Worker 中运行——无需等待外部求解器队列。',
-        bullets: [
-          '自动体素化离散为 8 节点六面体单元 (HEXA8)',
-          '直接在 3D 装配体上配置固定约束、点载荷与重力场',
-          '在 Three.js 中实时呈现冯·米塞斯应力与位移云图',
+        badge: '05 · 结构分析',
+        title: '浏览器原生 HEXA8 有限元结构仿真',
+        summary: '线弹性有限元分析直接在浏览器 Web Worker 中运行，无需等待外部求解器队列，即时反馈结构受力。',
+        items: [
+          {
+            title: '自动体素六面体网格划分',
+            body: '将 3D 装配体自动离散为规整的 8 节点六面体单元（HEXA8）用于求解。',
+          },
+          {
+            title: '3D 边界条件与载荷配置',
+            body: '直接在三维装配体上交互式设置固定支撑约束、点载荷以及重力方向，操作直观高效。',
+          },
+          {
+            title: '实时应力位移云图可视化',
+            body: '在 Three.js 视口中即时渲染冯·米塞斯应力与位移变形结果，定位薄弱点。',
+          },
         ],
         diagram: hexa8PipelineSvg,
         diagramAlt: '浏览器端 HEXA8 有限元流程：体素化、刚度矩阵组装、Web Worker 求解、Three.js 叠加显示',
@@ -442,104 +741,107 @@ const copy = {
         screenshotAlt: 'CADdrive Three.js 视口中的 HEXA8 有限元冯·米塞斯应力叠加图',
       },
       {
-        id: 'merge-compare',
-        badge: '03 · 对比与合并',
-        title: '双树对比与基于操作序列的合并',
-        summary: '在 3D 空间中并排对比并行分支，并通过语义化的操作序列实现确定性合并。',
-        bullets: [
-          '视角联动的同步双树 3D 视口',
-          '以颜色区分新增、移除及变换组件的差异树',
-          '配备实时 3D 预览和确定性冲突解决机制的三窗格合并工作区',
+        id: 'collaboration-governance',
+        badge: '06 · 协作与项目管理',
+        title: '产品级问题跟踪、里程碑规划与成员管理',
+        summary:
+          '将工程设计与项目治理融为一体：工程任务、里程碑与角色权限直接关联产品线与不可变版本，协作清晰可控。',
+        items: [
+          {
+            title: '产品级设计问题跟踪管理',
+            body: '直接在产品下记录、排序并跟踪工程设计任务与评审反馈，并与具体版本节点精确关联。',
+          },
+          {
+            title: '项目里程碑的规划与跟踪',
+            body: '规划项目里程碑、跟踪交付进度，并将各个里程碑直接绑定到版本树中的不可变节点。',
+          },
+          {
+            title: '基于产品的角色成员管理',
+            body: '产品级角色权限控制（管理员、工程师、客户），为团队协作与高校教学提供清晰分工。',
+          },
         ],
-        diagram: threePaneMergeSvg,
-        diagramAlt: '基于操作序列的三窗格合并示意图：从共同基线到合并结果',
-        screenshot: dualTreeImg,
-        screenshotAlt: 'CADdrive 中两个模型版本的同步双树对比',
+        diagram: collabGovSvg,
+        diagramAlt: '协作与治理架构图：角色权限、问题跟踪与版本化里程碑',
+        screenshot: collabIssuesImg,
+        screenshotAlt: 'CADdrive 中的问题跟踪、里程碑与成员管理界面',
+      },
+      {
+        id: 'geometry-formats',
+        badge: '07 · 几何管线',
+        title: 'B-Rep、LDraw 与 GLTF',
+        summary:
+          '从模块化 LDraw 装配体到精密 B-Rep 几何运算与 GLTF 导出，几何管线贯通开放格式。',
+        items: [
+          {
+            title: 'LDraw 加载增量缓存',
+            body: '模块化 .ldr、.mpd 与 .dat 装配体按需流式加载，并缓存至本地。',
+          },
+          {
+            title: 'B-Rep 几何格式转换',
+            body: '精密 B-Rep 几何与 FreeCAD 转换管线拓展模块化三维装配工作流。',
+          },
+          {
+            title: 'GLTF 3D 模型导出',
+            body: '基于 Three.js 实现 WebGL 渲染并导出 GLTF 格式供下游使用。',
+          },
+        ],
+        diagram: geometryPipelineSvg,
+        diagramAlt: '几何导出管线：LDraw、OpenCascade B-Rep、FreeCAD 与 GLTF/Three.js',
+        screenshot: geometryExportImg,
+        screenshotAlt: 'CADdrive 中的几何管线与 GLTF 导出',
       },
     ],
-    treeSection: {
-      id: 'version-tree',
-      badge: '04 · 版本谱系',
-      title: '交叉最小化版本树',
-      summary:
-        '即使存在大量并行设计分支，版本谱系依然清晰可读：拓扑布局算法可最大限度减少连线交叉，并将里程碑与问题直接关联至对应版本节点。',
-      screenshot: versionTreeImg,
-      screenshotAlt: 'CADdrive 中的交叉最小化版本树',
-    },
-    formatsSection: {
-      id: 'geometry-formats',
-      badge: '05 · 几何管线',
-      title: 'OpenCascade B-Rep、LDraw 与 GLTF',
-      items: [
-        {
-          title: 'LDraw 与增量缓存',
-          body: '模块化的 .ldr、.mpd 和 .dat 装配体按需流式加载，并通过 PART_TEXT_CACHE 与 CacheAPI 进行本地缓存。',
-        },
-        {
-          title: 'OpenCascade B-Rep 与 FreeCAD',
-          body: '精密 B-Rep 几何助手与转换管线（packages/brep、packages/freecad）进一步拓展模块化装配工作流。',
-        },
-        {
-          title: 'Three.js 与 GLTF 导出',
-          body: '基于 Three.js 的硬件加速 WebGL 渲染，并支持导出标准 GLTF 以便下游可视化处理。',
-        },
-      ],
-    },
-    ldrawSection: {
-      id: 'ldraw-editing',
-      badge: '06 · 3D 编辑器',
-      title: '3D 编辑与 LDraw 建模',
-      items: [
-        {
-          title: '零件库与精准放置',
-          body: '在内置零件库中检索 LDraw 零件，配合调色板着色，并在 Three.js 视口中进行网格吸附放置与变换。',
-        },
-        {
-          title: '装配步骤与子模型',
-          body: '将装配体组织为层级子模型，编排建造步骤（Steps），并借助完整的撤销/重做历史安全迭代。',
-        },
-        {
-          title: '变体与约束验证',
-          body: '将子模型与 UVL 特征及 requires/excludes 约束关联，在 3D 编辑器中实时校验有效产品配置。',
-        },
-      ],
-    },
-    collabSection: {
-      id: 'collaboration-management',
-      badge: '07 · 协作与项目管理',
-      title: '问题跟踪、里程碑与成员管理',
-      items: [
-        {
-          title: '问题跟踪（Issue Tracking）',
-          body: '直接在产品下记录、排序并跟踪工程任务与评审反馈，并与具体版本关联。',
-        },
-        {
-          title: '里程碑规划与跟踪',
-          body: '规划项目里程碑、跟踪交付进度，并将里程碑直接绑定到版本树中的不可变节点。',
-        },
-        {
-          title: '成员管理（Member Management）',
-          body: '产品级的基于角色的权限控制（Manager、Engineer、Customer），为分布式团队与教学提供清晰分工。',
-        },
-      ],
-    },
     faqHeading: '技术常见问题',
   },
   fr: {
     cta: 'Ouvrir CADdrive.com',
     tabDiagram: 'Schéma SVG',
     tabScreenshot: 'Capture de l’app',
-    sections: [
+    features: [
+      {
+        id: 'ldraw-editing',
+        badge: '01 · Éditeur 3D',
+        title: 'Édition 3D et modélisation LDraw web',
+        summary:
+          'Concevez des assemblages 3D modulaires dans le navigateur : catalogue, étapes de montage et contraintes UVL s’intègrent dans Three.js.',
+        items: [
+          {
+            title: 'Catalogue et placement 3D',
+            body: 'Recherchez des pièces LDraw dans le catalogue intégré, appliquez des couleurs et placez-les dans Three.js.',
+          },
+          {
+            title: 'Étapes et sous-modèles 3D',
+            body: 'Structurez les assemblages en sous-modèles hiérarchiques, ordonnez les étapes puis itérez via annuler.',
+          },
+          {
+            title: 'Variantes et contrôle UVL',
+            body: 'Reliez les sous-modèles aux options UVL et aux contraintes requires/excludes pour valider en direct en 3D.',
+          },
+        ],
+        diagram: ldrawEditorSvg,
+        diagramAlt: 'Flux de l’éditeur 3D LDraw : catalogue de pièces, étapes de montage, sous-modèles et contraintes UVL',
+        screenshot: ldrawEditorImg,
+        screenshotAlt: 'Éditeur 3D CADdrive avec catalogue LDraw et vue d’assemblage',
+      },
       {
         id: 'uvr-uvl',
-        badge: '01 · Architecture',
-        title: 'Gammes de produits UVR/UVL à 3 niveaux',
+        badge: '02 · Architecture',
+        title: 'Gammes UVR/UVL à 3 niveaux structurés',
         summary:
-          'CADdrive sépare proprement les données d’ingénierie en Produits, Modèles modulaires (avec sous-modèles) et Versions immuables.',
-        bullets: [
-          'Niveau Produit : droits par rôle (Manager, Engineer, Customer), jalons et tickets',
-          'Niveau Modèle : assemblages réutilisables et références hiérarchiques de sous-modèles',
-          'Niveau Version : instantanés immuables pour liens reproductibles, revues et calculs FEM',
+          'CADdrive sépare proprement les données d’ingénierie en Produits, Modèles modulaires avec sous-modèles et Versions immuables pour équipes.',
+        items: [
+          {
+            title: 'Niveau Produit et droits',
+            body: 'Droits par rôle (Manager, Engineer, Customer), jalons et tickets centralisés proprement sur chaque produit.',
+          },
+          {
+            title: 'Niveau Modèle et structure',
+            body: 'Assemblages réutilisables et références hiérarchiques de sous-modèles conçus pour l’ingénierie modulaire.',
+          },
+          {
+            title: 'Niveau Version verrouillé',
+            body: 'Instantanés immuables pour des liens reproductibles, revues de conception et calculs FEM bien traçables.',
+          },
         ],
         diagram: threeTierSvg,
         diagramAlt: 'Schéma de la hiérarchie UVR/UVL à 3 niveaux : Produit, Modèle et Version',
@@ -547,123 +849,182 @@ const copy = {
         screenshotAlt: 'Éditeur 3D CADdrive affichant la hiérarchie UVR/UVL à 3 niveaux',
       },
       {
-        id: 'hexa8-fem',
-        badge: '02 · Analyse structurelle',
-        title: 'Simulation FEM HEXA8 native dans le navigateur',
+        id: 'version-tree',
+        badge: '03 · Généalogie des versions',
+        title: 'Arbre de versions à croisements bas',
         summary:
-          'L’analyse par éléments finis linéaire élastique s’exécute dans un Web Worker du navigateur — sans file d’attente sur un serveur externe.',
-        bullets: [
-          'Voxélisation automatisée en éléments hexaédriques à 8 nœuds (HEXA8)',
-          'Configuration des appuis fixes, charges ponctuelles et gravité directement sur l’assemblage 3D',
-          'Superpositions en temps réel des contraintes de von Mises et des déplacements dans Three.js',
+          'Même avec de nombreuses branches parallèles, la généalogie reste lisible : le tri topologique limite les croisements et ancre les jalons.',
+        items: [
+          {
+            title: 'Tracé à croisements rares',
+            body: 'Le tri topologique organise branches et fusions afin de limiter au minimum les croisements d’arêtes en vue.',
+          },
+          {
+            title: 'Ancrage jalons et tickets',
+            body: 'Jalons et tickets restent rattachés aux nœuds immuables pour offrir une traçabilité complète du projet.',
+          },
+          {
+            title: 'Accès et comparatif direct',
+            body: 'Ouvrez n’importe quel nœud dans l’éditeur 3D ou lancez une comparaison Dual-Tree et fusion en un clic.',
+          },
+        ],
+        diagram: versionTreeSvg,
+        diagramAlt: 'Schéma de l’arbre de versions à croisements minimisés avec branches, fusions et jalons',
+        screenshot: versionTreeImg,
+        screenshotAlt: 'Arbre de versions à croisements minimisés dans CADdrive',
+      },
+      {
+        id: 'merge-compare',
+        badge: '04 · Comparaison & fusion',
+        title: 'Comparatif Dual-Tree et fusion fine',
+        summary:
+          'Comparez des branches parallèles côte à côte en 3D et fusionnez les modifications de façon déterministe par séquences d’opérations.',
+        items: [
+          {
+            title: 'Vues 3D Dual-Tree en sync',
+            body: 'Comparez deux versions côte à côte dans l’espace 3D avec une navigation de caméra couplée et synchronisée.',
+          },
+          {
+            title: 'Arbres de diff en couleur',
+            body: 'Identifiez visuellement tous les composants ajoutés, supprimés et transformés dans l’arbre et l’espace 3D.',
+          },
+          {
+            title: 'Espace fusion à 3 volets',
+            body: 'Combinez base et branches avec un aperçu 3D en direct et résolution déterministe des conflits d’édition.',
+          },
+        ],
+        diagram: threePaneMergeSvg,
+        diagramAlt: 'Schéma de la fusion à 3 volets par séquençage d’opérations de la base commune au résultat fusionné',
+        screenshot: dualTreeImg,
+        screenshotAlt: 'Comparaison Dual-Tree synchronisée de deux versions de modèle dans CADdrive',
+      },
+      {
+        id: 'hexa8-fem',
+        badge: '05 · Analyse structurelle',
+        title: 'Simulation FEM HEXA8 dans navigateur',
+        summary:
+          'L’analyse par éléments finis linéaire élastique s’exécute dans un Web Worker du navigateur, sans aucune file d’attente sur serveur externe.',
+        items: [
+          {
+            title: 'Voxélisation automatisée',
+            body: 'Discrétisation entièrement automatique de vos assemblages 3D en éléments hexaédriques à 8 nœuds (HEXA8).',
+          },
+          {
+            title: 'Conditions limites en 3D',
+            body: 'Configuration interactive des appuis fixes, charges ponctuelles et gravité directement sur le modèle 3D.',
+          },
+          {
+            title: 'Superpositions temps réel',
+            body: 'Visualisation immédiate des contraintes de von Mises et des déplacements dans la vue 3D sous Three.js.',
+          },
         ],
         diagram: hexa8PipelineSvg,
-        diagramAlt:
-          'Pipeline FEM HEXA8 dans le navigateur : voxélisation, assemblage de rigidité, résolution en Web Worker, superposition Three.js',
+        diagramAlt: 'Pipeline FEM HEXA8 dans le navigateur : voxélisation, assemblage de rigidité, résolution en Web Worker, superposition Three.js',
         screenshot: femOverlayImg,
         screenshotAlt: 'Superposition des contraintes de von Mises FEM HEXA8 dans la vue Three.js de CADdrive',
       },
       {
-        id: 'merge-compare',
-        badge: '03 · Comparaison & fusion',
-        title: 'Comparaison Dual-Tree & fusion par séquençage d’opérations',
+        id: 'collaboration-governance',
+        badge: '06 · Collaboration & pilotage',
+        title: 'Tickets, jalons & gestion de membres',
         summary:
-          'Comparez des branches parallèles côte à côte en 3D et fusionnez les modifications de manière déterministe via des séquences sémantiques d’opérations.',
-        bullets: [
-          'Vues 3D Dual-Tree synchronisées avec navigation de caméra couplée',
-          'Arbres de différences codés par couleur pour les composants ajoutés, supprimés et transformés',
-          'Espace de fusion à 3 volets avec aperçu 3D en direct et résolution déterministe des conflits',
+          'Réunissez conception et pilotage de projet : tâches, jalons et droits d’accès restent liés directement aux produits et versions immuables.',
+        items: [
+          {
+            title: 'Suivi des tickets produit',
+            body: 'Créez, priorisez et suivez les tâches d’ingénierie et retours de revue sur chaque produit et ses versions.',
+          },
+          {
+            title: 'Suivi et plan des jalons',
+            body: 'Planifiez les jalons du projet, suivez l’avancement et associez les livrables aux nœuds de version figés.',
+          },
+          {
+            title: 'Gestion de membres & rôle',
+            body: 'Permissions par rôles au niveau du produit (Manager, Engineer, Customer) pour gouverner chaque équipe.',
+          },
         ],
-        diagram: threePaneMergeSvg,
-        diagramAlt:
-          'Schéma de la fusion à 3 volets par séquençage d’opérations de la base commune au résultat fusionné',
-        screenshot: dualTreeImg,
-        screenshotAlt: 'Comparaison Dual-Tree synchronisée de deux versions de modèle dans CADdrive',
+        diagram: collabGovSvg,
+        diagramAlt: 'Schéma de collaboration et gouvernance : rôles, tickets et jalons versionnés',
+        screenshot: collabIssuesImg,
+        screenshotAlt: 'Suivi des tickets, jalons et gestion des membres dans CADdrive',
+      },
+      {
+        id: 'geometry-formats',
+        badge: '07 · Pipeline géométrique',
+        title: 'OpenCascade B-Rep, LDraw & GLTF 3D',
+        summary:
+          'Des assemblages modulaires LDraw aux opérations B-Rep de précision et à l’export GLTF, le pipeline géométrique relie les standards ouverts.',
+        items: [
+          {
+            title: 'LDraw & cache incrémental',
+            body: 'Les assemblages .ldr, .mpd et .dat sont chargés à la demande puis mis en cache localement via CacheAPI.',
+          },
+          {
+            title: 'OpenCascade B-Rep & flux',
+            body: 'Des utilitaires géométriques B-Rep de précision et des pipelines de conversion étendent l’assemblage.',
+          },
+          {
+            title: 'Three.js & export en GLTF',
+            body: 'Rendu WebGL accéléré matériellement dans Three.js avec export GLTF propre pour la visualisation aval.',
+          },
+        ],
+        diagram: geometryPipelineSvg,
+        diagramAlt: 'Pipeline d’export géométrique : LDraw, OpenCascade B-Rep, FreeCAD et GLTF/Three.js',
+        screenshot: geometryExportImg,
+        screenshotAlt: 'Pipeline géométrique et export GLTF dans CADdrive',
       },
     ],
-    treeSection: {
-      id: 'version-tree',
-      badge: '04 · Généalogie des versions',
-      title: 'Arbre de versions à croisements minimisés',
-      summary:
-        'Même avec de nombreuses branches de conception parallèles, la généalogie reste lisible : une disposition topologique minimise les croisements d’arêtes tout en rattachant jalons et tickets aux nœuds de version.',
-      screenshot: versionTreeImg,
-      screenshotAlt: 'Arbre de versions à croisements minimisés dans CADdrive',
-    },
-    formatsSection: {
-      id: 'geometry-formats',
-      badge: '05 · Pipeline géométrique',
-      title: 'OpenCascade B-Rep, LDraw & GLTF',
-      items: [
-        {
-          title: 'LDraw & mise en cache incrémentielle',
-          body: 'Les assemblages modulaires .ldr, .mpd et .dat sont chargés à la demande et mis en cache localement via PART_TEXT_CACHE et CacheAPI.',
-        },
-        {
-          title: 'OpenCascade B-Rep & FreeCAD',
-          body: 'Des utilitaires géométriques B-Rep de précision et des pipelines de conversion (packages/brep, packages/freecad) étendent les flux d’assemblage modulaire.',
-        },
-        {
-          title: 'Three.js & export GLTF',
-          body: 'Rendu WebGL accéléré matériellement dans Three.js avec export GLTF propre pour la visualisation en aval.',
-        },
-      ],
-    },
-    ldrawSection: {
-      id: 'ldraw-editing',
-      badge: '06 · Éditeur 3D',
-      title: 'Édition 3D & modélisation LDraw',
-      items: [
-        {
-          title: 'Catalogue de pièces & placement',
-          body: 'Recherchez des pièces LDraw dans le catalogue intégré, appliquez des couleurs et placez ou transformez les composants dans Three.js.',
-        },
-        {
-          title: 'Étapes de montage & sous-modèles',
-          body: 'Structurez les assemblages en sous-modèles hiérarchiques, organisez les étapes de construction et itérez avec annuler/rétablir.',
-        },
-        {
-          title: 'Variantes & contraintes',
-          body: 'Reliez les sous-modèles aux caractéristiques UVL et aux contraintes requires/excludes pour valider les configurations en direct.',
-        },
-      ],
-    },
-    collabSection: {
-      id: 'collaboration-management',
-      badge: '07 · Collaboration & pilotage',
-      title: 'Suivi des tickets, jalons & gestion des membres',
-      items: [
-        {
-          title: 'Suivi des tickets (Issue Tracking)',
-          body: 'Créez, priorisez et suivez les tâches d’ingénierie et retours de revue directement sur chaque produit et ses versions.',
-        },
-        {
-          title: 'Planification & suivi des jalons',
-          body: 'Planifiez les jalons du projet, suivez l’avancement et associez les livrables aux nœuds immuables de l’arbre de versions.',
-        },
-        {
-          title: 'Gestion des membres',
-          body: 'Permissions par rôles au niveau du produit (Manager, Engineer, Customer) pour une gouvernance claire en équipe et en enseignement.',
-        },
-      ],
-    },
     faqHeading: 'FAQ technique',
   },
   ja: {
     cta: 'CADdrive.com を開く',
     tabDiagram: 'SVG 図解',
     tabScreenshot: 'アプリ画面',
-    sections: [
+    features: [
+      {
+        id: 'ldraw-editing',
+        badge: '01 · 3D エディタ',
+        title: 'ブラウザ 3D 編集と LDraw 設計',
+        summary:
+          'ブラウザ上でモジュール式 3D アセンブリを構築。部品カタログ、組立ステップ、UVL 制約が Three.js 内で連携。',
+        items: [
+          {
+            title: 'LDraw 部品カタログ配置',
+            body: '内蔵カタログから LDraw パーツを検索・着色し、Three.js ビュー上でスナップ配置できます。',
+          },
+          {
+            title: '組立ステップと階層サブモデル',
+            body: 'アセンブリを階層的なサブモデルに整理し、ビルドステップを管理しながら Undo/Redo で安全に編集。',
+          },
+          {
+            title: 'UVL バリアントの制約検証',
+            body: 'サブモデルを UVL フィーチャーと必須・排他制約に紐付け、3D エディタ上で有効な構成を即時検証。',
+          },
+        ],
+        diagram: ldrawEditorSvg,
+        diagramAlt: 'LDraw 3D エディタワークフロー：パーツカタログ、組立ステップ、サブモデル、UVL 制約',
+        screenshot: ldrawEditorImg,
+        screenshotAlt: 'LDraw パーツカタログとアセンブリビューポートを備えた CADdrive 3D エディタ',
+      },
       {
         id: 'uvr-uvl',
-        badge: '01 · アーキテクチャ',
-        title: '3 層 UVR/UVL プロダクトライン',
+        badge: '02 · アーキテクチャ',
+        title: '3 層 UVR/UVL 製品ラインの設計',
         summary:
-          'CADdrive は設計データを Product、モジュール式 Model（サブモデル含む）、不変の Version の 3 層に明確に分離します。',
-        bullets: [
-          'Product 層：ロールベースの権限管理（Manager、Engineer、Customer）、マイルストーン、イシュー',
-          'Model 層：再利用可能なアセンブリと階層的なサブモデル参照',
-          'Version 層：再現可能なリンク、レビュー、FEM 実行のための不変スナップショット',
+          'CADdrive は設計データを Product、モジュール式 Model、不変の Version の 3 層に明確に分離。',
+        items: [
+          {
+            title: 'Product 層の権限管理',
+            body: 'ロール権限（Manager、Engineer、Customer）とマイルストーン・課題を製品で管理。',
+          },
+          {
+            title: 'Model 層サブモデル管理',
+            body: '再利用可能なアセンブリと階層的なサブモデル参照により、モジュール式の製品設計を常にクリーンに構造化。',
+          },
+          {
+            title: 'Version 層の不変管理',
+            body: '再現可能な共有リンク、設計レビュー、一貫した FEM 解析の実行を支える不変バージョン・スナップショット。',
+          },
         ],
         diagram: threeTierSvg,
         diagramAlt: '3 層 UVR/UVL 階層の図：Product、Model、Version',
@@ -671,15 +1032,74 @@ const copy = {
         screenshotAlt: '3 層 UVR/UVL 階層を表示する CADdrive 3D エディタ',
       },
       {
-        id: 'hexa8-fem',
-        badge: '02 · 構造解析',
-        title: 'ブラウザネイティブ HEXA8 FEM シミュレーション',
+        id: 'version-tree',
+        badge: '03 · バージョン系統',
+        title: '交差を最小化した 3D バージョンツリー',
         summary:
-          '線形弾性有限要素解析をブラウザの Web Worker 内で実行し、外部サーバーの計算キュー待ちをなくします。',
-        bullets: [
-          '8 節点六面体要素（HEXA8）への自動ボクセルメッシュ分割',
-          '3D アセンブリ上での固定拘束、点荷重、重力の直接設定',
-          'Three.js 上でのフォン・ミーゼス応力と変位のリアルタイムオーバーレイ表示',
+          '多くの並行設計ブランチが存在しても系統の可読性を維持。トポロジカル配置でエッジ交差を最小化し、マイルストーンを直接紐付け。',
+        items: [
+          {
+            title: '交差最小化トポロジカル配置法',
+            body: 'トポロジカルソートによりブランチとマージを整列し、複雑な製品系統でもエッジの交差を最小限に抑えます。',
+          },
+          {
+            title: 'マイルストーンと課題アンカー',
+            body: 'マイルストーンやオープンなイシューを不変のバージョンノードに直接固定し、開発の進捗を常に明確に追跡。',
+          },
+          {
+            title: 'バージョンノード即時展開比較',
+            body: '任意のバージョンノードをクリックして 3D エディタを開き、Dual-Tree 比較やマージを即座に開始。',
+          },
+        ],
+        diagram: versionTreeSvg,
+        diagramAlt: '交差最小化バージョンツリーの図：分岐、マージ、マイルストーン',
+        screenshot: versionTreeImg,
+        screenshotAlt: 'CADdrive の交差最小化バージョンツリー',
+      },
+      {
+        id: 'merge-compare',
+        badge: '04 · 差分比較 & マージ',
+        title: 'Dual-Tree 比較 & 操作マージ',
+        summary:
+          '並行する設計ブランチを 3D 空間で並べて比較し、意味的な操作シーケンスを用いて競合なく決定論的に統合・マージできます。',
+        items: [
+          {
+            title: '同期式デュアル 3D ビュー',
+            body: 'カメラ操作がリアルタイムで連動する 2 つの 3D ビュー上で、モデルバージョンを並べて精密に比較。',
+          },
+          {
+            title: '色分けされた差分構造ツリー図',
+            body: '追加・削除・変換されたコンポーネントを構造ツリーと 3D 空間の双方で色分けし、変更点を明確に識別。',
+          },
+          {
+            title: '3 ペイン統合ワークスペース',
+            body: 'リアルタイム 3D プレビューと決定論的な競合解決メカニズムにより、ベースと左右ブランチを安全に統合。',
+          },
+        ],
+        diagram: threePaneMergeSvg,
+        diagramAlt: '共通ベースからマージ結果までの操作シーケンス 3 ペインマージの図',
+        screenshot: dualTreeImg,
+        screenshotAlt: 'CADdrive における 2 つのモデルバージョンの同期 Dual-Tree 比較',
+      },
+      {
+        id: 'hexa8-fem',
+        badge: '05 · 構造解析',
+        title: 'ブラウザ内蔵 HEXA8 FEM 構造解析',
+        summary:
+          '線形弾性有限要素解析をブラウザの Web Worker 内で直接実行し、外部サーバーの計算キュー待ちを完全に解消します。',
+        items: [
+          {
+            title: '自動ボクセル・メッシュ生成法',
+            body: '3D アセンブリを均一な 8 節点六面体要素（HEXA8）へ自動離散化し、解析用メッシュを即座に生成。',
+          },
+          {
+            title: '3D 境界条件と荷重の設定法',
+            body: '固定拘束、点荷重、重力ベクトルを 3D アセンブリ上でインタラクティブに設定し、解析条件を直感定義。',
+          },
+          {
+            title: 'リアルタイム応力オーバーレイ',
+            body: 'フォン・ミーゼス応力と変位分布を Three.js ビューポート上に即時描画し、構造の弱点を可視化。',
+          },
         ],
         diagram: hexa8PipelineSvg,
         diagramAlt: 'ブラウザ内 HEXA8 FEM パイプライン：ボクセル化、剛性行列構築、Web Worker 求解、Three.js オーバーレイ',
@@ -687,105 +1107,107 @@ const copy = {
         screenshotAlt: 'CADdrive Three.js ビューポート内の HEXA8 FEM フォン・ミーゼス応力オーバーレイ',
       },
       {
-        id: 'merge-compare',
-        badge: '03 · 差分比較 & マージ',
-        title: 'Dual-Tree 比較 & 操作シーケンスマージ',
+        id: 'collaboration-governance',
+        badge: '06 · コラボレーション & プロジェクト管理',
+        title: '製品別課題・マイルストーン・メンバー管理',
         summary:
-          '並行するブランチを 3D 空間で並べて比較し、意味的な操作シーケンスを用いて決定論的にマージします。',
-        bullets: [
-          'カメラ操作が連動する同期 Dual-Tree 3D ビューポート',
-          '追加・削除・変換されたコンポーネントを色分け表示する差分ツリー',
-          'リアルタイム 3D プレビューと決定論的競合解決を備えた 3 ペインマージワークスペース',
+          '設計作業とプロジェクト統制を一元化します。課題・マイルストーン・ロール権限を製品ラインと不変バージョンに直接紐付けます。',
+        items: [
+          {
+            title: '製品単位の課題トラッキング法',
+            body: '設計タスクやレビューのフィードバックを製品ごとに直接記録・優先順位付けし、特定バージョンと紐付け。',
+          },
+          {
+            title: 'マイルストーン計画・進捗追跡',
+            body: 'プロジェクトのマイルストーンを計画し、進捗を追跡しながらバージョンツリー上の不変ノードに成果物を固定。',
+          },
+          {
+            title: '製品ロール・メンバー権限管理',
+            body: '製品単位のロール権限（Manager/Engineer/Customer）でチームや授業の役割を明確化。',
+          },
         ],
-        diagram: threePaneMergeSvg,
-        diagramAlt: '共通ベースからマージ結果までの操作シーケンス 3 ペインマージの図',
-        screenshot: dualTreeImg,
-        screenshotAlt: 'CADdrive における 2 つのモデルバージョンの同期 Dual-Tree 比較',
+        diagram: collabGovSvg,
+        diagramAlt: 'コラボレーションとガバナンスの図：ロール権限、課題管理、バージョン紐付けマイルストーン',
+        screenshot: collabIssuesImg,
+        screenshotAlt: 'CADdrive の課題管理・マイルストーン・メンバー管理画面',
+      },
+      {
+        id: 'geometry-formats',
+        badge: '07 · ジオメトリパイプライン',
+        title: 'B-Rep・LDraw・GLTF 処理基盤',
+        summary:
+          'モジュール式 LDraw データから精密な B-Rep 演算、GLTF エクスポートまで、オープン規格を貫くジオメトリ処理系。',
+        items: [
+          {
+            title: 'LDraw と差分キャッシュ',
+            body: 'モジュール式 .ldr、.mpd、.dat アセンブリをオンデマンドで読み込み、ローカルに増分キャッシュ。',
+          },
+          {
+            title: 'B-Rep 演算と幾何変換法',
+            body: '精密な B-Rep ジオメトリヘルパーと変換パイプラインにより、モジュール式アセンブリの設計を拡張。',
+          },
+          {
+            title: 'GLTF 3D エクスポート',
+            body: 'Three.js による WebGL レンダリングと、後続の可視化向けのクリーンな GLTF 出力を提供。',
+          },
+        ],
+        diagram: geometryPipelineSvg,
+        diagramAlt: 'ジオメトリエクスポートパイプライン：LDraw、OpenCascade B-Rep、FreeCAD、GLTF/Three.js',
+        screenshot: geometryExportImg,
+        screenshotAlt: 'CADdrive のジオメトリパイプラインと GLTF エクスポート',
       },
     ],
-    treeSection: {
-      id: 'version-tree',
-      badge: '04 · バージョン系統',
-      title: '交差最小化バージョンツリー',
-      summary:
-        '多くの並行設計ブランチが存在しても系統の可読性を維持します。トポロジカル配置によりエッジの交差を最小化し、マイルストーンやイシューをバージョンノードに直接紐付けます。',
-      screenshot: versionTreeImg,
-      screenshotAlt: 'CADdrive の交差最小化バージョンツリー',
-    },
-    formatsSection: {
-      id: 'geometry-formats',
-      badge: '05 · ジオメトリパイプライン',
-      title: 'OpenCascade B-Rep、LDraw & GLTF',
-      items: [
-        {
-          title: 'LDraw & インクリメンタルキャッシュ',
-          body: 'モジュール式の .ldr、.mpd、.dat アセンブリをオンデマンドで読み込み、PART_TEXT_CACHE と CacheAPI を介してローカルキャッシュします。',
-        },
-        {
-          title: 'OpenCascade B-Rep & FreeCAD',
-          body: '精密な B-Rep ジオメトリヘルパーとコンバータパイプライン（packages/brep、packages/freecad）によりモジュール式アセンブリのワークフローを拡張します。',
-        },
-        {
-          title: 'Three.js & GLTF エクスポート',
-          body: 'Three.js によるハードウェアアクセラレーション WebGL レンダリングと、後続の可視化に向けたクリーンな GLTF エクスポートを提供します。',
-        },
-      ],
-    },
-    ldrawSection: {
-      id: 'ldraw-editing',
-      badge: '06 · 3D エディタ',
-      title: '3D 編集 & LDraw モデリング',
-      items: [
-        {
-          title: 'パーツカタログ & 配置',
-          body: '内蔵カタログから LDraw パーツを検索し、カラーパレットで着色して Three.js ビューポート上にスナップ配置・変換できます。',
-        },
-        {
-          title: '組立ステップ & サブモデル',
-          body: 'アセンブリを階層的なサブモデルに整理し、ビルドステップを管理しながら Undo/Redo で安全に編集できます。',
-        },
-        {
-          title: 'バリアント & 制約検証',
-          body: 'サブモデルを UVL フィーチャーと requires/excludes 制約に結び付け、3D エディタ上で有効な構成をリアルタイム検証します。',
-        },
-      ],
-    },
-    collabSection: {
-      id: 'collaboration-management',
-      badge: '07 · コラボレーション & プロジェクト管理',
-      title: '課題管理・マイルストーン・メンバー管理',
-      items: [
-        {
-          title: '課題トラッキング (Issue Tracking)',
-          body: '設計タスクやレビューのフィードバックを製品ごとに直接記録・優先順位付けし、特定のバージョンと紐付けます。',
-        },
-        {
-          title: 'マイルストーン計画 & 追跡',
-          body: 'プロジェクトのマイルストーンを計画し、進捗を追跡しながらバージョンツリー上の不変ノードに成果物を関連付けます。',
-        },
-        {
-          title: 'メンバー管理 (Member Management)',
-          body: '製品単位のロールベース権限管理（Manager、Engineer、Customer）により、分散チームや授業でも明確な役割分担を実現します。',
-        },
-      ],
-    },
     faqHeading: '技術的なよくある質問',
   },
   ar: {
     cta: 'فتح CADdrive.com',
     tabDiagram: 'مخطط SVG',
     tabScreenshot: 'لقطة التطبيق',
-    sections: [
+    features: [
+      {
+        id: 'ldraw-editing',
+        badge: '01 · محرر ثلاثي الأبعاد',
+        title: 'التحرير ثلاثي الأبعاد ونمذجة LDraw',
+        summary:
+          'صمّم تجميعات ثلاثية الأبعاد معيارية مباشرة في المتصفح: يتكامل كتالوج القطع وخطوات البناء وقيود المتغيرات UVL داخل محرر Three.js.',
+        items: [
+          {
+            title: 'كتالوج القطع والتموضع 3D',
+            body: 'ابحث عن قطع LDraw في الكتالوج المدمج، وطبّق الألوان، وضع المكونات بدقة في منفذ Three.js.',
+          },
+          {
+            title: 'خطوات البناء والنماذج 3D',
+            body: 'نظّم التجميعات في نماذج فرعية هرمية، ورتّب خطوات البناء، وعدّل بأمان مع سجل تراجع كامل.',
+          },
+          {
+            title: 'المتغيرات وقيود UVL الحية',
+            body: 'اربط النماذج الفرعية بميزات UVL وقيود requires/excludes للتحقق من التهيئات داخل المحرر 3D.',
+          },
+        ],
+        diagram: ldrawEditorSvg,
+        diagramAlt: 'سير عمل محرر LDraw ثلاثي الأبعاد: كتالوج القطع وخطوات البناء والنماذج الفرعية وقيود UVL',
+        screenshot: ldrawEditorImg,
+        screenshotAlt: 'محرر CADdrive ثلاثي الأبعاد مع كتالوج قطع LDraw ومنفذ عرض التجميع',
+      },
       {
         id: 'uvr-uvl',
-        badge: '01 · المعمارية',
-        title: 'خطوط منتجات UVR/UVL ثلاثية المستويات',
+        badge: '02 · المعمارية',
+        title: 'خطوط منتجات UVR/UVL ثلاثية الأبعاد',
         summary:
-          'تفصل منصة CADdrive بيانات الهندسة بدقة إلى منتجات (Product)، ونماذج معيارية (Model) تشمل النماذج الفرعية، وإصدارات غير قابلة للتغيير (Version).',
-        bullets: [
-          'مستوى المنتج (Product): صلاحيات قائمة على الأدوار (Manager وEngineer وCustomer)، ومعالم، ومشكلات',
-          'مستوى النموذج (Model): تجميعات قابلة لإعادة الاستخدام وإحالات هرمية للنماذج الفرعية',
-          'مستوى الإصدار (Version): لقطات غير قابلة للتغيير لروابط قابلة لإعادة الإنتاج والمراجعات وتشغيل محاكاة FEM',
+          'تفصل منصة CADdrive بيانات الهندسة بدقة إلى منتجات (Product)، ونماذج معيارية (Model) تشمل الفرعيات، وإصدارات غير قابلة للتغيير.',
+        items: [
+          {
+            title: 'مستوى المنتج (Product) 3D',
+            body: 'صلاحيات قائمة على الأدوار (Manager وEngineer وCustomer)، ومعالم، ومشكلات مرتبطة بالمنتج.',
+          },
+          {
+            title: 'مستوى النموذج (Model) 3D',
+            body: 'تجميعات قابلة لإعادة الاستخدام وإحالات هرمية للنماذج الفرعية لتصميم هندسي معياري منظم.',
+          },
+          {
+            title: 'مستوى الإصدار غير المتغير',
+            body: 'لقطات غير قابلة للتغيير لروابط قابلة لإعادة الإنتاج والمراجعات وتشغيل محاكاة FEM بدقة.',
+          },
         ],
         diagram: threeTierSvg,
         diagramAlt: 'مخطط التسلسل الهرمي UVR/UVL ثلاثي المستويات: المنتج والنموذج والإصدار',
@@ -793,109 +1215,136 @@ const copy = {
         screenshotAlt: 'محرر CADdrive ثلاثي الأبعاد يعرض التسلسل الهرمي UVR/UVL ثلاثي المستويات',
       },
       {
+        id: 'version-tree',
+        badge: '03 · نسب الإصدارات',
+        title: 'شجرة إصدارات ذات تقاطعات مُقلَّلة',
+        summary:
+          'حتى مع تعدد فروع التصميم المتوازية، يظل نسب الإصدارات واضحًا: يقلّل التخطيط الطوبولوجي تقاطعات الحواف مع ربط المعالم بعقد الإصدارات.',
+        items: [
+          {
+            title: 'تخطيط مُقلَّل التقاطعات',
+            body: 'يرتّب الفرز الطوبولوجي الفروع وعمليات الدمج لتقليل تقاطعات الحواف عبر خطوط المنتجات كلها.',
+          },
+          {
+            title: 'ربط المعالم والمشكلات 3D',
+            body: 'تُثبَّت المعالم والمشكلات مباشرة على عُقد الإصدارات غير المتغيرة لضمان التتبع التام.',
+          },
+          {
+            title: 'فتح ومقارنة فورية للشجرة',
+            body: 'انقر على أي عقدة لفتحها في المحرر ثلاثي الأبعاد أو بدء مقارنة Dual-Tree والدمج مباشرة.',
+          },
+        ],
+        diagram: versionTreeSvg,
+        diagramAlt: 'مخطط شجرة الإصدارات مُقلَّلة التقاطعات مع الفروع والدمج والمعالم',
+        screenshot: versionTreeImg,
+        screenshotAlt: 'شجرة إصدارات ذات تقاطعات مُقلَّلة في CADdrive',
+      },
+      {
+        id: 'merge-compare',
+        badge: '04 · المقارنة والدمج',
+        title: 'مقارنة Dual-Tree ودمج تسلسل المهام',
+        summary:
+          'قارن الفروع المتوازية جنبًا إلى جنب في الفضاء ثلاثي الأبعاد، وادمج التعديلات بشكل حتمي باستخدام تسلسلات العمليات الدلالية بدقة عالية.',
+        items: [
+          {
+            title: 'نوافذ عرض Dual-Tree حية',
+            body: 'افحص إصدارين جنبًا إلى جنب في الفضاء ثلاثي الأبعاد مع تنقل كاميرا مرتبط ومتزامن دائمًا.',
+          },
+          {
+            title: 'أشجار فروقات مرمّزة بلون',
+            body: 'تمييز واضح للمكوّنات المضافة والمحذوفة والمحوّلة في الشجرة ومنفذ العرض ثلاثي الأبعاد.',
+          },
+          {
+            title: 'مساحة دمج ثلاثية الأجزاء',
+            body: 'دمج القاعدة والفرعين مع معاينة ثلاثية الأبعاد فورية وحل حتمي للتعارضات دون أي أخطاء.',
+          },
+        ],
+        diagram: threePaneMergeSvg,
+        diagramAlt: 'مخطط الدمج ثلاثي الأجزاء عبر تسلسل العمليات من القاعدة المشتركة إلى النتيجة المدمجة',
+        screenshot: dualTreeImg,
+        screenshotAlt: 'مقارنة Dual-Tree متزامنة لإصدارين من النموذج في CADdrive',
+      },
+      {
         id: 'hexa8-fem',
-        badge: '02 · التحليل الإنشائي',
+        badge: '05 · التحليل الإنشائي',
         title: 'محاكاة HEXA8 FEM أصيلة في المتصفح',
         summary:
-          'يعمل تحليل العناصر المحدودة المرن الخطي داخل Web Worker في المتصفح — دون انتظار طوابير الخوادم الخارجية.',
-        bullets: [
-          'توليد شبكة فوكسل آلية إلى عناصر سداسية الأوجه ذات 8 عقد (HEXA8)',
-          'إعداد القيود الثابتة والأحمال النقطية والجاذبية مباشرة على التجميع ثلاثي الأبعاد',
-          'تراكبات فورية لإجهاد فون ميزس والإزاحات في Three.js',
+          'يعمل تحليل العناصر المحدودة المرن الخطي داخل Web Worker في المتصفح دون انتظار طوابير الخوادم الخارجية، لنتائج هندسية فورية تمامًا.',
+        items: [
+          {
+            title: 'توليد شبكة فوكسل آلية 3D',
+            body: 'تحويل التجميعات ثلاثية الأبعاد تلقائيًا إلى عناصر سداسية الأوجه ذات 8 عقد (HEXA8) بسرعة.',
+          },
+          {
+            title: 'شروط حدية ثلاثية الأبعاد',
+            body: 'إعداد القيود الثابتة والأحمال النقطية والجاذبية مباشرة على التجميع ثلاثي الأبعاد بدقة.',
+          },
+          {
+            title: 'تراكبات فورية في Three.js',
+            body: 'عرض إجهاد فون ميزس والإزاحات مباشرة داخل منفذ العرض ثلاثي الأبعاد في Three.js فورًا.',
+          },
         ],
         diagram: hexa8PipelineSvg,
-        diagramAlt:
-          'مسار HEXA8 FEM في المتصفح: التحويل إلى فوكسل، تجميع مصفوفة الصلابة، الحل في Web Worker، التراكب في Three.js',
+        diagramAlt: 'مسار HEXA8 FEM في المتصفح: التحويل إلى فوكسل، تجميع مصفوفة الصلابة، الحل في Web Worker، التراكب في Three.js',
         screenshot: femOverlayImg,
         screenshotAlt: 'تراكب إجهاد فون ميزس لمحاكاة HEXA8 FEM في نافذة عرض Three.js ضمن CADdrive',
       },
       {
-        id: 'merge-compare',
-        badge: '03 · المقارنة والدمج',
-        title: 'مقارنة Dual-Tree والدمج عبر تسلسل العمليات',
+        id: 'collaboration-governance',
+        badge: '06 · التعاون وإدارة المشاريع',
+        title: 'تتبع القضايا والمعالم وإدارة فريق',
         summary:
-          'قارن الفروع المتوازية جنبًا إلى جنب في الفضاء ثلاثي الأبعاد، وادمج التعديلات بشكل حتمي باستخدام تسلسلات العمليات الدلالية.',
-        bullets: [
-          'نوافذ عرض ثلاثية الأبعاد متزامنة Dual-Tree مع تنقل كاميرا مرتبط',
-          'أشجار فروقات مرمّزة بالألوان للمكوّنات المضافة والمحذوفة والمحوّلة',
-          'مساحة دمج ثلاثية الأجزاء مع معاينة ثلاثية الأبعاد فورية وحل حتمي للتعارضات',
+          'اجمع بين التصميم الهندسي وحوكمة المشروع في مكان واحد: تبقى المهام والمعالم وصلاحيات الأدوار مرتبطة بالمنتجات والإصدارات غير المتغيرة.',
+        items: [
+          {
+            title: 'تتبع القضايا عبر المنتج',
+            body: 'سجّل مهام التصميم وملاحظات المراجعة وأولوياتها على كل منتج مع ربطها بإصدارات محددة.',
+          },
+          {
+            title: 'تخطيط المعالم وتتبّعها 3D',
+            body: 'خطّط لمعالم المشروع، وتابع التقدّم، واربط المخرجات بعُقد الإصدارات غير القابلة للتغيير.',
+          },
+          {
+            title: 'إدارة الأعضاء والصلاحيات',
+            body: 'صلاحيات قائمة على الأدوار على مستوى المنتج (Manager وEngineer وCustomer) لتنظيم الفرق.',
+          },
         ],
-        diagram: threePaneMergeSvg,
-        diagramAlt:
-          'مخطط الدمج ثلاثي الأجزاء عبر تسلسل العمليات من القاعدة المشتركة إلى النتيجة المدمجة',
-        screenshot: dualTreeImg,
-        screenshotAlt: 'مقارنة Dual-Tree متزامنة لإصدارين من النموذج في CADdrive',
+        diagram: collabGovSvg,
+        diagramAlt: 'مخطط التعاون والحوكمة: صلاحيات الأدوار وتتبع القضايا والمعالم المرتبطة بالإصدارات',
+        screenshot: collabIssuesImg,
+        screenshotAlt: 'تتبع القضايا والمعالم وإدارة الأعضاء في CADdrive',
+      },
+      {
+        id: 'geometry-formats',
+        badge: '07 · مسار الهندسة',
+        title: 'OpenCascade B-Rep وLDraw وGLTF 3D',
+        summary:
+          'من تجميعات LDraw المعيارية إلى عمليات B-Rep الدقيقة وتصدير GLTF، يربط مسار الهندسة المعايير المفتوحة من البداية للنهاية بكفاءة.',
+        items: [
+          {
+            title: 'LDraw والتخزين المؤقت 3D',
+            body: 'تُحمَّل تجميعات .ldr و.mpd و.dat المعيارية عند الطلب وتُخزَّن محليًا عبر CacheAPI.',
+          },
+          {
+            title: 'هندسة B-Rep والتحويلات 3D',
+            body: 'توسّع أدوات الهندسة الدقيقة B-Rep ومسارات التحويل (brep وfreecad) عمل التجميعات 3D.',
+          },
+          {
+            title: 'Three.js وتصدير GLTF حي',
+            body: 'تصيير WebGL مسرّع بالعتاد في Three.js مع تصدير GLTF نظيف للتصوير والهندسة اللاحقة.',
+          },
+        ],
+        diagram: geometryPipelineSvg,
+        diagramAlt: 'مسار تصدير الهندسة: LDraw وOpenCascade B-Rep وFreeCAD وGLTF/Three.js',
+        screenshot: geometryExportImg,
+        screenshotAlt: 'مسار الهندسة وتصدير GLTF في CADdrive',
       },
     ],
-    treeSection: {
-      id: 'version-tree',
-      badge: '04 · نسب الإصدارات',
-      title: 'شجرة إصدارات ذات تقاطعات مُقلَّلة',
-      summary:
-        'حتى مع تعدد فروع التصميم المتوازية، يظل نسب الإصدارات سهل القراءة: يقلّل التخطيط الطوبولوجي تقاطعات الحواف مع ربط المعالم والمشكلات مباشرة بعقد الإصدارات.',
-      screenshot: versionTreeImg,
-      screenshotAlt: 'شجرة إصدارات ذات تقاطعات مُقلَّلة في CADdrive',
-    },
-    formatsSection: {
-      id: 'geometry-formats',
-      badge: '05 · مسار الهندسة',
-      title: 'OpenCascade B-Rep وLDraw وGLTF',
-      items: [
-        {
-          title: 'LDraw والتخزين المؤقت التدريجي',
-          body: 'تُحمَّل تجميعات .ldr و.mpd و.dat المعيارية عند الطلب وتُخزَّن محليًا عبر PART_TEXT_CACHE وCacheAPI.',
-        },
-        {
-          title: 'OpenCascade B-Rep وFreeCAD',
-          body: 'توسّع أدوات الهندسة الدقيقة B-Rep ومسارات التحويل (packages/brep وpackages/freecad) مسارات عمل التجميعات المعيارية.',
-        },
-        {
-          title: 'Three.js وتصدير GLTF',
-          body: 'تصيير WebGL مسرّع بالعتاد في Three.js مع تصدير GLTF نظيف للتصوير اللاحق.',
-        },
-      ],
-    },
-    ldrawSection: {
-      id: 'ldraw-editing',
-      badge: '06 · محرر ثلاثي الأبعاد',
-      title: 'التحرير ثلاثي الأبعاد ونمذجة LDraw',
-      items: [
-        {
-          title: 'كتالوج القطع والتموضع',
-          body: 'ابحث عن قطع LDraw في الكتالوج المدمج، وطبّق الألوان، وضع المكونات أو حوّلها بدقة داخل منفذ عرض Three.js.',
-        },
-        {
-          title: 'خطوات البناء والنماذج الفرعية',
-          body: 'نظّم التجميعات في نماذج فرعية هرمية، ورتّب خطوات البناء، وعدّل بأمان مع سجل تراجع وإعادة كامل.',
-        },
-        {
-          title: 'المتغيرات والقيود',
-          body: 'اربط النماذج الفرعية بميزات UVL وقيود requires/excludes للتحقق من التهيئات الصالحة مباشرة داخل المحرر ثلاثي الأبعاد.',
-        },
-      ],
-    },
-    collabSection: {
-      id: 'collaboration-management',
-      badge: '07 · التعاون وإدارة المشاريع',
-      title: 'تتبع القضايا والمعالم وإدارة الأعضاء',
-      items: [
-        {
-          title: 'تتبع القضايا (Issue Tracking)',
-          body: 'سجّل مهام التصميم وملاحظات المراجعة وأولوياتها مباشرة على كل منتج مع ربطها بإصدارات محددة.',
-        },
-        {
-          title: 'تخطيط المعالم وتتبّعها',
-          body: 'خطّط لمعالم المشروع، وتابع التقدّم، واربط المخرجات مباشرة بعُقد الإصدارات غير القابلة للتغيير في شجرة الإصدارات.',
-        },
-        {
-          title: 'إدارة الأعضاء (Member Management)',
-          body: 'صلاحيات قائمة على الأدوار على مستوى المنتج (Manager وEngineer وCustomer) لتنظيم واضح في الفرق والتعليم.',
-        },
-      ],
-    },
     faqHeading: 'الأسئلة التقنية الشائعة',
   },
-}[locale];
+};
+
+const copy = copyByLocale[locale];
 
 const jsonLd = buildJsonLdGraph({
   locale,
@@ -908,20 +1357,12 @@ const jsonLd = buildJsonLdGraph({
     height: 630,
     caption: entry.data.seoTitle,
   },
-  images: [
-    ...copy.sections.map((s) => ({
-      url: `${SITE_URL}${s.screenshot.src}`,
-      width: s.screenshot.width,
-      height: s.screenshot.height,
-      caption: s.screenshotAlt,
-    })),
-    {
-      url: `${SITE_URL}${copy.treeSection.screenshot.src}`,
-      width: copy.treeSection.screenshot.width,
-      height: copy.treeSection.screenshot.height,
-      caption: copy.treeSection.screenshotAlt,
-    },
-  ],
+  images: copy.features.map((s) => ({
+    url: `${SITE_URL}${s.screenshot.src}`,
+    width: s.screenshot.width,
+    height: s.screenshot.height,
+    caption: s.screenshotAlt,
+  })),
   breadcrumbs: [
     { name: t('nav.home'), url: getLocalizedPath('home', locale) },
     { name: t('nav.features'), url: pagePath },
@@ -967,60 +1408,7 @@ const jsonLd = buildJsonLdGraph({
   <!-- Core Feature Deep-Dive Sections (logical engineering order, each with SVG diagram + Screenshot) -->
   <div class="mx-auto max-w-6xl space-y-12 px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
     {
-      (() => {
-        const coreSections = copy.sections.map((s) => ({
-          id: s.id,
-          badge: s.badge,
-          title: s.title,
-          summary: s.summary,
-          bullets: s.bullets,
-          items: undefined as { title: string; body: string }[] | undefined,
-          diagram: s.diagram,
-          diagramAlt: s.diagramAlt,
-          screenshot: s.screenshot,
-          screenshotAlt: s.screenshotAlt,
-        }));
-        const treeItem = {
-          id: copy.treeSection.id,
-          badge: copy.treeSection.badge,
-          title: copy.treeSection.title,
-          summary: copy.treeSection.summary,
-          bullets: undefined as string[] | undefined,
-          items: undefined as { title: string; body: string }[] | undefined,
-          diagram: versionTreeSvg,
-          diagramAlt: copy.treeSection.title,
-          screenshot: copy.treeSection.screenshot,
-          screenshotAlt: copy.treeSection.screenshotAlt,
-        };
-        const [formatsItem, ldrawItem, collabItem] = [
-          { sec: copy.formatsSection, diagram: geometryPipelineSvg, screenshot: geometryExportImg },
-          { sec: copy.ldrawSection, diagram: ldrawEditorSvg, screenshot: ldrawEditorImg },
-          { sec: copy.collabSection, diagram: collabGovSvg, screenshot: collabIssuesImg },
-        ].map(({ sec, diagram, screenshot }) => ({
-          id: sec.id,
-          badge: sec.badge,
-          title: sec.title,
-          summary: undefined as string | undefined,
-          bullets: undefined as string[] | undefined,
-          items: sec.items,
-          diagram,
-          diagramAlt: sec.title,
-          screenshot,
-          screenshotAlt: sec.title,
-        }));
-
-        // Logical engineering order:
-        // 01 3D Editor -> 02 UVR/UVL Variants -> 03 Version Tree -> 04 Diff & Merge -> 05 HEXA8 FEM -> 06 Collaboration -> 07 Geometry Pipeline
-        return [
-          ldrawItem,
-          coreSections[0],
-          treeItem,
-          coreSections[2],
-          coreSections[1],
-          collabItem,
-          formatsItem,
-        ];
-      })().map((section, index) => (
+      copy.features.map((section) => (
         <section
           id={section.id}
           class="scroll-mt-24 rounded-xl border border-border-default bg-card p-6 shadow-xs lg:p-8"
@@ -1028,33 +1416,22 @@ const jsonLd = buildJsonLdGraph({
           <div class="grid grid-cols-1 gap-8 lg:grid-cols-12">
             <div class="lg:col-span-5">
               <span class="inline-flex rounded-full border border-border-default bg-subtle px-2.5 py-0.5 font-mono text-xs font-medium text-ink-label">
-                {section.badge.replace(/^\d{2}/, String(index + 1).padStart(2, '0'))}
+                {section.badge}
               </span>
               <h2 class="mt-3 text-2xl font-bold tracking-tight text-ink-strong">
                 {section.title}
               </h2>
-              {section.summary && (
-                <p class="mt-3 text-sm leading-relaxed text-ink-secondary">
-                  {section.summary}
-                </p>
-              )}
-              {section.bullets && (
-                <ul class="mt-4 list-disc space-y-2 ps-5 text-sm text-ink-primary">
-                  {section.bullets.map((bullet) => (
-                    <li>{bullet}</li>
-                  ))}
-                </ul>
-              )}
-              {section.items && (
-                <ul class="mt-4 list-disc space-y-2.5 ps-5 text-sm text-ink-primary">
-                  {section.items.map((item) => (
-                    <li>
-                      <strong class="font-semibold text-ink-strong">{item.title}:</strong>{' '}
-                      <span class="text-ink-secondary">{item.body}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <p class="mt-3 text-sm leading-relaxed text-ink-secondary">
+                {section.summary}
+              </p>
+              <ul class="mt-4 list-disc space-y-2.5 ps-5 text-sm text-ink-primary">
+                {section.items.map((item) => (
+                  <li>
+                    <strong class="font-semibold text-ink-strong">{item.title}:</strong>{' '}
+                    <span class="text-ink-secondary">{item.body}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
 
             <div class="lg:col-span-7" data-feature-tabs>

@@ -346,6 +346,75 @@ if (fs.existsSync(blogContentDir)) {
   }
 }
 
+// 7. FeaturesPageView uniform feature-section contract: every feature must have summary + structured items ({ title, body }[])
+const featuresViewPath = path.join(srcDir, 'components', 'pages', 'FeaturesPageView.astro');
+if (fs.existsSync(featuresViewPath)) {
+  const featuresContent = fs.readFileSync(featuresViewPath, 'utf8');
+  if (/\bbullets\s*:/.test(featuresContent) || /\bbullets\?\s*:/.test(featuresContent)) {
+    issues.push({
+      file: rel(featuresViewPath),
+      line: 1,
+      rule: 'features-section-uniformity',
+      message: 'FeaturesPageView.astro must not use unstructured "bullets"; every feature must use uniform "summary" + "items: { title, body }[]".',
+    });
+  }
+  if (/\bsummary\?\s*:/.test(featuresContent) || /\bitems\?\s*:/.test(featuresContent)) {
+    issues.push({
+      file: rel(featuresViewPath),
+      line: 1,
+      rule: 'features-section-uniformity',
+      message: 'FeaturesPageView.astro must require both "summary" and "items" on every feature section (no optional ? escape hatches).',
+    });
+  }
+
+  // 8. FeaturesPageView per-locale text-length balance (±5% max deviation from locale mean for title, summary, item.title, item.body)
+  const MAX_FEATURE_LENGTH_DEVIATION = 0.05;
+  const localeBlockRe = /^  (de|en|es|zh|fr|ja|ar): \{([\s\S]*?)^  \},/gm;
+  let locMatch: RegExpExecArray | null;
+  while ((locMatch = localeBlockRe.exec(featuresContent)) !== null) {
+    const [, loc, block] = locMatch;
+    const blockStartOffset = locMatch.index;
+
+    const checkLengthBalance = (
+      fieldLabel: string,
+      entries: Array<{ text: string; offset: number }>,
+    ) => {
+      if (entries.length === 0) return;
+      const mean = entries.reduce((sum, e) => sum + e.text.length, 0) / entries.length;
+      for (const entry of entries) {
+        const deviation = Math.abs(entry.text.length - mean) / mean;
+        if (deviation > MAX_FEATURE_LENGTH_DEVIATION) {
+          issues.push({
+            file: rel(featuresViewPath),
+            line: lineNumberAt(featuresContent, blockStartOffset + entry.offset),
+            rule: 'features-text-length-balance',
+            message: `[${loc}] ${fieldLabel} length (${entry.text.length} chars) deviates ${Math.round(deviation * 100)}% from locale mean (${Math.round(mean)} chars; max ±${Math.round(MAX_FEATURE_LENGTH_DEVIATION * 100)}%): "${entry.text.slice(0, 48)}..."`,
+          });
+        }
+      }
+    };
+
+    const titles = [...block.matchAll(/\n        title:\s*\r?\n?\s*'([^']+)'/g)].map((m) => ({
+      text: m[1],
+      offset: m.index ?? 0,
+    }));
+    const summaries = [...block.matchAll(/\n        summary:\s*\r?\n?\s*'([^']+)'/g)].map((m) => ({
+      text: m[1],
+      offset: m.index ?? 0,
+    }));
+    const itemMatches = [
+      ...block.matchAll(/title:\s*'([^']+)',\s*\r?\n\s*body:\s*(?:\r?\n\s*)?'([^']+)'/g),
+    ];
+    const itemTitles = itemMatches.map((m) => ({ text: m[1], offset: m.index ?? 0 }));
+    const itemBodies = itemMatches.map((m) => ({ text: m[2], offset: m.index ?? 0 }));
+
+    checkLengthBalance('feature.title', titles);
+    checkLengthBalance('feature.summary', summaries);
+    checkLengthBalance('feature.item.title', itemTitles);
+    checkLengthBalance('feature.item.body', itemBodies);
+  }
+}
+
 if (issues.length > 0) {
   console.error(`Website lint failed with ${issues.length} issue(s):\n`);
   for (const issue of issues) {

@@ -384,6 +384,8 @@ export function humanizeOperationType(opType: string): string {
             return 'Turned brick'
         case 'color change':
             return 'Changed color'
+        case 'reparent':
+            return 'Moved in tree'
         case 'select':
             return 'Selected brick'
         default:

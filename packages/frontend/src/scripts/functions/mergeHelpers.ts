@@ -1191,6 +1191,8 @@ export function describeMergeStartState(op: AbstractOperation): string {
             return 'Not in the model'
         case 'delete':
             return 'In the model'
+        case 'reparent':
+            return 'Original parent'
         default:
             return 'No change'
     }

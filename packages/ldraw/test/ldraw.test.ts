@@ -61,6 +61,7 @@ import {
     removeGridHelpers,
     removeUvrLocalConstraintTarget,
     renderPreparation,
+    ReparentOperation,
     reparentPartsInDocument,
     reparentUvrFeatureNode,
     resolveMergeConflict,
@@ -2295,4 +2296,148 @@ test('updateGrid, updateHelper, removeGridHelpers and edit operations never spaw
 
     await ins.undo(model)
     assert.equal(countGridHelpers(model), 0)
+})
+
+test('ReparentOperation supports undo/redo, cycle guards, delta serialization, and merge conflict/replay', async () => {
+    const model = new Group()
+    const subA = new Group()
+    subA.name = 'sub_a.ldr'
+    subA.userData['isSubmodel'] = true
+    subA.userData['submodel'] = 'sub_a.ldr'
+    subA.userData['id'] = 'sub-a'
+    subA.position.set(100, 0, 0)
+
+    const subB = new Group()
+    subB.name = 'sub_b.ldr'
+    subB.userData['isSubmodel'] = true
+    subB.userData['submodel'] = 'sub_b.ldr'
+    subB.userData['id'] = 'sub-b'
+    subB.position.set(0, 0, 50)
+
+    const brick = new Group()
+    brick.name = '3001.dat'
+    brick.userData['id'] = 'sub-a/brick-1'
+    brick.position.set(20, -24, 0)
+
+    subA.add(brick)
+    model.add(subA, subB)
+    model.updateMatrixWorld(true)
+
+    const reparent = new ReparentOperation(
+        'op-rep-1',
+        'u1',
+        '0.1.0',
+        200,
+        ['sub-a/brick-1'],
+        ['sub-a'],
+        ['sub-b'],
+        [new Vector3(20, -24, 0)],
+        [new Vector3(120, -24, -50)],
+        [new Euler(0, 0, 0)],
+        [new Euler(0, Math.PI / 2, 0)],
+        ['sub-b/brick-1']
+    )
+
+    assert.equal(reparent.operatesWithId('sub-a/brick-1'), true)
+    assert.equal(reparent.operatesWithId('sub-b/brick-1'), true)
+    assert.equal(reparent.operatesWithId('brick-1'), true)
+
+    await reparent.redo(model)
+    assert.equal(brick.parent, subB)
+    assert.equal(brick.userData['id'], 'sub-b/brick-1')
+    assert.equal(brick.position.x, 120)
+
+    await reparent.undo(model)
+    assert.equal(brick.parent, subA)
+    assert.equal(brick.userData['id'], 'sub-a/brick-1')
+    assert.equal(brick.position.x, 20)
+
+    // Cycle guard: cannot reparent subA into itself or descendant
+    const cycleOp = new ReparentOperation(
+        'op-rep-cycle',
+        'u1',
+        '0.1.0',
+        210,
+        ['sub-a'],
+        [undefined],
+        ['sub-a'],
+        [new Vector3(100, 0, 0)],
+        [new Vector3(0, 0, 0)],
+        [new Euler()],
+        [new Euler()],
+        ['sub-a/sub-a']
+    )
+    await cycleOp.redo(model)
+    assert.equal(subA.parent, model)
+
+    // Delta serialization roundtrip
+    const serialized = JSON.stringify([reparent])
+    const parsed = await parseCustomLDrawDelta(serialized)
+    assert.equal(parsed.length, 1)
+    assert.equal(parsed[0]?.type, 'reparent')
+    assert.deepEqual(parsed[0]?.getIds(), ['sub-a/brick-1', 'sub-b/brick-1'])
+
+    // Merge conflict detection: concurrent reparents & reparent into deleted parent
+    const baseOp = new InsertOperation('op-base', 'u1', '0.1.0', 100, ['brick-1'], ['3001.dat'], ['4'], [new Vector3()], [new Euler()])
+    const branchAReparent = reparent.cloneWithMeta({ operationId: 'op-rep-a', versionId: '0.2.0' })
+    const branchBReparent = new ReparentOperation(
+        'op-rep-b',
+        'u2',
+        '0.3.0',
+        205,
+        ['sub-a/brick-1'],
+        ['sub-a'],
+        [undefined],
+        [new Vector3(20, -24, 0)],
+        [new Vector3(120, -24, 0)],
+        [new Euler()],
+        [new Euler()],
+        ['brick-1']
+    )
+    const conflictPlan = createMergePlan([
+        [baseOp, branchAReparent],
+        [baseOp, branchBReparent]
+    ])
+    assert.equal(conflictPlan.conflicts.length, 1)
+
+    const branchBDeleteParent = new DeleteOperation(
+        'op-del-b',
+        'u2',
+        '0.3.0',
+        206,
+        ['sub-b'],
+        ['sub_b.ldr'],
+        ['16'],
+        [new Vector3(0, 0, 50)],
+        [new Euler()]
+    )
+    const parentDeleteConflictPlan = createMergePlan([
+        [baseOp, branchAReparent],
+        [baseOp, branchBDeleteParent]
+    ])
+    assert.equal(parentDeleteConflictPlan.conflicts.length, 1)
+
+    // applyOperationsToCustomDocument replay
+    const baseDoc: CustomLDrawDocument = {
+        version: 2,
+        parts: [
+            { id: 'sub-a', name: 'sub_a.ldr', color: '16', position: { x: 100, y: 0, z: 0 }, orientation: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], submodel: 'sub_a.ldr' },
+            { id: 'sub-b', name: 'sub_b.ldr', color: '16', position: { x: 0, y: 0, z: 50 }, orientation: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], submodel: 'sub_b.ldr' }
+        ],
+        submodels: [
+            {
+                name: 'sub_a.ldr',
+                parts: [{ id: 'brick-1', name: '3001.dat', color: '4', position: { x: 20, y: -24, z: 0 }, orientation: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] }]
+            },
+            {
+                name: 'sub_b.ldr',
+                parts: []
+            }
+        ]
+    }
+    const mergedDoc = applyOperationsToCustomDocument(baseDoc, [reparent])
+    assert.equal(mergedDoc.submodels[0]?.parts.length, 0)
+    assert.equal(mergedDoc.submodels[1]?.parts.length, 1)
+    assert.equal(mergedDoc.submodels[1]?.parts[0]?.id, 'brick-1')
+    assert.equal(mergedDoc.submodels[1]?.parts[0]?.position.x, 120)
 })

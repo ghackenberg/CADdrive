@@ -4,7 +4,7 @@ import type { LDrawLoader } from 'three/examples/jsm/loaders/LDrawLoader'
 
 import { applyOrientationToObject, CustomLDrawDocument, CustomLDrawModel, CustomLDrawModelPart, CustomLDrawSubmodel, normalizeCustomLDrawModel } from './custom'
 import { buildInstanceId, isEditableModelObject, isInstanceScopedId, matchesDocumentPartId, stripLeafInstanceSuffix, toDocumentPartId } from './instanceId'
-import { AbstractOperation, ColorOperation, DeleteOperation, DeletedPartSnapshot, InsertOperation, MoveOperation, RotateOperation, SelectOperation } from './operation'
+import { AbstractOperation, ColorOperation, DeleteOperation, DeletedPartSnapshot, InsertOperation, MoveOperation, ReparentOperation, RotateOperation, SelectOperation } from './operation'
 
 export * from './custom'
 export * from './instanceId'
@@ -71,6 +71,13 @@ interface SerializedOperation {
     newcolor?: string
     snapshots?: (DeletedPartSnapshot | undefined)[]
     parentIds?: (string | undefined)[]
+    oldParentIds?: (string | undefined)[]
+    newParentIds?: (string | undefined)[]
+    oldPositions?: { x: number, y: number, z: number }[]
+    newPositions?: { x: number, y: number, z: number }[]
+    oldRotations?: (SerializedEuler | unknown[])[]
+    newRotations?: (SerializedEuler | unknown[])[]
+    newIds?: string[]
 }
 
 export interface ConditionalLineSegmentsLike extends LineSegments {
@@ -817,6 +824,7 @@ export function selectCleanup(operationlist: AbstractOperation[], userId: string
             case 'move':
             case 'rotate':
             case 'color change':
+            case 'reparent':
                 if (currentIds.length != usedIds.length || !currentIds.every(id => usedIds.includes(id))) {
                     result.push(new SelectOperation(shortid(), userId, versionId, Date.now(), currentIds, usedIds))
                     usedIds = currentIds
@@ -1080,6 +1088,21 @@ export async function parseCustomLDrawDelta(data: string): Promise<AbstractOpera
                 )
             case "color change":
                 return new ColorOperation(obj.operationId, obj.userId, obj.versionId, obj.timestamp, obj.id || [], obj.oldcolor || [], obj.newcolor || '')
+            case "reparent":
+                return new ReparentOperation(
+                    obj.operationId,
+                    obj.userId,
+                    obj.versionId,
+                    obj.timestamp,
+                    obj.id || [],
+                    obj.oldParentIds || [],
+                    obj.newParentIds || [],
+                    (obj.oldPositions || []).map(pos => new Vector3(pos.x, pos.y, pos.z)),
+                    (obj.newPositions || []).map(pos => new Vector3(pos.x, pos.y, pos.z)),
+                    (Array.isArray(obj.oldRotations) ? obj.oldRotations : []).map(rot => parseSerializedEuler(rot)),
+                    (Array.isArray(obj.newRotations) ? obj.newRotations : []).map(rot => parseSerializedEuler(rot)),
+                    obj.newIds
+                )
             default:
                 throw new Error(`Unsupported delta operation type: ${obj.type}`)
         }

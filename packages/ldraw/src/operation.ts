@@ -1,6 +1,7 @@
 import { Box3, BoxHelper, Euler, EulerOrder, Group, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion, Vector3 } from "three"
 import type { LDrawLoader } from "three/examples/jsm/loaders/LDrawLoader"
 
+import { assignInstanceIds, buildInstanceId, toDocumentPartId } from "./instanceId"
 import { applyEdgeMaterial, applyStandardMaterial, disposeObjectResources, findEditableObjectById, getEditableObjectColorCode, getOriginalMaterial, hasStandardMaterial, instantiateWrappedPart, isConditionalLineSegments, isEditableModelObject, isSharedLDrawMaterial, parseLDrawSnippet, selectbyId, unselectbyId, updateBox, updateHelper } from "./main"
 
 export interface DeletedPartSnapshot {
@@ -758,6 +759,137 @@ export class ColorOperation extends AbstractOperation {
             [...this.id],
             [...this.oldcolor],
             this.newcolor
+        )
+    }
+}
+
+function isDescendantOrSelf(node: Object3D, ancestor: Object3D): boolean {
+    let cur: Object3D | null = node
+    while (cur) {
+        if (cur === ancestor) {
+            return true
+        }
+        cur = cur.parent
+    }
+    return false
+}
+
+export class ReparentOperation extends AbstractOperation {
+    constructor(
+        operationId: string,
+        userId: string,
+        versionId: string,
+        timestamp: number,
+        public id: string[],
+        public oldParentIds: (string | undefined)[],
+        public newParentIds: (string | undefined)[],
+        public oldPositions: Vector3[],
+        public newPositions: Vector3[],
+        public oldRotations: Euler[],
+        public newRotations: Euler[],
+        public newIds?: string[]
+    ) {
+        super('reparent', operationId, userId, versionId, timestamp)
+    }
+
+    private applyReparent(model: Group, reverse: boolean): void {
+        for (let i = 0; i < this.id.length; i++) {
+            const oldId = this.id[i]
+            if (!oldId) {
+                continue
+            }
+            const explicitNewId = this.newIds?.[i]
+            const primaryLookup = reverse ? (explicitNewId || oldId) : oldId
+            const fallbackLookup = reverse ? oldId : explicitNewId
+            const target = findEditableObjectById(model, primaryLookup)
+                ?? (fallbackLookup ? findEditableObjectById(model, fallbackLookup) : undefined)
+            if (!target) {
+                continue
+            }
+
+            const targetParentId = reverse ? this.oldParentIds[i] : this.newParentIds[i]
+            const resolvedParent = targetParentId ? findEditableObjectById(model, targetParentId) : model
+            const targetParent = resolvedParent instanceof Group ? resolvedParent : model
+            if (isDescendantOrSelf(targetParent, target)) {
+                continue
+            }
+
+            const targetPos = reverse ? this.oldPositions[i] : this.newPositions[i]
+            const targetRot = reverse ? this.oldRotations[i] : this.newRotations[i]
+
+            if (target.parent !== targetParent) {
+                targetParent.add(target)
+            }
+            if (targetPos) {
+                target.position.copy(targetPos)
+            }
+            if (targetRot) {
+                target.rotation.copy(targetRot)
+            }
+
+            const docId = toDocumentPartId(oldId) || oldId
+            const nextParentId = targetParent !== model && typeof targetParent.userData?.['id'] === 'string'
+                ? String(targetParent.userData['id'])
+                : undefined
+            const computedId = reverse
+                ? oldId
+                : (explicitNewId || (nextParentId ? buildInstanceId(nextParentId, docId) : docId))
+
+            if (target.userData?.['isSubmodel']) {
+                target.userData['id'] = computedId
+                assignInstanceIds(target, nextParentId ?? null)
+            } else {
+                target.userData['id'] = computedId
+            }
+        }
+        model.updateMatrixWorld(true)
+        updateHelper(model, reverse ? this.id : (this.newIds ?? this.id))
+    }
+
+    override async undo(model: Group): Promise<void> {
+        this.applyReparent(model, true)
+    }
+
+    override async redo(model: Group): Promise<void> {
+        this.applyReparent(model, false)
+    }
+
+    override operatesWithId(id: string): boolean {
+        if (this.id.includes(id) || Boolean(this.newIds?.includes(id))) {
+            return true
+        }
+        const docId = toDocumentPartId(id)
+        if (!docId) {
+            return false
+        }
+        return this.id.some(entry => toDocumentPartId(entry) === docId)
+            || Boolean(this.newIds?.some(entry => toDocumentPartId(entry) === docId))
+    }
+
+    override getIds(): string[] {
+        const merged = new Set<string>(this.id)
+        for (const entry of this.newIds ?? []) {
+            if (entry) {
+                merged.add(entry)
+            }
+        }
+        return Array.from(merged)
+    }
+
+    override cloneWithMeta(overrides?: Partial<Pick<AbstractOperation, 'operationId' | 'userId' | 'versionId' | 'timestamp'>>): ReparentOperation {
+        return new ReparentOperation(
+            overrides?.operationId ?? this.operationId,
+            overrides?.userId ?? this.userId,
+            overrides?.versionId !== undefined ? overrides.versionId : this.versionId,
+            overrides?.timestamp ?? this.timestamp,
+            [...this.id],
+            [...this.oldParentIds],
+            [...this.newParentIds],
+            this.oldPositions.map(pos => pos.clone()),
+            this.newPositions.map(pos => pos.clone()),
+            this.oldRotations.map(rot => rot.clone()),
+            this.newRotations.map(rot => rot.clone()),
+            this.newIds ? [...this.newIds] : undefined
         )
     }
 }

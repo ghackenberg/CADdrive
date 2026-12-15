@@ -36,6 +36,7 @@ import {
     parseCustomLDrawDelta,
     parseCustomLDrawModel,
     Parser,
+    ReparentOperation,
     RotateOperation,
     SelectOperation,
     selectbyId,
@@ -551,6 +552,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         part?: Object3D
         latestPos?: Vector3
         latestHoveredObject?: Object3D
+        preferredTargetGroup?: Group | null
         entered: boolean
         dropped: boolean
     } | null>(null)
@@ -1493,12 +1495,40 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         }
     }
 
+    function resolveSelectedInsertGroup(activeModel: Group, selection: EditorSelection): Group | null {
+        const primary = selection.part ?? selection.parts[0]
+        if (!primary) {
+            return null
+        }
+        let cur: Object3D | null = primary
+        while (cur && cur !== activeModel) {
+            if (
+                cur instanceof Group
+                && cur.name !== 'manipulator'
+                && cur.name !== 'box'
+                && !cur.userData?.['isTransientNewPart']
+                && Boolean(
+                    cur.userData?.['isSubmodel']
+                    || (typeof cur.userData?.['submodel'] === 'string' && cur.userData['submodel'].trim().length > 0)
+                )
+            ) {
+                return cur
+            }
+            cur = cur.parent
+        }
+        return null
+    }
+
     // New part drag & drop (Desktop + Touch + Async-safe)
     function beginNewPartCreation(file: string) {
         if (!contextUser) {
             return
         }
         setActivePlacementBlock(undefined)
+        const activeModel = modelRef.current
+        const preferredTargetGroup = activeModel
+            ? resolveSelectedInsertGroup(activeModel, selectionRef.current)
+            : null
         const idsBefore = selectionRef.current.parts.map(element => String(element.userData['id']))
         if (idsBefore.length !== 0) {
             addOperations([new SelectOperation(shortid(), contextUser.userId, null, Date.now(), [], idsBefore)])
@@ -1521,6 +1551,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         setIsDraggingNewPart(true)
         pendingNewDragRef.current = {
             token,
+            preferredTargetGroup,
             entered: false,
             dropped: false
         }
@@ -1585,19 +1616,36 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
 
     function resolveTargetGroupForDrop(
         activeModel: Group,
-        hoveredObject?: Object3D | null
+        hoveredObject?: Object3D | null,
+        preferredTargetGroup?: Group | null
     ): { targetGroup: Group; submodelName?: string; resolvedTarget?: DropInsertTargetResult } {
         const validHovered = hoveredObject && isObjectDescendantOrSelf(hoveredObject, activeModel)
             ? hoveredObject
             : null
-        const resolved = slotBundleRef.current?.resolveInsertParent?.(validHovered, activeModel)
+        const validPreferred = preferredTargetGroup
+            && preferredTargetGroup !== activeModel
+            && isObjectDescendantOrSelf(preferredTargetGroup, activeModel)
+            ? preferredTargetGroup
+            : null
+        const hoveredResolved = slotBundleRef.current?.resolveInsertParent?.(validHovered, activeModel)
             ?? resolveDropInsertTarget({ activeModel, hoveredObject: validHovered })
+        const resolved = hoveredResolved?.priority === 'pin'
+            ? hoveredResolved
+            : validPreferred
+                ? (
+                    slotBundleRef.current?.resolveInsertParent?.(validPreferred, activeModel)
+                    ?? resolveDropInsertTarget({ activeModel, hoveredObject: validPreferred })
+                )
+                : hoveredResolved
         let candidateGroup = resolved?.targetGroup
         if (!candidateGroup && resolved?.parentId) {
             const foundById = findEditableObjectById(activeModel, resolved.parentId)
             if (foundById instanceof Group) {
                 candidateGroup = foundById
             }
+        }
+        if (!candidateGroup && validPreferred && resolved?.priority !== 'pin') {
+            candidateGroup = validPreferred
         }
         if (candidateGroup && candidateGroup !== activeModel && isObjectDescendantOrSelf(candidateGroup, activeModel)) {
             const rawSub = candidateGroup.userData?.['submodel']
@@ -1626,7 +1674,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             }
         }
 
-        const resolvedTarget = resolveTargetGroupForDrop(activeModel, hoveredObject)
+        const resolvedTarget = resolveTargetGroupForDrop(activeModel, hoveredObject, pending?.preferredTargetGroup)
 
         if (!isPartInsertedRef.current) {
             const candidate = pending?.part || selectionRef.current.parts[0]
@@ -1789,6 +1837,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             return false
         }
 
+        const preferredTargetGroup = resolveSelectedInsertGroup(activeModel, selectionRef.current)
         const file = `${activePlacementBlock}.dat`
         const colorCode = getSafeMaterialCode(selectedMaterial)
         if (partErrorRef.current) {
@@ -1823,7 +1872,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                 setPartSelectionHighlight(existing, false)
             }
 
-            const resolvedTarget = resolveTargetGroupForDrop(activeModel, hoveredObject)
+            const resolvedTarget = resolveTargetGroupForDrop(activeModel, hoveredObject, preferredTargetGroup)
             const targetGroup = resolvedTarget.targetGroup
 
             setPartSelectionHighlight(newPart, true)
@@ -3198,6 +3247,130 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         navigateAway()
     }, [navigateAway])
 
+    const handleDefaultReparentParts = React.useCallback((partIds: string[], targetSubmodelName: string | null) => {
+        const activeModel = modelRef.current
+        if (isReadOnly || !activeModel || !contextUser) {
+            return
+        }
+        const normalizedIds = Array.from(new Set(partIds.filter(Boolean)))
+        if (normalizedIds.length === 0) {
+            return
+        }
+
+        let targetGroup: Group | null = activeModel
+        if (targetSubmodelName !== null) {
+            targetGroup = null
+            const targetNorm = targetSubmodelName.trim().toLowerCase()
+            activeModel.traverse(node => {
+                if (targetGroup || !(node instanceof Group) || node === activeModel) {
+                    return
+                }
+                const rawSub = typeof node.userData?.['submodel'] === 'string'
+                    ? node.userData['submodel'].trim().toLowerCase()
+                    : ''
+                const rawName = node.name.trim().toLowerCase()
+                if (rawSub === targetNorm || rawName === targetNorm) {
+                    targetGroup = node
+                }
+            })
+            if (!targetGroup) {
+                return
+            }
+        }
+
+        const ids: string[] = []
+        const oldParentIds: (string | undefined)[] = []
+        const newParentIds: (string | undefined)[] = []
+        const oldPositions: Vector3[] = []
+        const newPositions: Vector3[] = []
+        const oldRotations: Euler[] = []
+        const newRotations: Euler[] = []
+        const newIds: string[] = []
+
+        const resolvedTargetGroup = targetGroup
+        const targetParentId = resolvedTargetGroup !== activeModel && typeof resolvedTargetGroup.userData?.['id'] === 'string'
+            ? String(resolvedTargetGroup.userData['id'])
+            : undefined
+
+        disposeOverlaySync(activeModel)
+        activeModel.updateMatrixWorld(true)
+
+        for (const rawId of normalizedIds) {
+            const obj = findEditableObjectById(activeModel, rawId)
+            if (!obj || obj === activeModel) {
+                continue
+            }
+            if (isObjectDescendantOrSelf(resolvedTargetGroup, obj) || obj.parent === resolvedTargetGroup) {
+                continue
+            }
+
+            const oldId = typeof obj.userData?.['id'] === 'string' ? String(obj.userData['id']) : rawId
+            const oldParentId = obj.parent && obj.parent !== activeModel && typeof obj.parent.userData?.['id'] === 'string'
+                ? String(obj.parent.userData['id'])
+                : undefined
+            const oldPos = obj.position.clone()
+            const oldRot = obj.rotation.clone()
+
+            const worldMatrix = obj.matrixWorld.clone()
+            resolvedTargetGroup.add(obj)
+            resolvedTargetGroup.updateMatrixWorld(true)
+            const localMatrix = resolvedTargetGroup.matrixWorld.clone().invert().multiply(worldMatrix)
+            const newPos = new Vector3()
+            const newQuat = new Quaternion()
+            const newScale = new Vector3()
+            localMatrix.decompose(newPos, newQuat, newScale)
+            const newRot = new Euler().setFromQuaternion(newQuat, obj.rotation.order)
+
+            obj.position.copy(newPos)
+            obj.rotation.copy(newRot)
+
+            const docId = toDocumentPartId(oldId) || oldId
+            const computedNewId = targetParentId ? buildInstanceId(targetParentId, docId) : docId
+            if (obj.userData?.['isSubmodel']) {
+                obj.userData['id'] = computedNewId
+                assignInstanceIds(obj, targetParentId ?? null)
+            } else {
+                obj.userData['id'] = computedNewId
+            }
+
+            ids.push(oldId)
+            oldParentIds.push(oldParentId)
+            newParentIds.push(targetParentId)
+            oldPositions.push(oldPos)
+            newPositions.push(newPos)
+            oldRotations.push(oldRot)
+            newRotations.push(newRot)
+            newIds.push(computedNewId)
+        }
+
+        if (ids.length === 0) {
+            return
+        }
+
+        activeModel.updateMatrixWorld(true)
+        updateEditorGrid(activeModel)
+        addOperations([
+            new ReparentOperation(
+                shortid(),
+                contextUser.userId,
+                null,
+                Date.now(),
+                ids,
+                oldParentIds,
+                newParentIds,
+                oldPositions,
+                newPositions,
+                oldRotations,
+                newRotations,
+                newIds
+            )
+        ])
+        if (newIds[0]) {
+            revealInsertedNode({ partId: newIds[0] }, { keepStageFocusOnCompact: true })
+        }
+        bumpRevision()
+    }, [addOperations, bumpRevision, contextUser, disposeOverlaySync, isReadOnly, revealInsertedNode, updateEditorGrid])
+
     const handleDefaultInsertHierarchyNode = React.useCallback(async (request: ModelGraphInsertNodeRequest) => {
         const activeModel = modelRef.current
         if (isReadOnly || !activeModel) {
@@ -3296,7 +3469,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             expandedFallback={localHistoryExpanded}
             onToggleDrawerExpanded={handleToggleHistoryExpanded}
             readOnly={isReadOnly}
-            onReparentParts={slotBundle?.onReparentParts}
+            onReparentParts={slotBundle?.onReparentParts ?? (!isReadOnly ? handleDefaultReparentParts : undefined)}
             onInsertNode={slotBundle?.onInsertNode ?? (!isReadOnly ? handleDefaultInsertHierarchyNode : undefined)}
             onUpdateNode={slotBundle?.onUpdateNode ?? (!isReadOnly ? handleDefaultUpdateHierarchyNode : undefined)}
             focusedPartModuleId={slotBundle?.focusedPartModuleId}

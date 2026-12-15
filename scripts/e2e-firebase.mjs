@@ -354,9 +354,17 @@ async function main() {
             })
             if (variantHref) {
                 await page.goto(`${opts.baseUrl}${variantHref}`, { waitUntil: 'domcontentloaded', timeout: 30000 })
-                await page.waitForSelector('.uvr-preset-pill, .variant-preset-pill', { timeout: 25000 })
+                await page.waitForSelector('.editor-parts-variants-select, .uvr-preset-pill, .variant-preset-pill', { timeout: 25000 })
                 await waitForCanvasReady(page, 25000)
-                await page.locator('.uvr-preset-pill-btn, .uvr-preset-pill, .variant-preset-pill').first().click()
+                const variantSelect = page.locator('.editor-parts-variants-select').first()
+                if (await variantSelect.count() > 0) {
+                    const optionValues = await variantSelect.locator('option:not([value=""])').evaluateAll(options => options.map(opt => opt.value))
+                    if (optionValues.length > 0) {
+                        await variantSelect.selectOption(optionValues[0])
+                    }
+                } else {
+                    await page.locator('.uvr-preset-pill-btn, .uvr-preset-pill, .variant-preset-pill').first().click()
+                }
                 await page.waitForTimeout(500)
                 await shot(page, '06-variants-uvr-3d.png')
                 checks.uvrVariantsLoaded = true

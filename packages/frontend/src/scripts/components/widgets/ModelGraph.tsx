@@ -577,12 +577,15 @@ export interface ModelGraphProps {
 export interface ModelGraphBrickDragState {
     partIds: string[]
     sourceContainers: Set<string | null>
+    draggedPaths?: string[]
+    draggedSubmodelNames?: Set<string>
 }
 
 export interface ModelGraphDropTargetInfo {
     isDropContainer: boolean
     targetSubmodelName: string | null
     nodeKind: ModelGraphNodeKind
+    targetPath?: string
 }
 
 interface TreeAnalysis {
@@ -1049,22 +1052,23 @@ export function getCompatibleInsertParents(
 export function resolveModelGraphBrickDropTarget(
     object: Object3D,
     isRoot: boolean,
-    options: { readOnly?: boolean; canReparent?: boolean } = {}
+    options: { readOnly?: boolean; canReparent?: boolean; path?: string } = {}
 ): ModelGraphDropTargetInfo {
     const nodeKind = resolveModelGraphNodeKind(object, isRoot)
+    const pathSpread = options.path !== undefined ? { targetPath: options.path } : {}
     if (options.readOnly || options.canReparent === false) {
-        return { isDropContainer: false, targetSubmodelName: null, nodeKind }
+        return { isDropContainer: false, targetSubmodelName: null, nodeKind, ...pathSpread }
     }
     if (nodeKind === 'root') {
-        return { isDropContainer: true, targetSubmodelName: null, nodeKind }
+        return { isDropContainer: true, targetSubmodelName: null, nodeKind, ...pathSpread }
     }
     if (nodeKind === 'group' || nodeKind === 'submodel') {
         const rawName = getRawNodeName(object)
         if (rawName) {
-            return { isDropContainer: true, targetSubmodelName: rawName, nodeKind }
+            return { isDropContainer: true, targetSubmodelName: rawName, nodeKind, ...pathSpread }
         }
     }
-    return { isDropContainer: false, targetSubmodelName: null, nodeKind }
+    return { isDropContainer: false, targetSubmodelName: null, nodeKind, ...pathSpread }
 }
 
 export function canAcceptModelGraphBrickDrop(
@@ -1079,6 +1083,21 @@ export function canAcceptModelGraphBrickDrop(
         return dataTransferTypes.includes(MODEL_GRAPH_BRICK_DRAG_MIME)
     }
     if (dragState.partIds.length === 0) {
+        return false
+    }
+    if (target.targetPath && dragState.draggedPaths && dragState.draggedPaths.length > 0) {
+        const isSelfOrDescendant = dragState.draggedPaths.some(
+            draggedPath => target.targetPath === draggedPath || target.targetPath?.startsWith(`${draggedPath}-`)
+        )
+        if (isSelfOrDescendant) {
+            return false
+        }
+    }
+    if (
+        target.targetSubmodelName
+        && dragState.draggedSubmodelNames
+        && dragState.draggedSubmodelNames.has(target.targetSubmodelName.toLowerCase())
+    ) {
         return false
     }
     if (dragState.sourceContainers.size === 1) {
@@ -1514,16 +1533,25 @@ const NodeItem: React.FC<{
 
     const dropTargetInfo = resolveModelGraphBrickDropTarget(object, isRoot, {
         readOnly: shared.readOnly,
-        canReparent: shared.canReparent
+        canReparent: shared.canReparent,
+        path
     })
 
     const isPartModuleDrag = !shared.readOnly && tierInfo.tier === 'part' && Boolean(rawName)
-    const isBrickReparentDrag = !shared.readOnly && shared.canReparent && isLeafBrick && Boolean(partId)
+    const isSubmodelReparentDrag = !shared.readOnly
+        && shared.canReparent
+        && isGroup
+        && !isRoot
+        && tierInfo.tier === 'other'
+        && Boolean(partId)
+    const isBrickReparentDrag = !shared.readOnly
+        && shared.canReparent
+        && ((isLeafBrick && Boolean(partId)) || isSubmodelReparentDrag)
     const canDragNode = Boolean(shared.partDragMeta || shared.onPartDragStart || isPartModuleDrag || isBrickReparentDrag)
 
     const isDraggingThisNode = Boolean(
         shared.activeDragState
-        && isLeafBrick
+        && (isLeafBrick || isSubmodelReparentDrag)
         && partId
         && shared.activeDragState.partIds.includes(partId)
     )
@@ -1686,9 +1714,15 @@ const NodeItem: React.FC<{
             if (sourceContainers.size === 0) {
                 sourceContainers.add(parentSubmodelName)
             }
+            const draggedSubmodelNames = new Set<string>()
+            if (isSubmodelReparentDrag && rawName) {
+                draggedSubmodelNames.add(rawName.toLowerCase())
+            }
             const nextDragState: ModelGraphBrickDragState = {
                 partIds: Array.from(new Set(draggedIds)),
-                sourceContainers
+                sourceContainers,
+                draggedPaths: [path],
+                ...(draggedSubmodelNames.size > 0 ? { draggedSubmodelNames } : {})
             }
             shared.activeDragRef.current = nextDragState
             shared.dragDepthByPathRef.current = {}

@@ -9,6 +9,7 @@ import {
     DeleteOperation,
     InsertOperation,
     MoveOperation,
+    ReparentOperation,
     RotateOperation
 } from './operation'
 
@@ -182,6 +183,20 @@ export function correctColorChanges(operationList: AbstractOperation[]): Abstrac
 }
 
 function operationsConflict(a: AbstractOperation, b: AbstractOperation): boolean {
+    if (a.type === 'reparent' && b.type === 'delete') {
+        const rep = a as ReparentOperation
+        const delIds = new Set(b.getIds().map(toDocumentPartId).filter(Boolean))
+        if (rep.newParentIds.some(pid => pid && delIds.has(toDocumentPartId(pid)))) {
+            return true
+        }
+    }
+    if (b.type === 'reparent' && a.type === 'delete') {
+        const rep = b as ReparentOperation
+        const delIds = new Set(a.getIds().map(toDocumentPartId).filter(Boolean))
+        if (rep.newParentIds.some(pid => pid && delIds.has(toDocumentPartId(pid)))) {
+            return true
+        }
+    }
     const idsA = a.getIds()
     const idsB = b.getIds()
     const sharesPart = idsA.some(id => idsB.includes(id))
@@ -191,7 +206,8 @@ function operationsConflict(a: AbstractOperation, b: AbstractOperation): boolean
     if (a.type === 'color change' || b.type === 'color change') {
         return a.type === b.type || a.type === 'delete' || b.type === 'delete'
     }
-    return ['move', 'rotate', 'delete', 'insert'].includes(a.type) && ['move', 'rotate', 'delete', 'insert'].includes(b.type)
+    return ['move', 'rotate', 'delete', 'insert', 'reparent'].includes(a.type)
+        && ['move', 'rotate', 'delete', 'insert', 'reparent'].includes(b.type)
 }
 
 export function createMergePlan(versionOperations: AbstractOperation[][]): MergePlan {
@@ -509,6 +525,65 @@ export function applyOperationsToCustomDocument(
             doc.parts = doc.parts.filter(p => !idSet.has(p.id))
             for (const sub of doc.submodels) {
                 sub.parts = sub.parts.filter(p => !idSet.has(p.id))
+            }
+        } else if (op.type === 'reparent') {
+            const rep = op as ReparentOperation
+            for (let i = 0; i < rep.id.length; i++) {
+                const rawId = rep.id[i]
+                if (!rawId) {
+                    continue
+                }
+                const docId = toDocumentPartId(rawId) || rawId
+                const nextParentId = rep.newParentIds[i]
+                const nextParentDocId = nextParentId ? (toDocumentPartId(nextParentId) || nextParentId) : undefined
+
+                let movedPart: CustomLDrawModelPart | undefined
+                let sourceContainer: CustomLDrawModelPart[] | undefined
+                let sourceIdx = -1
+                visitDocumentParts(doc, (part, container, idx) => {
+                    if (part.id === docId) {
+                        movedPart = part
+                        sourceContainer = container
+                        sourceIdx = idx
+                        return false
+                    }
+                    return true
+                })
+                if (!movedPart || !sourceContainer || sourceIdx < 0) {
+                    continue
+                }
+
+                let targetContainer = doc.parts
+                if (nextParentDocId) {
+                    let targetSubName: string | undefined
+                    visitDocumentParts(doc, part => {
+                        if (part.id === nextParentDocId && part.submodel) {
+                            targetSubName = part.submodel
+                            return false
+                        }
+                        return true
+                    })
+                    const matchedSub = targetSubName
+                        ? doc.submodels.find(sub => sub.name === targetSubName)
+                        : doc.submodels.find(sub => sub.name === nextParentId)
+                    if (matchedSub) {
+                        targetContainer = matchedSub.parts
+                    }
+                }
+
+                if (sourceContainer !== targetContainer) {
+                    sourceContainer.splice(sourceIdx, 1)
+                    targetContainer.push(movedPart)
+                }
+
+                const newPos = rep.newPositions[i]
+                const newRot = rep.newRotations[i]
+                if (newPos) {
+                    movedPart.position = { x: newPos.x, y: newPos.y, z: newPos.z }
+                }
+                if (newRot) {
+                    movedPart.orientation = eulerToLDrawOrientation(newRot)
+                }
             }
         }
     }

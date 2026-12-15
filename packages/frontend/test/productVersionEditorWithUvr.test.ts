@@ -214,7 +214,7 @@ test('ProductVersionEditorWithUvr, ProductVersionEditor, and CSS preserve P3-D w
     const drawerBridgeProps = [
         'isDrawerExpanded={slotBundle?.isDrawerExpanded}',
         'readOnly={isReadOnly}',
-        'onReparentParts={slotBundle?.onReparentParts}',
+        'onReparentParts={slotBundle?.onReparentParts ?? (!isReadOnly ? handleDefaultReparentParts : undefined)}',
         'focusedPartModuleId={slotBundle?.focusedPartModuleId}',
         'onInspectUvrFeature={slotBundle?.onInspectUvrFeature}',
         'uvrVariantSelectionEnabled={slotBundle?.uvrVariantSelectionEnabled}',

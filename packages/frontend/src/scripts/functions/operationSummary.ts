@@ -12,6 +12,7 @@ import {
     InsertOperation,
     MergeStep,
     MoveOperation,
+    ReparentOperation,
     RotateOperation,
     VersionLike
 } from 'productboard-ldraw'
@@ -231,6 +232,16 @@ export function resolveOperationDeltaDetail(op: AbstractOperation): string {
     }
     if (op.type === 'delete') {
         return 'Removed from build'
+    }
+    if (op.type === 'reparent') {
+        const rep = op as ReparentOperation
+        const count = rep.id?.length ?? 0
+        const uniqueTargets = new Set((rep.newParentIds || []).map(p => p || 'root'))
+        if (uniqueTargets.size === 1) {
+            const onlyTarget = rep.newParentIds?.[0]
+            return onlyTarget ? `Moved into group (${count})` : `Moved to root (${count})`
+        }
+        return count > 0 ? `Restructured (${count} items)` : 'Restructured tree'
     }
     return 'Updated build'
 }

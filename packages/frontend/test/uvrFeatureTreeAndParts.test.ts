@@ -5406,3 +5406,37 @@ test('uvrStudioHelpers: applyUvrVisibilityFilter, buildUvrFeatureOptions, buildU
     assert.equal(applyUvrVisibilityFilter(scene, null), true)
     assert.equal(applyUvrVisibilityFilter(scene, null, { dryRun: true }), false)
 })
+
+test('canAcceptModelGraphBrickDrop blocks submodel self-drop, descendant cycles, and duplicate submodel cycles', () => {
+    const subA = new Group()
+    subA.name = 'sub_a.ldr'
+    subA.userData['isSubmodel'] = true
+    subA.userData['submodel'] = 'sub_a.ldr'
+
+    const childSub = new Group()
+    childSub.name = 'sub_b.ldr'
+    childSub.userData['isSubmodel'] = true
+    childSub.userData['submodel'] = 'sub_b.ldr'
+
+    const targetSub = new Group()
+    targetSub.name = 'sub_c.ldr'
+    targetSub.userData['isSubmodel'] = true
+    targetSub.userData['submodel'] = 'sub_c.ldr'
+
+    const selfTarget = resolveModelGraphBrickDropTarget(subA, false, { path: '0-0' })
+    const descendantTarget = resolveModelGraphBrickDropTarget(childSub, false, { path: '0-0-1' })
+    const siblingTarget = resolveModelGraphBrickDropTarget(targetSub, false, { path: '0-2' })
+    const duplicateTarget = resolveModelGraphBrickDropTarget(subA, false, { path: '0-3' })
+
+    const subDragState = {
+        partIds: ['sub-a-id'],
+        sourceContainers: new Set<string | null>([null]),
+        draggedPaths: ['0-0'],
+        draggedSubmodelNames: new Set<string>(['sub_a.ldr'])
+    }
+
+    assert.equal(canAcceptModelGraphBrickDrop(selfTarget, subDragState), false)
+    assert.equal(canAcceptModelGraphBrickDrop(descendantTarget, subDragState), false)
+    assert.equal(canAcceptModelGraphBrickDrop(duplicateTarget, subDragState), false)
+    assert.equal(canAcceptModelGraphBrickDrop(siblingTarget, subDragState), true)
+})

@@ -6,8 +6,8 @@ import { getPageData } from '../../lib/content';
 import { APP_URL, buildJsonLdGraph, SITE_URL } from '../../lib/seo';
 import Layout from '../../layouts/Layout.astro';
 import JsonLd from '../JsonLd.astro';
+import PlatformLoopDiagram from '../PlatformLoopDiagram.astro';
 import ZoomableMedia from '../ZoomableMedia.astro';
-import platformLoopSvg from '../../assets/diagrams/platform-loop.svg';
 import editorUvrImg from '../../assets/screenshots/editor-3tier-uvr.png';
 import ldrawEditorImg from '../../assets/screenshots/ldraw-editor.png';
 import femOverlayImg from '../../assets/screenshots/fem-hexa8-overlay.png';
@@ -38,7 +38,7 @@ const copy = {
       loopHeading: 'Der kollaborative Engineering-Kreislauf',
       loopSub:
         'Von der modularen 3D-Konstruktion über den Versionsbaum und den visuellen Vergleich bis zur browserbasierten HEXA8-FEM-Prüfung.',
-      loopAlt: 'CADdrive-Plattformkreislauf: Konstruktion, Versionierung, Vergleich, Merge und Browser-FEM',
+      loopAlt: 'CADdrive-Plattformkreislauf: Konstruktion, Varianten-Konfiguration, Browser-FEM-Simulation, Commit, Vergleich und Merge',
       capHeading: 'Sechs Kernfähigkeiten für moderne Produktteams',
       capSub:
         'Entwickelt für Lehre, angewandte Forschung und verteilte Konstruktionsteams – ohne Desktop-Installation.',
@@ -139,7 +139,7 @@ const copy = {
       loopHeading: 'The Collaborative Engineering Loop',
       loopSub:
         'From modular 3D modeling and crossing-minimized branching to visual assembly diffs and client-side HEXA8 FEM checks.',
-      loopAlt: 'CADdrive platform collaboration loop: design, version tree, compare, merge, and browser FEM',
+      loopAlt: 'CADdrive platform collaboration loop: author, configure variants, browser FEM simulate, commit, compare, and merge',
       capHeading: 'Six Core Capabilities for Modern Engineering Teams',
       capSub:
         'Built for education, applied research, and distributed product teams—with zero desktop installation.',
@@ -241,7 +241,7 @@ const copy = {
     loopSub:
       'Desde el modelado 3D modular y las ramificaciones con cruces minimizados hasta la comparación visual de ensamblajes y el análisis HEXA8 FEM en el navegador.',
     loopAlt:
-      'Ciclo de colaboración de la plataforma CADdrive: diseño, árbol de versiones, comparación, fusión y FEM en el navegador',
+      'Ciclo de colaboración de la plataforma CADdrive: diseño, configuración de variantes, simulación FEM en el navegador, commit, comparación y fusión',
     capHeading: 'Seis capacidades clave para equipos modernos de ingeniería',
     capSub:
       'Diseñado para docencia, investigación aplicada y equipos de producto distribuidos, sin instalación de escritorio.',
@@ -342,7 +342,7 @@ const copy = {
     loopHeading: '协同工程闭环',
     loopSub:
       '从模块化 3D 建模和交叉最小化分支，到可视化装配对比与浏览器端 HEXA8 有限元校核。',
-    loopAlt: 'CADdrive 平台协同闭环：设计、版本树、对比、合并与浏览器有限元仿真',
+    loopAlt: 'CADdrive 平台协同闭环：设计、变体配置、浏览器有限元仿真、提交、对比与合并',
     capHeading: '面向现代工程团队的六大核心能力',
     capSub: '专为教学、应用研究及分布式产品团队打造——无需安装桌面端软件。',
     caps: [
@@ -441,7 +441,7 @@ const copy = {
     loopSub:
       'De la modélisation 3D modulaire et des branches à croisements minimisés jusqu’à la comparaison visuelle d’assemblages et la vérification FEM HEXA8 côté client.',
     loopAlt:
-      'Boucle de collaboration de la plateforme CADdrive : conception, arbre de versions, comparaison, fusion et FEM dans le navigateur',
+      'Boucle de collaboration de la plateforme CADdrive : conception, configuration des variantes, simulation FEM dans le navigateur, commit, comparaison et fusion',
     capHeading: 'Six capacités clés pour les équipes d’ingénierie modernes',
     capSub:
       'Conçu pour l’enseignement, la recherche appliquée et les équipes produit distribuées — sans aucune installation locale.',
@@ -542,7 +542,7 @@ const copy = {
     loopHeading: '協調エンジニアリングのループ',
     loopSub:
       'モジュール式 3D モデリングと交差最小化ブランチングから、視覚的なアセンブリ差分比較、ブラウザ内 HEXA8 有限要素法（FEM）検証までを一貫して支援します。',
-    loopAlt: 'CADdrive プラットフォームの協調ループ：設計、バージョンツリー、比較、マージ、ブラウザ内 FEM',
+    loopAlt: 'CADdrive プラットフォームの協調ループ：設計、バリアント構成、ブラウザ内 FEM シミュレーション、コミット、比較、マージ',
     capHeading: '現代のエンジニアリングチームを支える 6 つのコア機能',
     capSub:
       '教育、応用研究、分散プロダクトチームのために設計。デスクトップへのインストールは一切不要です。',
@@ -643,7 +643,7 @@ const copy = {
     loopHeading: 'حلقة الهندسة التعاونية',
     loopSub:
       'من النمذجة المعيارية ثلاثية الأبعاد والتفريع ذي التقاطعات المُقلَّلة، وصولًا إلى مقارنة التجميعات المرئية والتحقق عبر محاكاة HEXA8 FEM من جانب العميل.',
-    loopAlt: 'حلقة التعاون في منصة CADdrive: التصميم، شجرة الإصدارات، المقارنة، الدمج، ومحاكاة FEM في المتصفح',
+    loopAlt: 'حلقة التعاون في منصة CADdrive: التصميم، تهيئة المتغيرات، محاكاة FEM في المتصفح، التثبيت، المقارنة، والدمج',
     capHeading: 'ست قدرات أساسية لفرق الهندسة الحديثة',
     capSub:
       'مُصمَّم للتعليم والأبحاث التطبيقية وفرق المنتجات الموزعة — دون أي تثبيت محلي على سطح المكتب.',
@@ -832,17 +832,8 @@ const jsonLd = buildJsonLdGraph({
           {copy.loopSub}
         </p>
       </div>
-      <div class="mt-8 overflow-hidden rounded-xl border border-border-default bg-card p-4 shadow-xs sm:p-6">
-        <ZoomableMedia locale={locale} alt={copy.loopAlt} kind="diagram">
-          <img
-            src={platformLoopSvg.src}
-            alt={copy.loopAlt}
-            width={platformLoopSvg.width}
-            height={platformLoopSvg.height}
-            loading="lazy"
-            class="mx-auto h-auto w-full max-w-4xl"
-          />
-        </ZoomableMedia>
+      <div class="mt-8">
+        <PlatformLoopDiagram locale={locale} />
       </div>
     </div>
   </section>

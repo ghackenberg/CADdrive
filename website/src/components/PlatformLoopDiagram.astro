@@ -1,0 +1,899 @@
+---
+import type { Locale } from '../i18n/config';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+
+interface LoopStep {
+  num: string;
+  key: 'author' | 'configure' | 'simulate' | 'commit' | 'compare' | 'merge';
+  title: string;
+  line1: string;
+  line2: string;
+  badgeClass: string;
+  iconClass: string;
+  cardClass: string;
+}
+
+const copy = {
+  de: {
+    eyebrow: 'KOLLABORATIVER 3D-CAD-WORKFLOW',
+    loopLabel: 'Nächste Iteration',
+    steps: [
+      {
+        num: '01',
+        key: 'author',
+        title: 'Author',
+        line1: '3D im Browser',
+        line2: 'LDraw & B-Rep',
+      },
+      {
+        num: '02',
+        key: 'configure',
+        title: 'Configure',
+        line1: '3-Tier UVR / UVL',
+        line2: 'Variantenauswahl',
+      },
+      {
+        num: '03',
+        key: 'simulate',
+        title: 'Simulate',
+        line1: 'Browser-HEXA8',
+        line2: 'FEM-Spannungsbild',
+      },
+      {
+        num: '04',
+        key: 'commit',
+        title: 'Commit',
+        line1: 'Unveränderlicher',
+        line2: 'Versionsbaum',
+      },
+      {
+        num: '05',
+        key: 'compare',
+        title: 'Compare',
+        line1: 'Dual-Tree-Diff',
+        line2: '& 3D-Overlay',
+      },
+      {
+        num: '06',
+        key: 'merge',
+        title: 'Merge',
+        line1: '3-Pane-Merge',
+        line2: 'Operationssequenz',
+      },
+    ],
+  },
+  en: {
+    eyebrow: 'COLLABORATIVE 3D CAD WORKFLOW',
+    loopLabel: 'Next Iteration',
+    steps: [
+      {
+        num: '01',
+        key: 'author',
+        title: 'Author',
+        line1: 'In-browser 3D',
+        line2: 'LDraw & B-Rep',
+      },
+      {
+        num: '02',
+        key: 'configure',
+        title: 'Configure',
+        line1: '3-Tier UVR / UVL',
+        line2: 'Variant Selection',
+      },
+      {
+        num: '03',
+        key: 'simulate',
+        title: 'Simulate',
+        line1: 'Browser HEXA8',
+        line2: 'FEM Stress Map',
+      },
+      {
+        num: '04',
+        key: 'commit',
+        title: 'Commit',
+        line1: 'Immutable',
+        line2: 'Version Tree',
+      },
+      {
+        num: '05',
+        key: 'compare',
+        title: 'Compare',
+        line1: 'Dual-Tree Diff',
+        line2: '& 3D Overlay',
+      },
+      {
+        num: '06',
+        key: 'merge',
+        title: 'Merge',
+        line1: '3-Pane Operation',
+        line2: 'Sequencing',
+      },
+    ],
+  },
+  es: {
+    eyebrow: 'FLUJO DE TRABAJO CAD 3D COLABORATIVO',
+    loopLabel: 'Siguiente iteración',
+    steps: [
+      {
+        num: '01',
+        key: 'author',
+        title: 'Author',
+        line1: '3D en navegador',
+        line2: 'LDraw y B-Rep',
+      },
+      {
+        num: '02',
+        key: 'configure',
+        title: 'Configure',
+        line1: 'UVR / UVL 3 niveles',
+        line2: 'Selección de variantes',
+      },
+      {
+        num: '03',
+        key: 'simulate',
+        title: 'Simulate',
+        line1: 'HEXA8 en navegador',
+        line2: 'Mapa de tensiones',
+      },
+      {
+        num: '04',
+        key: 'commit',
+        title: 'Commit',
+        line1: 'Árbol de versiones',
+        line2: 'inmutable',
+      },
+      {
+        num: '05',
+        key: 'compare',
+        title: 'Compare',
+        line1: 'Diff de doble árbol',
+        line2: 'y superposición 3D',
+      },
+      {
+        num: '06',
+        key: 'merge',
+        title: 'Merge',
+        line1: 'Fusión en 3 paneles',
+        line2: 'por operaciones',
+      },
+    ],
+  },
+  fr: {
+    eyebrow: 'FLUX CAO 3D COLLABORATIF',
+    loopLabel: 'Itération suivante',
+    steps: [
+      {
+        num: '01',
+        key: 'author',
+        title: 'Author',
+        line1: '3D dans le navigateur',
+        line2: 'LDraw & B-Rep',
+      },
+      {
+        num: '02',
+        key: 'configure',
+        title: 'Configure',
+        line1: 'UVR / UVL à 3 niveaux',
+        line2: 'Choix des variantes',
+      },
+      {
+        num: '03',
+        key: 'simulate',
+        title: 'Simulate',
+        line1: 'HEXA8 navigateur',
+        line2: 'Carte de contraintes',
+      },
+      {
+        num: '04',
+        key: 'commit',
+        title: 'Commit',
+        line1: 'Arbre de versions',
+        line2: 'immuable',
+      },
+      {
+        num: '05',
+        key: 'compare',
+        title: 'Compare',
+        line1: 'Diff double arbre',
+        line2: '& superposition 3D',
+      },
+      {
+        num: '06',
+        key: 'merge',
+        title: 'Merge',
+        line1: 'Fusion à 3 volets',
+        line2: 'par opérations',
+      },
+    ],
+  },
+  zh: {
+    eyebrow: '协作式 3D CAD 工作流',
+    loopLabel: '下一轮迭代',
+    steps: [
+      {
+        num: '01',
+        key: 'author',
+        title: 'Author',
+        line1: '浏览器端 3D 建模',
+        line2: 'LDraw 与 B-Rep',
+      },
+      {
+        num: '02',
+        key: 'configure',
+        title: 'Configure',
+        line1: '三层 UVR / UVL',
+        line2: '变体配置选择',
+      },
+      {
+        num: '03',
+        key: 'simulate',
+        title: 'Simulate',
+        line1: '浏览器 HEXA8',
+        line2: '有限元应力云图',
+      },
+      {
+        num: '04',
+        key: 'commit',
+        title: 'Commit',
+        line1: '不可变',
+        line2: '版本树提交',
+      },
+      {
+        num: '05',
+        key: 'compare',
+        title: 'Compare',
+        line1: '双树差异对比',
+        line2: '与 3D 叠加视图',
+      },
+      {
+        num: '06',
+        key: 'merge',
+        title: 'Merge',
+        line1: '三窗格操作序列',
+        line2: '智能合并',
+      },
+    ],
+  },
+  ja: {
+    eyebrow: '協調型 3D CAD ワークフロー',
+    loopLabel: '次のイテレーション',
+    steps: [
+      {
+        num: '01',
+        key: 'author',
+        title: 'Author',
+        line1: 'ブラウザ内 3D',
+        line2: 'LDraw & B-Rep',
+      },
+      {
+        num: '02',
+        key: 'configure',
+        title: 'Configure',
+        line1: '3層 UVR / UVL',
+        line2: 'バリアント構成',
+      },
+      {
+        num: '03',
+        key: 'simulate',
+        title: 'Simulate',
+        line1: 'ブラウザ HEXA8',
+        line2: 'FEM 応力マップ',
+      },
+      {
+        num: '04',
+        key: 'commit',
+        title: 'Commit',
+        line1: '不変の',
+        line2: 'バージョンツリー',
+      },
+      {
+        num: '05',
+        key: 'compare',
+        title: 'Compare',
+        line1: 'デュアルツリー比較',
+        line2: '& 3D オーバーレイ',
+      },
+      {
+        num: '06',
+        key: 'merge',
+        title: 'Merge',
+        line1: '3ペイン操作',
+        line2: 'シーケンスマージ',
+      },
+    ],
+  },
+  ar: {
+    eyebrow: 'سير عمل التصميم ثلاثي الأبعاد التعاوني',
+    loopLabel: 'التكرار التالي',
+    steps: [
+      {
+        num: '01',
+        key: 'author',
+        title: 'Author',
+        line1: 'تصميم 3D في المتصفح',
+        line2: 'LDraw وB-Rep',
+      },
+      {
+        num: '02',
+        key: 'configure',
+        title: 'Configure',
+        line1: 'بنية UVR / UVL',
+        line2: 'تهيئة المتغيرات',
+      },
+      {
+        num: '03',
+        key: 'simulate',
+        title: 'Simulate',
+        line1: 'محاكاة HEXA8',
+        line2: 'خريطة الإجهادات',
+      },
+      {
+        num: '04',
+        key: 'commit',
+        title: 'Commit',
+        line1: 'شجرة إصدارات',
+        line2: 'غير قابلة للتعديل',
+      },
+      {
+        num: '05',
+        key: 'compare',
+        title: 'Compare',
+        line1: 'مقارنة ثنائية الشجرة',
+        line2: 'وتراكب ثلاثي الأبعاد',
+      },
+      {
+        num: '06',
+        key: 'merge',
+        title: 'Merge',
+        line1: 'دمج ثلاثي الأجزاء',
+        line2: 'بتسلسل العمليات',
+      },
+    ],
+  },
+}[locale];
+
+const stylesByKey: Record<
+  LoopStep['key'],
+  { badgeClass: string; iconClass: string; cardClass: string }
+> = {
+  author: {
+    badgeClass:
+      'border-emerald-700/40 bg-emerald-50 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-950/60 dark:text-emerald-300',
+    iconClass: 'text-emerald-700 dark:text-emerald-400',
+    cardClass: 'border-border-default',
+  },
+  configure: {
+    badgeClass:
+      'border-teal-700/40 bg-teal-50 text-teal-800 dark:border-teal-500/40 dark:bg-teal-950/60 dark:text-teal-300',
+    iconClass: 'text-teal-700 dark:text-teal-400',
+    cardClass: 'border-border-default',
+  },
+  simulate: {
+    badgeClass:
+      'border-indigo-600/40 bg-indigo-50 text-indigo-700 dark:border-indigo-400/40 dark:bg-indigo-950/60 dark:text-indigo-300',
+    iconClass: 'text-indigo-600 dark:text-indigo-400',
+    cardClass: 'border-border-default',
+  },
+  commit: {
+    badgeClass:
+      'border-blue-600/40 bg-blue-50 text-blue-700 dark:border-blue-400/40 dark:bg-blue-950/60 dark:text-blue-300',
+    iconClass: 'text-blue-600 dark:text-blue-400',
+    cardClass: 'border-border-default',
+  },
+  compare: {
+    badgeClass:
+      'border-amber-600/40 bg-amber-50 text-amber-800 dark:border-amber-400/40 dark:bg-amber-950/60 dark:text-amber-300',
+    iconClass: 'text-amber-600 dark:text-amber-400',
+    cardClass: 'border-border-default',
+  },
+  merge: {
+    badgeClass:
+      'border-emerald-700/40 bg-emerald-50 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-950/60 dark:text-emerald-300',
+    iconClass: 'text-emerald-700 dark:text-emerald-400',
+    cardClass: 'border-border-default',
+  },
+};
+
+const steps: LoopStep[] = copy.steps.map((s) => ({
+  num: s.num,
+  key: s.key as LoopStep['key'],
+  title: s.title,
+  line1: s.line1,
+  line2: s.line2,
+  ...stylesByKey[s.key as LoopStep['key']],
+}));
+---
+
+<figure
+  class="rounded-xl border border-border-default bg-subtle p-4 shadow-xs sm:p-6"
+  data-platform-loop
+>
+  <!-- Sheet Header Strip -->
+  <div class="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-3">
+    <span class="text-xs font-bold tracking-wide text-ink-strong uppercase">
+      {copy.eyebrow}
+    </span>
+    <span class="font-mono text-xs font-medium text-ink-secondary" dir="ltr">
+      caddrive.com
+    </span>
+  </div>
+
+  <!-- Diagram Stage (Cards + Dynamic SVG Connectors) -->
+  <div class="relative ps-2 pe-14 sm:px-3 lg:ps-16 lg:pe-3" data-loop-stage>
+    <svg
+      data-loop-svg
+      class="pointer-events-none absolute inset-0 z-0 h-full w-full overflow-visible"
+      aria-hidden="true"
+    >
+      <defs>
+        <marker
+          id="loop-arrow-step"
+          viewBox="0 0 10 10"
+          refX="9"
+          refY="5"
+          markerWidth="6"
+          markerHeight="6"
+          orient="auto"
+        >
+          <path d="M 0 1 L 10 5 L 0 9 z" class="fill-ink-secondary"></path>
+        </marker>
+        <marker
+          id="loop-arrow-return"
+          viewBox="0 0 10 10"
+          refX="9"
+          refY="5"
+          markerWidth="6.5"
+          markerHeight="6.5"
+          orient="auto"
+        >
+          <path d="M 0 1 L 10 5 L 0 9 z" class="fill-emerald-700 dark:fill-emerald-400"></path>
+        </marker>
+      </defs>
+      <g data-loop-paths></g>
+    </svg>
+
+    <!-- Side-Gutter Vertical 90° Return Pill (end on 1-col mobile, start on 3x2 desktop) -->
+    <div
+      aria-hidden="true"
+      class="pointer-events-none absolute inset-y-0 end-0 z-20 flex w-8 items-center justify-center sm:hidden lg:start-0 lg:end-auto lg:flex lg:w-10"
+      data-loop-pill-side
+    >
+      <span class="inline-flex rotate-90 items-center gap-1.5 rounded-full border border-emerald-700/60 bg-card px-3 py-1 text-xs font-semibold whitespace-nowrap text-emerald-700 shadow-xs dark:border-emerald-500/60 dark:text-emerald-400 lg:-rotate-90 rtl:-rotate-90 rtl:lg:rotate-90">
+        <svg
+          viewBox="0 0 20 20"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.75"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="h-3.5 w-3.5 shrink-0"
+        >
+          <path d="M4 10a6 6 0 1 0 1.76-4.24L4 7.5" />
+          <path d="M4 3.5v4h4" />
+        </svg>
+        <span>{copy.loopLabel}</span>
+      </span>
+    </div>
+
+    <!-- Top Horizontal Return Pill (2-col vertical-loop layout: sm to <lg) -->
+    <div
+      aria-hidden="true"
+      class="relative z-20 mb-6 hidden items-center justify-center sm:flex lg:hidden"
+      data-loop-pill-top-row
+    >
+      <span
+        data-loop-pill-top
+        class="inline-flex items-center gap-1.5 rounded-full border border-emerald-700/60 bg-card px-4 py-1 text-xs font-semibold text-emerald-700 shadow-xs dark:border-emerald-500/60 dark:text-emerald-400"
+      >
+        <svg
+          viewBox="0 0 20 20"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.75"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="h-3.5 w-3.5 shrink-0"
+        >
+          <path d="M4 10a6 6 0 1 0 1.76-4.24L4 7.5" />
+          <path d="M4 3.5v4h4" />
+        </svg>
+        <span>{copy.loopLabel}</span>
+      </span>
+    </div>
+
+    <!-- Responsive 6-Stage Grid (1-col -> 2-col down/up -> 3x2 serpentine on lg+) -->
+    <ol
+      data-loop-grid
+      class="relative z-10 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3"
+    >
+      {
+        steps.map((step, index) => {
+          const orderClasses = [
+            'order-1',
+            'order-2 sm:order-3 lg:order-2',
+            'order-3 sm:order-5 lg:order-3',
+            'order-4 sm:order-6 lg:order-6',
+            'order-5 sm:order-4 lg:order-5',
+            'order-6 sm:order-2 lg:order-4',
+          ][index];
+          return (
+            <li
+              data-loop-card={index}
+              class:list={[
+                'relative flex flex-col overflow-hidden rounded-xl border bg-card p-5 shadow-xs',
+                orderClasses,
+                step.cardClass,
+              ]}
+            >
+            <!-- Large Faded Watermark Icon (Equal Top/End/Bottom Padding) -->
+            <span
+              data-loop-watermark
+              class:list={[
+                'pointer-events-none absolute inset-y-5 end-5 flex items-center opacity-[0.12] dark:opacity-[0.18]',
+                step.iconClass,
+              ]}
+              aria-hidden="true"
+            >
+              {step.key === 'author' && (
+                <svg viewBox="0 0 28 28" class="h-full w-auto" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
+                  <polygon points="14,3 24,8.5 14,14 4,8.5" />
+                  <polyline points="4,8.5 4,19.5 14,25 24,19.5 24,8.5" />
+                  <line x1="14" y1="14" x2="14" y2="25" />
+                </svg>
+              )}
+              {step.key === 'configure' && (
+                <svg viewBox="0 0 28 28" class="h-full w-auto" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                  <line x1="4" y1="7" x2="24" y2="7" />
+                  <circle cx="11" cy="7" r="2.5" fill="var(--color-card)" />
+                  <line x1="4" y1="14" x2="24" y2="14" />
+                  <circle cx="19" cy="14" r="2.5" fill="var(--color-card)" />
+                  <line x1="4" y1="21" x2="24" y2="21" />
+                  <circle cx="9" cy="21" r="2.5" fill="var(--color-card)" />
+                </svg>
+              )}
+              {step.key === 'simulate' && (
+                <svg viewBox="0 0 28 28" class="h-full w-auto" fill="none" stroke="currentColor" stroke-width="1.5">
+                  <rect x="4" y="6" width="20" height="16" rx="2.5" />
+                  <line x1="10.5" y1="6" x2="10.5" y2="22" stroke-width="1.25" />
+                  <line x1="17.5" y1="6" x2="17.5" y2="22" stroke-width="1.25" />
+                  <line x1="4" y1="14" x2="24" y2="14" stroke-width="1.25" />
+                </svg>
+              )}
+              {step.key === 'commit' && (
+                <svg viewBox="0 0 28 28" class="h-full w-auto" fill="none" stroke="currentColor" stroke-width="1.5">
+                  <circle cx="9" cy="8" r="3" fill="currentColor" stroke="none" />
+                  <circle cx="20" cy="8" r="3" />
+                  <circle cx="9" cy="20" r="3" />
+                  <path d="M9 11v6M12 8h5" stroke-linecap="round" />
+                </svg>
+              )}
+              {step.key === 'compare' && (
+                <svg viewBox="0 0 28 28" class="h-full w-auto" fill="none" stroke="currentColor" stroke-width="1.5">
+                  <rect x="4" y="6" width="8.5" height="16" rx="2" />
+                  <rect x="15.5" y="6" width="8.5" height="16" rx="2" />
+                </svg>
+              )}
+              {step.key === 'merge' && (
+                <svg viewBox="0 0 28 28" class="h-full w-auto" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                  <path d="M9 6v16M19 6v6c0 4.5-5 4.5-10 4.5" />
+                </svg>
+              )}
+            </span>
+
+            <div class="relative z-10">
+              <p class="text-md font-bold text-ink-strong" dir="ltr">
+                {step.title}
+              </p>
+              <p class="mt-1 text-xs leading-snug text-ink-secondary">{step.line1}</p>
+              <p class="text-xs leading-snug text-ink-secondary">{step.line2}</p>
+            </div>
+          </li>
+          );
+        })
+      }
+    </ol>
+  </div>
+</figure>
+
+<script>
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  function drawConnectorsForLoop(root: Element) {
+    const stage = root.querySelector('[data-loop-stage]');
+    const pathsGroup = root.querySelector('[data-loop-paths]');
+    const topPill = root.querySelector('[data-loop-pill-top]');
+    const sidePill = root.querySelector('[data-loop-pill-side] span');
+    const cards = Array.from(root.querySelectorAll<HTMLElement>('[data-loop-card]'));
+    if (!stage || !pathsGroup || cards.length < 2) return;
+
+    const stageRect = stage.getBoundingClientRect();
+    if (stageRect.width === 0) return;
+
+    const rects = cards.map((card) => {
+      const r = card.getBoundingClientRect();
+      return {
+        left: r.left - stageRect.left,
+        right: r.right - stageRect.left,
+        top: r.top - stageRect.top,
+        bottom: r.bottom - stageRect.top,
+        midX: (r.left + r.right) / 2 - stageRect.left,
+        midY: (r.top + r.bottom) / 2 - stageRect.top,
+      };
+    });
+
+    pathsGroup.innerHTML = '';
+
+    const addPath = (d: string, isReturn = false, stepIndex?: number) => {
+      const p = document.createElementNS(SVG_NS, 'path');
+      p.setAttribute('d', d);
+      p.setAttribute('fill', 'none');
+      p.setAttribute('stroke-width', '1.75');
+      p.setAttribute('stroke-linecap', 'round');
+      p.setAttribute('stroke-linejoin', 'round');
+      p.setAttribute('stroke-dasharray', '5 4');
+      if (isReturn) {
+        p.setAttribute('data-loop-return', '');
+        p.setAttribute('class', 'stroke-emerald-700 dark:stroke-emerald-400');
+        p.setAttribute('marker-end', 'url(#loop-arrow-return)');
+      } else {
+        if (typeof stepIndex === 'number') {
+          p.setAttribute('data-loop-step-arrow', String(stepIndex));
+        }
+        p.setAttribute('class', 'stroke-ink-secondary');
+        p.setAttribute('marker-end', 'url(#loop-arrow-step)');
+      }
+      pathsGroup.appendChild(p);
+    };
+
+    // 1. Step-to-step arrows (touching box borders in every layout)
+    for (let i = 0; i < rects.length - 1; i++) {
+      const a = rects[i];
+      const b = rects[i + 1];
+      const sameRow = Math.abs(a.top - b.top) < 12;
+
+      if (sameRow) {
+        if (b.left >= a.right - 2) {
+          addPath(`M ${a.right} ${a.midY} L ${b.left} ${b.midY}`, false, i);
+        } else {
+          addPath(`M ${a.left} ${a.midY} L ${b.right} ${b.midY}`, false, i);
+        }
+      } else if (b.top > a.top) {
+        // Going down (1-col or 3x2 step 03 -> 04 or 2-col col 1)
+        const midY = (a.bottom + b.top) / 2;
+        if (Math.abs(a.midX - b.midX) < 2) {
+          addPath(`M ${a.midX} ${a.bottom} L ${b.midX} ${b.top}`, false, i);
+        } else {
+          const r = 8;
+          const dirX = b.midX > a.midX ? 1 : -1;
+          addPath(
+            `M ${a.midX} ${a.bottom} L ${a.midX} ${midY - r} Q ${a.midX} ${midY} ${a.midX + dirX * r} ${midY} L ${b.midX - dirX * r} ${midY} Q ${b.midX} ${midY} ${b.midX} ${midY + r} L ${b.midX} ${b.top}`,
+            false,
+            i
+          );
+        }
+      } else {
+        // Going up (2-col col 2: 04 -> 05 -> 06)
+        addPath(`M ${a.midX} ${a.top} L ${b.midX} ${b.bottom}`, false, i);
+      }
+    }
+
+    // 2. Return loop: Card 06 -> Iteration Pill -> Card 01 (with arrowhead touching Card 01)
+    const first = rects[0];
+    const last = rects[rects.length - 1];
+    const topPillRect = topPill?.getBoundingClientRect();
+    const hasTopLoop = Boolean(topPillRect && topPillRect.width > 0);
+    const cornerR = 10;
+
+    if (hasTopLoop && topPillRect) {
+      // 2-col layout: 06 (top-right) -> up to top pill bar -> across -> down into 01 (top-left)
+      const barY = (topPillRect.top + topPillRect.bottom) / 2 - stageRect.top;
+      const dirX = first.midX < last.midX ? -1 : 1;
+      addPath(
+        `M ${last.midX} ${last.top} L ${last.midX} ${barY + cornerR} Q ${last.midX} ${barY} ${last.midX + dirX * cornerR} ${barY} L ${first.midX - dirX * cornerR} ${barY} Q ${first.midX} ${barY} ${first.midX} ${barY + cornerR} L ${first.midX} ${first.top}`,
+        true
+      );
+    } else {
+      // 1-col (end-gutter) & 3x2 serpentine (start-gutter): 06 sits below 01 -> side-gutter loop with 90° pill
+      const isRtl = document.documentElement.dir === 'rtl';
+      const sidePillRect = sidePill?.getBoundingClientRect();
+      const gutterX =
+        sidePillRect && sidePillRect.width > 0
+          ? (sidePillRect.left + sidePillRect.right) / 2 - stageRect.left
+          : isRtl
+            ? Math.max(...rects.map((r) => r.right)) + 24
+            : Math.min(...rects.map((r) => r.left)) - 24;
+      const isGutterOnRight = gutterX > first.midX;
+      const targetEdgeX = isGutterOnRight ? first.right : first.left;
+      const lastEdgeX = isGutterOnRight ? last.right : last.left;
+      const dirFromGutter = isGutterOnRight ? -1 : 1;
+
+      addPath(
+        `M ${lastEdgeX} ${last.midY} L ${gutterX + dirFromGutter * cornerR} ${last.midY} Q ${gutterX} ${last.midY} ${gutterX} ${last.midY - cornerR} L ${gutterX} ${first.midY + cornerR} Q ${gutterX} ${first.midY} ${gutterX + dirFromGutter * cornerR} ${first.midY} L ${targetEdgeX} ${first.midY}`,
+        true
+      );
+    }
+  }
+
+  function applyLoopState(
+    root: Element,
+    phase: number,
+    maxRevealed: number,
+    returnRevealed: boolean,
+    introDone: boolean
+  ) {
+    root.toggleAttribute('data-loop-flowing', introDone);
+
+    const cards = root.querySelectorAll<HTMLElement>('[data-loop-card]');
+    cards.forEach((card, idx) => {
+      card.setAttribute('data-revealed', idx <= maxRevealed ? 'true' : 'false');
+      card.toggleAttribute('data-active', introDone || idx === phase);
+    });
+
+    const stepArrows = root.querySelectorAll<SVGPathElement>('[data-loop-step-arrow]');
+    stepArrows.forEach((arrow) => {
+      const idx = Number(arrow.getAttribute('data-loop-step-arrow'));
+      const revealed = introDone || idx < maxRevealed;
+      const active = introDone || idx === phase - 1;
+      arrow.setAttribute('data-revealed', revealed ? 'true' : 'false');
+      arrow.toggleAttribute('data-active', active);
+    });
+
+    const returnArrow = root.querySelector<SVGPathElement>('[data-loop-return]');
+    if (returnArrow) {
+      const revealed = introDone || returnRevealed;
+      const active = introDone || phase === 6;
+      returnArrow.setAttribute('data-revealed', revealed ? 'true' : 'false');
+      returnArrow.toggleAttribute('data-active', active);
+    }
+
+    const topPill = root.querySelector('[data-loop-pill-top]');
+    const sidePill = root.querySelector('[data-loop-pill-side] span');
+    [topPill, sidePill].forEach((pill) => {
+      if (!pill) return;
+      pill.setAttribute('data-revealed', introDone || returnRevealed ? 'true' : 'false');
+      pill.toggleAttribute('data-active', introDone || phase === 6);
+    });
+  }
+
+  function initPlatformLoops() {
+    const loops = Array.from(document.querySelectorAll('[data-platform-loop]'));
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    for (const loop of loops) {
+      let phase = prefersReducedMotion ? 6 : -1;
+      let maxRevealed = prefersReducedMotion ? 5 : -1;
+      let returnRevealed = prefersReducedMotion;
+      let introDone = prefersReducedMotion;
+      let isVisible = true;
+      let timerId: number | undefined;
+
+      const draw = () => {
+        drawConnectorsForLoop(loop);
+        if (!prefersReducedMotion) {
+          applyLoopState(loop, phase, maxRevealed, returnRevealed, introDone);
+        } else {
+          loop.toggleAttribute('data-loop-flowing', false);
+        }
+      };
+
+      const advanceIntro = () => {
+        if (!isVisible || document.hidden || introDone) return;
+        if (phase < 6) {
+          phase += 1;
+          if (phase <= 5 && phase > maxRevealed) {
+            maxRevealed = phase;
+          }
+          if (phase === 6) {
+            returnRevealed = true;
+          }
+          applyLoopState(loop, phase, maxRevealed, returnRevealed, false);
+        } else {
+          introDone = true;
+          applyLoopState(loop, 6, 5, true, true);
+          if (timerId !== undefined) {
+            window.clearInterval(timerId);
+          }
+        }
+      };
+
+      draw();
+      if (typeof ResizeObserver !== 'undefined') {
+        const ro = new ResizeObserver(draw);
+        ro.observe(loop);
+      } else {
+        window.addEventListener('resize', draw);
+      }
+      if (document.fonts?.ready) {
+        document.fonts.ready.then(draw);
+      }
+
+      if (prefersReducedMotion) continue;
+
+      if (typeof IntersectionObserver !== 'undefined') {
+        const io = new IntersectionObserver(
+          (entries) => {
+            isVisible = entries[0]?.isIntersecting ?? true;
+            if (isVisible && phase === -1) {
+              window.requestAnimationFrame(advanceIntro);
+            }
+          },
+          { threshold: 0.15 }
+        );
+        io.observe(loop);
+      } else {
+        window.requestAnimationFrame(advanceIntro);
+      }
+
+      timerId = window.setInterval(advanceIntro, 240);
+    }
+  }
+
+  initPlatformLoops();
+</script>
+
+<style>
+  [data-loop-card] {
+    transition: opacity 520ms cubic-bezier(0.22, 1, 0.36, 1), transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  [data-loop-card][data-revealed='false'] {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  [data-loop-card][data-revealed='true'] {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  :global([data-loop-step-arrow][data-revealed='false']),
+  :global([data-loop-return][data-revealed='false']) {
+    opacity: 0;
+  }
+
+  :global([data-loop-step-arrow][data-revealed='true']),
+  :global([data-loop-return][data-revealed='true']) {
+    opacity: 1;
+    transition: opacity 480ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  [data-loop-pill-top],
+  [data-loop-pill-side] span {
+    transition: opacity 480ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  [data-loop-pill-top][data-revealed='false'],
+  [data-loop-pill-side] span[data-revealed='false'] {
+    opacity: 0;
+  }
+
+  [data-loop-pill-top][data-revealed='true'],
+  [data-loop-pill-side] span[data-revealed='true'] {
+    opacity: 1;
+  }
+
+  @keyframes loop-dash-march {
+    to {
+      stroke-dashoffset: -18;
+    }
+  }
+
+  :global([data-loop-step-arrow]),
+  :global([data-loop-return]) {
+    animation: loop-dash-march 0.9s linear infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :global([data-loop-step-arrow]),
+    :global([data-loop-return]) {
+      animation: none;
+    }
+  }
+</style>

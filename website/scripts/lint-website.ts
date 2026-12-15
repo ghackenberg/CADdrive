@@ -476,6 +476,126 @@ if (fs.existsSync(homeViewPath)) {
   }
 }
 
+// 10. DocsPageView per-locale text-length balance (±5% max deviation from locale mean for tracks and quickLinks)
+const docsViewPath = path.join(srcDir, 'components', 'pages', 'DocsPageView.astro');
+if (fs.existsSync(docsViewPath)) {
+  const docsContent = fs.readFileSync(docsViewPath, 'utf8');
+  const MAX_DOCS_LENGTH_DEVIATION = 0.05;
+  const docsLocaleStarts = [...docsContent.matchAll(/^  (de|en|es|zh|fr|ja|ar): \{/gm)];
+  const copyEndMatch = docsContent.slice(docsLocaleStarts[0]?.index ?? 0).match(/^\};/m);
+  const copyEndOffset = (docsLocaleStarts[0]?.index ?? 0) + (copyEndMatch?.index ?? docsContent.length);
+
+  for (let i = 0; i < docsLocaleStarts.length; i++) {
+    const loc = docsLocaleStarts[i][1];
+    const startOffset = docsLocaleStarts[i].index ?? 0;
+    const endOffset = i + 1 < docsLocaleStarts.length ? (docsLocaleStarts[i + 1].index ?? copyEndOffset) : copyEndOffset;
+    const block = docsContent.slice(startOffset, endOffset);
+
+    const checkDocsBalance = (
+      fieldLabel: string,
+      entries: Array<{ text: string; offset: number }>,
+    ) => {
+      if (entries.length === 0) return;
+      const mean = entries.reduce((sum, e) => sum + e.text.length, 0) / entries.length;
+      for (const entry of entries) {
+        const deviation = Math.abs(entry.text.length - mean) / mean;
+        if (deviation > MAX_DOCS_LENGTH_DEVIATION) {
+          issues.push({
+            file: rel(docsViewPath),
+            line: lineNumberAt(docsContent, startOffset + entry.offset),
+            rule: 'docs-text-length-balance',
+            message: `[${loc}] ${fieldLabel} length (${entry.text.length} chars) deviates ${Math.round(deviation * 100)}% from locale mean (${Math.round(mean)} chars; max ±${Math.round(MAX_DOCS_LENGTH_DEVIATION * 100)}%): "${entry.text.slice(0, 48)}..."`,
+          });
+        }
+      }
+    };
+
+    const trackTitles = [...block.matchAll(/(?:userTrack|devTrack):\s*\{\s*\r?\n\s*title:\s*(?:\r?\n\s*)?'([^']+)'/g)].map(
+      (m) => ({ text: m[1], offset: m.index ?? 0 }),
+    );
+    const trackSummaries = [...block.matchAll(/\bsummary:\s*(?:\r?\n\s*)?'([^']+)'/g)].map((m) => ({
+      text: m[1],
+      offset: m.index ?? 0,
+    }));
+    const topicEntries: Array<{ text: string; offset: number }> = [];
+    for (const tm of block.matchAll(/topics:\s*\[([\s\S]*?)\]/g)) {
+      const tOffset = tm.index ?? 0;
+      for (const item of tm[1].matchAll(/'([^']+)'/g)) {
+        topicEntries.push({ text: item[1], offset: tOffset + (item.index ?? 0) });
+      }
+    }
+    const quickLinkLabels = [...block.matchAll(/label:\s*(?:\r?\n\s*)?'([^']+)'/g)].map((m) => ({
+      text: m[1],
+      offset: m.index ?? 0,
+    }));
+    const quickLinkDescs = [...block.matchAll(/desc:\s*(?:\r?\n\s*)?'([^']+)'/g)].map((m) => ({
+      text: m[1],
+      offset: m.index ?? 0,
+    }));
+
+    checkDocsBalance('track.title', trackTitles);
+    checkDocsBalance('track.summary', trackSummaries);
+    checkDocsBalance('track.topic', topicEntries);
+    checkDocsBalance('quickLinks.label', quickLinkLabels);
+    checkDocsBalance('quickLinks.desc', quickLinkDescs);
+  }
+}
+
+// 11. Academy videos per-locale text-length balance (±5% max deviation from locale mean for name and description, plus min description length)
+const seoLibPath = path.join(srcDir, 'lib', 'seo.ts');
+if (fs.existsSync(seoLibPath)) {
+  const seoContent = fs.readFileSync(seoLibPath, 'utf8');
+  const MAX_ACADEMY_LENGTH_DEVIATION = 0.05;
+  const academyRe = /export const ACADEMY_VIDEOS_(EN|DE|ES|ZH|FR|JA|AR): VideoObjectInput\[\] = \[([\s\S]*?)\];/g;
+  let aMatch: RegExpExecArray | null;
+  while ((aMatch = academyRe.exec(seoContent)) !== null) {
+    const [, locUpper, block] = aMatch;
+    const loc = locUpper.toLowerCase();
+    const blockStartOffset = aMatch.index;
+    const minDescLen = loc === 'zh' || loc === 'ja' ? 50 : 135;
+
+    const names = [...block.matchAll(/name:\s*(?:\r?\n\s*)?'([^']+)'/g)].map((m) => ({
+      text: m[1],
+      offset: m.index ?? 0,
+    }));
+    const descs = [...block.matchAll(/description:\s*(?:\r?\n\s*)?'([^']+)'/g)].map((m) => ({
+      text: m[1],
+      offset: m.index ?? 0,
+    }));
+
+    const checkAcademyBalance = (
+      fieldLabel: string,
+      entries: Array<{ text: string; offset: number }>,
+      minLen = 0,
+    ) => {
+      if (entries.length === 0) return;
+      const mean = entries.reduce((sum, e) => sum + e.text.length, 0) / entries.length;
+      for (const entry of entries) {
+        if (minLen > 0 && entry.text.length < minLen) {
+          issues.push({
+            file: rel(seoLibPath),
+            line: lineNumberAt(seoContent, blockStartOffset + entry.offset),
+            rule: 'academy-text-length-balance',
+            message: `[${loc}] ${fieldLabel} length (${entry.text.length} chars) is below minimum detailed length (${minLen} chars): "${entry.text.slice(0, 48)}..."`,
+          });
+        }
+        const deviation = Math.abs(entry.text.length - mean) / mean;
+        if (deviation > MAX_ACADEMY_LENGTH_DEVIATION) {
+          issues.push({
+            file: rel(seoLibPath),
+            line: lineNumberAt(seoContent, blockStartOffset + entry.offset),
+            rule: 'academy-text-length-balance',
+            message: `[${loc}] ${fieldLabel} length (${entry.text.length} chars) deviates ${Math.round(deviation * 100)}% from locale mean (${Math.round(mean)} chars; max ±${Math.round(MAX_ACADEMY_LENGTH_DEVIATION * 100)}%): "${entry.text.slice(0, 48)}..."`,
+          });
+        }
+      }
+    };
+
+    checkAcademyBalance('video.name', names);
+    checkAcademyBalance('video.description', descs, minDescLen);
+  }
+}
+
 if (issues.length > 0) {
   console.error(`Website lint failed with ${issues.length} issue(s):\n`);
   for (const issue of issues) {

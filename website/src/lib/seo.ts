@@ -2,8 +2,10 @@ import { LOCALE_META, type Locale } from '../i18n/config';
 
 export const SITE_URL = 'https://caddrive.org';
 export const APP_URL = 'https://caddrive.com/';
+export const PORTFOLIO_URL = 'https://hackenberg.tech/';
 export const ORG_ID = '#organization';
 export const WEBSITE_ID = '#website';
+export const PERSON_ID = 'https://hackenberg.tech/#person';
 
 export interface ImageObjectInput {
   url: string;
@@ -528,6 +530,28 @@ export function buildImageObject(input: ImageObjectInput): JsonLdNode {
   return node;
 }
 
+export function buildPersonNode(name = 'Dr. Georg Hackenberg'): JsonLdNode {
+  if (name === 'Dr. Georg Hackenberg') {
+    return {
+      '@type': 'Person',
+      '@id': PERSON_ID,
+      name,
+      url: 'https://hackenberg.tech/about/',
+      sameAs: [
+        PORTFOLIO_URL,
+        'https://orcid.org/0000-0003-3913-4148',
+        'https://www.linkedin.com/in/georghackenberg/',
+        'https://github.com/ghackenberg',
+        'https://scholar.google.com/citations?user=WS9Q3eYAAAAJ',
+      ],
+    };
+  }
+  return {
+    '@type': 'Person',
+    name,
+  };
+}
+
 export function buildOrganizationNode(): JsonLdNode {
   return {
     '@type': 'Organization',
@@ -536,6 +560,7 @@ export function buildOrganizationNode(): JsonLdNode {
     alternateName: 'CADdrive',
     url: SITE_URL,
     email: 'mail@caddrive.org',
+    founder: buildPersonNode(),
     logo: buildImageObject({
       url: '/og/home-en.png',
       width: 1200,
@@ -646,10 +671,7 @@ export function buildJsonLdGraph(input: BuildJsonLdGraphInput): JsonLdGraph {
       datePublished: toIsoDate(post.datePublished),
       dateModified: toIsoDate(post.dateModified ?? post.datePublished),
       inLanguage,
-      author: {
-        '@type': 'Person',
-        name: post.authorName ?? 'Dr. Georg Hackenberg',
-      },
+      author: buildPersonNode(post.authorName),
       publisher: { '@id': ORG_ID },
       image: buildImageObject(post.image),
       mainEntityOfPage: {
@@ -687,10 +709,7 @@ export function buildJsonLdGraph(input: BuildJsonLdGraphInput): JsonLdGraph {
       headline: article.headline,
       description: article.description,
       inLanguage,
-      author: {
-        '@type': 'Person',
-        name: article.authorName ?? 'Dr. Georg Hackenberg',
-      },
+      author: buildPersonNode(article.authorName),
       publisher: { '@id': ORG_ID },
       mainEntityOfPage: {
         '@type': 'WebPage',

@@ -5,6 +5,7 @@
 - Informational Website: https://caddrive.org/
 - Hosted Application: https://caddrive.com/
 - Source Repository: https://github.com/ghackenberg/caddrive
+- Author & Portfolio: https://hackenberg.tech/ (Project Dossier: https://hackenberg.tech/projects/caddrive/)
 - Contact: mail@caddrive.org
 
 ## Core Verified Capabilities

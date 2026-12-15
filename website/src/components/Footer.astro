@@ -38,7 +38,14 @@ const t = useTranslations(locale);
         </div>
         <p class="leading-relaxed">{t('site.tagline')}</p>
         <address class="not-italic leading-relaxed text-ink-secondary">
-          Dr. Georg Hackenberg<br />
+          <a
+            href="https://hackenberg.tech/about/"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex min-h-[44px] items-center font-medium text-ink-strong hover:text-accent-primary hover:underline sm:min-h-0"
+          >
+            Dr. Georg Hackenberg
+          </a><br />
           Edthof 13a, 4645 Grünau im Almtal, Austria<br />
           <a
             href="mailto:mail@caddrive.org"
@@ -56,6 +63,16 @@ const t = useTranslations(locale);
               class="inline-flex min-h-[44px] items-center font-medium text-ink-label hover:text-accent-primary hover:underline sm:min-h-0"
             >
               caddrive.com
+            </a>
+          </li>
+          <li>
+            <a
+              href="https://hackenberg.tech/"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex min-h-[44px] items-center font-medium text-ink-label hover:text-accent-primary hover:underline sm:min-h-0"
+            >
+              hackenberg.tech
             </a>
           </li>
           <li>

@@ -12,6 +12,7 @@ export interface Publication {
   publisher: string;
   doi: string;
   doiUrl: string;
+  portfolioUrl?: string;
   summary: Record<Locale, string>;
   bibtex: string;
 }
@@ -30,6 +31,7 @@ export const PUBLICATIONS: Publication[] = [
     publisher: 'Cambridge University Press',
     doi: '10.1017/pds.2025.10196',
     doiUrl: 'https://doi.org/10.1017/pds.2025.10196',
+    portfolioUrl: 'https://hackenberg.tech/publications/2025_08_11_design_society/',
     summary: {
       en: 'Evaluates CADdrive in university product design and systems engineering courses using digital LEGO assemblies, analyzing student workflows, version trees, and collaborative modeling.',
       de: 'Evaluiert den Einsatz von CADdrive mit digitalem LEGO in Hochschullehrveranstaltungen für Produktentwicklung und Systems Engineering und analysiert studentische Arbeitsabläufe, Versionsbäume und kollaboratives Modellieren.',
@@ -62,6 +64,7 @@ export const PUBLICATIONS: Publication[] = [
     publisher: 'Cambridge University Press',
     doi: '10.1017/pds.2023.206',
     doiUrl: 'https://doi.org/10.1017/pds.2023.206',
+    portfolioUrl: 'https://hackenberg.tech/publications/2023_07_24_design_society/',
     summary: {
       en: 'Introduces the foundational vision of bringing GitHub-style branching, merging, issue tracking, and browser-based 3D CAD collaboration to product development.',
       de: 'Stellt das grundlegende Konzept vor, GitHub-ähnliche Verzweigungen, Merges, Issue-Tracking und browserbasierte 3D-CAD-Zusammenarbeit auf die Produktentwicklung zu übertragen.',

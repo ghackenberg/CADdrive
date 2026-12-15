@@ -12,26 +12,24 @@ on:
       - packages/**
       - .github/workflows/static-code-analysis.yml
 
+concurrency:
+  group: static-analysis-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
-
     runs-on: ubuntu-latest
-
-    strategy:
-      matrix:
-        node-version: [20.x]
 
     steps:
       - name: Checkout GIT repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
       - name: Setup Node.js
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node-version }}
-      - name: Update NPM
-        run: npm install -g npm@10
+          node-version: 24
+          cache: 'npm'
       - name: Install dependencies
-        run: npm install
+        run: npm ci
       - name: Build sources
         run: npm run build
       - name: Lint sources

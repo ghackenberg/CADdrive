@@ -1,9 +1,9 @@
 <mj-section background-color="#f6f8fa" padding="24px 16px 12px 16px">
   <mj-column width="560px">
     <mj-text padding="0" font-size="16px" font-weight="700" color="#1f2328">
-      <span style="display:inline-block;width:26px;height:26px;line-height:26px;text-align:center;border-radius:6px;background-color:#1f2328;color:#ffffff;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;font-weight:700;vertical-align:middle;margin-right:8px;">CD</span>
+      <img src="cid:caddrive-logo" width="28" height="28" alt="CADdrive" style="display:inline-block;vertical-align:middle;margin-right:8px;border:0;" />
       <span style="vertical-align:middle;">CADdrive</span>
-      <span style="float:right;font-size:12px;font-weight:500;color:#64748b;line-height:26px;">Collaborative 3D CAD</span>
+      <span style="float:right;font-size:12px;font-weight:500;color:#64748b;line-height:28px;">Collaborative 3D CAD</span>
     </mj-text>
   </mj-column>
 </mj-section>

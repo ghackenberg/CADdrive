@@ -162,8 +162,14 @@ async function sendTemplateMail(
 ): Promise<void> {
     const transporter = await getTransporter()
     const { from } = getSmtpSettings()
-    const hasTemplate = existsSync(join(__dirname, '..', 'templates', `${templateName}.mjml`)) ||
-        existsSync(join(process.cwd(), 'templates', `${templateName}.mjml`))
+    const templateDir = existsSync(join(__dirname, '..', 'templates'))
+        ? join(__dirname, '..', 'templates')
+        : join(process.cwd(), 'templates')
+    const hasTemplate = existsSync(join(templateDir, `${templateName}.mjml`))
+    const logoPath = join(templateDir, 'assets', 'caddrive-logo.png')
+    const attachments = existsSync(logoPath)
+        ? [{ filename: 'caddrive-logo.png', path: logoPath, cid: 'caddrive-logo' }]
+        : []
     if (hasTemplate) {
         try {
             await transporter.sendMail({
@@ -171,7 +177,8 @@ async function sendTemplateMail(
                 to,
                 subject,
                 templateName,
-                templateData
+                templateData,
+                attachments
             } as nodemailer.SendMailOptions)
             return
         } catch (error) {

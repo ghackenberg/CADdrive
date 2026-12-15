@@ -14,6 +14,7 @@ description: Enforces WCAG 2.2 AA accessibility, scannable cognitive-load-friend
 - Wrap every page in `<header>`, `<nav aria-label="...">`, `<main id="main-content">`, and `<footer>`.
 - Include a visible-on-focus skip link (`<a href="#main-content" class="sr-only focus:not-sr-only ...">`).
 - Enforce a single `<h1>` per page with sequential `<h2>` -> `<h3>` hierarchy (no skipped levels).
+- **No Badges, Eyebrows, or Tag Lists Above `<h1>`:** Never render `rounded-full` pill badges, uppercase eyebrow labels, or tag `<ul>` lists directly above a page's `<h1>` heading (place article tags below the lead/excerpt, matching `BlogIndexView`).
 
 ## 3. Contrast, Focus & Touch Targets
 - Text contrast >= `4.5:1` (`3:1` for large text `>= 18pt` / `14pt bold` and UI borders/icons).

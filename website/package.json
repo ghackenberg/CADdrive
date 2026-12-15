@@ -7,7 +7,8 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "check": "astro check"
+    "check": "astro check",
+    "lint": "node scripts/lint-website.ts"
   },
   "dependencies": {
     "@astrojs/mdx": "^8.2.0",

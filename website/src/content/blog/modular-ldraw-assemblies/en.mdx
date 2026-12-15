@@ -1,0 +1,57 @@
+---
+locale: en
+slug: modular-ldraw-assemblies-best-practices
+title: "Clean Submodels Over Flat Part Lists: Best Practices for Modular LDraw Assemblies"
+seoTitle: "Modular LDraw Assemblies in CADdrive — Best Practices for Submodels & Teams"
+seoDescription: "Practical tips for structuring LDraw assemblies into reusable submodels, maintaining clean snapping and orientation, and collaborating concurrently in CADdrive."
+excerpt: "How to structure LDraw models into clean submodels, keep snapping and part colors consistent, and prepare assemblies for parallel teamwork in CADdrive."
+faq:
+  - question: Why should I group LDraw parts into submodels instead of keeping a flat part list?
+    answer: Submodels turn hundreds of individual bricks into logical, reusable building blocks with their own local origin, making assemblies easier to navigate, reuse, and edit in parallel.
+  - question: How do consistent colors and snapping help when teammates work on separate modules?
+    answer: Clean grid snapping prevents misaligned studs and cumulative gaps when modules are combined, while consistent LDraw color codes keep bill-of-materials counts accurate and avoid visual clashes.
+---
+
+A flat list of several hundred LDraw parts quickly becomes hard to navigate, fragile to edit, and nearly impossible for a team to divide cleanly. In CADdrive's browser-based 3D LDraw editor, structuring your design into **modular submodels** turns an overwhelming tree into clear, reusable engineering units.
+
+## Four Habits for Clean Modular Assemblies
+
+Following a few consistent conventions in the online editor keeps complex models maintainable from the first draft to final review:
+
+1. **Encapsulate Logical Submodels Early:** Group functional units—such as a drive axle, sensor bracket, or chassis frame—into dedicated submodels (`.ldr` blocks inside an `.mpd` assembly). Keep each submodel's local origin at a natural mounting stud or symmetry axis so instances snap cleanly into the parent assembly.
+2. **Respect Stud-Grid Snapping and Orientation:** Use grid snapping rather than freehand offsets whenever placing standard bricks or Technic beams. Avoid arbitrary tiny rotations; stick to 90-degree increments or explicit Technic pin angles so mating faces remain flush without cumulative drift.
+3. **Standardize Part Colors Across Modules:** Assign intentional LDraw color codes (and use color `16`—main color—for reusable submodel geometry that should inherit its parent's finish). Consistent palettes prevent accidental near-duplicate grays and keep part lists accurate.
+4. **Define Clear Module Interfaces:** Leave exposed studs, Technic pin holes, or reference frames at the boundary of each submodel so teammates know exactly where adjacent assemblies attach.
+
+Applying these habits consistently keeps the scene hierarchy readable even as part counts grow into the thousands.
+
+<Figure postId="modular-ldraw-assemblies" locale="en" kind="screenshot" eager />
+
+In the editor workspace above, each functional unit appears as a distinct submodel node rather than an unsorted list of bricks.
+
+## Preparing Assemblies for Concurrent Teamwork
+
+Once your assembly is divided into clean submodels, multiple contributors can work in parallel without stepping on each other's geometry.
+
+- **Split Ownership by Submodel:** When one teammate refines the drivetrain while another designs the housing, each person can work on an isolated module and merge or reference the updated submodel without touching unrelated parts.
+- **Keep Submodels Self-Contained:** Avoid burying cross-module helper bricks inside the wrong submodel; every part should belong to the module where it is mechanically mounted.
+- **Verify Fit in the Parent Assembly:** After updating a module, check alignment and clearance in the top-level assembly view before tagging a new immutable Model Version.
+
+Clear module boundaries turn concurrent editing from a merge headache into a predictable workflow.
+
+<Figure postId="modular-ldraw-assemblies" locale="en" kind="diagram" />
+
+As illustrated in the diagram, isolating changes per submodel keeps parent-level integration straightforward and verifiable.
+
+## Comparison: Flat Part List vs. Modular Submodels
+
+The table below summarizes how modular submodels improve readability, reuse, and team coordination compared with a flat part list.
+
+| Aspect | Flat Part List | Modular Submodel Hierarchy |
+| :--- | :--- | :--- |
+| **Scene Tree Readability** | Hundreds of ungrouped part lines | Compact tree of named functional units |
+| **Reusability** | Copy-paste and manually realign | Instantiate a submodel at any mounting point |
+| **Team Collaboration** | High risk of conflicting edits | Teammates own and iterate on separate modules |
+| **Alignment & Clearance** | Drift accumulates across edits | Local origins and grid snapping keep interfaces flush |
+
+Investing a few minutes upfront to structure submodels pays off on every subsequent revision and team review.

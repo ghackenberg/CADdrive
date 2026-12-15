@@ -24,6 +24,12 @@ Vor jeder Zusammenführung muss klar sein, was sich geometrisch und strukturell 
 - **Farbkodierte Strukturbäume:** Linker und rechter Modellbaum markieren **hinzugefügte**, **entfernte** und **geänderte** Teile sowie Untermodelle.
 - **Direkte Fokus-Navigation:** Ein Klick auf einen Baumknoten hebt die entsprechende Komponente in beiden 3D-Ansichten hervor.
 
+So erhalten Konstrukteure bereits vor dem eigentlichen Merge volle räumliche Klarheit über sämtliche Abweichungen, wie die folgende Vergleichsansicht zeigt.
+
+<Figure postId="operation-sequencing-merge" locale="de" kind="screenshot" eager />
+
+Sobald alle geometrischen und strukturellen Unterschiede erfasst sind, lassen sich die Zweige gezielt zusammenführen.
+
 ## 2. Operationssequenz-3-Pane-Merge
 
 Statt roher Textzeilen betrachtet CADdrive jeden Zweig als Folge semantischer CAD-Operationen ausgehend vom **gemeinsamen Vorgänger (Base)**:
@@ -35,10 +41,18 @@ Statt roher Textzeilen betrachtet CADdrive jeden Zweig als Folge semantischer CA
 | **Farbe / Metadaten** | Material oder Farbe anpassen | Konflikt bei paralleler Änderung desselben Attributs |
 | **Entfernen** | Veraltete Halterung löschen | Konflikt, wenn der andere Zweig das gelöschte Teil bearbeitet hat |
 
+Durch diese Klassifizierung auf Operationsebene erkennt CADdrive echte strukturelle Konflikte statt harmloser Zeilenverschiebungen.
+
 ### Konfliktlösung in drei Bereichen
+
+Treten dennoch Widersprüche auf, bietet der 3-Pane-Merge eine übersichtliche Arbeitsfläche zum interaktiven Auflösen:
 
 1. **Linker Bereich (Aktueller Zweig):** Zeigt die Änderungen des eigenen Zweigs.
 2. **Rechter Bereich (Eingehender Zweig):** Zeigt die Änderungen des Zielzweigs.
 3. **Mittlerer Bereich (Ergebnis-Vorschau):** Rendert das kombinierte 3D-Ergebnis in Echtzeit, während Sie Konflikte gezielt auflösen.
 
 Nach dem Abschluss erzeugt CADdrive eine neue unveränderliche **Merge-Version**, die beide Eltern-Kanten sauber im Versionsbaum abbildet.
+
+<Figure postId="operation-sequencing-merge" locale="de" kind="diagram" />
+
+Dieser deterministische Ablauf hält parallele 3D-Konstruktion nachvollziehbar, verlustfrei und frei von defekter Geometrie.

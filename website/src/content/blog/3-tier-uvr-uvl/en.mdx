@@ -18,17 +18,29 @@ CADdrive solves this with a **3-tier UVR/UVL (Universal Versioned Repository / L
 
 ## The Three Tiers Explained
 
+Each tier in CADdrive's hierarchy has a distinct scope, separating project-level governance from modular geometry and immutable history:
+
 | Tier | Responsibility | Collaboration Scope |
 | :--- | :--- | :--- |
 | **1. Product** | Top-level workspace, team roles (`manager`, `engineer`, `customer`), milestones, and issues | Project & access boundary |
 | **2. Model** | Named 3D assembly or reusable sub-model inside a product | Modular engineering unit |
 | **3. Version** | Immutable snapshot with parent lineage, operation history, and 3D geometry state | Branching, diffing & FEM target |
 
+Together, these three layers ensure that access control, reusable geometry, and revision history never interfere with one another.
+
 ### Why Separate Models from Versions?
+
+Keeping Models distinct from their Versions gives engineering teams both modularity and strict traceability:
 
 - **Clean Sub-Model Reuse:** A chassis, gearbox, or sensor mount lives as its own Model and can be referenced across multiple top-level assemblies without duplicating geometry.
 - **Immutable Snapshots:** Every saved Version is immutable. Structural HEXA8 FEM results, comments, and issue links point to an exact Version ID rather than a moving target.
 - **Role-Safe Collaboration:** Managers control product-level permissions and milestones, engineers branch and merge Versions, and customers inspect released snapshots in the browser.
+
+The diagram below illustrates how Products, Models, and Versions connect across teams and sub-assemblies:
+
+<Figure postId="3-tier-uvr-uvl" locale="en" kind="diagram" eager />
+
+Because each Model maintains its own Version graph while remaining referenceable by parent assemblies, teams can evolve shared components independently without breaking release baselines.
 
 ## Crossing-Minimized Version Trees
 
@@ -37,6 +49,12 @@ When multiple engineers create feature branches or design variants concurrently,
 1. **Topological Ordering:** Parent-child edges are laid out to minimize edge crossings between parallel branches.
 2. **Inline Milestones & Issues:** Release tags and open engineering issues attach directly to the relevant tree nodes.
 3. **One-Click Dual-Tree Diff:** Selecting any two nodes launches CADdrive's synchronized Dual-Tree Compare view.
+
+In the CADdrive workspace, this layout keeps complex multi-engineer branching legible directly alongside the 3D viewport:
+
+<Figure postId="3-tier-uvr-uvl" locale="en" kind="screenshot" />
+
+Engineers can inspect lineage, jump to any milestone, or compare two revisions side by side without leaving the browser.
 
 ## Summary
 

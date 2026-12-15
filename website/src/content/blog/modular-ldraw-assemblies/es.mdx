@@ -1,0 +1,57 @@
+---
+locale: es
+slug: modular-ldraw-assemblies-best-practices
+title: "Submodelos limpios frente a listas planas: buenas prácticas para ensamblajes modulares LDraw"
+seoTitle: "Ensamblajes modulares LDraw en CADdrive — Buenas prácticas para submodelos y equipos"
+seoDescription: "Consejos prácticos para estructurar ensamblajes LDraw en submodelos reutilizables, mantener el ajuste y la orientación precisos y colaborar en paralelo en CADdrive."
+excerpt: "Cómo organizar modelos LDraw en submodelos claros, mantener la coherencia de ajuste y colores y preparar ensamblajes para el trabajo simultáneo en equipo."
+faq:
+  - question: ¿Por qué agrupar piezas LDraw en submodelos en lugar de usar una lista plana?
+    answer: Los submodelos convierten cientos de piezas individuales en bloques lógicos y reutilizables con su propio origen local, facilitando la navegación, la reutilización y la edición en paralelo.
+  - question: ¿Cómo ayudan el ajuste limpio y los colores consistentes cuando el equipo trabaja en módulos separados?
+    answer: El ajuste a la cuadrícula evita espigas desalineadas y holguras acumuladas al unir módulos, mientras que los códigos de color LDraw uniformes mantienen exactas las listas de materiales.
+---
+
+Una lista plana con cientos de piezas LDraw se vuelve rápidamente difícil de explorar, frágil ante cambios y casi imposible de repartir con orden dentro de un equipo. En el editor 3D LDraw en línea de CADdrive, estructurar el diseño en **submodelos modulares** transforma un árbol complejo en unidades de ingeniería claras y reutilizables.
+
+## Cuatro hábitos para ensamblajes modulares limpios
+
+Seguir unas pocas convenciones constantes en el editor en línea mantiene los modelos complejos manejables desde el primer borrador hasta la revisión final:
+
+1. **Encapsular submodelos lógicos desde el inicio:** Agrupe unidades funcionales —como un eje motriz, un soporte de sensor o el bastidor del chasis— en submodelos dedicados (bloques `.ldr` dentro de un ensamblaje `.mpd`). Sitúe el origen local de cada submodelo en una espiga de montaje natural o eje de simetría para que encaje con precisión.
+2. **Respetar el ajuste a la cuadrícula y la orientación:** Utilice siempre el ajuste a la cuadrícula en lugar de desplazamientos a mano alzada al colocar ladrillos estándar o vigas Technic. Evite rotaciones arbitrarias pequeñas y trabaje con incrementos de 90 grados o ángulos Technic explícitos para evitar desfases acumulativos.
+3. **Estandarizar los colores entre módulos:** Asigne códigos de color LDraw intencionados y utilice el color `16` (color principal) en geometrías reutilizables que deban heredar el acabado del ensamblaje padre. Una paleta coherente evita grises casi idénticos por error y mantiene fiable la lista de piezas.
+4. **Definir interfaces de módulo claras:** Deje expuestas las espigas, los orificios para pines Technic o las referencias de contacto en el límite de cada submodelo para que sus compañeros sepan exactamente dónde se acopla el módulo vecino.
+
+Aplicar estos hábitos de forma constante mantiene la jerarquía de la escena legible incluso cuando el diseño supera el millar de piezas.
+
+<Figure postId="modular-ldraw-assemblies" locale="es" kind="screenshot" eager />
+
+En la vista del editor mostrada arriba, cada unidad funcional aparece como un nodo de submodelo independiente en lugar de una lista plana de piezas.
+
+## Preparar ensamblajes para el trabajo concurrente en equipo
+
+Una vez que el ensamblaje está dividido en submodelos limpios, varios colaboradores pueden avanzar en paralelo sin interferir en la geometría de los demás.
+
+- **Repartir la propiedad por submodelo:** Mientras una persona perfecciona la transmisión, otra puede diseñar la carcasa; cada integrante trabaja sobre un módulo aislado e integra sus cambios sin alterar piezas ajenas.
+- **Mantener cada submodelo autocontenido:** Evite incluir piezas auxiliares de otro módulo dentro del submodelo equivocado; cada pieza debe pertenecer al módulo donde se monta mecánicamente.
+- **Verificar el encaje en el ensamblaje principal:** Tras actualizar un módulo, compruebe la alineación y las holguras en la vista superior del ensamblaje antes de registrar una nueva versión inmutable del modelo.
+
+Unas fronteras de módulo bien definidas convierten la edición simultánea en un flujo de trabajo predecible y sin conflictos.
+
+<Figure postId="modular-ldraw-assemblies" locale="es" kind="diagram" />
+
+Como refleja el diagrama, aislar los cambios por submodelo facilita la integración y la comprobación de holguras en el ensamblaje general.
+
+## Comparación: lista plana de piezas vs. submodelos modulares
+
+La siguiente tabla resume las ventajas prácticas de estructurar submodelos frente a mantener una lista plana de piezas.
+
+| Aspecto | Lista plana de piezas | Jerarquía modular de submodelos |
+| :--- | :--- | :--- |
+| **Legibilidad del árbol** | Cientos de líneas de piezas sin agrupar | Árbol compacto de unidades funcionales con nombre |
+| **Reutilización** | Copiar, pegar y realinear manualmente | Instanciar un submodelo en cualquier punto de montaje |
+| **Colaboración en equipo** | Alto riesgo de ediciones en conflicto | Cada miembro gestiona e itera módulos independientes |
+| **Alineación y holgura** | Los desajustes se acumulan entre cambios | Orígenes locales y ajuste a cuadrícula mantienen el encaje |
+
+Dedicar unos minutos iniciales a organizar los submodelos agiliza cada revisión posterior y cada entrega en equipo.

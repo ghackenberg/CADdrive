@@ -14,6 +14,10 @@ faq:
 
 Early-stage structural feedback should not require exporting an assembly, queuing on a remote cluster, and waiting for desktop post-processors. In CADdrive, engineers run **linear-elastic HEXA8 finite element analysis directly in the browser**.
 
+<Figure postId="browser-hexa8-fem" locale="en" kind="screenshot" eager />
+
+As shown in the viewport above, stress concentrations and deformed shapes appear immediately on the 3D assembly without leaving the modeling session.
+
 ## From 3D Assembly to HEXA8 Mesh
 
 The `productboard-fem` solver pipeline executes entirely in TypeScript inside a **Web Worker**, keeping the main Three.js render loop smooth:
@@ -23,13 +27,25 @@ The `productboard-fem` solver pipeline executes entirely in TypeScript inside a 
 3. **Global Stiffness Assembly & Solve:** Each element contributes a 24×24 stiffness matrix (`K_e`) using 2×2×2 Gauss quadrature, assembled into the global system `K u = f` and solved for nodal displacements.
 4. **Von Mises Stress Overlay:** Element stresses and nodal displacements are mapped to a Precision Light color scale and rendered directly over the 3D assembly in Three.js.
 
+The diagram below outlines the end-to-end solver pipeline from assembly geometry to Three.js visualization:
+
+<Figure postId="browser-hexa8-fem" locale="en" kind="diagram" />
+
+By isolating mesh generation and matrix solving inside the worker thread, even large structural solves never block camera rotation or UI interactions.
+
 ## Why Client-Side HEXA8 Matters
+
+Running finite element checks locally in the browser removes the friction that normally keeps simulation separated from everyday modeling:
 
 - **Zero Server Queue:** Results appear in seconds on the user's machine with no external solver licensing or compute billing.
 - **Version-Linked Results:** Simulation configurations and results can be saved alongside the exact immutable Model Version in Firebase (`simulations/*`), making structural checks reproducible across the team.
 - **Immediate Design Iteration:** Spot a high-stress joint, branch the model, reinforce the connection, and re-run the check in the same browser tab.
 
+These workflow advantages position browser-native HEXA8 differently from conventional desktop or cluster-based simulation suites.
+
 ## Comparison: Browser HEXA8 vs. Traditional Desktop FEM
+
+The table below contrasts CADdrive's client-side solver with traditional desktop and HPC finite element workflows:
 
 | Aspect | CADdrive Browser HEXA8 | Traditional Desktop / Cluster FEM |
 | :--- | :--- | :--- |
@@ -37,3 +53,5 @@ The `productboard-fem` solver pipeline executes entirely in TypeScript inside a 
 | **Mesh Generation** | Automated HEXA8 voxelization | Manual tetrahedral / hex meshing |
 | **Collaboration** | Linked directly to Version ID & URL | Static PDF screenshots or large binary files |
 | **Best Fit** | Rapid structural screening & education | Final certified non-linear sign-off |
+
+In practice, teams use CADdrive's browser HEXA8 solver for fast day-to-day structural screening and reserve heavy desktop or cluster tools for final certified sign-off.

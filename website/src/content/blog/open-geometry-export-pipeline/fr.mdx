@@ -1,0 +1,57 @@
+---
+locale: fr
+slug: open-geometry-export-pipeline-ldraw-step-stl
+title: "Données CAO ouvertes sur le Web : des assemblages LDraw à l'export STL, glTF et B-Rep"
+seoTitle: Pipeline d'export géométrique ouvert — De LDraw vers STL, glTF et STEP/OpenCascade
+seoDescription: Comment CADdrive relie des assemblages LDraw lisibles dans Three.js à des pipelines d'export ouverts vers STL, OBJ/glTF et le B-Rep OpenCascade/FreeCAD.
+excerpt: Pourquoi le format texte LDraw est idéal pour l'édition 3D sur le Web — et comment CADdrive relie les assemblages du navigateur aux workflows STL, glTF et STEP/OpenCascade sans enfermement propriétaire.
+faq:
+  - question: Pourquoi CADdrive utilise-t-il LDraw plutôt qu'un format CAO binaire propriétaire ?
+    answer: LDraw est un standard ouvert, textuel et lisible par l'humain. Les références de pièces, matrices de transformation et hiérarchies d'assemblage sont stockées en texte brut, ce qui facilite le chargement, le diff et le versionnage directement dans le navigateur.
+  - question: Quels formats de sortie sont pris en charge pour l'impression 3D et la CAO mécanique ?
+    answer: CADdrive relie les assemblages Three.js du navigateur aux formats de maillage STL, OBJ et glTF pour l'impression 3D et la visualisation, ainsi qu'à un pipeline OpenCascade et FreeCAD pour les workflows B-Rep et STEP exacts.
+---
+
+Les outils de CAO bureautiques propriétaires enferment souvent les données d'ingénierie dans des fichiers binaires opaques, lents à diffuser, difficiles à comparer et liés à un seul éditeur. Dans CADdrive, les assemblages démarrent en **LDraw ouvert et textuel** dans le navigateur et alimentent directement des pipelines **STL, OBJ/glTF et OpenCascade B-Rep/STEP**.
+
+## Pourquoi le LDraw textuel excelle sur le Web
+
+Le paquet `productboard-ldraw` analyse et manipule les assemblages directement en TypeScript, faisant de LDraw un socle naturel pour l'édition 3D dans Three.js :
+
+1. **Structure lisible par l'humain :** Chaque référence de pièce, code couleur et matrice de transformation 4×4 est enregistré en texte brut (`.ldr` / `.mpd`), permettant d'inspecter, de comparer et de versionner les modèles sans blobs binaires.
+2. **Bibliothèques modulaires de pièces :** Les primitives et sous-assemblages normalisés se chargent à la demande via HTTP, garantissant un démarrage rapide même pour des mécanismes complexes.
+3. **Graphe d'assemblage déterministe :** Les opérations sur les pièces et sous-modèles se traduisent fidèlement dans le graphe de scène Three.js, accélérant le placement, l'aimantation et l'itération interactive dans le navigateur.
+
+Le modèle restant en texte brut, l'éditeur diffuse et transforme les assemblages sans la lourdeur d'un décodage binaire.
+
+<Figure postId="open-geometry-export-pipeline" locale="fr" kind="diagram" eager />
+
+Ce pipeline garde la représentation légère dans le navigateur tout en préparant chaque transformation pour l'export.
+
+## Passer de l'assemblage navigateur à la fabrication et au B-Rep
+
+Une fois l'assemblage finalisé dans le navigateur, CADdrive oriente le graphe de scène vers les formats d'export adaptés à chaque besoin d'ingénierie :
+
+- **Impression 3D et prototypage rapide (STL / OBJ) :** Exportez des maillages triangulaires étanches directement depuis l'assemblage Three.js pour le tranchage (slicing), l'impression FDM/SLA ou l'inspection de maillage.
+- **Visualisation temps réel et partage Web (glTF) :** Préservez les matériaux, la hiérarchie et les transformations dans des fichiers glTF/GLB standard pour les visionneuses externes, la documentation et les flux XR.
+- **Interopérabilité B-Rep et STEP exacte (OpenCascade / FreeCAD) :** Grâce à `productboard-brep` et `productboard-freecad`, les assemblages modulaires peuvent être convertis en solides B-Rep (Boundary Representation) et en géométrie STEP pour l'usinage CNC, l'analyse de tolérances et les logiciels MCAD classiques.
+- **Aucun enfermement propriétaire :** Chaque étape — de l'assemblage source au maillage ou solide exporté — reposant sur des standards ouverts documentés, les équipes conservent la maîtrise complète de leurs données géométriques.
+
+Exporter directement depuis l'espace de travail actif garantit que les prototypes physiques et les fichiers de fabrication correspondent toujours à la dernière révision.
+
+<Figure postId="open-geometry-export-pipeline" locale="fr" kind="screenshot" />
+
+En réunissant maillages et solides exacts dans un même flux, les équipes passent de l'itération Web à l'outillage de production sans reconstruire la géométrie.
+
+## Comparatif : formats d'export ouverts dans CADdrive
+
+Chaque format du pipeline d'export de CADdrive répond à une étape précise du développement produit, en équilibrant poids, éditabilité et précision géométrique :
+
+| Format | Type de géométrie | Usage principal | Atout majeur |
+| :--- | :--- | :--- | :--- |
+| **LDraw (`.ldr` / `.mpd`)** | Graphe d'assemblage textuel | Édition et versionnage natifs Web | Lisible, compact, adapté aux diffs |
+| **STL / OBJ** | Maillage triangulaire | Impression 3D et prototypage rapide | Compatibilité universelle avec les trancheurs |
+| **glTF / GLB** | Graphe de scène + matériaux PBR | Visualisation Web/XR et partage léger | Préserve hiérarchie et rendu |
+| **STEP (via OpenCascade / FreeCAD)** | Solides B-Rep exacts | CNC, outillage et MCAD bureautique | Surfaces analytiques sans perte de tessellation |
+
+En associant la conception textuelle LDraw aux exports ouverts de maillages et de solides B-Rep, CADdrive préserve la portabilité des données d'ingénierie du concept initial jusqu'à la fabrication.

@@ -1,0 +1,57 @@
+---
+locale: es
+slug: open-geometry-export-pipeline-ldraw-step-stl
+title: "Datos CAD abiertos en la web: de ensamblajes LDraw a exportación STL, glTF y B-Rep"
+seoTitle: Pipeline abierto de exportación geométrica — LDraw a STL, glTF y STEP/OpenCascade
+seoDescription: Cómo CADdrive conecta ensamblajes LDraw legibles en Three.js con flujos abiertos de exportación hacia STL, OBJ/glTF y B-Rep mediante OpenCascade y FreeCAD.
+excerpt: Por qué LDraw basado en texto es ideal para la edición 3D nativa en la web y cómo CADdrive lleva los ensamblajes del navegador a STL, glTF y STEP/OpenCascade sin dependencia de proveedor.
+faq:
+  - question: ¿Por qué CADdrive utiliza LDraw en lugar de un formato CAD binario propietario?
+    answer: LDraw es un estándar abierto, basado en texto y legible por humanos. Las referencias de piezas, matrices de transformación y jerarquías se almacenan en texto plano, lo que facilita su carga, comparación y versionado directamente en el navegador.
+  - question: ¿Qué formatos de salida admite para impresión 3D y CAD mecánico?
+    answer: CADdrive conecta los ensamblajes Three.js del navegador con formatos de malla como STL, OBJ y glTF para impresión 3D y visualización, además de un pipeline con OpenCascade y FreeCAD para flujos B-Rep y STEP exactos.
+---
+
+Las herramientas CAD de escritorio propietarias suelen encerrar los datos de ingeniería en archivos binarios opacos que resultan lentos de transmitir, difíciles de comparar y dependientes de un único proveedor. En CADdrive, los ensamblajes nacen en **LDraw abierto basado en texto** dentro del navegador y fluyen hacia pipelines de exportación **STL, OBJ/glTF y OpenCascade B-Rep/STEP**.
+
+## Por qué LDraw basado en texto destaca en la web
+
+El paquete `productboard-ldraw` analiza y manipula ensamblajes directamente en TypeScript, convirtiendo a LDraw en una base ideal para la edición 3D en Three.js:
+
+1. **Estructura legible por humanos:** Cada referencia de pieza, código de color y matriz de transformación 4×4 se guarda en texto plano (`.ldr` / `.mpd`), permitiendo inspeccionar, comparar y versionar cambios sin archivos binarios pesados.
+2. **Bibliotecas modulares de piezas:** Las primitivas y subensamblajes estandarizados se cargan bajo demanda por HTTP, manteniendo un inicio rápido incluso en mecanismos complejos.
+3. **Grafo de ensamblaje determinista:** Las operaciones sobre piezas y submodelos se mapean con precisión al grafo de escena de Three.js, agilizando el posicionamiento, el acoplamiento y la iteración interactiva en el navegador.
+
+Al mantenerse el modelo subyacente en texto plano, el editor transmite y transforma ensamblajes sin la sobrecarga de analizar archivos binarios.
+
+<Figure postId="open-geometry-export-pipeline" locale="es" kind="diagram" eager />
+
+Este flujo mantiene ligera la representación en el navegador y deja cada transformación lista para la exportación posterior.
+
+## Del ensamblaje en el navegador a fabricación y B-Rep
+
+Una vez completado el ensamblaje en el navegador, CADdrive dirige el grafo de escena hacia el destino de exportación adecuado según el flujo de ingeniería:
+
+- **Impresión 3D y prototipado rápido (STL / OBJ):** Exporte mallas triangulares cerradas directamente desde el ensamblaje Three.js para laminado (slicing), impresión FDM/SLA o inspección geométrica.
+- **Visualización en tiempo real y compartición web (glTF):** Conserve materiales, jerarquía y transformaciones en activos glTF/GLB estándar para visores externos, documentación y flujos XR.
+- **Interoperabilidad B-Rep y STEP exacta (OpenCascade / FreeCAD):** Mediante `productboard-brep` y `productboard-freecad`, los ensamblajes modulares pueden convertirse en sólidos de representación de fronteras (B-Rep) y geometría STEP para mecanizado CNC, análisis de tolerancias y sistemas MCAD tradicionales.
+- **Cero dependencia de proveedor:** Al basarse cada etapa —desde el ensamblaje fuente hasta la malla o sólido exportado— en estándares abiertos documentados, los equipos conservan la propiedad total de sus datos geométricos.
+
+Exportar directamente desde el espacio de trabajo activo garantiza que los prototipos físicos y los archivos de fabricación coincidan siempre con la última revisión.
+
+<Figure postId="open-geometry-export-pipeline" locale="es" kind="screenshot" />
+
+Al disponer de salidas de malla y sólidos exactos en un mismo entorno, los equipos pasan del diseño en el navegador a producción sin reconstruir la geometría.
+
+## Comparativa: formatos abiertos de exportación en CADdrive
+
+Cada formato del pipeline de exportación de CADdrive responde a una etapa concreta del desarrollo de producto, equilibrando tamaño, editabilidad y precisión geométrica:
+
+| Formato | Tipo de geometría | Caso de uso principal | Ventaja clave |
+| :--- | :--- | :--- | :--- |
+| **LDraw (`.ldr` / `.mpd`)** | Grafo de ensamblaje en texto | Edición y versionado nativo en la web | Legible, compacto y fácil de comparar |
+| **STL / OBJ** | Malla de triángulos | Impresión 3D y prototipado rápido | Compatibilidad universal con laminadores |
+| **glTF / GLB** | Grafo de escena + materiales PBR | Visualización web/XR e intercambio ligero | Preserva jerarquía y apariencia |
+| **STEP (vía OpenCascade / FreeCAD)** | Sólidos B-Rep exactos | CNC, utillaje y MCAD de escritorio | Superficies analíticas sin pérdida por teselación |
+
+Al combinar la edición basada en LDraw con exportaciones abiertas de malla y B-Rep, CADdrive mantiene los datos de ingeniería portables desde el concepto inicial hasta la fabricación.

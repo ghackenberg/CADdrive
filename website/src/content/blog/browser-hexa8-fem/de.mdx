@@ -14,6 +14,10 @@ faq:
 
 Frühes strukturmechanisches Feedback sollte keinen Export in externe Desktop-Tools oder lange Wartezeiten auf Rechenclustern erfordern. In CADdrive führen Konstrukteure **linear-elastische HEXA8-Finite-Elemente-Analysen direkt im Browser** durch.
 
+<Figure postId="browser-hexa8-fem" locale="de" kind="screenshot" eager />
+
+Wie im obigen Viewport zu sehen, erscheinen Spannungsspitzen und Verformungen direkt auf der 3D-Baugruppe, ohne die Konstruktionssitzung zu verlassen.
+
 ## Von der 3D-Baugruppe zum HEXA8-Netz
 
 Die `productboard-fem`-Pipeline läuft vollständig in TypeScript innerhalb eines **Web Workers**, sodass die Three.js-3D-Ansicht jederzeit flüssig bedienbar bleibt:
@@ -23,13 +27,25 @@ Die `productboard-fem`-Pipeline läuft vollständig in TypeScript innerhalb eine
 3. **Steifigkeitsmatrix & Lösung:** Jedes Element liefert über 2×2×2-Gauß-Integration seine 24×24-Elementsteifigkeitsmatrix, die zum Gesamtsystem `K u = f` assembliert und gelöst wird.
 4. **Von-Mises-Spannungs-Overlay:** Spannungen und Verformungen werden farbkodiert direkt auf dem 3D-Modell im Browser dargestellt.
 
+Das folgende Diagramm zeigt die durchgängige Solver-Pipeline von der Baugruppengeometrie bis zur Three.js-Visualisierung:
+
+<Figure postId="browser-hexa8-fem" locale="de" kind="diagram" />
+
+Da Netzgenerierung und Gleichungslösung vollständig im Worker-Thread laufen, bleiben Kamerasteuerung und Benutzeroberfläche auch bei größeren Modellen jederzeit reaktionsschnell.
+
 ## Vorteile der clientseitigen Berechnung
+
+Die lokale Finite-Elemente-Berechnung im Browser beseitigt die Hürden, die Simulation im Arbeitsalltag oft vom eigentlichen Konstruieren trennen:
 
 - **Keine Warteschlangen:** Ergebnisse liegen innerhalb weniger Sekunden lokal vor – ohne Lizenzserver oder kostenpflichtige Cloud-Rechenzeit.
 - **Versionsgebundene Nachvollziehbarkeit:** Simulationsparameter und Resultate lassen sich exakt mit der jeweiligen Modellversion verknüpfen.
 - **Schnelle Entwurfsiteration:** Kritische Belastungspunkte erkennen, einen neuen Versionszweig anlegen, die Struktur verstärken und im selben Tab erneut prüfen.
 
+Diese Vorteile grenzen das browsernative HEXA8-Verfahren deutlich von klassischen Desktop- und Cluster-Werkzeugen ab.
+
 ## Vergleich: Browser-HEXA8 vs. klassisches Desktop-FEM
+
+Die folgende Übersicht stellt den clientseitigen Solver von CADdrive herkömmlichen Desktop- und HPC-FEM-Workflows gegenüber:
 
 | Merkmal | CADdrive Browser-HEXA8 | Klassisches Desktop- / Cluster-FEM |
 | :--- | :--- | :--- |
@@ -37,3 +53,5 @@ Die `productboard-fem`-Pipeline läuft vollständig in TypeScript innerhalb eine
 | **Vernetzung** | Automatisierte HEXA8-Voxelisierung | Manuelle Tetraeder-/Hexaeder-Vernetzung |
 | **Kollaboration** | Direkt an Versions-ID & Link gekoppelt | Statische PDF-Screenshots oder Großdateien |
 | **Einsatzbereich** | Schnelle Vorabprüfung & Lehre | Abschließende zertifizierte Nachweise |
+
+In der Praxis nutzen Teams CADdrives Browser-HEXA8-Solver für schnelle konstruktive Vorabprüfungen und setzen spezialisierte Desktop- oder Cluster-Werkzeuge gezielt für abschließende zertifizierte Nachweise ein.

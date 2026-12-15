@@ -1,0 +1,57 @@
+---
+locale: fr
+slug: modular-ldraw-assemblies-best-practices
+title: "Sous-modèles propres plutôt que liste plate : bonnes pratiques pour les assemblages LDraw modulaires"
+seoTitle: "Assemblages LDraw modulaires dans CADdrive — Bonnes pratiques pour sous-modèles et équipes"
+seoDescription: "Conseils pratiques pour structurer vos assemblages LDraw en sous-modèles réutilisables, préserver l'aimantation et l'orientation, et collaborer en parallèle dans CADdrive."
+excerpt: "Comment structurer vos modèles LDraw en sous-modèles clairs, harmoniser l'aimantation et les couleurs, et préparer les assemblages au travail d'équipe simultané."
+faq:
+  - question: Pourquoi regrouper les pièces LDraw en sous-modèles au lieu de garder une liste plate ?
+    answer: Les sous-modèles transforment des centaines de briques individuelles en blocs logiques réutilisables dotés de leur propre origine locale, ce qui facilite la navigation, la réutilisation et l'édition en parallèle.
+  - question: Comment un aimantage propre et des couleurs cohérentes aident-ils lorsque plusieurs coéquipiers travaillent sur des modules distincts ?
+    answer: L'aimantation sur la grille évite les tenons décalés et les jeux cumulatifs lors de l'assemblage, tandis que des codes couleur LDraw uniformes garantissent des nomenclatures exactes.
+---
+
+Une liste plate de plusieurs centaines de pièces LDraw devient vite difficile à parcourir, fragile à modifier et presque impossible à répartir proprement au sein d'une équipe. Dans l'éditeur 3D LDraw en ligne de CADdrive, structurer votre conception en **sous-modèles modulaires** transforme une arborescence confuse en unités d'ingénierie claires et réutilisables.
+
+## Quatre habitudes pour des assemblages modulaires propres
+
+En adoptant quelques conventions simples dans l'éditeur en ligne, les modèles complexes restent faciles à maintenir du premier brouillon jusqu'à la revue finale :
+
+1. **Encapsuler tôt les sous-modèles logiques :** Regroupez les ensembles fonctionnels — comme un essieu moteur, un support de capteur ou un châssis — dans des sous-modèles dédiés (blocs `.ldr` au sein d'un assemblage `.mpd`). Placez l'origine locale de chaque sous-modèle sur un tenon de montage naturel ou un axe de symétrie afin que chaque instance s'aligne sans effort.
+2. **Respecter l'aimantation sur la grille et l'orientation :** Utilisez systématiquement l'aimantation sur la grille plutôt que des décalages à main levée pour placer briques standard et poutres Technic. Évitez les micro-rotations arbitraires et privilégiez les incréments de 90 degrés ou les angles Technic explicites pour éviter toute dérive cumulative.
+3. **Standardiser les couleurs entre modules :** Attribuez des codes couleur LDraw cohérents et utilisez la couleur `16` (couleur principale) pour les géométries réutilisables devant hériter de la finition du parent. Une palette maîtrisée évite les nuances de gris quasi identiques et fiabilise la nomenclature.
+4. **Définir des interfaces de module explicites :** Laissez visibles les tenons d'accroche, les trous de goupilles Technic ou les repères de contact à la frontière de chaque sous-modèle afin que vos coéquipiers sachent exactement où raccorder les modules voisins.
+
+En appliquant ces réflexes dès le départ, l'arborescence reste lisible même lorsque l'assemblage dépasse plusieurs milliers de pièces.
+
+<Figure postId="modular-ldraw-assemblies" locale="fr" kind="screenshot" eager />
+
+Dans l'espace de travail ci-dessus, chaque unité fonctionnelle apparaît comme un sous-modèle distinct plutôt qu'une longue liste brute de briques.
+
+## Préparer les assemblages au travail simultané en équipe
+
+Une fois l'assemblage découpé en sous-modèles cohérents, plusieurs contributeurs peuvent avancer en parallèle sans se bloquer mutuellement.
+
+- **Répartir la responsabilité par sous-modèle :** Pendant qu'un membre affine la transmission, un autre peut concevoir le boîtier ; chacun travaille sur un module isolé puis intègre ses modifications sans toucher aux pièces voisines.
+- **Garder chaque sous-modèle autonome :** Évitez d'enfouir des pièces auxiliaires d'un autre module dans le mauvais sous-modèle ; chaque pièce doit appartenir au module sur lequel elle est fixée mécaniquement.
+- **Vérifier l'ajustement dans l'assemblage parent :** Après chaque mise à jour de module, contrôlez l'alignement et les jeux dans la vue d'assemblage globale avant d'enregistrer une nouvelle version immuable du modèle.
+
+Des frontières de modules claires transforment l'édition simultanée en un processus fluide et maîtrisé.
+
+<Figure postId="modular-ldraw-assemblies" locale="fr" kind="diagram" />
+
+Comme l'illustre le schéma, l'isolation des modifications par sous-modèle simplifie l'intégration finale et le contrôle des jeux dans l'assemblage parent.
+
+## Comparaison : liste plate de pièces vs sous-modèles modulaires
+
+Le tableau ci-dessous résume les gains concrets d'une hiérarchie modulaire par rapport à une liste plate de pièces.
+
+| Aspect | Liste plate de pièces | Hiérarchie modulaire de sous-modèles |
+| :--- | :--- | :--- |
+| **Lisibilité de l'arborescence** | Des centaines de lignes de pièces non groupées | Arbre compact d'unités fonctionnelles nommées |
+| **Réutilisabilité** | Copier-coller et réalignement manuel | Instanciation d'un sous-modèle sur tout point de fixation |
+| **Collaboration d'équipe** | Risque élevé de conflits d'édition | Chaque coéquipier gère et fait évoluer un module distinct |
+| **Alignement et jeu** | Les écarts s'accumulent au fil des retouches | Origines locales et grille garantissent des joints affleurants |
+
+Prendre quelques minutes pour structurer les sous-modèles dès le début facilite chaque révision et chaque revue d'équipe.

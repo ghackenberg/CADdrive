@@ -13,13 +13,21 @@ Opening a complex 3D assembly in a web browser should feel instantaneous—even 
 
 In modular CAD formats like **LDraw** (`.ldr`, `.mpd`, `.dat`), a top-level assembly references sub-models, which in turn reference standard parts and geometric primitives (`s/` and `p/`). Many parts appear dozens or hundreds of times across a product line.
 
+<Figure postId="incremental-cad-loading" locale="en" kind="screenshot" eager />
+
+Streaming only the referenced parts on demand eliminates redundant transfers and gets engineers into the interactive 3D viewport right away.
+
 ## CADdrive's Browser Loading Pipeline
+
+To keep large assemblies responsive from the first frame, CADdrive structures browser loading into three coordinated stages:
 
 1. **On-Demand Dependency Resolution:** The parser inspects only the active Version's root file first, discovering referenced sub-models and part IDs incrementally.
 2. **Two-Layer Part Caching:**
    - **`PART_TEXT_CACHE` (In-Memory):** Avoids re-fetching or re-parsing recurring primitives within the active session.
    - **`CacheAPI` (Browser Cache):** Persists fetched `ldraw-library/**` part definitions locally across page reloads without requiring IndexedDB.
 3. **Instanced & Progressive Three.js Rendering:** As parts resolve, Three.js updates the scene graph progressively so engineers can orbit and inspect the assembly while remaining details stream in.
+
+Because each stage feeds directly into the cache, repeated parts render immediately without blocking interaction.
 
 ## Benefits for Version Switching & Compare
 

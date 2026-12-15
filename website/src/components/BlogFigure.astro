@@ -1,0 +1,52 @@
+---
+import { Image } from 'astro:assets';
+import type { Locale } from '../i18n/config';
+import { getBlogVisual } from '../lib/blog-visuals';
+import ZoomableMedia from './ZoomableMedia.astro';
+
+interface Props {
+  postId: string;
+  locale: Locale;
+  kind: 'screenshot' | 'diagram';
+  caption?: string;
+  eager?: boolean;
+}
+
+const { postId, locale, kind, caption, eager = false } = Astro.props;
+const visual = getBlogVisual(postId, locale);
+
+const asset = kind === 'screenshot' ? visual.screenshot : visual.diagram;
+const alt = (kind === 'screenshot' ? visual.screenshotAlt : visual.diagramAlt) ?? '';
+const displayCaption = caption ?? alt;
+---
+
+{
+  asset && (
+    <figure class="not-prose my-8 overflow-hidden rounded-lg border border-border-subtle bg-subtle p-2 sm:p-3">
+      <ZoomableMedia locale={locale} alt={alt} kind={kind}>
+        {kind === 'screenshot' ? (
+          <Image
+            src={asset}
+            alt={alt}
+            loading={eager ? 'eager' : 'lazy'}
+            class="h-auto w-full rounded"
+          />
+        ) : (
+          <img
+            src={asset.src}
+            alt={alt}
+            width={asset.width}
+            height={asset.height}
+            loading={eager ? 'eager' : 'lazy'}
+            class="h-auto w-full"
+          />
+        )}
+      </ZoomableMedia>
+      {displayCaption && (
+        <figcaption class="px-1 pt-2 text-xs leading-relaxed text-ink-muted">
+          {displayCaption}
+        </figcaption>
+      )}
+    </figure>
+  )
+}

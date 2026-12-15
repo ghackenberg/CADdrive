@@ -18,7 +18,12 @@ export type BlogPostId =
   | 'browser-hexa8-fem'
   | 'operation-sequencing-merge'
   | 'incremental-cad-loading'
-  | 'kinderuni-workshop';
+  | 'kinderuni-workshop'
+  | 'issue-tracking-milestones'
+  | 'open-geometry-export-pipeline'
+  | 'zero-install-browser-cad'
+  | 'modular-ldraw-assemblies'
+  | 'team-roles-and-governance';
 
 export type RouteKey = PageRouteId | `blog:${BlogPostId}` | `blog:${string}`;
 
@@ -166,6 +171,51 @@ export const ROUTE_PATHS: Record<string, Record<Locale, string>> = {
     fr: '/fr/blog/atelier-caddrive-kinderuni-ooe/',
     ja: '/ja/blog/caddrive-workshop-at-the-kinderuni-ooe/',
     ar: '/ar/blog/caddrive-workshop-at-the-kinderuni-ooe/',
+  },
+  'blog:issue-tracking-milestones': {
+    en: '/en/blog/issue-tracking-and-milestones-in-3d-cad/',
+    de: '/de/blog/issue-tracking-and-milestones-in-3d-cad/',
+    es: '/es/blog/issue-tracking-and-milestones-in-3d-cad/',
+    zh: '/zh/blog/issue-tracking-and-milestones-in-3d-cad/',
+    fr: '/fr/blog/issue-tracking-and-milestones-in-3d-cad/',
+    ja: '/ja/blog/issue-tracking-and-milestones-in-3d-cad/',
+    ar: '/ar/blog/issue-tracking-and-milestones-in-3d-cad/',
+  },
+  'blog:open-geometry-export-pipeline': {
+    en: '/en/blog/open-geometry-export-pipeline-ldraw-step-stl/',
+    de: '/de/blog/open-geometry-export-pipeline-ldraw-step-stl/',
+    es: '/es/blog/open-geometry-export-pipeline-ldraw-step-stl/',
+    zh: '/zh/blog/open-geometry-export-pipeline-ldraw-step-stl/',
+    fr: '/fr/blog/open-geometry-export-pipeline-ldraw-step-stl/',
+    ja: '/ja/blog/open-geometry-export-pipeline-ldraw-step-stl/',
+    ar: '/ar/blog/open-geometry-export-pipeline-ldraw-step-stl/',
+  },
+  'blog:zero-install-browser-cad': {
+    en: '/en/blog/zero-install-browser-cad-for-teams-and-education/',
+    de: '/de/blog/zero-install-browser-cad-for-teams-and-education/',
+    es: '/es/blog/zero-install-browser-cad-for-teams-and-education/',
+    zh: '/zh/blog/zero-install-browser-cad-for-teams-and-education/',
+    fr: '/fr/blog/zero-install-browser-cad-for-teams-and-education/',
+    ja: '/ja/blog/zero-install-browser-cad-for-teams-and-education/',
+    ar: '/ar/blog/zero-install-browser-cad-for-teams-and-education/',
+  },
+  'blog:modular-ldraw-assemblies': {
+    en: '/en/blog/modular-ldraw-assemblies-best-practices/',
+    de: '/de/blog/modular-ldraw-assemblies-best-practices/',
+    es: '/es/blog/modular-ldraw-assemblies-best-practices/',
+    zh: '/zh/blog/modular-ldraw-assemblies-best-practices/',
+    fr: '/fr/blog/modular-ldraw-assemblies-best-practices/',
+    ja: '/ja/blog/modular-ldraw-assemblies-best-practices/',
+    ar: '/ar/blog/modular-ldraw-assemblies-best-practices/',
+  },
+  'blog:team-roles-and-governance': {
+    en: '/en/blog/team-roles-and-governance-in-collaborative-cad/',
+    de: '/de/blog/team-roles-and-governance-in-collaborative-cad/',
+    es: '/es/blog/team-roles-and-governance-in-collaborative-cad/',
+    zh: '/zh/blog/team-roles-and-governance-in-collaborative-cad/',
+    fr: '/fr/blog/team-roles-and-governance-in-collaborative-cad/',
+    ja: '/ja/blog/team-roles-and-governance-in-collaborative-cad/',
+    ar: '/ar/blog/team-roles-and-governance-in-collaborative-cad/',
   },
 };
 

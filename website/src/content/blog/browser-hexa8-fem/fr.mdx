@@ -14,6 +14,10 @@ faq:
 
 Obtenir un retour structurel dès les premières phases de conception ne devrait pas imposer d'exporter un assemblage, d'attendre dans la file d'attente d'un cluster distant ni de passer par des post-processeurs bureautiques. Dans CADdrive, les ingénieurs exécutent une **analyse par éléments finis HEXA8 élastique linéaire directement dans le navigateur**.
 
+<Figure postId="browser-hexa8-fem" locale="fr" kind="screenshot" eager />
+
+Comme l'illustre la vue ci-dessus, les concentrations de contraintes et les déformées s'affichent immédiatement sur l'assemblage 3D sans quitter la session de modélisation.
+
 ## De l'assemblage 3D au maillage HEXA8
 
 Le pipeline du solveur `productboard-fem` s'exécute intégralement en TypeScript dans un **Web Worker**, garantissant la fluidité de la boucle de rendu principale de Three.js :
@@ -23,13 +27,25 @@ Le pipeline du solveur `productboard-fem` s'exécute intégralement en TypeScrip
 3. **Assemblage de la raideur globale et résolution :** Chaque élément contribue par une matrice de raideur 24×24 (`K_e`) via une quadrature de Gauss 2×2×2, assemblée dans le système global `K u = f` et résolue pour obtenir les déplacements nodaux.
 4. **Superposition des contraintes de von Mises :** Les contraintes élémentaires et les déplacements nodaux sont projetés sur une échelle colorimétrique Precision Light et rendus directement sur l'assemblage 3D dans Three.js.
 
+Le schéma ci-dessous présente l'ensemble du pipeline de résolution, de la géométrie d'assemblage au rendu dans Three.js :
+
+<Figure postId="browser-hexa8-fem" locale="fr" kind="diagram" />
+
+En isolant la génération du maillage et la résolution matricielle dans le thread du Worker, même les calculs structurels denses ne bloquent jamais la rotation de la caméra ni l'interface.
+
 ## Pourquoi le calcul HEXA8 côté client change la donne
+
+Exécuter des vérifications par éléments finis localement dans le navigateur supprime les frictions qui séparent habituellement la simulation de la conception quotidienne :
 
 - **Zéro file d'attente serveur :** Les résultats apparaissent en quelques secondes sur le poste de l'utilisateur, sans licence de solveur externe ni facturation au temps de calcul.
 - **Résultats liés à la version :** Les configurations de simulation et les résultats peuvent être enregistrés avec la Version immuable exacte du Modèle dans Firebase (`simulations/*`), rendant les vérifications structurelles reproductibles dans toute l'équipe.
 - **Itération de conception immédiate :** Repérez une liaison fortement sollicitée, créez une branche du modèle, renforcez l'assemblage et relancez la vérification dans le même onglet du navigateur.
 
+Ces atouts positionnent le solveur HEXA8 dans le navigateur comme un outil distinct des suites FEM traditionnelles sur poste de travail ou sur cluster.
+
 ## Comparaison : HEXA8 dans le navigateur vs FEM bureautique traditionnel
+
+Le tableau ci-dessous compare le solveur côté client de CADdrive aux flux de travail FEM classiques sur poste fixe et HPC :
 
 | Critère | CADdrive HEXA8 navigateur | FEM traditionnel bureautique / cluster |
 | :--- | :--- | :--- |
@@ -37,3 +53,5 @@ Le pipeline du solveur `productboard-fem` s'exécute intégralement en TypeScrip
 | **Génération de maillage** | Voxélisation HEXA8 automatisée | Maillage tétraédrique / hexaédrique manuel |
 | **Collaboration** | Lié directement à l'ID de Version et à l'URL | Captures PDF statiques ou lourds fichiers binaires |
 | **Cas d'usage idéal** | Pré-dimensionnement rapide et enseignement | Validation finale certifiée non linéaire |
+
+En pratique, les équipes utilisent le solveur HEXA8 de CADdrive pour le pré-dimensionnement structurel rapide au quotidien et réservent les outils bureautiques ou HPC à la validation finale certifiée.

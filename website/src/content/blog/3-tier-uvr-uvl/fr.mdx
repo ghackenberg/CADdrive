@@ -18,17 +18,29 @@ CADdrive résout ce problème grâce à un modèle de données **UVR/UVL (Univer
 
 ## Les trois niveaux expliqués
 
+Chaque niveau de la hiérarchie de CADdrive remplit un rôle précis, séparant la gouvernance du projet de la géométrie modulaire et de l'historique immuable :
+
 | Niveau | Responsabilité | Périmètre de collaboration |
 | :--- | :--- | :--- |
 | **1. Produit** | Espace de travail principal, rôles d'équipe (`manager`, `engineer`, `customer`), jalons et tickets | Frontière du projet et des accès |
 | **2. Modèle** | Assemblage 3D nommé ou sous-modèle réutilisable au sein d'un produit | Unité d'ingénierie modulaire |
 | **3. Version** | Instantané immuable avec lignée parentale, historique d'opérations et état géométrique 3D | Gestion de branches, diff et cible FEM |
 
+Ensemble, ces trois couches garantissent que la gestion des accès, la réutilisation géométrique et l'historique des révisions restent indépendants.
+
 ### Pourquoi séparer les Modèles des Versions ?
+
+Distinguer les Modèles de leurs Versions offre aux équipes d'ingénierie à la fois modularité et traçabilité rigoureuse :
 
 - **Réutilisation propre des sous-modèles :** Un châssis, une boîte de vitesses ou un support de capteur existe en tant que Modèle à part entière et peut être référencé dans plusieurs assemblages de niveau supérieur sans dupliquer la géométrie.
 - **Instantanés immuables :** Chaque Version enregistrée est immuable. Les résultats FEM HEXA8 structurels, les commentaires et les liens vers les tickets pointent vers un identifiant de Version exact plutôt que vers une cible mouvante.
 - **Collaboration sécurisée par rôle :** Les responsables (`manager`) contrôlent les permissions au niveau du produit et les jalons, les ingénieurs (`engineer`) créent des branches et fusionnent les Versions, et les clients (`customer`) inspectent les instantanés publiés dans le navigateur.
+
+Le schéma ci-dessous illustre comment Produits, Modèles et Versions s'articulent entre les équipes et les sous-assemblages :
+
+<Figure postId="3-tier-uvr-uvl" locale="fr" kind="diagram" eager />
+
+Comme chaque Modèle conserve son propre graphe de Versions tout en restant référençable par des assemblages parents, les équipes font évoluer les composants partagés sans perturber les livraisons figées.
 
 ## Arbres de versions à croisements minimisés
 
@@ -37,6 +49,12 @@ Lorsque plusieurs ingénieurs créent simultanément des branches fonctionnelles
 1. **Ordonnancement topologique :** Les arêtes parent-enfant sont disposées de manière à minimiser les croisements entre branches parallèles.
 2. **Jalons et tickets intégrés :** Les étiquettes de livraison et les tickets d'ingénierie ouverts se rattachent directement aux nœuds concernés de l'arbre.
 3. **Comparaison Dual-Tree en un clic :** La sélection de deux nœuds quelconques lance la vue synchronisée Dual-Tree Compare de CADdrive.
+
+Dans l'espace de travail CADdrive, cette présentation garde les branches parallèles lisibles directement aux côtés de la vue 3D :
+
+<Figure postId="3-tier-uvr-uvl" locale="fr" kind="screenshot" />
+
+Les ingénieurs peuvent ainsi parcourir la lignée, accéder à n'importe quel jalon ou comparer deux révisions côte à côte sans quitter le navigateur.
 
 ## En résumé
 

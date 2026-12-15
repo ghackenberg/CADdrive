@@ -18,17 +18,29 @@ CADdrive löst dieses Problem mit einem **3-stufigen UVR/UVL-Datenmodell** (*Uni
 
 ## Die drei Ebenen im Überblick
 
+Jede Ebene in CADdrives Hierarchie übernimmt eine klar abgegrenzte Aufgabe und trennt Projektsteuerung sauber von modularer Geometrie und unveränderlicher Historie:
+
 | Ebene | Aufgabe | Kollaborations-Umfang |
 | :--- | :--- | :--- |
 | **1. Produkt** | Übergeordneter Arbeitsbereich, Rollen (`manager`, `engineer`, `customer`), Meilensteine & Issues | Projekt- & Zugriffsgrenze |
 | **2. Modell** | Benannte 3D-Baugruppe oder wiederverwendbares Untermodell innerhalb eines Produkts | Modulare Konstruktionseinheit |
 | **3. Version** | Unveränderlicher Snapshot mit Eltern-Verknüpfung, Operationshistorie & 3D-Zustand | Basis für Branches, Diffs & FEM |
 
+Durch dieses Zusammenspiel greifen Zugriffsrechte, wiederverwendbare Baugruppen und Revisionsstände sauber ineinander, ohne sich gegenseitig zu blockieren.
+
 ### Vorteile der Trennung von Modell und Version
+
+Die Trennung von Modellen und ihren Versionen verschafft Konstruktionsteams sowohl hohe Modularität als auch lückenlose Nachvollziehbarkeit:
 
 - **Saubere Untermodell-Wiederverwendung:** Ein Fahrgestell oder Getriebe existiert als eigenes Modell und kann in mehreren Baugruppen referenziert werden, ohne Geometrie zu duplizieren.
 - **Unveränderliche Snapshots:** Jede gespeicherte Version ist unveränderlich. Browser-FEM-Ergebnisse, Kommentare und Aufgaben verweisen exakt auf eine Versions-ID.
 - **Rollenbasierte Zusammenarbeit:** Manager steuern Rechte und Meilensteine, Engineers verzweigen und führen Versionen zusammen, und Customer prüfen freigegebene Stände direkt im Browser.
+
+Das folgende Diagramm zeigt, wie Produkte, Modelle und Versionen über Teams und Unterbaugruppen hinweg zusammenspielen:
+
+<Figure postId="3-tier-uvr-uvl" locale="de" kind="diagram" eager />
+
+Da jedes Modell seinen eigenen Versionsgraphen pflegt und zugleich von übergeordneten Baugruppen referenziert werden kann, lassen sich gemeinsame Komponenten unabhängig weiterentwickeln.
 
 ## Kreuzungsminimierte Versionsbäume
 
@@ -37,6 +49,12 @@ Wenn mehrere Teammitglieder gleichzeitig Varianten entwickeln, ist Übersichtlic
 1. **Topologische Anordnung:** Kanten zwischen Eltern- und Kind-Versionen werden so platziert, dass möglichst wenige Überschneidungen entstehen.
 2. **Integrierte Meilensteine & Issues:** Freigabe-Markierungen und offene Aufgaben hängen direkt an den jeweiligen Knoten.
 3. **Direkter Dual-Tree-Vergleich:** Mit zwei Klicks lassen sich beliebige Knoten in der synchronisierten 3D-Vergleichsansicht gegenüberstellen.
+
+Im CADdrive-Arbeitsbereich bleibt selbst bei vielen parallelen Entwicklungszweigen die gesamte Historie direkt neben dem 3D-Viewport übersichtlich:
+
+<Figure postId="3-tier-uvr-uvl" locale="de" kind="screenshot" />
+
+Konstrukteure können so die Abstammung nachverfolgen, Meilensteine ansteuern oder zwei Stände direkt im Browser miteinander vergleichen.
 
 ## Fazit
 

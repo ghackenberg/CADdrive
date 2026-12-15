@@ -1,0 +1,58 @@
+---
+locale: es
+slug: team-roles-and-governance-in-collaborative-cad
+title: "¿Quién puede editar qué? Roles claros y gobernanza para proyectos CAD 3D colaborativos"
+seoTitle: "Roles y gobernanza en CAD 3D colaborativo — CADdrive"
+seoDescription: "Cómo CADdrive organiza proyectos CAD multiusuario con roles de Owner, Editor y Viewer, uso compartido controlado y actividad de proyecto trazable."
+excerpt: "Cómo ingenieros, revisores, socios externos y estudiantes colaboran de forma segura en CADdrive mediante roles de Owner, Editor y Viewer con gobernanza trazable."
+faq:
+  - question: "¿Cuál es la diferencia entre los roles Owner, Editor y Viewer en CADdrive?"
+    answer: "Los Viewers pueden inspeccionar ensamblajes 3D, consultar versiones y participar en revisiones sin modificar la geometría. Los Editors pueden crear ramas, editar ensamblajes y ejecutar simulaciones, mientras que los Owners gestionan además los miembros del proyecto, las asignaciones de roles y la configuración."
+  - question: "¿Cómo separa CADdrive el diseño activo de la revisión?"
+    answer: "Los diseñadores trabajan en ramas dedicadas y versiones inmutables del modelo, mientras que los revisores y socios externos inspeccionan vistas compartidas como Viewers, protegiendo las líneas base frente a ediciones accidentales."
+---
+
+Los proyectos CAD multiusuario se desordenan rápidamente cuando todos tienen permisos de escritura sin restricciones o cuando el equipo recurre a enviar exportaciones estáticas por correo. En CADdrive, los equipos mantienen la ingeniería 3D organizada mediante **roles de proyecto claros, uso compartido controlado y actividad trazable**.
+
+## Tres roles de proyecto definidos: Owner, Editor y Viewer
+
+CADdrive estructura el acceso al proyecto en tres roles para que ingenieros, revisores, socios externos y estudiantes sepan exactamente qué acciones tienen permitidas:
+
+1. **Owner:** Tiene el control administrativo completo del proyecto. Los Owners invitan o eliminan miembros, asignan roles, gestionan el uso compartido y supervisan el ciclo de vida del proyecto.
+2. **Editor:** Pensado para colaboradores activos como ingenieros de diseño y estudiantes. Los Editors pueden abrir modelos, crear ramas de diseño, modificar la geometría 3D y guardar nuevas versiones del modelo.
+3. **Viewer:** Diseñado para revisores de diseño, docentes y socios externos. Los Viewers pueden inspeccionar el ensamblaje 3D, cambiar entre versiones guardadas y revisar resultados de simulación sin riesgo de alterar la geometría.
+
+Asignar a cada colaborador el rol mínimo necesario mantiene predecible cada hito del proyecto.
+
+<Figure postId="team-roles-and-governance" locale="es" kind="diagram" eager />
+
+El diagrama anterior muestra cómo escalan los permisos desde la consulta de solo lectura hasta la administración completa del proyecto.
+
+## Separar el borrador de la revisión con gobernanza trazable
+
+Una buena gobernanza CAD separa la iteración activa de diseño de la aprobación de hitos para que ningún flujo frene al otro.
+
+- **Líneas base protegidas:** Separar la lectura de la edición activa garantiza que los socios externos o responsables puedan revisar un hito sin sobrescribir el trabajo en curso.
+- **Uso compartido controlado:** En lugar de distribuir copias sin control, los Owners conceden acceso delimitado a colaboradores concretos y pueden ajustar o revocar permisos en cualquier momento.
+- **Actividad del proyecto trazable:** Cada cambio de diseño queda registrado como una versión inmutable vinculada a su autor, manteniendo un historial claro de quién propuso, modificó o revisó cada iteración.
+- **Incorporación ágil para equipos y aulas:** Los profesores pueden mantener ensamblajes de referencia en modo solo lectura para los estudiantes, mientras que los líderes técnicos incorporan revisores externos en segundos.
+
+Con permisos acotados y versiones inmutables, el equipo puede invitar a revisores desde etapas tempranas sin exponer el modelo a ediciones accidentales.
+
+<Figure postId="team-roles-and-governance" locale="es" kind="screenshot" />
+
+En la vista de configuración mostrada arriba, los Owners invitan a colaboradores y ajustan sus roles desde un único panel.
+
+## Comparativa de permisos por rol
+
+La siguiente tabla resume qué puede consultar, editar y administrar cada rol dentro de CADdrive.
+
+| Capacidad | Viewer | Editor | Owner |
+| :--- | :--- | :--- | :--- |
+| **Inspeccionar modelos 3D y versiones** | Sí | Sí | Sí |
+| **Revisar resultados de simulación** | Sí | Sí | Sí |
+| **Editar geometría y guardar versiones** | No | Sí | Sí |
+| **Gestionar miembros y roles** | No | No | Sí |
+| **Perfil recomendado** | Revisores y socios externos | Ingenieros y diseñadores | Líderes de proyecto y admins |
+
+Al alinear los niveles de acceso con cada responsabilidad, equipos de ingeniería, aulas y socios externos colaboran en un mismo espacio sin perder control.

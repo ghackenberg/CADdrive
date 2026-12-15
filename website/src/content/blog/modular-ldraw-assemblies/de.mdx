@@ -1,0 +1,57 @@
+---
+locale: de
+slug: modular-ldraw-assemblies-best-practices
+title: "Saubere Submodelle statt Chaos-Baum: Best Practices für modulare LDraw-Baugruppen in CADdrive"
+seoTitle: "Modulare LDraw-Baugruppen in CADdrive — Best Practices für Submodelle & Teams"
+seoDescription: "Praxistipps für strukturierte LDraw-Submodelle, sauberes Einrasten und Ausrichten, einheitliche Bauteilfarben und parallele Teamarbeit im Online-Editor von CADdrive."
+excerpt: "Wie Sie LDraw-Modelle in saubere Submodelle gliedern, Snapping und Farben konsistent halten und Baugruppen für parallele Teamarbeit in CADdrive vorbereiten."
+faq:
+  - question: Warum sollte man LDraw-Bauteile in Submodelle gliedern statt eine flache Teileliste zu pflegen?
+    answer: Submodelle fassen hunderte Einzelsteine zu logischen, wiederverwendbaren Baugruppen mit eigenem lokalem Ursprung zusammen – das erleichtert Navigation, Wiederverwendung und parallele Bearbeitung.
+  - question: Wie helfen einheitliche Farben und sauberes Snapping bei der Zusammenarbeit im Team?
+    answer: Sauberes Raster-Snapping verhindert versetzte Noppen und schleichende Spaltfehler beim Zusammensetzen, während konsistente LDraw-Farbcodes eine verlässliche Stückliste sicherstellen.
+---
+
+Eine flache Liste aus mehreren hundert LDraw-Bauteilen wird schnell unübersichtlich, fehleranfällig bei Änderungen und lässt sich im Team kaum sauber aufteilen. Im browserbasierten 3D-LDraw-Editor von CADdrive verwandelt die Gliederung in **modulare Submodelle** einen unübersichtlichen Modellbaum in klare, wiederverwendbare Konstruktionseinheiten.
+
+## Vier Regeln für saubere modulare Baugruppen
+
+Mit wenigen festen Gewohnheiten im Online-Editor bleiben auch komplexe Modelle vom ersten Entwurf bis zur finalen Prüfung wartbar:
+
+1. **Funktionale Submodelle früh kapseln:** Gruppieren Sie logische Einheiten – etwa Antriebsachse, Sensorhalterung oder Chassisrahmen – frühzeitig in eigene Submodelle (`.ldr`-Blöcke innerhalb einer `.mpd`-Baugruppe). Legen Sie den lokalen Ursprung auf eine klare Anschlussnoppe oder Symmetrieachse, damit sich Instanzen sauber einfügen lassen.
+2. **Noppenraster-Snapping und Ausrichtung konsequent nutzen:** Platzieren Sie Standardsteine und Technic-Balken immer mit aktivem Raster-Snapping statt freier Verschiebung. Vermeiden Sie kleinste Schiefstellungen und arbeiten Sie mit 90-Grad-Schritten oder definierten Technic-Winkeln, damit Kontaktflächen ohne Summenfehler bündig bleiben.
+3. **Bauteilfarben modulübergreifend vereinheitlichen:** Vergeben Sie bewusste LDraw-Farbcodes und nutzen Sie Farbe `16` (Hauptfarbe) für wiederverwendbare Submodell-Geometrie, die die Farbe der übergeordneten Baugruppe übernehmen soll. Einheitliche Paletten verhindern versehentliche Doppel-Grautöne und halten Stücklisten sauber.
+4. **Klare Modulschnittstellen definieren:** Lassen Sie an den Grenzen jedes Submodells eindeutige Anschlussnoppen, Technic-Pinlöcher oder Referenzflächen frei, damit alle Teammitglieder sofort erkennen, wo Nachbarmodule andocken.
+
+Wer diese Regeln konsequent anwendet, hält den Modellbaum selbst bei Baugruppen mit mehreren tausend Bauteilen übersichtlich.
+
+<Figure postId="modular-ldraw-assemblies" locale="de" kind="screenshot" eager />
+
+Im Editor-Arbeitsbereich oben erscheint jede Funktionseinheit als eigener Submodell-Knoten statt als unsortierte Steine-Liste.
+
+## Baugruppen für parallele Teamarbeit vorbereiten
+
+Sobald eine Baugruppe sauber in Submodelle gegliedert ist, können mehrere Teammitglieder gleichzeitig konstruieren, ohne sich gegenseitig Geometrie zu überschreiben.
+
+- **Verantwortung nach Submodulen aufteilen:** Während eine Person den Antrieb überarbeitet, kann eine andere parallel das Gehäuse konstruieren – jedes Modul lässt sich isoliert bearbeiten und anschließend sauber zusammenführen.
+- **Submodelle eigenständig halten:** Vermeiden Sie Hilfssteine eines Nachbarmoduls im falschen Submodell; jedes Bauteil gehört in die Baugruppe, an der es mechanisch befestigt ist.
+- **Passung in der Hauptbaugruppe prüfen:** Kontrollieren Sie nach jeder Moduländerung Ausrichtung und Freigängigkeit in der Gesamtbaugruppe, bevor Sie eine neue unveränderliche Modellversion festhalten.
+
+Klare Modulgrenzen machen parallele Änderungen zu einem planbaren, konfliktfreien Arbeitsablauf.
+
+<Figure postId="modular-ldraw-assemblies" locale="de" kind="diagram" />
+
+Wie das Diagramm zeigt, bleiben Integration und Passungsprüfung auf Ebene der Hauptbaugruppe durch isolierte Moduländerungen jederzeit nachvollziehbar.
+
+## Vergleich: Flache Teileliste vs. modulare Submodelle
+
+Die folgende Übersicht zeigt die wichtigsten Unterschiede zwischen einer flachen Teileliste und einer modularen Submodell-Hierarchie im Projektalltag.
+
+| Merkmal | Flache Teileliste | Modulare Submodell-Hierarchie |
+| :--- | :--- | :--- |
+| **Übersichtlichkeit im Modellbaum** | Hunderte ungruppierte Einzelteile | Kompakte Struktur benannter Funktionsgruppen |
+| **Wiederverwendbarkeit** | Kopieren und manuell neu ausrichten | Submodell beliebig oft an Anschlüssen platzieren |
+| **Team-Kollaboration** | Hohes Konfliktrisiko bei Änderungen | Klare Zuständigkeit pro Modul und paralleles Arbeiten |
+| **Ausrichtung & Passung** | Fehler summieren sich über Bearbeitungen | Lokale Ursprünge und Raster-Snapping sichern Bündigkeit |
+
+Ein wenig Struktur zu Beginn spart bei jeder weiteren Revision und jeder Team-Abnahme spürbar Zeit.

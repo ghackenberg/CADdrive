@@ -1,0 +1,57 @@
+---
+locale: de
+slug: open-geometry-export-pipeline-ldraw-step-stl
+title: "Offene CAD-Daten im Web: Wie LDraw, Three.js und B-Rep-Export zusammenspielen"
+seoTitle: Offene Geometrie-Export-Pipeline — Von LDraw zu STL, glTF & STEP/OpenCascade
+seoDescription: Wie CADdrive menschenlesbare LDraw-Baugruppen in Three.js mit offenen Export-Pipelines für STL, OBJ/glTF sowie OpenCascade/FreeCAD-B-Rep-Workflows verbindet.
+excerpt: Warum textbasiertes LDraw ideal für webbasierte 3D-Konstruktion ist – und wie CADdrive Browser-Baugruppen ohne Vendor-Lock-in in STL, glTF und STEP/OpenCascade überführt.
+faq:
+  - question: Warum setzt CADdrive auf LDraw statt auf ein proprietäres Binärformat?
+    answer: LDraw ist ein offener, textbasierter und menschenlesbarer Standard. Bauteilreferenzen, Transformationsmatrizen und Baugruppenhierarchien liegen als Klartext vor und lassen sich im Browser schnell laden, vergleichen und versionieren.
+  - question: Welche Zielformate stehen für 3D-Druck und klassisches MCAD bereit?
+    answer: CADdrive verbindet Three.js-Baugruppen sowohl mit Netzformaten wie STL, OBJ und glTF für 3D-Druck und Visualisierung als auch mit einer OpenCascade- und FreeCAD-Pipeline für exakte B-Rep- und STEP-Daten.
+---
+
+Proprietäre Desktop-CAD-Systeme schließen Konstruktionsdaten oft in undurchsichtige Binärdateien ein, die sich im Web kaum streamen, vergleichen oder unabhängig weiterverarbeiten lassen. In CADdrive basieren Baugruppen im Browser auf **offenem, textbasiertem LDraw** und fließen nahtlos in nachgelagerte **STL-, OBJ/glTF- und OpenCascade-B-Rep/STEP-Pipelines**.
+
+## Warum textbasiertes LDraw im Web überzeugt
+
+Das Paket `productboard-ldraw` parst und bearbeitet Baugruppen direkt in TypeScript – damit passt LDraw ideal zur browsernativen 3D-Bearbeitung mit Three.js:
+
+1. **Menschenlesbare Struktur:** Jede Bauteilreferenz, Farbe und 4×4-Transformationsmatrix ist als Klartext (`.ldr` / `.mpd`) gespeichert. Änderungen lassen sich ohne Binärballast inspizieren, diffen und versionieren.
+2. **Modulare Bauteilbibliotheken:** Standardisierte Grundkörper und Unterbaugruppen werden bei Bedarf per HTTP nachgeladen, sodass der Editor auch bei komplexen Mechanismen schnell startet.
+3. **Deterministischer Baugruppengraph:** Operationen auf Teilen und Untermodellen bilden sich sauber auf den Three.js-Szenengraphen ab und ermöglichen flüssiges Platzieren, Einrasten und Iterieren im Browser.
+
+Da das zugrunde liegende Modell im Klartext verbleibt, lädt und verarbeitet der Editor Baugruppen ohne aufwendiges Binär-Parsing.
+
+<Figure postId="open-geometry-export-pipeline" locale="de" kind="diagram" eager />
+
+Diese Pipeline hält die Darstellung im Browser schlank und bereitet jede Bauteiltransformation sauber für den anschließenden Export vor.
+
+## Von der Browser-Baugruppe zu Fertigung & B-Rep
+
+Sobald eine Baugruppe im Browser fertiggestellt ist, leitet CADdrive den Szenengraphen je nach Anwendungsfall an das passende Exportziel weiter:
+
+- **3D-Druck & Rapid Prototyping (STL / OBJ):** Exportieren Sie geschlossene Dreiecksnetze direkt aus der Three.js-Baugruppe für Slicer, FDM-/SLA-Druck oder weiterführende Netzprüfungen.
+- **Echtzeit-Visualisierung & Web-Austausch (glTF):** Behalten Sie Materialien, Hierarchien und Transformationen in standardisierten glTF/GLB-Dateien für externe Viewer, Dokumentation und XR-Pipelines bei.
+- **Exakte B-Rep- & STEP-Interoperabilität (OpenCascade / FreeCAD):** Über `productboard-brep` und `productboard-freecad` lassen sich modulare Baugruppen in analytische Boundary-Representation-(B-Rep-)Volumenkörper und STEP-Geometrie für CNC-Fertigung, Toleranzanalysen und Desktop-MCAD überführen.
+- **Kein Vendor-Lock-in:** Da jede Stufe – von der Quellbaugruppe bis zum exportierten Netz oder Volumenkörper – auf dokumentierten offenen Standards basiert, behalten Teams jederzeit die volle Hoheit über ihre Geometriedaten.
+
+Der direkte Export aus dem aktiven Arbeitsbereich stellt sicher, dass Prototypen und Fertigungsdaten stets dem aktuellen Konstruktionsstand entsprechen.
+
+<Figure postId="open-geometry-export-pipeline" locale="de" kind="screenshot" />
+
+Durch die parallele Unterstützung von Netz- und Volumenformaten wechseln Teams ohne Geometrie-Neubau von der Browser-Iteration in die Fertigung.
+
+## Vergleich: Offene Exportformate in der CADdrive-Pipeline
+
+Jedes Format in der Export-Pipeline von CADdrive deckt eine bestimmte Phase der Produktentwicklung ab und verbindet Dateigröße, Bearbeitbarkeit und geometrische Präzision:
+
+| Format | Geometrietyp | Haupteinsatzbereich | Wesentlicher Vorteil |
+| :--- | :--- | :--- | :--- |
+| **LDraw (`.ldr` / `.mpd`)** | Textbasierter Baugruppengraph | Webnative Konstruktion & Versionierung | Menschenlesbar, kompakt, diff-freundlich |
+| **STL / OBJ** | Dreiecksnetz | 3D-Druck & Rapid Prototyping | Breite Kompatibilität mit allen Slicern |
+| **glTF / GLB** | Szenengraph + PBR-Materialien | Web-/XR-Ansicht & Datenaustausch | Erhält Hierarchie und visuelle Darstellung |
+| **STEP (über OpenCascade / FreeCAD)** | Exakte B-Rep-Volumenkörper | CNC, Werkzeugbau & Desktop-MCAD | Analytische Flächen ohne Tesselierungsverlust |
+
+Durch die Verbindung von textbasierter LDraw-Konstruktion mit offenen Netz- und B-Rep-Exporten bleiben Konstruktionsdaten vom ersten Entwurf bis zur Fertigung portabel.

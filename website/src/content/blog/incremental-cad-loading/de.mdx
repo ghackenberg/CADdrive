@@ -13,13 +13,21 @@ Das Öffnen einer komplexen 3D-Baugruppe im Webbrowser muss sich unmittelbar anf
 
 In modularen CAD-Formaten wie **LDraw** (`.ldr`, `.mpd`, `.dat`) verweist die Hauptbaugruppe auf Untermodelle, die wiederum Standardteile und Geometrie-Primitive (`s/` und `p/`) einbinden. Viele Teile kommen innerhalb eines Produkts dutzendfach vor.
 
+<Figure postId="incremental-cad-loading" locale="de" kind="screenshot" eager />
+
+Indem nur tatsächlich referenzierte Teile bei Bedarf nachgeladen werden, entfallen unnötige Übertragungen und der 3D-Arbeitsbereich ist sofort bedienbar.
+
 ## Die Lade-Pipeline in CADdrive
+
+Damit große Baugruppen ab dem ersten Frame flüssig bleiben, gliedert CADdrive den Ladevorgang im Browser in drei aufeinander abgestimmte Stufen:
 
 1. **Bedarfsgesteuerte Abhängigkeitsauflösung:** Der Parser analysiert zuerst die Einstiegsdatei der gewählten Version und lädt referenzierte Untermodelle sowie Teile-IDs schrittweise nach.
 2. **Zweistufiges Teile-Caching:**
    - **`PART_TEXT_CACHE` (In-Memory):** Verhindert doppeltes Laden und Parsen wiederkehrender Teile innerhalb einer Sitzung.
    - **`CacheAPI` (Browser-Cache):** Speichert geladene `ldraw-library/**`-Definitionen lokal über Seitenaufrufe hinweg – ganz ohne IndexedDB.
 3. **Progressives Three.js-Rendering:** Sobald Teile vorliegen, aktualisiert Three.js den Szenengraphen fortlaufend, sodass die Kamera schon während des Nachladens flüssig bewegt werden kann.
+
+Da jede Stufe direkt auf den zweistufigen Cache zugreift, stehen wiederkehrende Normteile ohne Verzögerung bereit.
 
 ## Vorteil bei Versionswechsel & Vergleich
 

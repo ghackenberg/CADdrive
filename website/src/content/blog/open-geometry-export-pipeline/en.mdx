@@ -1,0 +1,57 @@
+---
+locale: en
+slug: open-geometry-export-pipeline-ldraw-step-stl
+title: "Open CAD Data on the Web: From LDraw Assemblies to STL, glTF, and B-Rep Export"
+seoTitle: Open Geometry Export Pipeline — LDraw to STL, glTF & STEP/OpenCascade
+seoDescription: How CADdrive pairs human-readable LDraw assemblies in Three.js with open export pipelines for STL, OBJ/glTF, and OpenCascade/FreeCAD B-Rep manufacturing workflows.
+excerpt: Why text-based LDraw is ideal for web-native 3D editing—and how CADdrive bridges browser assemblies to STL, glTF, and STEP/OpenCascade B-Rep workflows without vendor lock-in.
+faq:
+  - question: Why does CADdrive use LDraw instead of a proprietary binary CAD format?
+    answer: LDraw is an open, text-based, human-readable standard. Part definitions, transformation matrices, and assembly hierarchies are plain text, making them lightweight to stream, diff, version, and parse directly in the browser.
+  - question: Which downstream formats are supported for 3D printing and mechanical CAD?
+    answer: CADdrive connects browser-based Three.js assemblies to mesh formats such as STL, OBJ, and glTF for 3D printing and visualization, as well as an OpenCascade and FreeCAD pipeline for exact B-Rep and STEP workflows.
+---
+
+Proprietary desktop CAD tools often trap engineering data inside opaque binary files that are slow to stream, hard to diff, and impossible to inspect outside a single vendor's ecosystem. In CADdrive, assemblies start in **open, text-based LDraw** inside the browser and flow cleanly into downstream **STL, OBJ/glTF, and OpenCascade B-Rep/STEP** pipelines.
+
+## Why Text-Based LDraw Excels on the Web
+
+The `productboard-ldraw` package parses and manipulates assemblies directly in TypeScript, making LDraw a natural fit for browser-native Three.js editing:
+
+1. **Human-Readable Structure:** Every part reference, color code, and 4×4 transformation matrix is stored as plain text (`.ldr` / `.mpd`), so engineers can inspect, diff, and version model changes without binary blobs.
+2. **Modular Part Libraries:** Standardized part primitives and sub-assemblies load on demand over HTTP, keeping initial editor startup fast even for complex multi-part mechanisms.
+3. **Deterministic Assembly Graph:** Operations on parts and sub-models map cleanly to Three.js scene graphs, enabling rapid placement, snapping, and interactive iteration in the browser.
+
+Because the underlying model stays in plain text, the editor can stream and transform assemblies without heavy binary parsing overhead.
+
+<Figure postId="open-geometry-export-pipeline" locale="en" kind="diagram" eager />
+
+This pipeline keeps the browser representation lightweight while preparing every part transform for downstream export.
+
+## Bridging Browser Assemblies to Manufacturing & B-Rep
+
+Once an assembly is finalized in the browser, CADdrive routes the scene graph into specialized export targets depending on the engineering workflow:
+
+- **3D Printing & Rapid Prototyping (STL / OBJ):** Export watertight tessellated meshes directly from the Three.js assembly for slicing, SLA/FDM printing, or downstream mesh inspection.
+- **Real-Time Visualization & Web Sharing (glTF):** Preserve materials, hierarchy, and transforms in standard glTF/GLB assets for external viewers, documentation, and XR pipelines.
+- **Exact B-Rep & STEP Interoperability (OpenCascade / FreeCAD):** Through `productboard-brep` and `productboard-freecad`, modular assemblies can be converted into boundary-representation (B-Rep) solids and STEP geometry for CNC machining, tolerance checks, and traditional MCAD tools.
+- **Zero Vendor Lock-In:** Because every stage—from source assembly to exported mesh or solid—relies on documented open standards, teams retain full ownership of their geometry data.
+
+Exporting directly from the active workspace ensures that physical prototypes and manufacturing files always match the latest design revision.
+
+<Figure postId="open-geometry-export-pipeline" locale="en" kind="screenshot" />
+
+With mesh and solid targets side by side, teams can move from browser iteration to production tooling without rebuilding geometry from scratch.
+
+## Comparison: Open Export Formats in the CADdrive Pipeline
+
+Each format in the CADdrive export pipeline serves a distinct stage of product development, balancing file size, editability, and geometric precision:
+
+| Format | Geometry Type | Primary Use Case | Key Advantage |
+| :--- | :--- | :--- | :--- |
+| **LDraw (`.ldr` / `.mpd`)** | Text-based assembly graph | Web-native editing & versioning | Human-readable, compact, diff-friendly |
+| **STL / OBJ** | Triangle mesh | 3D printing & rapid prototyping | Universal slicer compatibility |
+| **glTF / GLB** | Scene graph + PBR materials | Web/XR viewing & lightweight handoff | Preserves hierarchy and appearance |
+| **STEP (via OpenCascade / FreeCAD)** | Exact B-Rep solids | CNC, tooling & desktop MCAD | Analytical surfaces without tessellation loss |
+
+By combining text-based LDraw authoring with open mesh and B-Rep exports, CADdrive keeps engineering data portable from initial concept through manufacturing.

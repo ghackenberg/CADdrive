@@ -1,0 +1,57 @@
+---
+locale: zh
+slug: open-geometry-export-pipeline-ldraw-step-stl
+title: "Web 端开放 CAD 数据：从 LDraw 装配体到 STL、glTF 与 B-Rep 导出"
+seoTitle: 开放几何导出管线 — 从 LDraw 到 STL、glTF 与 STEP/OpenCascade
+seoDescription: 了解 CADdrive 如何将 Three.js 中人类可读的 LDraw 装配体与 STL、OBJ/glTF 及 OpenCascade/FreeCAD B-Rep 制造工作流无缝衔接。
+excerpt: 为何基于纯文本的 LDraw 非常适合 Web 原生 3D 编辑，以及 CADdrive 如何将浏览器装配体桥接至 STL、glTF 与 STEP/OpenCascade B-Rep 工作流而无供应商锁定。
+faq:
+  - question: 为什么 CADdrive 选择 LDraw 而不是专有二进制 CAD 格式？
+    answer: LDraw 是开放、基于文本且人类可读的标准。零件引用、变换矩阵和装配层级均以纯文本存储，体积轻量，便于在浏览器中直接流式加载、对比差异和进行版本控制。
+  - question: 面向 3D 打印和机械 CAD 支持哪些下游导出格式？
+    answer: CADdrive 可将浏览器中的 Three.js 装配体导出为 STL、OBJ 和 glTF 等网格格式用于 3D 打印与可视化，并通过 OpenCascade 和 FreeCAD 管线支持精确的 B-Rep 与 STEP 工作流。
+---
+
+专有桌面 CAD 工具常常将工程数据锁在晦涩的二进制文件中，既难以流式传输和版本比对，也无法脱离单一厂商的生态。在 CADdrive 中，装配体在浏览器内以**开放、纯文本的 LDraw** 起步，并顺畅流向下游 **STL、OBJ/glTF 以及 OpenCascade B-Rep/STEP** 导出管线。
+
+## 为何纯文本 LDraw 适合 Web 端编辑
+
+`productboard-ldraw` 软件包直接在 TypeScript 中解析和操纵装配体，使 LDraw 成为浏览器原生 Three.js 3D 编辑的理想载体：
+
+1. **人类可读的结构：** 每个零件引用、颜色代码和 4×4 变换矩阵都以纯文本（`.ldr` / `.mpd`）保存，工程师无需解析二进制块即可检查、比对和版本化模型变更。
+2. **模块化零件库：** 标准化零件图元与子装配体通过 HTTP 按需加载，即使面对复杂的多零件机构，编辑器也能保持快速启动。
+3. **确定性装配图：** 针对零件与子模型的操作可清晰映射至 Three.js 场景图，支持在浏览器中快速定位、吸附与交互式迭代。
+
+由于底层模型始终保持纯文本格式，编辑器无需繁重的二进制解析即可流式加载并变换装配体。
+
+<Figure postId="open-geometry-export-pipeline" locale="zh" kind="diagram" eager />
+
+这一管线在保持浏览器端表达轻量的同时，也为每个零件的变换矩阵做好了下游导出准备。
+
+## 从浏览器装配体桥接至制造与 B-Rep
+
+装配体在浏览器中定型后，CADdrive 会根据具体工程需求将场景图分发至对应的导出目标：
+
+- **3D 打印与快速原型（STL / OBJ）：** 直接从 Three.js 装配体导出水密三角网格，用于切片、FDM/SLA 打印或下游网格检查。
+- **实时可视化与 Web 分享（glTF）：** 在标准 glTF/GLB 资产中保留材质、层级与空间变换，方便接入外部查看器、技术文档与 XR 工作流。
+- **精确 B-Rep 与 STEP 互操作（OpenCascade / FreeCAD）：** 借助 `productboard-brep` 与 `productboard-freecad`，模块化装配体可转换为边界表示（B-Rep）实体与 STEP 几何，满足 CNC 加工、公差分析及传统机械 CAD 工具的需求。
+- **摆脱供应商锁定：** 从源装配体到导出的网格或实体，全链路均建立在公开文档化的开放标准之上，团队始终拥有几何数据的完整控制权。
+
+直接从当前工作区导出，可确保物理原型与制造文件始终与最新的设计修订版本保持一致。
+
+<Figure postId="open-geometry-export-pipeline" locale="zh" kind="screenshot" />
+
+同时具备网格与实体导出能力后，团队无需推倒重建几何体，即可从浏览器迭代顺利过渡到生产工装。
+
+## 对比：CADdrive 管线中的开放导出格式
+
+CADdrive 导出管线中的每种格式都对应产品开发的不同阶段，在文件体积、可编辑性与几何精度之间取得平衡：
+
+| 格式 | 几何类型 | 主要用途 | 核心优势 |
+| :--- | :--- | :--- | :--- |
+| **LDraw（`.ldr` / `.mpd`）** | 文本装配图 | Web 原生编辑与版本管理 | 人类可读、紧凑、易于 Diff |
+| **STL / OBJ** | 三角网格 | 3D 打印与快速原型 | 广泛兼容各类切片软件 |
+| **glTF / GLB** | 场景图 + PBR 材质 | Web/XR 预览与轻量交付 | 保留装配层级与外观表现 |
+| **STEP（经 OpenCascade / FreeCAD）** | 精确 B-Rep 实体 | CNC 加工、工装与桌面 MCAD | 解析曲面，无离散化精度损失 |
+
+通过将基于纯文本的 LDraw 建模与开放的网格及 B-Rep 导出相结合，CADdrive 让工程数据从概念设计到生产制造全程保持可移植性。

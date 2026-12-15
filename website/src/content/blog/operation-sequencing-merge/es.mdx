@@ -24,6 +24,12 @@ Antes de fusionar, los ingenieros necesitan comprender *qué* cambió geométric
 - **Árboles jerárquicos codificados por color:** Los árboles de modelo izquierdo y derecho resaltan piezas y submodelos **añadidos**, **eliminados** y **modificados**.
 - **Inspección instantánea:** Al hacer clic en un nodo de cualquiera de los árboles se aísla y enfoca el componente 3D correspondiente en ambos visores.
 
+En conjunto, estas vistas sincronizadas ofrecen a los ingenieros claridad espacial inmediata antes de iniciar cualquier fusión, como se muestra en el siguiente espacio de comparación.
+
+<Figure postId="operation-sequencing-merge" locale="es" kind="screenshot" eager />
+
+Con las diferencias geométricas y estructurales claramente resaltadas, los equipos pueden pasar directamente a resolver conflictos.
+
 ## 2. Fusión en 3 paneles por secuencia de operaciones
 
 En lugar de comparar líneas de archivo sin formato, CADdrive trata cada rama como una secuencia de operaciones CAD semánticas respecto a su **ancestro común (Base)**:
@@ -35,10 +41,18 @@ En lugar de comparar líneas de archivo sin formato, CADdrive trata cada rama co
 | **Color / Metadatos** | Cambiar material o color de pieza | Conflicto si ambas ramas editan el mismo atributo |
 | **Eliminar** | Borrar soporte obsoleto | Conflicto si la otra rama modificó la pieza eliminada |
 
+Al clasificar las ediciones por operación, CADdrive aísla los conflictos estructurales reales en lugar de señalar simples desplazamientos de línea.
+
 ### Resolución de conflictos en tres paneles
+
+Cuando se detecta un conflicto, el espacio de trabajo de fusión en 3 paneles permite inspeccionar ambas ramas y ensamblar la geometría final de forma interactiva:
 
 1. **Panel izquierdo (Rama actual):** Muestra los cambios realizados en tu rama activa.
 2. **Panel derecho (Rama entrante):** Muestra los cambios procedentes de la rama de destino.
 3. **Panel central (Resultado fusionado):** Renderiza la vista previa 3D en vivo de la secuencia de operaciones combinada a medida que aceptas los cambios de la izquierda, la derecha o ambos.
 
 Una vez resueltos todos los conflictos, CADdrive confirma una nueva **Versión de fusión** inmutable y limpia, preservando ambas aristas padre en el árbol de versiones con cruces minimizados.
+
+<Figure postId="operation-sequencing-merge" locale="es" kind="diagram" />
+
+Este flujo determinista mantiene el trabajo concurrente en ensamblajes 3D predecible, auditable y libre de geometrías corruptas.

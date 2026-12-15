@@ -125,6 +125,227 @@ for (const locale of ['de', 'es', 'fr', 'zh', 'ja', 'ar']) {
   }
 }
 
+// 4. Every blog postId in content/blog/*/meta.yml must be registered in i18n/routes.ts
+const blogContentDir = path.join(srcDir, 'content', 'blog');
+const routesFilePath = path.join(i18nDir, 'routes.ts');
+const routesContent = fs.readFileSync(routesFilePath, 'utf8');
+if (fs.existsSync(blogContentDir)) {
+  for (const entry of fs.readdirSync(blogContentDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const metaPath = path.join(blogContentDir, entry.name, 'meta.yml');
+    if (!fs.existsSync(metaPath)) continue;
+    const metaContent = fs.readFileSync(metaPath, 'utf8');
+    const postIdMatch = metaContent.match(/^postId:\s*([^\s#]+)/m);
+    if (!postIdMatch) continue;
+    const postId = postIdMatch[1].replace(/^['"]|['"]$/g, '');
+    if (!routesContent.includes(`'blog:${postId}'`)) {
+      issues.push({
+        file: rel(metaPath),
+        line: lineNumberAt(metaContent, postIdMatch.index ?? 0),
+        rule: 'blog-route-registered',
+        message: `Blog postId "${postId}" must be registered as 'blog:${postId}' in src/i18n/routes.ts so links do not fall back to home.`,
+      });
+    }
+  }
+}
+
+// 5. Illustrated blog posts must weave <Figure> inline into MDX prose (never stacked back-to-back)
+const blogVisualsPath = path.join(srcDir, 'lib', 'blog-visuals.ts');
+if (fs.existsSync(blogVisualsPath) && fs.existsSync(blogContentDir)) {
+  const visualsContent = fs.readFileSync(blogVisualsPath, 'utf8');
+  const visualEntryRegex = /^\s*'([^']+)':\s*\{([\s\S]*?)^\s*\},/gm;
+  const expectedKindsByPost = new Map<string, Array<'screenshot' | 'diagram'>>();
+  let vMatch: RegExpExecArray | null;
+  while ((vMatch = visualEntryRegex.exec(visualsContent)) !== null) {
+    const [, postId, block] = vMatch;
+    const kinds: Array<'screenshot' | 'diagram'> = [];
+    if (/\bscreenshot\s*:/.test(block)) kinds.push('screenshot');
+    if (/\bdiagram\s*:/.test(block)) kinds.push('diagram');
+    if (kinds.length > 0) {
+      expectedKindsByPost.set(postId, kinds);
+    }
+  }
+
+  for (const entry of fs.readdirSync(blogContentDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const folderPath = path.join(blogContentDir, entry.name);
+    const metaPath = path.join(folderPath, 'meta.yml');
+    if (!fs.existsSync(metaPath)) continue;
+    const metaContent = fs.readFileSync(metaPath, 'utf8');
+    const postIdMatch = metaContent.match(/^postId:\s*([^\s#]+)/m);
+    if (!postIdMatch) continue;
+    const postId = postIdMatch[1].replace(/^['"]|['"]$/g, '');
+    const expectedKinds = expectedKindsByPost.get(postId);
+    if (!expectedKinds) continue;
+
+    for (const file of fs.readdirSync(folderPath)) {
+      if (!file.endsWith('.mdx')) continue;
+      const mdxPath = path.join(folderPath, file);
+      const mdxContent = fs.readFileSync(mdxPath, 'utf8');
+
+      for (const kind of expectedKinds) {
+        const figurePattern = new RegExp(`<Figure\\b[^>]*\\bkind=["']${kind}["']`);
+        if (!figurePattern.test(mdxContent)) {
+          issues.push({
+            file: rel(mdxPath),
+            line: 1,
+            rule: 'blog-inline-figures',
+            message: `Illustrated blog post "${postId}" must embed <Figure ... kind="${kind}" /> inline in the article text.`,
+          });
+        }
+      }
+
+      const stackedFigures = /<Figure\b[^>]*\/>\s*\r?\n(?:\s*\r?\n)*<Figure\b/;
+      const stackedMatch = stackedFigures.exec(mdxContent);
+      if (stackedMatch) {
+        issues.push({
+          file: rel(mdxPath),
+          line: lineNumberAt(mdxContent, stackedMatch.index),
+          rule: 'blog-inline-figures',
+          message: 'Never stack two <Figure /> blocks back-to-back; weave explanatory prose between them.',
+        });
+      }
+    }
+  }
+}
+
+// 6. Blog prose rhythm: headings must be followed by a paragraph; figures, lists, tables, and code blocks
+//    must always be preceded and followed by a prose paragraph.
+type BlockKind = 'heading' | 'figure' | 'code' | 'table' | 'list' | 'paragraph';
+interface MdxBlock {
+  kind: BlockKind;
+  line: number;
+}
+
+function parseBlogBlocks(mdxContent: string): MdxBlock[] {
+  const lines = mdxContent.split(/\r?\n/);
+  let i = 0;
+  // Skip YAML frontmatter
+  if (lines[0]?.trim() === '---') {
+    i = 1;
+    while (i < lines.length && lines[i].trim() !== '---') i++;
+    i++;
+  }
+
+  const blocks: MdxBlock[] = [];
+  while (i < lines.length) {
+    const trimmed = lines[i].trim();
+    if (!trimmed) {
+      i++;
+      continue;
+    }
+
+    const startLine = i + 1;
+    if (trimmed.startsWith('```')) {
+      i++;
+      while (i < lines.length && !lines[i].trim().startsWith('```')) i++;
+      i++;
+      blocks.push({ kind: 'code', line: startLine });
+      continue;
+    }
+
+    if (/^#{1,6}\s+/.test(trimmed)) {
+      blocks.push({ kind: 'heading', line: startLine });
+      i++;
+      continue;
+    }
+
+    if (/^<Figure\b/.test(trimmed)) {
+      while (i < lines.length && lines[i].trim() && !lines[i].includes('/>')) i++;
+      i++;
+      blocks.push({ kind: 'figure', line: startLine });
+      continue;
+    }
+
+    if (trimmed.startsWith('|')) {
+      while (i < lines.length && lines[i].trim().startsWith('|')) i++;
+      blocks.push({ kind: 'table', line: startLine });
+      continue;
+    }
+
+    if (/^(?:[-*+]|\d+\.)\s+/.test(trimmed)) {
+      while (
+        i < lines.length &&
+        lines[i].trim() !== '' &&
+        !/^#{1,6}\s+/.test(lines[i].trim()) &&
+        !/^<Figure\b/.test(lines[i].trim()) &&
+        !lines[i].trim().startsWith('```') &&
+        !lines[i].trim().startsWith('|')
+      ) {
+        i++;
+      }
+      blocks.push({ kind: 'list', line: startLine });
+      continue;
+    }
+
+    // Otherwise consume contiguous paragraph lines
+    while (
+      i < lines.length &&
+      lines[i].trim() !== '' &&
+      !/^#{1,6}\s+/.test(lines[i].trim()) &&
+      !/^<Figure\b/.test(lines[i].trim()) &&
+      !lines[i].trim().startsWith('```') &&
+      !lines[i].trim().startsWith('|') &&
+      !/^(?:[-*+]|\d+\.)\s+/.test(lines[i].trim())
+    ) {
+      i++;
+    }
+    blocks.push({ kind: 'paragraph', line: startLine });
+  }
+  return blocks;
+}
+
+if (fs.existsSync(blogContentDir)) {
+  for (const entry of fs.readdirSync(blogContentDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const folderPath = path.join(blogContentDir, entry.name);
+    for (const file of fs.readdirSync(folderPath)) {
+      if (!file.endsWith('.mdx')) continue;
+      const mdxPath = path.join(folderPath, file);
+      const blocks = parseBlogBlocks(fs.readFileSync(mdxPath, 'utf8'));
+
+      for (let idx = 0; idx < blocks.length; idx++) {
+        const block = blocks[idx];
+        const prev = blocks[idx - 1];
+        const next = blocks[idx + 1];
+
+        if (block.kind === 'heading') {
+          if (!next || next.kind !== 'paragraph') {
+            issues.push({
+              file: rel(mdxPath),
+              line: block.line,
+              rule: 'blog-prose-rhythm',
+              message: `Heading must be followed by a prose paragraph (found ${next ? next.kind : 'end of file'}).`,
+            });
+          }
+        } else if (
+          block.kind === 'figure' ||
+          block.kind === 'list' ||
+          block.kind === 'table' ||
+          block.kind === 'code'
+        ) {
+          if (!prev || prev.kind !== 'paragraph') {
+            issues.push({
+              file: rel(mdxPath),
+              line: block.line,
+              rule: 'blog-prose-rhythm',
+              message: `${block.kind} must be preceded by a prose paragraph (found ${prev ? prev.kind : 'start of file'}).`,
+            });
+          }
+          if (!next || next.kind !== 'paragraph') {
+            issues.push({
+              file: rel(mdxPath),
+              line: block.line,
+              rule: 'blog-prose-rhythm',
+              message: `${block.kind} must be followed by a prose paragraph (found ${next ? next.kind : 'end of file'}).`,
+            });
+          }
+        }
+      }
+    }
+  }
+}
+
 if (issues.length > 0) {
   console.error(`Website lint failed with ${issues.length} issue(s):\n`);
   for (const issue of issues) {

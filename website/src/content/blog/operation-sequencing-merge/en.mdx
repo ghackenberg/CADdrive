@@ -24,6 +24,12 @@ Before merging, engineers need to understand *what* changed geometrically and st
 - **Color-Coded Hierarchy Trees:** The left and right model trees highlight **added**, **removed**, and **modified** parts and sub-models.
 - **Instant Inspection:** Clicking a node in either tree isolates and focuses the corresponding 3D component in both viewports.
 
+Together, these synchronized views give engineers immediate spatial clarity before any merge begins, as shown in the comparison workspace below.
+
+<Figure postId="operation-sequencing-merge" locale="en" kind="screenshot" eager />
+
+With geometric and structural differences clearly highlighted, teams can move straight into conflict resolution.
+
 ## 2. Operation-Sequencing 3-Pane Merge
 
 Instead of diffing raw file lines, CADdrive treats each branch as a sequence of semantic CAD operations relative to their **common ancestor (Base)**:
@@ -35,10 +41,18 @@ Instead of diffing raw file lines, CADdrive treats each branch as a sequence of 
 | **Color / Metadata** | Change material or part color | Conflict if both branches edit the same attribute |
 | **Remove** | Delete obsolete bracket | Conflict if the other branch modified the removed part |
 
+By classifying edits at the operation level, CADdrive isolates true structural conflicts instead of flagging harmless line shifts.
+
 ### Resolving Conflicts in Three Panes
+
+When a conflict is detected, the 3-pane merge workspace lets you inspect both branches and assemble the final geometry interactively:
 
 1. **Left Pane (Current Branch):** Shows changes made on your active branch.
 2. **Right Pane (Incoming Branch):** Shows changes from the target branch.
 3. **Center Pane (Merged Result):** Renders the live 3D preview of the combined operation sequence as you accept left, right, or both changes.
 
 Once all conflicts are resolved, CADdrive commits a clean new immutable **Merge Version** with both parent edges preserved in the crossing-minimized version tree.
+
+<Figure postId="operation-sequencing-merge" locale="en" kind="diagram" />
+
+This deterministic pipeline keeps concurrent 3D assembly work predictable, auditable, and free of corrupted geometry.

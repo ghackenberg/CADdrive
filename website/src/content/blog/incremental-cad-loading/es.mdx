@@ -13,13 +13,21 @@ Abrir un ensamblaje 3D complejo en un navegador web debería sentirse instantán
 
 En formatos CAD modulares como **LDraw** (`.ldr`, `.mpd`, `.dat`), un ensamblaje de nivel superior referencia submodelos, que a su vez referencian piezas estándar y primitivas geométricas (`s/` y `p/`). Muchas piezas aparecen decenas o cientos de veces a lo largo de una línea de productos.
 
+<Figure postId="incremental-cad-loading" locale="es" kind="screenshot" eager />
+
+Transmitir bajo demanda únicamente las piezas referenciadas elimina transferencias redundantes y lleva a los ingenieros al visor 3D interactivo de inmediato.
+
 ## Canalización de carga en navegador de CADdrive
+
+Para mantener la fluidez en ensamblajes grandes desde el primer fotograma, CADdrive organiza la carga en el navegador en tres etapas coordinadas:
 
 1. **Resolución de dependencias bajo demanda:** El analizador inspecciona primero únicamente el archivo raíz de la Versión activa, descubriendo de forma incremental los submodelos y los ID de piezas referenciados.
 2. **Caché de piezas en dos capas:**
    - **`PART_TEXT_CACHE` (en memoria):** Evita volver a descargar o reanalizar primitivas recurrentes dentro de la sesión activa.
    - **`CacheAPI` (caché del navegador):** Persiste localmente las definiciones de piezas descargadas de `ldraw-library/**` entre recargas de página sin necesidad de IndexedDB.
 3. **Renderizado progresivo e instanciado en Three.js:** A medida que se resuelven las piezas, Three.js actualiza el grafo de escena de forma progresiva para que los ingenieros puedan orbitar e inspeccionar el ensamblaje mientras siguen llegando los detalles restantes.
+
+Como cada etapa se apoya directamente en la caché, las piezas repetidas se renderizan al instante sin bloquear la interacción.
 
 ## Ventajas para el cambio de versión y la comparación
 

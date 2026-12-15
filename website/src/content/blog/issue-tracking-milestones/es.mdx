@@ -1,0 +1,56 @@
+---
+locale: es
+slug: issue-tracking-and-milestones-in-3d-cad
+title: "Más allá de los tickets con capturas: por qué las incidencias y los hitos pertenecen al proyecto CAD 3D"
+seoTitle: "Seguimiento de incidencias e hitos en CAD 3D — Adiós a las capturas"
+seoDescription: Cómo CADdrive sustituye los tickets desconectados de Jira, Trello y correos con capturas integrando incidencias, responsables e hitos junto al historial de versiones 3D.
+excerpt: Por qué los gestores de tareas desconectados provocan desincronización en equipos CAD, y cómo CADdrive integra incidencias, responsables, estados e hitos dentro del proyecto CAD 3D.
+faq:
+  - question: ¿Por qué herramientas como Jira o Trello generan fricción en proyectos CAD?
+    answer: Los gestores externos dependen de capturas estáticas, rutas de archivos copiadas y versiones manuales. En cuanto cambia el ensamblaje 3D, esos tickets pierden su contexto espacial y quedan obsoletos.
+  - question: ¿Cómo conecta CADdrive las incidencias y los hitos con el modelo 3D?
+    answer: Cada incidencia, persona asignada, cambio de estado e hito vive dentro del mismo proyecto de CADdrive junto al historial inmutable de versiones del modelo y la jerarquía del ensamblaje.
+---
+
+En la mayoría de los flujos de ingeniería, el modelo CAD 3D reside en una aplicación mientras las tareas, los comentarios de revisión y las fechas límite se dispersan entre tableros de Jira, listas de Trello, chats y correos electrónicos. En el momento en que alguien exporta una captura PNG y escribe *"revisar soporte en rev 4"*, ese ticket empieza a quedar desactualizado.
+
+## Por qué los tickets con capturas generan desincronización
+
+Los sistemas de seguimiento desconectados obligan a los equipos a traducir geometría 3D espacial y versionada en texto plano e imágenes estáticas:
+
+1. **Falta de contexto espacial:** Una captura recortada rara vez deja claro qué subensamblaje o unión está afectada, obligando al equipo a buscar entre carpetas para encontrar la pieza correcta.
+2. **Deriva de versiones y rutas:** Las rutas de archivo y las etiquetas manuales (`_final_v3`) se rompen en cuanto otro ingeniero renombra un componente o crea una bifurcación del ensamblaje.
+3. **Estado fragmentado:** Los diseñadores deben cambiar de ventana para actualizar el estado de un ticket y los responsables del proyecto no saben si una observación corresponde a la versión actual o a una exportación antigua.
+
+La siguiente captura muestra cómo mantener las incidencias directamente dentro del espacio de trabajo de CADdrive elimina esa desconexión.
+
+<Figure postId="issue-tracking-milestones" locale="es" kind="screenshot" eager />
+
+Al ver las tareas abiertas justo junto al ensamblaje 3D en vivo, quienes revisan nunca tienen que adivinar a qué componente o revisión se refiere un comentario.
+
+## Incidencias e hitos dentro de CADdrive
+
+CADdrive integra **gestión de incidencias, responsables, seguimiento de estado e hitos** directamente en el espacio de trabajo CAD 3D, junto al historial inmutable de versiones del modelo y la jerarquía del ensamblaje:
+
+- **Incidencias en contexto 3D:** Cree y revise tareas justo al lado del visor Three.js y del árbol de ensamblaje, manteniendo cada nota de revisión vinculada a la geometría real y a la línea temporal de versiones.
+- **Propiedad y estado claros:** Asigne miembros del equipo, supervise tareas abiertas o resueltas y mantenga visible la trazabilidad de las revisiones sin salir de la pestaña del navegador.
+- **Entregas basadas en hitos:** Agrupe incidencias relacionadas en hitos del proyecto: ideal tanto para equipos de ingeniería distribuidos que coordinan congelaciones de diseño como para proyectos universitarios con entregas por etapas.
+
+El siguiente diagrama ilustra cómo las incidencias, los responsables y los hitos se anclan a la línea temporal inmutable de versiones.
+
+<Figure postId="issue-tracking-milestones" locale="es" kind="diagram" />
+
+Con cada entregable vinculado a un estado concreto del modelo, los equipos pueden seguir el progreso desde el concepto inicial hasta la aprobación final en un solo lugar.
+
+## Comparativa: incidencias integradas en CADdrive vs. gestores externos
+
+La siguiente tabla resume cómo se compara el seguimiento integrado de incidencias e hitos de CADdrive frente a las herramientas externas convencionales:
+
+| Aspecto | Incidencias e hitos en CADdrive | Gestores externos (Jira / Trello / Correo) |
+| :--- | :--- | :--- |
+| **Contexto 3D** | Junto al visor 3D y la jerarquía del ensamblaje | Capturas estáticas y rutas de archivo pegadas |
+| **Alineación de versiones** | Vinculado al historial inmutable de versiones del modelo | Etiquetas manuales propensas a desincronización |
+| **Fricción de flujo** | Sin cambios de contexto en un único navegador | Cambio constante de pestañas y exportaciones |
+| **Mejor encaje** | Equipos CAD distribuidos y proyectos universitarios | Backlogs de software general o tareas no espaciales |
+
+Al mantener las incidencias, los responsables y los hitos dentro del mismo espacio de trabajo que la geometría 3D, CADdrive garantiza que cada decisión de revisión permanezca conectada al modelo que describe.

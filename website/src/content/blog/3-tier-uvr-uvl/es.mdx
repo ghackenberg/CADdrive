@@ -18,17 +18,29 @@ CADdrive resuelve este problema con un modelo de datos **UVR/UVL (Universal Vers
 
 ## Explicación de los tres niveles
 
+Cada nivel de la jerarquía de CADdrive cumple una función específica, separando el control del proyecto de la geometría modular y del historial inmutable:
+
 | Nivel | Responsabilidad | Alcance de colaboración |
 | :--- | :--- | :--- |
 | **1. Producto** | Espacio de trabajo principal, roles de equipo (`manager`, `engineer`, `customer`), hitos e incidencias | Límite de proyecto y acceso |
 | **2. Modelo** | Ensamblaje 3D con nombre o submodelo reutilizable dentro de un producto | Unidad de ingeniería modular |
 | **3. Versión** | Instantánea inmutable con linaje padre, historial de operaciones y estado geométrico 3D | Ramificación, comparación y objetivo FEM |
 
+En conjunto, estas tres capas garantizan que los permisos, la geometría reutilizable y el historial de revisiones no interfieran entre sí.
+
 ### ¿Por qué separar los Modelos de las Versiones?
+
+Mantener los Modelos separados de sus Versiones aporta a los equipos de ingeniería tanto modularidad como una trazabilidad estricta:
 
 - **Reutilización limpia de submodelos:** Un chasis, una caja de cambios o un soporte de sensor vive como su propio Modelo y puede referenciarse en múltiples ensamblajes superiores sin duplicar geometría.
 - **Instantáneas inmutables:** Cada Versión guardada es inmutable. Los resultados de FEM HEXA8 estructural, los comentarios y los enlaces a incidencias apuntan a un ID de Versión exacto en lugar de a un objetivo cambiante.
 - **Colaboración segura por roles:** Los gestores controlan los permisos a nivel de producto y los hitos, los ingenieros ramifican y fusionan Versiones, y los clientes inspeccionan las instantáneas publicadas en el navegador.
+
+El siguiente diagrama muestra cómo se conectan Productos, Modelos y Versiones entre equipos y subensamblajes:
+
+<Figure postId="3-tier-uvr-uvl" locale="es" kind="diagram" eager />
+
+Dado que cada Modelo mantiene su propio grafo de Versiones mientras sigue siendo referenciable desde ensamblajes superiores, los equipos pueden evolucionar componentes compartidos sin romper las entregas base.
 
 ## Árboles de versiones con cruces minimizados
 
@@ -37,6 +49,12 @@ Cuando varios ingenieros crean ramas de características o variantes de diseño 
 1. **Ordenación topológica:** Las aristas padre-hijo se disponen para minimizar los cruces entre ramas paralelas.
 2. **Hitos e incidencias integrados:** Las etiquetas de entrega y las incidencias de ingeniería abiertas se vinculan directamente a los nodos del árbol correspondientes.
 3. **Comparación Dual-Tree en un clic:** Al seleccionar dos nodos cualesquiera se abre la vista sincronizada Dual-Tree Compare de CADdrive.
+
+En el espacio de trabajo de CADdrive, esta disposición mantiene legible la ramificación paralela directamente junto al visor 3D:
+
+<Figure postId="3-tier-uvr-uvl" locale="es" kind="screenshot" />
+
+Los ingenieros pueden revisar el linaje, saltar a cualquier hito o comparar dos revisiones lado a lado sin salir del navegador.
 
 ## Resumen
 

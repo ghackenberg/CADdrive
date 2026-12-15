@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 550" width="880" height="550" shape-rendering="geometricPrecision" role="img" aria-labelledby="ldraw-ed-title ldraw-ed-desc">
+  <title id="ldraw-ed-title">3D LDraw Editor Workflow</title>
+  <desc id="ldraw-ed-desc">Four-stage browser 3D editing workflow in CADdrive: Parts Catalog and Color Selection, Snap Transform and Building Steps, Sub-Models and UVL Constraints, and Snapshot Commit.</desc>
+
+  <defs>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#475569" />
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#15803d" />
+    </marker>
+  </defs>
+
+  <rect x="8" y="8" width="864" height="534" rx="14" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5" />
+  <text x="32" y="42" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700" fill="#0f172a">BROWSER 3D LDRAW EDITOR WORKFLOW</text>
+  <text x="848" y="42" text-anchor="end" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" font-weight="500" fill="#475569">Three.js · Steps · Undo/Redo</text>
+  <line x1="32" y1="58" x2="848" y2="58" stroke="#e2e8f0" stroke-width="1.5" />
+
+  <!-- Row 1: Step 1 & Step 2 -->
+  <rect x="32" y="82" width="388" height="196" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5" />
+  <rect x="52" y="102" width="118" height="24" rx="12" fill="#f0fdf4" stroke="#86efac" stroke-width="1" />
+  <text x="111" y="118" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" font-weight="600" fill="#15803d">01 · CATALOG</text>
+  <text x="52" y="154" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="16" font-weight="700" fill="#0f172a">Parts &amp; Color Palette</text>
+  <text x="52" y="182" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#475569">Search LDraw parts (bricks, plates, technic)</text>
+  <text x="52" y="204" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#475569">Pick palette color &amp; tap/place on 3D grid</text>
+  <text x="52" y="242" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11.5" fill="#15803d">Instant WebGL preview</text>
+
+  <line x1="420" y1="180" x2="452" y2="180" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-slate)" />
+
+  <rect x="460" y="82" width="388" height="196" rx="10" fill="#ffffff" stroke="#2563eb" stroke-width="1.5" />
+  <rect x="480" y="102" width="132" height="24" rx="12" fill="#eff6ff" stroke="#93c5fd" stroke-width="1" />
+  <text x="546" y="118" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" font-weight="600" fill="#2563eb">02 · TRANSFORM</text>
+  <text x="480" y="154" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="16" font-weight="700" fill="#0f172a">Snap Gizmo &amp; Steps</text>
+  <text x="480" y="182" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#475569">Move &amp; rotate bricks with stud-grid snapping</text>
+  <text x="480" y="204" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#475569">Sequence build steps with full Undo / Redo</text>
+  <text x="480" y="242" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11.5" fill="#2563eb">Auto-saved draft operations</text>
+
+  <!-- Connector down -->
+  <path d="M 654 278 L 654 300 L 226 300 L 226 318" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-slate)" />
+
+  <!-- Row 2: Step 3 & Step 4 -->
+  <rect x="32" y="324" width="388" height="196" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5" />
+  <rect x="52" y="344" width="132" height="24" rx="12" fill="#fffbeb" stroke="#fcd34d" stroke-width="1" />
+  <text x="118" y="360" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" font-weight="600" fill="#d97706">03 · VARIABILITY</text>
+  <text x="52" y="396" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="16" font-weight="700" fill="#0f172a">Sub-Models &amp; UVL</text>
+  <text x="52" y="424" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#475569">Group bricks into reusable sub-assemblies</text>
+  <text x="52" y="446" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#475569">Validate Requires / Excludes constraints</text>
+  <text x="52" y="484" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11.5" fill="#b45309">Live variant configuration</text>
+
+  <line x1="420" y1="422" x2="452" y2="422" stroke="#15803d" stroke-width="1.5" marker-end="url(#arrow-green)" />
+
+  <rect x="460" y="324" width="388" height="196" rx="10" fill="#ffffff" stroke="#15803d" stroke-width="1.5" />
+  <rect x="480" y="344" width="124" height="24" rx="12" fill="#f0fdf4" stroke="#86efac" stroke-width="1" />
+  <text x="542" y="360" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" font-weight="600" fill="#15803d">04 · SNAPSHOT</text>
+  <text x="480" y="396" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="16" font-weight="700" fill="#0f172a">Commit Immutable Version</text>
+  <text x="480" y="424" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#475569">Save operation history as immutable node</text>
+  <text x="480" y="446" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#475569">Share link for FEM, compare &amp; 3-pane merge</text>
+  <text x="480" y="484" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11.5" fill="#15803d">Ready for team review</text>
+</svg>

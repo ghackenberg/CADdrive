@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 340" width="880" height="340" shape-rendering="geometricPrecision" role="img" aria-labelledby="fem-title fem-desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 550" width="880" height="550" shape-rendering="geometricPrecision" role="img" aria-labelledby="fem-title fem-desc">
   <title id="fem-title">Browser HEXA8 Structural FEM Pipeline</title>
   <desc id="fem-desc">Client-side finite element pipeline converting LDraw or B-Rep geometry into HEXA8 voxel meshes, assembling the stiffness matrix, solving via PCG in a Web Worker, and rendering a traffic-light stress overlay.</desc>
 
@@ -8,78 +8,82 @@
     </marker>
   </defs>
 
-  <rect x="8" y="8" width="864" height="324" rx="14" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5" />
+  <rect x="8" y="8" width="864" height="534" rx="14" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5" />
 
   <text x="36" y="42" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700" fill="#0f172a">CLIENT-SIDE HEXA8 FEM PIPELINE</text>
   <text x="844" y="42" text-anchor="end" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" font-weight="500" fill="#4f46e5">Web Worker · Zero Server Compute</text>
-  <line x1="36" y1="56" x2="844" y2="56" stroke="#e2e8f0" stroke-width="1.5" />
+  <line x1="36" y1="58" x2="844" y2="58" stroke="#e2e8f0" stroke-width="1.5" />
 
-  <!-- Stage 1 -->
-  <g transform="translate(36, 76)">
-    <rect width="144" height="128" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5" />
-    <text x="14" y="28" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" font-weight="600" fill="#475569">INPUT</text>
-    <text x="14" y="56" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="700" fill="#0f172a">LDraw / B-Rep</text>
-    <text x="14" y="78" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">Triangle mesh &amp;</text>
-    <text x="14" y="96" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">load/fixity BCs</text>
+  <!-- Top Row: 3 Stages -->
+  <g transform="translate(36, 84)">
+    <rect width="244" height="148" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5" />
+    <rect x="18" y="18" width="82" height="24" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" />
+    <text x="59" y="34" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" font-weight="600" fill="#475569">01 · INPUT</text>
+    <text x="18" y="70" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="16" font-weight="700" fill="#0f172a">LDraw / B-Rep</text>
+    <text x="18" y="96" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#475569">Triangle mesh, fixed</text>
+    <text x="18" y="116" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#475569">supports, point loads &amp;</text>
+    <text x="18" y="134" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#475569">gravity boundary conditions</text>
   </g>
-  <line x1="182" y1="140" x2="200" y2="140" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-fem)" />
+  <line x1="280" y1="158" x2="310" y2="158" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-fem)" />
 
-  <!-- Stage 2 -->
-  <g transform="translate(202, 76)">
-    <rect width="144" height="128" rx="10" fill="#ffffff" stroke="#2563eb" stroke-width="1.5" />
-    <text x="14" y="28" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" font-weight="600" fill="#2563eb">DISCRETIZE</text>
-    <text x="14" y="56" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="700" fill="#0f172a">HEXA8 Voxelizer</text>
-    <text x="14" y="78" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">8-node hexahedral</text>
-    <text x="14" y="96" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">uniform grid</text>
+  <g transform="translate(318, 84)">
+    <rect width="244" height="148" rx="10" fill="#ffffff" stroke="#2563eb" stroke-width="1.5" />
+    <rect x="18" y="18" width="114" height="24" rx="12" fill="#eff6ff" stroke="#93c5fd" stroke-width="1" />
+    <text x="75" y="34" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" font-weight="600" fill="#2563eb">02 · DISCRETIZE</text>
+    <text x="18" y="70" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="16" font-weight="700" fill="#0f172a">HEXA8 Voxelizer</text>
+    <text x="18" y="96" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#475569">Automated 8-node</text>
+    <text x="18" y="116" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#475569">hexahedral uniform grid</text>
+    <text x="18" y="134" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#475569">inside Web Worker</text>
   </g>
-  <line x1="348" y1="140" x2="366" y2="140" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-fem)" />
+  <line x1="562" y1="158" x2="592" y2="158" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-fem)" />
 
-  <!-- Stage 3 -->
-  <g transform="translate(368, 76)">
-    <rect width="144" height="128" rx="10" fill="#ffffff" stroke="#4f46e5" stroke-width="1.5" />
-    <text x="14" y="28" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" font-weight="600" fill="#4f46e5">ASSEMBLE</text>
-    <text x="14" y="56" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="700" fill="#0f172a">Stiffness Matrix</text>
-    <text x="14" y="78" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">24×24 Ke element</text>
-    <text x="14" y="96" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">linear elasticity</text>
+  <g transform="translate(600, 84)">
+    <rect width="244" height="148" rx="10" fill="#ffffff" stroke="#4f46e5" stroke-width="1.5" />
+    <rect x="18" y="18" width="106" height="24" rx="12" fill="#eef2ff" stroke="#a5b4fc" stroke-width="1" />
+    <text x="71" y="34" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" font-weight="600" fill="#4f46e5">03 · ASSEMBLE</text>
+    <text x="18" y="70" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="16" font-weight="700" fill="#0f172a">Stiffness Matrix</text>
+    <text x="18" y="96" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#475569">24×24 Ke element</text>
+    <text x="18" y="116" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#475569">stiffness assembly for</text>
+    <text x="18" y="134" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#475569">linear elasticity (E, ν)</text>
   </g>
-  <line x1="514" y1="140" x2="532" y2="140" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-fem)" />
 
-  <!-- Stage 4 -->
-  <g transform="translate(534, 76)">
-    <rect width="144" height="128" rx="10" fill="#ffffff" stroke="#4f46e5" stroke-width="1.5" />
-    <text x="14" y="28" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" font-weight="600" fill="#4f46e5">SOLVE</text>
-    <text x="14" y="56" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="700" fill="#0f172a">PCG Solver</text>
-    <text x="14" y="78" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">Preconditioned</text>
-    <text x="14" y="96" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">conjugate gradient</text>
+  <!-- Connector down to Row 2 -->
+  <path d="M 722 232 L 722 254 L 228 254 L 228 272" fill="none" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-fem)" />
+
+  <!-- Middle Row: 2 Stages -->
+  <g transform="translate(36, 278)">
+    <rect width="384" height="134" rx="10" fill="#ffffff" stroke="#4f46e5" stroke-width="1.5" />
+    <rect x="20" y="18" width="94" height="24" rx="12" fill="#eef2ff" stroke="#a5b4fc" stroke-width="1" />
+    <text x="67" y="34" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" font-weight="600" fill="#4f46e5">04 · SOLVE</text>
+    <text x="20" y="68" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="16" font-weight="700" fill="#0f172a">PCG Iterative Solver</text>
+    <text x="20" y="94" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#475569">Preconditioned conjugate gradient Ku = f</text>
+    <text x="20" y="114" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#475569">Computes nodal displacements &amp; von Mises stress</text>
   </g>
-  <line x1="680" y1="140" x2="698" y2="140" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-fem)" />
+  <line x1="420" y1="345" x2="452" y2="345" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-fem)" />
 
-  <!-- Stage 5 -->
-  <g transform="translate(700, 76)">
-    <rect width="144" height="128" rx="10" fill="#ffffff" stroke="#15803d" stroke-width="1.5" />
-    <text x="14" y="28" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" font-weight="600" fill="#15803d">VISUALIZE</text>
-    <text x="14" y="56" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="700" fill="#0f172a">Stress Overlay</text>
-    <text x="14" y="78" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">Von Mises &amp; 3D</text>
-    <text x="14" y="96" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">traffic-light map</text>
+  <g transform="translate(460, 278)">
+    <rect width="384" height="134" rx="10" fill="#ffffff" stroke="#15803d" stroke-width="1.5" />
+    <rect x="20" y="18" width="114" height="24" rx="12" fill="#f0fdf4" stroke="#86efac" stroke-width="1" />
+    <text x="77" y="34" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" font-weight="600" fill="#15803d">05 · VISUALIZE</text>
+    <text x="20" y="68" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="16" font-weight="700" fill="#0f172a">3D Stress &amp; Displacement Overlay</text>
+    <text x="20" y="94" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#475569">Live vertex-colored mesh in Three.js viewport</text>
+    <text x="20" y="114" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#475569">Linked to immutable version snapshots</text>
   </g>
 
   <!-- Traffic Light Legend Bar -->
-  <rect x="36" y="232" width="808" height="76" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5" />
-  <text x="56" y="262" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700" fill="#0f172a">Traffic-Light Stress Scale</text>
-  <text x="56" y="284" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">Instant visual feedback directly on the Three.js viewport</text>
+  <rect x="36" y="436" width="808" height="84" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5" />
+  <text x="56" y="470" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="700" fill="#0f172a">Traffic-Light Stress Scale</text>
+  <text x="56" y="494" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12.5" fill="#475569">Instant visual feedback directly on the Three.js viewport</text>
 
-  <!-- Green Pill -->
-  <rect x="412" y="252" width="124" height="36" rx="8" fill="#f0fdf4" stroke="#15803d" stroke-width="1.5" />
-  <circle cx="430" cy="270" r="6" fill="#15803d" />
-  <text x="444" y="274" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="600" fill="#0f172a">Safe (&lt;40%)</text>
+  <rect x="412" y="458" width="124" height="40" rx="8" fill="#f0fdf4" stroke="#15803d" stroke-width="1.5" />
+  <circle cx="430" cy="478" r="6" fill="#15803d" />
+  <text x="444" y="482" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12.5" font-weight="600" fill="#0f172a">Safe (&lt;40%)</text>
 
-  <!-- Amber Pill -->
-  <rect x="548" y="252" width="150" height="36" rx="8" fill="#fffbeb" stroke="#d97706" stroke-width="1.5" />
-  <circle cx="566" cy="270" r="6" fill="#d97706" />
-  <text x="580" y="274" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="600" fill="#0f172a">Caution (40–75%)</text>
+  <rect x="548" y="458" width="150" height="40" rx="8" fill="#fffbeb" stroke="#d97706" stroke-width="1.5" />
+  <circle cx="566" cy="478" r="6" fill="#d97706" />
+  <text x="580" y="482" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12.5" font-weight="600" fill="#0f172a">Caution (40–75%)</text>
 
-  <!-- Red Pill -->
-  <rect x="710" y="252" width="120" height="36" rx="8" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5" />
-  <circle cx="728" cy="270" r="6" fill="#dc2626" />
-  <text x="742" y="274" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="600" fill="#0f172a">Peak (&gt;75%)</text>
+  <rect x="710" y="458" width="120" height="40" rx="8" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5" />
+  <circle cx="728" cy="478" r="6" fill="#dc2626" />
+  <text x="742" y="482" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12.5" font-weight="600" fill="#0f172a">Peak (&gt;75%)</text>
 </svg>

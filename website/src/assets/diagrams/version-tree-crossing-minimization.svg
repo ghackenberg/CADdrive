@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 550" width="880" height="550" shape-rendering="geometricPrecision" role="img" aria-labelledby="vtree-title vtree-desc">
+  <title id="vtree-title">Crossing-Minimized Version Tree Pipeline</title>
+  <desc id="vtree-desc">How CADdrive lays out concurrent design branches: topological sorting of version DAGs, lane assignment to minimize edge crossings, and milestone binding on immutable version nodes.</desc>
+
+  <defs>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#475569" />
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#2563eb" />
+    </marker>
+  </defs>
+
+  <rect x="8" y="8" width="864" height="534" rx="14" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5" />
+  <text x="32" y="42" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700" fill="#0f172a">CROSSING-MINIMIZED VERSION TREE</text>
+  <text x="848" y="42" text-anchor="end" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" font-weight="500" fill="#475569">DAG · Lane Layout · Milestones</text>
+  <line x1="32" y1="58" x2="848" y2="58" stroke="#e2e8f0" stroke-width="1.5" />
+
+  <!-- Left: DAG Lanes -->
+  <rect x="32" y="80" width="468" height="436" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5" />
+  <text x="56" y="114" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="700" fill="#0f172a">Topological Branch Lanes (Zero Crossings)</text>
+  <text x="56" y="136" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12.5" fill="#475569">Each concurrent branch is assigned a dedicated lane</text>
+
+  <!-- Main lane (x=96) -->
+  <line x1="96" y1="186" x2="96" y2="466" stroke="#2563eb" stroke-width="2.5" />
+  <circle cx="96" cy="186" r="9" fill="#2563eb" />
+  <circle cx="96" cy="274" r="9" fill="#2563eb" />
+  <circle cx="96" cy="368" r="9" fill="#2563eb" />
+  <circle cx="96" cy="466" r="9" fill="#15803d" />
+
+  <!-- Branch lane (x=156) -->
+  <path d="M 96 368 C 126 368, 126 318, 156 318 L 156 232" fill="none" stroke="#d97706" stroke-width="2.2" />
+  <path d="M 156 232 C 126 232, 126 186, 96 186" fill="none" stroke="#d97706" stroke-width="2.2" stroke-dasharray="5 3" />
+  <circle cx="156" cy="318" r="8" fill="#d97706" />
+  <circle cx="156" cy="232" r="8" fill="#d97706" />
+
+  <!-- Node labels -->
+  <rect x="204" y="170" width="156" height="32" rx="16" fill="#eff6ff" stroke="#93c5fd" stroke-width="1" />
+  <text x="282" y="190" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11.5" font-weight="600" fill="#2563eb">v0.1.4 · Merge</text>
+
+  <rect x="204" y="216" width="176" height="32" rx="16" fill="#fffbeb" stroke="#fcd34d" stroke-width="1" />
+  <text x="292" y="236" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11.5" font-weight="600" fill="#d97706">v0.1.3-b · Variant</text>
+
+  <rect x="204" y="258" width="156" height="32" rx="16" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" />
+  <text x="282" y="278" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11.5" font-weight="500" fill="#334155">v0.1.2 · Main</text>
+
+  <rect x="204" y="302" width="176" height="32" rx="16" fill="#fffbeb" stroke="#fcd34d" stroke-width="1" />
+  <text x="292" y="322" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11.5" font-weight="500" fill="#b45309">v0.1.1-b · Fork</text>
+
+  <rect x="204" y="352" width="156" height="32" rx="16" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" />
+  <text x="282" y="372" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11.5" font-weight="500" fill="#334155">v0.1.1 · Base</text>
+
+  <rect x="204" y="450" width="176" height="32" rx="16" fill="#f0fdf4" stroke="#86efac" stroke-width="1" />
+  <text x="292" y="470" text-anchor="middle" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11.5" font-weight="600" fill="#15803d">v0.0.1 · Release</text>
+
+  <!-- Right: 3 Pipeline Stages -->
+  <line x1="500" y1="144" x2="528" y2="144" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-slate)" />
+  <line x1="500" y1="298" x2="528" y2="298" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-slate)" />
+  <line x1="500" y1="452" x2="528" y2="452" stroke="#2563eb" stroke-width="1.5" marker-end="url(#arrow-blue)" />
+
+  <rect x="536" y="80" width="312" height="128" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5" />
+  <text x="560" y="114" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="700" fill="#0f172a">1. Topological Sort</text>
+  <text x="560" y="142" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#475569">Chronological parent-child</text>
+  <text x="560" y="162" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#475569">ordering across all model</text>
+  <text x="560" y="182" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#475569">forks and merges</text>
+
+  <rect x="536" y="234" width="312" height="128" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5" />
+  <text x="560" y="268" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="700" fill="#0f172a">2. Lane Assignment</text>
+  <text x="560" y="296" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#475569">Minimizes edge crossings</text>
+  <text x="560" y="316" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#475569">for parallel product lines</text>
+  <text x="560" y="336" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#475569">and variant branches</text>
+
+  <rect x="536" y="388" width="312" height="128" rx="10" fill="#ffffff" stroke="#2563eb" stroke-width="1.5" />
+  <text x="560" y="422" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="700" fill="#0f172a">3. Milestone &amp; Review Links</text>
+  <text x="560" y="450" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#475569">Immutable URLs for FEM runs,</text>
+  <text x="560" y="470" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#475569">issue citations, and</text>
+  <text x="560" y="490" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" fill="#475569">milestone releases</text>
+</svg>

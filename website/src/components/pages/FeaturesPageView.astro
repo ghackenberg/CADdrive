@@ -13,11 +13,18 @@ import ZoomableMedia from '../ZoomableMedia.astro';
 import threeTierSvg from '../../assets/diagrams/three-tier-uvr.svg';
 import hexa8PipelineSvg from '../../assets/diagrams/hexa8-fem-pipeline.svg';
 import threePaneMergeSvg from '../../assets/diagrams/three-pane-merge.svg';
+import versionTreeSvg from '../../assets/diagrams/version-tree-crossing-minimization.svg';
+import geometryPipelineSvg from '../../assets/diagrams/geometry-export-pipeline.svg';
+import ldrawEditorSvg from '../../assets/diagrams/ldraw-editor-workflow.svg';
+import collabGovSvg from '../../assets/diagrams/collaboration-governance.svg';
 
 import editorUvrImg from '../../assets/screenshots/editor-3tier-uvr.png';
 import femOverlayImg from '../../assets/screenshots/fem-hexa8-overlay.png';
 import dualTreeImg from '../../assets/screenshots/dual-tree-compare.png';
 import versionTreeImg from '../../assets/screenshots/version-tree.png';
+import geometryExportImg from '../../assets/screenshots/geometry-export.png';
+import ldrawEditorImg from '../../assets/screenshots/ldraw-editor.png';
+import collabIssuesImg from '../../assets/screenshots/collaboration-issues.png';
 
 interface Props {
   locale: Locale;
@@ -33,6 +40,8 @@ const pagePath = getLocalizedPath('features', locale);
 const copy = {
   de: {
       cta: 'CADdrive.com öffnen',
+      tabDiagram: 'SVG-Diagramm',
+      tabScreenshot: 'App-Screenshot',
       sections: [
         {
           id: 'uvr-uvl',
@@ -111,10 +120,50 @@ const copy = {
           },
         ],
       },
+      ldrawSection: {
+        id: 'ldraw-editing',
+        badge: '06 · 3D-Editor',
+        title: '3D-Editing & LDraw-Modellierung',
+        items: [
+          {
+            title: 'Teilekatalog & Platzierung',
+            body: 'LDraw-Teile direkt aus dem integrierten Katalog suchen, mit einstellbarer Farbpalette einfärben und rastergenau im Three.js-Viewport platzieren.',
+          },
+          {
+            title: 'Bauschritte & Untermodelle',
+            body: 'Baugruppen in hierarchische Untermodelle gliedern, Bauschritte (Steps) strukturieren und Änderungen mit Undo/Redo verlustfrei bearbeiten.',
+          },
+          {
+            title: 'Varianten & Constraints',
+            body: 'Untermodelle mit UVL-Features und Requires-/Excludes-Constraints verknüpfen, um gültige Produktkonfigurationen direkt im 3D-Editor zu prüfen.',
+          },
+        ],
+      },
+      collabSection: {
+        id: 'collaboration-management',
+        badge: '07 · Kollaboration & Projektsteuerung',
+        title: 'Issue Tracking, Milestones & Member Management',
+        items: [
+          {
+            title: 'Issue Tracking',
+            body: 'Konstruktionsaufgaben, Review-Feedback und offene Punkte direkt am Produkt erfassen, priorisieren und mit konkreten Versionen verknüpfen.',
+          },
+          {
+            title: 'Milestone Planning & Tracking',
+            body: 'Meilensteine planen, Fortschritte verfolgen und Lieferstände direkt an unveränderliche Versionsknoten im Versionsbaum binden.',
+          },
+          {
+            title: 'Member Management',
+            body: 'Rollenbasierte Zugriffssteuerung auf Produkt-Ebene (Manager, Engineer, Customer) für klare Verantwortlichkeiten in Lehre und Teamarbeit.',
+          },
+        ],
+      },
       faqHeading: 'Technische Fragen & Antworten',
     },
   en: {
       cta: 'Open CADdrive.com',
+      tabDiagram: 'SVG Diagram',
+      tabScreenshot: 'App Screenshot',
       sections: [
         {
           id: 'uvr-uvl',
@@ -193,10 +242,50 @@ const copy = {
           },
         ],
       },
+      ldrawSection: {
+        id: 'ldraw-editing',
+        badge: '06 · 3D Editor',
+        title: '3D Editing & LDraw Modeling',
+        items: [
+          {
+            title: 'Parts Catalog & Placement',
+            body: 'Search LDraw parts in the built-in catalog, apply colors from the palette, and snap-place or transform components directly in Three.js.',
+          },
+          {
+            title: 'Building Steps & Sub-Models',
+            body: 'Organize assemblies into hierarchical sub-models, sequence building steps, and iterate safely with full undo/redo history.',
+          },
+          {
+            title: 'Variants & Constraints',
+            body: 'Bind sub-models to UVL features and requires/excludes constraints so valid product configurations can be validated live in the 3D editor.',
+          },
+        ],
+      },
+      collabSection: {
+        id: 'collaboration-management',
+        badge: '07 · Collaboration & Project Control',
+        title: 'Issue Tracking, Milestones & Member Management',
+        items: [
+          {
+            title: 'Issue Tracking',
+            body: 'Capture, prioritize, and track engineering tasks and review feedback directly on each product, linked to specific versions.',
+          },
+          {
+            title: 'Milestone Planning & Tracking',
+            body: 'Plan project milestones, monitor progress, and anchor deliverables directly to immutable version nodes in the version tree.',
+          },
+          {
+            title: 'Member Management',
+            body: 'Role-based product permissions (Manager, Engineer, Customer) for clear governance across distributed teams and classrooms.',
+          },
+        ],
+      },
       faqHeading: 'Technical FAQ',
     },
   es: {
     cta: 'Abrir CADdrive.com',
+    tabDiagram: 'Diagrama SVG',
+    tabScreenshot: 'Captura de la app',
     sections: [
       {
         id: 'uvr-uvl',
@@ -277,10 +366,50 @@ const copy = {
         },
       ],
     },
+    ldrawSection: {
+      id: 'ldraw-editing',
+      badge: '06 · Editor 3D',
+      title: 'Edición 3D y modelado LDraw',
+      items: [
+        {
+          title: 'Catálogo de piezas y posicionamiento',
+          body: 'Busca piezas LDraw en el catálogo integrado, aplica colores y coloca o transforma componentes con ajuste preciso en Three.js.',
+        },
+        {
+          title: 'Pasos de montaje y submodelos',
+          body: 'Organiza ensamblajes en submodelos jerárquicos, secuencia pasos de construcción y edita con historial completo de deshacer/rehacer.',
+        },
+        {
+          title: 'Variantes y restricciones',
+          body: 'Vincula submodelos con características UVL y restricciones requires/excludes para validar configuraciones en vivo en el editor 3D.',
+        },
+      ],
+    },
+    collabSection: {
+      id: 'collaboration-management',
+      badge: '07 · Colaboración y gestión',
+      title: 'Seguimiento de incidencias, hitos y miembros',
+      items: [
+        {
+          title: 'Issue Tracking',
+          body: 'Registra, prioriza y haz seguimiento de tareas de diseño y comentarios directamente sobre cada producto y sus versiones.',
+        },
+        {
+          title: 'Milestone Planning y seguimiento',
+          body: 'Planifica hitos del proyecto, supervisa el avance y vincula entregables directamente a nodos inmutables del árbol de versiones.',
+        },
+        {
+          title: 'Member Management',
+          body: 'Permisos por roles a nivel de producto (Manager, Engineer, Customer) para una gobernanza clara en equipos y docencia.',
+        },
+      ],
+    },
     faqHeading: 'Preguntas técnicas frecuentes',
   },
   zh: {
     cta: '打开 CADdrive.com',
+    tabDiagram: 'SVG 架构图',
+    tabScreenshot: '应用截图',
     sections: [
       {
         id: 'uvr-uvl',
@@ -356,10 +485,50 @@ const copy = {
         },
       ],
     },
+    ldrawSection: {
+      id: 'ldraw-editing',
+      badge: '06 · 3D 编辑器',
+      title: '3D 编辑与 LDraw 建模',
+      items: [
+        {
+          title: '零件库与精准放置',
+          body: '在内置零件库中检索 LDraw 零件，配合调色板着色，并在 Three.js 视口中进行网格吸附放置与变换。',
+        },
+        {
+          title: '装配步骤与子模型',
+          body: '将装配体组织为层级子模型，编排建造步骤（Steps），并借助完整的撤销/重做历史安全迭代。',
+        },
+        {
+          title: '变体与约束验证',
+          body: '将子模型与 UVL 特征及 requires/excludes 约束关联，在 3D 编辑器中实时校验有效产品配置。',
+        },
+      ],
+    },
+    collabSection: {
+      id: 'collaboration-management',
+      badge: '07 · 协作与项目管理',
+      title: '问题跟踪、里程碑与成员管理',
+      items: [
+        {
+          title: '问题跟踪（Issue Tracking）',
+          body: '直接在产品下记录、排序并跟踪工程任务与评审反馈，并与具体版本关联。',
+        },
+        {
+          title: '里程碑规划与跟踪',
+          body: '规划项目里程碑、跟踪交付进度，并将里程碑直接绑定到版本树中的不可变节点。',
+        },
+        {
+          title: '成员管理（Member Management）',
+          body: '产品级的基于角色的权限控制（Manager、Engineer、Customer），为分布式团队与教学提供清晰分工。',
+        },
+      ],
+    },
     faqHeading: '技术常见问题',
   },
   fr: {
     cta: 'Ouvrir CADdrive.com',
+    tabDiagram: 'Schéma SVG',
+    tabScreenshot: 'Capture de l’app',
     sections: [
       {
         id: 'uvr-uvl',
@@ -440,10 +609,50 @@ const copy = {
         },
       ],
     },
+    ldrawSection: {
+      id: 'ldraw-editing',
+      badge: '06 · Éditeur 3D',
+      title: 'Édition 3D & modélisation LDraw',
+      items: [
+        {
+          title: 'Catalogue de pièces & placement',
+          body: 'Recherchez des pièces LDraw dans le catalogue intégré, appliquez des couleurs et placez ou transformez les composants dans Three.js.',
+        },
+        {
+          title: 'Étapes de montage & sous-modèles',
+          body: 'Structurez les assemblages en sous-modèles hiérarchiques, organisez les étapes de construction et itérez avec annuler/rétablir.',
+        },
+        {
+          title: 'Variantes & contraintes',
+          body: 'Reliez les sous-modèles aux caractéristiques UVL et aux contraintes requires/excludes pour valider les configurations en direct.',
+        },
+      ],
+    },
+    collabSection: {
+      id: 'collaboration-management',
+      badge: '07 · Collaboration & pilotage',
+      title: 'Suivi des tickets, jalons & gestion des membres',
+      items: [
+        {
+          title: 'Suivi des tickets (Issue Tracking)',
+          body: 'Créez, priorisez et suivez les tâches d’ingénierie et retours de revue directement sur chaque produit et ses versions.',
+        },
+        {
+          title: 'Planification & suivi des jalons',
+          body: 'Planifiez les jalons du projet, suivez l’avancement et associez les livrables aux nœuds immuables de l’arbre de versions.',
+        },
+        {
+          title: 'Gestion des membres',
+          body: 'Permissions par rôles au niveau du produit (Manager, Engineer, Customer) pour une gouvernance claire en équipe et en enseignement.',
+        },
+      ],
+    },
     faqHeading: 'FAQ technique',
   },
   ja: {
     cta: 'CADdrive.com を開く',
+    tabDiagram: 'SVG 図解',
+    tabScreenshot: 'アプリ画面',
     sections: [
       {
         id: 'uvr-uvl',
@@ -522,10 +731,50 @@ const copy = {
         },
       ],
     },
+    ldrawSection: {
+      id: 'ldraw-editing',
+      badge: '06 · 3D エディタ',
+      title: '3D 編集 & LDraw モデリング',
+      items: [
+        {
+          title: 'パーツカタログ & 配置',
+          body: '内蔵カタログから LDraw パーツを検索し、カラーパレットで着色して Three.js ビューポート上にスナップ配置・変換できます。',
+        },
+        {
+          title: '組立ステップ & サブモデル',
+          body: 'アセンブリを階層的なサブモデルに整理し、ビルドステップを管理しながら Undo/Redo で安全に編集できます。',
+        },
+        {
+          title: 'バリアント & 制約検証',
+          body: 'サブモデルを UVL フィーチャーと requires/excludes 制約に結び付け、3D エディタ上で有効な構成をリアルタイム検証します。',
+        },
+      ],
+    },
+    collabSection: {
+      id: 'collaboration-management',
+      badge: '07 · コラボレーション & プロジェクト管理',
+      title: '課題管理・マイルストーン・メンバー管理',
+      items: [
+        {
+          title: '課題トラッキング (Issue Tracking)',
+          body: '設計タスクやレビューのフィードバックを製品ごとに直接記録・優先順位付けし、特定のバージョンと紐付けます。',
+        },
+        {
+          title: 'マイルストーン計画 & 追跡',
+          body: 'プロジェクトのマイルストーンを計画し、進捗を追跡しながらバージョンツリー上の不変ノードに成果物を関連付けます。',
+        },
+        {
+          title: 'メンバー管理 (Member Management)',
+          body: '製品単位のロールベース権限管理（Manager、Engineer、Customer）により、分散チームや授業でも明確な役割分担を実現します。',
+        },
+      ],
+    },
     faqHeading: '技術的なよくある質問',
   },
   ar: {
     cta: 'فتح CADdrive.com',
+    tabDiagram: 'مخطط SVG',
+    tabScreenshot: 'لقطة التطبيق',
     sections: [
       {
         id: 'uvr-uvl',
@@ -606,6 +855,44 @@ const copy = {
         },
       ],
     },
+    ldrawSection: {
+      id: 'ldraw-editing',
+      badge: '06 · محرر ثلاثي الأبعاد',
+      title: 'التحرير ثلاثي الأبعاد ونمذجة LDraw',
+      items: [
+        {
+          title: 'كتالوج القطع والتموضع',
+          body: 'ابحث عن قطع LDraw في الكتالوج المدمج، وطبّق الألوان، وضع المكونات أو حوّلها بدقة داخل منفذ عرض Three.js.',
+        },
+        {
+          title: 'خطوات البناء والنماذج الفرعية',
+          body: 'نظّم التجميعات في نماذج فرعية هرمية، ورتّب خطوات البناء، وعدّل بأمان مع سجل تراجع وإعادة كامل.',
+        },
+        {
+          title: 'المتغيرات والقيود',
+          body: 'اربط النماذج الفرعية بميزات UVL وقيود requires/excludes للتحقق من التهيئات الصالحة مباشرة داخل المحرر ثلاثي الأبعاد.',
+        },
+      ],
+    },
+    collabSection: {
+      id: 'collaboration-management',
+      badge: '07 · التعاون وإدارة المشاريع',
+      title: 'تتبع القضايا والمعالم وإدارة الأعضاء',
+      items: [
+        {
+          title: 'تتبع القضايا (Issue Tracking)',
+          body: 'سجّل مهام التصميم وملاحظات المراجعة وأولوياتها مباشرة على كل منتج مع ربطها بإصدارات محددة.',
+        },
+        {
+          title: 'تخطيط المعالم وتتبّعها',
+          body: 'خطّط لمعالم المشروع، وتابع التقدّم، واربط المخرجات مباشرة بعُقد الإصدارات غير القابلة للتغيير في شجرة الإصدارات.',
+        },
+        {
+          title: 'إدارة الأعضاء (Member Management)',
+          body: 'صلاحيات قائمة على الأدوار على مستوى المنتج (Manager وEngineer وCustomer) لتنظيم واضح في الفرق والتعليم.',
+        },
+      ],
+    },
     faqHeading: 'الأسئلة التقنية الشائعة',
   },
 }[locale];
@@ -677,10 +964,63 @@ const jsonLd = buildJsonLdGraph({
     </div>
   </section>
 
-  <!-- Core Feature Deep-Dive Sections -->
+  <!-- Core Feature Deep-Dive Sections (logical engineering order, each with SVG diagram + Screenshot) -->
   <div class="mx-auto max-w-6xl space-y-12 px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
     {
-      copy.sections.map((section) => (
+      (() => {
+        const coreSections = copy.sections.map((s) => ({
+          id: s.id,
+          badge: s.badge,
+          title: s.title,
+          summary: s.summary,
+          bullets: s.bullets,
+          items: undefined as { title: string; body: string }[] | undefined,
+          diagram: s.diagram,
+          diagramAlt: s.diagramAlt,
+          screenshot: s.screenshot,
+          screenshotAlt: s.screenshotAlt,
+        }));
+        const treeItem = {
+          id: copy.treeSection.id,
+          badge: copy.treeSection.badge,
+          title: copy.treeSection.title,
+          summary: copy.treeSection.summary,
+          bullets: undefined as string[] | undefined,
+          items: undefined as { title: string; body: string }[] | undefined,
+          diagram: versionTreeSvg,
+          diagramAlt: copy.treeSection.title,
+          screenshot: copy.treeSection.screenshot,
+          screenshotAlt: copy.treeSection.screenshotAlt,
+        };
+        const [formatsItem, ldrawItem, collabItem] = [
+          { sec: copy.formatsSection, diagram: geometryPipelineSvg, screenshot: geometryExportImg },
+          { sec: copy.ldrawSection, diagram: ldrawEditorSvg, screenshot: ldrawEditorImg },
+          { sec: copy.collabSection, diagram: collabGovSvg, screenshot: collabIssuesImg },
+        ].map(({ sec, diagram, screenshot }) => ({
+          id: sec.id,
+          badge: sec.badge,
+          title: sec.title,
+          summary: undefined as string | undefined,
+          bullets: undefined as string[] | undefined,
+          items: sec.items,
+          diagram,
+          diagramAlt: sec.title,
+          screenshot,
+          screenshotAlt: sec.title,
+        }));
+
+        // Logical engineering order:
+        // 01 3D Editor -> 02 UVR/UVL Variants -> 03 Version Tree -> 04 Diff & Merge -> 05 HEXA8 FEM -> 06 Collaboration -> 07 Geometry Pipeline
+        return [
+          ldrawItem,
+          coreSections[0],
+          treeItem,
+          coreSections[2],
+          coreSections[1],
+          collabItem,
+          formatsItem,
+        ];
+      })().map((section, index) => (
         <section
           id={section.id}
           class="scroll-mt-24 rounded-xl border border-border-default bg-card p-6 shadow-xs lg:p-8"
@@ -688,23 +1028,69 @@ const jsonLd = buildJsonLdGraph({
           <div class="grid grid-cols-1 gap-8 lg:grid-cols-12">
             <div class="lg:col-span-5">
               <span class="inline-flex rounded-full border border-border-default bg-subtle px-2.5 py-0.5 font-mono text-xs font-medium text-ink-label">
-                {section.badge}
+                {section.badge.replace(/^\d{2}/, String(index + 1).padStart(2, '0'))}
               </span>
               <h2 class="mt-3 text-2xl font-bold tracking-tight text-ink-strong">
                 {section.title}
               </h2>
-              <p class="mt-3 text-sm leading-relaxed text-ink-secondary">
-                {section.summary}
-              </p>
-              <ul class="mt-4 list-disc space-y-2 ps-5 text-sm text-ink-primary">
-                {section.bullets.map((bullet) => (
-                  <li>{bullet}</li>
-                ))}
-              </ul>
+              {section.summary && (
+                <p class="mt-3 text-sm leading-relaxed text-ink-secondary">
+                  {section.summary}
+                </p>
+              )}
+              {section.bullets && (
+                <ul class="mt-4 list-disc space-y-2 ps-5 text-sm text-ink-primary">
+                  {section.bullets.map((bullet) => (
+                    <li>{bullet}</li>
+                  ))}
+                </ul>
+              )}
+              {section.items && (
+                <ul class="mt-4 list-disc space-y-2.5 ps-5 text-sm text-ink-primary">
+                  {section.items.map((item) => (
+                    <li>
+                      <strong class="font-semibold text-ink-strong">{item.title}:</strong>{' '}
+                      <span class="text-ink-secondary">{item.body}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
 
-            <div class="space-y-4 lg:col-span-7">
-              <div class="overflow-hidden rounded-lg border border-border-subtle bg-subtle p-3">
+            <div class="lg:col-span-7" data-feature-tabs>
+              <div
+                role="tablist"
+                aria-label={section.title}
+                class="mb-3 inline-flex rounded-lg border border-border-default bg-subtle p-1"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected="true"
+                  aria-controls={`panel-${section.id}-diagram`}
+                  data-feature-tab="diagram"
+                  class="min-h-[44px] rounded-md bg-card px-3.5 py-1.5 text-xs font-semibold text-ink-strong shadow-xs transition-colors touch-manipulation sm:min-h-[36px] sm:text-sm"
+                >
+                  {copy.tabDiagram}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected="false"
+                  aria-controls={`panel-${section.id}-screenshot`}
+                  data-feature-tab="screenshot"
+                  class="min-h-[44px] rounded-md px-3.5 py-1.5 text-xs font-semibold text-ink-secondary transition-colors hover:text-ink-strong touch-manipulation sm:min-h-[36px] sm:text-sm"
+                >
+                  {copy.tabScreenshot}
+                </button>
+              </div>
+
+              <div
+                id={`panel-${section.id}-diagram`}
+                role="tabpanel"
+                data-feature-panel="diagram"
+                class="overflow-hidden rounded-lg border border-border-subtle bg-subtle p-2"
+              >
                 <ZoomableMedia locale={locale} alt={section.diagramAlt} kind="diagram">
                   <img
                     src={section.diagram.src}
@@ -712,17 +1098,23 @@ const jsonLd = buildJsonLdGraph({
                     width={section.diagram.width}
                     height={section.diagram.height}
                     loading="lazy"
-                    class="h-auto w-full"
+                    class="aspect-[16/10] h-auto w-full rounded object-contain"
                   />
                 </ZoomableMedia>
               </div>
-              <div class="overflow-hidden rounded-lg border border-border-subtle bg-subtle p-2">
+
+              <div
+                id={`panel-${section.id}-screenshot`}
+                role="tabpanel"
+                data-feature-panel="screenshot"
+                class="hidden overflow-hidden rounded-lg border border-border-subtle bg-subtle p-2"
+              >
                 <ZoomableMedia locale={locale} alt={section.screenshotAlt} kind="screenshot">
                   <Image
                     src={section.screenshot}
                     alt={section.screenshotAlt}
                     loading="lazy"
-                    class="h-auto w-full rounded"
+                    class="aspect-[16/10] h-auto w-full rounded object-cover"
                   />
                 </ZoomableMedia>
               </div>
@@ -731,61 +1123,6 @@ const jsonLd = buildJsonLdGraph({
         </section>
       ))
     }
-
-    <!-- Crossing-Minimized Version Tree -->
-    <section
-      id={copy.treeSection.id}
-      class="scroll-mt-24 rounded-xl border border-border-default bg-card p-6 shadow-xs lg:p-8"
-    >
-      <div class="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
-        <div class="lg:col-span-5">
-          <span class="inline-flex rounded-full border border-border-default bg-subtle px-2.5 py-0.5 font-mono text-xs font-medium text-ink-label">
-            {copy.treeSection.badge}
-          </span>
-          <h2 class="mt-3 text-2xl font-bold tracking-tight text-ink-strong">
-            {copy.treeSection.title}
-          </h2>
-          <p class="mt-3 text-sm leading-relaxed text-ink-secondary">
-            {copy.treeSection.summary}
-          </p>
-        </div>
-        <div class="lg:col-span-7">
-          <div class="overflow-hidden rounded-lg border border-border-subtle bg-subtle p-2">
-            <ZoomableMedia locale={locale} alt={copy.treeSection.screenshotAlt} kind="screenshot">
-              <Image
-                src={copy.treeSection.screenshot}
-                alt={copy.treeSection.screenshotAlt}
-                loading="lazy"
-                class="h-auto w-full rounded"
-              />
-            </ZoomableMedia>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Geometry & Export Formats -->
-    <section
-      id={copy.formatsSection.id}
-      class="scroll-mt-24 rounded-xl border border-border-default bg-card p-6 shadow-xs lg:p-8"
-    >
-      <span class="inline-flex rounded-full border border-border-default bg-subtle px-2.5 py-0.5 font-mono text-xs font-medium text-ink-label">
-        {copy.formatsSection.badge}
-      </span>
-      <h2 class="mt-3 text-2xl font-bold tracking-tight text-ink-strong">
-        {copy.formatsSection.title}
-      </h2>
-      <div class="mt-6 grid grid-cols-1 gap-6 md:grid-cols-3">
-        {
-          copy.formatsSection.items.map((item) => (
-            <div class="rounded-lg border border-border-subtle bg-subtle p-5">
-              <h3 class="text-base font-semibold text-ink-strong">{item.title}</h3>
-              <p class="mt-2 text-sm leading-relaxed text-ink-secondary">{item.body}</p>
-            </div>
-          ))
-        }
-      </div>
-    </section>
 
     <!-- FAQ -->
     {
@@ -804,4 +1141,33 @@ const jsonLd = buildJsonLdGraph({
       )
     }
   </div>
+
+  <script>
+    const tabRoots = document.querySelectorAll<HTMLElement>('[data-feature-tabs]');
+
+    tabRoots.forEach((root) => {
+      const buttons = root.querySelectorAll<HTMLButtonElement>('[data-feature-tab]');
+      const panels = root.querySelectorAll<HTMLElement>('[data-feature-panel]');
+
+      buttons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const target = btn.dataset.featureTab;
+          if (!target) return;
+
+          buttons.forEach((b) => {
+            const active = b === btn;
+            b.setAttribute('aria-selected', active ? 'true' : 'false');
+            b.classList.toggle('bg-card', active);
+            b.classList.toggle('text-ink-strong', active);
+            b.classList.toggle('shadow-xs', active);
+            b.classList.toggle('text-ink-secondary', !active);
+          });
+
+          panels.forEach((panel) => {
+            panel.classList.toggle('hidden', panel.dataset.featurePanel !== target);
+          });
+        });
+      });
+    });
+  </script>
 </Layout>

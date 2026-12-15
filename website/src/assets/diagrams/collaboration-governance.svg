@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 550" width="880" height="550" shape-rendering="geometricPrecision" role="img" aria-labelledby="collab-gov-title collab-gov-desc">
+  <title id="collab-gov-title">Collaboration, Issue Tracking, Milestones, and Member Roles</title>
+  <desc id="collab-gov-desc">Governance flow in CADdrive connecting role-based member permissions (Manager, Engineer, Customer) with issue tracking, milestone planning, and immutable version nodes.</desc>
+
+  <defs>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#475569" />
+    </marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#15803d" />
+    </marker>
+  </defs>
+
+  <rect x="8" y="8" width="864" height="534" rx="14" fill="#f6f8fa" stroke="#d0d7de" stroke-width="1.5" />
+  <text x="32" y="42" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700" fill="#0f172a">COLLABORATION &amp; PROJECT GOVERNANCE</text>
+  <text x="848" y="42" text-anchor="end" font-family="JetBrains Mono, ui-monospace, monospace" font-size="11" font-weight="500" fill="#475569">Members · Issues · Milestones</text>
+  <line x1="32" y1="58" x2="848" y2="58" stroke="#e2e8f0" stroke-width="1.5" />
+
+  <!-- Column 1: Member Management -->
+  <rect x="32" y="84" width="244" height="330" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5" />
+  <text x="52" y="116" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="700" fill="#0f172a">Member Management</text>
+  <text x="52" y="138" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12.5" fill="#475569">Product-level role permissions</text>
+
+  <rect x="52" y="164" width="204" height="62" rx="8" fill="#f0fdf4" stroke="#86efac" stroke-width="1" />
+  <text x="68" y="190" font-family="JetBrains Mono, ui-monospace, monospace" font-size="12" font-weight="700" fill="#15803d">Manager</text>
+  <text x="68" y="210" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#334155">Team roles, settings &amp; releases</text>
+
+  <rect x="52" y="242" width="204" height="62" rx="8" fill="#eff6ff" stroke="#93c5fd" stroke-width="1" />
+  <text x="68" y="268" font-family="JetBrains Mono, ui-monospace, monospace" font-size="12" font-weight="700" fill="#2563eb">Engineer</text>
+  <text x="68" y="288" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#334155">Edit 3D models, issues &amp; FEM</text>
+
+  <rect x="52" y="320" width="204" height="62" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" />
+  <text x="68" y="346" font-family="JetBrains Mono, ui-monospace, monospace" font-size="12" font-weight="700" fill="#475569">Customer</text>
+  <text x="68" y="366" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#334155">Inspect 3D, review &amp; comment</text>
+
+  <line x1="276" y1="249" x2="312" y2="249" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow-slate)" />
+
+  <!-- Column 2: Issue Tracking -->
+  <rect x="318" y="84" width="244" height="330" rx="10" fill="#ffffff" stroke="#2563eb" stroke-width="1.5" />
+  <text x="338" y="116" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="700" fill="#0f172a">Issue Tracking</text>
+  <text x="338" y="138" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12.5" fill="#475569">3D-linked tasks &amp; reviews</text>
+
+  <rect x="338" y="164" width="204" height="62" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" />
+  <text x="354" y="190" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700" fill="#0f172a">Assignees &amp; Status</text>
+  <text x="354" y="210" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">Open / closed backlog filters</text>
+
+  <rect x="338" y="242" width="204" height="62" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" />
+  <text x="354" y="268" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700" fill="#0f172a">Comments &amp; Parts</text>
+  <text x="354" y="288" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">Attach bricks &amp; screenshots</text>
+
+  <rect x="338" y="320" width="204" height="62" rx="8" fill="#eff6ff" stroke="#93c5fd" stroke-width="1" />
+  <text x="354" y="346" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700" fill="#2563eb">Version Snapshot Link</text>
+  <text x="354" y="366" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#334155">Reproducible 3D context</text>
+
+  <line x1="562" y1="249" x2="598" y2="249" stroke="#15803d" stroke-width="1.5" marker-end="url(#arrow-green)" />
+
+  <!-- Column 3: Milestone Planning -->
+  <rect x="604" y="84" width="244" height="330" rx="10" fill="#ffffff" stroke="#15803d" stroke-width="1.5" />
+  <text x="624" y="116" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="15" font-weight="700" fill="#0f172a">Milestone Planning</text>
+  <text x="624" y="138" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12.5" fill="#475569">Roadmap, burndown &amp; delivery</text>
+
+  <rect x="624" y="164" width="204" height="62" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" />
+  <text x="640" y="190" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700" fill="#0f172a">Schedule &amp; Deadlines</text>
+  <text x="640" y="210" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">Timeline roadmap &amp; status</text>
+
+  <rect x="624" y="242" width="204" height="62" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1" />
+  <text x="640" y="268" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700" fill="#0f172a">Burndown &amp; Workload</text>
+  <text x="640" y="288" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#475569">Live completion metrics</text>
+
+  <rect x="624" y="320" width="204" height="62" rx="8" fill="#f0fdf4" stroke="#86efac" stroke-width="1" />
+  <text x="640" y="346" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="13" font-weight="700" fill="#15803d">Bound to Version Node</text>
+  <text x="640" y="366" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12" fill="#334155">Verified release target</text>
+
+  <!-- Bottom Integration Bar -->
+  <rect x="32" y="438" width="816" height="80" rx="10" fill="#ffffff" stroke="#d0d7de" stroke-width="1.5" />
+  <text x="54" y="472" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="14" font-weight="700" fill="#0f172a">Zero Context Switching</text>
+  <text x="54" y="494" font-family="Plus Jakarta Sans, ui-sans-serif, system-ui, sans-serif" font-size="12.5" fill="#475569">Issues, milestones, and permissions live alongside the 3D CAD version tree in one Precision Light workspace.</text>
+</svg>

@@ -415,6 +415,67 @@ if (fs.existsSync(featuresViewPath)) {
   }
 }
 
+// 9. HomePageView per-locale text-length balance (±5% max deviation from locale mean for caps.title, caps.body, showcaseCards.title)
+const homeViewPath = path.join(srcDir, 'components', 'pages', 'HomePageView.astro');
+if (fs.existsSync(homeViewPath)) {
+  const homeContent = fs.readFileSync(homeViewPath, 'utf8');
+  const MAX_HOME_LENGTH_DEVIATION = 0.05;
+  const homeLocaleRe = /^  (de|en|es|zh|fr|ja|ar): \{([\s\S]*?)^ {2,4}\},/gm;
+  const checkedHomeLocales = new Set<string>();
+  let hMatch: RegExpExecArray | null;
+  while ((hMatch = homeLocaleRe.exec(homeContent)) !== null) {
+    const [, loc, block] = hMatch;
+    checkedHomeLocales.add(loc);
+    const blockStartOffset = hMatch.index;
+
+    const checkHomeBalance = (
+      fieldLabel: string,
+      entries: Array<{ text: string; offset: number }>,
+    ) => {
+      if (entries.length === 0) return;
+      const mean = entries.reduce((sum, e) => sum + e.text.length, 0) / entries.length;
+      for (const entry of entries) {
+        const deviation = Math.abs(entry.text.length - mean) / mean;
+        if (deviation > MAX_HOME_LENGTH_DEVIATION) {
+          issues.push({
+            file: rel(homeViewPath),
+            line: lineNumberAt(homeContent, blockStartOffset + entry.offset),
+            rule: 'home-text-length-balance',
+            message: `[${loc}] ${fieldLabel} length (${entry.text.length} chars) deviates ${Math.round(deviation * 100)}% from locale mean (${Math.round(mean)} chars; max ±${Math.round(MAX_HOME_LENGTH_DEVIATION * 100)}%): "${entry.text.slice(0, 48)}..."`,
+          });
+        }
+      }
+    };
+
+    const capsMatch = block.match(/caps:\s*\[([\s\S]*?)\],\s*\r?\n\s*showcaseHeading:/);
+    const capsBlock = capsMatch?.[1] ?? '';
+    const capsOffset = capsMatch?.index ?? 0;
+
+    const showcaseMatch = block.match(/showcaseCards:\s*\[([\s\S]*?)\],\s*\r?\n\s*faqHeading:/);
+    const showcaseBlock = showcaseMatch?.[1] ?? '';
+    const showcaseOffset = showcaseMatch?.index ?? 0;
+
+    const capTitles = [...capsBlock.matchAll(/title:\s*(?:\r?\n\s*)?'([^']+)'/g)].map((m) => ({
+      text: m[1],
+      offset: capsOffset + (m.index ?? 0),
+    }));
+    const capBodies = [...capsBlock.matchAll(/body:\s*(?:\r?\n\s*)?'([^']+)'/g)].map((m) => ({
+      text: m[1],
+      offset: capsOffset + (m.index ?? 0),
+    }));
+    const showcaseTitles = [...showcaseBlock.matchAll(/title:\s*(?:\r?\n\s*)?'([^']+)'/g)].map(
+      (m) => ({
+        text: m[1],
+        offset: showcaseOffset + (m.index ?? 0),
+      }),
+    );
+
+    checkHomeBalance('caps.title', capTitles);
+    checkHomeBalance('caps.body', capBodies);
+    checkHomeBalance('showcaseCards.title', showcaseTitles);
+  }
+}
+
 if (issues.length > 0) {
   console.error(`Website lint failed with ${issues.length} issue(s):\n`);
   for (const issue of issues) {

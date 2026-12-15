@@ -51,31 +51,31 @@ const copy = {
         },
         {
           title: 'Variantenmanagement & UVR/UVL',
-          body: 'Feature-Modelle mit Requires-/Excludes-Constraints zur Validierung und Ableitung gültiger Produktkonfigurationen.',
+          body: 'Feature-Modelle mit Requires-/Excludes-Constraints zur Validierung und Ableitung konsistenter Produktkonfigurationen.',
           href: `${featuresPath}#uvr-uvl`,
           linkLabel: 'Produktlinien ansehen',
         },
         {
-          title: 'Versionsbaum & Verzweigung',
-          body: 'Unveränderliche Snapshots, parallele Entwicklungszweige und kreuzungsminimierter Versionsbaum für klare Abstammung.',
+          title: 'Versionsbaum & Zweigverwaltung',
+          body: 'Unveränderliche Snapshots, parallele Entwicklungszweige und kreuzungsminimierter Versionsbaum für klare Modellabstammung.',
           href: `${featuresPath}#version-tree`,
           linkLabel: 'Versionsbaum ansehen',
         },
         {
-          title: 'Dual-Tree-Vergleich & 3-Pane-Merge',
+          title: 'Dual-Tree-Check & 3-Pane-Merge',
           body: 'Synchronisierte 3D-Ansichten und deterministische Zusammenführung über Operationssequenzen statt fehleranfälliger Text-Diffs.',
           href: `${featuresPath}#merge-compare`,
           linkLabel: 'Merge-Workflow ansehen',
         },
         {
-          title: 'Browser-HEXA8-FEM-Simulation',
-          body: 'Linear-elastische Strukturberechnung direkt im Browser-Web-Worker mit Von-Mises-Spannungs-Overlay in Three.js.',
+          title: 'HEXA8-FEM-Simulation im Browser',
+          body: 'Linear-elastische Strukturberechnung direkt im Browser-Web-Worker mit interaktivem Von-Mises-Spannungs-Overlay in Three.js.',
           href: `${featuresPath}#hexa8-fem`,
           linkLabel: 'Solver-Pipeline ansehen',
         },
         {
-          title: 'Issue Management, Milestones & Team',
-          body: 'Integriertes Issue Tracking, Meilenstein-Planung am Versionsbaum und rollenbasiertes Member Management (Manager, Engineer, Customer).',
+          title: 'Issues, Milestones & Teamrollen',
+          body: 'Integriertes Issue Tracking, Meilenstein-Planung am Versionsbaum und rollenbasiertes Team-Management (Manager, Engineer).',
           href: `${featuresPath}#collaboration-management`,
           linkLabel: 'Projektsteuerung ansehen',
         },
@@ -91,17 +91,17 @@ const copy = {
         },
         {
           img: editorUvrImg,
-          title: '3-Tier-UVR/UVL-Variantenbaum',
+          title: '3-Tier-UVR/UVL-Variantenmodell',
           alt: 'CADdrive 3D-Editor mit 3-stufiger UVR/UVL-Modellhierarchie',
         },
         {
           img: versionTreeImg,
-          title: 'Kreuzungsminimierter Versionsbaum',
+          title: 'Kreuzungsarmer CAD-Versionsbaum',
           alt: 'CADdrive kreuzungsminimierter Versionsbaum für parallele Modellzweige',
         },
         {
           img: dualTreeImg,
-          title: 'Synchronisierter Dual-Tree-Vergleich',
+          title: 'Synchroner Dual-Tree-Vergleich',
           alt: 'Synchronisierter Dual-Tree-Vergleich zweier Modellversionen in CADdrive',
         },
         {
@@ -111,17 +111,17 @@ const copy = {
         },
         {
           img: femOverlayImg,
-          title: 'Browser-HEXA8-FEM-Spannungs-Overlay',
+          title: 'Browser-HEXA8-FEM-Spannungsbild',
           alt: 'CADdrive Three.js-Viewport mit HEXA8-FEM-Von-Mises-Spannungsverteilung',
         },
         {
           img: collabIssuesImg,
-          title: 'Issues, Milestones & Roadmap',
+          title: 'Issues, Meilensteine & Roadmap',
           alt: 'Integriertes Issue Tracking und Milestone-Roadmap in CADdrive',
         },
         {
           img: geometryExportImg,
-          title: 'Geometrie- & Export-Aktionen',
+          title: 'Geometrie- & Export-Funktionen',
           alt: '3D-Modellansicht mit Versionshistorie und Export-Aktionen in CADdrive',
         },
       ],
@@ -145,8 +145,8 @@ const copy = {
         'Built for education, applied research, and distributed product teams—with zero desktop installation.',
       caps: [
         {
-          title: '3D Editing & LDraw Modeling',
-          body: 'Browser-native Three.js editor with parts catalog, color palette, snapping transforms, building steps, and hierarchical sub-models.',
+          title: '3D Editing & LDraw Part Models',
+          body: 'Browser-native Three.js editor with parts catalog, color palette, snapping transforms, building steps, and sub-models.',
           href: `${featuresPath}#ldraw-editing`,
           linkLabel: 'Explore 3D editor',
         },
@@ -157,13 +157,13 @@ const copy = {
           linkLabel: 'Explore product lines',
         },
         {
-          title: 'Version Tree & Branching',
-          body: 'Immutable snapshots, concurrent design branches, and a crossing-minimized version tree for clear lineage.',
+          title: 'Version Tree & Design Branches',
+          body: 'Immutable snapshots, concurrent design branches, and a crossing-minimized version tree for clear assembly lineage.',
           href: `${featuresPath}#version-tree`,
           linkLabel: 'Explore version tree',
         },
         {
-          title: 'Dual-Tree Compare & 3-Pane Merge',
+          title: 'Dual-Tree Diff & 3-Pane Merge',
           body: 'Compare revisions in synchronized 3D viewports and resolve conflicts via deterministic operation-sequencing merge.',
           href: `${featuresPath}#merge-compare`,
           linkLabel: 'Explore merge workflow',
@@ -175,8 +175,8 @@ const copy = {
           linkLabel: 'Explore solver pipeline',
         },
         {
-          title: 'Issue Management, Milestones & Team',
-          body: 'Built-in issue tracking, milestone planning linked to version nodes, and role-based member management (Manager, Engineer, Customer).',
+          title: 'Issues, Milestones & Team Auth',
+          body: 'Built-in issue tracking, milestone planning linked to version nodes, and role-based member access (Manager, Engineer).',
           href: `${featuresPath}#collaboration-management`,
           linkLabel: 'Explore collaboration',
         },
@@ -192,7 +192,7 @@ const copy = {
         },
         {
           img: editorUvrImg,
-          title: '3-Tier UVR/UVL Variant Tree',
+          title: '3-Tier UVR/UVL Variant Modeling',
           alt: 'CADdrive 3D editor workspace showing 3-tier UVR/UVL model hierarchy',
         },
         {
@@ -207,22 +207,22 @@ const copy = {
         },
         {
           img: threePaneMergeImg,
-          title: 'Operation-Sequencing 3-Pane Merge',
+          title: 'Operation-Sequence 3-Pane Merge',
           alt: 'CADdrive 3-Pane Merge workspace with deterministic operation sequences',
         },
         {
           img: femOverlayImg,
-          title: 'Browser HEXA8 FEM Stress Overlay',
+          title: 'Browser HEXA8 FEM Stress View',
           alt: 'CADdrive Three.js viewport displaying HEXA8 FEM von Mises stress overlay',
         },
         {
           img: collabIssuesImg,
-          title: 'Issues, Milestones & Roadmap',
+          title: 'Issues, Milestones & Roadmaps',
           alt: 'Built-in issue tracking and milestone roadmap inside CADdrive',
         },
         {
           img: geometryExportImg,
-          title: 'Geometry & Export Actions',
+          title: 'CAD Geometry & Export Actions',
           alt: '3D model view with version history and export actions in CADdrive',
         },
       ],
@@ -247,38 +247,38 @@ const copy = {
       'Diseñado para docencia, investigación aplicada y equipos de producto distribuidos, sin instalación de escritorio.',
     caps: [
       {
-        title: 'Edición 3D y modelado LDraw',
-        body: 'Editor Three.js nativo en el navegador con catálogo de piezas, paleta de colores, transformaciones con ajuste, pasos de montaje y submodelos.',
+        title: 'Edición 3D y ensamblaje con LDraw',
+        body: 'Editor Three.js en el navegador con catálogo de piezas, paleta de colores, transformaciones con ajuste, pasos de montaje y submodelos.',
         href: `${featuresPath}#ldraw-editing`,
         linkLabel: 'Explorar editor 3D',
       },
       {
-        title: 'Gestión de variantes y UVR/UVL',
-        body: 'Modelos de características con restricciones requires/excludes para validar configuraciones y derivar variantes de producto.',
+        title: 'Gestión de variantes bajo UVR/UVL',
+        body: 'Modelos de características con restricciones requires/excludes para validar configuraciones y derivar variantes de productos.',
         href: `${featuresPath}#uvr-uvl`,
         linkLabel: 'Explorar líneas de producto',
       },
       {
         title: 'Árbol de versiones y ramificación',
-        body: 'Instantáneas inmutables, ramas de diseño paralelas y un árbol de versiones con cruces minimizados para un linaje claro.',
+        body: 'Instantáneas inmutables, ramas de diseño paralelas y un árbol de versiones con cruces minimizados para un linaje de diseño claro.',
         href: `${featuresPath}#version-tree`,
         linkLabel: 'Explorar árbol de versiones',
       },
       {
-        title: 'Comparación en doble árbol y fusión en 3 paneles',
+        title: 'Comparación Dual-Tree y fusión 3P',
         body: 'Compara revisiones en visores 3D sincronizados y resuelve conflictos mediante fusión determinista por secuenciación de operaciones.',
         href: `${featuresPath}#merge-compare`,
         linkLabel: 'Explorar flujo de fusión',
       },
       {
-        title: 'Simulación HEXA8 FEM en el navegador',
+        title: 'Simulación HEXA8 FEM en navegador',
         body: 'Ejecuta análisis estructural elástico lineal en un Web Worker del navegador e inspecciona las tensiones de von Mises en Three.js.',
         href: `${featuresPath}#hexa8-fem`,
         linkLabel: 'Explorar pipeline del solver',
       },
       {
-        title: 'Gestión de incidencias, hitos y equipo',
-        body: 'Seguimiento de incidencias integrado, planificación de hitos vinculados a versiones y gestión de miembros por roles (Manager, Engineer, Customer).',
+        title: 'Incidencias, hitos y colaboradores',
+        body: 'Seguimiento de incidencias integrado, planificación de hitos vinculados a versiones y gestión por roles (Manager, Engineer).',
         href: `${featuresPath}#collaboration-management`,
         linkLabel: 'Explorar colaboración',
       },
@@ -289,32 +289,32 @@ const copy = {
     showcaseCards: [
       {
         img: ldrawEditorImg,
-        title: 'Editor 3D y catálogo LDraw',
+        title: 'Editor 3D con catálogo de LDraw',
         alt: 'Editor 3D de CADdrive con catálogo de piezas, pasos de montaje y visor Three.js',
       },
       {
         img: editorUvrImg,
-        title: 'Árbol UVR/UVL de 3 niveles',
+        title: 'Árbol variantes UVR/UVL 3 niveles',
         alt: 'Espacio de trabajo del editor 3D de CADdrive con la jerarquía de modelos UVR/UVL de 3 niveles',
       },
       {
         img: versionTreeImg,
-        title: 'Árbol de versiones con cruces minimizados',
+        title: 'Árbol de versiones poco cruzado',
         alt: 'Árbol de versiones de CADdrive con cruces minimizados para ramas de diseño concurrentes',
       },
       {
         img: dualTreeImg,
-        title: 'Comparación Dual-Tree sincronizada',
+        title: 'Comparación 3D Dual-Tree síncrona',
         alt: 'Comparación 3D Dual-Tree sincronizada entre dos revisiones de modelo en CADdrive',
       },
       {
         img: threePaneMergeImg,
-        title: 'Fusión en 3 paneles por operaciones',
+        title: 'Fusión 3 paneles por operaciones',
         alt: 'Espacio de fusión en 3 paneles de CADdrive con secuencias deterministas de operaciones',
       },
       {
         img: femOverlayImg,
-        title: 'Superposición HEXA8 FEM en navegador',
+        title: 'Tensiones HEXA8 FEM en navegador',
         alt: 'Visor Three.js de CADdrive mostrando la distribución de tensiones de von Mises HEXA8 FEM',
       },
       {
@@ -324,7 +324,7 @@ const copy = {
       },
       {
         img: geometryExportImg,
-        title: 'Geometría y acciones de exportación',
+        title: 'Geometría y acciones de exportar',
         alt: 'Vista 3D del modelo con historial de versiones y acciones de exportación en CADdrive',
       },
     ],
@@ -348,37 +348,37 @@ const copy = {
     caps: [
       {
         title: '3D 编辑与 LDraw 建模',
-        body: '浏览器原生的 Three.js 编辑器，支持零件库、颜色选择、吸附变换、装配步骤与层级子模型。',
+        body: '浏览器原生 Three.js 编辑器，内置零件库、颜色面板、吸附变换、装配步骤以及层级子模型管理功能。',
         href: `${featuresPath}#ldraw-editing`,
         linkLabel: '了解 3D 编辑器',
       },
       {
-        title: '变体管理与 UVR/UVL',
-        body: '通过包含 requires/excludes 约束的特征模型验证配置并派生一致的产品变体。',
+        title: '产品线变体管理与 UVR/UVL',
+        body: '通过包含 requires/excludes 约束的特征模型验证配置有效性，并派生完全一致的产品变体组合。',
         href: `${featuresPath}#uvr-uvl`,
         linkLabel: '了解产品线',
       },
       {
-        title: '版本树与分支管理',
-        body: '不可变快照、并行设计分支以及交叉最小化的版本树，清晰呈现演进谱系。',
+        title: '交叉最小化版本树与并行分支管理',
+        body: '不可变快照、并行设计分支以及交叉最小化的版本树视图，可清晰呈现复杂产品模型的完整演进谱系与版本变更历史。',
         href: `${featuresPath}#version-tree`,
         linkLabel: '了解版本树',
       },
       {
-        title: '双树对比与三窗格合并',
-        body: '在同步 3D 视口中对比版本差异，并通过确定性的操作序列合并解决分支冲突。',
+        title: '同步双树 3D 对比与三窗格合并',
+        body: '在同步 3D 视口中直观对比不同版本差异，并通过确定性的操作序列合并机制高效解决多分支并发修改冲突。',
         href: `${featuresPath}#merge-compare`,
         linkLabel: '了解合并工作流',
       },
       {
         title: '浏览器端 HEXA8 有限元仿真',
-        body: '在浏览器 Web Worker 中直接运行线弹性结构分析，并在 Three.js 中查看冯·米塞斯应力云图。',
+        body: '在浏览器 Web Worker 中运行线弹性结构分析，并在 Three.js 视口查看冯·米塞斯应力云图。',
         href: `${featuresPath}#hexa8-fem`,
         linkLabel: '了解求解器流程',
       },
       {
-        title: '问题跟踪、里程碑与团队管理',
-        body: '内置问题跟踪、关联版本节点的里程碑规划以及基于角色的成员权限管理（Manager、Engineer、Customer）。',
+        title: '问题跟踪、里程碑规划与团队管理',
+        body: '内置问题跟踪、关联版本节点的里程碑规划，以及基于角色的团队成员权限管理（Manager、Engineer）。',
         href: `${featuresPath}#collaboration-management`,
         linkLabel: '了解协作管理',
       },
@@ -388,7 +388,7 @@ const copy = {
     showcaseCards: [
       {
         img: ldrawEditorImg,
-        title: '3D 编辑器与 LDraw 零件库',
+        title: '三维编辑器与 LDraw 库',
         alt: '包含零件库、装配步骤与 Three.js 视口的 CADdrive 3D 编辑器',
       },
       {
@@ -398,32 +398,32 @@ const copy = {
       },
       {
         img: versionTreeImg,
-        title: '交叉最小化版本树',
+        title: '交叉最小化并行设计分支版本树',
         alt: '展示并行设计分支的 CADdrive 交叉最小化版本树',
       },
       {
         img: dualTreeImg,
-        title: '同步双树对比',
+        title: '两个版本同步双树 3D 对比',
         alt: 'CADdrive 中两个模型版本的同步双树 3D 差异对比',
       },
       {
         img: threePaneMergeImg,
-        title: '操作序列三窗格合并',
+        title: '确定性操作序列三窗格合并视图',
         alt: 'CADdrive 确定性操作序列三窗格合并工作区',
       },
       {
         img: femOverlayImg,
-        title: '浏览器端 HEXA8 有限元应力云图',
+        title: '浏览器 HEXA8 应力云图',
         alt: '展示 HEXA8 有限元冯·米塞斯应力叠加图的 CADdrive Three.js 视口',
       },
       {
         img: collabIssuesImg,
-        title: '问题跟踪、里程碑与路线图',
+        title: '内置问题跟踪、里程碑与路线图',
         alt: 'CADdrive 内置的问题跟踪与里程碑路线图视图',
       },
       {
         img: geometryExportImg,
-        title: '几何与导出操作',
+        title: '三维几何检查与多格式导出操作',
         alt: 'CADdrive 中包含版本历史与导出操作的 3D 模型视图',
       },
     ],
@@ -447,37 +447,37 @@ const copy = {
       'Conçu pour l’enseignement, la recherche appliquée et les équipes produit distribuées — sans aucune installation locale.',
     caps: [
       {
-        title: 'Édition 3D & modélisation LDraw',
-        body: 'Éditeur Three.js natif navigateur avec catalogue de pièces, palette de couleurs, transformations aimantées, étapes de montage et sous-modèles.',
+        title: 'Édition 3D & modélisation CAD LDraw',
+        body: 'Éditeur Three.js natif navigateur avec catalogue, palette de couleurs, transformations aimantées, étapes de montage et sous-modèles.',
         href: `${featuresPath}#ldraw-editing`,
         linkLabel: 'Explorer l’éditeur 3D',
       },
       {
-        title: 'Gestion de variantes & UVR/UVL',
+        title: 'Gestion des variantes sous UVR/UVL',
         body: 'Modèles de caractéristiques avec contraintes requires/excludes pour valider les configurations et dériver des variantes cohérentes.',
         href: `${featuresPath}#uvr-uvl`,
         linkLabel: 'Explorer les gammes',
       },
       {
-        title: 'Arbre de versions & branches',
-        body: 'Instantanés immuables, branches de conception parallèles et arbre de versions à croisements minimisés.',
+        title: 'Arbre de versions & ramifications',
+        body: 'Instantanés immuables, branches de conception parallèles et arbre de versions à croisements minimisés pour un lignage clair.',
         href: `${featuresPath}#version-tree`,
         linkLabel: 'Explorer l’arbre',
       },
       {
-        title: 'Comparaison Dual-Tree & fusion à 3 volets',
+        title: 'Diff Dual-Tree & fusion à 3 volets',
         body: 'Comparez les révisions dans des vues 3D synchronisées et résolvez les conflits par fusion déterministe par séquençage d’opérations.',
         href: `${featuresPath}#merge-compare`,
         linkLabel: 'Explorer le flux de fusion',
       },
       {
-        title: 'Simulation FEM HEXA8 dans le navigateur',
-        body: 'Exécutez une analyse structurelle linéaire élastique dans un Web Worker du navigateur et inspectez les contraintes de von Mises dans Three.js.',
+        title: 'Simulation FEM HEXA8 sur navigateur',
+        body: 'Exécutez une analyse structurelle linéaire dans un Web Worker du navigateur et inspectez les contraintes de von Mises dans Three.js.',
         href: `${featuresPath}#hexa8-fem`,
         linkLabel: 'Explorer le pipeline du solveur',
       },
       {
-        title: 'Gestion des tickets, jalons & équipe',
+        title: 'Tickets, jalons & gestion d’équipe',
         body: 'Suivi des tickets intégré, planification des jalons liés aux versions et gestion des membres par rôles (Manager, Engineer, Customer).',
         href: `${featuresPath}#collaboration-management`,
         linkLabel: 'Explorer la collaboration',
@@ -489,17 +489,17 @@ const copy = {
     showcaseCards: [
       {
         img: ldrawEditorImg,
-        title: 'Éditeur 3D & catalogue LDraw',
+        title: 'Éditeur 3D & catalogue CAD LDraw',
         alt: 'Éditeur 3D CADdrive avec catalogue de pièces, étapes de montage et vue Three.js',
       },
       {
         img: editorUvrImg,
-        title: 'Arbre UVR/UVL à 3 niveaux',
+        title: 'Arbre variantes UVR/UVL 3 niveaux',
         alt: 'Espace de travail de l’éditeur 3D CADdrive affichant la hiérarchie de modèles UVR/UVL à 3 niveaux',
       },
       {
         img: versionTreeImg,
-        title: 'Arbre de versions à croisements minimisés',
+        title: 'Arbre de versions sans croisement',
         alt: 'Arbre de versions CADdrive à croisements minimisés visualisant les branches de conception parallèles',
       },
       {
@@ -514,7 +514,7 @@ const copy = {
       },
       {
         img: femOverlayImg,
-        title: 'Superposition des contraintes FEM HEXA8',
+        title: 'Contraintes FEM HEXA8 sur Three.js',
         alt: 'Fenêtre Three.js de CADdrive affichant la superposition des contraintes de von Mises FEM HEXA8',
       },
       {
@@ -524,7 +524,7 @@ const copy = {
       },
       {
         img: geometryExportImg,
-        title: 'Géométrie & actions d’export',
+        title: 'Vues géométrie & actions d’export',
         alt: 'Vue 3D du modèle avec historique des versions et actions d’export dans CADdrive',
       },
     ],
@@ -549,37 +549,37 @@ const copy = {
     caps: [
       {
         title: '3D 編集 & LDraw モデリング',
-        body: 'パーツカタログ、カラー選択、スナップ変換、組立ステップ、階層型サブモデルを備えたブラウザネイティブ Three.js エディタ。',
+        body: 'パーツカタログ、カラー選択、スナップ変換、組立ステップ、階層サブモデルを備えたブラウザ版 Three.js エディタ。',
         href: `${featuresPath}#ldraw-editing`,
         linkLabel: '3D エディタを見る',
       },
       {
-        title: 'バリアント管理 & UVR/UVL',
+        title: '製品バリアント管理 & UVR/UVL',
         body: 'requires/excludes 制約を持つフィーチャーモデルで設定を検証し、整合性のある製品バリアントを導出します。',
         href: `${featuresPath}#uvr-uvl`,
         linkLabel: 'プロダクトラインを見る',
       },
       {
-        title: 'バージョンツリー & ブランチ管理',
-        body: '不変スナップショット、並行設計ブランチ、交差最小化バージョンツリーで設計系統を明確に管理します。',
+        title: 'バージョンツリー & 並行ブランチ管理',
+        body: '変更不可のスナップショット、並行設計ブランチ、交差最小化バージョンツリーによって設計系統を明確かつ直感的に管理します。',
         href: `${featuresPath}#version-tree`,
         linkLabel: 'バージョンツリーを見る',
       },
       {
-        title: 'Dual-Tree 比較 & 3 ペインマージ',
-        body: '同期された 3D ビューポートでリビジョンを比較し、決定論的な操作シーケンスマージによって競合を解決します。',
+        title: 'Dual-Tree 比較・3 ペイン統合',
+        body: '同期された 3D ビューポート上でリビジョンを比較し、決定論的な操作シーケンスマージによって競合を確実に解決します。',
         href: `${featuresPath}#merge-compare`,
         linkLabel: 'マージワークフローを見る',
       },
       {
-        title: 'ブラウザ内 HEXA8 FEM シミュレーション',
-        body: 'ブラウザの Web Worker 内で線形弾性構造解析を実行し、Three.js 上でフォン・ミーゼス応力オーバーレイを確認できます。',
+        title: 'ブラウザ内 HEXA8 FEM 構造解析',
+        body: 'ブラウザの Web Worker で線形弾性構造解析を実行し、Three.js 上でフォン・ミーゼス応力を可視化できます。',
         href: `${featuresPath}#hexa8-fem`,
         linkLabel: 'ソルバーパイプラインを見る',
       },
       {
-        title: '課題管理・マイルストーン・チーム',
-        body: 'バージョンノードに紐づく課題トラッキング、マイルストーン計画、ロールベースのメンバー管理（Manager / Engineer / Customer）。',
+        title: '課題管理・マイルストーン・チームと権限',
+        body: 'バージョンに紐づく課題管理、マイルストーン計画、ロール別の権限管理（Manager / Engineer 等）を備えます。',
         href: `${featuresPath}#collaboration-management`,
         linkLabel: 'プロジェクト管理を見る',
       },
@@ -590,42 +590,42 @@ const copy = {
     showcaseCards: [
       {
         img: ldrawEditorImg,
-        title: '3D エディタ & LDraw パーツカタログ',
+        title: '3D エディタ & LDraw 部品表',
         alt: 'パーツカタログ、組立ステップ、Three.js ビューポートを備えた CADdrive 3D エディタ',
       },
       {
         img: editorUvrImg,
-        title: '3 層 UVR/UVL バリアントツリー',
+        title: '3 層 UVR/UVL モデルツリー',
         alt: '3 層 UVR/UVL モデル階層を表示する CADdrive 3D エディタワークスペース',
       },
       {
         img: versionTreeImg,
-        title: '交差最小化バージョンツリー',
+        title: '交差最小化・並行設計バージョンツリー',
         alt: '並行設計ブランチを可視化する CADdrive 交差最小化バージョンツリー',
       },
       {
         img: dualTreeImg,
-        title: '同期 Dual-Tree 比較',
+        title: '同期 Dual-Tree 3D 比較',
         alt: 'CADdrive における 2 つのモデルリビジョンの同期 Dual-Tree 3D 比較',
       },
       {
         img: threePaneMergeImg,
-        title: '操作シーケンス 3 ペインマージ',
+        title: '決定論的操作シーケンス 3 ペイン統合',
         alt: '決定論的操作シーケンスによる CADdrive 3 ペインマージ画面',
       },
       {
         img: femOverlayImg,
-        title: 'ブラウザ HEXA8 FEM 応力オーバーレイ',
+        title: 'ブラウザ HEXA8 FEM 応力表示',
         alt: 'HEXA8 FEM フォン・ミーゼス応力オーバーレイを表示する CADdrive Three.js ビューポート',
       },
       {
         img: collabIssuesImg,
-        title: '課題・マイルストーン・ロードマップ',
+        title: '課題・マイルストーン・ロードマップ表',
         alt: 'CADdrive に統合された課題管理とマイルストーンロードマップ',
       },
       {
         img: geometryExportImg,
-        title: 'ジオメトリ & エクスポート操作',
+        title: '3D ジオメトリ & エクスポート操作',
         alt: 'バージョン履歴とエクスポート操作を含む CADdrive 3D モデルビュー',
       },
     ],
@@ -649,38 +649,38 @@ const copy = {
       'مُصمَّم للتعليم والأبحاث التطبيقية وفرق المنتجات الموزعة — دون أي تثبيت محلي على سطح المكتب.',
     caps: [
       {
-        title: 'التحرير ثلاثي الأبعاد ونمذجة LDraw',
-        body: 'محرر Three.js أصيل في المتصفح مع كتالوج القطع ولوحة الألوان والتحويلات المتدرجة وخطوات البناء والنماذج الفرعية الهرمية.',
+        title: 'التحرير 3D ونمذجة LDraw السلسة',
+        body: 'محرر Three.js في المتصفح مع كتالوج القطع والألوان والتحويلات وخطوات البناء والنماذج الفرعية الهرمية.',
         href: `${featuresPath}#ldraw-editing`,
         linkLabel: 'استكشاف المحرر ثلاثي الأبعاد',
       },
       {
         title: 'إدارة المتغيرات وخطوط UVR/UVL',
-        body: 'نماذج ميزات بقيود requires/excludes للتحقق من صحة التهيئات واشتقاق متغيرات منتجات متسقة.',
+        body: 'نماذج ميزات بقيود requires وexcludes للتحقق الفوري من صحة التهيئات واشتقاق متغيرات منتجات متسقة تمامًا.',
         href: `${featuresPath}#uvr-uvl`,
         linkLabel: 'استكشاف خطوط المنتجات',
       },
       {
-        title: 'شجرة الإصدارات والتفريع',
-        body: 'لقطات غير قابلة للتغيير وفروع تصميم متوازية وشجرة إصدارات ذات تقاطعات مُقلَّلة لتتبع واضح.',
+        title: 'شجرة الإصدارات والتفريع الموازي',
+        body: 'لقطات غير قابلة للتغيير وفروع تصميم متوازية مع شجرة إصدارات ذات تقاطعات مُقلَّلة لتتبع النسب بوضوح.',
         href: `${featuresPath}#version-tree`,
         linkLabel: 'استكشاف شجرة الإصدارات',
       },
       {
-        title: 'مقارنة Dual-Tree ودمج ثلاثي الأجزاء',
+        title: 'مقارنة Dual-Tree والدمج الثلاثي',
         body: 'قارن المراجعات عبر نوافذ عرض ثلاثية الأبعاد متزامنة، وحلّ التعارضات عبر دمج حتمي قائم على تسلسل العمليات.',
         href: `${featuresPath}#merge-compare`,
         linkLabel: 'استكشاف سير عمل الدمج',
       },
       {
-        title: 'محاكاة HEXA8 FEM في المتصفح',
-        body: 'شغّل التحليل الإنشائي المرن الخطي داخل Web Worker في المتصفح وعاين تراكبات إجهاد فون ميزس مباشرة في Three.js.',
+        title: 'محاكاة HEXA8 FEM داخل المتصفح',
+        body: 'شغّل التحليل الإنشائي المرن الخطي داخل Web Worker في المتصفح وعاين تراكبات إجهاد فون ميزس في Three.js.',
         href: `${featuresPath}#hexa8-fem`,
         linkLabel: 'استكشاف مسار المحلّل',
       },
       {
         title: 'إدارة القضايا والمعالم والفريق',
-        body: 'تتبع القضايا المدمج وتخطيط المعالم المرتبطة بعقد الإصدارات وإدارة الأعضاء حسب الأدوار (Manager وEngineer وCustomer).',
+        body: 'تتبع القضايا المدمج وتخطيط المعالم المرتبطة بالإصدارات وإدارة الأعضاء حسب الأدوار (Manager وEngineer).',
         href: `${featuresPath}#collaboration-management`,
         linkLabel: 'استكشاف التعاون',
       },
@@ -691,27 +691,27 @@ const copy = {
     showcaseCards: [
       {
         img: ldrawEditorImg,
-        title: 'المحرر ثلاثي الأبعاد وكتالوج LDraw',
+        title: 'محرر ثلاثي الأبعاد وكتالوج LDraw',
         alt: 'محرر CADdrive ثلاثي الأبعاد مع كتالوج القطع وخطوات البناء ومنفذ عرض Three.js',
       },
       {
         img: editorUvrImg,
-        title: 'شجرة متغيرات UVR/UVL ثلاثية المستويات',
+        title: 'شجرة متغيرات UVR/UVL بـ3 مستويات',
         alt: 'مساحة عمل محرر CADdrive ثلاثي الأبعاد تعرض التسلسل الهرمي للنماذج UVR/UVL ثلاثي المستويات',
       },
       {
         img: versionTreeImg,
-        title: 'شجرة إصدارات ذات تقاطعات مُقلَّلة',
+        title: 'شجرة إصدارات بتقاطعات مُقلَّلة',
         alt: 'شجرة إصدارات CADdrive ذات التقاطعات المُقلَّلة لعرض فروع التصميم المتوازية',
       },
       {
         img: dualTreeImg,
-        title: 'مقارنة Dual-Tree متزامنة',
+        title: 'مقارنة Dual-Tree مرئية متزامنة',
         alt: 'مقارنة ثلاثية الأبعاد متزامنة Dual-Tree بين مراجعتين للنموذج في CADdrive',
       },
       {
         img: threePaneMergeImg,
-        title: 'دمج ثلاثي الأجزاء بتسلسل العمليات',
+        title: 'دمج 3 أجزاء بتسلسل العمليات 3D',
         alt: 'مساحة الدمج ثلاثي الأجزاء في CADdrive عبر تسلسل العمليات الحتمي',
       },
       {
@@ -726,7 +726,7 @@ const copy = {
       },
       {
         img: geometryExportImg,
-        title: 'إجراءات الهندسة والتصدير',
+        title: 'إجراءات الهندسة والتصدير السريع',
         alt: 'عرض النموذج ثلاثي الأبعاد مع سجل الإصدارات وإجراءات التصدير في CADdrive',
       },
     ],

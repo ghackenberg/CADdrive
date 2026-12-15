@@ -42,6 +42,13 @@ export const ar: Record<TranslationKey, string> = {
   'embed.youtubeNotice': 'انقر لتحميل الفيديو من youtube-nocookie.com',
   'embed.youtubeLoad': 'تحميل الفيديو',
 
+  'lightbox.open': 'عرض بملء الشاشة',
+  'lightbox.close': 'إغلاق عرض ملء الشاشة',
+  'lightbox.zoomIn': 'تكبير',
+  'lightbox.zoomOut': 'إعادة ضبط التكبير',
+  'lightbox.prev': 'الصورة السابقة',
+  'lightbox.next': 'الصورة التالية',
+
   'legal.tocHeading': 'في هذه الصفحة',
 
   'privacy.optOut.heading': 'إيقاف تحليلات الويب (Plausible)',

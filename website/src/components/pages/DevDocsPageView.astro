@@ -6,6 +6,7 @@ import { APP_URL, buildJsonLdGraph } from '../../lib/seo';
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../Breadcrumbs.astro';
 import JsonLd from '../JsonLd.astro';
+import ZoomableMedia from '../ZoomableMedia.astro';
 
 import monorepoArchSvg from '../../assets/diagrams/monorepo-architecture.svg';
 import runtimeArchSvg from '../../assets/diagrams/webworker-firebase-architecture.svg';
@@ -1273,13 +1274,15 @@ const jsonLd = buildJsonLdGraph({
                   </div>
                   <figure class="mt-6">
                     <div class="overflow-hidden rounded-lg border border-border-subtle bg-subtle p-2 sm:p-3">
-                      <img
-                        src={monorepoArchSvg.src}
-                        alt={copy.monorepoDiagramAlt}
-                        width={monorepoArchSvg.width}
-                        height={monorepoArchSvg.height}
-                        class="h-auto w-full"
-                      />
+                      <ZoomableMedia locale={locale} alt={copy.monorepoDiagramAlt} kind="diagram">
+                        <img
+                          src={monorepoArchSvg.src}
+                          alt={copy.monorepoDiagramAlt}
+                          width={monorepoArchSvg.width}
+                          height={monorepoArchSvg.height}
+                          class="h-auto w-full"
+                        />
+                      </ZoomableMedia>
                     </div>
                     <figcaption class="mt-2 text-xs leading-relaxed text-ink-secondary">
                       {copy.monorepoDiagramCaption}
@@ -1292,14 +1295,16 @@ const jsonLd = buildJsonLdGraph({
               {section.id === 'webworker-fem' && (
                 <figure class="mt-6">
                   <div class="overflow-hidden rounded-lg border border-border-subtle bg-subtle p-2 sm:p-3">
-                    <img
-                      src={runtimeArchSvg.src}
-                      alt={copy.runtimeDiagramAlt}
-                      width={runtimeArchSvg.width}
-                      height={runtimeArchSvg.height}
-                      loading="lazy"
-                      class="h-auto w-full"
-                    />
+                    <ZoomableMedia locale={locale} alt={copy.runtimeDiagramAlt} kind="diagram">
+                      <img
+                        src={runtimeArchSvg.src}
+                        alt={copy.runtimeDiagramAlt}
+                        width={runtimeArchSvg.width}
+                        height={runtimeArchSvg.height}
+                        loading="lazy"
+                        class="h-auto w-full"
+                      />
+                    </ZoomableMedia>
                   </div>
                   <figcaption class="mt-2 text-xs leading-relaxed text-ink-secondary">
                     {copy.runtimeDiagramCaption}

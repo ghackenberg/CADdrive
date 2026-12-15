@@ -7,6 +7,7 @@ import { APP_URL, buildJsonLdGraph, SITE_URL } from '../../lib/seo';
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../Breadcrumbs.astro';
 import JsonLd from '../JsonLd.astro';
+import ZoomableMedia from '../ZoomableMedia.astro';
 
 import userWorkflowMapSvg from '../../assets/diagrams/user-workflow-map.svg';
 import femTrafficLightSvg from '../../assets/diagrams/fem-traffic-light-thresholds.svg';
@@ -1502,13 +1503,15 @@ const jsonLd = buildJsonLdGraph({
           </h2>
           <figure class="mt-4">
             <div class="overflow-hidden rounded-lg border border-border-subtle bg-subtle p-2 sm:p-3">
-              <img
-                src={userWorkflowMapSvg.src}
-                alt={copy.workflowMapAlt}
-                width={userWorkflowMapSvg.width}
-                height={userWorkflowMapSvg.height}
-                class="h-auto w-full"
-              />
+              <ZoomableMedia locale={locale} alt={copy.workflowMapAlt} kind="diagram">
+                <img
+                  src={userWorkflowMapSvg.src}
+                  alt={copy.workflowMapAlt}
+                  width={userWorkflowMapSvg.width}
+                  height={userWorkflowMapSvg.height}
+                  class="h-auto w-full"
+                />
+              </ZoomableMedia>
             </div>
             <figcaption class="mt-2.5 text-xs leading-relaxed text-ink-secondary">
               {copy.workflowMapCaption}
@@ -1650,14 +1653,16 @@ const jsonLd = buildJsonLdGraph({
               {section.diagram && (
                 <figure class="mt-6">
                   <div class="overflow-hidden rounded-lg border border-border-subtle bg-subtle p-2 sm:p-3">
-                    <img
-                      src={section.diagram.src}
-                      alt={section.diagramAlt}
-                      width={section.diagram.width}
-                      height={section.diagram.height}
-                      loading="lazy"
-                      class="h-auto w-full"
-                    />
+                    <ZoomableMedia locale={locale} alt={section.diagramAlt} kind="diagram">
+                      <img
+                        src={section.diagram.src}
+                        alt={section.diagramAlt}
+                        width={section.diagram.width}
+                        height={section.diagram.height}
+                        loading="lazy"
+                        class="h-auto w-full"
+                      />
+                    </ZoomableMedia>
                   </div>
                   <figcaption class="mt-2 text-xs leading-relaxed text-ink-secondary">
                     {section.diagramCaption}
@@ -1669,12 +1674,14 @@ const jsonLd = buildJsonLdGraph({
               {section.screenshot && (
                 <figure class="mt-6">
                   <div class="overflow-hidden rounded-lg border border-border-subtle bg-subtle p-2">
-                    <Image
-                      src={section.screenshot}
-                      alt={section.screenshotAlt}
-                      loading="lazy"
-                      class="h-auto w-full rounded"
-                    />
+                    <ZoomableMedia locale={locale} alt={section.screenshotAlt} kind="screenshot">
+                      <Image
+                        src={section.screenshot}
+                        alt={section.screenshotAlt}
+                        loading="lazy"
+                        class="h-auto w-full rounded"
+                      />
+                    </ZoomableMedia>
                   </div>
                   <figcaption class="mt-2 text-xs leading-relaxed text-ink-secondary">
                     {section.screenshotCaption}

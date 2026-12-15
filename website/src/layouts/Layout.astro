@@ -5,6 +5,7 @@ import { getCanonicalEnglishPath, getLocalizedPath } from '../i18n/routes';
 import { useTranslations } from '../i18n/ui';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
+import MediaLightbox from '../components/MediaLightbox.astro';
 
 interface Props {
   locale: Locale;
@@ -133,5 +134,7 @@ const canonicalPlausibleUrl = `${siteOrigin}${canonicalEnglishPath}`;
     </main>
 
     <Footer locale={locale} routeKey={routeKey} currentPath={currentPath} />
+
+    <MediaLightbox locale={locale} />
   </body>
 </html>

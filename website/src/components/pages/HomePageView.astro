@@ -6,6 +6,7 @@ import { getPageData } from '../../lib/content';
 import { APP_URL, buildJsonLdGraph, SITE_URL } from '../../lib/seo';
 import Layout from '../../layouts/Layout.astro';
 import JsonLd from '../JsonLd.astro';
+import ZoomableMedia from '../ZoomableMedia.astro';
 import platformLoopSvg from '../../assets/diagrams/platform-loop.svg';
 import editorUvrImg from '../../assets/screenshots/editor-3tier-uvr.png';
 import femOverlayImg from '../../assets/screenshots/fem-hexa8-overlay.png';
@@ -504,12 +505,14 @@ const jsonLd = buildJsonLdGraph({
 
       <div class="lg:col-span-6">
         <div class="overflow-hidden rounded-xl border border-border-default bg-subtle p-3 shadow-xs">
-          <Image
-            src={editorUvrImg}
-            alt={copy.showcaseCards[0].alt}
-            loading="eager"
-            class="h-auto w-full rounded-lg border border-border-subtle"
-          />
+          <ZoomableMedia locale={locale} alt={copy.showcaseCards[0].alt} kind="screenshot">
+            <Image
+              src={editorUvrImg}
+              alt={copy.showcaseCards[0].alt}
+              loading="eager"
+              class="h-auto w-full rounded-lg border border-border-subtle"
+            />
+          </ZoomableMedia>
         </div>
       </div>
     </div>
@@ -527,14 +530,16 @@ const jsonLd = buildJsonLdGraph({
         </p>
       </div>
       <div class="mt-8 overflow-hidden rounded-xl border border-border-default bg-card p-4 shadow-xs sm:p-6">
-        <img
-          src={platformLoopSvg.src}
-          alt={copy.loopAlt}
-          width={platformLoopSvg.width}
-          height={platformLoopSvg.height}
-          loading="lazy"
-          class="mx-auto h-auto w-full max-w-4xl"
-        />
+        <ZoomableMedia locale={locale} alt={copy.loopAlt} kind="diagram">
+          <img
+            src={platformLoopSvg.src}
+            alt={copy.loopAlt}
+            width={platformLoopSvg.width}
+            height={platformLoopSvg.height}
+            loading="lazy"
+            class="mx-auto h-auto w-full max-w-4xl"
+          />
+        </ZoomableMedia>
       </div>
     </div>
   </section>
@@ -591,12 +596,14 @@ const jsonLd = buildJsonLdGraph({
           copy.showcaseCards.map((card) => (
             <figure class="flex flex-col overflow-hidden rounded-xl border border-border-default bg-card shadow-xs">
               <div class="border-b border-border-subtle bg-subtle p-2">
-                <Image
-                  src={card.img}
-                  alt={card.alt}
-                  loading="lazy"
-                  class="aspect-video h-auto w-full rounded-lg object-cover"
-                />
+                <ZoomableMedia locale={locale} alt={card.alt} kind="screenshot">
+                  <Image
+                    src={card.img}
+                    alt={card.alt}
+                    loading="lazy"
+                    class="aspect-video h-auto w-full rounded-lg object-cover"
+                  />
+                </ZoomableMedia>
               </div>
               <figcaption class="p-4 text-sm font-semibold text-ink-strong">
                 {card.title}

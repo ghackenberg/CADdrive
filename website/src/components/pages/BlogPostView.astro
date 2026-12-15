@@ -8,6 +8,7 @@ import { buildJsonLdGraph, SITE_URL } from '../../lib/seo';
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../Breadcrumbs.astro';
 import JsonLd from '../JsonLd.astro';
+import ZoomableMedia from '../ZoomableMedia.astro';
 
 import editorUvrImg from '../../assets/screenshots/editor-3tier-uvr.png';
 import versionTreeImg from '../../assets/screenshots/version-tree.png';
@@ -264,12 +265,18 @@ const faqHeading = {
           <div class="mt-8 space-y-4">
             {visual.screenshot && (
               <figure class="overflow-hidden rounded-lg border border-border-subtle bg-subtle p-2">
-                <Image
-                  src={visual.screenshot}
+                <ZoomableMedia
+                  locale={locale}
                   alt={visual.screenshotAlt ?? post.entry.data.title}
-                  loading="eager"
-                  class="h-auto w-full rounded"
-                />
+                  kind="screenshot"
+                >
+                  <Image
+                    src={visual.screenshot}
+                    alt={visual.screenshotAlt ?? post.entry.data.title}
+                    loading="eager"
+                    class="h-auto w-full rounded"
+                  />
+                </ZoomableMedia>
                 {visual.screenshotAlt && (
                   <figcaption class="px-2 pt-2 text-xs text-ink-muted">
                     {visual.screenshotAlt}
@@ -279,14 +286,20 @@ const faqHeading = {
             )}
             {visual.diagram && (
               <figure class="overflow-hidden rounded-lg border border-border-subtle bg-subtle p-3">
-                <img
-                  src={visual.diagram.src}
+                <ZoomableMedia
+                  locale={locale}
                   alt={visual.diagramAlt ?? post.entry.data.title}
-                  width={visual.diagram.width}
-                  height={visual.diagram.height}
-                  loading="lazy"
-                  class="h-auto w-full"
-                />
+                  kind="diagram"
+                >
+                  <img
+                    src={visual.diagram.src}
+                    alt={visual.diagramAlt ?? post.entry.data.title}
+                    width={visual.diagram.width}
+                    height={visual.diagram.height}
+                    loading="lazy"
+                    class="h-auto w-full"
+                  />
+                </ZoomableMedia>
                 {visual.diagramAlt && (
                   <figcaption class="px-1 pt-2 text-xs text-ink-muted">
                     {visual.diagramAlt}

@@ -8,6 +8,7 @@ import { APP_URL, buildJsonLdGraph, SITE_URL } from '../../lib/seo';
 import Layout from '../../layouts/Layout.astro';
 import Breadcrumbs from '../Breadcrumbs.astro';
 import JsonLd from '../JsonLd.astro';
+import ZoomableMedia from '../ZoomableMedia.astro';
 
 import threeTierSvg from '../../assets/diagrams/three-tier-uvr.svg';
 import hexa8PipelineSvg from '../../assets/diagrams/hexa8-fem-pipeline.svg';
@@ -704,22 +705,26 @@ const jsonLd = buildJsonLdGraph({
 
             <div class="space-y-4 lg:col-span-7">
               <div class="overflow-hidden rounded-lg border border-border-subtle bg-subtle p-3">
-                <img
-                  src={section.diagram.src}
-                  alt={section.diagramAlt}
-                  width={section.diagram.width}
-                  height={section.diagram.height}
-                  loading="lazy"
-                  class="h-auto w-full"
-                />
+                <ZoomableMedia locale={locale} alt={section.diagramAlt} kind="diagram">
+                  <img
+                    src={section.diagram.src}
+                    alt={section.diagramAlt}
+                    width={section.diagram.width}
+                    height={section.diagram.height}
+                    loading="lazy"
+                    class="h-auto w-full"
+                  />
+                </ZoomableMedia>
               </div>
               <div class="overflow-hidden rounded-lg border border-border-subtle bg-subtle p-2">
-                <Image
-                  src={section.screenshot}
-                  alt={section.screenshotAlt}
-                  loading="lazy"
-                  class="h-auto w-full rounded"
-                />
+                <ZoomableMedia locale={locale} alt={section.screenshotAlt} kind="screenshot">
+                  <Image
+                    src={section.screenshot}
+                    alt={section.screenshotAlt}
+                    loading="lazy"
+                    class="h-auto w-full rounded"
+                  />
+                </ZoomableMedia>
               </div>
             </div>
           </div>
@@ -746,12 +751,14 @@ const jsonLd = buildJsonLdGraph({
         </div>
         <div class="lg:col-span-7">
           <div class="overflow-hidden rounded-lg border border-border-subtle bg-subtle p-2">
-            <Image
-              src={copy.treeSection.screenshot}
-              alt={copy.treeSection.screenshotAlt}
-              loading="lazy"
-              class="h-auto w-full rounded"
-            />
+            <ZoomableMedia locale={locale} alt={copy.treeSection.screenshotAlt} kind="screenshot">
+              <Image
+                src={copy.treeSection.screenshot}
+                alt={copy.treeSection.screenshotAlt}
+                loading="lazy"
+                class="h-auto w-full rounded"
+              />
+            </ZoomableMedia>
           </div>
         </div>
       </div>

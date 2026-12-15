@@ -43,6 +43,13 @@ export const de: Record<TranslationKey, string> = {
   'embed.youtubeNotice': 'Klicken, um Video von youtube-nocookie.com zu laden',
   'embed.youtubeLoad': 'Video laden',
 
+  'lightbox.open': 'Vollbild anzeigen',
+  'lightbox.close': 'Vollbildansicht schließen',
+  'lightbox.zoomIn': 'Vergrößern',
+  'lightbox.zoomOut': 'Zoom zurücksetzen',
+  'lightbox.prev': 'Vorheriges Bild',
+  'lightbox.next': 'Nächstes Bild',
+
   'legal.tocHeading': 'Inhaltsverzeichnis',
 
   'privacy.optOut.heading': 'Widerspruch gegen Webanalyse (Plausible)',

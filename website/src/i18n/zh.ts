@@ -42,6 +42,13 @@ export const zh: Record<TranslationKey, string> = {
   'embed.youtubeNotice': '点击以从 youtube-nocookie.com 加载视频',
   'embed.youtubeLoad': '加载视频',
 
+  'lightbox.open': '全屏查看',
+  'lightbox.close': '关闭全屏视图',
+  'lightbox.zoomIn': '放大',
+  'lightbox.zoomOut': '重置缩放',
+  'lightbox.prev': '上一张',
+  'lightbox.next': '下一张',
+
   'legal.tocHeading': '本页目录',
 
   'privacy.optOut.heading': '退出网站统计（Plausible）',

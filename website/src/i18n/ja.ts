@@ -42,6 +42,13 @@ export const ja: Record<TranslationKey, string> = {
   'embed.youtubeNotice': 'クリックして youtube-nocookie.com から動画を読み込む',
   'embed.youtubeLoad': '動画を読み込む',
 
+  'lightbox.open': '全画面で表示',
+  'lightbox.close': '全画面表示を閉じる',
+  'lightbox.zoomIn': '拡大',
+  'lightbox.zoomOut': 'ズームをリセット',
+  'lightbox.prev': '前の画像',
+  'lightbox.next': '次の画像',
+
   'legal.tocHeading': 'このページの内容',
 
   'privacy.optOut.heading': 'アクセス解析のオプトアウト（Plausible）',

@@ -41,6 +41,13 @@ export const en = {
   'embed.youtubeNotice': 'Click to load video from youtube-nocookie.com',
   'embed.youtubeLoad': 'Load video',
 
+  'lightbox.open': 'View full screen',
+  'lightbox.close': 'Close full screen view',
+  'lightbox.zoomIn': 'Zoom in',
+  'lightbox.zoomOut': 'Reset zoom',
+  'lightbox.prev': 'Previous image',
+  'lightbox.next': 'Next image',
+
   'legal.tocHeading': 'On This Page',
 
   'privacy.optOut.heading': 'Analytics Opt-Out (Plausible)',

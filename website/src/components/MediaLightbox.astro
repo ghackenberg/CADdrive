@@ -1,0 +1,612 @@
+---
+import type { Locale } from '../i18n/config';
+import { useTranslations } from '../i18n/ui';
+
+interface Props {
+  locale: Locale;
+}
+
+const { locale } = Astro.props;
+const t = useTranslations(locale);
+---
+
+<div
+  id="media-lightbox"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="media-lightbox-caption"
+  class="fixed inset-0 z-50 hidden h-dvh w-screen flex-col overflow-hidden overscroll-none bg-ink-strong/90 backdrop-blur-sm"
+  style="padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);"
+>
+  <!-- Top Bar -->
+  <div class="relative z-10 flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-4 py-2.5 sm:px-6">
+    <p id="media-lightbox-caption" class="min-w-0 flex-1 truncate text-sm font-medium text-white"></p>
+
+    <div class="flex shrink-0 items-center gap-2">
+      <div id="media-lightbox-nav" class="hidden items-center gap-1.5">
+        <span
+          id="media-lightbox-counter"
+          class="px-1.5 font-mono text-xs font-medium text-white/80 tabular-nums"
+        ></span>
+        <button
+          id="media-lightbox-prev"
+          type="button"
+          aria-label={t('lightbox.prev')}
+          class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-white/20 bg-white/10 text-white transition-colors hover:bg-white/20 touch-manipulation"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="h-5 w-5 rtl:rotate-180"
+            aria-hidden="true"
+          >
+            <path d="M12.5 15l-5-5 5-5" />
+          </svg>
+        </button>
+        <button
+          id="media-lightbox-next"
+          type="button"
+          aria-label={t('lightbox.next')}
+          class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-white/20 bg-white/10 text-white transition-colors hover:bg-white/20 touch-manipulation"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 20 20"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="h-5 w-5 rtl:rotate-180"
+            aria-hidden="true"
+          >
+            <path d="M7.5 5l5 5-5 5" />
+          </svg>
+        </button>
+      </div>
+
+      <button
+        id="media-lightbox-close"
+        type="button"
+        aria-label={t('lightbox.close')}
+        class="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-lg border border-white/20 bg-white/10 text-white transition-colors hover:bg-white/20 touch-manipulation"
+      >
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          class="h-5 w-5"
+          aria-hidden="true"
+        >
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Fit-to-Screen Pan, Zoom & Swipe Stage (No Scrolling) -->
+  <div
+    id="media-lightbox-stage"
+    class="relative flex min-h-0 flex-1 items-center justify-center overflow-clip p-3 sm:p-6"
+    style="touch-action: none; container-type: size;"
+  >
+    <div
+      id="media-lightbox-frame"
+      class="flex shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border-default bg-card p-2 shadow-lg sm:p-3"
+    >
+      <img
+        id="media-lightbox-img"
+        src=""
+        alt=""
+        draggable="false"
+        class="block h-auto max-h-[calc(100cqh-2.5rem)] w-auto max-w-[calc(100cqw-2.5rem)] rounded-lg object-contain select-none sm:max-h-[calc(100cqh-4.5rem)] sm:max-w-[calc(100cqw-4.5rem)]"
+      />
+    </div>
+  </div>
+</div>
+
+<script>
+  const MIN_SCALE = 1;
+  const MAX_SCALE = 6;
+  const TOGGLE_ZOOM_SCALE = 2.5;
+  const SWIPE_THRESHOLD_PX = 50;
+
+  const lightbox = document.getElementById('media-lightbox');
+  const stage = document.getElementById('media-lightbox-stage');
+  const frame = document.getElementById('media-lightbox-frame');
+  const imgEl = document.getElementById('media-lightbox-img') as HTMLImageElement | null;
+  const captionEl = document.getElementById('media-lightbox-caption');
+  const navEl = document.getElementById('media-lightbox-nav');
+  const counterEl = document.getElementById('media-lightbox-counter');
+  const prevBtn = document.getElementById('media-lightbox-prev') as HTMLButtonElement | null;
+  const nextBtn = document.getElementById('media-lightbox-next') as HTMLButtonElement | null;
+  const closeBtn = document.getElementById('media-lightbox-close') as HTMLButtonElement | null;
+
+  let items: HTMLElement[] = [];
+  let currentIndex = -1;
+  let lastTrigger: HTMLElement | null = null;
+  let currentKind: 'screenshot' | 'diagram' = 'screenshot';
+
+  let scale = 1;
+  let tx = 0;
+  let ty = 0;
+  let baseImgW = 0;
+  let baseImgH = 0;
+  let baseFrameW = 0;
+  let baseFrameH = 0;
+
+  const pointers = new Map<number, { x: number; y: number }>();
+  let isPanning = false;
+  let isSwiping = false;
+  let didDrag = false;
+  let swipeStart = { x: 0, y: 0 };
+  let swipeOffsetX = 0;
+  let slideAnim: Animation | null = null;
+  let slidePhase: 'idle' | 'out' | 'in' = 'idle';
+  let prevSingle = { x: 0, y: 0 };
+  let prevPinch: { dist: number; midX: number; midY: number } | null = null;
+
+  function clamp(val: number, min: number, max: number): number {
+    return Math.min(max, Math.max(min, val));
+  }
+
+  function ensureBaseMetrics() {
+    if (!frame || !imgEl) return;
+    if (baseImgW > 0 && baseImgH > 0) return;
+    baseImgW = imgEl.clientWidth;
+    baseImgH = imgEl.clientHeight;
+    baseFrameW = frame.offsetWidth;
+    baseFrameH = frame.offsetHeight;
+  }
+
+  function clearBaseMetrics() {
+    baseImgW = 0;
+    baseImgH = 0;
+    baseFrameW = 0;
+    baseFrameH = 0;
+  }
+
+  function clampTranslation() {
+    if (!stage || !frame || scale <= 1) {
+      tx = 0;
+      ty = 0;
+      return;
+    }
+
+    ensureBaseMetrics();
+    const stageRect = stage.getBoundingClientRect();
+    const baseW = baseFrameW || frame.offsetWidth;
+    const baseH = baseFrameH || frame.offsetHeight;
+    const maxTx = Math.max(
+      Math.abs(baseW * scale - stageRect.width) / 2,
+      ((scale - 1) * baseW) / 2
+    );
+    const maxTy = Math.max(
+      Math.abs(baseH * scale - stageRect.height) / 2,
+      ((scale - 1) * baseH) / 2
+    );
+
+    tx = clamp(tx, -maxTx, maxTx);
+    ty = clamp(ty, -maxTy, maxTy);
+  }
+
+  function renderTransform() {
+    if (!frame || !imgEl) return;
+
+    const zoomed = scale > 1.01;
+
+    if (currentKind === 'diagram') {
+      if (zoomed) {
+        ensureBaseMetrics();
+        imgEl.style.maxWidth = 'none';
+        imgEl.style.maxHeight = 'none';
+        imgEl.style.width = `${baseImgW * scale}px`;
+        imgEl.style.height = `${baseImgH * scale}px`;
+      } else {
+        imgEl.style.maxWidth = '';
+        imgEl.style.maxHeight = '';
+        imgEl.style.width = '';
+        imgEl.style.height = '';
+        clearBaseMetrics();
+      }
+      clampTranslation();
+      const offsetX = zoomed ? tx : swipeOffsetX;
+      const offsetY = zoomed ? ty : 0;
+      frame.style.transform = `translate3d(${offsetX}px, ${offsetY}px, 0)`;
+    } else {
+      clampTranslation();
+      const offsetX = zoomed ? tx : swipeOffsetX;
+      const offsetY = zoomed ? ty : 0;
+      frame.style.transform = `translate3d(${offsetX}px, ${offsetY}px, 0) scale(${scale})`;
+    }
+
+    frame.style.cursor = isPanning ? 'grabbing' : zoomed ? 'grab' : 'zoom-in';
+  }
+
+  function zoomAroundPoint(newScale: number, px: number, py: number, panDx = 0, panDy = 0) {
+    if (!stage) return;
+
+    const clampedScale = clamp(newScale, MIN_SCALE, MAX_SCALE);
+    if (clampedScale <= 1.001) {
+      scale = 1;
+      tx = 0;
+      ty = 0;
+      swipeOffsetX = 0;
+      renderTransform();
+      return;
+    }
+
+    const rect = stage.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const ox = px - cx;
+    const oy = py - cy;
+
+    if (clampedScale >= scale) {
+      const ratio = clampedScale / scale;
+      tx = ox + panDx - ratio * (ox - tx);
+      ty = oy + panDy - ratio * (oy - ty);
+    } else {
+      const shrink = (clampedScale - 1) / (scale - 1);
+      tx = tx * shrink + panDx;
+      ty = ty * shrink + panDy;
+    }
+
+    scale = clampedScale;
+    renderTransform();
+  }
+
+  function resetView() {
+    scale = 1;
+    tx = 0;
+    ty = 0;
+    swipeOffsetX = 0;
+    pointers.clear();
+    isPanning = false;
+    isSwiping = false;
+    prevPinch = null;
+    clearBaseMetrics();
+    renderTransform();
+  }
+
+  function transitionToItem(index: number, dir: 1 | -1) {
+    if (!frame || !lightbox || lightbox.classList.contains('hidden')) return;
+    if (slidePhase === 'out' || items.length <= 1) return;
+
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReducedMotion || typeof frame.animate !== 'function') {
+      showItem(index);
+      return;
+    }
+
+    slidePhase = 'out';
+    slideAnim?.cancel();
+
+    const isRtl = document.documentElement.dir === 'rtl';
+    const visualDir = isRtl ? -dir : dir;
+    const startX = swipeOffsetX;
+
+    slideAnim = frame.animate(
+      [
+        { transform: `translate3d(${startX}px, 0, 0)`, opacity: 1 },
+        { transform: `translate3d(${-visualDir * 80}px, 0, 0)`, opacity: 0 },
+      ],
+      { duration: 110, easing: 'ease-in', fill: 'forwards' }
+    );
+
+    slideAnim.onfinish = () => {
+      if (!lightbox || lightbox.classList.contains('hidden')) {
+        slidePhase = 'idle';
+        return;
+      }
+
+      slideAnim?.cancel();
+      showItem(index);
+      slidePhase = 'in';
+
+      slideAnim = frame.animate(
+        [
+          { transform: `translate3d(${visualDir * 80}px, 0, 0)`, opacity: 0 },
+          { transform: 'translate3d(0, 0, 0)', opacity: 1 },
+        ],
+        { duration: 170, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+      );
+
+      slideAnim.onfinish = () => {
+        slideAnim = null;
+        slidePhase = 'idle';
+      };
+      slideAnim.oncancel = () => {
+        slideAnim = null;
+        slidePhase = 'idle';
+      };
+    };
+
+    slideAnim.oncancel = () => {
+      slideAnim = null;
+      slidePhase = 'idle';
+    };
+  }
+
+  function applyBaseImageClass() {
+    if (!imgEl) return;
+    imgEl.className =
+      currentKind === 'diagram'
+        ? 'block h-auto max-h-[calc(100cqh-2.5rem)] w-[min(92vw,1160px)] max-w-[calc(100cqw-2.5rem)] rounded-lg object-contain select-none sm:max-h-[calc(100cqh-4.5rem)] sm:max-w-[calc(100cqw-4.5rem)]'
+        : 'block h-auto max-h-[calc(100cqh-2.5rem)] w-auto max-w-[calc(100cqw-2.5rem)] rounded-lg object-contain select-none sm:max-h-[calc(100cqh-4.5rem)] sm:max-w-[calc(100cqw-4.5rem)]';
+  }
+
+  function showItem(index: number) {
+    if (!imgEl || !captionEl || items.length === 0) return;
+
+    currentIndex = ((index % items.length) + items.length) % items.length;
+    const trigger = items[currentIndex];
+    const sourceImg = trigger.querySelector('img');
+    const src = sourceImg?.currentSrc || sourceImg?.src;
+    if (!src) return;
+
+    const alt = sourceImg.alt || '';
+    currentKind = trigger.dataset.lightboxKind === 'diagram' ? 'diagram' : 'screenshot';
+    lastTrigger = trigger;
+
+    imgEl.src = src;
+    imgEl.alt = alt;
+    captionEl.textContent = alt;
+    applyBaseImageClass();
+    resetView();
+
+    if (navEl && counterEl) {
+      const hasMultiple = items.length > 1;
+      navEl.classList.toggle('hidden', !hasMultiple);
+      navEl.classList.toggle('flex', hasMultiple);
+      if (hasMultiple) {
+        counterEl.textContent = `${currentIndex + 1} / ${items.length}`;
+      }
+    }
+  }
+
+  function openLightbox(trigger: HTMLElement) {
+    if (!lightbox || !closeBtn) return;
+
+    items = Array.from(document.querySelectorAll<HTMLElement>('[data-lightbox-trigger]'));
+    const idx = items.indexOf(trigger);
+    if (idx === -1) return;
+
+    showItem(idx);
+
+    lightbox.classList.remove('hidden');
+    lightbox.classList.add('flex');
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+
+    closeBtn.focus();
+  }
+
+  function closeLightbox() {
+    if (!lightbox || lightbox.classList.contains('hidden')) return;
+
+    slideAnim?.cancel();
+    slideAnim = null;
+    slidePhase = 'idle';
+
+    lightbox.classList.add('hidden');
+    lightbox.classList.remove('flex');
+    document.documentElement.style.overflow = '';
+    document.body.style.overflow = '';
+    resetView();
+
+    if (imgEl) {
+      imgEl.removeAttribute('src');
+    }
+
+    lastTrigger?.focus();
+    lastTrigger = null;
+  }
+
+  function getPinchMetrics() {
+    const pts = Array.from(pointers.values());
+    if (pts.length < 2) return null;
+    const [a, b] = pts;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    return {
+      dist: Math.hypot(dx, dy) || 1,
+      midX: (a.x + b.x) / 2,
+      midY: (a.y + b.y) / 2,
+    };
+  }
+
+  document.addEventListener('click', (event) => {
+    const target = event.target as HTMLElement | null;
+    const trigger = target?.closest<HTMLElement>('[data-lightbox-trigger]');
+    if (trigger) {
+      event.preventDefault();
+      openLightbox(trigger);
+    }
+  });
+
+  prevBtn?.addEventListener('click', () => transitionToItem(currentIndex - 1, -1));
+  nextBtn?.addEventListener('click', () => transitionToItem(currentIndex + 1, 1));
+  closeBtn?.addEventListener('click', closeLightbox);
+
+  // Mouse point-and-scroll zoom (and touchpad pinch)
+  stage?.addEventListener(
+    'wheel',
+    (event) => {
+      if (!lightbox || lightbox.classList.contains('hidden')) return;
+      event.preventDefault();
+      const factor = Math.exp(-event.deltaY * (event.ctrlKey ? 0.008 : 0.0022));
+      zoomAroundPoint(scale * factor, event.clientX, event.clientY);
+    },
+    { passive: false }
+  );
+
+  // Double-click to zoom/reset around cursor
+  frame?.addEventListener('dblclick', (event) => {
+    event.preventDefault();
+    if (scale > 1.01) {
+      resetView();
+    } else {
+      zoomAroundPoint(TOGGLE_ZOOM_SCALE, event.clientX, event.clientY);
+    }
+  });
+
+  // Pointer Events: 1-finger/mouse swipe (at 1x) or pan (when zoomed), 2-finger pinch-zoom + pan
+  stage?.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 && event.pointerType === 'mouse') return;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    didDrag = false;
+
+    if (pointers.size === 1) {
+      prevSingle = { x: event.clientX, y: event.clientY };
+      swipeStart = { x: event.clientX, y: event.clientY };
+      swipeOffsetX = 0;
+      prevPinch = null;
+      if (scale > 1.01) {
+        isPanning = true;
+        isSwiping = false;
+        stage.setPointerCapture(event.pointerId);
+        renderTransform();
+      } else {
+        isPanning = false;
+        isSwiping = items.length > 1;
+      }
+    } else if (pointers.size === 2) {
+      isPanning = true;
+      isSwiping = false;
+      swipeOffsetX = 0;
+      didDrag = true;
+      prevPinch = getPinchMetrics();
+    }
+  });
+
+  stage?.addEventListener('pointermove', (event) => {
+    if (!pointers.has(event.pointerId)) return;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+    if (pointers.size === 2) {
+      const nextPinch = getPinchMetrics();
+      if (nextPinch && prevPinch) {
+        const scaleFactor = nextPinch.dist / prevPinch.dist;
+        const panDx = nextPinch.midX - prevPinch.midX;
+        const panDy = nextPinch.midY - prevPinch.midY;
+        zoomAroundPoint(scale * scaleFactor, nextPinch.midX, nextPinch.midY, panDx, panDy);
+      }
+      prevPinch = nextPinch;
+      didDrag = true;
+      return;
+    }
+
+    if (pointers.size === 1 && scale > 1.01) {
+      const dx = event.clientX - prevSingle.x;
+      const dy = event.clientY - prevSingle.y;
+      if (Math.abs(dx) > 2 || Math.abs(dy) > 2) {
+        didDrag = true;
+      }
+      tx += dx;
+      ty += dy;
+      prevSingle = { x: event.clientX, y: event.clientY };
+      renderTransform();
+      return;
+    }
+
+    if (pointers.size === 1 && isSwiping) {
+      const dx = event.clientX - swipeStart.x;
+      const dy = event.clientY - swipeStart.y;
+      if (Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy)) {
+        didDrag = true;
+        swipeOffsetX = dx * 0.35;
+        renderTransform();
+      }
+    }
+  });
+
+  function handlePointerEnd(event: PointerEvent) {
+    const wasSwiping = isSwiping && pointers.size === 1 && scale <= 1.01;
+    const dx = event.clientX - swipeStart.x;
+    const dy = event.clientY - swipeStart.y;
+
+    pointers.delete(event.pointerId);
+
+    if (wasSwiping && Math.abs(dx) > SWIPE_THRESHOLD_PX && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      const isRtl = document.documentElement.dir === 'rtl';
+      const dir: 1 | -1 = (isRtl ? dx > 0 : dx < 0) ? 1 : -1;
+      transitionToItem(currentIndex + dir, dir);
+      return;
+    }
+
+    swipeOffsetX = 0;
+
+    if (pointers.size === 1) {
+      const remaining = Array.from(pointers.values())[0];
+      prevSingle = { x: remaining.x, y: remaining.y };
+      prevPinch = null;
+      isPanning = scale > 1.01;
+      isSwiping = false;
+    } else if (pointers.size === 0) {
+      isPanning = false;
+      isSwiping = false;
+      prevPinch = null;
+    }
+    renderTransform();
+  }
+
+  stage?.addEventListener('pointerup', handlePointerEnd);
+  stage?.addEventListener('pointercancel', handlePointerEnd);
+
+  // Backdrop click closes only if not dragging
+  stage?.addEventListener('click', (event) => {
+    if (didDrag) {
+      didDrag = false;
+      return;
+    }
+    const target = event.target as Node | null;
+    if (target && frame && !frame.contains(target)) {
+      closeLightbox();
+    }
+  });
+
+  document.addEventListener('keydown', (event) => {
+    if (!lightbox || lightbox.classList.contains('hidden')) return;
+
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeLightbox();
+      return;
+    }
+
+    if (items.length > 1 && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
+      event.preventDefault();
+      const isRtl = document.documentElement.dir === 'rtl';
+      const dir: 1 | -1 = (isRtl ? event.key === 'ArrowLeft' : event.key === 'ArrowRight') ? 1 : -1;
+      transitionToItem(currentIndex + dir, dir);
+      return;
+    }
+
+    if (event.key === 'Tab') {
+      const focusables = [prevBtn, nextBtn, closeBtn].filter(
+        (el): el is HTMLButtonElement => !!el && el.offsetParent !== null
+      );
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+  });
+</script>

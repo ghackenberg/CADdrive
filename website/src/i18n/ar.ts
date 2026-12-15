@@ -10,6 +10,10 @@ export const ar: Record<TranslationKey, string> = {
   'a11y.openMenu': 'افتح قائمة التنقل',
   'a11y.closeMenu': 'أغلق قائمة التنقل',
   'a11y.languageSwitcher': 'تبديل اللغة',
+  'a11y.themeSwitcher': 'مظهر الألوان',
+  'theme.system': 'النظام',
+  'theme.light': 'فاتح',
+  'theme.dark': 'داكن',
 
   'nav.home': 'الرئيسية',
   'nav.features': 'الميزات',

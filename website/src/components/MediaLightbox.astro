@@ -15,7 +15,7 @@ const t = useTranslations(locale);
   role="dialog"
   aria-modal="true"
   aria-labelledby="media-lightbox-caption"
-  class="fixed inset-0 z-50 hidden h-dvh w-screen flex-col overflow-hidden overscroll-none bg-ink-strong/90 backdrop-blur-sm"
+  class="fixed inset-0 z-50 hidden h-dvh w-screen flex-col overflow-hidden overscroll-none bg-slate-950/92 backdrop-blur-sm"
   style="padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);"
 >
   <!-- Top Bar -->
@@ -341,9 +341,7 @@ const t = useTranslations(locale);
   function applyBaseImageClass() {
     if (!imgEl) return;
     imgEl.className =
-      currentKind === 'diagram'
-        ? 'block h-auto max-h-[calc(100cqh-2.5rem)] w-[min(92vw,1160px)] max-w-[calc(100cqw-2.5rem)] rounded-lg object-contain select-none sm:max-h-[calc(100cqh-4.5rem)] sm:max-w-[calc(100cqw-4.5rem)]'
-        : 'block h-auto max-h-[calc(100cqh-2.5rem)] w-auto max-w-[calc(100cqw-2.5rem)] rounded-lg object-contain select-none sm:max-h-[calc(100cqh-4.5rem)] sm:max-w-[calc(100cqw-4.5rem)]';
+      'block h-auto max-h-[calc(100cqh-2.5rem)] w-auto max-w-[calc(100cqw-2.5rem)] rounded-lg object-contain select-none sm:max-h-[calc(100cqh-4.5rem)] sm:max-w-[calc(100cqw-4.5rem)]';
   }
 
   function showItem(index: number) {

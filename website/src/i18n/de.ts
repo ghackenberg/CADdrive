@@ -10,6 +10,10 @@ export const de: Record<TranslationKey, string> = {
   'a11y.openMenu': 'Navigationsmenü öffnen',
   'a11y.closeMenu': 'Navigationsmenü schließen',
   'a11y.languageSwitcher': 'Sprache wechseln',
+  'a11y.themeSwitcher': 'Farbschema',
+  'theme.system': 'System',
+  'theme.light': 'Hell',
+  'theme.dark': 'Dunkel',
 
   'nav.home': 'Start',
   'nav.features': 'Funktionen',

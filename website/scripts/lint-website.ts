@@ -596,6 +596,79 @@ if (fs.existsSync(seoLibPath)) {
   }
 }
 
+// 12. Header navigation breakpoint fit across all 7 locales
+const headerPath = path.join(srcDir, 'components', 'Header.astro');
+if (fs.existsSync(headerPath)) {
+  const headerContent = fs.readFileSync(headerPath, 'utf8');
+  const BREAKPOINT_PX: Record<string, number> = {
+    sm: 640,
+    md: 768,
+    lg: 1024,
+    xl: 1280,
+    '2xl': 1536,
+  };
+
+  const navBp = headerContent.match(/<nav\b[^>]*class="[^"]*\b(sm|md|lg|xl|2xl):flex\b/)?.[1];
+  const actionsBp = headerContent.match(/<!-- Desktop Actions -->[\s\S]*?class="[^"]*\b(sm|md|lg|xl|2xl):flex\b/)?.[1];
+  const triggerBp = headerContent.match(/id="mobile-menu-open"[\s\S]*?class="[^"]*\b(sm|md|lg|xl|2xl):hidden\b/)?.[1];
+  const drawerBp = headerContent.match(/id="mobile-nav-drawer"[\s\S]*?class="[^"]*\b(sm|md|lg|xl|2xl):hidden\b/)?.[1];
+
+  const foundBps = [navBp, actionsBp, triggerBp, drawerBp].filter((bp): bp is string => Boolean(bp));
+  const uniqueBps = [...new Set(foundBps)];
+
+  if (foundBps.length !== 4 || uniqueBps.length !== 1) {
+    issues.push({
+      file: rel(headerPath),
+      line: 1,
+      rule: 'header-nav-breakpoint-sync',
+      message: `Desktop nav (${navBp ?? 'missing'}), desktop actions (${actionsBp ?? 'missing'}), mobile trigger (${triggerBp ?? 'missing'}), and mobile drawer (${drawerBp ?? 'missing'}) must share the exact same responsive breakpoint.`,
+    });
+  } else {
+    const activeBp = uniqueBps[0];
+    const bpWidth = BREAKPOINT_PX[activeBp];
+    const availableWidth = Math.min(bpWidth, 1152); // max-w-6xl = 72rem = 1152px
+
+    const estimateTextPx = (text: string): number => {
+      let width = 0;
+      for (const ch of text) {
+        width += /[\u3000-\u9fff\uff00-\uffef]/.test(ch) ? 14.5 : 8.2;
+      }
+      return width;
+    };
+
+    const requiredLocales = ['en', 'de', 'es', 'fr', 'zh', 'ja', 'ar'] as const;
+    const navKeys = ['nav.features', 'nav.docs', 'nav.academy', 'nav.blog', 'nav.research'] as const;
+
+    for (const loc of requiredLocales) {
+      const dictPath = path.join(i18nDir, `${loc}.ts`);
+      if (!fs.existsSync(dictPath)) continue;
+      const dictContent = fs.readFileSync(dictPath, 'utf8');
+
+      const getDictValue = (key: string): string => {
+        const escaped = key.replace('.', '\\.');
+        const match = dictContent.match(new RegExp(`'${escaped}':\\s*'([^']+)'`));
+        return match?.[1] ?? '';
+      };
+
+      const navWidth = navKeys.reduce((sum, key) => sum + estimateTextPx(getDictValue(key)) + 24, 0) + (navKeys.length - 1) * 4;
+      const ctaWidth = estimateTextPx(getDictValue('nav.cta')) + 28 + 22;
+      const switcherWidth = 64 + 84 + 16; // ThemeSwitcher + LanguageSwitcher + gaps
+      const chromeWidth = 48 + 128 + 32 + 24; // container px + brand + outer gaps + safety margin
+      const estimatedTotal = Math.ceil(chromeWidth + navWidth + switcherWidth + ctaWidth);
+
+      if (estimatedTotal > availableWidth) {
+        const recommended = Object.entries(BREAKPOINT_PX).find(([, px]) => Math.min(px, 1152) >= estimatedTotal)?.[0] ?? '2xl';
+        issues.push({
+          file: rel(headerPath),
+          line: 1,
+          rule: 'header-nav-breakpoint-fit',
+          message: `[${loc}] Estimated desktop header width (${estimatedTotal}px) exceeds "${activeBp}:" viewport budget (${availableWidth}px). Raise Header.astro breakpoint to "${recommended}:" or shorten nav labels.`,
+        });
+      }
+    }
+  }
+}
+
 if (issues.length > 0) {
   console.error(`Website lint failed with ${issues.length} issue(s):\n`);
   for (const issue of issues) {

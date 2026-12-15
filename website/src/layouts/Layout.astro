@@ -90,6 +90,61 @@ const canonicalPlausibleUrl = `${siteOrigin}${canonicalEnglishPath}`;
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogImageUrl} />
 
+    <!-- Theme Initialization (System Default + LocalStorage Override, FOUC-Free) -->
+    <script is:inline>
+      (function () {
+        var STORAGE_KEY = 'caddrive-theme';
+        var mql = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+
+        function getPreference() {
+          try {
+            var stored = window.localStorage.getItem(STORAGE_KEY);
+            if (stored === 'light' || stored === 'dark' || stored === 'system') return stored;
+          } catch {}
+          return 'system';
+        }
+
+        function applyTheme(pref) {
+          var isDark = pref === 'dark' || (pref === 'system' && Boolean(mql && mql.matches));
+          var root = document.documentElement;
+          root.classList.toggle('dark', isDark);
+          root.setAttribute('data-theme-preference', pref);
+          root.setAttribute('data-theme-resolved', isDark ? 'dark' : 'light');
+        }
+
+        window.__caddriveSetTheme = function (pref) {
+          var next = pref === 'light' || pref === 'dark' || pref === 'system' ? pref : 'system';
+          try {
+            if (next === 'system') {
+              window.localStorage.removeItem(STORAGE_KEY);
+            } else {
+              window.localStorage.setItem(STORAGE_KEY, next);
+            }
+          } catch {}
+          applyTheme(next);
+          window.dispatchEvent(new CustomEvent('caddrive:theme-change', { detail: { preference: next } }));
+        };
+
+        applyTheme(getPreference());
+
+        if (mql) {
+          var onSystemChange = function () {
+            if (getPreference() === 'system') {
+              applyTheme('system');
+              window.dispatchEvent(
+                new CustomEvent('caddrive:theme-change', { detail: { preference: 'system' } })
+              );
+            }
+          };
+          if (mql.addEventListener) {
+            mql.addEventListener('change', onSystemChange);
+          } else if (mql.addListener) {
+            mql.addListener(onSystemChange);
+          }
+        }
+      })();
+    </script>
+
     <!-- Plausible Analytics (Canonical English Route Normalization, Opt-Out Aware) -->
     <script is:inline define:vars={{ canonicalPlausibleUrl, pageLocale: locale }}>
       (function () {

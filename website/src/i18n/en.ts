@@ -8,6 +8,10 @@ export const en = {
   'a11y.openMenu': 'Open navigation menu',
   'a11y.closeMenu': 'Close navigation menu',
   'a11y.languageSwitcher': 'Switch language',
+  'a11y.themeSwitcher': 'Color theme',
+  'theme.system': 'System',
+  'theme.light': 'Light',
+  'theme.dark': 'Dark',
 
   'nav.home': 'Home',
   'nav.features': 'Features',

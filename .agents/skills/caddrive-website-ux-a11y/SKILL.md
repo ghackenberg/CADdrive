@@ -28,7 +28,8 @@ description: Enforces WCAG 2.2 AA accessibility, scannable cognitive-load-friend
 
 ## 4. Privacy-First Interactive Media
 - **2-Click YouTube Embeds:** Render a static poster card with a native `<button type="button">` ("Load video from YouTube (privacy-enhanced)") and only inject the `https://www.youtube-nocookie.com/embed/<id>?autoplay=1` iframe after explicit user click.
-- **Mobile Drawer:** Must include primary navigation, primary CTA, and the `LanguageSwitcher` with `aria-expanded`, `Escape` key close, and focus management.
+- **Mobile Drawer:** Must include primary navigation, ThemeSwitcher, LanguageSwitcher, and primary CTA with `aria-expanded`, `Escape` key close, and focus management.
+- **Header Breakpoint Across All 7 Locales:** `Header.astro` (desktop nav, desktop actions, mobile trigger, and mobile drawer) MUST share one synchronized responsive breakpoint (`xl:` / `1280px` or higher when needed) so the single-row header never wraps or overflows in any of the 7 locales (`en`, `de`, `es`, `fr`, `zh`, `ja`, `ar`). Enforced by `header-nav-breakpoint-sync` and `header-nav-breakpoint-fit` in `website/scripts/lint-website.ts`.
 
 ## 5. Compact 7-Language Switcher (Dropdown)
 - Never render 7 inline language buttons in the header bar.

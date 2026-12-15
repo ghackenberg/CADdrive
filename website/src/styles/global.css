@@ -60,12 +60,44 @@
 
 @layer base {
   html {
+    color-scheme: light;
     background-color: var(--color-canvas);
     color: var(--color-ink-primary);
     font-family: var(--font-sans);
     scroll-behavior: smooth;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  html.dark {
+    color-scheme: dark;
+    --color-canvas: #0b1120;
+    --color-card: #111827;
+    --color-surface: #111827;
+    --color-subtle: #182235;
+    --color-muted: #131c2e;
+    --color-hover: #1e293b;
+
+    --color-border-subtle: #1e293b;
+    --color-border-default: #334155;
+    --color-border-control: #475569;
+    --color-border-control-hover: #64748b;
+
+    --color-header-bg: #0f172a;
+    --color-header-border: #334155;
+    --color-header-underline: #fd8c73;
+
+    --color-ink-primary: #e2e8f0;
+    --color-ink-strong: #f8fafc;
+    --color-ink-label: #cbd5e1;
+    --color-ink-secondary: #94a3b8;
+    --color-ink-muted: #94a3b8;
+
+    --color-accent-primary: #15803d;
+    --color-accent-focus: #60a5fa;
+    --color-accent-indigo: #818cf8;
+    --color-accent-warning: #fbbf24;
+    --color-accent-danger: #f87171;
   }
 
   body {

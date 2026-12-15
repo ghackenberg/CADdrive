@@ -3,6 +3,7 @@ import type { Locale } from '../i18n/config';
 import { getLocalizedPath } from '../i18n/routes';
 import { useTranslations } from '../i18n/ui';
 import LanguageSwitcher from './LanguageSwitcher.astro';
+import ThemeSwitcher from './ThemeSwitcher.astro';
 
 interface Props {
   locale: Locale;
@@ -61,7 +62,7 @@ function isNavActive(itemKey: string): boolean {
     </a>
 
     <!-- Desktop Navigation -->
-    <nav aria-label={t('a11y.primaryNav')} class="hidden items-center gap-1 md:flex">
+    <nav aria-label={t('a11y.primaryNav')} class="hidden items-center gap-1 xl:flex">
       {
         navItems.map((item) => {
           const active = isNavActive(item.key);
@@ -90,7 +91,8 @@ function isNavActive(itemKey: string): boolean {
     </nav>
 
     <!-- Desktop Actions -->
-    <div class="hidden items-center gap-2.5 md:flex">
+    <div class="hidden items-center gap-2 xl:flex">
+      <ThemeSwitcher locale={locale} variant="header" />
       <LanguageSwitcher locale={locale} routeKey={routeKey} currentPath={currentPath} variant="header" />
       <a
         href="https://caddrive.com/"
@@ -122,7 +124,7 @@ function isNavActive(itemKey: string): boolean {
       aria-expanded="false"
       aria-controls="mobile-nav-drawer"
       aria-label={t('a11y.openMenu')}
-      class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-border-control bg-card text-ink-strong transition-colors hover:bg-hover md:hidden"
+      class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-border-control bg-card text-ink-strong transition-colors hover:bg-hover xl:hidden"
     >
       <svg
         xmlns="http://www.w3.org/2000/svg"
@@ -149,9 +151,9 @@ function isNavActive(itemKey: string): boolean {
   role="dialog"
   aria-modal="true"
   aria-label={t('a11y.primaryNav')}
-  class="fixed inset-0 z-50 hidden md:hidden"
+  class="fixed inset-0 z-50 hidden xl:hidden"
 >
-  <div id="mobile-drawer-backdrop" class="fixed inset-0 bg-ink-strong/35 backdrop-blur-[1px]"></div>
+  <div id="mobile-drawer-backdrop" class="fixed inset-0 bg-slate-950/55 backdrop-blur-[1px]"></div>
   <div class="fixed inset-y-0 end-0 flex w-full max-w-xs flex-col justify-between border-s border-border-default bg-card p-5 shadow-xl">
     <div>
       <div class="flex items-center justify-between border-b border-border-subtle pb-3">
@@ -204,6 +206,7 @@ function isNavActive(itemKey: string): boolean {
     </div>
 
     <div class="flex flex-col gap-3 border-t border-border-subtle pt-4">
+      <ThemeSwitcher locale={locale} variant="drawer" />
       <LanguageSwitcher locale={locale} routeKey={routeKey} currentPath={currentPath} variant="drawer" />
       <a
         href="https://caddrive.com/"

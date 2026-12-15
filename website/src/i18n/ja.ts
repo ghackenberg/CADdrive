@@ -10,6 +10,10 @@ export const ja: Record<TranslationKey, string> = {
   'a11y.openMenu': 'ナビゲーションメニューを開く',
   'a11y.closeMenu': 'ナビゲーションメニューを閉じる',
   'a11y.languageSwitcher': '言語を切り替え',
+  'a11y.themeSwitcher': 'カラーテーマ',
+  'theme.system': 'システム',
+  'theme.light': 'ライト',
+  'theme.dark': 'ダーク',
 
   'nav.home': 'ホーム',
   'nav.features': '機能',

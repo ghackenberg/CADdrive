@@ -10,6 +10,10 @@ export const zh: Record<TranslationKey, string> = {
   'a11y.openMenu': '打开导航菜单',
   'a11y.closeMenu': '关闭导航菜单',
   'a11y.languageSwitcher': '切换语言',
+  'a11y.themeSwitcher': '颜色主题',
+  'theme.system': '系统',
+  'theme.light': '浅色',
+  'theme.dark': '深色',
 
   'nav.home': '首页',
   'nav.features': '功能特性',

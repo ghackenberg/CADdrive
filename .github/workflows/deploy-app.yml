@@ -81,7 +81,7 @@ jobs:
             packages/ldraw/dist
             packages/fem/dist
             packages/client/dist
-            packages/frontend/dist
+            packages/frontend/public
             packages/functions/lib
           retention-days: 1
 

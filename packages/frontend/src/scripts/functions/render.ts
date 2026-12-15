@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls'
 
 import { getOriginalMaterial, isEditableModelObject, isSharedLDrawMaterial } from 'productboard-ldraw'
 
+import { resolveObjectByPath } from './commentPreviews'
 import { disposeTransientMaterials } from './editor'
 import { FEM_OVERLAY_GROUP_NAME, getGhostBaseMaterial, isGhostMaterial } from './femOverlay'
 import { applyCameraResetToBox, computeModelContentBox } from './modelFraming'
@@ -519,6 +520,100 @@ export function renderVariantCollagePreview(
             }
             disposeVariantCollageOverlay(overlay)
             wrapperGroup.clear()
+        }
+    }))
+    renderQueue = task.catch(() => undefined)
+    return task
+}
+
+export function renderHighlightedModelPreview(
+    model: Object3D,
+    highlightedPaths: string[],
+    width = 960,
+    height = 600,
+    theme: ResolvedTheme = getInitialResolvedTheme()
+): Promise<Blob | null> {
+    const task = renderQueue.then(() => new Promise<Blob | null>(resolve => {
+        const { scene, camera, renderer, orbit } = getOffscreenContext()
+        const prevPixelRatio = renderer.getPixelRatio()
+        const originalParent = model.parent
+        const originalMaterials = new Map<Mesh, Material | Material[]>()
+        const transientMaterials: Material[] = []
+
+        const highlightedMeshes = new Set<Mesh>()
+        for (const path of highlightedPaths) {
+            const target = resolveObjectByPath(model, path)
+            if (!target) continue
+            target.traverse(node => {
+                if (node instanceof Mesh) {
+                    highlightedMeshes.add(node)
+                }
+            })
+        }
+
+        const highlightMat = new MeshStandardMaterial({
+            color: 0x2563eb,
+            emissive: 0x1d4ed8,
+            emissiveIntensity: 0.35,
+            roughness: 0.4,
+            metalness: 0.1
+        })
+        transientMaterials.push(highlightMat)
+
+        try {
+            syncSceneLightingTheme(scene, theme)
+
+            if (highlightedMeshes.size > 0) {
+                model.traverse(node => {
+                    if (!(node instanceof Mesh)) return
+                    originalMaterials.set(node, node.material)
+                    if (highlightedMeshes.has(node)) {
+                        node.material = highlightMat
+                    } else {
+                        const baseMat = Array.isArray(node.material) ? node.material[0] : node.material
+                        const dimmed = new MeshStandardMaterial({
+                            color: baseMat && 'color' in baseMat ? (baseMat as MeshStandardMaterial).color : 0x94a3b8,
+                            transparent: true,
+                            opacity: 0.22,
+                            depthWrite: false,
+                            roughness: 0.7
+                        })
+                        transientMaterials.push(dimmed)
+                        node.material = dimmed
+                    }
+                })
+            }
+
+            scene.remove(scene.children[scene.children.length - 1])
+            scene.add(model)
+            model.updateMatrixWorld(true)
+
+            const box = computeModelContentBox(model)
+            camera.aspect = width / height
+            applyCameraResetToBox(box, camera, orbit)
+
+            renderer.setPixelRatio(1)
+            renderer.setSize(width, height)
+            renderer.render(scene, camera)
+
+            renderer.domElement.toBlob(blob => resolve(blob), 'image/png')
+        } catch {
+            resolve(null)
+        } finally {
+            for (const [mesh, mat] of originalMaterials.entries()) {
+                mesh.material = mat
+            }
+            for (const mat of transientMaterials) {
+                mat.dispose()
+            }
+            renderer.setPixelRatio(prevPixelRatio)
+            if (scene.children.includes(model)) {
+                scene.remove(model)
+                scene.add(new Object3D())
+            }
+            if (originalParent && originalParent !== model.parent) {
+                originalParent.add(model)
+            }
         }
     }))
     renderQueue = task.catch(() => undefined)

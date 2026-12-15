@@ -27,6 +27,7 @@ import {
     SoleManagerError,
     executeAccountDeletion
 } from './account-deletion'
+import { renderCommentForEmail, renderPlainTextToHtml } from './comment-email'
 import {
     OtpAuthProvider,
     OtpAuthStore,
@@ -197,6 +198,71 @@ async function getNotifiableMemberEmails(db: Firestore, productId: string, actor
     return emails
 }
 
+const ROLE_INFO: Record<string, { label: string; summary: string }> = {
+    manager: { label: 'Manager', summary: 'Manage members, milestones, models & settings' },
+    engineer: { label: 'Engineer', summary: 'Edit models, branches & issues' },
+    customer: { label: 'Customer', summary: 'View models, inspect versions & comment on issues' }
+}
+
+function formatEmailDate(ts?: number): string {
+    return new Date(ts || Date.now()).toLocaleDateString('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric'
+    })
+}
+
+async function getStorageReadUrl(storagePath: string): Promise<string | undefined> {
+    try {
+        const file = getStorage(getAdminApp()).bucket().file(storagePath)
+        const [exists] = await file.exists()
+        if (!exists) {
+            return undefined
+        }
+        const [signedUrl] = await file.getSignedUrl({
+            action: 'read',
+            expires: Date.now() + 30 * 24 * 60 * 60 * 1000
+        })
+        return signedUrl
+    } catch {
+        return undefined
+    }
+}
+
+async function getLatestProductPreview(
+    db: Firestore,
+    productId: string,
+    productName: string
+): Promise<{ url: string; caption: string; alt: string } | undefined> {
+    try {
+        const snap = await db.collection('products').doc(productId).collection('versions')
+            .where('deleted', '==', null)
+            .orderBy('created', 'desc')
+            .limit(1)
+            .get()
+        const docSnap = snap.docs[0]
+        if (!docSnap) {
+            return undefined
+        }
+        const data = docSnap.data() || {}
+        if (data['imageType'] !== 'png') {
+            return undefined
+        }
+        const url = await getStorageReadUrl(`uploads/products/${productId}/versions/${docSnap.id}.png`)
+        if (!url) {
+            return undefined
+        }
+        const ver = `${String(data['major'] ?? 0)}.${String(data['minor'] ?? 0)}.${String(data['patch'] ?? 0)}`
+        return {
+            url,
+            caption: `Latest 3D model preview · ${productName} (v${ver})`,
+            alt: `${productName} v${ver} 3D model preview`
+        }
+    } catch {
+        return undefined
+    }
+}
+
 function computeUvrSummary(text: string, modelType: string): Record<string, unknown> | null {
     if (modelType !== 'ldr' && modelType !== 'mpd' && modelType !== 'ldraw-model') {
         return null
@@ -279,10 +345,13 @@ export const requestEmailOtp = onRequest({
 
     await sendTemplateMail(
         email,
-        'CADdrive verification code',
+        `[CADdrive] Your sign-in code: ${code}`,
         'code',
-        { code },
-        `Your CADdrive verification code is: ${code}`
+        {
+            code,
+            preheader: `Use code ${code} to sign in to CADdrive (valid for 10 minutes).`
+        },
+        `Your CADdrive verification code is: ${code}\n\nValid for 10 minutes (up to 3 attempts). If you did not request this code, you can ignore this email.`
     )
 
     res.status(200).json({ tokenId })
@@ -468,22 +537,41 @@ export const onMemberWrite = onDocumentWritten({
     const after = event.data?.after.data() as Record<string, unknown> | undefined
     if (!before && after && after['deleted'] == null) {
         const uid = String(after['userId'] || '')
-        const userSnap = uid ? await db.collection('users').doc(uid).get() : null
+        const inviterUid = typeof after['invitedByUserId'] === 'string' ? after['invitedByUserId'] : ''
+        const [userSnap, inviterSnap] = await Promise.all([
+            uid ? db.collection('users').doc(uid).get() : Promise.resolve(null),
+            inviterUid && inviterUid !== uid ? db.collection('users').doc(inviterUid).get() : Promise.resolve(null)
+        ])
         const userData = userSnap?.data()
         if (userData && userData['emailNotification'] && typeof userData['email'] === 'string') {
             const productData = productSnap.data() || {}
+            const productName = String(productData['name'] || productId)
+            const roleKey = String(after['role'] || 'customer')
+            const roleMeta = ROLE_INFO[roleKey] || { label: roleKey, summary: 'Collaborate on CADdrive' }
+            const inviterName = typeof inviterSnap?.data()?.['name'] === 'string' && inviterSnap.data()!['name']
+                ? String(inviterSnap.data()!['name'])
+                : ''
+            const preview = await getLatestProductPreview(db, productId, productName)
+            const link = `${getAppBaseUrl()}/products/${productId}/members`
             await sendTemplateMail(
                 userData['email'],
-                `Member notification (${String(productData['name'] || productId)})`,
+                `[CADdrive] ${productName}: Invited as ${roleMeta.label}${inviterName ? ` by ${inviterName}` : ''}`,
                 'member',
                 {
-                    product: productData,
+                    product: { ...productData, name: productName },
                     user: userData,
                     member: after,
-                    date: new Date().toLocaleDateString('en-US'),
-                    link: `${getAppBaseUrl()}/products/${productId}/members`
+                    inviterName,
+                    roleLabel: roleMeta.label,
+                    roleSummary: roleMeta.summary,
+                    date: formatEmailDate(Number(after['created'] || 0)),
+                    link,
+                    image: preview?.url,
+                    imageCaption: preview?.caption,
+                    imageAlt: preview?.alt,
+                    preheader: `${inviterName ? `${inviterName} invited you` : 'You were invited'} as ${roleMeta.label} to ${productName} on CADdrive.`
                 },
-                `You were added to ${String(productData['name'] || productId)} as ${String(after['role'] || 'member')}.`
+                `${inviterName ? `${inviterName} added you` : 'You were added'} to ${productName} as ${roleMeta.label} (${roleMeta.summary}).\n\nOpen in CADdrive: ${link}`
             )
         }
     }
@@ -535,27 +623,40 @@ export const onVersionWrite = onDocumentWritten({
 
     if (!before) {
         const actorUid = String(after['userId'] || '')
-        const [actorSnap, emails] = await Promise.all([
-            actorUid ? db.collection('users').doc(actorUid).get() : Promise.resolve(null),
-            getNotifiableMemberEmails(db, productId, actorUid)
-        ])
         const productData = productSnap.data() || {}
+        const productName = String(productData['name'] || productId)
+        const versionStr = `${String(after['major'])}.${String(after['minor'])}.${String(after['patch'])}`
+        const [actorSnap, emails, imageUrl] = await Promise.all([
+            actorUid ? db.collection('users').doc(actorUid).get() : Promise.resolve(null),
+            getNotifiableMemberEmails(db, productId, actorUid),
+            after['imageType'] === 'png'
+                ? getStorageReadUrl(`uploads/products/${productId}/versions/${versionId}.png`)
+                : Promise.resolve(undefined)
+        ])
         const actorData = actorSnap?.data() || { name: 'Member' }
+        const actorName = String(actorData['name'] || 'Member')
+        const rawDescription = String(after['description'] || '').trim()
+        const descriptionHtml = renderPlainTextToHtml(rawDescription)
+        const link = `${getAppBaseUrl()}/products/${productId}/versions/${versionId}`
         for (const to of emails) {
             await sendTemplateMail(
                 to,
-                `Version notification (${String(productData['name'] || productId)})`,
+                `[CADdrive] ${productName}: Version ${versionStr} published`,
                 'version',
                 {
-                    product: productData,
-                    user: actorData,
+                    product: { ...productData, name: productName },
+                    user: { ...actorData, name: actorName },
                     version: after,
-                    issue: after,
-                    text: String(after['description'] || ''),
-                    date: new Date().toLocaleDateString('en-US'),
-                    link: `${getAppBaseUrl()}/products/${productId}/versions/${versionId}`
+                    hasDescription: Boolean(descriptionHtml),
+                    descriptionHtml,
+                    date: formatEmailDate(Number(after['created'] || 0)),
+                    link,
+                    image: imageUrl,
+                    imageCaption: `Version ${versionStr} snapshot · ${String(after['modelType'] || 'model')}`,
+                    imageAlt: `${productName} version ${versionStr} 3D preview`,
+                    preheader: `${actorName} published version ${versionStr} in ${productName}.`
                 },
-                `New version ${String(after['major'])}.${String(after['minor'])}.${String(after['patch'])} published.`
+                `Version ${versionStr} published in ${productName} by ${actorName}.${rawDescription ? `\n\n${rawDescription}` : ''}\n\nInspect in CADdrive: ${link}`
             )
         }
     }
@@ -656,25 +757,39 @@ export const onIssueWrite = onDocumentWritten({
 
     if (!before && after && after['deleted'] == null) {
         const actorUid = String(after['userId'] || '')
-        const [actorSnap, emails] = await Promise.all([
-            actorUid ? db.collection('users').doc(actorUid).get() : Promise.resolve(null),
-            getNotifiableMemberEmails(db, productId, actorUid)
-        ])
         const productData = productSnap.data() || {}
+        const productName = String(productData['name'] || productId)
+        const milestoneId = typeof after['milestoneId'] === 'string' ? after['milestoneId'] : ''
+        const [actorSnap, emails, milestoneSnap, preview] = await Promise.all([
+            actorUid ? db.collection('users').doc(actorUid).get() : Promise.resolve(null),
+            getNotifiableMemberEmails(db, productId, actorUid),
+            milestoneId ? db.collection('products').doc(productId).collection('milestones').doc(milestoneId).get() : Promise.resolve(null),
+            getLatestProductPreview(db, productId, productName)
+        ])
         const actorData = actorSnap?.data() || { name: 'Member' }
+        const actorName = String(actorData['name'] || 'Member')
+        const milestoneLabel = typeof milestoneSnap?.data()?.['label'] === 'string' ? String(milestoneSnap.data()!['label']) : ''
+        const issueNumber = String(after['number'] || '')
+        const issueLabel = String(after['label'] || '')
+        const link = `${getAppBaseUrl()}/products/${productId}/issues/${issueId}`
         for (const to of emails) {
             await sendTemplateMail(
                 to,
-                `Issue notification (${String(productData['name'] || productId)})`,
+                `[CADdrive] ${productName}: Issue #${issueNumber} – ${issueLabel}`,
                 'issue',
                 {
-                    product: productData,
-                    user: actorData,
+                    product: { ...productData, name: productName },
+                    user: { ...actorData, name: actorName },
                     issue: after,
-                    date: new Date().toLocaleDateString('en-US'),
-                    link: `${getAppBaseUrl()}/products/${productId}/issues/${issueId}`
+                    milestoneLabel,
+                    date: formatEmailDate(Number(after['created'] || 0)),
+                    link,
+                    image: preview?.url,
+                    imageCaption: preview?.caption,
+                    imageAlt: preview?.alt,
+                    preheader: `${actorName} opened Issue #${issueNumber} in ${productName}.`
                 },
-                `Issue #${String(after['number'] || '')}: ${String(after['label'] || '')}`
+                `Issue #${issueNumber}: ${issueLabel} opened in ${productName} by ${actorName}.${milestoneLabel ? ` Milestone: ${milestoneLabel}.` : ''}\n\nView issue: ${link}`
             )
         }
     }
@@ -708,6 +823,7 @@ export const onCommentWrite = onDocumentWritten({
             await issueRef.update({ state: 'open', updated: Date.now() }).catch(() => undefined)
         }
         const actorUid = String(after['userId'] || '')
+        const appBaseUrl = getAppBaseUrl()
         const [productSnap, issueSnap, actorSnap, emails] = await Promise.all([
             db.collection('products').doc(productId).get(),
             issueRef.get(),
@@ -715,23 +831,92 @@ export const onCommentWrite = onDocumentWritten({
             getNotifiableMemberEmails(db, productId, actorUid)
         ])
         const productData = productSnap.data() || {}
+        const productName = String(productData['name'] || productId)
         const issueData = issueSnap.data() || {}
+        const issueNumber = String(issueData['number'] || '')
+        const issueLabel = String(issueData['label'] || '')
         const actorData = actorSnap?.data() || { name: 'Member' }
+        const actorName = String(actorData['name'] || 'Member')
+        const rendered = renderCommentForEmail(String(after['text'] || ''), appBaseUrl)
+        const link = `${appBaseUrl}/products/${productId}/issues/${issueId}`
+
+        const images: Array<{ url: string; caption: string; alt: string }> = []
+        const rawPreviews = Array.isArray(after['previews']) ? after['previews'] : []
+        for (const previewItem of rawPreviews.slice(0, 4)) {
+            if (previewItem && typeof previewItem === 'object' && typeof (previewItem as Record<string, unknown>)['storagePath'] === 'string') {
+                const p = previewItem as Record<string, unknown>
+                const url = await getStorageReadUrl(String(p['storagePath']))
+                if (url) {
+                    const partsCount = Array.isArray(p['objectPaths']) ? p['objectPaths'].length : 0
+                    const captionParts = [
+                        p['versionLabel'] ? String(p['versionLabel']) : '',
+                        p['variantLabel'] ? String(p['variantLabel']) : '',
+                        partsCount > 0 ? `${partsCount} highlighted ${partsCount === 1 ? 'part' : 'parts'}` : ''
+                    ].filter(Boolean)
+                    images.push({
+                        url,
+                        caption: `3D highlight preview${captionParts.length > 0 ? ` · ${captionParts.join(' · ')}` : ''}`,
+                        alt: `${productName} highlighted 3D preview`
+                    })
+                }
+            }
+        }
+        if (images.length === 0) {
+            for (const att of rendered.imageAttachments.slice(0, 2)) {
+                const url = await getStorageReadUrl(`uploads/products/${productId}/attachments/${att.attachmentId}/${att.name}`)
+                if (url) {
+                    images.push({ url, caption: `Attachment · ${att.name}`, alt: att.name })
+                }
+            }
+        }
+        if (images.length === 0 && rendered.referencedParts.length > 0) {
+            const seenVersions = new Set<string>()
+            for (const part of rendered.referencedParts) {
+                if (seenVersions.has(part.versionId) || images.length >= 2) continue
+                seenVersions.add(part.versionId)
+                const url = await getStorageReadUrl(`uploads/products/${productId}/versions/${part.versionId}.png`)
+                if (url) {
+                    images.push({
+                        url,
+                        caption: `3D preview · ${part.versionLabel || part.versionId} (referenced by part link)`,
+                        alt: `${productName} ${part.versionLabel || ''} 3D preview`
+                    })
+                }
+            }
+        }
+        if (images.length === 0) {
+            const fallbackPreview = await getLatestProductPreview(db, productId, productName)
+            if (fallbackPreview) {
+                images.push(fallbackPreview)
+            }
+        }
+
+        const hasAction = action === 'close' || action === 'reopen'
+        const actionBadge = action === 'close' ? 'Closed' : action === 'reopen' ? 'Reopened' : ''
+        const actionStateLabel = action === 'close' ? 'closed' : action === 'reopen' ? 'reopened' : ''
+
         for (const to of emails) {
             await sendTemplateMail(
                 to,
-                `Comment notification (${String(productData['name'] || productId)})`,
+                `[CADdrive] ${productName}: New comment on Issue #${issueNumber}`,
                 'comment',
                 {
-                    product: productData,
+                    product: { ...productData, name: productName },
                     issue: issueData,
-                    user: actorData,
+                    user: { ...actorData, name: actorName },
                     comment: after,
-                    text: String(after['text'] || ''),
-                    date: new Date().toLocaleDateString('en-US'),
-                    link: `${getAppBaseUrl()}/products/${productId}/issues/${issueId}`
+                    hasAction,
+                    actionBadge,
+                    actionStateLabel,
+                    replyCitation: rendered.replyCitationHtml,
+                    commentHtml: rendered.commentHtml,
+                    referencedPartsHtml: rendered.referencedPartsHtml,
+                    images,
+                    date: formatEmailDate(Number(after['created'] || 0)),
+                    link,
+                    preheader: `${actorName} commented on Issue #${issueNumber} in ${productName}.`
                 },
-                `New comment on issue #${String(issueData['number'] || '')}: ${String(after['text'] || '')}`
+                `New comment on Issue #${issueNumber} (${issueLabel}) in ${productName} by ${actorName}${hasAction ? ` [Issue ${actionStateLabel}]` : ''}:\n\n${rendered.plainText}\n\nReply in CADdrive: ${link}`
             )
         }
     }

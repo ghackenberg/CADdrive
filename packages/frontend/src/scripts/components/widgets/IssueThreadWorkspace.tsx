@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import type { Object3D } from 'three'
 
 import { AttachmentClient, CommentClient } from 'productboard-client'
-import { CommentRead, IssueRead, MemberRead, VersionRead } from 'productboard-common'
+import { CommentPreviewUpload, CommentRead, IssueRead, MemberRead, VersionRead } from 'productboard-common'
 
 import { CommentView } from './CommentView'
 import { WysiwygCommentEditor, WysiwygCommentEditorHandle } from './WysiwygCommentEditor'
@@ -63,6 +63,7 @@ export interface IssueThreadWorkspaceProps {
     onClickPart?: (event: React.MouseEvent<HTMLAnchorElement>, part: Part) => void
     onHoverPartOption?: (option: ModelPartOption | null) => void
     onMarkedPartsChange?: (parts: Part[]) => void
+    onRenderCommentPreviews?: (parts: Part[]) => Promise<CommentPreviewUpload[]>
     now?: number
     initialComposerExpanded?: boolean
     initialComposerBody?: string
@@ -166,6 +167,7 @@ export const IssueThreadWorkspace = React.forwardRef<IssueThreadWorkspaceHandle,
             onClickPart,
             onHoverPartOption,
             onMarkedPartsChange,
+            onRenderCommentPreviews,
             now,
             initialComposerExpanded = false,
             initialComposerBody = '',
@@ -589,7 +591,21 @@ export const IssueThreadWorkspace = React.forwardRef<IssueThreadWorkspaceHandle,
             }
             setSubmitting(true)
             try {
-                await CommentClient.addComment(productId, issueId, { text: serialized, action })
+                let previewUploads: CommentPreviewUpload[] | undefined
+                if (onRenderCommentPreviews) {
+                    try {
+                        const parsed = parseCommentDocument(serialized)
+                        if (parsed.parts.length > 0) {
+                            const rendered = await onRenderCommentPreviews(parsed.parts)
+                            if (rendered.length > 0) {
+                                previewUploads = rendered
+                            }
+                        }
+                    } catch {
+                        // Never block comment submission if preview rendering fails
+                    }
+                }
+                await CommentClient.addComment(productId, issueId, { text: serialized, action }, previewUploads)
                 setComposerBody('')
                 setReplyTo(undefined)
                 setComposerPartAttachments([])

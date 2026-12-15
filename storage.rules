@@ -82,6 +82,17 @@ service firebase.storage {
       allow delete: if isAdmin() || hasProductRole(productId, ['manager', 'engineer']);
     }
 
+    // Rendered 3D highlight previews for issue comments
+    match /uploads/products/{productId}/issues/{issueId}/comments/{commentId}/previews/{fileName} {
+      allow read: if isProductReadable(productId);
+      allow write: if (isAdmin() || hasProductRole(productId, ['manager', 'engineer'])) &&
+        request.resource != null &&
+        request.resource.size <= 10 * 1024 * 1024 &&
+        fileName.matches('.*\\.png$') &&
+        (request.resource.contentType == null || request.resource.contentType.matches('image/png'));
+      allow delete: if isAdmin() || hasProductRole(productId, ['manager', 'engineer']);
+    }
+
     // Default deny
     match /{allPaths=**} {
       allow read, write: if false;

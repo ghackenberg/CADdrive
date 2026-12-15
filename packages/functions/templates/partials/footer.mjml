@@ -1,0 +1,10 @@
+<mj-section background-color="#f6f8fa" padding="16px 16px 28px 16px">
+  <mj-column width="560px">
+    <mj-text align="center" font-size="12px" color="#64748b" line-height="1.6" padding="0">
+      &copy; 2026 CADdrive &middot; University of Applied Sciences Upper Austria (FH O&Ouml;)<br />
+      <a href="https://caddrive.org/en/terms/" style="color:#475569;text-decoration:underline;">Terms</a> &middot;
+      <a href="https://caddrive.org/en/privacy/" style="color:#475569;text-decoration:underline;">Privacy</a> &middot;
+      <a href="https://caddrive.org/en/imprint/" style="color:#475569;text-decoration:underline;">Imprint</a>
+    </mj-text>
+  </mj-column>
+</mj-section>

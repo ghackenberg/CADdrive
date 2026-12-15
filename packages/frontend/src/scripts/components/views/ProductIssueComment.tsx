@@ -5,7 +5,7 @@ import { Redirect, useHistory, useParams } from 'react-router'
 import type { Group, Object3D } from 'three'
 
 import { CommentClient, IssueClient } from 'productboard-client'
-import { CommentRead, VersionRead } from 'productboard-common'
+import { CommentPreviewUpload, CommentRead, VersionRead } from 'productboard-common'
 import { parseUvrSubmodelName } from 'productboard-ldraw'
 
 import { LoadingView } from './Loading'
@@ -20,8 +20,10 @@ import {
     collectModelPartOptions,
     collectPartsFromMarkdown
 } from '../../functions/commentContent'
+import { groupCommentPartsForPreview } from '../../functions/commentPreviews'
 import { computePath } from '../../functions/path'
 import { formatModelGraphNodeName } from '../../functions/plainLabels'
+import { renderHighlightedModelPreview } from '../../functions/render'
 import { formatDateHourMinute } from '../../functions/time'
 import { useIssue, useProduct } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
@@ -59,6 +61,7 @@ export const ProductIssueCommentView = () => {
     const comments = useComments(productId, issueId)
 
     const sidebarRef = useRef<HTMLDivElement>(null)
+    const loadedModelRef = useRef<Group | null>(null)
     const workspaceRef = useRef<IssueThreadWorkspaceHandle>(null)
     const revealNonceRef = useRef(0)
 
@@ -123,11 +126,42 @@ export const ProductIssueCommentView = () => {
     }, [])
 
     const handleModelsLoaded = useCallback((models: { model?: Group, compareModel?: Group, version?: VersionRead }) => {
+        loadedModelRef.current = models.model ?? null
         setAvailableParts(collectModelPartOptions(models.model, formatModelGraphNodeName))
         if (models.version) {
             setLoadedVersion(models.version)
         }
     }, [])
+
+    const handleRenderCommentPreviews = useCallback(async (parts: Part[]): Promise<CommentPreviewUpload[]> => {
+        const model = loadedModelRef.current
+        const currentVersionId = loadedVersion?.versionId || activeVersion?.versionId
+        if (!model || !currentVersionId) {
+            return []
+        }
+        const groups = groupCommentPartsForPreview(parts, 4)
+        const uploads: CommentPreviewUpload[] = []
+        for (const group of groups) {
+            if (group.versionId !== currentVersionId) {
+                continue
+            }
+            const blob = await renderHighlightedModelPreview(model, group.objectPaths)
+            if (blob) {
+                uploads.push({
+                    preview: {
+                        previewId: group.previewId,
+                        versionId: group.versionId,
+                        ...(group.versionLabel ? { versionLabel: group.versionLabel } : {}),
+                        ...(group.variantKey ? { variantKey: group.variantKey } : {}),
+                        ...(group.variantLabel ? { variantLabel: group.variantLabel } : {}),
+                        objectPaths: group.objectPaths
+                    },
+                    blob
+                })
+            }
+        }
+        return uploads
+    }, [activeVersion?.versionId, loadedVersion?.versionId])
 
     const handleHoverPartOption = useCallback((option: ModelPartOption | null) => {
         if (!option || !activeVersion) {
@@ -342,6 +376,7 @@ export const ProductIssueCommentView = () => {
                                     onClickPart={clickPart}
                                     onHoverPartOption={handleHoverPartOption}
                                     onMarkedPartsChange={setMarked}
+                                    onRenderCommentPreviews={handleRenderCommentPreviews}
                                 />
                             </div>
                         </div>

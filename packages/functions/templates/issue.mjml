@@ -1,44 +1,66 @@
 <mjml>
-    <mj-body>
-        <mj-section background-color="lightgray">
-            <mj-column>
-                <mj-text align="center" font-size="20px" color="gray">
-                    <b>CADdrive</b>
-                </mj-text>
-                <mj-text align="center" color="gray">
-                    Your collaborative workspace for LDraw&trade; models
-                </mj-text>
-            </mj-column>
-        </mj-section>
-        <mj-section background-color="white">
-            <mj-column width="400px">
-                <mj-text font-size="16px" color="orange">
-                    <b>Product</b>
-                </mj-text>
-                <mj-text>
-                    {{product.name}}
-                </mj-text>
-                <mj-text font-size="16px" color="orange">
-                    <b>Issue</b>
-                </mj-text>
-                <mj-text>
-                    <b>{{user.name}}</b> on <b>{{date}}</b>
-                </mj-text>
-                <mj-text container-background-color="#f0f0f0">
-                    #{{issue.number}} - {{issue.label}}
-                </mj-text>
-                <mj-text/>
-                <mj-button background-color="blue" href="{{link}}">
-                    View on CADdrive
-                </mj-button>
-            </mj-column>
-        </mj-section>
-        <mj-section background-color="black">
-            <mj-column>
-                <mj-text align="center" color="white">
-                    &copy; 2023 FHOOE | <a href="https://caddrive.com/legal/terms" style="text-decoration: none;">Terms</a> | <a href="https://caddrive.com/legal/privacy" style="text-decoration: none;">Privacy</a> | <a href="https://caddrive.com/legal/imprint" style="text-decoration: none;">Imprint</a>
-                </mj-text>
-            </mj-column>
-        </mj-section>
-    </mj-body>
+  <mj-head>
+    <mj-preview>{{preheader}}</mj-preview>
+    <mj-attributes>
+      <mj-all font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" />
+      <mj-text font-size="14px" line-height="1.6" color="#1f2328" />
+    </mj-attributes>
+  </mj-head>
+  <mj-body background-color="#f6f8fa">
+    <mj-include path="./partials/header.mjml" />
+
+    <mj-section background-color="#ffffff" border="1px solid #d0d7de" border-radius="12px 12px 0 0" padding="24px 28px 20px 28px">
+      <mj-column width="560px">
+        <mj-text padding="0 0 10px 0">
+          <span style="display:inline-block;padding:3px 10px;border-radius:999px;background-color:#fffbeb;border:1px solid #fde68a;color:#b45309;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;font-weight:600;">New Issue &middot; #{{issue.number}}</span>
+        </mj-text>
+        <mj-text padding="0" font-size="20px" font-weight="700" color="#1f2328" line-height="1.3">
+          #{{issue.number}}: {{issue.label}}
+        </mj-text>
+        <mj-text padding="6px 0 0 0" font-size="14px" color="#475569">
+          <b>{{user.name}}</b> opened a new issue in <b>{{product.name}}</b>.
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+    <mj-section background-color="#ffffff" border-left="1px solid #d0d7de" border-right="1px solid #d0d7de" border-bottom="1px solid #d0d7de" border-radius="0 0 12px 12px" padding="0 28px 26px 28px">
+      <mj-column width="560px">
+        <mj-divider border-color="#e2e8f0" border-width="1px" padding="0 0 18px 0" />
+        {{#if image}}
+        <mj-image src="{{image}}" alt="{{imageAlt}}" border="1px solid #d0d7de" border-radius="10px" padding="0 0 6px 0" href="{{link}}" />
+        <mj-text padding="0 0 16px 0" font-size="11px" color="#64748b" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">
+          {{imageCaption}}
+        </mj-text>
+        {{/if}}
+        <mj-table cellpadding="8" cellspacing="0" width="100%" container-background-color="#f6f8fa" padding="0 0 18px 0">
+          <tr style="border-bottom:1px solid #e2e8f0;">
+            <td style="width:120px;color:#64748b;font-weight:600;font-size:13px;">Product</td>
+            <td style="color:#1f2328;font-weight:500;font-size:13px;">{{product.name}}</td>
+          </tr>
+          <tr style="border-bottom:1px solid #e2e8f0;">
+            <td style="width:120px;color:#64748b;font-weight:600;font-size:13px;">Issue</td>
+            <td style="color:#1f2328;font-weight:500;font-size:13px;">#{{issue.number}} &mdash; {{issue.label}}</td>
+          </tr>
+          {{#if milestoneLabel}}
+          <tr style="border-bottom:1px solid #e2e8f0;">
+            <td style="width:120px;color:#64748b;font-weight:600;font-size:13px;">Milestone</td>
+            <td style="color:#1f2328;font-weight:500;font-size:13px;">{{milestoneLabel}}</td>
+          </tr>
+          {{/if}}
+          <tr>
+            <td style="width:120px;color:#64748b;font-weight:600;font-size:13px;">Status</td>
+            <td style="color:#1f2328;font-weight:500;font-size:13px;">Open &middot; Created {{date}}</td>
+          </tr>
+        </mj-table>
+        <mj-button align="center" background-color="#2563eb" color="#ffffff" border-radius="8px" font-size="14px" font-weight="600" inner-padding="11px 22px" padding="4px 0 0 0" href="{{link}}">
+          View Issue #{{issue.number}} &rarr;
+        </mj-button>
+        <mj-text padding="18px 0 0 0" font-size="12px" color="#64748b">
+          You received this email because notifications are enabled in your CADdrive profile.
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+    <mj-include path="./partials/footer.mjml" />
+  </mj-body>
 </mjml>

@@ -100,7 +100,7 @@ export async function main() {
     if (hasEmulators) {
         const res = spawnSync(
             process.execPath,
-            ['--test', 'test/rules.test.mjs', 'test/smtp.test.mjs', 'test/otp-auth.test.mjs', 'test/account-deletion.test.mjs'],
+            ['--test', 'test/rules.test.mjs', 'test/smtp.test.mjs', 'test/otp-auth.test.mjs', 'test/account-deletion.test.mjs', 'test/comment-email.test.mjs'],
             {
                 cwd: pkgDir,
                 stdio: 'inherit'
@@ -123,7 +123,7 @@ export async function main() {
 
     writeFileSync(tempConfigPath, JSON.stringify(tempConfig, null, 2), 'utf8')
 
-    const innerCmd = 'node --test packages/functions/test/rules.test.mjs packages/functions/test/smtp.test.mjs packages/functions/test/otp-auth.test.mjs packages/functions/test/account-deletion.test.mjs'
+    const innerCmd = 'node --test packages/functions/test/rules.test.mjs packages/functions/test/smtp.test.mjs packages/functions/test/otp-auth.test.mjs packages/functions/test/account-deletion.test.mjs packages/functions/test/comment-email.test.mjs'
     const firebaseCli = resolveFirebaseCli({ rootDir })
     let res
     try {

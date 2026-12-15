@@ -1,7 +1,7 @@
 import { JWK } from 'jose'
 
 import { AttachmentRead } from './data/attachment'
-import { CommentRead, CommentCreate, CommentUpdate } from './data/comment'
+import { CommentRead, CommentCreate, CommentPreviewRef, CommentUpdate } from './data/comment'
 import { IssueRead, IssueCreate, IssueUpdate } from './data/issue'
 import { MemberRead, MemberCreate, MemberUpdate } from './data/member'
 import { MilestoneRead, MilestoneCreate, MilestoneUpdate } from './data/milestone'
@@ -60,9 +60,14 @@ export interface IssueREST {
     deleteIssue(productId: string, issueId: string): Promise<IssueRead>
 }
 
+export interface CommentPreviewUpload {
+    preview: Omit<CommentPreviewRef, 'storagePath'>
+    blob: Blob
+}
+
 export interface CommentREST {
     findComments(productId: string, issueId: string): Promise<CommentRead[]>
-    addComment(productId: string, issueId: string, data: CommentCreate): Promise<CommentRead>
+    addComment(productId: string, issueId: string, data: CommentCreate, previewUploads?: CommentPreviewUpload[]): Promise<CommentRead>
     getComment(productId: string, issueId: string, commentId: string): Promise<CommentRead>
     updateComment(productId: string, issueId: string, commentId: string, data: CommentUpdate): Promise<CommentRead>
     deleteComment(productId: string, issueId: string, commentId: string): Promise<CommentRead>

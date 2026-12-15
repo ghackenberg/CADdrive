@@ -1,5 +1,16 @@
+export interface CommentPreviewRef {
+    previewId: string
+    versionId: string
+    versionLabel?: string
+    variantKey?: string
+    variantLabel?: string
+    objectPaths: string[]
+    storagePath: string
+}
+
 export class CommentUpdate {
     text: string
+    previews?: CommentPreviewRef[]
 }
 
 export class CommentCreate extends CommentUpdate {

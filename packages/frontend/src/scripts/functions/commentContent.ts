@@ -5,6 +5,8 @@ export interface Part {
     objectName: string
     display?: 'inline' | 'attachment'
     versionLabel?: string
+    variantKey?: string
+    variantLabel?: string
 }
 
 export interface AttachmentRef {
@@ -245,17 +247,23 @@ export function parsePartHref(href: string, label?: string): Part | null {
     const display: 'inline' | 'attachment' = params.get('display') === 'attachment' ? 'attachment' : 'inline'
     const versionParam = params.get('v')
     const versionLabel = versionParam ? versionParam : undefined
+    const variantKeyParam = params.get('cfg')
+    const variantKey = variantKeyParam ? variantKeyParam : undefined
+    const variantLabelParam = params.get('cv')
+    const variantLabel = variantLabelParam ? variantLabelParam : undefined
     return {
         productId,
         versionId,
         objectPath,
         objectName: (label || '').trim(),
         display,
-        ...(versionLabel ? { versionLabel } : {})
+        ...(versionLabel ? { versionLabel } : {}),
+        ...(variantKey ? { variantKey } : {}),
+        ...(variantLabel ? { variantLabel } : {})
     }
 }
 
-export function formatPartHref(part: Pick<Part, 'productId' | 'versionId' | 'objectPath' | 'display' | 'versionLabel'>): string {
+export function formatPartHref(part: Pick<Part, 'productId' | 'versionId' | 'objectPath' | 'display' | 'versionLabel' | 'variantKey' | 'variantLabel'>): string {
     const base = `/products/${part.productId}/versions/${part.versionId}/objects/${part.objectPath}`
     const params: string[] = []
     if (part.display === 'attachment') {
@@ -263,6 +271,12 @@ export function formatPartHref(part: Pick<Part, 'productId' | 'versionId' | 'obj
     }
     if (part.versionLabel) {
         params.push(`v=${encodeURIComponent(part.versionLabel)}`)
+    }
+    if (part.variantKey) {
+        params.push(`cfg=${encodeURIComponent(part.variantKey)}`)
+    }
+    if (part.variantLabel) {
+        params.push(`cv=${encodeURIComponent(part.variantLabel)}`)
     }
     return params.length > 0 ? `${base}?${params.join('&')}` : base
 }

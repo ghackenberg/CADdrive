@@ -11,6 +11,7 @@ export class MemberCreate extends MemberUpdate {
 export class MemberRead extends MemberCreate {
     productId: string
     memberId: string
+    invitedByUserId?: string | null
     
     created: number
     updated: number

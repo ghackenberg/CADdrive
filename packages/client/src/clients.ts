@@ -22,6 +22,8 @@ import {
     AttachmentRead,
     AttachmentUpdate,
     CommentCreate,
+    CommentPreviewRef,
+    CommentPreviewUpload,
     CommentREST,
     CommentRead,
     CommentUpdate,
@@ -534,6 +536,7 @@ export const ProductClient: ProductREST = {
             memberId,
             productId,
             userId,
+            invitedByUserId: userId,
             role: 'manager' as const,
             created,
             updated: created,
@@ -593,13 +596,14 @@ export const MemberClient: MemberREST = {
 
     async addMember(productId: string, data: MemberCreate): Promise<MemberRead> {
         const runtime = await ensureFirebase()
-        await requireUid()
+        const actorUid = await requireUid()
         const memberId = shortid()
         const created = Date.now()
         const memberDoc = {
             memberId,
             productId,
             userId: data.userId,
+            invitedByUserId: actorUid,
             role: data.role,
             created,
             updated: created,
@@ -997,11 +1001,32 @@ export const CommentClient: CommentREST = {
         return snap.docs.map(d => CacheAPI.putComment(mapCommentDoc(d.data() as Record<string, unknown>)))
     },
 
-    async addComment(productId: string, issueId: string, data: CommentCreate): Promise<CommentRead> {
+    async addComment(
+        productId: string,
+        issueId: string,
+        data: CommentCreate,
+        previewUploads?: CommentPreviewUpload[]
+    ): Promise<CommentRead> {
         const runtime = await ensureFirebase()
         const userId = await requireUid()
         const commentId = shortid()
         const created = Date.now()
+
+        let uploadedPreviews: CommentPreviewRef[] | undefined = data.previews
+        if (Array.isArray(previewUploads) && previewUploads.length > 0) {
+            const limited = previewUploads.slice(0, 6)
+            uploadedPreviews = await Promise.all(
+                limited.map(async ({ preview, blob }) => {
+                    const storagePath = `uploads/products/${productId}/issues/${issueId}/comments/${commentId}/previews/${preview.previewId}.png`
+                    await uploadBytes(ref(runtime.storage, storagePath), blob, { contentType: 'image/png' })
+                    return {
+                        ...preview,
+                        storagePath
+                    }
+                })
+            )
+        }
+
         const commentDoc = {
             commentId,
             productId,
@@ -1009,6 +1034,7 @@ export const CommentClient: CommentREST = {
             userId,
             text: data.text || '',
             action: data.action || 'none',
+            ...(Array.isArray(uploadedPreviews) && uploadedPreviews.length > 0 ? { previews: uploadedPreviews } : {}),
             created,
             updated: created,
             deleted: null as number | null

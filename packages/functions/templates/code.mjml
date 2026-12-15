@@ -1,35 +1,44 @@
 <mjml>
-    <mj-body>
-        <mj-section background-color="lightgray">
-            <mj-column>
-                <mj-text align="center" font-size="20px" color="gray">
-                    <b>CADdrive</b>
-                </mj-text>
-                <mj-text align="center" color="gray">
-                    Your collaborative workspace for LDraw&trade; models
-                </mj-text>
-            </mj-column>
-        </mj-section>
-        <mj-section background-color="white">
-            <mj-column width="400px">
-                <mj-text font-size="16px" color="orange">
-                    <b>Verification code</b>
-                </mj-text>
-                <mj-text>
-                    Here is your personal email <b>verification code</b>.
-                </mj-text>
-                <mj-button background-color="red">{{code}}</mj-button>
-                <mj-text>
-                    <i>If you did not request this code, please ignore this email.</i>
-                </mj-text>
-            </mj-column>
-        </mj-section>
-        <mj-section background-color="black">
-            <mj-column>
-                <mj-text align="center" color="white">
-                    &copy; 2023 FHOOE | <a href="https://caddrive.com/legal/terms" style="text-decoration: none;">Terms</a> | <a href="https://caddrive.com/legal/privacy" style="text-decoration: none;">Privacy</a> | <a href="https://caddrive.com/legal/imprint" style="text-decoration: none;">Imprint</a>
-                </mj-text>
-            </mj-column>
-        </mj-section>
-    </mj-body>
+  <mj-head>
+    <mj-preview>{{preheader}}</mj-preview>
+    <mj-attributes>
+      <mj-all font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" />
+      <mj-text font-size="14px" line-height="1.6" color="#1f2328" />
+    </mj-attributes>
+  </mj-head>
+  <mj-body background-color="#f6f8fa">
+    <mj-include path="./partials/header.mjml" />
+
+    <mj-section background-color="#ffffff" border="1px solid #d0d7de" border-radius="12px" padding="24px 28px 20px 28px">
+      <mj-column width="560px">
+        <mj-text padding="0 0 10px 0">
+          <span style="display:inline-block;padding:3px 10px;border-radius:999px;background-color:#eff6ff;border:1px solid #bfdbfe;color:#2563eb;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;font-weight:600;">Authentication</span>
+        </mj-text>
+        <mj-text padding="0" font-size="20px" font-weight="700" color="#1f2328" line-height="1.3">
+          Your sign-in verification code
+        </mj-text>
+        <mj-text padding="6px 0 0 0" font-size="14px" color="#475569">
+          Enter this 6-digit one-time code in CADdrive to continue signing in.
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+    <mj-section background-color="#ffffff" border-left="1px solid #d0d7de" border-right="1px solid #d0d7de" border-bottom="1px solid #d0d7de" border-radius="0 0 12px 12px" padding="0 28px 26px 28px">
+      <mj-column width="560px">
+        <mj-divider border-color="#e2e8f0" border-width="1px" padding="0 0 18px 0" />
+        <mj-text align="center" container-background-color="#f6f8fa" padding="18px 16px" border="1px solid #d0d7de" border-radius="10px">
+          <div style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:32px;font-weight:700;letter-spacing:0.24em;color:#1f2328;padding-left:0.24em;">{{code}}</div>
+          <div style="margin-top:8px;font-size:12px;color:#64748b;">Valid for 10 minutes &middot; Up to 3 verification attempts</div>
+        </mj-text>
+        <mj-text padding="16px 0 0 0" color="#475569">
+          For your security, never share this code with anyone. CADdrive staff will never ask you for your verification code.
+        </mj-text>
+        <mj-text padding="14px 0 0 0" font-size="12px" color="#64748b">
+          If you did not request this sign-in code, you can safely ignore this email &mdash; your account remains unchanged.
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+    <mj-include path="./partials/footer.mjml" />
+  </mj-body>
 </mjml>

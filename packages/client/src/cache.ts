@@ -236,6 +236,7 @@ export function mapMemberDoc(data: Record<string, unknown>): MemberRead {
         userId: String(data['userId'] || ''),
         productId: String(data['productId'] || ''),
         memberId: String(data['memberId'] || ''),
+        invitedByUserId: typeof data['invitedByUserId'] === 'string' ? data['invitedByUserId'] : null,
         created: Number(data['created'] || 0),
         updated: Number(data['updated'] || 0),
         deleted: (data['deleted'] as number) ?? null,
@@ -303,6 +304,7 @@ export function mapIssueDoc(data: Record<string, unknown>): IssueRead {
 }
 
 export function mapCommentDoc(data: Record<string, unknown>): CommentRead {
+    const rawPreviews = Array.isArray(data['previews']) ? data['previews'] : undefined
     return {
         userId: String(data['userId'] || ''),
         productId: String(data['productId'] || ''),
@@ -312,7 +314,8 @@ export function mapCommentDoc(data: Record<string, unknown>): CommentRead {
         updated: Number(data['updated'] || 0),
         deleted: (data['deleted'] as number) ?? null,
         text: String(data['text'] || ''),
-        action: (data['action'] as CommentRead['action']) || 'none'
+        action: (data['action'] as CommentRead['action']) || 'none',
+        ...(rawPreviews ? { previews: rawPreviews as CommentRead['previews'] } : {})
     }
 }
 

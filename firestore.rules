@@ -75,6 +75,7 @@ service cloud.firestore {
     //   - memberId: string (required, immutable, == {memberId}, 1..64 chars)
     //   - productId: string (required, immutable, == {productId}, 1..64 chars)
     //   - userId: string (required, immutable, 1..64 chars)
+    //   - invitedByUserId: string | null (optional, immutable, == request.auth.uid on create if non-null, 1..64 chars)
     //   - role: string (required, in ['manager', 'engineer', 'customer'])
     //   - created: number (required, immutable, >= 0)
     //   - updated: number (required, >= 0)
@@ -136,6 +137,7 @@ service cloud.firestore {
     //   - issueId: string (required, immutable, == {issueId}, 1..64 chars)
     //   - userId: string (required, immutable, == request.auth.uid on create, 1..64 chars)
     //   - text: string (required, 0..20000 chars)
+    //   - previews: list | null (optional, <= 6 items)
     //   - action: string (required, immutable, in ['none', 'close', 'reopen'])
     //   - created: number (required, immutable, >= 0)
     //   - updated: number (required, >= 0)
@@ -526,7 +528,7 @@ service cloud.firestore {
     function isValidMember(productId, memberId) {
       let data = request.resource.data;
       return hasOnlyAllowedFields([
-          'memberId', 'productId', 'userId', 'role', 'created', 'updated', 'deleted'
+          'memberId', 'productId', 'userId', 'invitedByUserId', 'role', 'created', 'updated', 'deleted'
         ]) &&
         hasRequiredFields([
           'memberId', 'productId', 'userId', 'role', 'created', 'updated', 'deleted'
@@ -536,6 +538,7 @@ service cloud.firestore {
         isValidSafeId(data.productId, 64) &&
         data.productId == productId &&
         isValidSafeId(data.userId, 64) &&
+        (!('invitedByUserId' in data) || data.invitedByUserId == null || isValidSafeId(data.invitedByUserId, 64)) &&
         data.role in ['manager', 'engineer', 'customer'] &&
         isValidTimestampNumber(data.created) &&
         isValidTimestampNumber(data.updated) &&
@@ -672,7 +675,7 @@ service cloud.firestore {
       let data = request.resource.data;
       return hasOnlyAllowedFields([
           'commentId', 'productId', 'issueId', 'userId',
-          'text', 'action', 'created', 'updated', 'deleted'
+          'text', 'previews', 'action', 'created', 'updated', 'deleted'
         ]) &&
         hasRequiredFields([
           'commentId', 'productId', 'issueId', 'userId',
@@ -686,6 +689,7 @@ service cloud.firestore {
         data.issueId == issueId &&
         isValidSafeId(data.userId, 64) &&
         isValidString(data.text, 0, 20000) &&
+        (!('previews' in data) || data.previews == null || (data.previews is list && data.previews.size() <= 6)) &&
         data.action in ['none', 'close', 'reopen'] &&
         isValidTimestampNumber(data.created) &&
         isValidTimestampNumber(data.updated) &&
@@ -901,12 +905,13 @@ service cloud.firestore {
             isProductManagerOrAfter(productId)
           ) &&
           isValidMember(productId, memberId) &&
+          (!('invitedByUserId' in request.resource.data) || request.resource.data.invitedByUserId == null || request.resource.data.invitedByUserId == request.auth.uid) &&
           request.resource.data.deleted == null;
         allow update: if isAuthenticated() &&
           productExists(productId) &&
           (isAdmin() || isProductManager(productId)) &&
           isValidMember(productId, memberId) &&
-          areImmutableFieldsUnchanged(['memberId', 'productId', 'userId', 'created']);
+          areImmutableFieldsUnchanged(['memberId', 'productId', 'userId', 'invitedByUserId', 'created']);
         allow delete: if false;
       }
 

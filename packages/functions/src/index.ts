@@ -160,17 +160,31 @@ async function sendTemplateMail(
     templateData: Record<string, unknown>,
     fallbackText: string
 ): Promise<void> {
+    const transporter = await getTransporter()
+    const { from } = getSmtpSettings()
+    const hasTemplate = existsSync(join(__dirname, '..', 'templates', `${templateName}.mjml`)) ||
+        existsSync(join(process.cwd(), 'templates', `${templateName}.mjml`))
+    if (hasTemplate) {
+        try {
+            await transporter.sendMail({
+                from,
+                to,
+                subject,
+                templateName,
+                templateData
+            } as nodemailer.SendMailOptions)
+            return
+        } catch (error) {
+            console.error(`Template compilation/send failed (${templateName} -> ${to}), falling back to plaintext:`, error)
+        }
+    }
     try {
-        const transporter = await getTransporter()
-        const { from } = getSmtpSettings()
-        const hasTemplate = existsSync(join(__dirname, '..', 'templates', `${templateName}.mjml`)) ||
-            existsSync(join(process.cwd(), 'templates', `${templateName}.mjml`))
         await transporter.sendMail({
             from,
             to,
             subject,
-            ...(hasTemplate ? { templateName, templateData } : { text: fallbackText })
-        } as nodemailer.SendMailOptions)
+            text: fallbackText
+        })
     } catch (error) {
         console.warn(`Email dispatch skipped (${templateName} -> ${to}):`, error)
     }
@@ -840,7 +854,7 @@ export const onCommentWrite = onDocumentWritten({
         const rendered = renderCommentForEmail(String(after['text'] || ''), appBaseUrl)
         const link = `${appBaseUrl}/products/${productId}/issues/${issueId}`
 
-        const images: Array<{ url: string; caption: string; alt: string }> = []
+        const images: Array<{ url: string; caption: string; alt: string; link: string }> = []
         const rawPreviews = Array.isArray(after['previews']) ? after['previews'] : []
         for (const previewItem of rawPreviews.slice(0, 4)) {
             if (previewItem && typeof previewItem === 'object' && typeof (previewItem as Record<string, unknown>)['storagePath'] === 'string') {
@@ -856,7 +870,8 @@ export const onCommentWrite = onDocumentWritten({
                     images.push({
                         url,
                         caption: `3D highlight preview${captionParts.length > 0 ? ` · ${captionParts.join(' · ')}` : ''}`,
-                        alt: `${productName} highlighted 3D preview`
+                        alt: `${productName} highlighted 3D preview`,
+                        link
                     })
                 }
             }
@@ -865,7 +880,7 @@ export const onCommentWrite = onDocumentWritten({
             for (const att of rendered.imageAttachments.slice(0, 2)) {
                 const url = await getStorageReadUrl(`uploads/products/${productId}/attachments/${att.attachmentId}/${att.name}`)
                 if (url) {
-                    images.push({ url, caption: `Attachment · ${att.name}`, alt: att.name })
+                    images.push({ url, caption: `Attachment · ${att.name}`, alt: att.name, link })
                 }
             }
         }
@@ -879,7 +894,8 @@ export const onCommentWrite = onDocumentWritten({
                     images.push({
                         url,
                         caption: `3D preview · ${part.versionLabel || part.versionId} (referenced by part link)`,
-                        alt: `${productName} ${part.versionLabel || ''} 3D preview`
+                        alt: `${productName} ${part.versionLabel || ''} 3D preview`,
+                        link
                     })
                 }
             }
@@ -887,7 +903,7 @@ export const onCommentWrite = onDocumentWritten({
         if (images.length === 0) {
             const fallbackPreview = await getLatestProductPreview(db, productId, productName)
             if (fallbackPreview) {
-                images.push(fallbackPreview)
+                images.push({ ...fallbackPreview, link })
             }
         }
 

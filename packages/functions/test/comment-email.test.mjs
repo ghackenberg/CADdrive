@@ -3,6 +3,11 @@ import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, it } from 'node:test'
 
+import nodemailer from 'nodemailer'
+import nodemailerMjmlPkg from 'nodemailer-mjml'
+
+const nodemailerMjml = typeof nodemailerMjmlPkg === 'function' ? nodemailerMjmlPkg : nodemailerMjmlPkg.default
+
 import { renderCommentForEmail, renderPlainTextToHtml } from '../src/comment-email.ts'
 
 const TEMPLATES_DIR = resolve(import.meta.dirname, '..', 'templates')
@@ -50,6 +55,94 @@ describe('MJML email templates', () => {
             assert.ok(raw.includes('<mj-preview>{{preheader}}</mj-preview>'), `${name}: missing preheader`)
             assert.ok(raw.includes('<mj-include path="./partials/header.mjml" />'), `${name}: missing header include`)
             assert.ok(raw.includes('<mj-include path="./partials/footer.mjml" />'), `${name}: missing footer include`)
+        }
+    })
+
+    it('compiles all 5 MJML templates via nodemailer-mjml without validation errors', async () => {
+        const transporter = nodemailer.createTransport({ jsonTransport: true })
+        transporter.use('compile', nodemailerMjml({ templateFolder: TEMPLATES_DIR }))
+
+        const cases = [
+            {
+                name: 'code',
+                data: { code: '482915', preheader: 'Use code 482915 to sign in.' }
+            },
+            {
+                name: 'member',
+                data: {
+                    product: { name: 'FPV Drone 150%' },
+                    inviterName: 'Georg Hackenberg',
+                    roleLabel: 'Engineer',
+                    roleSummary: 'Edit models, branches & issues',
+                    date: '15 Dec 2026',
+                    link: 'https://caddrive.com/products/p1/members',
+                    image: 'https://caddrive.com/preview.png',
+                    imageCaption: 'Latest 3D model preview',
+                    imageAlt: '3D preview',
+                    preheader: 'Invited to FPV Drone 150%'
+                }
+            },
+            {
+                name: 'version',
+                data: {
+                    product: { name: 'FPV Drone 150%' },
+                    user: { name: 'Georg Hackenberg' },
+                    version: { major: 1, minor: 4, patch: 0, modelType: 'mpd' },
+                    hasDescription: true,
+                    descriptionHtml: 'Reinforced motor arm mounts.',
+                    date: '15 Dec 2026',
+                    link: 'https://caddrive.com/products/p1/versions/v1',
+                    image: 'https://caddrive.com/preview.png',
+                    imageCaption: 'Version 1.4.0 snapshot',
+                    imageAlt: '3D preview',
+                    preheader: 'Version 1.4.0 published'
+                }
+            },
+            {
+                name: 'issue',
+                data: {
+                    product: { name: 'FPV Drone 150%' },
+                    user: { name: 'Georg Hackenberg' },
+                    issue: { number: 42, label: 'Check propeller guard clearance' },
+                    milestoneLabel: 'v1.5 Flight Test',
+                    date: '15 Dec 2026',
+                    link: 'https://caddrive.com/products/p1/issues/i1',
+                    image: 'https://caddrive.com/preview.png',
+                    imageCaption: 'Latest 3D model preview',
+                    imageAlt: '3D preview',
+                    preheader: 'Issue #42 opened'
+                }
+            },
+            {
+                name: 'comment',
+                data: {
+                    product: { name: 'FPV Drone 150%' },
+                    user: { name: 'Georg Hackenberg' },
+                    issue: { number: 42, label: 'Check propeller guard clearance' },
+                    hasAction: true,
+                    actionBadge: 'Closed',
+                    actionStateLabel: 'closed',
+                    replyCitation: '<b>Replying to Georg:</b> Check clearance',
+                    commentHtml: '<div>Verified on <a href="https://caddrive.com">Bracket</a>.</div>',
+                    referencedPartsHtml: '<a href="https://caddrive.com">Bracket</a>',
+                    images: [{ url: 'https://caddrive.com/preview.png', caption: '3D highlight preview', alt: 'Preview', link: 'https://caddrive.com/products/p1/issues/i1' }],
+                    date: '15 Dec 2026',
+                    link: 'https://caddrive.com/products/p1/issues/i1',
+                    preheader: 'New comment on Issue #42'
+                }
+            }
+        ]
+
+        for (const c of cases) {
+            const info = await transporter.sendMail({
+                from: 'mail@caddrive.com',
+                to: 'test@example.com',
+                subject: `Test ${c.name}`,
+                templateName: c.name,
+                templateData: c.data
+            })
+            const parsed = JSON.parse(info.message)
+            assert.ok(typeof parsed.html === 'string' && parsed.html.includes('<!doctype html>'), `${c.name}: expected compiled HTML`)
         }
     })
 })

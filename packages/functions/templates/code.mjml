@@ -9,7 +9,7 @@
   <mj-body background-color="#f6f8fa">
     <mj-include path="./partials/header.mjml" />
 
-    <mj-section background-color="#ffffff" border="1px solid #d0d7de" border-radius="12px" padding="24px 28px 20px 28px">
+    <mj-section background-color="#ffffff" border="1px solid #d0d7de" border-radius="12px 12px 0 0" padding="24px 28px 20px 28px">
       <mj-column width="560px">
         <mj-text padding="0 0 10px 0">
           <span style="display:inline-block;padding:3px 10px;border-radius:999px;background-color:#eff6ff;border:1px solid #bfdbfe;color:#2563eb;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;font-weight:600;">Authentication</span>
@@ -26,9 +26,11 @@
     <mj-section background-color="#ffffff" border-left="1px solid #d0d7de" border-right="1px solid #d0d7de" border-bottom="1px solid #d0d7de" border-radius="0 0 12px 12px" padding="0 28px 26px 28px">
       <mj-column width="560px">
         <mj-divider border-color="#e2e8f0" border-width="1px" padding="0 0 18px 0" />
-        <mj-text align="center" container-background-color="#f6f8fa" padding="18px 16px" border="1px solid #d0d7de" border-radius="10px">
-          <div style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:32px;font-weight:700;letter-spacing:0.24em;color:#1f2328;padding-left:0.24em;">{{code}}</div>
-          <div style="margin-top:8px;font-size:12px;color:#64748b;">Valid for 10 minutes &middot; Up to 3 verification attempts</div>
+        <mj-text align="center" padding="0">
+          <div style="background-color:#f6f8fa;border:1px solid #d0d7de;border-radius:10px;padding:18px 16px;">
+            <div style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:32px;font-weight:700;letter-spacing:0.24em;color:#1f2328;padding-left:0.24em;">{{code}}</div>
+            <div style="margin-top:8px;font-size:12px;color:#64748b;">Valid for 10 minutes &middot; Up to 3 verification attempts</div>
+          </div>
         </mj-text>
         <mj-text padding="16px 0 0 0" color="#475569">
           For your security, never share this code with anyone. CADdrive staff will never ask you for your verification code.

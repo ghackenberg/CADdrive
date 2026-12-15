@@ -12,13 +12,13 @@
     <mj-section background-color="#ffffff" border="1px solid #d0d7de" border-radius="12px 12px 0 0" padding="24px 28px 20px 28px">
       <mj-column width="560px">
         <mj-text padding="0 0 10px 0">
-          <span style="display:inline-block;padding:3px 10px;border-radius:999px;background-color:#eff6ff;border:1px solid #bfdbfe;color:#2563eb;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;font-weight:600;">Comment &middot; Issue #{{issue.number}}{{#if hasAction}} &middot; {{actionBadge}}{{/if}}</span>
+          <span style="display:inline-block;padding:3px 10px;border-radius:999px;background-color:#eff6ff;border:1px solid #bfdbfe;color:#2563eb;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;font-weight:600;">Comment &middot; Issue #{{issue.number}}{{#hasAction}} &middot; {{actionBadge}}{{/hasAction}}</span>
         </mj-text>
         <mj-text padding="0" font-size="20px" font-weight="700" color="#1f2328" line-height="1.3">
           New comment on #{{issue.number}}: {{issue.label}}
         </mj-text>
         <mj-text padding="6px 0 0 0" font-size="14px" color="#475569">
-          <b>{{user.name}}</b> commented{{#if hasAction}} and marked the issue as <b>{{actionStateLabel}}</b>{{/if}}.
+          <b>{{user.name}}</b> commented{{#hasAction}} and marked the issue as <b>{{actionStateLabel}}</b>{{/hasAction}}.
         </mj-text>
       </mj-column>
     </mj-section>
@@ -26,52 +26,58 @@
     <mj-section background-color="#ffffff" border-left="1px solid #d0d7de" border-right="1px solid #d0d7de" border-bottom="1px solid #d0d7de" border-radius="0 0 12px 12px" padding="0 28px 26px 28px">
       <mj-column width="560px">
         <mj-divider border-color="#e2e8f0" border-width="1px" padding="0 0 18px 0" />
-        {{#each images}}
-        <mj-image src="{{this.url}}" alt="{{this.alt}}" border="1px solid #d0d7de" border-radius="10px" padding="0 0 6px 0" href="{{../link}}" />
+        {{#images}}
+        <mj-image src="{{url}}" alt="{{alt}}" border="1px solid #d0d7de" border-radius="10px" padding="0 0 6px 0" href="{{link}}" />
         <mj-text padding="0 0 16px 0" font-size="11px" color="#64748b" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">
-          {{this.caption}}
+          {{caption}}
         </mj-text>
-        {{/each}}
-        <mj-table cellpadding="8" cellspacing="0" width="100%" container-background-color="#f6f8fa" padding="0 0 18px 0">
-          <tr style="border-bottom:1px solid #e2e8f0;">
-            <td style="width:120px;color:#64748b;font-weight:600;font-size:13px;">Product</td>
-            <td style="color:#1f2328;font-weight:500;font-size:13px;">{{product.name}}</td>
-          </tr>
-          <tr style="border-bottom:1px solid #e2e8f0;">
-            <td style="width:120px;color:#64748b;font-weight:600;font-size:13px;">Issue</td>
-            <td style="color:#1f2328;font-weight:500;font-size:13px;">#{{issue.number}} &mdash; {{issue.label}}</td>
-          </tr>
-          {{#if hasAction}}
-          <tr>
-            <td style="width:120px;color:#64748b;font-weight:600;font-size:13px;">Action</td>
-            <td style="color:#1f2328;font-weight:500;font-size:13px;">Issue {{actionStateLabel}} on {{date}}</td>
-          </tr>
-          {{else}}
-          <tr>
-            <td style="width:120px;color:#64748b;font-weight:600;font-size:13px;">Posted on</td>
-            <td style="color:#1f2328;font-weight:500;font-size:13px;">{{date}}</td>
-          </tr>
-          {{/if}}
-        </mj-table>
-        {{#if replyCitation}}
-        <mj-text container-background-color="#f8fafc" padding="10px 14px" border="1px solid #e2e8f0" border-left="3px solid #94a3b8" font-size="12px" color="#475569">
-          {{{replyCitation}}}
+        {{/images}}
+        <mj-text padding="0 0 18px 0">
+          <table cellpadding="8" cellspacing="0" width="100%" style="background-color:#f6f8fa;border:1px solid #e2e8f0;border-radius:8px;border-collapse:collapse;">
+            <tr style="border-bottom:1px solid #e2e8f0;">
+              <td style="width:120px;color:#64748b;font-weight:600;font-size:13px;">Product</td>
+              <td style="color:#1f2328;font-weight:500;font-size:13px;">{{product.name}}</td>
+            </tr>
+            <tr style="border-bottom:1px solid #e2e8f0;">
+              <td style="width:120px;color:#64748b;font-weight:600;font-size:13px;">Issue</td>
+              <td style="color:#1f2328;font-weight:500;font-size:13px;">#{{issue.number}} &mdash; {{issue.label}}</td>
+            </tr>
+            {{#hasAction}}
+            <tr>
+              <td style="width:120px;color:#64748b;font-weight:600;font-size:13px;">Action</td>
+              <td style="color:#1f2328;font-weight:500;font-size:13px;">Issue {{actionStateLabel}} on {{date}}</td>
+            </tr>
+            {{/hasAction}}
+            {{^hasAction}}
+            <tr>
+              <td style="width:120px;color:#64748b;font-weight:600;font-size:13px;">Posted on</td>
+              <td style="color:#1f2328;font-weight:500;font-size:13px;">{{date}}</td>
+            </tr>
+            {{/hasAction}}
+          </table>
         </mj-text>
-        <mj-spacer height="12px" />
-        {{/if}}
-        {{#if commentHtml}}
-        <mj-text container-background-color="#f8fafc" padding="12px 16px" border-left="3px solid #2563eb" color="#334155">
-          {{{commentHtml}}}
+        {{#replyCitation}}
+        <mj-text padding="0 0 12px 0">
+          <div style="background-color:#f8fafc;border:1px solid #e2e8f0;border-left:3px solid #94a3b8;border-radius:0 8px 8px 0;padding:10px 14px;font-size:12px;color:#475569;">
+            {{{replyCitation}}}
+          </div>
         </mj-text>
-        <mj-spacer height="16px" />
-        {{/if}}
-        {{#if referencedPartsHtml}}
-        <mj-text container-background-color="#f6f8fa" padding="10px 14px" border="1px solid #e2e8f0" border-radius="8px" font-size="12px" color="#475569">
-          <div style="font-weight:600;color:#1f2328;margin-bottom:6px;">Referenced Parts &amp; Submodels</div>
-          {{{referencedPartsHtml}}}
+        {{/replyCitation}}
+        {{#commentHtml}}
+        <mj-text padding="0 0 16px 0">
+          <div style="background-color:#f8fafc;border-left:3px solid #2563eb;border-radius:0 8px 8px 0;padding:12px 16px;color:#334155;">
+            {{{commentHtml}}}
+          </div>
         </mj-text>
-        <mj-spacer height="16px" />
-        {{/if}}
+        {{/commentHtml}}
+        {{#referencedPartsHtml}}
+        <mj-text padding="0 0 16px 0">
+          <div style="background-color:#f6f8fa;border:1px solid #e2e8f0;border-radius:8px;padding:10px 14px;font-size:12px;color:#475569;">
+            <div style="font-weight:600;color:#1f2328;margin-bottom:6px;">Referenced Parts &amp; Submodels</div>
+            {{{referencedPartsHtml}}}
+          </div>
+        </mj-text>
+        {{/referencedPartsHtml}}
         <mj-button align="center" background-color="#2563eb" color="#ffffff" border-radius="8px" font-size="14px" font-weight="600" inner-padding="11px 22px" padding="4px 0 0 0" href="{{link}}">
           Reply in CADdrive &rarr;
         </mj-button>

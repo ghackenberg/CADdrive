@@ -28,7 +28,7 @@ test('ProductList CSS grid keeps uniform tile widths without stretching sparse l
     assert.ok(listBlockMatch, 'Expected .widget.product_list rule')
     const listBlock = listBlockMatch[1]
     assert.match(listBlock, /display:\s*grid;/)
-    assert.match(listBlock, /grid-template-columns:\s*repeat\(\s*auto-fill\s*,\s*minmax\(\s*min\(\s*100%\s*,\s*20em\s*\)\s*,\s*1fr\s*\)\s*\);/)
+    assert.match(listBlock, /grid-template-columns:\s*repeat\(\s*auto-fill\s*,\s*minmax\(\s*min\(\s*100%\s*,\s*28em\s*\)\s*,\s*1fr\s*\)\s*\);/)
     assert.match(listBlock, /align-items:\s*stretch;/)
     assert.match(listBlock, /gap:\s*var\(--space-lg\);/)
     assert.equal(/flex-wrap\s*:/.test(listBlock), false)
@@ -36,18 +36,25 @@ test('ProductList CSS grid keeps uniform tile widths without stretching sparse l
     const itemBlockMatch = css.match(/\.widget\.product_list\s*>\s*a\s*\{([^}]*)\}/)
     assert.ok(itemBlockMatch, 'Expected .widget.product_list > a rule')
     const itemBlock = itemBlockMatch[1]
+    assert.match(itemBlock, /container-type:\s*inline-size;/)
     assert.match(itemBlock, /min-width:\s*0;/)
     assert.equal(/flex-grow\s*:/.test(itemBlock), false)
     assert.equal(/flex-basis\s*:/.test(itemBlock), false)
     assert.equal(/max-width\s*:/.test(itemBlock), false)
 
-    const modelBlockMatch = css.match(/\.widget\.product_list\s*>\s*a\s*>\s*div\.model\s*\{([^}]*)\}/)
-    assert.ok(modelBlockMatch, 'Expected .widget.product_list > a > div.model rule')
+    const modelBlockMatch = css.match(/\.widget\.product_list\s*>\s*a\s+div\.model\s*\{([^}]*)\}/)
+    assert.ok(modelBlockMatch, 'Expected .widget.product_list > a div.model rule')
     assert.match(modelBlockMatch[1], /width:\s*100%;/)
+    assert.match(modelBlockMatch[1], /background-size:\s*contain;/)
     assert.match(modelBlockMatch[1], /aspect-ratio:\s*16\/9;/)
 
-    const productBlockMatch = css.match(/\.widget\.product_list\s*>\s*a\s*>\s*div\.product\s*\{([^}]*)\}/)
-    assert.ok(productBlockMatch, 'Expected .widget.product_list > a > div.product rule')
+    const containerQueryMatch = css.match(/@container\s*\(min-width:\s*400px\)\s*\{([\s\S]*?)\n\}/)
+    assert.ok(containerQueryMatch, 'Expected @container (min-width: 400px) rule')
+    assert.match(containerQueryMatch[1], /flex-direction:\s*row;/)
+    assert.match(containerQueryMatch[1], /aspect-ratio:\s*1\/1;/)
+
+    const productBlockMatch = css.match(/\.widget\.product_list\s*>\s*a\s+div\.product\s*\{([^}]*)\}/)
+    assert.ok(productBlockMatch, 'Expected .widget.product_list > a div.product rule')
     assert.match(productBlockMatch[1], /min-width:\s*0;/)
     assert.match(productBlockMatch[1], /overflow-wrap:\s*break-word;/)
 })

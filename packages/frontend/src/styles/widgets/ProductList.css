@@ -6,7 +6,7 @@
 
     display: grid;
 
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 20em), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 28em), 1fr));
 
     align-items: stretch;
 
@@ -16,12 +16,13 @@
 /* Item */
 
 .widget.product_list > a {
-    display: flex;
-    flex-direction: column;
+    container-type: inline-size;
+    display: block;
 
     position: relative;
 
     min-width: 0;
+    overflow: hidden;
 
     background-color: var(--surface-card);
 
@@ -39,25 +40,44 @@
     box-shadow: var(--shadow-sm);
 }
 
+.widget.product_list > a > div.product-card-inner {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-width: 0;
+}
+
+.widget.product_list > a div.product-card-body {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    justify-content: space-between;
+    min-width: 0;
+}
+
+.widget.product_list > a div.product-card-meta {
+    min-width: 0;
+}
+
 /* Item model */
 
-.widget.product_list > a > div.model {
+.widget.product_list > a div.model {
     flex: 0 0 auto;
     width: 100%;
 
     background-color: var(--stage-bg);
-    background-size: cover;
+    background-size: contain;
+    background-repeat: no-repeat;
     background-position: center;
 
-    border-top-left-radius: var(--radius-sm);
-    border-top-right-radius: var(--radius-sm);
+    border-bottom: 1px solid var(--border-subtle);
 
     aspect-ratio: 16/9;
 }
 
 /* Item product */
 
-.widget.product_list > a > div.product {
+.widget.product_list > a div.product {
     flex: 1 1 auto;
     min-width: 0;
 
@@ -68,7 +88,7 @@
 
 /* Item count */
 
-.widget.product_list > a > div.count {
+.widget.product_list > a div.count {
     position: relative;
 
     margin: 0 var(--space-lg) var(--space-sm);
@@ -77,11 +97,11 @@
 
     overflow: hidden;
 }
-.widget.product_list > a > div.count:empty {
+.widget.product_list > a div.count:empty {
     display: none;
 }
 
-.widget.product_list > a > div.count::after {
+.widget.product_list > a div.count::after {
     content: "";
 
     position: absolute;
@@ -94,13 +114,13 @@
 
     background-image: linear-gradient(to right, transparent, var(--surface-card));
 }
-.widget.product_list > a:hover > div.count::after {
+.widget.product_list > a:hover div.count::after {
     background-image: linear-gradient(to right, transparent, var(--surface-hover));
 }
 
 /* Item user */
 
-.widget.product_list > a > div.user {
+.widget.product_list > a div.user {
     position: relative;
 
     margin: 0 var(--space-lg) var(--space-lg);
@@ -112,7 +132,7 @@
     overflow: hidden;
 }
 
-.widget.product_list > a > div.user::after {
+.widget.product_list > a div.user::after {
     content: "";
 
     position: absolute;
@@ -125,11 +145,25 @@
 
     background-image: linear-gradient(to right, transparent, var(--surface-card));
 }
-.widget.product_list > a:hover > div.user::after {
+.widget.product_list > a:hover div.user::after {
     background-image: linear-gradient(to right, transparent, var(--surface-hover));
 }
 
-.widget.product_list > a > div.user > img,
-.widget.product_list > a > div.user > .user-avatar {
+.widget.product_list > a div.user > img,
+.widget.product_list > a div.user > .user-avatar {
     margin-right: var(--space-sm);
+}
+
+@container (min-width: 400px) {
+    .widget.product_list > a > div.product-card-inner {
+        flex-direction: row;
+    }
+
+    .widget.product_list > a div.model {
+        width: 11rem;
+        height: 100%;
+        aspect-ratio: 1/1;
+        border-bottom: none;
+        border-right: 1px solid var(--border-subtle);
+    }
 }

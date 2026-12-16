@@ -127,24 +127,30 @@ export const ProductView = () => {
                             <div className='widget product_list'>
                                 {[...products].reverse().map(product => (
                                     <NavLink key={product.productId} to={`/products/${product.productId}`}>
-                                        <ProductImageWidget productId={product.productId}/>
-                                        <div className="product">
-                                            <h2>
-                                                {product.name}
-                                            </h2>
-                                            <p>
-                                                {product.description}
-                                            </p>
-                                        </div>
-                                        <div className="count">
-                                            {product.versionCount > 0 && <span className="badge">{product.versionCount} version{product.versionCount > 1 && 's'}</span>}
-                                            {product.openIssueCount > 0 && <span className="badge">{product.openIssueCount} issue{product.openIssueCount > 1 && 's'}</span>}
-                                            {product.openMilestoneCount > 0 && <span className="badge">{product.openMilestoneCount} milestone{product.openMilestoneCount > 1 && 's'}</span>}
-                                            {product.memberCount > 1 && <span className="badge">{product.memberCount} members</span>}
-                                        </div>
-                                        <div className="user">
-                                            <ProductUserPicture class='icon small round' productId={product.productId} userId={product.userId}/>
-                                            <ProductUserName productId={product.productId} userId={product.userId}/>
+                                        <div className="product-card-inner">
+                                            <ProductImageWidget productId={product.productId}/>
+                                            <div className="product-card-body">
+                                                <div className="product">
+                                                    <h2>
+                                                        {product.name}
+                                                    </h2>
+                                                    <p>
+                                                        {product.description}
+                                                    </p>
+                                                </div>
+                                                <div className="product-card-meta">
+                                                    <div className="count">
+                                                        {product.versionCount > 0 && <span className="badge">{product.versionCount} version{product.versionCount > 1 && 's'}</span>}
+                                                        {product.openIssueCount > 0 && <span className="badge">{product.openIssueCount} issue{product.openIssueCount > 1 && 's'}</span>}
+                                                        {product.openMilestoneCount > 0 && <span className="badge">{product.openMilestoneCount} milestone{product.openMilestoneCount > 1 && 's'}</span>}
+                                                        {product.memberCount > 1 && <span className="badge">{product.memberCount} members</span>}
+                                                    </div>
+                                                    <div className="user">
+                                                        <ProductUserPicture class='icon small round' productId={product.productId} userId={product.userId}/>
+                                                        <ProductUserName productId={product.productId} userId={product.userId}/>
+                                                    </div>
+                                                </div>
+                                            </div>
                                         </div>
                                     </NavLink>
                                 ))}

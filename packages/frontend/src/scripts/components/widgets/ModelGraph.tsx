@@ -1063,7 +1063,12 @@ export function resolveModelGraphBrickDropTarget(
     if (nodeKind === 'root') {
         return { isDropContainer: true, targetSubmodelName: null, nodeKind, ...pathSpread }
     }
-    if (nodeKind === 'group' || nodeKind === 'submodel') {
+    const isConcreteFeatureTarget = (
+        nodeKind === 'choice'
+        || nodeKind === 'choice-mandatory'
+        || nodeKind === 'choice-optional'
+    ) && resolveUvrTierInfo(object, isRoot).nature !== 'abstract'
+    if (nodeKind === 'group' || nodeKind === 'submodel' || isConcreteFeatureTarget) {
         const rawName = getRawNodeName(object)
         if (rawName) {
             return { isDropContainer: true, targetSubmodelName: rawName, nodeKind, ...pathSpread }
@@ -1545,7 +1550,7 @@ const NodeItem: React.FC<{
         && shared.canReparent
         && isGroup
         && !isRoot
-        && tierInfo.tier === 'other'
+        && (tierInfo.tier === 'other' || tierInfo.tier === 'part')
         && Boolean(partId)
     const isBrickReparentDrag = !shared.readOnly
         && shared.canReparent

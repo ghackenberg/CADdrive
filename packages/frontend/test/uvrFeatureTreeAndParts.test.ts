@@ -774,13 +774,19 @@ test('ModelGraph brick DnD helpers enforce container targets, multi-select, same
     leafBrick.name = '3001.dat'
     leafBrick.userData['id'] = 'brick-a'
 
-    root.add(designNode, ruleNode, choiceNode, groupA, groupB, submodelNode, leafBrick)
+    const xorGroup = new Group()
+    xorGroup.name = 'ft_ma_xor_frame_size.ldr'
+    xorGroup.userData['submodel'] = 'ft_ma_xor_frame_size.ldr'
+    xorGroup.userData['isSubmodel'] = true
+
+    root.add(designNode, ruleNode, xorGroup, choiceNode, groupA, groupB, submodelNode, leafBrick)
 
     const rootTarget = resolveModelGraphBrickDropTarget(root, true, { canReparent: true })
     const groupATarget = resolveModelGraphBrickDropTarget(groupA, false, { canReparent: true })
     const groupBTarget = resolveModelGraphBrickDropTarget(groupB, false, { canReparent: true })
     const submodelTarget = resolveModelGraphBrickDropTarget(submodelNode, false, { canReparent: true })
     const choiceTarget = resolveModelGraphBrickDropTarget(choiceNode, false, { canReparent: true })
+    const xorTarget = resolveModelGraphBrickDropTarget(xorGroup, false, { canReparent: true })
     const designTarget = resolveModelGraphBrickDropTarget(designNode, false, { canReparent: true })
     const ruleTarget = resolveModelGraphBrickDropTarget(ruleNode, false, { canReparent: true })
     const brickTarget = resolveModelGraphBrickDropTarget(leafBrick, false, { canReparent: true })
@@ -790,19 +796,21 @@ test('ModelGraph brick DnD helpers enforce container targets, multi-select, same
     assert.deepEqual(rootTarget, { isDropContainer: true, targetSubmodelName: null, nodeKind: 'root' })
     assert.deepEqual(groupATarget, { isDropContainer: true, targetSubmodelName: 'pt_fc_board.ldr', nodeKind: 'group' })
     assert.deepEqual(submodelTarget, { isDropContainer: true, targetSubmodelName: 'custom_arm.ldr', nodeKind: 'submodel' })
-    assert.equal(choiceTarget.isDropContainer, false)
+    assert.deepEqual(choiceTarget, { isDropContainer: true, targetSubmodelName: 'ft_frame.ldr', nodeKind: 'choice' })
+    assert.equal(xorTarget.isDropContainer, false)
     assert.equal(designTarget.isDropContainer, false)
     assert.equal(ruleTarget.isDropContainer, false)
     assert.equal(brickTarget.isDropContainer, false)
     assert.equal(readOnlyGroupTarget.isDropContainer, false)
     assert.equal(disabledReparentRoot.isDropContainer, false)
 
-    // 1. Root brick -> Group A (accepted), Root brick -> Root (rejected same-container), Root brick -> Choice/Leaf (rejected)
+    // 1. Root brick -> Group A / Choice (accepted), Root brick -> Root (rejected same-container), Root brick -> Xor/Leaf (rejected)
     const rootDrag = { partIds: ['loose-1'], sourceContainers: new Set<string | null>([null]) }
     assert.equal(canAcceptModelGraphBrickDrop(groupATarget, rootDrag), true)
     assert.equal(canAcceptModelGraphBrickDrop(submodelTarget, rootDrag), true)
+    assert.equal(canAcceptModelGraphBrickDrop(choiceTarget, rootDrag), true)
     assert.equal(canAcceptModelGraphBrickDrop(rootTarget, rootDrag), false)
-    assert.equal(canAcceptModelGraphBrickDrop(choiceTarget, rootDrag), false)
+    assert.equal(canAcceptModelGraphBrickDrop(xorTarget, rootDrag), false)
     assert.equal(canAcceptModelGraphBrickDrop(brickTarget, rootDrag), false)
     assert.equal(canAcceptModelGraphBrickDrop(readOnlyGroupTarget, rootDrag), false)
 

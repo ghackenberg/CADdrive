@@ -386,6 +386,12 @@ export function humanizeOperationType(opType: string): string {
             return 'Changed color'
         case 'reparent':
             return 'Moved in tree'
+        case 'submodel':
+            return 'Updated group'
+        case 'constraint':
+            return 'Updated rule'
+        case 'variant':
+            return 'Updated variant'
         case 'select':
             return 'Selected brick'
         default:

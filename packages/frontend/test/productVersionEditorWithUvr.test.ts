@@ -75,7 +75,13 @@ test('applyVisibilityFilter supports dryRun inspection, nested active submodels,
     ftInactive.add(ptSharedUnderInactive)
 
     const rootBrick = makeBrickMesh('b-root')
-    root.add(ftActive, ftInactive, rootBrick)
+    const rootRegularGroup = makeSubmodelGroup('custom_chassis.ldr', 'grp-chassis')
+    const rootRegularBrick = makeBrickMesh('b-regular')
+    rootRegularGroup.add(rootRegularBrick)
+    const rootPtGroup = makeSubmodelGroup('pt_stand_alone.ldr', 'pt-standalone')
+    const rootPtBrick = makeBrickMesh('b-pt-standalone')
+    rootPtGroup.add(rootPtBrick)
+    root.add(ftActive, ftInactive, rootBrick, rootRegularGroup, rootPtGroup)
 
     const activeSet = new Set(['ft_c_frame_small.ldr', 'pt_frame_small.ldr'])
 
@@ -93,6 +99,10 @@ test('applyVisibilityFilter supports dryRun inspection, nested active submodels,
     assert.equal(ptSharedUnderInactive.visible, false)
     assert.equal(brickUnderInactive.visible, false)
     assert.equal(rootBrick.visible, true)
+    assert.equal(rootRegularGroup.visible, true)
+    assert.equal(rootRegularBrick.visible, true)
+    assert.equal(rootPtGroup.visible, true)
+    assert.equal(rootPtBrick.visible, true)
 
     // Subsequent dryRun sees tree already matches
     assert.equal(applyVisibilityFilter(root, activeSet, { dryRun: true }), false)
@@ -166,12 +176,8 @@ test('ProductVersionEditorWithUvr, ProductVersionEditor, and CSS preserve P3-D w
     const requiredUvrTokens = [
         'applyVisibilityFilter',
         'isPreparingSaveRef',
-        'reparentPartsInDocument',
-        'ensureUvrPartModuleForFeature',
         'deriveUvrVariant',
         'upsertUvrConfiguration',
-        'createUvrPartModule',
-        'ToolbarDropdown',
         'activateUvrFeatureSelection',
         'toggleUvrFeatureSelection',
         'findMatchingUvrConfigurationId',
@@ -188,10 +194,7 @@ test('ProductVersionEditorWithUvr, ProductVersionEditor, and CSS preserve P3-D w
         'onToggleFeatureSelection:',
         'onActivateFeatureSelection:',
         'onSaveCurrentVariant:',
-        'editor-stage-pill-clear',
-        'editor-stage-pill-target',
-        'editor-stage-pill-notice',
-        "className='uvr-selection-wrap-btn'"
+        'editor-stage-pill-notice'
     ]
     for (const token of requiredUvrTokens) {
         assert.ok(editorUvrTsx.includes(token), `ProductVersionEditorWithUvr.tsx missing ${token}`)
@@ -210,6 +213,10 @@ test('ProductVersionEditorWithUvr, ProductVersionEditor, and CSS preserve P3-D w
     assert.equal(editorUvrTsx.includes('extraHistoryTabs'), false)
     assert.equal(editorUvrTsx.includes('<UvrEditorPanel'), false)
     assert.ok(editorUvrTsx.includes('useUvrVariantPreviews(currentUvr, resolvedTheme)'))
+    assert.equal(editorTsx.includes('externalEditCount'), false)
+    assert.equal(editorTsx.includes('markModified'), false)
+    assert.equal(editorUvrTsx.includes('applyDocument('), false)
+    assert.equal(editorUvrTsx.includes('mutateModel'), false)
 
     const drawerBridgeProps = [
         'isDrawerExpanded={slotBundle?.isDrawerExpanded}',
@@ -258,7 +265,7 @@ test('ProductVersionEditorWithUvr state sync keeps previewConfigId and HistoryTr
     assert.ok(editorUvrTsx.includes('removeUvrConfiguration'))
     assert.match(
         editorUvrTsx,
-        /const handleDeleteNamedVariant = async \(variantId: string\) => \{[\s\S]*?removeUvrConfiguration\(doc, targetCfg\.id\)[\s\S]*?await bridge\.applyDocument\(nextDoc, \{ markModified: true \}\)[\s\S]*?\}/
+        /const handleDeleteNamedVariant = async \(variantId: string\) => \{[\s\S]*?removeUvrConfiguration\(doc, targetCfg\.id\)[\s\S]*?await bridge\.commitDocumentOperation\([\s\S]*?new VariantOperation[\s\S]*?\}/
     )
     assert.match(
         editorUvrTsx,
@@ -304,8 +311,9 @@ test('ProductVersionEditorWithUvr state sync keeps previewConfigId and HistoryTr
         isInspectorOpen: true,
         isCompactLayout: false,
         isReadOnly: false,
-        applyDocument: async () => {},
-        mutateModel: () => {},
+        commitDocumentOperation: async () => {},
+        applyDisplayVisibility: () => {},
+        reparentParts: () => {},
         clearSelection: () => {},
         selectPartById: () => {},
         openInspectorTab: () => {},
@@ -467,10 +475,7 @@ test('ProductVersionEditor and ProductVersionEditorWithUvr wire revealInsertedNo
         editorUvrTsx,
         /const handleInsertHierarchyNode = async[\s\S]*?if \(bridge\.revealInsertedNode\) \{\s*bridge\.revealInsertedNode\(\{\s*partId: result\.partId,\s*submodelName: result\.submodelName,\s*canonicalId: result\.canonicalId\s*\}\)\s*\} else \{\s*bridge\.openInspectorTab\('tree'\)\s*\}/
     )
-    assert.match(
-        editorUvrTsx,
-        /needsAutoPartModuleForFeatureId[\s\S]*?bridge\.selectPartById\(partId\)[\s\S]*?bridge\.revealInsertedNode\(\{\s*partId,\s*submodelName: ensured\.moduleSubmodelName\s*\}\)/
-    )
+    assert.equal(editorUvrTsx.includes('needsAutoPartModuleForFeatureId'), false)
     assert.match(
         editorUvrTsx,
         /if \(syncedMultiInstance\) \{[\s\S]*?bridge\.selectPartById\(partId\)[\s\S]*?bridge\.revealInsertedNode\(\{\s*partId,\s*submodelName: details\.submodelName\s*\}\)/

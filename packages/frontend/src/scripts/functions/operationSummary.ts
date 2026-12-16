@@ -4,6 +4,7 @@ import { VersionRead } from 'productboard-common'
 import {
     AbstractOperation,
     ColorOperation,
+    ConstraintOperation,
     CustomLDrawDocument,
     CustomLDrawModelPart,
     DeleteOperation,
@@ -14,6 +15,8 @@ import {
     MoveOperation,
     ReparentOperation,
     RotateOperation,
+    SubmodelOperation,
+    VariantOperation,
     VersionLike
 } from 'productboard-ldraw'
 
@@ -242,6 +245,21 @@ export function resolveOperationDeltaDetail(op: AbstractOperation): string {
             return onlyTarget ? `Moved into group (${count})` : `Moved to root (${count})`
         }
         return count > 0 ? `Restructured (${count} items)` : 'Restructured tree'
+    }
+    if (op.type === 'submodel') {
+        const sub = op as SubmodelOperation
+        if (sub.action === 'insert') return 'Added hierarchy node'
+        if (sub.action === 'delete') return 'Removed hierarchy node'
+        if (sub.action === 'rename') return 'Renamed hierarchy node'
+        return 'Updated hierarchy node'
+    }
+    if (op.type === 'constraint') {
+        const cst = op as ConstraintOperation
+        return cst.scope === 'global' ? 'Global rule updated' : 'Local rule updated'
+    }
+    if (op.type === 'variant') {
+        const varOp = op as VariantOperation
+        return varOp.action === 'delete' ? 'Removed named variant' : 'Saved named variant'
     }
     return 'Updated build'
 }

@@ -648,7 +648,7 @@ export const PartPaletteDrawer: React.FC<PartPaletteDrawerProps> = ({
             <SignatureSidebar
                 side='right'
                 mode={docked ? 'docked' : (embeddedInSheet ? 'sheet' : 'floating')}
-                size={resolvedTab === 'simulation' ? 'wide' : 'standard'}
+                size='standard'
                 open={isOpen || embeddedInSheet}
                 keepMounted={docked}
                 ariaLabel={hasExtraTabs ? 'Bricks and simulations' : 'Bricks palette'}

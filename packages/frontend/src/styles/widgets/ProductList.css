@@ -86,6 +86,22 @@
     overflow-wrap: break-word;
 }
 
+.widget.product_list > a div.product > h2 {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.widget.product_list > a div.product > p {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    line-height: 1.45;
+    height: 4.35em;
+    overflow: hidden;
+}
+
 /* Item count */
 
 .widget.product_list > a div.count {
@@ -130,6 +146,7 @@
     white-space: nowrap;
 
     overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .widget.product_list > a div.user::after {
@@ -160,7 +177,7 @@
     }
 
     .widget.product_list > a div.model {
-        width: 11rem;
+        width: auto;
         height: 100%;
         aspect-ratio: 1/1;
         border-bottom: none;

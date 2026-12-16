@@ -36,7 +36,6 @@ import {
 } from '../icons/EditorIcons'
 import { SignatureSidebarEmpty } from '../layout/SignatureSidebar'
 import { SignatureTabItem, SignatureTabPanel, SignatureTabs } from '../tabs/SignatureTabs'
-import { ToolbarButton } from '../toolbar/Toolbar'
 import type { EditorSlotBridge, EditorSlotBundle } from '../views/ProductVersionEditor'
 
 export const FEM_SIMULATION_TAB_ID = 'simulation'
@@ -948,8 +947,6 @@ export function buildFemEditorSlotBundle(
     const statusLevel = simulation.status === 'done' && simulation.feedback
         ? simulation.feedback.level
         : undefined
-    const selectedIds = simulation.resolveObjectPartIds(bridge.selection.parts)
-    const isSelectionPinned = selectedIds.length > 0 && simulation.areObjectsFixed(bridge.selection.parts)
 
     let hoveredPaths: string[] | undefined
     if (simulation.hoveredPartId && bridge.model) {
@@ -994,19 +991,6 @@ export function buildFemEditorSlotBundle(
                 await modelSimulations.commitDraftsToVersion(savedVersion.versionId)
             }
             : undefined,
-        extraSelectionActions: selectedIds.length > 0 ? (
-            <ToolbarButton
-                label={isSelectionPinned ? 'Pinned ✓' : 'Pin Brick'}
-                icon={<PinIcon/>}
-                active={isSelectionPinned}
-                activeTone='compare'
-                pressed={isSelectionPinned}
-                className='fem-selection-pin-btn'
-                title={isSelectionPinned ? 'Unpin brick for strength test' : 'Pin brick in place for strength test'}
-                ariaLabel={isSelectionPinned ? 'Pinned ✓' : 'Pin Brick'}
-                onClick={() => simulation.toggleFixedForObjects(bridge.selection.parts)}
-            />
-        ) : undefined,
         highlightedPaths: hoveredPaths,
         onPrepareSave: simulation.prepareSave,
         onDisposeOverlay: () => simulation.disposeActiveOverlay(bridge.model)

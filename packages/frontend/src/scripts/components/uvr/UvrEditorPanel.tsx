@@ -1,12 +1,15 @@
 import * as React from 'react'
 
+import shortid from 'shortid'
 import { Group, Object3D } from 'three'
 
 import {
     canonicalizeUvrId,
+    computeDocumentPatch,
     CustomLDrawDocument,
     parseUvrModel,
     removeUvrConfiguration,
+    SubmodelOperation,
     upsertUvrConfiguration,
     UvrModel,
     validateUvrSelection
@@ -191,14 +194,20 @@ export const UvrEditorPanel: React.FC<UvrEditorPanelProps> = ({
             setPreviewConfig(null)
         }
         setHighlights([])
-        await bridge.applyDocument(nextDoc, { resetCamera: options?.resetCamera, markModified: true })
+        const beforeDoc = getCurrentDoc()
+        const patch = computeDocumentPatch(beforeDoc, nextDoc)
+        await bridge.commitDocumentOperation(
+            nextDoc,
+            new SubmodelOperation(shortid(), bridge.currentUserId || '', '', Date.now(), 'update', patch),
+            { resetCamera: options?.resetCamera }
+        )
         if (options?.nextSelectedIds) {
             setSelectedIds(options.nextSelectedIds)
         }
         if (options?.note) {
             setStatusNote(options.note)
         }
-    }, [bridge, setHighlights, setPreviewConfig, setSelectedIds])
+    }, [bridge, getCurrentDoc, setHighlights, setPreviewConfig, setSelectedIds])
 
     const validation = React.useMemo(
         () => (uvrModel.isUvrModel ? validateUvrSelection(uvrModel, effectiveSelectedFeatureIds) : null),

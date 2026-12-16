@@ -110,6 +110,7 @@ div.widget.model_graph .model-graph-row {
     width: 100%;
     min-width: max-content;
     white-space: nowrap;
+    cursor: pointer;
 }
 
 div.widget.model_graph .model-graph-row:hover {
@@ -120,9 +121,16 @@ div.widget.model_graph .model-graph-row.is-choice-clickable {
     cursor: pointer;
 }
 
-div.widget.model_graph .model-graph-row.is-focused-module {
+div.widget.model_graph .model-graph-row.is-selected {
     background: var(--accent-info-bg);
-    border-color: var(--accent-info-border);
+    border-color: var(--accent-focus);
+    box-shadow: 0 0 0 1px var(--accent-focus-ring);
+}
+
+div.widget.model_graph .model-graph-row.is-insert-parent {
+    background: var(--accent-primary-tint);
+    border-color: var(--accent-primary);
+    box-shadow: none;
 }
 
 div.widget.model_graph .model-graph-row.is-dragging-node {
@@ -132,15 +140,15 @@ div.widget.model_graph .model-graph-row.is-dragging-node {
 
 div.widget.model_graph .model-graph-row.is-drop-eligible {
     border-style: dashed;
-    border-color: var(--accent-primary-border);
-    background: var(--accent-primary-soft);
+    border-color: var(--accent-purple-border-strong);
+    background: var(--accent-purple-bg);
 }
 
 div.widget.model_graph .model-graph-row.is-drop-target {
     border-style: solid;
-    background: var(--accent-primary-tint);
-    border-color: var(--accent-primary);
-    box-shadow: 0 0 0 2px var(--accent-primary-border);
+    background: var(--accent-purple-bg);
+    border-color: var(--accent-indigo);
+    box-shadow: 0 0 0 2px var(--accent-purple-border);
 }
 
 div.widget.model_graph .model-graph-row.is-variant-inactive .model-graph-node-btn,
@@ -215,7 +223,6 @@ div.widget.model_graph .model-graph-constraint-remove-btn:focus-visible {
 
 div.widget.model_graph .model-graph-node-btn.selected {
     color: var(--ink-strong);
-    font-weight: bold;
 }
 
 div.widget.model_graph .model-graph-node-btn.marked {

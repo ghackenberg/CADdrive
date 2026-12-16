@@ -2067,7 +2067,7 @@ test('Docked drawers, fullscreen routing, and BorderLayout CSS/TSX contracts hol
     assert.equal(/\.editor-quick-colors\s*\{[^}]*flex-wrap:\s*wrap;/s.test(editorCss), false)
     assert.equal(/\.editor-quick-colors\s*\{[^}]*overflow-x:\s*auto;/s.test(editorCss), false)
     assert.ok(editorCss.includes('main.view.product-version-editor .editor-palette-drawer .sig-sidebar-subheader'))
-    assert.ok(editorTsx.includes('rightSize={activeResolvedPaletteTab === FEM_SIMULATION_TAB_ID ? \'wide\' : \'standard\'}'))
+    assert.ok(editorTsx.includes("rightSize='standard'"))
     assert.ok(editorTsx.includes("urlQuery.tab === FEM_SIMULATION_TAB_ID"))
     assert.equal(simulationPanelTsx.includes('Will it hold?'), false)
 
@@ -2431,10 +2431,8 @@ test('ContextualSelectionBar & ColorSwatchPopover: use shared Toolbar primitives
     assert.equal(contextualBarTsx.includes('editor-icon-btn'), false)
     assert.equal(contextualBarTsx.includes('editor-btn-label'), false)
     assert.equal(contextualBarTsx.includes('editor-swatch-label'), false)
-    assert.equal(/<button[^>]*fem-selection-pin-btn/.test(simulationPanelTsx), false)
-    assert.equal(/<button[^>]*uvr-selection-wrap-btn/.test(editorUvrTsx), false)
-    assert.ok(simulationPanelTsx.includes("className='fem-selection-pin-btn'"))
-    assert.ok(editorUvrTsx.includes("className='uvr-selection-wrap-btn'"))
+    assert.equal(simulationPanelTsx.includes("className='fem-selection-pin-btn'"), false)
+    assert.equal(editorUvrTsx.includes("className='uvr-selection-wrap-btn'"), false)
 
     assert.ok(/\.app-toolbar-btn\s*\{[^}]*white-space:\s*nowrap;[^}]*flex:\s*0 0 auto;/s.test(toolbarCss))
     assert.ok(/\.app-toolbar-btn-label\s*\{[^}]*white-space:\s*nowrap;/s.test(toolbarCss))

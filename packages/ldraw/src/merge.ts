@@ -4,7 +4,9 @@ import { CustomLDrawDocument, CustomLDrawModelPart, orientationToRowMajorMatrix3
 import { toDocumentPartId } from './instanceId'
 import { selectCleanup } from './main'
 import {
+    AbstractDocumentPatchOperation,
     AbstractOperation,
+    applyDocumentPatchToDocument,
     ColorOperation,
     DeleteOperation,
     InsertOperation,
@@ -206,8 +208,8 @@ function operationsConflict(a: AbstractOperation, b: AbstractOperation): boolean
     if (a.type === 'color change' || b.type === 'color change') {
         return a.type === b.type || a.type === 'delete' || b.type === 'delete'
     }
-    return ['move', 'rotate', 'delete', 'insert', 'reparent'].includes(a.type)
-        && ['move', 'rotate', 'delete', 'insert', 'reparent'].includes(b.type)
+    return ['move', 'rotate', 'delete', 'insert', 'reparent', 'submodel', 'constraint', 'variant'].includes(a.type)
+        && ['move', 'rotate', 'delete', 'insert', 'reparent', 'submodel', 'constraint', 'variant'].includes(b.type)
 }
 
 export function createMergePlan(versionOperations: AbstractOperation[][]): MergePlan {
@@ -445,7 +447,7 @@ export function applyOperationsToCustomDocument(
     operations: AbstractOperation[],
     targetSubmodel?: string
 ): CustomLDrawDocument {
-    const doc: CustomLDrawDocument = {
+    let doc: CustomLDrawDocument = {
         version: 2,
         ...(baseDoc.rootName ? { rootName: baseDoc.rootName } : {}),
         parts: baseDoc.parts.map(p => ({ ...p, position: { ...p.position }, orientation: [...p.orientation] })),
@@ -585,6 +587,8 @@ export function applyOperationsToCustomDocument(
                     movedPart.orientation = eulerToLDrawOrientation(newRot)
                 }
             }
+        } else if (op.type === 'submodel' || op.type === 'constraint' || op.type === 'variant') {
+            doc = applyDocumentPatchToDocument(doc, (op as AbstractDocumentPatchOperation).patch, false)
         }
     }
 

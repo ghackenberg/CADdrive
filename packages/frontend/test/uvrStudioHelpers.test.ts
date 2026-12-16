@@ -18,6 +18,8 @@ import {
     defaultFeatureSelection,
     findMatchingUvrConfigurationId,
     IDENTITY_ORIENTATION_16,
+    isValidBrickInsertSubmodelGroup,
+    resolveCommonInsertGroupForSelection,
     resolveDropInsertTarget,
     sameFeatureSet,
     toggleUvrFeatureSelection,
@@ -242,55 +244,6 @@ test('resolveDropInsertTarget resolves P1 pin -> P2 raycast -> P3 variant -> P4 
 
     scene.add(ctFull, ftFc, ftAbstractFrame, ftEmpty, customSub, cstSub, transientPt)
 
-    // P1: Explicit part-module pin (even if raycast hits a different submodel)
-    const pinPartRes = resolveDropInsertTarget({
-        activeModel: scene,
-        hoveredObject: armMesh,
-        uvrModel: uvr,
-        activeInsertTarget: { kind: 'part-module', id: 'pt_fc_board', groupId: 'pt-fc-1', label: 'FC Board' },
-        previewConfigId: 'ct_ultralight'
-    })
-    assert.equal(pinPartRes.priority, 'pin')
-    assert.equal(pinPartRes.parentId, 'pt-fc-1')
-    assert.equal(pinPartRes.partModuleId, 'pt_fc_board')
-    assert.equal(pinPartRes.featureId, 'ft_mc_flight_controller')
-
-    // P1: Abstract feature pin resolves to active child option in preview
-    const pinAbstractRes = resolveDropInsertTarget({
-        activeModel: scene,
-        uvrModel: uvr,
-        activeInsertTarget: { kind: 'feature', id: 'ft_ma_xor_frame_size' },
-        previewConfigId: 'ct_ultralight'
-    })
-    assert.equal(pinAbstractRes.priority, 'pin')
-    assert.equal(pinAbstractRes.featureId, 'ft_c_frame_small')
-    assert.equal(pinAbstractRes.partModuleId, 'pt_arm_sm')
-    assert.equal(pinAbstractRes.parentId, 'pt-arm-sm-1')
-
-    // P1: Empty feature without pt_* requests auto part-module creation
-    const pinEmptyFtRes = resolveDropInsertTarget({
-        activeModel: scene,
-        uvrModel: uvr,
-        activeInsertTarget: { kind: 'feature', id: 'ft_oc_payload_bay' }
-    })
-    assert.equal(pinEmptyFtRes.priority, 'pin')
-    assert.equal(pinEmptyFtRes.featureId, 'ft_oc_payload_bay')
-    assert.equal(pinEmptyFtRes.needsAutoPartModuleForFeatureId, 'ft_oc_payload_bay')
-    assert.equal(pinEmptyFtRes.parentId, 'ft-payload')
-
-    // P1 hidden/inactive pin -> sets pinnedTargetHiddenFallback: true and falls back to P2 raycast
-    const hiddenPinFallbackToRaycast = resolveDropInsertTarget({
-        activeModel: scene,
-        hoveredObject: wingMesh,
-        uvrModel: uvr,
-        activeInsertTarget: { kind: 'feature', id: 'ft_c_frame_large' },
-        previewConfigId: 'ct_ultralight'
-    })
-    assert.equal(hiddenPinFallbackToRaycast.pinnedTargetHiddenFallback, true)
-    assert.equal(hiddenPinFallbackToRaycast.priority, 'raycast')
-    assert.equal(hiddenPinFallbackToRaycast.submodelName, 'wing.ldr')
-    assert.equal(hiddenPinFallbackToRaycast.parentId, 'asm-wing')
-
     // P2: Raycast prefers pt_* > ft_* > non-UVR submodel
     const raycastPt = resolveDropInsertTarget({
         activeModel: scene,
@@ -352,17 +305,6 @@ test('resolveDropInsertTarget resolves P1 pin -> P2 raycast -> P3 variant -> P4 
     assert.equal(variantCoreOnly.priority, 'variant')
     assert.equal(variantCoreOnly.featureId, 'ft_mc_flight_controller')
     assert.equal(variantCoreOnly.partModuleId, 'pt_fc_board')
-
-    // P4: Root fallback with hidden pin sets pinnedTargetHiddenFallback: true
-    const rootFromHiddenPin = resolveDropInsertTarget({
-        activeModel: scene,
-        hoveredObject: armLgMesh,
-        uvrModel: uvr,
-        activeInsertTarget: { kind: 'part-module', id: 'pt_arm_lg' }
-    })
-    assert.equal(rootFromHiddenPin.priority, 'root')
-    assert.equal(rootFromHiddenPin.pinnedTargetHiddenFallback, true)
-    assert.equal(rootFromHiddenPin.targetGroup, scene)
 })
 
 test('resolveDropInsertTarget handles null hoveredObject, shared pt_* root fallback, and missing activeModel', () => {
@@ -393,7 +335,6 @@ test('resolveDropInsertTarget handles null hoveredObject, shared pt_* root fallb
     assert.equal(pureRoot.targetGroup, scene)
     assert.equal(pureRoot.parentId, undefined)
     assert.equal(pureRoot.submodelName, undefined)
-    assert.equal(pureRoot.pinnedTargetHiddenFallback, undefined)
 
     // Root-level brick and manipulator helper do not match P2 submodels -> fall back to P4 root
     for (const nonSubHit of [rootBrick, manipulatorMesh]) {
@@ -419,30 +360,6 @@ test('resolveDropInsertTarget handles null hoveredObject, shared pt_* root fallb
     assert.equal(sharedPtRaycast.parentId, 'pt-shared-fc')
     assert.equal(sharedPtRaycast.featureId, 'ft_mc_flight_controller')
 
-    // Without activeModel: P1 part-module pin resolves metadata directly
-    const noModelPinPart = resolveDropInsertTarget({
-        activeModel: null,
-        uvrModel: uvr,
-        activeInsertTarget: { kind: 'part-module', id: 'pt_fc_board', groupId: 'custom-fc-gid' }
-    })
-    assert.equal(noModelPinPart.priority, 'pin')
-    assert.equal(noModelPinPart.targetGroup, undefined)
-    assert.equal(noModelPinPart.parentId, 'custom-fc-gid')
-    assert.equal(noModelPinPart.submodelName, 'pt_fc_board.ldr')
-    assert.equal(noModelPinPart.partModuleId, 'pt_fc_board')
-    assert.equal(noModelPinPart.featureId, 'ft_mc_flight_controller')
-
-    // Without activeModel: P1 feature pin without pt_* requests auto part-module creation
-    const noModelEmptyFt = resolveDropInsertTarget({
-        activeModel: undefined,
-        uvrModel: uvr,
-        activeInsertTarget: { kind: 'feature', id: 'ft_oc_payload_bay' }
-    })
-    assert.equal(noModelEmptyFt.priority, 'pin')
-    assert.equal(noModelEmptyFt.targetGroup, undefined)
-    assert.equal(noModelEmptyFt.featureId, 'ft_oc_payload_bay')
-    assert.equal(noModelEmptyFt.needsAutoPartModuleForFeatureId, 'ft_oc_payload_bay')
-
     // Without activeModel: P3 active variant preview resolves partModuleRefs[0] of lastEditedFeatureId
     const noModelVariant = resolveDropInsertTarget({
         activeModel: null,
@@ -465,6 +382,103 @@ test('resolveDropInsertTarget handles null hoveredObject, shared pt_* root fallb
     assert.equal(emptyFallback.priority, 'root')
     assert.equal(emptyFallback.targetGroup, undefined)
     assert.equal(emptyFallback.parentId, undefined)
+})
+
+test('isValidBrickInsertSubmodelGroup and P2 raycast reject pick-1 (xor) / pick-any (or) groups as direct brick parents', () => {
+    const uvrDoc = createFpvDroneUvrDocument()
+    const uvr = parseUvrModel(uvrDoc)
+
+    const scene = new Group()
+    scene.name = 'main.ldr'
+
+    const xorGroup = makeSubmodelGroup('ft_ma_xor_frame_size.ldr', 'ft-xor-frame')
+    const orGroup = makeSubmodelGroup('ft_oa_or_sensors.ldr', 'ft-or-sensors')
+    const choiceSmall = makeSubmodelGroup('ft_c_frame_small.ldr', 'ft-frame-small', { visible: true })
+    const ptArmSm = makeSubmodelGroup('pt_arm_sm.ldr', 'pt-arm-sm-1', { visible: true })
+    const choiceLarge = makeSubmodelGroup('ft_c_frame_large.ldr', 'ft-frame-large', { visible: false })
+    const ctGroup = makeSubmodelGroup('ct_ultralight (ft_c_frame_small).ldr', 'ct-ultralight')
+    const cstGroup = makeSubmodelGroup('ft_cst_rule (ft_c_frame_small => ft_oc_payload_bay).ldr', 'cst-rule')
+    const emptyChoice = makeSubmodelGroup('ft_oc_payload_bay.ldr', 'ft-payload', { visible: true })
+    const regularGroup = makeSubmodelGroup('custom_chassis.ldr', 'grp-chassis')
+
+    choiceSmall.add(ptArmSm)
+    xorGroup.add(choiceSmall, choiceLarge)
+    scene.add(xorGroup, orGroup, ctGroup, cstGroup, emptyChoice, regularGroup)
+
+    assert.equal(isValidBrickInsertSubmodelGroup(xorGroup, uvr), false)
+    assert.equal(isValidBrickInsertSubmodelGroup(orGroup, uvr), false)
+    assert.equal(isValidBrickInsertSubmodelGroup(ctGroup, uvr), false)
+    assert.equal(isValidBrickInsertSubmodelGroup(cstGroup, uvr), false)
+    assert.equal(isValidBrickInsertSubmodelGroup(choiceSmall, uvr), true)
+    assert.equal(isValidBrickInsertSubmodelGroup(ptArmSm, uvr), true)
+    assert.equal(isValidBrickInsertSubmodelGroup(emptyChoice, uvr), true)
+    assert.equal(isValidBrickInsertSubmodelGroup(regularGroup, uvr), true)
+    // Also works without uvrModel (e.g. non-UVR/direct check in ProductVersionEditor)
+    assert.equal(isValidBrickInsertSubmodelGroup(xorGroup), false)
+    assert.equal(isValidBrickInsertSubmodelGroup(orGroup), false)
+
+    // P2: Hovering/selecting ft_ma_xor_frame_size with active ft_c_frame_small resolves into pt_arm_sm, never xorGroup
+    const xorResolvedToActiveChoice = resolveDropInsertTarget({
+        activeModel: scene,
+        hoveredObject: xorGroup,
+        uvrModel: uvr,
+        selectedFeatureIds: ['ft_c_frame_small']
+    })
+    assert.notEqual(xorResolvedToActiveChoice.targetGroup, xorGroup)
+    assert.equal(xorResolvedToActiveChoice.targetGroup, ptArmSm)
+    assert.equal(xorResolvedToActiveChoice.partModuleId, 'pt_arm_sm')
+
+    // P2: Hovering/selecting an empty concrete feature/choice resolves directly to the feature/choice
+    const emptyChoiceRes = resolveDropInsertTarget({
+        activeModel: scene,
+        hoveredObject: emptyChoice,
+        uvrModel: uvr,
+        activeFeatureIds: ['ft_c_frame_small', 'ft_oc_payload_bay']
+    })
+    assert.equal(emptyChoiceRes.priority, 'raycast')
+    assert.equal(emptyChoiceRes.targetGroup, emptyChoice)
+    assert.equal(emptyChoiceRes.featureId, 'ft_oc_payload_bay')
+
+    // P2: Hovering/selecting xorGroup without uvrModel (or without active child) never inserts into xorGroup
+    const xorNoUvrRes = resolveDropInsertTarget({
+        activeModel: scene,
+        hoveredObject: xorGroup,
+        uvrModel: null
+    })
+    assert.equal(xorNoUvrRes.priority, 'root')
+    assert.equal(xorNoUvrRes.targetGroup, scene)
+})
+
+test('resolveCommonInsertGroupForSelection finds lowest valid common ancestor across multi-selected nodes', () => {
+    const model = new Group()
+    model.name = 'main.ldr'
+
+    const componentA = makeSubmodelGroup('component_a.ldr', 'comp-a')
+    const xorGroup = makeSubmodelGroup('ft_ma_xor_style.ldr', 'ft-xor')
+    const choice1 = makeSubmodelGroup('ft_c_style_one.ldr', 'ft-c-1')
+    const choice2 = makeSubmodelGroup('ft_c_style_two.ldr', 'ft-c-2')
+    const pt1 = makeSubmodelGroup('pt_part_one.ldr', 'pt-1')
+    const brick1a = makeLeafMesh('3001.dat')
+    const brick1b = makeLeafMesh('3002.dat')
+    const brick2 = makeLeafMesh('3003.dat')
+
+    const groupB = makeSubmodelGroup('group_b.ldr', 'grp-b')
+    const brickB = makeLeafMesh('3004.dat')
+
+    pt1.add(brick1a, brick1b)
+    choice1.add(pt1)
+    choice2.add(brick2)
+    xorGroup.add(choice1, choice2)
+    componentA.add(xorGroup)
+    groupB.add(brickB)
+    model.add(componentA, groupB)
+
+    // Same group -> returns pt1
+    assert.equal(resolveCommonInsertGroupForSelection(model, [brick1a, brick1b]), pt1)
+    // Different choices under xor -> skips invalid xorGroup and returns valid componentA
+    assert.equal(resolveCommonInsertGroupForSelection(model, [brick1a, brick2]), componentA)
+    // Different root branches -> falls back to null (root)
+    assert.equal(resolveCommonInsertGroupForSelection(model, [brick1a, brickB]), null)
 })
 
 test('toggleUvrFeatureSelection and findMatchingUvrConfigurationId handle XOR single-choice, OR multi-choice, and optional descendant cleanup', () => {

@@ -66,6 +66,7 @@ export interface HistoryTreeDrawerProps {
     onSelectOperation: (index: number) => void
     graphModel: Group | undefined
     selectedGraphPaths: string[]
+    insertParentGraphPaths?: string[]
     onSelectGraphObject: (object: Object3D) => void
     extraTabs?: EditorDrawerTab[]
     branchedTimelines?: TimeTravelBranch<AbstractOperation>[]
@@ -196,6 +197,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
     onSelectOperation,
     graphModel,
     selectedGraphPaths,
+    insertParentGraphPaths,
     onSelectGraphObject,
     extraTabs = [],
     branchedTimelines = [],
@@ -277,14 +279,14 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
 
     const drawerTabs = React.useMemo<SignatureSidebarTab[]>(() => [
         {
-            id: 'history',
-            label: 'Steps',
-            icon: <HistoryIcon/>
-        },
-        {
             id: 'tree',
             label: 'Parts',
             icon: <TreeIcon/>
+        },
+        {
+            id: 'history',
+            label: 'Steps',
+            icon: <HistoryIcon/>
         },
         ...extraTabs.map(tab => ({
             id: tab.id,
@@ -295,7 +297,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
     ], [extraTabs])
 
     const activeExtraTab = extraTabs.find(tab => tab.id === activeTab)
-    const resolvedTab = activeExtraTab ? activeExtraTab.id : activeTab === 'tree' ? 'tree' : 'history'
+    const resolvedTab = activeExtraTab ? activeExtraTab.id : activeTab === 'history' ? 'history' : 'tree'
     const resolvedSize = 'standard'
     const showPartsVariantsToolbar = resolvedTab === 'tree' && Boolean(uvrVariantSelectionEnabled)
     const variantOptions = namedVariants ?? []
@@ -466,6 +468,7 @@ export const HistoryTreeDrawer: React.FC<HistoryTreeDrawerProps> = ({
                             <ModelGraph
                                 model={graphModel}
                                 selected={selectedGraphPaths}
+                                insertParentPaths={insertParentGraphPaths}
                                 click={onSelectGraphObject}
                                 readOnly={readOnly}
                                 onReparentParts={onReparentParts}

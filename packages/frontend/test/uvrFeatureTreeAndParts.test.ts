@@ -486,7 +486,18 @@ test('ModelGraph + reparentPartsInDocument preserve transforms, update leafPartC
     assert.equal(defaultHtml.includes('Mc Flight Controller'), false)
     assert.equal(defaultHtml.includes('Ma Xor Frame Size'), false)
     assert.equal(defaultHtml.includes('C Frame Small'), false)
-    assert.ok(defaultHtml.includes('model-graph-row is-focused-module'))
+    assert.equal(defaultHtml.includes('model-graph-row is-focused-module'), false)
+
+    // Root ('0') selection and insertParentPaths render distinct row highlight classes
+    const rootSelectedHtml = ReactDOMServer.renderToStaticMarkup(
+        React.createElement(ModelGraph, {
+            model: initialScene,
+            selected: ['0'],
+            insertParentPaths: [`0-${fcFeatureIdx}`]
+        })
+    )
+    assert.ok(rootSelectedHtml.includes('model-graph-row is-selected'))
+    assert.ok(rootSelectedHtml.includes('model-graph-row is-insert-parent'))
     assert.ok(defaultHtml.includes('aria-current="true"'))
     assert.ok(defaultHtml.includes('Fc Board</span></button><span class="model-graph-count">2 bricks</span>'))
 
@@ -999,7 +1010,7 @@ test('ModelGraph insert node UI supports features, components, and groups withou
     assert.equal(emptyEditableHtml.includes('model-graph-add-trigger'), false)
     assert.equal(emptyEditableHtml.includes('Show Design Rules'), false)
     assert.equal(emptyEditableHtml.includes('model-graph-selection-move-select'), false)
-    assert.ok(emptyEditableHtml.includes('model-graph-empty-hint'))
+    assert.equal(emptyEditableHtml.includes('model-graph-empty-hint'), false)
     assert.ok(emptyEditableHtml.includes('model-graph-row-add-btn'))
     assert.ok(emptyEditableHtml.includes('Add child node under empty.ldr') || emptyEditableHtml.includes('Add child node under Empty'))
     assert.equal(emptyEditableHtml.includes('model-graph-insert-composer'), false)
@@ -2718,8 +2729,6 @@ test('C7: ModelGraph aligns childless Excludes, Requires, Rule, Named Variant, a
             'Requires Cover Small',
             'Excludes Batt Large',
             'Excludes Prop Large',
-            'Led Kit',
-            'Empty Tray',
             '2×4 Brick'
         ]
         assert.equal(defaultRows.has('Ultralight'), false)
@@ -2731,19 +2740,20 @@ test('C7: ModelGraph aligns childless Excludes, Requires, Rule, Named Variant, a
             assert.ok(info.firstChildClasses.includes('model-graph-node-btn'), `"${label}" should start directly with node button`)
         }
 
-        for (const groupLabel of ['Model', 'Flight Controller', 'Fc Board', 'Frame Small', 'Sensors', 'Gps Module']) {
+        for (const groupLabel of ['Model', 'Flight Controller', 'Fc Board', 'Frame Small', 'Sensors', 'Gps Module', 'Led Kit', 'Empty Tray']) {
             const info = defaultRows.get(groupLabel)
             assert.ok(info, `Missing group row "${groupLabel}"`)
             assert.ok(info.firstChildClasses.includes('model-graph-toggle-btn'), `"${groupLabel}" should start with toggle button`)
         }
 
-        // With variant selectors enabled: childless optional feature leaf starts directly with selector (no toggle spacer)
+        // With variant selectors enabled: childless optional feature group still starts with toggle button followed by selector
         const variantRows = findRowFirstChildClasses(true)
         assert.equal(variantRows.has('Ultralight'), false)
         const ledRow = variantRows.get('Led Kit')
         assert.ok(ledRow)
         assert.equal(ledRow.firstChildClasses.includes('model-graph-toggle-spacer'), false)
-        assert.ok(ledRow.firstChildClasses.includes('model-graph-variant-selector'))
+        assert.ok(ledRow.firstChildClasses.includes('model-graph-toggle-btn'))
+        assert.ok(ledRow.secondChildClasses.includes('model-graph-variant-selector'))
 
         const gpsRow = variantRows.get('Gps Module')
         assert.ok(gpsRow)

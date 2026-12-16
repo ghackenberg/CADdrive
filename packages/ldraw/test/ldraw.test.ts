@@ -13,7 +13,9 @@ import {
     classifyUvrConstraintExpression,
     clearOriginalMaterial,
     ColorOperation,
+    computeDocumentPatch,
     computeNextSemVer,
+    ConstraintOperation,
     correctColorChanges,
     createFpvDroneUvrDocument,
     createMergePlan,
@@ -71,6 +73,7 @@ import {
     SelectOperation,
     serializeCustomLDrawModel,
     setOriginalMaterial,
+    SubmodelOperation,
     toggleMergeStep,
     tokenizeUvrBooleanExpression,
     unselectbyId,
@@ -80,6 +83,7 @@ import {
     updateUvrFeatureConstraints,
     updateUvrFeatureMetadata,
     updateUvrGlobalConstraint,
+    VariantOperation,
     upsertUvrConfiguration,
     upsertUvrGlobalConstraint,
     UvrExprNode,
@@ -2440,4 +2444,102 @@ test('ReparentOperation supports undo/redo, cycle guards, delta serialization, a
     assert.equal(mergedDoc.submodels[1]?.parts.length, 1)
     assert.equal(mergedDoc.submodels[1]?.parts[0]?.id, 'brick-1')
     assert.equal(mergedDoc.submodels[1]?.parts[0]?.position.x, 120)
+})
+
+test('SubmodelOperation, ConstraintOperation, and VariantOperation support delta serialization, merge conflicts, and document replay', async () => {
+    const baseDoc: CustomLDrawDocument = {
+        version: 2,
+        parts: [],
+        submodels: []
+    }
+    const insertedRes = insertUvrHierarchyNode(baseDoc, {
+        kind: 'feature-mandatory',
+        name: 'Chassis'
+    }, () => 'id-chassis')
+    const subPatch = computeDocumentPatch(baseDoc, insertedRes.document, [insertedRes.canonicalId, insertedRes.submodelName])
+    const subOp = new SubmodelOperation('op-sub-1', 'u1', '0.1.0', 100, 'insert', subPatch)
+
+    const withVariant = {
+        ...insertedRes.document,
+        parts: [
+            ...insertedRes.document.parts,
+            { id: 'id-var-1', name: 'ct_Standard.ldr', color: '16', position: { x: 0, y: 0, z: 0 }, orientation: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], submodel: 'ct_Standard.ldr' }
+        ],
+        submodels: [
+            ...insertedRes.document.submodels,
+            { name: 'ct_Standard.ldr', parts: [] }
+        ]
+    }
+    const varPatch = computeDocumentPatch(insertedRes.document, withVariant, ['ct_standard'])
+    const varOp = new VariantOperation('op-var-1', 'u1', '0.2.0', 200, 'upsert', varPatch)
+
+    const withConstraint = updateUvrFeatureConstraints(
+        withVariant,
+        insertedRes.canonicalId,
+        addUvrLocalConstraintTarget([], 'REQ', 'ft_mc_battery')
+    )
+    const cstPatch = computeDocumentPatch(withVariant, withConstraint, [insertedRes.canonicalId])
+    const cstOp = new ConstraintOperation('op-cst-1', 'u2', '0.3.0', 300, 'local', cstPatch)
+
+    const serialized = JSON.stringify([subOp, varOp, cstOp])
+    const parsed = await parseCustomLDrawDelta(serialized)
+    assert.equal(parsed.length, 3)
+    assert.equal(parsed[0]?.type, 'submodel')
+    assert.equal(parsed[1]?.type, 'variant')
+    assert.equal(parsed[2]?.type, 'constraint')
+
+    const replayed = applyOperationsToCustomDocument(baseDoc, parsed)
+    assert.ok(replayed.submodels.some(s => s.name === 'ft_mc_Chassis (REQ: ft_mc_battery).ldr'))
+    assert.ok(replayed.parts.some(p => p.submodel === 'ft_mc_Chassis (REQ: ft_mc_battery).ldr'))
+    assert.ok(replayed.submodels.some(s => s.name === 'ct_Standard.ldr'))
+
+    // Merge conflict: concurrent constraint and submodel edit on same feature vs clean merge on independent variant
+    const cleanPlan = createMergePlan([
+        [subOp, varOp],
+        [subOp, cstOp]
+    ])
+    assert.equal(cleanPlan.conflicts.length, 0)
+
+    const conflictingSubOp = new SubmodelOperation('op-sub-conflict', 'u2', '0.3.0', 310, 'delete', computeDocumentPatch(insertedRes.document, baseDoc, ['ft_mc_chassis', 'ft_mc_Chassis.ldr']))
+    const conflictPlan = createMergePlan([
+        [subOp, cstOp],
+        [subOp, conflictingSubOp]
+    ])
+    assert.equal(conflictPlan.conflicts.length, 1)
+})
+
+test('updateBox ignores invisible descendants inside selected groups and places box accurately in translated parent space', () => {
+    const model = new Group()
+    model.rotation.x = Math.PI
+    model.position.set(100, 50, -30)
+
+    const group = new Group()
+    group.name = 'ft_ma_xor_test.ldr'
+    group.userData = { isSubmodel: true, submodel: 'ft_ma_xor_test.ldr' }
+
+    const visibleBrick = new Mesh(new BoxGeometry(20, 24, 20))
+    visibleBrick.position.set(20, 0, 0)
+    visibleBrick.visible = true
+
+    const hiddenBrick = new Mesh(new BoxGeometry(20, 24, 20))
+    hiddenBrick.position.set(200, 0, 0)
+    hiddenBrick.visible = false
+
+    group.add(visibleBrick, hiddenBrick)
+    model.add(group)
+
+    const box = new BoxHelper(new Mesh(new BoxGeometry(1, 1, 1)))
+    model.add(box)
+
+    updateBox({ part: group, parts: [group] }, box)
+    assert.equal(box.visible, true)
+
+    model.updateMatrixWorld(true)
+    const boxWorld = new Box3().setFromObject(box)
+    const boxCenter = boxWorld.getCenter(new Vector3())
+    const expectedCenter = visibleBrick.getWorldPosition(new Vector3())
+    // Account for 4 LDU top stud trim (24 -> 20 height => center shifted by -2 in world Y)
+    assert.ok(Math.abs(boxCenter.x - expectedCenter.x) < 1e-4)
+    assert.ok(Math.abs(boxCenter.y - (expectedCenter.y - 2)) < 1e-4)
+    assert.ok(Math.abs(boxCenter.z - expectedCenter.z) < 1e-4)
 })

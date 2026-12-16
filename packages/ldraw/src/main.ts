@@ -1,10 +1,10 @@
 import shortid from 'shortid'
-import { Box3, BoxGeometry, BoxHelper, BufferGeometry, Euler, EulerOrder, GridHelper, Group, LineBasicMaterial, LineSegments, Material, Mesh, MeshStandardMaterial, Object3D, Vector3 } from 'three'
+import { Box3, BoxGeometry, BoxHelper, BufferGeometry, Euler, EulerOrder, GridHelper, Group, LineBasicMaterial, LineSegments, Material, Matrix4, Mesh, MeshStandardMaterial, Object3D, Vector3 } from 'three'
 import type { LDrawLoader } from 'three/examples/jsm/loaders/LDrawLoader'
 
 import { applyOrientationToObject, CustomLDrawDocument, CustomLDrawModel, CustomLDrawModelPart, CustomLDrawSubmodel, normalizeCustomLDrawModel } from './custom'
 import { buildInstanceId, isEditableModelObject, isInstanceScopedId, matchesDocumentPartId, stripLeafInstanceSuffix, toDocumentPartId } from './instanceId'
-import { AbstractOperation, ColorOperation, DeleteOperation, DeletedPartSnapshot, InsertOperation, MoveOperation, ReparentOperation, RotateOperation, SelectOperation } from './operation'
+import { AbstractOperation, ColorOperation, ConstraintOperation, DeleteOperation, DeletedPartSnapshot, DocumentPatchPayload, InsertOperation, MoveOperation, ReparentOperation, RotateOperation, SelectOperation, SubmodelOperation, VariantOperation } from './operation'
 
 export * from './custom'
 export * from './instanceId'
@@ -78,6 +78,9 @@ interface SerializedOperation {
     oldRotations?: (SerializedEuler | unknown[])[]
     newRotations?: (SerializedEuler | unknown[])[]
     newIds?: string[]
+    action?: string
+    scope?: 'local' | 'global'
+    patch?: DocumentPatchPayload
 }
 
 export interface ConditionalLineSegmentsLike extends LineSegments {
@@ -86,6 +89,37 @@ export interface ConditionalLineSegmentsLike extends LineSegments {
 
 const SCRATCH_BOX = new Box3()
 const SCRATCH_BOX_MESH = new Mesh(new BoxGeometry(1, 1, 1))
+const SCRATCH_INV_MATRIX = new Matrix4()
+const SCRATCH_CENTER = new Vector3()
+const SCRATCH_PARENT_SCALE = new Vector3()
+const SCRATCH_VEC = new Vector3()
+
+function expandBoxByVisibleSelection(targetBox: Box3, node: Object3D): void {
+    if (!node.visible) {
+        return
+    }
+    if (
+        node instanceof BoxHelper
+        || node instanceof GridHelper
+        || node.name === 'manipulator'
+        || node.name === 'box'
+        || isConditionalLineSegments(node)
+    ) {
+        return
+    }
+    if (node instanceof Mesh && node.geometry) {
+        const posAttr = node.geometry.getAttribute('position')
+        if (posAttr && posAttr.count > 0) {
+            for (let i = 0; i < posAttr.count; i++) {
+                SCRATCH_VEC.fromBufferAttribute(posAttr, i).applyMatrix4(node.matrixWorld)
+                targetBox.expandByPoint(SCRATCH_VEC)
+            }
+        }
+    }
+    for (const child of node.children) {
+        expandBoxByVisibleSelection(targetBox, child)
+    }
+}
 
 const ORIGINAL_MATERIALS = new WeakMap<Object3D, Material | Material[]>()
 const SHARED_LDRAW_GEOMETRIES = new WeakSet<BufferGeometry>()
@@ -772,7 +806,7 @@ export function updateBox(selection: { part: Object3D, parts: Object3D[] }, box:
                     part.parent.updateWorldMatrix(true, false)
                 }
                 part.updateMatrixWorld(true)
-                SCRATCH_BOX.expandByObject(part, true)
+                expandBoxByVisibleSelection(SCRATCH_BOX, part)
             }
         }
         if (SCRATCH_BOX.isEmpty()) {
@@ -780,7 +814,9 @@ export function updateBox(selection: { part: Object3D, parts: Object3D[] }, box:
             return
         }
 
-        SCRATCH_BOX.max.y -= 4
+        if (SCRATCH_BOX.max.y - SCRATCH_BOX.min.y > 4) {
+            SCRATCH_BOX.max.y -= 4
+        }
 
         const pad = 4
         SCRATCH_BOX.min.x -= pad
@@ -790,16 +826,28 @@ export function updateBox(selection: { part: Object3D, parts: Object3D[] }, box:
         SCRATCH_BOX.max.y += pad
         SCRATCH_BOX.max.z += pad
 
-        const sx = SCRATCH_BOX.max.x - SCRATCH_BOX.min.x
-        const sy = SCRATCH_BOX.max.y - SCRATCH_BOX.min.y
-        const sz = SCRATCH_BOX.max.z - SCRATCH_BOX.min.z
+        let sx = SCRATCH_BOX.max.x - SCRATCH_BOX.min.x
+        let sy = SCRATCH_BOX.max.y - SCRATCH_BOX.min.y
+        let sz = SCRATCH_BOX.max.z - SCRATCH_BOX.min.z
 
-        const cx = (SCRATCH_BOX.min.x + SCRATCH_BOX.max.x) / 2
-        const cy = (SCRATCH_BOX.min.y + SCRATCH_BOX.max.y) / 2
-        const cz = (SCRATCH_BOX.min.z + SCRATCH_BOX.max.z) / 2
+        SCRATCH_CENTER.set(
+            (SCRATCH_BOX.min.x + SCRATCH_BOX.max.x) / 2,
+            (SCRATCH_BOX.min.y + SCRATCH_BOX.max.y) / 2,
+            (SCRATCH_BOX.min.z + SCRATCH_BOX.max.z) / 2
+        )
+
+        if (box.parent) {
+            box.parent.updateWorldMatrix(true, false)
+            SCRATCH_INV_MATRIX.copy(box.parent.matrixWorld).invert()
+            SCRATCH_CENTER.applyMatrix4(SCRATCH_INV_MATRIX)
+            SCRATCH_PARENT_SCALE.setFromMatrixScale(box.parent.matrixWorld)
+            if (SCRATCH_PARENT_SCALE.x > 0) sx /= SCRATCH_PARENT_SCALE.x
+            if (SCRATCH_PARENT_SCALE.y > 0) sy /= SCRATCH_PARENT_SCALE.y
+            if (SCRATCH_PARENT_SCALE.z > 0) sz /= SCRATCH_PARENT_SCALE.z
+        }
 
         SCRATCH_BOX_MESH.scale.set(sx, sy, sz)
-        SCRATCH_BOX_MESH.position.set(cx, -cy, -cz)
+        SCRATCH_BOX_MESH.position.copy(SCRATCH_CENTER)
         SCRATCH_BOX_MESH.updateMatrixWorld()
 
         box.setFromObject(SCRATCH_BOX_MESH)
@@ -825,6 +873,9 @@ export function selectCleanup(operationlist: AbstractOperation[], userId: string
             case 'rotate':
             case 'color change':
             case 'reparent':
+            case 'submodel':
+            case 'constraint':
+            case 'variant':
                 if (currentIds.length != usedIds.length || !currentIds.every(id => usedIds.includes(id))) {
                     result.push(new SelectOperation(shortid(), userId, versionId, Date.now(), currentIds, usedIds))
                     usedIds = currentIds
@@ -1102,6 +1153,33 @@ export async function parseCustomLDrawDelta(data: string): Promise<AbstractOpera
                     (Array.isArray(obj.oldRotations) ? obj.oldRotations : []).map(rot => parseSerializedEuler(rot)),
                     (Array.isArray(obj.newRotations) ? obj.newRotations : []).map(rot => parseSerializedEuler(rot)),
                     obj.newIds
+                )
+            case "submodel":
+                return new SubmodelOperation(
+                    obj.operationId,
+                    obj.userId,
+                    obj.versionId,
+                    obj.timestamp,
+                    (obj.action as 'insert' | 'delete' | 'rename' | 'update') || 'update',
+                    obj.patch ?? { targetIds: [], beforeSubmodels: [], afterSubmodels: [], beforeParentLinks: [], afterParentLinks: [] }
+                )
+            case "constraint":
+                return new ConstraintOperation(
+                    obj.operationId,
+                    obj.userId,
+                    obj.versionId,
+                    obj.timestamp,
+                    obj.scope ?? 'local',
+                    obj.patch ?? { targetIds: [], beforeSubmodels: [], afterSubmodels: [], beforeParentLinks: [], afterParentLinks: [] }
+                )
+            case "variant":
+                return new VariantOperation(
+                    obj.operationId,
+                    obj.userId,
+                    obj.versionId,
+                    obj.timestamp,
+                    (obj.action as 'upsert' | 'delete') || 'upsert',
+                    obj.patch ?? { targetIds: [], beforeSubmodels: [], afterSubmodels: [], beforeParentLinks: [], afterParentLinks: [] }
                 )
             default:
                 throw new Error(`Unsupported delta operation type: ${obj.type}`)

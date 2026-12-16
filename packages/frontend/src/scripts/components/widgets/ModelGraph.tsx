@@ -540,6 +540,7 @@ export interface ModelGraphProps {
     highlighted?: string[]
     marked?: string[]
     selected?: string[]
+    insertParentPaths?: string[]
     partDragMeta?: ModelGraphPartDragMeta
     onPartDragStart?: (object: Object3D, path: string, event: React.DragEvent<HTMLElement>) => void
     over?: (object: Object3D) => void
@@ -1288,6 +1289,7 @@ interface SharedNodeProps {
     highlighted?: string[]
     marked?: string[]
     selected?: string[]
+    insertParentPaths?: string[]
     selectedBrickIds: string[]
     brickByPath: Map<string, { partId: string; parentSubmodelName: string | null }>
     partDragMeta?: ModelGraphPartDragMeta
@@ -1461,7 +1463,8 @@ const NodeItem: React.FC<{
 
     const highlighted = (shared.highlighted || []).filter(prefix => comparePath(prefix, path)).length !== 0
     const marked = (shared.marked || []).filter(prefix => comparePath(prefix, path)).length !== 0
-    const selected = (shared.selected || []).filter(prefix => comparePath(prefix, path)).length !== 0
+    const selected = (shared.selected || []).filter(prefix => (prefix === '0' ? path === '0' : comparePath(prefix, path))).length !== 0
+    const isInsertParent = (shared.insertParentPaths || []).some(prefix => prefix === path)
     const isFocusedModule = Boolean(
         shared.focusedCanonicalId && tierInfo.canonicalId && shared.focusedCanonicalId === tierInfo.canonicalId
     )
@@ -1472,8 +1475,7 @@ const NodeItem: React.FC<{
         'model-graph-node-btn',
         highlighted && 'highlighted',
         marked && 'marked',
-        selected && 'selected',
-        isFocusedModule && 'focused'
+        selected && 'selected'
     ].filter(Boolean).join(' ')
 
     const localConstraintRows = React.useMemo<ModelGraphConstraintRowModel[]>(() => {
@@ -1520,9 +1522,10 @@ const NodeItem: React.FC<{
 
     const collapseKey = getNodeCollapseKey(object, path)
     const hasChildren = visibleChildren.length > 0 || localConstraintRows.length > 0
+    const canToggleCollapse = isGroup && tierInfo.tier !== 'configuration' && tierInfo.tier !== 'constraint'
     const isDefaultCollapsed = shared.defaultCollapsedPaths.has(path)
     const collapseOverride = shared.collapseOverrides[collapseKey]
-    const isCollapsed = hasChildren && (collapseOverride !== undefined ? collapseOverride : isDefaultCollapsed)
+    const isCollapsed = canToggleCollapse && (collapseOverride !== undefined ? collapseOverride : isDefaultCollapsed)
 
     const brickCount = React.useMemo(
         () => (isGroup && tierInfo.tier !== 'configuration' && tierInfo.tier !== 'constraint'
@@ -1690,6 +1693,19 @@ const NodeItem: React.FC<{
                     shared.onToggleFeatureSelection(id)
                 }
             }
+        }
+    }
+
+    const handleNodeActivateAndSelect = () => {
+        if (Date.now() < shared.suppressClickUntilRef.current) {
+            return
+        }
+        if (canActivateChoiceChain) {
+            activateChoiceChain()
+        }
+        click(object)
+        if (tierInfo.tier === 'constraint' && simpleConstraint?.targetId) {
+            shared.onFocusFeature?.(simpleConstraint.targetId)
         }
     }
 
@@ -1883,7 +1899,8 @@ const NodeItem: React.FC<{
             } : undefined}
             rowClassName={[
                 'model-graph-row',
-                isFocusedModule ? 'is-focused-module' : '',
+                selected ? 'is-selected' : '',
+                isInsertParent ? 'is-insert-parent' : '',
                 isVariantInactive ? 'is-variant-inactive' : '',
                 isGlobalConstraintViolated ? 'is-violated' : '',
                 isDraggingThisNode ? 'is-dragging-node' : '',
@@ -1893,19 +1910,14 @@ const NodeItem: React.FC<{
                 rowDecoration?.rowClassName || ''
             ].filter(Boolean).join(' ')}
             rowAriaCurrent={isFocusedModule ? 'true' : undefined}
-            onRowClick={canActivateChoiceChain ? () => {
-                if (Date.now() < shared.suppressClickUntilRef.current) {
-                    return
-                }
-                activateChoiceChain()
-            } : undefined}
+            onRowClick={handleNodeActivateAndSelect}
             onRowDragEnter={dropTargetInfo.isDropContainer ? handleRowDragEnter : undefined}
             onRowDragOver={dropTargetInfo.isDropContainer ? handleRowDragOver : undefined}
             onRowDragLeave={dropTargetInfo.isDropContainer ? handleRowDragLeave : undefined}
             onRowDrop={dropTargetInfo.isDropContainer ? handleRowDrop : undefined}
             rowContent={(
                 <>
-                    {hasChildren && (
+                    {canToggleCollapse && (
                         <ModelTreeToggleButton
                             expanded={!isCollapsed}
                             label={displayName}
@@ -1937,6 +1949,7 @@ const NodeItem: React.FC<{
                                     } else {
                                         shared.onToggleFeatureSelection?.(tierInfo.canonicalId)
                                     }
+                                    click(object)
                                 }}
                             >
                                 <span className='model-graph-variant-radio-dot'/>
@@ -1957,6 +1970,7 @@ const NodeItem: React.FC<{
                                     }
                                     if (!isOptionChecked && canActivateChoiceChain) {
                                         activateChoiceChain()
+                                        click(object)
                                     } else {
                                         shared.onToggleFeatureSelection?.(tierInfo.canonicalId)
                                     }
@@ -1971,14 +1985,9 @@ const NodeItem: React.FC<{
                         type='button'
                         onMouseOver={() => over(object)}
                         onMouseOut={() => out(object)}
-                        onClick={() => {
-                            if (Date.now() < shared.suppressClickUntilRef.current) {
-                                return
-                            }
-                            click(object)
-                            if (tierInfo.tier === 'constraint' && simpleConstraint?.targetId) {
-                                shared.onFocusFeature?.(simpleConstraint.targetId)
-                            }
+                        onClick={event => {
+                            event.stopPropagation()
+                            handleNodeActivateAndSelect()
                         }}
                         onDoubleClick={event => {
                             if (shared.readOnly) {
@@ -2017,7 +2026,13 @@ const NodeItem: React.FC<{
                     </button>
 
                     {isGroup && tierInfo.tier !== 'configuration' && tierInfo.tier !== 'constraint' && (
-                        <span className='model-graph-count'>
+                        <span
+                            className='model-graph-count'
+                            onClick={event => {
+                                event.stopPropagation()
+                                handleNodeActivateAndSelect()
+                            }}
+                        >
                             {brickCount} {brickCount === 1 ? 'brick' : 'bricks'}
                         </span>
                     )}
@@ -3637,18 +3652,11 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
         [props.activeFeatureIds]
     )
 
-    const hasChildrenOnRoot = props.model.children.some(
-        (child, originalIndex) => (
-            Boolean(child.name)
-            && resolveUvrTierInfo(child, false).tier !== 'configuration'
-            && (!props.visiblePaths || props.visiblePaths.has(`0-${originalIndex}`))
-        )
-    )
-
     const shared: SharedNodeProps = {
         highlighted: props.highlighted,
         marked: props.marked,
         selected: props.selected,
+        insertParentPaths: props.insertParentPaths,
         selectedBrickIds,
         brickByPath: analysis.brickByPath,
         partDragMeta: props.partDragMeta,
@@ -3702,12 +3710,6 @@ export const ModelGraph: React.FC<ModelGraphProps> = (props) => {
             role={props.treeAriaLabel ? 'tree' : undefined}
             aria-label={props.treeAriaLabel || undefined}
         >
-            {canInsertHierarchyNode && !hasChildrenOnRoot && (
-                <p className='model-graph-empty-hint'>
-                    No nodes yet. Add a feature, component, or group to structure this model.
-                </p>
-            )}
-
             <NodeItem
                 path='0'
                 object={props.model}

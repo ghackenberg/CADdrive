@@ -516,7 +516,7 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.ok(partPaletteSrc.includes('<SignatureSidebarEmpty'))
     assert.ok(partPaletteSrc.includes('headerActions={extraHeaderSlot}'))
     assert.equal(editorViewSrc.includes("historyTab === 'simulation'"), false)
-    assert.ok(editorViewSrc.includes("activeResolvedPaletteTab === FEM_SIMULATION_TAB_ID ? 'wide' : 'standard'"))
+    assert.ok(editorViewSrc.includes("rightSize='standard'"))
     assert.equal(historyDrawerSrc.includes("resolvedTab === 'simulation'"), false)
 
     const simHistorySrc = resolveFrontendSrcFile('scripts', 'components', 'editor', 'SimulationHistoryList.tsx')
@@ -734,7 +734,8 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.equal(editorWithUvrSrc.includes('activeTierTab'), false)
     assert.equal(editorWithUvrSrc.includes('panelMode'), false)
     assert.equal(editorWithUvrSrc.includes('handleRevealInVariants'), false)
-    assert.ok(editorWithUvrSrc.includes('handleMoveSelectionToGroup'))
+    assert.equal(editorWithUvrSrc.includes('handleMoveSelectionToGroup'), false)
+    assert.equal(editorWithUvrSrc.includes('handleMakeBrickGroup'), false)
     assert.ok(editorWithUvrSrc.includes('insertUvrHierarchyNode'))
     assert.ok(editorWithUvrSrc.includes('updateUvrGlobalConstraint'))
     assert.ok(editorWithUvrSrc.includes('upsertUvrConfiguration'))
@@ -763,7 +764,6 @@ test('Signature rollout contracts hold across B1 (Editor), B2 (Compare/Merge), a
     assert.ok(editorWithUvrSrc.includes('onFocusFeature: uvrModel.isUvrModel ? handleFocusFeatureFromGraph : undefined'))
     assert.ok(editorWithUvrSrc.includes('bridge.revealInsertedNode'))
     assert.ok(editorWithUvrSrc.includes('bridge.selectPartById(partId)'))
-    assert.match(editorWithUvrSrc, /const handleMakeBrickGroup = \(\) => \{[\s\S]*?bridge\.openInspectorTab\('tree'\)/)
 
     assert.ok(historyDrawerSrc.includes('onInsertNode'))
     assert.ok(historyDrawerSrc.includes('onUpdateNode'))
@@ -1062,8 +1062,9 @@ test('UvrEditorPanel: renders vertical Named Variants cards with previews, gates
         isInspectorOpen: true,
         isCompactLayout: false,
         isReadOnly,
-        applyDocument: async () => {},
-        mutateModel: () => {},
+        commitDocumentOperation: async () => {},
+        applyDisplayVisibility: () => {},
+        reparentParts: () => {},
         clearSelection: () => {},
         selectPartById: () => {},
         openInspectorTab: () => {},
@@ -1220,7 +1221,7 @@ test('PartPaletteDrawer SSR: renders Simulations tab in right sidebar and places
     assert.ok(headerSplit[0].includes('sig-sidebar--size-standard'))
     assert.ok(headerSplit[1].includes('class="editor-parts-scroll"'))
 
-    // When Simulations tab is active, sidebar widens and hides Bricks palette controls
+    // When Simulations tab is active, sidebar keeps standard initial width and hides Bricks palette controls
     const simulationHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(PartPaletteDrawer, {
             isOpen: true,
@@ -1234,7 +1235,7 @@ test('PartPaletteDrawer SSR: renders Simulations tab in right sidebar and places
             onTogglePlacement: () => {}
         })
     )
-    assert.ok(simulationHtml.includes('sig-sidebar--size-wide'))
+    assert.ok(simulationHtml.includes('sig-sidebar--size-standard'))
     assert.equal(simulationHtml.includes('sig-sidebar-subheader'), false)
     assert.equal(simulationHtml.includes('editor-palette-colors'), false)
     assert.ok(simulationHtml.includes('class="editor-extra-tab-panel"'))

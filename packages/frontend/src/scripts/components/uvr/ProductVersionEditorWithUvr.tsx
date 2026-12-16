@@ -1,27 +1,29 @@
 import * as React from 'react'
 
+import shortid from 'shortid'
 import { Group, Object3D } from 'three'
 
 import {
     addUvrLocalConstraintTarget,
     canonicalizeUvrId,
-    createUvrPartModule,
+    computeDocumentPatch,
+    ConstraintOperation,
     CustomLDrawDocument,
     deriveUvrVariant,
-    ensureUvrPartModuleForFeature,
     findUvrConfiguration,
     insertUvrHierarchyNode,
     parseUvrModel,
     removeUvrConfiguration,
     removeUvrGlobalConstraint,
     removeUvrLocalConstraintTarget,
-    reparentPartsInDocument,
+    SubmodelOperation,
     toDocumentPartId,
     updateUvrFeatureConstraints,
     updateUvrGlobalConstraint,
     upsertUvrConfiguration,
     upsertUvrGlobalConstraint,
     UvrModel,
+    VariantOperation,
     validateUvrSelection
 } from 'productboard-ldraw'
 
@@ -37,7 +39,6 @@ import {
     defaultFeatureSelection,
     DropInsertTargetResult,
     findMatchingUvrConfigurationId,
-    InsertTargetAnchor,
     resolveDropInsertTarget,
     sameFeatureSet,
     toggleUvrFeatureSelection
@@ -46,16 +47,13 @@ import { useFemSimulation } from '../../hooks/useFemSimulation'
 import { useModelSimulations } from '../../hooks/useModelSimulations'
 import { useUvrVariantPreviews } from '../../hooks/useUvrVariantPreviews'
 import { buildFemEditorSlotBundle } from '../editor/SimulationPanel'
-import { CloseIcon, PartIcon, PinIcon, VariantsIcon } from '../icons/EditorIcons'
 import { useCompactLayout } from '../layout/BorderLayout'
-import { ToolbarButton, ToolbarDropdown, ToolbarDropdownItem } from '../toolbar/Toolbar'
 import { EditorModelState, EditorSlotBridge, EditorSlotBundle, ProductVersionEditorView } from '../views/ProductVersionEditor'
 import {
     applyModelGraphLocalConstraintUpdate,
     applyModelGraphNodeUpdate,
     ModelGraphConstraintRequest,
     ModelGraphConstraintRowModel,
-    ModelGraphGroupTarget,
     ModelGraphInsertNodeRequest,
     ModelGraphUpdateConstraintRequest,
     ModelGraphUpdateNodeRequest
@@ -125,34 +123,6 @@ export function serializeModelWithInsertedPart(
     return { document: doc, syncedMultiInstance }
 }
 
-function findSelectionTierTag(selectionPart: Object3D | undefined): { tierLabel: string; friendlyName: string } | null {
-    let cur: Object3D | null | undefined = selectionPart
-    while (cur) {
-        if (cur.userData?.['isSubmodel']) {
-            const subName = String(cur.userData['submodel'] || cur.name || '')
-            const id = canonicalizeUvrId(subName)
-            if (id.startsWith('pt_')) {
-                return { tierLabel: 'Brick Group', friendlyName: humanizeUvrIdentifier(id) }
-            }
-            if (id.startsWith('ft_')) {
-                return { tierLabel: 'Part Choice', friendlyName: humanizeUvrIdentifier(id) }
-            }
-            if (id.startsWith('ct_')) {
-                return { tierLabel: 'Design', friendlyName: humanizeUvrIdentifier(id) }
-            }
-        }
-        cur = cur.parent
-    }
-    return null
-}
-
-function getInsertTargetLabel(target: InsertTargetAnchor | null): string {
-    if (!target) {
-        return ''
-    }
-    return target.label || humanizeUvrIdentifier(target.submodelName || target.id)
-}
-
 function arraysEqual(a: string[], b: string[]): boolean {
     return a.length === b.length && a.every((item, idx) => item === b[idx])
 }
@@ -163,7 +133,6 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
     const [selectedFeatureIds, setSelectedFeatureIds] = React.useState<string[]>([])
     const [hasUserEditedSelection, setHasUserEditedSelection] = React.useState(false)
     const [highlightedIds, setHighlightedIds] = React.useState<string[]>([])
-    const [activeInsertTarget, setActiveInsertTarget] = React.useState<InsertTargetAnchor | null>(null)
     const [lastEditedFeatureId, setLastEditedFeatureId] = React.useState<string | null>(null)
     const [focusedPartModuleId, setFocusedPartModuleId] = React.useState<string | null>(null)
     const [isDrawerExpanded, setIsDrawerExpanded] = React.useState(false)
@@ -236,7 +205,7 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
         uvr: parseUvrModel(EMPTY_DOC)
     })
 
-    const mutateModelRef = React.useRef<EditorSlotBridge['mutateModel'] | null>(null)
+    const applyVisibilityRef = React.useRef<EditorSlotBridge['applyDisplayVisibility'] | null>(null)
     const lastDropResolutionRef = React.useRef<DropInsertTargetResult | null>(null)
     const isPreparingSaveRef = React.useRef(false)
     const lastSyncedModelRef = React.useRef<Group | undefined>(undefined)
@@ -280,7 +249,6 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             lastSyncedModelRef.current = editorState.model
             lastSyncedQueryKeyRef.current = ''
             lastDropResolutionRef.current = null
-            setActiveInsertTarget(null)
             setLastEditedFeatureId(null)
             setFocusedPartModuleId(null)
             setHighlightedIds([])
@@ -293,7 +261,6 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
                 setPreviewConfigId(null)
                 setSelectedFeatureIds([])
                 setHasUserEditedSelection(false)
-                setActiveInsertTarget(null)
                 setLastEditedFeatureId(null)
                 setFocusedPartModuleId(null)
             }
@@ -369,9 +336,8 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
         }
 
         if (applyVisibilityFilter(activeModel, targetSubmodels, { dryRun: true })) {
-            mutateModelRef.current?.(model => {
+            applyVisibilityRef.current?.(model => {
                 applyVisibilityFilter(model, targetSubmodels)
-                return false
             })
         }
     }, [
@@ -384,7 +350,7 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
     ])
 
     const slotProvider = React.useCallback((bridge: EditorSlotBridge): EditorSlotBundle => {
-        mutateModelRef.current = bridge.mutateModel
+        applyVisibilityRef.current = bridge.applyDisplayVisibility
         const uvrModel = getUvrForBridge(bridge)
 
         const activeConfigFallback = previewConfigId
@@ -483,7 +449,11 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             }
             const doc = toCustomDocument(serializeCustomLDrawGroup(bridge.model))
             const nextDoc = upsertUvrConfiguration(doc, trimmed, activeSelectedFeatureIds)
-            await bridge.applyDocument(nextDoc, { markModified: true })
+            const patch = computeDocumentPatch(doc, nextDoc, [canonicalId])
+            await bridge.commitDocumentOperation(
+                nextDoc,
+                new VariantOperation(shortid(), bridge.currentUserId || '', '', Date.now(), 'upsert', patch)
+            )
             setPreviewConfigId(canonicalId)
             setHasUserEditedSelection(true)
             setSelectedFeatureIds([...activeSelectedFeatureIds])
@@ -501,7 +471,11 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             const friendlyName = humanizeUvrIdentifier(targetCfg.name)
             const doc = toCustomDocument(serializeCustomLDrawGroup(bridge.model))
             const nextDoc = removeUvrConfiguration(doc, targetCfg.id)
-            await bridge.applyDocument(nextDoc, { markModified: true })
+            const patch = computeDocumentPatch(doc, nextDoc, [targetCfg.id])
+            await bridge.commitDocumentOperation(
+                nextDoc,
+                new VariantOperation(shortid(), bridge.currentUserId || '', '', Date.now(), 'delete', patch)
+            )
             setPreviewConfigId(prev => (prev && canonicalizeUvrId(prev) === targetCfg.id ? null : prev))
             setHasUserEditedSelection(true)
             setSelectedFeatureIds([...activeSelectedFeatureIds])
@@ -515,26 +489,12 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             if (bridge.isReadOnly || !bridge.model || normalizedPartIds.length === 0) {
                 return
             }
-            const doc = toCustomDocument(serializeCustomLDrawGroup(bridge.model))
-            const nextDoc = reparentPartsInDocument(doc, normalizedPartIds, targetSubmodelName)
             const targetLabel = targetSubmodelName
                 ? humanizeUvrIdentifier(targetSubmodelName)
                 : 'Build Root'
-            void bridge.applyDocument(nextDoc, { markModified: true }).then(() => {
-                setFocusedPartModuleId(targetSubmodelName ? canonicalizeUvrId(targetSubmodelName) : null)
-                setStageNotice(`Moved ${normalizedPartIds.length} brick${normalizedPartIds.length === 1 ? '' : 's'} to ${targetLabel}`)
-            })
-        }
-
-        const handleMoveSelectionToGroup = (targetSubmodelName: string | null) => {
-            const selectedIds = Array.from(
-                new Set(
-                    bridge.selection.parts
-                        .map(part => toDocumentPartId(String(part.userData?.['id'] || '')))
-                        .filter(Boolean)
-                )
-            )
-            handleReparentParts(selectedIds, targetSubmodelName)
+            bridge.reparentParts(normalizedPartIds, targetSubmodelName)
+            setFocusedPartModuleId(targetSubmodelName ? canonicalizeUvrId(targetSubmodelName) : null)
+            setStageNotice(`Moved ${normalizedPartIds.length} brick${normalizedPartIds.length === 1 ? '' : 's'} to ${targetLabel}`)
         }
 
         const handleInsertHierarchyNode = async (request: ModelGraphInsertNodeRequest) => {
@@ -547,7 +507,11 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             const parentLabel = result.parentSubmodelName
                 ? (humanizeUvrIdentifier(result.parentSubmodelName) || result.parentSubmodelName)
                 : 'Build Root'
-            await bridge.applyDocument(result.document, { markModified: true })
+            const patch = computeDocumentPatch(doc, result.document, [result.canonicalId, result.submodelName])
+            await bridge.commitDocumentOperation(
+                result.document,
+                new SubmodelOperation(shortid(), bridge.currentUserId || '', '', Date.now(), 'insert', patch)
+            )
             if (result.submodelName.toLowerCase().startsWith('pt_') || result.submodelName.toLowerCase().startsWith('ft_')) {
                 setFocusedPartModuleId(result.canonicalId)
             } else {
@@ -572,7 +536,14 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             const doc = toCustomDocument(serializeCustomLDrawGroup(bridge.model))
             const result = applyModelGraphNodeUpdate(doc, request)
             if (result.changed) {
-                await bridge.applyDocument(result.document, { markModified: true })
+                const action = result.previousCanonicalId && result.canonicalId && result.previousCanonicalId !== result.canonicalId
+                    ? 'rename'
+                    : 'update'
+                const patch = computeDocumentPatch(doc, result.document, [result.canonicalId, result.submodelName])
+                await bridge.commitDocumentOperation(
+                    result.document,
+                    new SubmodelOperation(shortid(), bridge.currentUserId || '', '', Date.now(), action, patch)
+                )
             }
             if (result.previousCanonicalId && result.canonicalId && result.previousCanonicalId !== result.canonicalId) {
                 setSelectedFeatureIds(prev => prev.map(
@@ -618,7 +589,11 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
                 }
                 const nextConstraints = addUvrLocalConstraintTarget(feat.localConstraints, request.type, targetId)
                 const nextDoc = updateUvrFeatureConstraints(doc, feat.id, nextConstraints)
-                await bridge.applyDocument(nextDoc, { markModified: true })
+                const patch = computeDocumentPatch(doc, nextDoc, [feat.id, targetId])
+                await bridge.commitDocumentOperation(
+                    nextDoc,
+                    new ConstraintOperation(shortid(), bridge.currentUserId || '', '', Date.now(), 'local', patch)
+                )
                 setFocusedPartModuleId(feat.id)
                 const sourceLabel = humanizeUvrIdentifier(feat.label || feat.id)
                 const targetLabel = humanizeUvrIdentifier(uvrModel.features[targetId]?.label || targetId)
@@ -641,8 +616,12 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
                 : 'rule'
             const ruleName = request.name?.trim() || fallbackName
             const nextDoc = upsertUvrGlobalConstraint(doc, ruleName, expr)
-            await bridge.applyDocument(nextDoc, { markModified: true })
             const canonicalRuleId = `ft_cst_${ruleName.replace(/^ft_cst_/i, '').replace(/\s+/g, '_')}`
+            const patch = computeDocumentPatch(doc, nextDoc, [canonicalRuleId])
+            await bridge.commitDocumentOperation(
+                nextDoc,
+                new ConstraintOperation(shortid(), bridge.currentUserId || '', '', Date.now(), 'global', patch)
+            )
             setFocusedPartModuleId(canonicalRuleId)
             setStageNotice(`Added rule "${humanizeUvrIdentifier(ruleName)}"`)
         }
@@ -655,7 +634,11 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             if (request.scope === 'local') {
                 const result = applyModelGraphLocalConstraintUpdate(doc, request)
                 if (result.changed) {
-                    await bridge.applyDocument(result.document, { markModified: true })
+                    const patch = computeDocumentPatch(doc, result.document, [result.sourceFeatureId, result.targetFeatureId])
+                    await bridge.commitDocumentOperation(
+                        result.document,
+                        new ConstraintOperation(shortid(), bridge.currentUserId || '', '', Date.now(), 'local', patch)
+                    )
                 }
                 setFocusedPartModuleId(result.sourceFeatureId)
                 const refreshedUvr = result.changed ? parseUvrModel(result.document) : uvrModel
@@ -673,8 +656,12 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
                 name: request.name,
                 expression: request.expression
             })
-            await bridge.applyDocument(nextDoc, { markModified: true })
             const canonicalRuleId = `ft_cst_${request.name.trim().replace(/^ft_cst_/i, '').replace(/\s+/g, '_')}`
+            const patch = computeDocumentPatch(doc, nextDoc, [request.constraintId, canonicalRuleId])
+            await bridge.commitDocumentOperation(
+                nextDoc,
+                new ConstraintOperation(shortid(), bridge.currentUserId || '', '', Date.now(), 'global', patch)
+            )
             setFocusedPartModuleId(canonicalRuleId)
             setStageNotice(`Updated rule "${humanizeUvrIdentifier(request.name)}"`)
         }
@@ -692,7 +679,11 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
                 }
                 const nextConstraints = removeUvrLocalConstraintTarget(feat.localConstraints, row.type, row.targetFeatureId)
                 const nextDoc = updateUvrFeatureConstraints(doc, feat.id, nextConstraints)
-                await bridge.applyDocument(nextDoc, { markModified: true })
+                const patch = computeDocumentPatch(doc, nextDoc, [feat.id, row.targetFeatureId])
+                await bridge.commitDocumentOperation(
+                    nextDoc,
+                    new ConstraintOperation(shortid(), bridge.currentUserId || '', '', Date.now(), 'local', patch)
+                )
                 setFocusedPartModuleId(feat.id)
                 setStageNotice(`Removed rule from "${humanizeUvrIdentifier(feat.label || feat.id)}"`)
                 return
@@ -703,7 +694,11 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
                 return
             }
             const nextDoc = removeUvrGlobalConstraint(doc, constraintId)
-            await bridge.applyDocument(nextDoc, { markModified: true })
+            const patch = computeDocumentPatch(doc, nextDoc, [constraintId])
+            await bridge.commitDocumentOperation(
+                nextDoc,
+                new ConstraintOperation(shortid(), bridge.currentUserId || '', '', Date.now(), 'global', patch)
+            )
             setStageNotice(`Removed rule "${humanizeUvrIdentifier(constraintId)}"`)
         }
 
@@ -723,7 +718,6 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
                 activeModel: targetModel,
                 hoveredObject,
                 uvrModel,
-                activeInsertTarget,
                 selectedFeatureIds,
                 activeFeatureIds: validation?.activeFeatureIds,
                 previewConfigId,
@@ -751,36 +745,13 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
                 details.part
             )
 
-            if (resolved?.needsAutoPartModuleForFeatureId && partId) {
-                const featureId = resolved.needsAutoPartModuleForFeatureId
-                const ensured = ensureUvrPartModuleForFeature(docWithPart, featureId)
-                if (ensured.moduleSubmodelName) {
-                    const reparented = reparentPartsInDocument(ensured.document, [partId], ensured.moduleSubmodelName)
-                    const choiceLabel = resolved.label || humanizeUvrIdentifier(featureId)
-                    void bridge.applyDocument(reparented, { markModified: true }).then(() => {
-                        setLastEditedFeatureId(resolved.featureId ?? featureId)
-                        setFocusedPartModuleId(canonicalizeUvrId(ensured.moduleSubmodelName))
-                        bridge.selectPartById(partId)
-                        if (bridge.revealInsertedNode) {
-                            bridge.revealInsertedNode({
-                                partId,
-                                submodelName: ensured.moduleSubmodelName
-                            })
-                        } else {
-                            bridge.openInspectorTab('tree')
-                        }
-                        setStageNotice(
-                            resolved.pinnedTargetHiddenFallback
-                                ? `Pinned target hidden — created Brick Group in "${choiceLabel}"`
-                                : `Created Brick Group and added brick to "${choiceLabel}"`
-                        )
-                    })
-                    return
-                }
-            }
-
             if (syncedMultiInstance) {
-                void bridge.applyDocument(docWithPart, { markModified: true }).then(() => {
+                const currentDoc = toCustomDocument(serializeCustomLDrawGroup(bridge.model))
+                const patch = computeDocumentPatch(currentDoc, docWithPart, [partId])
+                void bridge.commitDocumentOperation(
+                    docWithPart,
+                    new SubmodelOperation(shortid(), bridge.currentUserId || '', '', Date.now(), 'update', patch)
+                ).then(() => {
                     if (partId) {
                         bridge.selectPartById(partId)
                         if (bridge.revealInsertedNode) {
@@ -802,13 +773,7 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             const targetName = resolved?.label
                 || (details.submodelName ? humanizeUvrIdentifier(details.submodelName) : '')
 
-            if (resolved?.pinnedTargetHiddenFallback) {
-                setStageNotice(
-                    details.parentGroup === bridge.model || !targetName
-                        ? 'Pinned target hidden — added brick to build root'
-                        : `Pinned target hidden — added brick to "${targetName}"`
-                )
-            } else if (details.parentGroup !== bridge.model && targetName) {
+            if (details.parentGroup !== bridge.model && targetName) {
                 setStageNotice(`Added brick to "${targetName}"`)
             }
         }
@@ -819,14 +784,6 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
         const femHighlightedPaths = femBundle.highlightedPaths ?? []
         const mergedHighlightedPaths = Array.from(new Set([...uvrHighlightedPaths, ...femHighlightedPaths]))
         const highlightedPaths = mergedHighlightedPaths.length > 0 ? mergedHighlightedPaths : undefined
-
-        const partGroupTargets: ModelGraphGroupTarget[] = uvrModel.isUvrModel
-            ? Object.values(uvrModel.parts).map(part => ({
-                id: part.id,
-                label: humanizeUvrIdentifier(part.label || part.id),
-                submodelName: part.submodelName
-            }))
-            : []
 
         const resolvedPreviewCfg = previewConfigId
             ? findUvrConfiguration(uvrModel, previewConfigId)
@@ -839,9 +796,8 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             : (matchingConfigId ? findUvrConfiguration(uvrModel, matchingConfigId) : undefined)
 
         const isFemStateSynced = Boolean(bridge.model && editorState.model === bridge.model)
-        const targetLabel = getInsertTargetLabel(activeInsertTarget)
         const showStatusPill = Boolean(
-            bridge.model && (uvrModel.isUvrModel || isFemStateSynced || activeInsertTarget || stageNotice)
+            bridge.model && (uvrModel.isUvrModel || isFemStateSynced || stageNotice)
         )
 
         const stageStatusPill = showStatusPill ? (
@@ -862,117 +818,10 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
                     </span>
                 )}
 
-                {activeInsertTarget && (
-                    <span className='editor-stage-pill-target' title={`Adding bricks to ${targetLabel}`}>
-                        <PinIcon/>
-                        <span>Target: {targetLabel}</span>
-                        <button
-                            type='button'
-                            className='editor-stage-pill-clear'
-                            title='Unpin brick target'
-                            aria-label='Unpin brick target'
-                            onClick={() => setActiveInsertTarget(null)}
-                        >
-                            <CloseIcon/>
-                        </button>
-                    </span>
-                )}
-
                 {stageNotice && (
                     <span className='editor-stage-pill-notice'>{stageNotice}</span>
                 )}
             </div>
-        ) : undefined
-
-        const tierInfo = findSelectionTierTag(bridge.selection.part)
-        const selectedPartIds = Array.from(
-            new Set(
-                bridge.selection.parts
-                    .map(part => toDocumentPartId(String(part.userData?.['id'] || '')))
-                    .filter(Boolean)
-            )
-        )
-        const selectionHasNonRootPart = Boolean(
-            bridge.model && bridge.selection.parts.some(part => part.parent && part.parent !== bridge.model)
-        )
-
-        const moveDropdownItems: ToolbarDropdownItem[] = [
-            ...partGroupTargets.map(target => ({
-                key: target.id,
-                label: target.label,
-                icon: <PartIcon/>,
-                onSelect: () => handleMoveSelectionToGroup(target.submodelName)
-            })),
-            ...(partGroupTargets.length > 0 && selectionHasNonRootPart
-                ? [{ kind: 'separator' as const, key: 'sep-root' }]
-                : []),
-            ...(selectionHasNonRootPart
-                ? [{
-                    key: 'move-to-root',
-                    label: 'Root (Unassigned)',
-                    onSelect: () => handleMoveSelectionToGroup(null)
-                }]
-                : [])
-        ]
-
-        const handleMakeBrickGroup = () => {
-            if (bridge.isReadOnly || !bridge.model || selectedPartIds.length === 0) {
-                bridge.openInspectorTab('tree')
-                return
-            }
-            let nextIdx = Object.keys(uvrModel.parts).length + 1
-            while (uvrModel.parts[canonicalizeUvrId(`pt_group_${nextIdx}`)]) {
-                nextIdx++
-            }
-            const rawName = `group_${nextIdx}`
-            const targetSubName = `pt_${rawName}.ldr`
-            const doc = toCustomDocument(serializeCustomLDrawGroup(bridge.model))
-            const withModule = createUvrPartModule(doc, rawName, [], true)
-            const reparented = reparentPartsInDocument(withModule, selectedPartIds, targetSubName)
-            const friendlyLabel = humanizeUvrIdentifier(targetSubName)
-            void bridge.applyDocument(reparented, { markModified: true }).then(() => {
-                setFocusedPartModuleId(canonicalizeUvrId(targetSubName))
-                setStageNotice(`Created Brick Group "${friendlyLabel}"`)
-                bridge.openInspectorTab('tree')
-            })
-        }
-
-        const uvrSelectionActions = bridge.selection.parts.length > 0 ? (
-            <>
-                {tierInfo && (
-                    <span className='uvr-selection-tier' title={`${tierInfo.tierLabel}: ${tierInfo.friendlyName}`}>
-                        {tierInfo.tierLabel}: {tierInfo.friendlyName}
-                    </span>
-                )}
-                {!bridge.isReadOnly && moveDropdownItems.length > 0 && (
-                    <ToolbarDropdown
-                        label='Move to Brick Group'
-                        icon={<PartIcon/>}
-                        ariaLabel='Move to Brick Group'
-                        title='Move selected bricks into a Brick Group'
-                        className='uvr-selection-move-dropdown'
-                        items={moveDropdownItems}
-                    />
-                )}
-                {(!bridge.isReadOnly || !tierInfo) && (
-                    <ToolbarButton
-                        label='Make Brick Group'
-                        icon={<VariantsIcon/>}
-                        variant='info'
-                        className='uvr-selection-wrap-btn'
-                        title='Group selected bricks into a reusable Brick Group'
-                        ariaLabel='Make Brick Group'
-                        onClick={handleMakeBrickGroup}
-                    />
-                )}
-            </>
-        ) : null
-
-        const extraSelectionActions = (femBundle.extraSelectionActions || uvrSelectionActions) ? (
-            <>
-                {femBundle.extraSelectionActions}
-                {uvrSelectionActions}
-            </>
         ) : undefined
 
         const uvrFeatureOptions = buildUvrFeatureOptions(uvrModel)
@@ -981,7 +830,7 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
 
         return {
             extraPaletteTabs: femBundle.extraPaletteTabs,
-            extraSelectionActions,
+            extraSelectionActions: femBundle.extraSelectionActions,
             highlightedPaths,
             resolveInsertParent: uvrModel.isUvrModel ? resolveInsertParent : undefined,
             onPartInsertedIntoSubmodel: uvrModel.isUvrModel ? onPartInsertedIntoSubmodel : undefined,
@@ -1029,7 +878,6 @@ export const ProductVersionEditorWithUvr: React.FC = () => {
             onDisposeOverlay: femBundle.onDisposeOverlay
         }
     }, [
-        activeInsertTarget,
         editorState.model,
         femSimulation,
         focusedPartModuleId,

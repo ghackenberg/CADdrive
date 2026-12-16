@@ -17,6 +17,7 @@ import {
     buildInstanceId,
     captureDeletedPartSnapshot,
     ColorOperation,
+    computeDocumentPatch,
     CustomLDrawDocument,
     CustomLDrawModel,
     DeleteOperation,
@@ -41,6 +42,7 @@ import {
     SelectOperation,
     selectbyId,
     setOriginalMaterial,
+    SubmodelOperation,
     toDocumentPartId,
     updateBox,
     UvrConstraintViolation
@@ -67,7 +69,7 @@ import { renderCleanPreviewBlob } from '../../functions/render'
 import { buildModalLinkState } from '../../functions/routes'
 import { computeColor } from '../../functions/tree'
 import { FormulaFeatureOption } from '../../functions/uvrFormulaBuilder'
-import { DropInsertTargetResult, resolveDropInsertTarget } from '../../functions/uvrStudioHelpers'
+import { DropInsertTargetResult, isValidBrickInsertSubmodelGroup, resolveCommonInsertGroupForSelection, resolveDropInsertTarget } from '../../functions/uvrStudioHelpers'
 import { useVersion } from '../../hooks/entity'
 import { useAsyncHistory } from '../../hooks/history'
 import { useMembers, useVersions } from '../../hooks/list'
@@ -120,8 +122,9 @@ export interface EditorSlotBridge {
     canComment?: boolean
     canModerateComments?: boolean
     currentUserId?: string
-    applyDocument: (doc: CustomLDrawDocument, options?: { resetCamera?: boolean; markModified?: boolean }) => Promise<void>
-    mutateModel: (mutator: (activeModel: Group) => boolean | void) => void
+    commitDocumentOperation: (doc: CustomLDrawDocument, operation: AbstractOperation, options?: { resetCamera?: boolean }) => Promise<void>
+    applyDisplayVisibility: (mutator: (activeModel: Group) => void) => void
+    reparentParts: (partIds: string[], targetSubmodelName: string | null) => void
     clearSelection: () => void
     selectPartById: (partId: string) => void
     openInspectorTab: (tabId: string) => void
@@ -218,6 +221,7 @@ interface EditorDraftRecord {
     description: string
     model: CustomLDrawModel
     pendingCount: number
+    operations: unknown[]
 }
 
 const TRANSPARENT_DRAG_IMAGE = (() => {
@@ -509,7 +513,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     const [isHistoryOpen, setIsHistoryOpen] = React.useState<boolean>(() => !isCompactLayout || isHistoryQueryTab)
     const [localHistoryExpanded, setLocalHistoryExpanded] = React.useState<boolean>(false)
     const [isPaletteExpanded, setIsPaletteExpanded] = React.useState<boolean>(false)
-    const [historyTab, setHistoryTab] = React.useState<string>(() => (isHistoryQueryTab && urlQuery.tab ? urlQuery.tab : 'history'))
+    const [historyTab, setHistoryTab] = React.useState<string>(() => (isHistoryQueryTab && urlQuery.tab ? urlQuery.tab : 'tree'))
     const [paletteTab, setPaletteTab] = React.useState<string>(() => (isPaletteQueryTab ? FEM_SIMULATION_TAB_ID : 'bricks'))
     const [requestedSimulation, setRequestedSimulation] = React.useState<{ simulationId: string; nonce: number } | null>(null)
     const simulationRequestNonceRef = React.useRef<number>(0)
@@ -527,7 +531,6 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     const [bump, setBump] = React.useState<SemVerBump>('patch')
     const [isSaving, setIsSaving] = React.useState<boolean>(false)
     const [saveError, setSaveError] = React.useState<string>()
-    const [externalEditCount, setExternalEditCount] = React.useState<number>(0)
     const [autoSaveStatus, setAutoSaveStatus] = React.useState<EditorAutoSaveStatus>('idle')
     const [draftRecord, setDraftRecord] = React.useState<EditorDraftRecord | null>(null)
 
@@ -572,10 +575,17 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         removeExistingFemOverlays(targetModel)
     }, [])
 
+    const [isRootSelected, setIsRootSelected] = React.useState<boolean>(false)
+    const isRootSelectedRef = React.useRef<boolean>(false)
+
     const updateSelectionState = React.useCallback((nextPart: Object3D | undefined, nextParts: Object3D[]) => {
         const next: EditorSelection = { part: nextPart, parts: [...nextParts] }
         selectionRef.current = next
         primaryPartIdRef.current = nextPart?.userData?.['id'] ? String(nextPart.userData['id']) : undefined
+        if (nextParts.length > 0) {
+            isRootSelectedRef.current = false
+            setIsRootSelected(false)
+        }
         if (modelRef.current) {
             modelRef.current.userData['selectedIds'] = nextParts.map(item => String(item.userData['id']))
         }
@@ -841,7 +851,6 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             clearTransientEditorRefs()
             unstable_batchedUpdates(() => {
                 setLoadError(undefined)
-                setExternalEditCount(0)
                 setIsModelReady(false)
                 setModel(undefined)
                 setManipulator(undefined)
@@ -885,7 +894,6 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             committed = true
             unstable_batchedUpdates(() => {
                 setLoadError(undefined)
-                setExternalEditCount(0)
                 setModel(nextModel)
                 setManipulator(nextManipulator)
                 setArrowX(sceneObjects.arrowX)
@@ -912,7 +920,6 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             clearTransientEditorRefs()
             unstable_batchedUpdates(() => {
                 setLoadError(undefined)
-                setExternalEditCount(0)
                 setIsModelReady(false)
                 setModel(undefined)
                 setManipulator(undefined)
@@ -1231,6 +1238,8 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         }
         updateSelectionState(undefined, [])
         setRevealedInsertedNode(null)
+        isRootSelectedRef.current = false
+        setIsRootSelected(false)
         offsetRef.current.set(0, 0, 0)
         if (manipulatorRef.current) {
             manipulatorRef.current.visible = false
@@ -1496,27 +1505,10 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     }
 
     function resolveSelectedInsertGroup(activeModel: Group, selection: EditorSelection): Group | null {
-        const primary = selection.part ?? selection.parts[0]
-        if (!primary) {
-            return null
-        }
-        let cur: Object3D | null = primary
-        while (cur && cur !== activeModel) {
-            if (
-                cur instanceof Group
-                && cur.name !== 'manipulator'
-                && cur.name !== 'box'
-                && !cur.userData?.['isTransientNewPart']
-                && Boolean(
-                    cur.userData?.['isSubmodel']
-                    || (typeof cur.userData?.['submodel'] === 'string' && cur.userData['submodel'].trim().length > 0)
-                )
-            ) {
-                return cur
-            }
-            cur = cur.parent
-        }
-        return null
+        const selectedObjects = selection.parts.length > 0
+            ? selection.parts
+            : (selection.part ? [selection.part] : [])
+        return resolveCommonInsertGroupForSelection(activeModel, selectedObjects)
     }
 
     // New part drag & drop (Desktop + Touch + Async-safe)
@@ -1527,7 +1519,15 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         setActivePlacementBlock(undefined)
         const activeModel = modelRef.current
         const preferredTargetGroup = activeModel
-            ? resolveSelectedInsertGroup(activeModel, selectionRef.current)
+            ? (
+                isRootSelectedRef.current
+                    ? activeModel
+                    : (
+                        selectionRef.current.parts.length > 0
+                            ? (resolveSelectedInsertGroup(activeModel, selectionRef.current) ?? activeModel)
+                            : null
+                    )
+            )
             : null
         const idsBefore = selectionRef.current.parts.map(element => String(element.userData['id']))
         if (idsBefore.length !== 0) {
@@ -1629,14 +1629,15 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             : null
         const hoveredResolved = slotBundleRef.current?.resolveInsertParent?.(validHovered, activeModel)
             ?? resolveDropInsertTarget({ activeModel, hoveredObject: validHovered })
-        const resolved = hoveredResolved?.priority === 'pin'
-            ? hoveredResolved
-            : validPreferred
-                ? (
-                    slotBundleRef.current?.resolveInsertParent?.(validPreferred, activeModel)
-                    ?? resolveDropInsertTarget({ activeModel, hoveredObject: validPreferred })
-                )
-                : hoveredResolved
+        if (preferredTargetGroup === activeModel) {
+            return { targetGroup: activeModel, submodelName: undefined, resolvedTarget: hoveredResolved ?? undefined }
+        }
+        const resolved = validPreferred
+            ? (
+                slotBundleRef.current?.resolveInsertParent?.(validPreferred, activeModel)
+                ?? resolveDropInsertTarget({ activeModel, hoveredObject: validPreferred })
+            )
+            : hoveredResolved
         let candidateGroup = resolved?.targetGroup
         if (!candidateGroup && resolved?.parentId) {
             const foundById = findEditableObjectById(activeModel, resolved.parentId)
@@ -1644,7 +1645,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                 candidateGroup = foundById
             }
         }
-        if (!candidateGroup && validPreferred && resolved?.priority !== 'pin') {
+        if (!candidateGroup && validPreferred && isValidBrickInsertSubmodelGroup(validPreferred)) {
             candidateGroup = validPreferred
         }
         if (candidateGroup && candidateGroup !== activeModel && isObjectDescendantOrSelf(candidateGroup, activeModel)) {
@@ -1768,11 +1769,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             addOperations(ops)
             for (const part of current.parts) {
                 const isSubmodelParent = Boolean(part.parent && part.parent !== activeModel)
-                if (
-                    isSubmodelParent
-                    || resolvedTarget.resolvedTarget?.needsAutoPartModuleForFeatureId
-                    || resolvedTarget.resolvedTarget?.pinnedTargetHiddenFallback
-                ) {
+                if (isSubmodelParent) {
                     const parentGroup = isSubmodelParent ? (part.parent as Group) : activeModel
                     const rawSub = isSubmodelParent ? parentGroup.userData?.['submodel'] : undefined
                     const submodelName = (typeof rawSub === 'string' && rawSub.trim().length > 0 ? rawSub.trim() : undefined)
@@ -1926,11 +1923,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             )
             addOperations(ops)
             const isSubmodelParent = targetGroup !== activeModel
-            if (
-                isSubmodelParent
-                || resolvedTarget.resolvedTarget?.needsAutoPartModuleForFeatureId
-                || resolvedTarget.resolvedTarget?.pinnedTargetHiddenFallback
-            ) {
+            if (isSubmodelParent) {
                 const rawSub = isSubmodelParent ? targetGroup.userData?.['submodel'] : undefined
                 const submodelName = (typeof rawSub === 'string' && rawSub.trim().length > 0 ? rawSub.trim() : undefined)
                     || resolvedTarget.submodelName
@@ -2163,6 +2156,16 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     function onSelectGraphObject(graphNode: Object3D) {
         const activeModel = modelRef.current
         if (!activeModel) {
+            return
+        }
+        if (graphNode === graphModel || graphNode === activeModel) {
+            const idsBefore = selectionRef.current.parts.map(item => String(item.userData['id']))
+            if (idsBefore.length !== 0 && contextUser) {
+                addOperations([new SelectOperation(shortid(), contextUser.userId, null, Date.now(), [], idsBefore)])
+            }
+            unselect()
+            isRootSelectedRef.current = true
+            setIsRootSelected(true)
             return
         }
         const targetId = graphNode.userData?.['id']
@@ -2500,6 +2503,8 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
 
         updateSelectionState(undefined, [])
         setRevealedInsertedNode(null)
+        isRootSelectedRef.current = false
+        setIsRootSelected(false)
         offsetRef.current.set(0, 0, 0)
         if (manipulatorRef.current) {
             manipulatorRef.current.visible = false
@@ -2623,20 +2628,20 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         }
     }
 
-    const applyDocument = React.useCallback(async (
+    const loadSceneDocument = React.useCallback(async (
         doc: CustomLDrawDocument,
-        options?: { resetCamera?: boolean; markModified?: boolean }
-    ) => {
+        options?: { resetCamera?: boolean }
+    ): Promise<boolean> => {
         const activeModel = modelRef.current
         if (!activeModel) {
-            return
+            return false
         }
         unselect()
         const materials = availableMaterialsRef.current || []
         const group = await parseCustomLDrawModel(LDRAW_LOADER, loadMaterials(), JSON.stringify(doc))
         if (modelRef.current !== activeModel) {
             disposeReplayGroup(group, materials)
-            return
+            return false
         }
         disposeOverlaySync(activeModel)
         unselect()
@@ -2653,28 +2658,48 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         if (options?.resetCamera) {
             viewRef.current?.resetCamera()
         }
-        if (options?.markModified !== false) {
-            initializeOperations([], -1, activeModel)
-            setExternalEditCount(prev => prev + 1)
-        }
-        bumpRevision()
-    }, [bumpRevision, disposeOverlaySync, initializeOperations, unselect, updateEditorGrid])
+        return true
+    }, [disposeOverlaySync, unselect, updateEditorGrid])
 
-    const mutateModel = React.useCallback((mutator: (activeModel: Group) => boolean | void) => {
+    const commitDocumentOperation = React.useCallback(async (
+        doc: CustomLDrawDocument,
+        operation: AbstractOperation,
+        options?: { resetCamera?: boolean }
+    ) => {
+        if (isReadOnly) {
+            return
+        }
+        const applied = await loadSceneDocument(doc, options)
+        if (!applied) {
+            return
+        }
+        addOperations([operation])
+        bumpRevision()
+    }, [addOperations, bumpRevision, isReadOnly, loadSceneDocument])
+
+    const applyDisplayVisibility = React.useCallback((mutator: (activeModel: Group) => void) => {
         const activeModel = modelRef.current
         if (!activeModel) {
             return
         }
         disposeOverlaySync(activeModel)
-        const changed = mutator(activeModel)
+        mutator(activeModel)
         activeModel.updateMatrixWorld(true)
-        updateEditorGrid(activeModel)
-        if (changed !== false) {
-            initializeOperations([], -1, activeModel)
-            setExternalEditCount(prev => prev + 1)
+        if (manipulatorRef.current) {
+            const manipPos = getManipulatorPositionForParts(activeModel, selectionRef.current.parts)
+            if (manipPos) {
+                manipulatorRef.current.position.copy(manipPos)
+                manipulatorRef.current.visible = true
+            } else {
+                manipulatorRef.current.visible = false
+            }
         }
+        if (boxRef.current) {
+            updateBox(selectionRef.current, boxRef.current)
+        }
+        updateEditorGrid(activeModel)
         bumpRevision()
-    }, [bumpRevision, disposeOverlaySync, initializeOperations, updateEditorGrid])
+    }, [bumpRevision, disposeOverlaySync, updateEditorGrid])
 
     const openInspectorTab = React.useCallback((tabId: string) => {
         setHistoryTab(tabId)
@@ -2789,14 +2814,12 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         sig: string
         effectiveIdx: number
         effectiveOpId: string | undefined
-        extEdits: number
         modelRevision: number
     }>({
         model: undefined,
         sig: '',
         effectiveIdx: -1,
         effectiveOpId: undefined,
-        extEdits: 0,
         modelRevision: 0
     })
 
@@ -2810,7 +2833,6 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             || prev.sig !== sig
             || prev.effectiveIdx !== effectiveOperationIndex
             || prev.effectiveOpId !== effectiveOpId
-            || prev.extEdits !== externalEditCount
         ) {
             const nextRev = prev.modelRevision + 1
             modelSigStateRef.current = {
@@ -2818,13 +2840,12 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
                 sig,
                 effectiveIdx: effectiveOperationIndex,
                 effectiveOpId,
-                extEdits: externalEditCount,
                 modelRevision: nextRev
             }
             return nextRev
         }
         return prev.modelRevision
-    }, [effectiveOperationIndex, externalEditCount, model, operations, revision])
+    }, [effectiveOperationIndex, model, operations, revision])
 
     const modelColorCodes = React.useMemo(() => {
         void revision
@@ -2832,7 +2853,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         return collectModelColorCodes(model)
     }, [model, modelRevision, revision])
 
-    const totalPendingCount = pendingOperationsCount + externalEditCount
+    const totalPendingCount = pendingOperationsCount
     const hasUnsavedChanges = !isReadOnly && totalPendingCount > 0
 
     const pendingLeaveProceedRef = React.useRef<(() => void) | null>(null)
@@ -2894,358 +2915,6 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
     React.useEffect(() => {
         setRevealedInsertedNode(null)
     }, [productId, versionId])
-
-    React.useEffect(() => {
-        if (paletteTab !== FEM_SIMULATION_TAB_ID) {
-            setRequestedSimulation(null)
-        }
-    }, [paletteTab])
-
-    const isInspectorOpen = isHistoryOpen
-    const activeInspectorTab = isInspectorOpen ? historyTab : null
-    const activePaletteTab = isPaletteOpen ? paletteTab : null
-
-    const slotBridge = React.useMemo<EditorSlotBridge>(() => ({
-        productId,
-        versionId,
-        model,
-        revision,
-        modelRevision,
-        selection,
-        availableMaterials,
-        selectedMaterial,
-        activeInspectorTab,
-        isInspectorOpen,
-        activePaletteTab,
-        isPaletteOpen,
-        isCompactLayout,
-        isReadOnly,
-        versions,
-        operations,
-        effectiveOperationIndex,
-        hasUnsavedChanges,
-        canCreateSimulation: hasEditPermission,
-        canComment,
-        canModerateComments,
-        currentUserId: contextUser?.userId,
-        applyDocument,
-        mutateModel,
-        clearSelection: unselect,
-        selectPartById,
-        openInspectorTab,
-        revealInsertedNode: revealInsertedNodeFromBridge,
-        toggleInspectorTab,
-        closeInspector,
-        openPaletteTab,
-        togglePaletteTab,
-        closePalette,
-        resetCamera: resetEditorCamera,
-        onSelectOperation: handleSelectOperationFromBridge,
-        onOpenSnapshot: handleOpenSnapshot,
-        requestedSimulation,
-        requestedTab: urlQuery.tab,
-        requestedVariantPreset: urlQuery.preset,
-        requestedVariantView: urlQuery.view
-    }), [
-        productId,
-        versionId,
-        model,
-        revision,
-        modelRevision,
-        selection,
-        availableMaterials,
-        selectedMaterial,
-        activeInspectorTab,
-        isInspectorOpen,
-        activePaletteTab,
-        isPaletteOpen,
-        isCompactLayout,
-        isReadOnly,
-        versions,
-        operations,
-        effectiveOperationIndex,
-        hasUnsavedChanges,
-        hasEditPermission,
-        canComment,
-        canModerateComments,
-        contextUser?.userId,
-        applyDocument,
-        mutateModel,
-        unselect,
-        selectPartById,
-        openInspectorTab,
-        revealInsertedNodeFromBridge,
-        toggleInspectorTab,
-        closeInspector,
-        openPaletteTab,
-        togglePaletteTab,
-        closePalette,
-        resetEditorCamera,
-        handleSelectOperationFromBridge,
-        handleOpenSnapshot,
-        requestedSimulation,
-        urlQuery.tab,
-        urlQuery.preset,
-        urlQuery.view
-    ])
-
-    const slotBundle = slotProvider ? slotProvider(slotBridge) : undefined
-    slotBundleRef.current = slotBundle
-    const resolvedHistoryTabs = React.useMemo(
-        () => [...extraHistoryTabs, ...(slotBundle?.extraHistoryTabs || [])],
-        [extraHistoryTabs, slotBundle?.extraHistoryTabs]
-    )
-    const resolvedPaletteTabs = React.useMemo(
-        () => [...extraPaletteTabs, ...(slotBundle?.extraPaletteTabs || [])],
-        [extraPaletteTabs, slotBundle?.extraPaletteTabs]
-    )
-    const activeResolvedPaletteTab = resolvedPaletteTabs.some(tab => tab.id === paletteTab) ? paletteTab : 'bricks'
-    const resolvedToolbarActions = slotBundle?.extraToolbarActions ?? extraToolbarActions
-    const resolvedSelectionActions = slotBundle?.extraSelectionActions ?? extraSelectionActions
-
-    // Save handler using computeNextSemVer + immutable delta payload
-    const nextSemVer = React.useMemo(
-        () => computeNextSemVer(versions, version, bump),
-        [versions, version, bump]
-    )
-
-    async function handleConfirmSave() {
-        const activeModel = modelRef.current
-        if (!activeModel) {
-            return
-        }
-        setIsSaving(true)
-        setSaveError(undefined)
-        try {
-            slotBundleRef.current?.onPrepareSave?.()
-            disposeOverlaySync(activeModel)
-            unselect()
-
-            const baseVersionIds = versionId !== 'new' ? [versionId] : []
-            const { major, minor, patch } = computeNextSemVer(versions, version, bump)
-            const versionTag = `${major}.${minor}.${patch}`
-            const finalDescription = description.trim() || 'Build snapshot'
-            const data = { baseVersionIds, major, minor, patch, description: finalDescription }
-
-            const ldrawModel = serializeCustomLDrawGroup(activeModel)
-            const ldrawDelta = buildDeltaPayload(versionTag)
-
-            const modelBlob = new Blob([JSON.stringify(ldrawModel)], { type: 'application/x-ldraw-model' })
-            const deltaBlob = new Blob([JSON.stringify(ldrawDelta)], { type: 'application/x-ldraw-delta' })
-            const imageBlob = await renderCleanPreviewBlob(activeModel)
-
-            const newVers = await VersionClient.addVersion(productId, data, {
-                model: modelBlob,
-                delta: deltaBlob,
-                image: imageBlob
-            })
-            try {
-                await slotBundleRef.current?.onVersionSaved?.(newVers)
-            } catch {
-                // version snapshot already saved; keep simulation draft sync non-fatal
-            }
-            try {
-                localStorage.removeItem(draftKey)
-            } catch {
-                // ignore storage cleanup errors
-            }
-            setDraftRecord(null)
-            setAutoSaveStatus('idle')
-            setContextVersion(newVers)
-            await goBack()
-        } catch (err) {
-            setSaveError(err instanceof Error ? err.message : 'Failed to save version')
-            setIsSaving(false)
-        }
-    }
-
-    // Memoized ModelGraph proxy tree + selected paths + part name index
-    const graphModel = React.useMemo(() => buildGraphProxyTree(model), [model, revision])
-
-    const partNameIndex = React.useMemo(
-        () => collectScenePartNameIndex(graphModel, buildPartNameIndex(operations)),
-        [graphModel, operations]
-    )
-
-    const selectedGraphPaths = React.useMemo(() => {
-        if (!graphModel || selection.parts.length === 0) {
-            return []
-        }
-        return computeSelectedGraphPaths(
-            graphModel,
-            selection.parts.map(part => String(part.userData['id'] || '')).filter(Boolean)
-        )
-    }, [graphModel, selection])
-
-    // Collapsible Sidebar Toggles
-    function handleTogglePalette() {
-        setIsPaletteOpen(prev => {
-            const next = !prev
-            if (isCompactLayout && next) {
-                setIsHistoryOpen(false)
-            }
-            return next
-        })
-    }
-
-    function handleToggleHistory() {
-        setIsHistoryOpen(prev => {
-            const next = !prev
-            if (isCompactLayout && next) {
-                setIsPaletteOpen(false)
-            }
-            return next
-        })
-    }
-
-    function handleTogglePlacement(block: string) {
-        if (isReadOnly) {
-            return
-        }
-        setActivePlacementBlock(prev => {
-            const next = prev === block ? undefined : block
-            if (isCompactLayout && next) {
-                setIsPaletteOpen(false)
-            }
-            return next
-        })
-    }
-
-    const isAllowedModel = versionId === 'new' || (version && (version.modelType === 'ldr' || version.modelType === 'mpd' || version.modelType === 'ldraw-model'))
-
-    const visibleOpsCount = operations.filter(op => op.type !== 'select').length
-    const draftKey = `caddrive_editor_draft_${productId}_${versionId}`
-
-    React.useEffect(() => {
-        if (!isAllowedModel || isReadOnly) {
-            setDraftRecord(null)
-            return
-        }
-        try {
-            const raw = localStorage.getItem(draftKey)
-            if (!raw) {
-                setDraftRecord(null)
-                return
-            }
-            const parsed = JSON.parse(raw) as EditorDraftRecord
-            if (parsed && parsed.model && typeof parsed.savedAt === 'number') {
-                setDraftRecord(parsed)
-            } else {
-                setDraftRecord(null)
-            }
-        } catch {
-            setDraftRecord(null)
-        }
-    }, [draftKey, isAllowedModel, isReadOnly])
-
-    React.useEffect(() => {
-        if (!isAllowedModel || isReadOnly || !model || totalPendingCount <= 0) {
-            return undefined
-        }
-        setAutoSaveStatus('saving')
-        const timerId = window.setTimeout(() => {
-            try {
-                const serialized = serializeCustomLDrawGroup(model)
-                const payload: EditorDraftRecord = {
-                    savedAt: Date.now(),
-                    description,
-                    model: serialized,
-                    pendingCount: totalPendingCount
-                }
-                localStorage.setItem(draftKey, JSON.stringify(payload))
-                setDraftRecord(null)
-                setAutoSaveStatus('saved')
-            } catch {
-                setAutoSaveStatus('idle')
-            }
-        }, 800)
-        return () => window.clearTimeout(timerId)
-    }, [description, draftKey, isAllowedModel, isReadOnly, model, modelRevision, totalPendingCount])
-
-    React.useEffect(() => {
-        if (!isAllowedModel || isReadOnly || totalPendingCount <= 0) {
-            return undefined
-        }
-        const handleBeforeUnload = (event: BeforeUnloadEvent) => {
-            event.preventDefault()
-            event.returnValue = ''
-        }
-        window.addEventListener('beforeunload', handleBeforeUnload)
-        return () => window.removeEventListener('beforeunload', handleBeforeUnload)
-    }, [isAllowedModel, isReadOnly, totalPendingCount])
-
-    const handleRestoreDraft = React.useCallback(async () => {
-        if (!draftRecord || !modelRef.current) {
-            return
-        }
-        const doc: CustomLDrawDocument = Array.isArray(draftRecord.model)
-            ? { version: 2, parts: draftRecord.model, submodels: [] }
-            : draftRecord.model
-        await applyDocument(doc, { resetCamera: false, markModified: true })
-        if (draftRecord.description && !description.trim()) {
-            setDescription(draftRecord.description)
-        }
-        setDraftRecord(null)
-        setAutoSaveStatus('restored')
-    }, [applyDocument, description, draftRecord])
-
-    const handleDismissDraft = React.useCallback(() => {
-        setDraftRecord(null)
-        try {
-            localStorage.removeItem(draftKey)
-        } catch {
-            // ignore storage errors
-        }
-    }, [draftKey])
-
-    const navigateAway = React.useCallback(() => {
-        if (typeof window !== 'undefined' && window.history.length <= 1) {
-            void push(`/products/${productId}/versions`)
-            return
-        }
-        void goBack()
-    }, [goBack, productId, push])
-
-    const workbench = useOptionalHeaderWorkbench()
-    const setHasCenterContent = workbench?.setHasCenterContent
-    const registerLeaveGuard = workbench?.registerLeaveGuard
-    const centerSlotEl = workbench?.centerSlotEl ?? null
-
-    leaveGuardRef.current = (proceed: () => void) => {
-        if (!isReadOnly && totalPendingCount > 0) {
-            pendingLeaveProceedRef.current = proceed
-            setConfirmLeaveOpen(true)
-            return
-        }
-        pendingLeaveProceedRef.current = null
-        proceed()
-    }
-
-    React.useEffect(() => {
-        setHasCenterContent?.(isAllowedModel)
-        return () => {
-            setHasCenterContent?.(false)
-        }
-    }, [setHasCenterContent, isAllowedModel])
-
-    React.useEffect(() => {
-        registerLeaveGuard?.(proceed => leaveGuardRef.current(proceed))
-        return () => {
-            registerLeaveGuard?.(null)
-            pendingLeaveProceedRef.current = null
-        }
-    }, [registerLeaveGuard])
-
-    const handleConfirmLeave = React.useCallback(() => {
-        setConfirmLeaveOpen(false)
-        const proceed = pendingLeaveProceedRef.current
-        pendingLeaveProceedRef.current = null
-        if (proceed) {
-            proceed()
-            return
-        }
-        navigateAway()
-    }, [navigateAway])
 
     const handleDefaultReparentParts = React.useCallback((partIds: string[], targetSubmodelName: string | null) => {
         const activeModel = modelRef.current
@@ -3371,9 +3040,431 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
         bumpRevision()
     }, [addOperations, bumpRevision, contextUser, disposeOverlaySync, isReadOnly, revealInsertedNode, updateEditorGrid])
 
+    React.useEffect(() => {
+        if (paletteTab !== FEM_SIMULATION_TAB_ID) {
+            setRequestedSimulation(null)
+        }
+    }, [paletteTab])
+
+    const isInspectorOpen = isHistoryOpen
+    const activeInspectorTab = isInspectorOpen ? historyTab : null
+    const activePaletteTab = isPaletteOpen ? paletteTab : null
+
+    const slotBridge = React.useMemo<EditorSlotBridge>(() => ({
+        productId,
+        versionId,
+        model,
+        revision,
+        modelRevision,
+        selection,
+        availableMaterials,
+        selectedMaterial,
+        activeInspectorTab,
+        isInspectorOpen,
+        activePaletteTab,
+        isPaletteOpen,
+        isCompactLayout,
+        isReadOnly,
+        versions,
+        operations,
+        effectiveOperationIndex,
+        hasUnsavedChanges,
+        canCreateSimulation: hasEditPermission,
+        canComment,
+        canModerateComments,
+        currentUserId: contextUser?.userId,
+        commitDocumentOperation,
+        applyDisplayVisibility,
+        reparentParts: handleDefaultReparentParts,
+        clearSelection: unselect,
+        selectPartById,
+        openInspectorTab,
+        revealInsertedNode: revealInsertedNodeFromBridge,
+        toggleInspectorTab,
+        closeInspector,
+        openPaletteTab,
+        togglePaletteTab,
+        closePalette,
+        resetCamera: resetEditorCamera,
+        onSelectOperation: handleSelectOperationFromBridge,
+        onOpenSnapshot: handleOpenSnapshot,
+        requestedSimulation,
+        requestedTab: urlQuery.tab,
+        requestedVariantPreset: urlQuery.preset,
+        requestedVariantView: urlQuery.view
+    }), [
+        productId,
+        versionId,
+        model,
+        revision,
+        modelRevision,
+        selection,
+        availableMaterials,
+        selectedMaterial,
+        activeInspectorTab,
+        isInspectorOpen,
+        activePaletteTab,
+        isPaletteOpen,
+        isCompactLayout,
+        isReadOnly,
+        versions,
+        operations,
+        effectiveOperationIndex,
+        hasUnsavedChanges,
+        hasEditPermission,
+        canComment,
+        canModerateComments,
+        contextUser?.userId,
+        commitDocumentOperation,
+        applyDisplayVisibility,
+        handleDefaultReparentParts,
+        unselect,
+        selectPartById,
+        openInspectorTab,
+        revealInsertedNodeFromBridge,
+        toggleInspectorTab,
+        closeInspector,
+        openPaletteTab,
+        togglePaletteTab,
+        closePalette,
+        resetEditorCamera,
+        handleSelectOperationFromBridge,
+        handleOpenSnapshot,
+        requestedSimulation,
+        urlQuery.tab,
+        urlQuery.preset,
+        urlQuery.view
+    ])
+
+    const slotBundle = slotProvider ? slotProvider(slotBridge) : undefined
+    slotBundleRef.current = slotBundle
+    const resolvedHistoryTabs = React.useMemo(
+        () => [...extraHistoryTabs, ...(slotBundle?.extraHistoryTabs || [])],
+        [extraHistoryTabs, slotBundle?.extraHistoryTabs]
+    )
+    const resolvedPaletteTabs = React.useMemo(
+        () => [...extraPaletteTabs, ...(slotBundle?.extraPaletteTabs || [])],
+        [extraPaletteTabs, slotBundle?.extraPaletteTabs]
+    )
+    const resolvedToolbarActions = slotBundle?.extraToolbarActions ?? extraToolbarActions
+    const resolvedSelectionActions = slotBundle?.extraSelectionActions ?? extraSelectionActions
+
+    // Save handler using computeNextSemVer + immutable delta payload
+    const nextSemVer = React.useMemo(
+        () => computeNextSemVer(versions, version, bump),
+        [versions, version, bump]
+    )
+
+    async function handleConfirmSave() {
+        const activeModel = modelRef.current
+        if (!activeModel) {
+            return
+        }
+        setIsSaving(true)
+        setSaveError(undefined)
+        try {
+            slotBundleRef.current?.onPrepareSave?.()
+            disposeOverlaySync(activeModel)
+            unselect()
+
+            const baseVersionIds = versionId !== 'new' ? [versionId] : []
+            const { major, minor, patch } = computeNextSemVer(versions, version, bump)
+            const versionTag = `${major}.${minor}.${patch}`
+            const finalDescription = description.trim() || 'Build snapshot'
+            const data = { baseVersionIds, major, minor, patch, description: finalDescription }
+
+            const ldrawModel = serializeCustomLDrawGroup(activeModel)
+            const ldrawDelta = buildDeltaPayload(versionTag)
+
+            const modelBlob = new Blob([JSON.stringify(ldrawModel)], { type: 'application/x-ldraw-model' })
+            const deltaBlob = new Blob([JSON.stringify(ldrawDelta)], { type: 'application/x-ldraw-delta' })
+            const imageBlob = await renderCleanPreviewBlob(activeModel)
+
+            const newVers = await VersionClient.addVersion(productId, data, {
+                model: modelBlob,
+                delta: deltaBlob,
+                image: imageBlob
+            })
+            try {
+                await slotBundleRef.current?.onVersionSaved?.(newVers)
+            } catch {
+                // version snapshot already saved; keep simulation draft sync non-fatal
+            }
+            try {
+                localStorage.removeItem(draftKey)
+            } catch {
+                // ignore storage cleanup errors
+            }
+            setDraftRecord(null)
+            setAutoSaveStatus('idle')
+            setContextVersion(newVers)
+            await goBack()
+        } catch (err) {
+            setSaveError(err instanceof Error ? err.message : 'Failed to save version')
+            setIsSaving(false)
+        }
+    }
+
+    // Memoized ModelGraph proxy tree + selected paths + part name index
+    const graphModel = React.useMemo(() => buildGraphProxyTree(model), [model, revision])
+
+    const partNameIndex = React.useMemo(
+        () => collectScenePartNameIndex(graphModel, buildPartNameIndex(operations)),
+        [graphModel, operations]
+    )
+
+    const selectedGraphPaths = React.useMemo(() => {
+        if (!graphModel) {
+            return []
+        }
+        if (selection.parts.length === 0) {
+            return isRootSelected ? ['0'] : []
+        }
+        return computeSelectedGraphPaths(
+            graphModel,
+            selection.parts.map(part => String(part.userData['id'] || '')).filter(Boolean)
+        )
+    }, [graphModel, isRootSelected, selection])
+
+    const insertParentGraphPaths = React.useMemo(() => {
+        if (!graphModel) {
+            return []
+        }
+        const activeModel = modelRef.current
+        if (isRootSelected) {
+            return ['0']
+        }
+        if (activeModel && selection.parts.length > 0) {
+            const insertGroup = resolveSelectedInsertGroup(activeModel, selection)
+            if (insertGroup) {
+                const groupId = String(insertGroup.userData?.['id'] || '')
+                if (groupId) {
+                    const paths = computeSelectedGraphPaths(graphModel, [groupId])
+                    if (paths.length > 0) {
+                        return paths
+                    }
+                }
+            }
+            return ['0']
+        }
+        if (slotBundle?.resolveInsertParent && activeModel) {
+            const resolved = slotBundle.resolveInsertParent(null, activeModel)
+            if (resolved?.parentId) {
+                const paths = computeSelectedGraphPaths(graphModel, [resolved.parentId])
+                if (paths.length > 0) {
+                    return paths
+                }
+            }
+            if (resolved?.priority === 'root' || resolved?.targetGroup === activeModel) {
+                return ['0']
+            }
+        }
+        return ['0']
+    }, [graphModel, isRootSelected, selection, slotBundle])
+
+    // Collapsible Sidebar Toggles
+    function handleTogglePalette() {
+        setIsPaletteOpen(prev => {
+            const next = !prev
+            if (isCompactLayout && next) {
+                setIsHistoryOpen(false)
+            }
+            return next
+        })
+    }
+
+    function handleToggleHistory() {
+        setIsHistoryOpen(prev => {
+            const next = !prev
+            if (isCompactLayout && next) {
+                setIsPaletteOpen(false)
+            }
+            return next
+        })
+    }
+
+    function handleTogglePlacement(block: string) {
+        if (isReadOnly) {
+            return
+        }
+        setActivePlacementBlock(prev => {
+            const next = prev === block ? undefined : block
+            if (isCompactLayout && next) {
+                setIsPaletteOpen(false)
+            }
+            return next
+        })
+    }
+
+    const isAllowedModel = versionId === 'new' || (version && (version.modelType === 'ldr' || version.modelType === 'mpd' || version.modelType === 'ldraw-model'))
+
+    const visibleOpsCount = operations.filter(op => op.type !== 'select').length
+    const draftKey = `caddrive_editor_draft_${productId}_${versionId}`
+
+    React.useEffect(() => {
+        if (!isAllowedModel || isReadOnly) {
+            setDraftRecord(null)
+            return
+        }
+        try {
+            const raw = localStorage.getItem(draftKey)
+            if (!raw) {
+                setDraftRecord(null)
+                return
+            }
+            const parsed = JSON.parse(raw) as Partial<EditorDraftRecord>
+            if (
+                parsed
+                && parsed.model
+                && typeof parsed.savedAt === 'number'
+                && Array.isArray(parsed.operations)
+                && parsed.operations.length > 0
+            ) {
+                setDraftRecord(parsed as EditorDraftRecord)
+            } else {
+                localStorage.removeItem(draftKey)
+                setDraftRecord(null)
+            }
+        } catch {
+            setDraftRecord(null)
+        }
+    }, [draftKey, isAllowedModel, isReadOnly])
+
+    React.useEffect(() => {
+        if (!isAllowedModel || isReadOnly || !model || totalPendingCount <= 0) {
+            return undefined
+        }
+        const pendingOps = operations.filter(
+            (op, idx) => idx <= effectiveOperationIndex && op.versionId == null && op.type !== 'select'
+        )
+        if (pendingOps.length === 0) {
+            return undefined
+        }
+        setAutoSaveStatus('saving')
+        const timerId = window.setTimeout(() => {
+            try {
+                const serialized = serializeCustomLDrawGroup(model)
+                const payload: EditorDraftRecord = {
+                    savedAt: Date.now(),
+                    description,
+                    model: serialized,
+                    pendingCount: pendingOps.length,
+                    operations: pendingOps
+                }
+                localStorage.setItem(draftKey, JSON.stringify(payload))
+                setDraftRecord(null)
+                setAutoSaveStatus('saved')
+            } catch {
+                setAutoSaveStatus('idle')
+            }
+        }, 800)
+        return () => window.clearTimeout(timerId)
+    }, [description, draftKey, effectiveOperationIndex, isAllowedModel, isReadOnly, model, modelRevision, operations, totalPendingCount])
+
+    React.useEffect(() => {
+        if (!isAllowedModel || isReadOnly || totalPendingCount <= 0) {
+            return undefined
+        }
+        const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+            event.preventDefault()
+            event.returnValue = ''
+        }
+        window.addEventListener('beforeunload', handleBeforeUnload)
+        return () => window.removeEventListener('beforeunload', handleBeforeUnload)
+    }, [isAllowedModel, isReadOnly, totalPendingCount])
+
+    const handleRestoreDraft = React.useCallback(async () => {
+        if (!draftRecord || !modelRef.current || !contextUser) {
+            return
+        }
+        const restoredOps = (await parseCustomLDrawDelta(JSON.stringify(draftRecord.operations)))
+            .filter(op => op.type !== 'select')
+        if (restoredOps.length === 0) {
+            setDraftRecord(null)
+            try {
+                localStorage.removeItem(draftKey)
+            } catch {
+                // ignore storage errors
+            }
+            return
+        }
+        const doc: CustomLDrawDocument = Array.isArray(draftRecord.model)
+            ? { version: 2, parts: draftRecord.model, submodels: [] }
+            : draftRecord.model
+        const applied = await loadSceneDocument(doc)
+        if (!applied) {
+            return
+        }
+        addOperations(restoredOps)
+        bumpRevision()
+        if (draftRecord.description && !description.trim()) {
+            setDescription(draftRecord.description)
+        }
+        setDraftRecord(null)
+        setAutoSaveStatus('restored')
+    }, [addOperations, bumpRevision, contextUser, description, draftKey, draftRecord, loadSceneDocument])
+
+    const handleDismissDraft = React.useCallback(() => {
+        setDraftRecord(null)
+        try {
+            localStorage.removeItem(draftKey)
+        } catch {
+            // ignore storage errors
+        }
+    }, [draftKey])
+
+    const navigateAway = React.useCallback(() => {
+        if (typeof window !== 'undefined' && window.history.length <= 1) {
+            void push(`/products/${productId}/versions`)
+            return
+        }
+        void goBack()
+    }, [goBack, productId, push])
+
+    const workbench = useOptionalHeaderWorkbench()
+    const setHasCenterContent = workbench?.setHasCenterContent
+    const registerLeaveGuard = workbench?.registerLeaveGuard
+    const centerSlotEl = workbench?.centerSlotEl ?? null
+
+    leaveGuardRef.current = (proceed: () => void) => {
+        if (!isReadOnly && totalPendingCount > 0) {
+            pendingLeaveProceedRef.current = proceed
+            setConfirmLeaveOpen(true)
+            return
+        }
+        pendingLeaveProceedRef.current = null
+        proceed()
+    }
+
+    React.useEffect(() => {
+        setHasCenterContent?.(isAllowedModel)
+        return () => {
+            setHasCenterContent?.(false)
+        }
+    }, [setHasCenterContent, isAllowedModel])
+
+    React.useEffect(() => {
+        registerLeaveGuard?.(proceed => leaveGuardRef.current(proceed))
+        return () => {
+            registerLeaveGuard?.(null)
+            pendingLeaveProceedRef.current = null
+        }
+    }, [registerLeaveGuard])
+
+    const handleConfirmLeave = React.useCallback(() => {
+        setConfirmLeaveOpen(false)
+        const proceed = pendingLeaveProceedRef.current
+        pendingLeaveProceedRef.current = null
+        if (proceed) {
+            proceed()
+            return
+        }
+        navigateAway()
+    }, [navigateAway])
+
     const handleDefaultInsertHierarchyNode = React.useCallback(async (request: ModelGraphInsertNodeRequest) => {
         const activeModel = modelRef.current
-        if (isReadOnly || !activeModel) {
+        if (isReadOnly || !activeModel || !contextUser) {
             return
         }
         const serialized = serializeCustomLDrawGroup(activeModel)
@@ -3381,17 +3472,21 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             ? { version: 2, parts: serialized, submodels: [] }
             : serialized
         const result = insertUvrHierarchyNode(doc, request)
-        await applyDocument(result.document, { markModified: true })
+        const patch = computeDocumentPatch(doc, result.document, [result.canonicalId, result.submodelName])
+        await commitDocumentOperation(
+            result.document,
+            new SubmodelOperation(shortid(), contextUser.userId, null, Date.now(), 'insert', patch)
+        )
         revealInsertedNode({
             partId: result.partId,
             submodelName: result.submodelName,
             canonicalId: result.canonicalId
         })
-    }, [applyDocument, isReadOnly, revealInsertedNode])
+    }, [commitDocumentOperation, contextUser, isReadOnly, revealInsertedNode])
 
     const handleDefaultUpdateHierarchyNode = React.useCallback(async (request: ModelGraphUpdateNodeRequest) => {
         const activeModel = modelRef.current
-        if (isReadOnly || !activeModel) {
+        if (isReadOnly || !activeModel || !contextUser) {
             return
         }
         const serialized = serializeCustomLDrawGroup(activeModel)
@@ -3400,9 +3495,16 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             : serialized
         const result = applyModelGraphNodeUpdate(doc, request)
         if (result.changed) {
-            await applyDocument(result.document, { markModified: true })
+            const action = result.previousCanonicalId && result.canonicalId && result.previousCanonicalId !== result.canonicalId
+                ? 'rename'
+                : 'update'
+            const patch = computeDocumentPatch(doc, result.document, [result.canonicalId, result.submodelName])
+            await commitDocumentOperation(
+                result.document,
+                new SubmodelOperation(shortid(), contextUser.userId, null, Date.now(), action, patch)
+            )
         }
-    }, [applyDocument, isReadOnly])
+    }, [commitDocumentOperation, contextUser, isReadOnly])
 
     if (!isAllowedModel) {
         return <LoadingView/>
@@ -3453,6 +3555,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             }}
             graphModel={graphModel}
             selectedGraphPaths={selectedGraphPaths}
+            insertParentGraphPaths={insertParentGraphPaths}
             onSelectGraphObject={onSelectGraphObject}
             extraTabs={resolvedHistoryTabs}
             branchedTimelines={branchedTimelines}
@@ -3590,7 +3693,7 @@ const ProductVersionEditorCore: React.FC<ProductVersionEditorProps> = ({
             leftExpanded={Boolean(slotBundle?.isDrawerExpanded ?? localHistoryExpanded)}
             rightExpanded={isPaletteExpanded}
             leftSize='standard'
-            rightSize={activeResolvedPaletteTab === FEM_SIMULATION_TAB_ID ? 'wide' : 'standard'}
+            rightSize='standard'
             rightPassthrough={isDraggingNewPart}
             onBackdropClick={() => {
                 setIsHistoryOpen(false)

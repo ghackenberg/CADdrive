@@ -1193,6 +1193,12 @@ export function describeMergeStartState(op: AbstractOperation): string {
             return 'In the model'
         case 'reparent':
             return 'Original parent'
+        case 'submodel':
+            return 'Original group'
+        case 'constraint':
+            return 'Original rule'
+        case 'variant':
+            return 'Original variant'
         default:
             return 'No change'
     }

@@ -22,6 +22,79 @@ export const IDENTITY_ORIENTATION_16: number[] = [
     0, 0, 0, 1
 ]
 
+export function isValidBrickInsertSubmodelGroup(
+    group: Group,
+    uvrModel?: UvrModel | null
+): boolean {
+    if (
+        group.name === 'manipulator'
+        || group.name === 'box'
+        || group.userData?.['isTransientNewPart']
+    ) {
+        return false
+    }
+    const rawSubmodel = typeof group.userData?.['submodel'] === 'string'
+        ? group.userData['submodel'].trim()
+        : ''
+    if (!group.userData?.['isSubmodel'] && rawSubmodel.length === 0) {
+        return false
+    }
+    const subName = rawSubmodel || group.name
+    if (!subName) {
+        return true
+    }
+    const parsed = parseUvrSubmodelName(subName)
+    if (parsed.tier === 'configuration' || parsed.tier === 'constraint') {
+        return false
+    }
+    if (parsed.tier === 'feature') {
+        if (parsed.groupLogic === 'xor' || parsed.groupLogic === 'or') {
+            return false
+        }
+        const ftId = canonicalizeUvrId(subName)
+        const featureNode = uvrModel?.features[ftId]
+        if (featureNode && featureNode.nature !== 'concrete') {
+            return false
+        }
+    }
+    return true
+}
+
+export function resolveCommonInsertGroupForSelection(
+    activeModel: Group,
+    selectedObjects: readonly Object3D[],
+    uvrModel?: UvrModel | null
+): Group | null {
+    if (selectedObjects.length === 0) {
+        return null
+    }
+    const collectAncestorSet = (obj: Object3D): Set<Object3D> => {
+        const set = new Set<Object3D>()
+        let cur: Object3D | null = obj
+        while (cur) {
+            set.add(cur)
+            if (cur === activeModel) {
+                break
+            }
+            cur = cur.parent
+        }
+        return set
+    }
+    const ancestorSets = selectedObjects.map(collectAncestorSet)
+    let cur: Object3D | null = selectedObjects[0]
+    while (cur && cur !== activeModel) {
+        if (
+            cur instanceof Group
+            && isValidBrickInsertSubmodelGroup(cur, uvrModel)
+            && ancestorSets.every(set => set.has(cur as Object3D))
+        ) {
+            return cur
+        }
+        cur = cur.parent
+    }
+    return null
+}
+
 export function sameFeatureSet(a: readonly string[], b: readonly string[]): boolean {
     const setA = new Set(a.map(id => canonicalizeUvrId(id)))
     const setB = new Set(b.map(id => canonicalizeUvrId(id)))
@@ -413,13 +486,12 @@ export interface InsertTargetAnchor {
     label?: string
 }
 
-export type DropInsertResolutionPriority = 'pin' | 'raycast' | 'variant' | 'root'
+export type DropInsertResolutionPriority = 'raycast' | 'variant' | 'root'
 
 export interface ResolveDropInsertTargetInput {
     activeModel?: Group | null
     hoveredObject?: Object3D | null
     uvrModel?: UvrModel | null
-    activeInsertTarget?: InsertTargetAnchor | null
     selectedFeatureIds?: string[]
     activeFeatureIds?: string[]
     previewConfigId?: string | null
@@ -433,8 +505,6 @@ export interface DropInsertTargetResult {
     featureId?: string
     partModuleId?: string
     priority: DropInsertResolutionPriority
-    needsAutoPartModuleForFeatureId?: string
-    pinnedTargetHiddenFallback?: boolean
     label?: string
 }
 
@@ -514,21 +584,6 @@ function collectSubmodelGroups(
     return groups
 }
 
-function findEnclosingFeatureId(group: Group, activeModel?: Group | null): string | undefined {
-    let cur: Object3D | null = group.parent
-    while (cur && (!activeModel || cur !== activeModel)) {
-        if (isSubmodelGroup(cur, activeModel)) {
-            const subName = getObjectSubmodelName(cur)
-            const parsed = parseUvrSubmodelName(subName)
-            if (parsed.tier === 'feature') {
-                return parsed.id
-            }
-        }
-        cur = cur.parent
-    }
-    return undefined
-}
-
 export function resolveDropInsertTarget(input: ResolveDropInsertTargetInput): DropInsertTargetResult {
     const activeModel = input.activeModel ?? null
     const uvrModel = input.uvrModel ?? null
@@ -556,7 +611,6 @@ export function resolveDropInsertTarget(input: ResolveDropInsertTargetInput): Dr
     }
 
     const visibleGroups = collectSubmodelGroups(activeModel, true)
-    const allGroups = collectSubmodelGroups(activeModel, false)
 
     const findVisiblePtForFeature = (featureId: string): Group | undefined => {
         const canonFt = canonicalizeUvrId(featureId)
@@ -600,141 +654,42 @@ export function resolveDropInsertTarget(input: ResolveDropInsertTargetInput): Dr
         return visibleGroups.find(g => canonicalizeUvrId(getObjectSubmodelName(g)) === canonFt)
     }
 
-    let pinnedTargetHiddenFallback = false
-
-    // P1: Explicit pinned insert target
-    if (input.activeInsertTarget) {
-        const pin = input.activeInsertTarget
-        if (pin.kind === 'part-module') {
-            const ptId = canonicalizeUvrId(pin.submodelName || pin.id)
-            const partMeta = uvrModel?.parts[ptId]
-            const partActiveInPreview = !hasActivePreview
-                || !partMeta
-                || partMeta.usedByFeatures.length === 0
-                || partMeta.usedByFeatures.some(fid => activeFeatureSet.has(fid))
-
-            if (partActiveInPreview) {
-                if (activeModel) {
-                    const matchingVisible = visibleGroups.filter(
-                        g => canonicalizeUvrId(getObjectSubmodelName(g)) === ptId
-                    )
-                    const chosen = pin.groupId
-                        ? matchingVisible.find(g => getGroupId(g, activeModel) === pin.groupId)
-                        : matchingVisible[0]
-                    if (chosen) {
-                        const subName = getObjectSubmodelName(chosen)
-                        const enclosingFt = findEnclosingFeatureId(chosen, activeModel)
-                        const ownerFt = enclosingFt
-                            || partMeta?.usedByFeatures.find(fid => activeFeatureSet.has(fid))
-                            || partMeta?.usedByFeatures[0]
-                        return {
-                            targetGroup: chosen,
-                            parentId: getGroupId(chosen, activeModel),
-                            submodelName: subName,
-                            featureId: ownerFt,
-                            partModuleId: ptId,
-                            priority: 'pin',
-                            label: pin.label || humanizeUvrIdentifier(ptId)
-                        }
-                    }
-                } else {
-                    const ownerFt = partMeta?.usedByFeatures.find(fid => activeFeatureSet.has(fid))
-                        || partMeta?.usedByFeatures[0]
-                    return {
-                        targetGroup: undefined,
-                        parentId: pin.groupId,
-                        submodelName: partMeta?.submodelName || pin.submodelName || `${ptId}.ldr`,
-                        featureId: ownerFt,
-                        partModuleId: ptId,
-                        priority: 'pin',
-                        label: pin.label || humanizeUvrIdentifier(ptId)
-                    }
-                }
-            }
-            pinnedTargetHiddenFallback = true
-        } else if (pin.kind === 'feature') {
-            const rawFtId = canonicalizeUvrId(pin.submodelName || pin.id)
-            const resolveConcretePin = (featureId: string, visited = new Set<string>()): string | null => {
-                if (!featureId || visited.has(featureId)) {
-                    return null
-                }
-                visited.add(featureId)
-                const node = uvrModel?.features[featureId]
-                if (!node) {
-                    if (hasActivePreview && activeFeatureSet.size > 0 && !activeFeatureSet.has(featureId)) {
-                        return null
-                    }
-                    return featureId
-                }
-                if (node.nature === 'concrete') {
-                    if (hasActivePreview && !activeFeatureSet.has(featureId)) {
-                        return null
-                    }
-                    return featureId
-                }
-                for (const childId of node.childFeatureIds) {
-                    if (hasActivePreview ? activeFeatureSet.has(childId) : true) {
-                        if (!hasActivePreview && activeModel) {
-                            const visibleChild = findVisibleFtGroup(childId)
-                            if (!visibleChild) {
-                                continue
-                            }
-                        } else if (!hasActivePreview) {
-                            continue
-                        }
-                        const resolved = resolveConcretePin(childId, visited)
-                        if (resolved) {
-                            return resolved
-                        }
-                    }
-                }
+    const resolveConcreteFeatureId = (featureId: string, visited = new Set<string>()): string | null => {
+        if (!featureId || visited.has(featureId)) {
+            return null
+        }
+        visited.add(featureId)
+        const node = uvrModel?.features[featureId]
+        if (!node) {
+            if (hasActivePreview && activeFeatureSet.size > 0 && !activeFeatureSet.has(featureId)) {
                 return null
             }
-
-            const resolvedFtId = resolveConcretePin(rawFtId)
-            if (resolvedFtId) {
-                const featureNode = uvrModel?.features[resolvedFtId]
-                const allMatchingFt = allGroups.filter(g => canonicalizeUvrId(getObjectSubmodelName(g)) === resolvedFtId)
-                const visibleFt = findVisibleFtGroup(resolvedFtId)
-                const explicitlyHiddenInScene = allMatchingFt.length > 0 && !visibleFt
-
-                if (!explicitlyHiddenInScene) {
-                    const visiblePt = findVisiblePtForFeature(resolvedFtId)
-                    if (visiblePt) {
-                        const subName = getObjectSubmodelName(visiblePt)
-                        return {
-                            targetGroup: visiblePt,
-                            parentId: getGroupId(visiblePt, activeModel),
-                            submodelName: subName,
-                            featureId: resolvedFtId,
-                            partModuleId: canonicalizeUvrId(subName),
-                            priority: 'pin',
-                            label: pin.label || featureNode?.label || humanizeUvrIdentifier(resolvedFtId)
-                        }
+            return featureId
+        }
+        if (node.nature === 'concrete') {
+            if (hasActivePreview && !activeFeatureSet.has(featureId)) {
+                return null
+            }
+            return featureId
+        }
+        for (const childId of node.childFeatureIds) {
+            if (hasActivePreview ? activeFeatureSet.has(childId) : true) {
+                if (!hasActivePreview && activeModel) {
+                    const visibleChild = findVisibleFtGroup(childId)
+                    if (!visibleChild) {
+                        continue
                     }
-                    const hasDeclaredParts = Boolean(featureNode && featureNode.partModuleRefs.length > 0)
-                    if (!activeModel || visibleFt || !hasDeclaredParts) {
-                        return {
-                            targetGroup: visibleFt ?? activeModel ?? undefined,
-                            parentId: getGroupId(visibleFt, activeModel),
-                            submodelName: visibleFt
-                                ? getObjectSubmodelName(visibleFt)
-                                : (featureNode?.submodelName || pin.submodelName),
-                            featureId: resolvedFtId,
-                            needsAutoPartModuleForFeatureId: resolvedFtId,
-                            priority: 'pin',
-                            label: pin.label || featureNode?.label || humanizeUvrIdentifier(resolvedFtId)
-                        }
-                    }
+                } else if (!hasActivePreview) {
+                    continue
+                }
+                const resolved = resolveConcreteFeatureId(childId, visited)
+                if (resolved) {
+                    return resolved
                 }
             }
-            pinnedTargetHiddenFallback = true
         }
+        return null
     }
-
-    const withFallbackFlag = (result: DropInsertTargetResult): DropInsertTargetResult => (
-        pinnedTargetHiddenFallback ? { ...result, pinnedTargetHiddenFallback: true } : result
-    )
 
     // P2: Contextual raycast hit on visible hoveredObject
     if (input.hoveredObject && isObjectVisibleChain(input.hoveredObject, activeModel)) {
@@ -765,7 +720,7 @@ export function resolveDropInsertTarget(input: ResolveDropInsertTargetInput): Dr
                 ? canonicalizeUvrId(getObjectSubmodelName(ftGroup))
                 : uvrModel?.parts[ptId]?.usedByFeatures.find(fid => activeFeatureSet.has(fid))
                     || uvrModel?.parts[ptId]?.usedByFeatures[0]
-            return withFallbackFlag({
+            return ({
                 targetGroup: ptGroup,
                 parentId: getGroupId(ptGroup, activeModel),
                 submodelName: subName,
@@ -778,20 +733,48 @@ export function resolveDropInsertTarget(input: ResolveDropInsertTargetInput): Dr
 
         if (ftGroup) {
             const subName = getObjectSubmodelName(ftGroup)
-            const ftId = canonicalizeUvrId(subName)
-            return withFallbackFlag({
-                targetGroup: ftGroup,
-                parentId: getGroupId(ftGroup, activeModel),
-                submodelName: subName,
-                featureId: ftId,
-                priority: 'raycast',
-                label: uvrModel?.features[ftId]?.label || humanizeUvrIdentifier(ftId)
-            })
+            const parsed = parseUvrSubmodelName(subName)
+            const rawFtId = canonicalizeUvrId(subName)
+            const isAbstractGrouping = parsed.tier === 'feature'
+                && (parsed.groupLogic === 'xor' || parsed.groupLogic === 'or')
+            const featureNode = uvrModel?.features[rawFtId]
+            const resolvedFtId = (isAbstractGrouping || (featureNode && featureNode.nature !== 'concrete'))
+                ? (uvrModel ? resolveConcreteFeatureId(rawFtId) : null)
+                : resolveConcreteFeatureId(rawFtId)
+
+            if (resolvedFtId) {
+                const visiblePt = findVisiblePtForFeature(resolvedFtId)
+                if (visiblePt) {
+                    const ptSubName = getObjectSubmodelName(visiblePt)
+                    const ptId = canonicalizeUvrId(ptSubName)
+                    return ({
+                        targetGroup: visiblePt,
+                        parentId: getGroupId(visiblePt, activeModel),
+                        submodelName: ptSubName,
+                        featureId: resolvedFtId,
+                        partModuleId: ptId,
+                        priority: 'raycast',
+                        label: uvrModel?.features[resolvedFtId]?.label || humanizeUvrIdentifier(ptId)
+                    })
+                }
+                const targetFt = resolvedFtId === rawFtId ? ftGroup : findVisibleFtGroup(resolvedFtId)
+                if (targetFt) {
+                    const targetSubName = getObjectSubmodelName(targetFt)
+                    return ({
+                        targetGroup: targetFt,
+                        parentId: getGroupId(targetFt, activeModel),
+                        submodelName: targetSubName,
+                        featureId: resolvedFtId,
+                        priority: 'raycast',
+                        label: uvrModel?.features[resolvedFtId]?.label || humanizeUvrIdentifier(resolvedFtId)
+                    })
+                }
+            }
         }
 
-        if (otherSubGroup) {
+        if (otherSubGroup && isValidBrickInsertSubmodelGroup(otherSubGroup, uvrModel)) {
             const subName = getObjectSubmodelName(otherSubGroup)
-            return withFallbackFlag({
+            return ({
                 targetGroup: otherSubGroup,
                 parentId: getGroupId(otherSubGroup, activeModel),
                 submodelName: subName,
@@ -811,7 +794,7 @@ export function resolveDropInsertTarget(input: ResolveDropInsertTargetInput): Dr
             const visiblePt = findVisiblePtForFeature(featureId)
             if (visiblePt) {
                 const subName = getObjectSubmodelName(visiblePt)
-                return withFallbackFlag({
+                return ({
                     targetGroup: visiblePt,
                     parentId: getGroupId(visiblePt, activeModel),
                     submodelName: subName,
@@ -824,7 +807,7 @@ export function resolveDropInsertTarget(input: ResolveDropInsertTargetInput): Dr
             if (!activeModel && node.partModuleRefs.length > 0) {
                 const modId = node.partModuleRefs[0].moduleId
                 const mod = uvrModel.parts[modId]
-                return withFallbackFlag({
+                return ({
                     targetGroup: undefined,
                     parentId: undefined,
                     submodelName: mod?.submodelName || `${modId}.ldr`,
@@ -837,12 +820,11 @@ export function resolveDropInsertTarget(input: ResolveDropInsertTargetInput): Dr
             if (allowAutoEmpty) {
                 const visibleFt = findVisibleFtGroup(featureId)
                 if (visibleFt || node.partModuleRefs.length === 0) {
-                    return withFallbackFlag({
+                    return ({
                         targetGroup: visibleFt ?? activeModel ?? undefined,
                         parentId: getGroupId(visibleFt, activeModel),
                         submodelName: visibleFt ? getObjectSubmodelName(visibleFt) : node.submodelName,
                         featureId,
-                        needsAutoPartModuleForFeatureId: featureId,
                         priority: 'variant',
                         label: node.label
                     })
@@ -881,7 +863,7 @@ export function resolveDropInsertTarget(input: ResolveDropInsertTargetInput): Dr
     }
 
     // P4: Root fallback
-    return withFallbackFlag({
+    return ({
         targetGroup: activeModel ?? undefined,
         parentId: undefined,
         submodelName: undefined,
@@ -904,7 +886,7 @@ export function applyUvrVisibilityFilter(
         }
     }
 
-    const visit = (node: Object3D, parentVisible: boolean) => {
+    const visit = (node: Object3D, parentVisible: boolean, insideFeatureSubtree: boolean) => {
         for (const child of node.children) {
             if (!isEditableModelObject(child)) {
                 continue
@@ -913,11 +895,17 @@ export function applyUvrVisibilityFilter(
                 const subName = String(child.userData['submodel'] || child.name || '')
                 if (activeSubmodels === null) {
                     setVisible(child, true)
-                    visit(child, true)
+                    visit(child, true, insideFeatureSubtree)
                 } else {
-                    const isVisible = parentVisible && activeSubmodels.has(subName)
+                    const parsed = parseUvrSubmodelName(subName)
+                    const isUnconditionalGroup = parsed.tier === 'other'
+                        || (parsed.tier === 'part' && !insideFeatureSubtree)
+                    const nextInsideFeature = insideFeatureSubtree || parsed.tier === 'feature'
+                    const isVisible = isUnconditionalGroup
+                        ? parentVisible
+                        : (parentVisible && activeSubmodels.has(subName))
                     setVisible(child, isVisible)
-                    visit(child, isVisible)
+                    visit(child, isVisible, nextInsideFeature)
                 }
             } else {
                 setVisible(child, parentVisible)
@@ -925,7 +913,7 @@ export function applyUvrVisibilityFilter(
         }
     }
 
-    visit(activeModel, true)
+    visit(activeModel, true, false)
     return changed
 }
 

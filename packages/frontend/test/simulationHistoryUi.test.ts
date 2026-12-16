@@ -640,8 +640,9 @@ test('SimulationPanel and buildFemEditorSlotBundle SSR: actions, RBAC save box, 
         isInspectorOpen: true,
         isCompactLayout: false,
         isReadOnly: false,
-        applyDocument: async () => {},
-        mutateModel: () => {},
+        commitDocumentOperation: async () => {},
+        applyDisplayVisibility: () => {},
+        reparentParts: () => {},
         clearSelection: () => {},
         selectPartById: () => {},
         openInspectorTab: () => {},
@@ -675,10 +676,7 @@ test('SimulationPanel and buildFemEditorSlotBundle SSR: actions, RBAC save box, 
     assert.equal(bundle.extraPaletteTabs?.[0].badge, '!')
     assert.ok((bundle.highlightedPaths?.length ?? 0) > 0)
 
-    const pinActionHtml = ReactDOMServer.renderToStaticMarkup(
-        React.createElement(React.Fragment, null, bundle.extraSelectionActions)
-    )
-    assert.ok(pinActionHtml.includes('Pin Brick'))
+    assert.equal(bundle.extraSelectionActions, undefined)
 
     const bundlePanelHtml = ReactDOMServer.renderToStaticMarkup(
         React.createElement(React.Fragment, null, bundle.extraPaletteTabs?.[0].render())

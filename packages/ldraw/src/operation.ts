@@ -1,8 +1,9 @@
 import { Box3, BoxHelper, Euler, EulerOrder, Group, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshStandardMaterial, Object3D, Quaternion, Vector3 } from "three"
 import type { LDrawLoader } from "three/examples/jsm/loaders/LDrawLoader"
 
+import { CustomLDrawDocument, CustomLDrawModelPart, CustomLDrawSubmodel } from "./custom"
 import { assignInstanceIds, buildInstanceId, toDocumentPartId } from "./instanceId"
-import { applyEdgeMaterial, applyStandardMaterial, disposeObjectResources, findEditableObjectById, getEditableObjectColorCode, getOriginalMaterial, hasStandardMaterial, instantiateWrappedPart, isConditionalLineSegments, isEditableModelObject, isSharedLDrawMaterial, parseLDrawSnippet, selectbyId, unselectbyId, updateBox, updateHelper } from "./main"
+import { applyEdgeMaterial, applyStandardMaterial, disposeObjectResources, findEditableObjectById, getEditableObjectColorCode, getOriginalMaterial, hasStandardMaterial, instantiateWrappedPart, isConditionalLineSegments, isEditableModelObject, isSharedLDrawMaterial, parseCustomLDrawModel, parseLDrawSnippet, selectbyId, unselectbyId, updateBox, updateHelper } from "./main"
 
 export interface DeletedPartSnapshot {
     id: string
@@ -890,6 +891,375 @@ export class ReparentOperation extends AbstractOperation {
             this.oldRotations.map(rot => rot.clone()),
             this.newRotations.map(rot => rot.clone()),
             this.newIds ? [...this.newIds] : undefined
+        )
+    }
+}
+
+export interface SubmodelLinkSnapshot {
+    parentSubmodel?: string
+    part: CustomLDrawModelPart
+}
+
+export interface DocumentPatchPayload {
+    targetIds: string[]
+    beforeSubmodels: CustomLDrawSubmodel[]
+    afterSubmodels: CustomLDrawSubmodel[]
+    beforeParentLinks: SubmodelLinkSnapshot[]
+    afterParentLinks: SubmodelLinkSnapshot[]
+}
+
+function cloneModelPart(part: CustomLDrawModelPart): CustomLDrawModelPart {
+    return {
+        ...part,
+        position: { ...part.position },
+        orientation: [...part.orientation]
+    }
+}
+
+function cloneSubmodel(sub: CustomLDrawSubmodel): CustomLDrawSubmodel {
+    return {
+        name: sub.name,
+        ...(sub.comments ? { comments: [...sub.comments] } : {}),
+        parts: sub.parts.map(cloneModelPart)
+    }
+}
+
+function cloneLinkSnapshot(link: SubmodelLinkSnapshot): SubmodelLinkSnapshot {
+    return {
+        ...(link.parentSubmodel !== undefined ? { parentSubmodel: link.parentSubmodel } : {}),
+        part: cloneModelPart(link.part)
+    }
+}
+
+export function cloneDocumentPatchPayload(patch: DocumentPatchPayload): DocumentPatchPayload {
+    return {
+        targetIds: [...patch.targetIds],
+        beforeSubmodels: patch.beforeSubmodels.map(cloneSubmodel),
+        afterSubmodels: patch.afterSubmodels.map(cloneSubmodel),
+        beforeParentLinks: patch.beforeParentLinks.map(cloneLinkSnapshot),
+        afterParentLinks: patch.afterParentLinks.map(cloneLinkSnapshot)
+    }
+}
+
+function serializeGroupToCustomDocument(activeModel: Group): CustomLDrawDocument {
+    const submodelMap = new Map<string, CustomLDrawSubmodel>()
+
+    const extractOrientation = (obj: Object3D): number[] => {
+        const mat = new Matrix4().makeRotationFromEuler(obj.rotation)
+        mat.transpose()
+        return mat.elements.slice()
+    }
+
+    const extractPartEntry = (child: Object3D): CustomLDrawModelPart => {
+        const id = toDocumentPartId(String(child.userData?.['id'] || '')) || String(child.userData?.['id'] || '')
+        const orientation = extractOrientation(child)
+        const position = { x: child.position.x, y: child.position.y, z: child.position.z }
+        let color = '16'
+        try {
+            color = getEditableObjectColorCode(child)
+        } catch {
+            // default LDraw color
+        }
+
+        if (child.userData?.['isSubmodel']) {
+            const subName = String(child.userData['submodel'] || child.name || id)
+            if (!submodelMap.has(subName)) {
+                const subParts = child.children.filter(isEditableModelObject).map(extractPartEntry)
+                submodelMap.set(subName, {
+                    name: subName,
+                    parts: subParts
+                })
+            }
+            return {
+                id,
+                name: child.name || subName,
+                color,
+                position,
+                orientation,
+                submodel: subName
+            }
+        }
+
+        return {
+            id,
+            name: child.name,
+            color,
+            position,
+            orientation
+        }
+    }
+
+    const parts = activeModel.children.filter(isEditableModelObject).map(extractPartEntry)
+    return {
+        version: 2,
+        parts,
+        submodels: Array.from(submodelMap.values())
+    }
+}
+
+export function computeDocumentPatch(
+    beforeDoc: CustomLDrawDocument,
+    afterDoc: CustomLDrawDocument,
+    extraTargetIds: string[] = []
+): DocumentPatchPayload {
+    const beforeSubMap = new Map<string, CustomLDrawSubmodel>()
+    for (const sub of beforeDoc.submodels) {
+        beforeSubMap.set(sub.name, sub)
+    }
+    const afterSubMap = new Map<string, CustomLDrawSubmodel>()
+    for (const sub of afterDoc.submodels) {
+        afterSubMap.set(sub.name, sub)
+    }
+
+    const beforeSubmodels: CustomLDrawSubmodel[] = []
+    const afterSubmodels: CustomLDrawSubmodel[] = []
+    const beforeParentLinks: SubmodelLinkSnapshot[] = []
+    const afterParentLinks: SubmodelLinkSnapshot[] = []
+    const targetIdSet = new Set<string>(extraTargetIds.filter(Boolean))
+
+    const allSubNames = Array.from(new Set<string>([...Array.from(beforeSubMap.keys()), ...Array.from(afterSubMap.keys())]))
+    for (const subName of allSubNames) {
+        const prev = beforeSubMap.get(subName)
+        const next = afterSubMap.get(subName)
+        if (!prev && next) {
+            afterSubmodels.push(cloneSubmodel(next))
+            targetIdSet.add(subName)
+        } else if (prev && !next) {
+            beforeSubmodels.push(cloneSubmodel(prev))
+            targetIdSet.add(subName)
+        } else if (prev && next && JSON.stringify(prev) !== JSON.stringify(next)) {
+            beforeSubmodels.push(cloneSubmodel(prev))
+            afterSubmodels.push(cloneSubmodel(next))
+            targetIdSet.add(subName)
+        }
+    }
+
+    const diffPartsList = (
+        prevParts: CustomLDrawModelPart[],
+        nextParts: CustomLDrawModelPart[],
+        parentSubmodel?: string
+    ) => {
+        const prevById = new Map<string, CustomLDrawModelPart>()
+        for (const p of prevParts) {
+            prevById.set(p.id, p)
+        }
+        const nextById = new Map<string, CustomLDrawModelPart>()
+        for (const p of nextParts) {
+            nextById.set(p.id, p)
+        }
+        for (const prev of prevParts) {
+            const next = nextById.get(prev.id)
+            if (!next || JSON.stringify(prev) !== JSON.stringify(next)) {
+                beforeParentLinks.push({ ...(parentSubmodel ? { parentSubmodel } : {}), part: cloneModelPart(prev) })
+                targetIdSet.add(prev.id)
+                if (prev.submodel) {
+                    targetIdSet.add(prev.submodel)
+                }
+            }
+        }
+        for (const next of nextParts) {
+            const prev = prevById.get(next.id)
+            if (!prev || JSON.stringify(prev) !== JSON.stringify(next)) {
+                afterParentLinks.push({ ...(parentSubmodel ? { parentSubmodel } : {}), part: cloneModelPart(next) })
+                targetIdSet.add(next.id)
+                if (next.submodel) {
+                    targetIdSet.add(next.submodel)
+                }
+            }
+        }
+    }
+
+    diffPartsList(beforeDoc.parts, afterDoc.parts)
+
+    return {
+        targetIds: Array.from(targetIdSet),
+        beforeSubmodels,
+        afterSubmodels,
+        beforeParentLinks,
+        afterParentLinks
+    }
+}
+
+export function applyDocumentPatchToDocument(
+    baseDoc: CustomLDrawDocument,
+    patch: DocumentPatchPayload,
+    reverse: boolean
+): CustomLDrawDocument {
+    const doc: CustomLDrawDocument = {
+        version: 2,
+        ...(baseDoc.rootName ? { rootName: baseDoc.rootName } : {}),
+        parts: baseDoc.parts.map(cloneModelPart),
+        submodels: baseDoc.submodels.map(cloneSubmodel)
+    }
+
+    const removeSubs = reverse ? patch.afterSubmodels : patch.beforeSubmodels
+    const addSubs = reverse ? patch.beforeSubmodels : patch.afterSubmodels
+    const removeLinks = reverse ? patch.afterParentLinks : patch.beforeParentLinks
+    const addLinks = reverse ? patch.beforeParentLinks : patch.afterParentLinks
+
+    const removeSubNames = new Set(removeSubs.map(s => s.name))
+    const addSubNames = new Set(addSubs.map(s => s.name))
+    doc.submodels = doc.submodels.filter(s => !removeSubNames.has(s.name) && !addSubNames.has(s.name))
+    for (const sub of addSubs) {
+        doc.submodels.push(cloneSubmodel(sub))
+    }
+
+    const removeLinkIdsByParent = new Map<string, Set<string>>()
+    for (const link of removeLinks) {
+        const key = link.parentSubmodel || '__root__'
+        const set = removeLinkIdsByParent.get(key) ?? new Set<string>()
+        set.add(link.part.id)
+        removeLinkIdsByParent.set(key, set)
+    }
+    const addLinkIdsByParent = new Map<string, Set<string>>()
+    for (const link of addLinks) {
+        const key = link.parentSubmodel || '__root__'
+        const set = addLinkIdsByParent.get(key) ?? new Set<string>()
+        set.add(link.part.id)
+        addLinkIdsByParent.set(key, set)
+    }
+
+    const rootRemovals = removeLinkIdsByParent.get('__root__')
+    const rootAdds = addLinkIdsByParent.get('__root__')
+    if (rootRemovals || rootAdds) {
+        doc.parts = doc.parts.filter(p => !rootRemovals?.has(p.id) && !rootAdds?.has(p.id))
+    }
+    for (const link of addLinks) {
+        if (!link.parentSubmodel) {
+            doc.parts.push(cloneModelPart(link.part))
+        } else {
+            const targetSub = doc.submodels.find(s => s.name === link.parentSubmodel)
+            if (targetSub) {
+                const subRemovals = removeLinkIdsByParent.get(link.parentSubmodel)
+                const subAdds = addLinkIdsByParent.get(link.parentSubmodel)
+                targetSub.parts = targetSub.parts.filter(p => !subRemovals?.has(p.id) && !subAdds?.has(p.id))
+                targetSub.parts.push(cloneModelPart(link.part))
+            }
+        }
+    }
+
+    return doc
+}
+
+export abstract class AbstractDocumentPatchOperation extends AbstractOperation {
+    constructor(
+        type: string,
+        operationId: string,
+        userId: string,
+        versionId: string,
+        timestamp: number,
+        public patch: DocumentPatchPayload
+    ) {
+        super(type, operationId, userId, versionId, timestamp)
+    }
+
+    private async applyPatch(model: Group, ldrawLoader: LDrawLoader, reverse: boolean): Promise<void> {
+        const currentDoc = serializeGroupToCustomDocument(model)
+        const nextDoc = applyDocumentPatchToDocument(currentDoc, this.patch, reverse)
+        const rebuilt = await parseCustomLDrawModel(ldrawLoader, Promise.resolve(), JSON.stringify(nextDoc))
+        for (const child of model.children.filter(isEditableModelObject)) {
+            model.remove(child)
+            disposeObjectResources(child)
+        }
+        for (const child of [...rebuilt.children]) {
+            model.add(child)
+        }
+        model.updateMatrixWorld(true)
+        updateHelper(model, [])
+    }
+
+    override async undo(model: Group, ldrawLoader: LDrawLoader): Promise<void> {
+        await this.applyPatch(model, ldrawLoader, true)
+    }
+
+    override async redo(model: Group, ldrawLoader: LDrawLoader): Promise<void> {
+        await this.applyPatch(model, ldrawLoader, false)
+    }
+
+    override operatesWithId(id: string): boolean {
+        if (this.patch.targetIds.includes(id)) {
+            return true
+        }
+        const docId = toDocumentPartId(id)
+        if (!docId) {
+            return false
+        }
+        return this.patch.targetIds.some(entry => toDocumentPartId(entry) === docId || entry.toLowerCase() === id.toLowerCase())
+    }
+
+    override getIds(): string[] {
+        return [...this.patch.targetIds]
+    }
+}
+
+export class SubmodelOperation extends AbstractDocumentPatchOperation {
+    constructor(
+        operationId: string,
+        userId: string,
+        versionId: string,
+        timestamp: number,
+        public action: 'insert' | 'delete' | 'rename' | 'update',
+        patch: DocumentPatchPayload
+    ) {
+        super('submodel', operationId, userId, versionId, timestamp, patch)
+    }
+
+    override cloneWithMeta(overrides?: Partial<Pick<AbstractOperation, 'operationId' | 'userId' | 'versionId' | 'timestamp'>>): SubmodelOperation {
+        return new SubmodelOperation(
+            overrides?.operationId ?? this.operationId,
+            overrides?.userId ?? this.userId,
+            overrides?.versionId !== undefined ? overrides.versionId : this.versionId,
+            overrides?.timestamp ?? this.timestamp,
+            this.action,
+            cloneDocumentPatchPayload(this.patch)
+        )
+    }
+}
+
+export class ConstraintOperation extends AbstractDocumentPatchOperation {
+    constructor(
+        operationId: string,
+        userId: string,
+        versionId: string,
+        timestamp: number,
+        public scope: 'local' | 'global',
+        patch: DocumentPatchPayload
+    ) {
+        super('constraint', operationId, userId, versionId, timestamp, patch)
+    }
+
+    override cloneWithMeta(overrides?: Partial<Pick<AbstractOperation, 'operationId' | 'userId' | 'versionId' | 'timestamp'>>): ConstraintOperation {
+        return new ConstraintOperation(
+            overrides?.operationId ?? this.operationId,
+            overrides?.userId ?? this.userId,
+            overrides?.versionId !== undefined ? overrides.versionId : this.versionId,
+            overrides?.timestamp ?? this.timestamp,
+            this.scope,
+            cloneDocumentPatchPayload(this.patch)
+        )
+    }
+}
+
+export class VariantOperation extends AbstractDocumentPatchOperation {
+    constructor(
+        operationId: string,
+        userId: string,
+        versionId: string,
+        timestamp: number,
+        public action: 'upsert' | 'delete',
+        patch: DocumentPatchPayload
+    ) {
+        super('variant', operationId, userId, versionId, timestamp, patch)
+    }
+
+    override cloneWithMeta(overrides?: Partial<Pick<AbstractOperation, 'operationId' | 'userId' | 'versionId' | 'timestamp'>>): VariantOperation {
+        return new VariantOperation(
+            overrides?.operationId ?? this.operationId,
+            overrides?.userId ?? this.userId,
+            overrides?.versionId !== undefined ? overrides.versionId : this.versionId,
+            overrides?.timestamp ?? this.timestamp,
+            this.action,
+            cloneDocumentPatchPayload(this.patch)
         )
     }
 }
